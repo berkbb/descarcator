@@ -49,6 +49,13 @@ done
 grep -q "GNU GENERAL PUBLIC LICENSE" "$APP/Contents/Resources/Descarcator-License.txt" 2>/dev/null || fail "Descarcator lisansı GPL metni değil"
 grep -q "GNU GENERAL PUBLIC LICENSE" "$APP/Contents/Resources/aria2-License.txt" 2>/dev/null || fail "aria2 lisansı GPL metni değil"
 grep -q "GNU GENERAL PUBLIC LICENSE" "$APP/Contents/Resources/transmission-License.txt" 2>/dev/null || fail "Transmission lisansında GPL metni yok"
+THIRD_PARTY=("$ROOT/Vendor/transmission/licenses/third-party/"*.txt)
+[ -f "${THIRD_PARTY[0]}" ] || fail "Vendor/transmission/licenses/third-party boş"
+for license in "${THIRD_PARTY[@]}"; do
+  [ -f "$license" ] || continue
+  grep -qF "==================== third-party/$(basename "$license" .txt) ====" "$APP/Contents/Resources/transmission-License.txt" 2>/dev/null \
+    || fail "Transmission lisansında üçüncü taraf lisansı yok: $(basename "$license" .txt)"
+done
 grep -q "Permission is hereby granted" "$APP/Contents/Resources/rclone-License.txt" 2>/dev/null || fail "rclone lisansı MIT metni değil"
 /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" "$APP/Contents/Info.plist" 2>/dev/null | grep -qx magnet \
   || fail "Info.plist magnet şemasını bildirmiyor"

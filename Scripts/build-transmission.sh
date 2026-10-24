@@ -28,6 +28,11 @@ EXPECTED_SHA256=""
 DEST="$ROOT/Vendor/transmission"
 KEEP_WORK=0
 TARBALL=""
+THIRD_PARTY_LICENSES=(
+  dht/LICENCE fast_float/LICENSE-MIT fmt/LICENSE libb64/LICENSE.md libdeflate/COPYING libevent/LICENSE
+  libnatpmp/LICENSE libpsl/COPYING libutp/LICENSE madler-crcany/LICENSE miniupnp/LICENSE rapidjson/license.txt
+  small/LICENSE utfcpp/LICENSE wide-integer/LICENSE_1_0.txt
+)
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -113,6 +118,14 @@ cp "$WORK/src/COPYING" "$DEST/COPYING"
 # COPYING yalnızca lisans seçimini anlatır; GPL metinleri ve izinli lisanslı üçüncü taraf dosyalarının lisansları ayrıca gelir.
 rm -rf "$DEST/licenses"
 cp -R "$WORK/src/licenses" "$DEST/licenses"
+# licenses/ yalnızca genel metinleri içerir; daemon'a derlenen üçüncü taraf kütüphanelerin telif satırlı lisansları
+# third-party/ altına kütüphane adıyla kopyalanır (googletest ve CMake modülleri ikiliye girmez). wildmat kamu malıdır,
+# lisans dosyası yoktur. Yeni sürümde liste third-party/ klasörü ve libtransmission/CMakeLists.txt ile karşılaştırılmalı.
+mkdir -p "$DEST/licenses/third-party"
+for license in "${THIRD_PARTY_LICENSES[@]}"; do
+  [ -f "$WORK/src/third-party/$license" ] || fail "Üçüncü taraf lisansı bulunamadı: third-party/$license"
+  cp "$WORK/src/third-party/$license" "$DEST/licenses/third-party/${license%%/*}.txt"
+done
 {
   echo "name=transmission-daemon"
   echo "version=$VERSION"

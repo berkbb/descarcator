@@ -58,7 +58,8 @@ add_engine transmission transmission-daemon
 add_engine rclone rclone
 cp "$ROOT/Vendor/aria2/COPYING" "$APP/Contents/Resources/aria2-License.txt"
 cp "$ROOT/Vendor/rclone/COPYING" "$APP/Contents/Resources/rclone-License.txt"
-# Transmission'ın COPYING dosyası lisans seçimini anlatır; GPL metinleri ve izinli lisanslar arkasına eklenir.
+# Transmission'ın COPYING dosyası lisans seçimini anlatır; GPL metinleri, izinli lisanslar ve daemon'a derlenen üçüncü
+# taraf kütüphanelerin telif satırlı lisansları arkasına eklenir.
 {
   cat "$ROOT/Vendor/transmission/COPYING"
   for license in gpl-2.0.txt gpl-3.0.txt mit.txt bsd-3-clause.txt; do
@@ -66,6 +67,10 @@ cp "$ROOT/Vendor/rclone/COPYING" "$APP/Contents/Resources/rclone-License.txt"
       printf '\n\n==================== %s ====================\n\n' "$license"
       cat "$ROOT/Vendor/transmission/licenses/$license"
     fi
+  done
+  for license in "$ROOT/Vendor/transmission/licenses/third-party/"*.txt; do
+    printf '\n\n==================== third-party/%s ====================\n\n' "$(basename "$license" .txt)"
+    cat "$license"
   done
 } > "$APP/Contents/Resources/transmission-License.txt"
 
