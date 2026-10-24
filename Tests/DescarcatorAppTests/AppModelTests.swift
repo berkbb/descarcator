@@ -538,6 +538,50 @@ struct AppModelTests {
         await fixture.shutdown()
     }
 
+    /// rclone yarım dosya adını kaynaktan ve hedeften türetir: durdurulan iş bitmeden yeni iş başlarsa eski işin
+    /// temizliği yeni işin `.partial` dosyasını siler ("chtimes … .partial: no such file or directory"). Duraklatıp
+    /// hemen sürdürmek, eski iş bitene kadar yeni işi bekletmelidir.
+    @Test func rclonePauseAndImmediateResumeKeepThePartialFile() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let server = fixture.root.appendingPathComponent("server", isDirectory: true)
+        try FileManager.default.createDirectory(at: server, withIntermediateDirectories: true)
+        let payload = Data((0..<12_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        try payload.write(to: server.appendingPathComponent("parca.bin"))
+        let client = try #require(await model.rclone.client)
+        try await client.createRemote(name: "sunucu", type: "alias", parameters: ["remote": server.path])
+        await model.refreshRemotes()
+        // Yerelden yerele kopyada rclone indirme sınırını tek başına uygulamaz: iki yön de sınırlanır (≈8 sn/iş).
+        fixture.settings.downloadLimitKB = 1500
+        fixture.settings.uploadLimitKB = 1500
+        model.applyEngineSettings()
+        model.sidebarSelection = .remote("sunucu")
+        model.selectRemote("sunucu")
+        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.count == 1 })
+        model.download(try #require(model.browser?.entries))
+        #expect(await waitUntil(model) { model.transfers.contains { $0.name == "parca.bin" && $0.status == .downloading } })
+        let id = try #require(model.transfers.first { $0.name == "parca.bin" }?.id)
+
+        for _ in 0..<4 {
+            #expect(await waitUntil(model, timeout: 20) { (model.transfer(id)?.completedBytes ?? 0) > 0 })
+            model.pause([id])
+            #expect(await waitUntil(model) { model.transfer(id)?.status == .paused })
+            // Durdurma sürerken sürdürülür (aradaki bekleme yok).
+            model.resume([id])
+            #expect(await waitUntil(model) { model.transfer(id)?.status == .downloading })
+        }
+        fixture.settings.downloadLimitKB = 0
+        fixture.settings.uploadLimitKB = 0
+        model.applyEngineSettings()
+        #expect(await waitUntil(model, timeout: 60) { model.transfer(id)?.status == .completed })
+        #expect(try Data(contentsOf: fixture.downloads.appendingPathComponent("parca.bin")) == payload)
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: fixture.downloads.path).filter { $0.hasSuffix(".partial") }
+        #expect(leftovers.isEmpty)
+        await fixture.shutdown()
+    }
+
     @Test func engineFailureIsReportedAndRestartable() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanUp() }

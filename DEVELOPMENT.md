@@ -35,7 +35,7 @@ This rewrites the three `Localizable.strings` and `InfoPlist.strings` files and 
 | `EngineModelTests` | aria2/Transmission/rclone mapping, configuration safety, session handshake, bandwidth format, names, paths, connections, link routing, records, quarantine, Trash containment |
 | `LiveEngineTests` | the real bundled engines: aria2 download + renaming + quarantine, Transmission seeding/stop/start/remove, rclone remotes/list/copy both ways/delete |
 | `RcloneConfigTests` | config state detection, private backups, `--password-command` and shell quoting, no secret in `rcd` arguments, config step parsing and rc requests, file watching, and a live round trip with a temporary keychain (encrypt, `rcd`, Terminal lines, external change, decrypt) |
-| `AppModelTests` | `AppModel` with all three engines: link download and persistence across relaunch, torrent lifecycle, remote browser (download, no overwrite, upload, folders, delete, pause/resume), engine failure and restart, encryption only after consent (backup, Terminal, file watching, decrypt), browser sign-in against a local fake OAuth provider (success, cancel, timeout, duplicate name) |
+| `AppModelTests` | `AppModel` with all three engines: link download and persistence across relaunch, torrent lifecycle, remote browser (download, no overwrite, upload, folders, delete, pause/resume), pause and immediate resume of an rclone download without losing its partial file, engine failure and restart, encryption only after consent (backup, Terminal, file watching, decrypt), browser sign-in against a local fake OAuth provider (success, cancel, timeout, duplicate name) |
 | `ViewRenderTests` | every screen in three languages (light and dark); `DESCARCATOR_SNAPSHOT_DIR` writes PNGs |
 | `LocalizationTests`, `HardcodedTextGuardTests` | 1:1 trilingual tables, Info.plist names, no literal text, labelled icon buttons, SPDX headers |
 
@@ -45,5 +45,5 @@ No test leaves the Mac: HTTP is served by a local `rclone serve http`, torrents 
 
 - aria2 runs with `continue=false`: with it on, aria2 would append to an unrelated same-named file.
 - `AppModel.refresh()` is single-flight; rclone starts are marked before they are awaited, so a transfer cannot be started twice.
-- rclone runs with `--local-no-clone`, bandwidth limits use `UP:DOWN` with byte suffixes, and pausing waits until the stopped job has finished.
+- rclone runs with `--local-no-clone`, bandwidth limits use `UP:DOWN` with byte suffixes, and pausing waits until the stopped job has finished; a transfer whose old job is still stopping is not restarted (`stoppingRcloneTransfers`), because rclone's partial name `<name>.<crc32>.partial` is the same for both jobs.
 - Transmission's default partial-file folder (`~/Downloads`) is disabled; partial files stay in the chosen folder as `.part`.

@@ -12,6 +12,7 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 - `Scripts/package-engine-sources.sh` and `dist/Descarcator-<version>-engine-sources.tar.gz`: the GPL corresponding source for the bundled aria2 and Transmission (verified upstream source packages, build scripts, `SOURCE.txt` records and rebuild instructions), built by `package.sh` next to the `.dmg` and listed in `SHA256SUMS.txt`.
 
 ### Fixed
+- Pausing a server transfer and resuming it quickly no longer fails with "chtimes … .partial: no such file or directory": rclone names the partial file from the source and target, so the stopped job's cleanup deleted the new job's file. A resumed transfer now waits until the stopped job has finished (up to 30 s).
 - `transmission-License.txt` now includes the license and copyright notice of every library compiled into `transmission-daemon` (libevent, libnatpmp, miniupnpc, dht, libdeflate, libpsl, libutp, RapidJSON, fast_float, {fmt}, crcany, small, UTF8-CPP, wide-integer, libb64); `verify_bundle.sh` checks each one.
 - `THIRD_PARTY_NOTICES.md` lists those libraries, says where the corresponding source is published, drops the link to the private Copiator repository and records that Arhivar is GPL-3.0 since October 2026.
 

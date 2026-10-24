@@ -55,3 +55,8 @@
 - **Context:** Calling an optional closure unwrapped with `#require` in one expression crashed `swift-frontend` (Swift 6.4, `recordArgumentList` assertion).
 - **Guardrail:** Unwrap into a local first (`let action = try #require(alert.action); action()`).
 
+## Episode 12: Pause and Quick Resume Deleted the New Partial File
+- **Context:** `remoteBrowserListsDownloadsAndUploads` failed under the full parallel run with "chtimes …/buyuk.bin.<hex>.partial: no such file or directory"; it passed alone.
+- **Root Cause:** rclone derives the partial name from the target and the source fingerprint (`copy.checkPartial`, crc32), so a restarted copy uses the same `.partial` name. `pause` marked the record paused before the stopped job had finished; a resume in between started the new job, and the old job's `removeFailedPartialCopy` then unlinked the new job's file.
+- **Guardrail:** `stoppingRcloneTransfers` keeps a transfer out of `startQueuedRcloneTransfers` until its stopped job reports finished (`stopRcloneJob(_:for:)`, up to 30 s). `rclonePauseAndImmediateResumeKeepThePartialFile` reproduces the race (2 of 3 runs failed without the fix).
+

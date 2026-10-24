@@ -453,6 +453,11 @@ final class AppModel {
     }
 
     private var rcloneProgress: [TransferID: RcloneProgress] = [:]
+    /// Eski işi durdurulmakta olan rclone aktarımları; iş bitmeden yeniden başlatılmaz. rclone yarım dosya adını kaynaktan
+    /// ve hedeften türetir (`<ad>.<crc32>.partial`): durdurulan iş kendi yarım dosyasını silerken aynı adla yazmaya
+    /// başlayan yeni işin dosyasını da silerdi ("chtimes … .partial: no such file or directory").
+    /// Değer, aynı aktarım için süren durdurma sayısıdır (hızlı duraklat/sürdür/duraklat üst üste binebilir).
+    @ObservationIgnored private var stoppingRcloneTransfers: [TransferID: Int] = [:]
 
     private func refreshRcloneJobs(_ client: RcloneClient) async {
         for (id, record) in records where id.engine == .rclone && record.status.isActive {
@@ -499,11 +504,17 @@ final class AppModel {
         }
     }
 
-    /// rclone işini durdurur ve gerçekten bitene kadar bekler (en çok 10 sn): sürdürülünce yeni iş aynı hedefe yazar.
-    private func stopRcloneJob(_ job: Int) async {
+    /// rclone işini durdurur ve gerçekten bitene kadar bekler (en çok 30 sn): sürdürülünce yeni iş aynı yarım dosyaya
+    /// yazar. Beklerken aktarım `stoppingRcloneTransfers`'ta tutulur, sıradan başlatılmaz.
+    private func stopRcloneJob(_ job: Int, for id: TransferID) async {
+        stoppingRcloneTransfers[id, default: 0] += 1
+        defer {
+            let remaining = (stoppingRcloneTransfers[id] ?? 1) - 1
+            stoppingRcloneTransfers[id] = remaining > 0 ? remaining : nil
+        }
         guard let client = await rclone.client else { return }
         try? await client.stopJob(job)
-        for _ in 0..<100 {
+        for _ in 0..<300 {
             if (try? await client.jobStatus(job))?.finished != false { return }
             try? await Task.sleep(for: .milliseconds(100))
         }
@@ -514,7 +525,9 @@ final class AppModel {
         let running = records.values.filter { $0.id.engine == .rclone && $0.status.isActive && $0.status != .queued }.count
         var slots = settings.maxActiveDownloads - running
         guard slots > 0 else { return }
-        let queued = records.values.filter { $0.id.engine == .rclone && $0.status == .queued }.sorted { $0.addedAt < $1.addedAt }
+        // Eski işi hâlâ duran aktarım sırada bekler; bir sonraki yenilemede başlatılır.
+        let queued = records.values.filter { $0.id.engine == .rclone && $0.status == .queued && stoppingRcloneTransfers[$0.id] == nil }
+            .sorted { $0.addedAt < $1.addedAt }
         for record in queued where slots > 0 {
             guard let spec = record.rclone else { continue }
             // Başlatma çağrısı beklenirken kayıt artık sırada değildir (başka bir geçiş onu yeniden başlatmasın).
@@ -678,7 +691,7 @@ final class AppModel {
                         records[transfer.id]?.note = .restartsCurrentFile
                         rcloneProgress[transfer.id] = nil
                         recordsDirty = true
-                        if let job { await stopRcloneJob(job) }
+                        if let job { await stopRcloneJob(job, for: transfer.id) }
                     }
                 } catch {
                     showToast(settings.engineError(error), systemImage: "exclamationmark.triangle")
@@ -774,7 +787,7 @@ final class AppModel {
                 case .rclone:
                     let job = records[transfer.id]?.rclone?.jobID
                     records[transfer.id]?.rclone?.jobID = nil
-                    if let job { await stopRcloneJob(job) }
+                    if let job { await stopRcloneJob(job, for: transfer.id) }
                     rcloneProgress[transfer.id] = nil
                 }
                 if trashData, transfer.direction == .download, let path = transfer.localPath ?? records[transfer.id]?.localPath.map({ URL(fileURLWithPath: $0) }),
