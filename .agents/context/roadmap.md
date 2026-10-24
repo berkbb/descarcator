@@ -11,7 +11,7 @@
 
 Dependency groups in priority order, decided with the user on 2026-10-24. Inside a group, an arrow means the item on the left comes first. Item numbers are stable IDs; the sections below keep the topic order.
 
-1. **Cloud accounts and the connection sheet (High):** 54 → 33 → 32 → 50 → 53; 55 and 56 alongside 54; 36.
+1. **Cloud accounts and the connection sheet (High):** 54 → 33 → 57 → 32 → 50 → 53; 55 and 56 alongside 54; 36.
 2. **Editing files on servers (High):** 28 + 47 → 7 → 43, 42; 35 after 28; 38 with 39.
 3. **Finder mount (High):** 44 → 45 → 41, 52; 46 after 11.
 4. **Security (High):** 1 after 44.
@@ -105,6 +105,7 @@ Features of Cyberduck that the remote browser lacks today (audited 2026-10-24 ag
     - **Depends on:** 45 (restoring state at launch)
 42. ⬜ **[Low] Copy a remote item's address** (`sftp://…`, `https://…`) to the clipboard.
 43. ⬜ **[Low] Create an empty file** on the server.
+57. ⬜ **[Medium] Disconnect a remote connection** (Cyberduck parity, added with the user on 2026-10-24; matters most for FTP): a "Disconnect" toolbar button and menu item (⌘Y) while a remote is open in the browser. Disconnecting ends the browsing session for that remote: its browser state is cleared and rclone drops the cached backend so idle FTP, SFTP and SMB connections really close (the bundled rclone v1.75.2 has `fscache/clear` and `fscache/entries`; prefer dropping only that remote's entry without disturbing other remotes or running jobs, with lower `--ftp-idle-timeout` / `--sftp-idle-timeout` as a backstop). Running transfers for the remote are never cut silently: the user chooses whether they keep running or stop (no data loss either way). An optional "Ask before disconnecting" setting, as in Cyberduck and Mountain Duck, and the sidebar shows which remotes have an open session. Tested against a local FTP server started by the tests (`rclone serve ftp` on 127.0.0.1), counting the server-side connections before and after.
 
 ### Finder Mount (Mountain Duck parity)
 
