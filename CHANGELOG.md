@@ -12,6 +12,7 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 - `Scripts/package-engine-sources.sh` and `dist/Descarcator-<version>-engine-sources.tar.gz`: the GPL corresponding source for the bundled aria2 and Transmission (verified upstream source packages, build scripts, `SOURCE.txt` records and rebuild instructions), built by `package.sh` next to the `.dmg` and listed in `SHA256SUMS.txt`.
 
 ### Fixed
+- The "Using your own client ID" link in the sign-in sheet appears only at the client ID steps, not at later questions such as the shared drive question.
 - App tests stop every engine and helper process in their cleanup (`defer { await fixture.cleanUp() }`), so a test that fails part-way no longer leaves `rclone rcd` or `transmission-daemon` running with launchd as parent.
 - Pausing a server transfer and resuming it quickly no longer fails with "chtimes … .partial: no such file or directory": rclone names the partial file from the source and target, so the stopped job's cleanup deleted the new job's file. A resumed transfer now waits until the stopped job has finished (up to 30 s).
 - `transmission-License.txt` now includes the license and copyright notice of every library compiled into `transmission-daemon` (libevent, libnatpmp, miniupnpc, dht, libdeflate, libpsl, libutp, RapidJSON, fast_float, {fmt}, crcany, small, UTF8-CPP, wide-integer, libb64); `verify_bundle.sh` checks each one.

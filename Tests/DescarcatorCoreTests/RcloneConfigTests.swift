@@ -84,6 +84,11 @@ import Testing
         let note = try RcloneConfigStep(["State": "", "Option": .null, "Error": "No Shared Drives found in your account"])
         #expect(note.isFinished && note.error == "No Shared Drives found in your account")
         #expect(throws: RPCError.self) { try RcloneConfigStep(.array([])) }
+
+        // Kendi istemci kimliğine yardım bağlantısı yalnızca istemci kimliği adımlarında gösterilir.
+        let clientSteps = ["config_shared_client_id", "client_id", "client_secret"].map { RcloneConfigStep(state: "s", option: $0) }
+        #expect(clientSteps.allSatisfy { $0.isClientIDStep })
+        #expect(!step.isClientIDStep && !done.isClientIDStep)
     }
 
     @Test func remoteSetupUsesTheNonInteractiveStateMachine() async throws {

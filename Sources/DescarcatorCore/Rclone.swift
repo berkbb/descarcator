@@ -89,6 +89,9 @@ public struct RcloneConfigStep: Equatable, Sendable {
 
     public var isFinished: Bool { option == nil }
 
+    /// Google'ın paylaşılan istemci kimliği sorusu ya da kendi istemci kimliğinin ve gizli anahtarının soruları.
+    public var isClientIDStep: Bool { ["config_shared_client_id", "client_id", "client_secret"].contains(option ?? "") }
+
     public init(state: String, option: String?, help: String = "", type: String = "string", defaultValue: String = "",
                 choices: [Choice] = [], isExclusive: Bool = false, isRequired: Bool = false, isPassword: Bool = false,
                 error: String? = nil) {

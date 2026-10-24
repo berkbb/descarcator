@@ -291,8 +291,11 @@ private struct RemoteSetupView: View {
             content
                 .frame(maxWidth: .infinity, minHeight: 160, alignment: .topLeading)
             HStack {
-                Button(settings.t(.connectionOwnClientHelp)) { NSWorkspace.shared.open(setup.profile.documentation) }
-                    .buttonStyle(.link)
+                // Yalnızca istemci kimliği adımında (sonraki sorularda, ör. ortak drive sorusunda, anlamsız).
+                if case .question(let step) = setup.phase, step.isClientIDStep {
+                    Button(settings.t(.connectionOwnClientHelp)) { NSWorkspace.shared.open(setup.profile.documentation) }
+                        .buttonStyle(.link)
+                }
                 Spacer()
                 Button(settings.t(.buttonCancel), role: .cancel) { close() }
                     .keyboardShortcut(.cancelAction)
