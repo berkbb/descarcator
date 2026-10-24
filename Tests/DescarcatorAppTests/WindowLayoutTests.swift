@@ -57,8 +57,10 @@ enum WindowLayoutHarness {
         case firstPageICloud
         /// Amazon S3, "Yeni yüklemeler için varsayılanlar" bölümü açık (beş alan ve açıklaması).
         case firstPageS3UploadDefaults
+        /// Paylaşım bağlantısı sayfası, bağlantı oluşturulmuş (uzun imzalı adres, not, bitiş zamanı).
+        case shareLinkCreated
 
-        var opensSheet: Bool { self != .browserSharedGoogle && self != .browserSwitchClient }
+        var opensSheet: Bool { ![.browserSharedGoogle, .browserSwitchClient, .shareLinkCreated].contains(self) }
     }
 
     /// - Returns: Çıkış kodu (0 başarı; 3 sayfa açılmadı).
@@ -105,7 +107,14 @@ enum WindowLayoutHarness {
         defer { window.close() }
         layOut(window, width: 1120)
 
-        if scenario.opensSheet {
+        if scenario == .shareLinkCreated {
+            let file = RemoteEntry(path: "Belge 1.pdf", name: "Belge 1.pdf", size: 1_000_000, modified: nil, isDirectory: false)
+            let url = URL(string: "https://kova.s3.eu-west-1.amazonaws.com/Belge%201.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEXAMPLE%2F20261024%2Feu-west-1%2Fs3%2Faws4_request&X-Amz-Date=20261024T182457Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")!
+            model.shareLinkRequest = ShareLinkRequest(remote: RemoteConnection(name: "s3", type: "s3"), entry: file,
+                                                      preview: RemoteShareLink(url: url, expires: Date(timeIntervalSince1970: 1_792_900_000)))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            guard window.attachedSheet != nil else { return 3 }
+        } else if scenario.opensSheet {
             let client = RcloneClient(port: 1, user: "", password: "", transport: LoopbackTransport())
             let setup: RemoteSetup
             if scenario == .reauthorization {

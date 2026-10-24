@@ -53,6 +53,9 @@ struct RemoteBrowserView: View {
                             if entries.count == 1, let entry = entries.first, entry.isDirectory {
                                 Button(settings.t(.browserOpen), systemImage: "folder") { model.navigate(to: entry.path) }
                             }
+                            if entries.count == 1, let entry = entries.first, model.canShareLink(entry) {
+                                Button(settings.t(.browserShareLink), systemImage: "link") { model.requestShareLink(entry) }
+                            }
                             Divider()
                             Button(settings.t(.browserDelete), systemImage: "trash", role: .destructive) { model.requestDeleteRemote(entries) }
                         }
@@ -77,6 +80,7 @@ struct RemoteBrowserView: View {
                 }
             }
             .toolbar { browserToolbar(state) }
+            .sheet(item: $model.shareLinkRequest) { ShareLinkSheet(request: $0) }
             .alert(settings.t(.browserNewFolderTitle), isPresented: $model.newFolderPrompt) {
                 TextField(settings.t(.browserNewFolderPlaceholder), text: $newFolderName)
                 Button(settings.t(.browserNewFolderCreate)) {

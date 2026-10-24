@@ -35,6 +35,11 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
   - Clicking a server resolves its Bonjour host name and port (`DNSServiceResolve`) and opens the connection sheet with the profile, server, port (for WebDAV the address with the TXT record's path) and a free connection name filled in.
   - `Info.plist` declares `NSBonjourServices` and an `NSLocalNetworkUsageDescription`, translated in Turkish, English and Romanian.
   - The SMB profile gains a port field (default 445).
+- **Share Link…** in the remote browser's context menu, for backends whose rclone backend supports public links (`operations/fsinfo` → `PublicLink`, read once per connection). It uses `operations/publiclink`.
+  - S3 (presigned), B2 and Azure Blob Storage links are signed: the user picks 1 hour, 1 day or 7 days, nothing changes on the server, and the real expiry is read from the link itself (S3 `X-Amz-Date` + `X-Amz-Expires`, Azure `se`).
+  - Google Drive, Dropbox, OneDrive, Box and pCloud share the item publicly. The sheet says so and that the link does not expire.
+  - The link is created only when the user clicks **Create Link**. It is then copied to the clipboard and shown with its expiry.
+  - Signed links are not offered for folders, which cannot be presigned.
 - A start folder per connection: the browser opens there, and Up and the path bar still reach the root. It is kept in Descarcator's settings, not in `rclone.conf`.
 - Anonymous FTP sign-in (user `anonymous`), as in Cyberduck.
 - Sign In Again for connections to browser sign-in services (sidebar menu, and a one-click notice above the file list when a connection still uses rclone's shared app and Descarcator's own registration exists). It reruns rclone's config flow on the existing remote, answers "refresh the token?" itself, and keeps the connection's other settings; Cancel, or a new sign-in whose root folder cannot be listed, writes the remote back exactly as it was. A setup that is being cleaned up is awaited before the same name is used again.

@@ -11,7 +11,7 @@
 
 Dependency groups in priority order, decided with the user on 2026-10-24. Inside a group, an arrow means the item on the left comes first. Item numbers are stable IDs; the sections below keep the topic order.
 
-1. **Cloud accounts and the connection sheet (High):** 54; 36.
+1. **Cloud accounts and the connection sheet (High):** 54 (code shipped; waiting for the user's registrations).
 2. **Editing files on servers (High):** 28 + 47 → 7 → 43, 42; 35 after 28; 38 with 39.
 3. **Finder mount (High):** 44 → 45 → 41, 52; 46 after 11.
 4. **Security (High):** 1 after 44.
@@ -93,7 +93,6 @@ Features of Cyberduck that the remote browser lacks today (audited 2026-10-24 ag
 34. ⬜ **[Low] Back/forward history** in the remote browser (today only Up and the path bar), with ⌘[ and ⌘].
 35. ⬜ **[Low] Quick Look preview** of remote files: size-limited download to a quarantined temporary cache, shown with `QLPreviewPanel`.
     - **Depends on:** 28
-36. ⬜ **[Low] Share links** for backends that support them (`operations/publiclink`: S3 presigned URLs, Dropbox, Google Drive, OneDrive), copied to the clipboard with the expiry shown.
 37. ⬜ **[Low] Multiple browser windows or tabs** so two remotes can be open side by side; today the app has a single main window.
 38. ⬜ **[Low] "Download To…" and "Download As…":** choose the folder or the name for a single download, with an optional "open after download".
     - **Unblocks:** 39 (build them together)

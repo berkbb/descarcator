@@ -72,6 +72,15 @@ struct NewConnectionRequest: Identifiable {
     var mode: Mode = .new
 }
 
+/// Paylaşım bağlantısı sayfası.
+struct ShareLinkRequest: Identifiable {
+    let id = UUID()
+    let remote: RemoteConnection
+    let entry: RemoteEntry
+    /// Ekran dışı çizim ve düzen testleri: sayfa bağlantı oluşturulmuş olarak açılır.
+    var preview: RemoteShareLink?
+}
+
 /// Bağlantı değiştirilemedi.
 enum ConnectionChangeError: Error, Equatable {
     /// Bağlantının süren aktarımları var (ad değiştirilirse işleri eski adla sürerdi).
@@ -145,6 +154,14 @@ final class AppModel {
     /// Açık oturumu olan bağlantılar (kenar çubuğunda işaretlenir): tarayıcıda açık olan, aktarımı süren ya da rclone'un
     /// önbelleğinde arka ucunun hâlâ durduğu (son `sessionLifetime` içinde kullanılan) bağlantılar.
     private(set) var openSessions: Set<String> = []
+    /// Bağlantıların rclone özellikleri (`operations/fsinfo`; ör. `PublicLink`), tarayıcıda açılınca bir kez okunur.
+    private(set) var remoteFeatures: [String: Set<String>] = [:]
+    var shareLinkRequest: ShareLinkRequest?
+    /// Panoya metin yazar (testler kullanıcının panosuna dokunmadan değiştirir).
+    @ObservationIgnored var copyText: (String) -> Void = { text in
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
     /// Yerel ağda Bonjour ile bulunan sunucular (kenar çubuğunda "Bu ağda").
     private(set) var nearbyServers: [NearbyServer] = []
     @ObservationIgnored private var bonjour: BonjourBrowser?
@@ -914,8 +931,7 @@ final class AppModel {
 
     func copySource(_ id: TransferID) {
         guard let source = transfer(id)?.source else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(source, forType: .string)
+        copyText(source)
         showToast(settings.t(.toastCopied), systemImage: "doc.on.clipboard")
     }
 
@@ -1100,6 +1116,31 @@ final class AppModel {
 
     func nearbyForPreview(_ servers: [NearbyServer]) { nearbyServers = servers }
 
+    // MARK: - Paylaşım bağlantıları
+
+    /// Öğe için paylaşım bağlantısı oluşturulabilir: arka uç `PublicLink` destekler; imzalı bağlantılar (S3, B2, Azure)
+    /// klasörler için verilmez.
+    func canShareLink(_ entry: RemoteEntry) -> Bool {
+        guard let remote = browser?.remote, remoteFeatures[remote.name]?.contains("PublicLink") == true else { return false }
+        return !(entry.isDirectory && RemoteShareLink.signsLinks(type: remote.type))
+    }
+
+    func requestShareLink(_ entry: RemoteEntry) {
+        guard let remote = browser?.remote, canShareLink(entry) else { return }
+        shareLinkRequest = ShareLinkRequest(remote: remote, entry: entry)
+    }
+
+    /// Bağlantıyı oluşturur ve panoya kopyalar.
+    func createShareLink(_ request: ShareLinkRequest, expiry: ShareLinkExpiry?) async throws -> RemoteShareLink {
+        guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
+        let link = try await client.publicLink(request.remote, path: request.entry.path, expire: expiry)
+        touchSession(request.remote.name)
+        copyText(link.url.absoluteString)
+        return link
+    }
+
+    func featuresForPreview(_ remote: String, _ features: Set<String>) { remoteFeatures[remote] = features }
+
     /// Kenar çubuğunda seçili bağlantının adı.
     var selectedRemoteName: String? {
         if case .remote(let name) = sidebarSelection { return name }
@@ -1172,6 +1213,9 @@ final class AppModel {
         do {
             let entries = try await client.list(state.remote, path: state.path)
             touchSession(state.remote.name)
+            if remoteFeatures[state.remote.name] == nil, let features = try? await client.features(state.remote) {
+                remoteFeatures[state.remote.name] = features
+            }
             guard browser?.remote.name == state.remote.name, browser?.path == state.path else { return }
             browser?.entries = entries.sorted { lhs, rhs in
                 if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }

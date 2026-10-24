@@ -110,6 +110,20 @@ final class Fixture {
         return (process, port)
     }
 
+    /// Yerel S3 sunucusu (`rclone serve s3`, yalnızca 127.0.0.1); üst düzey klasörler kovadır. Erişim anahtarı çifti
+    /// komut satırına değil `RCLONE_AUTH_KEY` ortam değişkenine (CSV, tırnaklı) yazılır. - Returns: Kapı.
+    func serveS3(_ directory: URL, accessKey: String, secretKey: String) async throws -> UInt16 {
+        let port = try #require(LoopbackPort.free())
+        let process = EngineProcess(executableURL: try #require(vendoredEngine(.rclone)),
+                                    arguments: ["serve", "s3", directory.path, "--addr", "127.0.0.1:\(port)", "--config", "/dev/null"],
+                                    environment: EngineProcess.baseEnvironment(extra: ["RCLONE_AUTH_KEY": "\"\(accessKey),\(secretKey)\""]))
+        try process.start()
+        helpers.append(process)
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline, ftpConnections(to: port, from: nil) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        return port
+    }
+
     /// 127.0.0.1:`port` ile kurulmuş TCP bağlantıları (`lsof`). `pid` verilirse yalnızca o sürecin uçları sayılır;
     /// verilmezse sunucu dinliyorsa 0 (dinlemiyorsa nil) döner.
     func ftpConnections(to port: UInt16, from pid: Int32?) -> Int? {
@@ -1186,6 +1200,63 @@ struct AppModelTests {
         #expect(model.nearbyServers.isEmpty)
     }
 
+    /// Paylaşım bağlantısı: yalnızca `PublicLink` destekleyen arka uçlarda sunulur (yerel bir S3 sunucusunda evet, takma ad
+    /// bağlantısında hayır; imzalı bağlantılar klasörlere verilmez). Ön imzalı adres istenen süreyi taşır, panoya kopyalanır
+    /// ve dosyayı gerçekten indirir. Her şey 127.0.0.1'de kalır (`rclone serve s3`).
+    @Test func shareLinksAreCreatedForBackendsThatSupportThem() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let client = try #require(await model.rclone.client)
+        let served = fixture.root.appendingPathComponent("s3", isDirectory: true)
+        try FileManager.default.createDirectory(at: served.appendingPathComponent("kova"), withIntermediateDirectories: true)
+        try Data("merhaba".utf8).write(to: served.appendingPathComponent("kova/rapor.txt"))
+        // rclone serve s3 kısa anahtarları kabul etmez; bunlar yalnızca bu test sunucusunun anahtarlarıdır.
+        let (accessKey, secretKey) = ("DESCARCATORTEST0001", "descarcator-test-secret-key-0001")
+        let port = try await fixture.serveS3(served, accessKey: accessKey, secretKey: secretKey)
+        let s3 = ConnectionDraft(name: "yerel-s3", profile: try #require(ConnectionProfile.s3Providers.first { $0.s3Provider == "Rclone" }),
+                                 values: [.accessKey: accessKey, .secretKey: secretKey, .endpoint: "http://127.0.0.1:\(port)"])
+        try await client.createRemote(name: s3.name, type: s3.kind.backend, parameters: s3.parameters)
+        let local = fixture.root.appendingPathComponent("yerel", isDirectory: true)
+        try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: local.appendingPathComponent("not.txt"))
+        try await client.createRemote(name: "yerel", type: "alias", parameters: ["remote": local.path])
+        await model.refreshRemotes()
+        var copied: [String] = []
+        model.copyText = { copied.append($0) }
+
+        // Takma ad (yerel klasör) bağlantısı paylaşım bağlantısı vermez.
+        model.sidebarSelection = .remote("yerel")
+        model.selectRemote("yerel")
+        #expect(await waitUntil(model, timeout: 15) { model.remoteFeatures["yerel"] != nil && model.browser?.entries.count == 1 })
+        #expect(!model.canShareLink(try #require(model.browser?.entries.first)))
+
+        model.sidebarSelection = .remote("yerel-s3")
+        model.selectRemote("yerel-s3")
+        #expect(await waitUntil(model, timeout: 15) { model.remoteFeatures["yerel-s3"]?.contains("PublicLink") == true })
+        let bucket = try #require(model.browser?.entries.first { $0.name == "kova" })
+        #expect(!model.canShareLink(bucket), "ön imzalı bağlantı klasöre verilmez")
+        model.navigate(to: "kova")
+        #expect(await waitUntil(model, timeout: 15) { model.browser?.entries.map(\.name) == ["rapor.txt"] })
+        let file = try #require(model.browser?.entries.first)
+        #expect(model.canShareLink(file))
+        model.requestShareLink(file)
+        let request = try #require(model.shareLinkRequest)
+        let before = Date()
+        let link = try await model.createShareLink(request, expiry: .hour)
+        #expect(link.url.host == "127.0.0.1" && link.url.path == "/kova/rapor.txt")
+        #expect(URLComponents(url: link.url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "X-Amz-Expires" }?.value == "3600")
+        let expires = try #require(link.expires)
+        #expect(abs(expires.timeIntervalSince(before.addingTimeInterval(3600))) < 120)
+        #expect(copied == [link.url.absoluteString])
+        let (data, response) = try await URLSession.shared.data(from: link.url)
+        #expect((response as? HTTPURLResponse)?.statusCode == 200 && String(decoding: data, as: UTF8.self) == "merhaba")
+        // Süresi seçilmeyen imzalı bağlantıyı rclone en çok 7 günle verir; gerçek süre adresten okunur.
+        let longest = try await model.createShareLink(request, expiry: nil)
+        #expect(longest.expires.map { abs($0.timeIntervalSinceNow - 604_800) < 120 } == true)
+    }
+
     /// rclone yarım dosya adını kaynaktan ve hedeften türetir: durdurulan iş bitmeden yeni iş başlarsa eski işin
     /// temizliği yeni işin `.partial` dosyasını siler ("chtimes … .partial: no such file or directory"). Duraklatıp
     /// hemen sürdürmek, eski iş bitene kadar yeni işi bekletmelidir.
@@ -1308,6 +1379,16 @@ struct ViewRenderTests {
         // Kenar çubuğunda açık oturum işareti; araç çubuğunda Bağlantıyı Kes.
         model.sessionsForPreview(["ev-nas"])
         render(ContentView(), model: model, settings: settings, name: "\(code)-browser")
+        // Paylaşım bağlantısı sayfası: imzalı (süre seçimi) ve oluşturulmuş bağlantı; herkese açık paylaşım notu.
+        let shareFile = RemoteEntry(path: "Belgeler/2026/rapor.pdf", name: "rapor.pdf", size: 1_234_567, modified: nil, isDirectory: false)
+        render(ShareLinkSheet(request: ShareLinkRequest(remote: RemoteConnection(name: "s3", type: "s3"), entry: shareFile)),
+               model: model, settings: settings, size: NSSize(width: 520, height: 360), name: "\(code)-sharelink-signed")
+        let sampleLink = RemoteShareLink(url: URL(string: "https://kova.s3.eu-west-1.amazonaws.com/Belgeler/2026/rapor.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20261024T182457Z&X-Amz-Expires=86400&X-Amz-Signature=abcdef0123456789")!,
+                                         expires: Date(timeIntervalSince1970: 1_792_900_000))
+        render(ShareLinkSheet(request: ShareLinkRequest(remote: RemoteConnection(name: "s3", type: "s3"), entry: shareFile, preview: sampleLink)),
+               model: model, settings: settings, size: NSSize(width: 520, height: 420), name: "\(code)-sharelink-created")
+        render(ShareLinkSheet(request: ShareLinkRequest(remote: RemoteConnection(name: "Drive", type: "drive"), entry: shareFile)),
+               model: model, settings: settings, size: NSSize(width: 520, height: 300), name: "\(code)-sharelink-public")
         // Bağlantısı kesilen bağlantı: "Bağlantı kesildi" ve Bağlan düğmesi.
         let browsing = model.browser
         model.browser = nil

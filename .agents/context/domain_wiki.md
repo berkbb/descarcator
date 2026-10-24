@@ -68,6 +68,11 @@
   - A chosen server is resolved with `DNSServiceResolve`. The result is a Bonjour host name, which keeps working when the server's IP address changes, plus a port in network byte order.
   - `NearbyServer.draft` fills the profile, host and port; WebDAV gets `http(s)://host[:port]/<TXT path>`. The connection name is sanitized to rclone's character set and made free with `copyName`.
   - Tests never browse or resolve, because both would use multicast on the local network; the resolver is injected (`AppModel.resolveNearby`).
+- **Share links (item 36, `ShareLinks.swift`):**
+  - `operations/fsinfo` lists `Features`; `PublicLink` decides whether **Share Link…** is shown.
+  - `operations/publiclink` takes `fs`, `remote` and an optional `expire`. For S3, rclone v1.75.2 presigns with `X-Amz-Expires` (no `expire` gives the 7-day maximum), and a folder fails with "Key must not be empty".
+  - Descarcator sends `expire` only to the signing backends (`s3`, `b2`, `azureblob`) and reads the real expiry from the URL.
+  - Tests run against a local `rclone serve s3`, whose `--auth-key` (set via `RCLONE_AUTH_KEY`) rejects short access keys. The presigned URL downloads the file from 127.0.0.1.
 - **Other config calls:** `config/unset` removes keys (and, like every config write, drops that remote's entries from rclone's backend cache); `core/obscure` obscures a password the way the config file stores it.
 - Every rc call, synchronous ones included, consumes a job id.
 - rclone transfers are app-managed records (`RcloneSpec`); jobs die with the engine, so interrupted transfers become paused (`TransferNote.interrupted`). Pausing stops the job and waits until it has finished (up to 30 s); resuming starts a new job (the unfinished file starts over), but not while the old job is still stopping (`stoppingRcloneTransfers`, counted per transfer). The partial name is stable (`<name>.<crc32(remote+source fingerprint)>.partial`), and a cancelled copy removes it in `removeFailedPartialCopy` before the job reports finished.
