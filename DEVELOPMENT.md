@@ -39,7 +39,7 @@ This rewrites the three `Localizable.strings` and `InfoPlist.strings` files and 
 | `ViewRenderTests` | every screen in three languages (light and dark); `DESCARCATOR_SNAPSHOT_DIR` writes PNGs |
 | `LocalizationTests`, `HardcodedTextGuardTests` | 1:1 trilingual tables, Info.plist names, no literal text, labelled icon buttons, SPDX headers |
 
-No test leaves the Mac: HTTP is served by a local `rclone serve http`, torrents are trackerless with DHT/PEX/LPD off, OAuth sign-in runs against a local fake provider (`FakeOAuthProvider`, via rclone's `auth_url`/`token_url`), and Keychain tests use throwaway keychains that are never added to the search list. Real Google and Microsoft accounts are not exercised.
+No test leaves the Mac: HTTP is served by a local `rclone serve http`, torrents are trackerless with DHT/PEX/LPD off, OAuth sign-in runs against a local fake provider (`FakeOAuthProvider`, via rclone's `auth_url`/`token_url`), and Keychain tests use throwaway keychains that are never added to the search list. Real Google and Microsoft accounts are not exercised. Every app test ends with `defer { await fixture.cleanUp() }`, which stops the engines and helper processes even when the test fails part-way.
 
 ## Stabilization Notes (1.0.0)
 

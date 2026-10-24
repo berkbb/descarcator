@@ -30,6 +30,8 @@ final class Fixture {
     /// rclone yapılandırma parolası bu geçici anahtar zincirine yazılır (giriş anahtar zincirine dokunulmaz).
     let keychain: TemporaryKeychain
     var downloads: URL { root.appendingPathComponent("downloads", isDirectory: true) }
+    /// Testin başlattığı yardımcı süreçler (rclone serve http); `cleanUp` durdurur.
+    private var helpers: [EngineProcess] = []
 
     init(root existing: URL? = nil, suite existingSuite: String? = nil, keychain existingKeychain: TemporaryKeychain? = nil) throws {
         root = existing ?? DownloadTrash.resolved(FileManager.default.temporaryDirectory
@@ -60,10 +62,31 @@ final class Fixture {
         await model.prepareForTermination()
     }
 
-    func cleanUp() {
+    /// Her testte `defer { await fixture.cleanUp() }`: test yarıda kalsa da (`try #require` fırlatsa da) motorlar ve
+    /// yardımcı süreçler durdurulur, sonra dosyalar silinir. Durdurulmayan rclone rcd ve transmission-daemon test
+    /// bittikten sonra üst süreci launchd olarak çalışmayı sürdürürdü. Daha önce `shutdown` çağrıldıysa yeniden
+    /// durdurmak zararsızdır.
+    func cleanUp() async {
+        await shutdown()
+        for process in helpers { await process.terminate(gracePeriod: 2) }
+        helpers = []
         keychain.delete()
         defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: root)
+    }
+
+    /// Uygulamanın kendi HTTP sunucusu yerine rclone'un "serve http" komutu (yalnızca 127.0.0.1).
+    func serve(_ directory: URL) async throws -> (EngineProcess, UInt16) {
+        let port = try #require(LoopbackPort.free())
+        let process = EngineProcess(executableURL: try #require(vendoredEngine(.rclone)),
+                                    arguments: ["serve", "http", directory.path, "--addr", "127.0.0.1:\(port)", "--config", "/dev/null"],
+                                    environment: EngineProcess.baseEnvironment())
+        try process.start()
+        helpers.append(process)
+        let url = URL(string: "http://127.0.0.1:\(port)/")!
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline, (try? await URLSession.shared.data(from: url)) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        return (process, port)
     }
 }
 
@@ -246,22 +269,9 @@ func makeTorrent(name: String, data: Data, pieceLength: Int = 16 << 10) -> Data 
 @Suite(.serialized, .enabled(if: allEnginesAvailable))
 @MainActor
 struct AppModelTests {
-    /// Uygulamanın kendi HTTP sunucusu yerine rclone'un "serve http" komutu (yalnızca 127.0.0.1).
-    func serve(_ directory: URL) async throws -> (EngineProcess, UInt16) {
-        let port = try #require(LoopbackPort.free())
-        let process = EngineProcess(executableURL: try #require(vendoredEngine(.rclone)),
-                                    arguments: ["serve", "http", directory.path, "--addr", "127.0.0.1:\(port)", "--config", "/dev/null"],
-                                    environment: EngineProcess.baseEnvironment())
-        try process.start()
-        let url = URL(string: "http://127.0.0.1:\(port)/")!
-        let deadline = Date().addingTimeInterval(15)
-        while Date() < deadline, (try? await URLSession.shared.data(from: url)) == nil { try? await Task.sleep(for: .milliseconds(100)) }
-        return (process, port)
-    }
-
     @Test func launchesAllEnginesAndDownloadsALinkWithQuarantine() async throws {
         let fixture = try Fixture()
-        defer { fixture.cleanUp() }
+        defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
         for kind in EngineKind.allCases {
@@ -271,7 +281,7 @@ struct AppModelTests {
         let www = fixture.root.appendingPathComponent("www", isDirectory: true)
         try FileManager.default.createDirectory(at: www, withIntermediateDirectories: true)
         try Data(repeating: 7, count: 2_000_000).write(to: www.appendingPathComponent("tool.command"))
-        let (server, port) = try await serve(www)
+        let (server, port) = try await fixture.serve(www)
         let link = try #require(LinkClassifier.classify("http://127.0.0.1:\(port)/tool.command"))
         let failed = await model.add([link], directory: fixture.downloads)
         #expect(failed.isEmpty)
@@ -294,6 +304,7 @@ struct AppModelTests {
         await fixture.shutdown()
         await server.terminate(gracePeriod: 2)
         let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        defer { await reopened.cleanUp() }
         await reopened.model.launch()
         // Şifreli rclone yapılandırması yeniden açılışta anahtar zincirindeki parolayla açılır.
         #expect(reopened.model.engineStates[.rclone]?.isRunning == true)
@@ -302,12 +313,11 @@ struct AppModelTests {
             reopened.model.transfers.contains { $0.id == transfer.id && $0.status == .completed }
         }
         #expect(restored)
-        await reopened.shutdown()
     }
 
     @Test func torrentLifecycleThroughTheModel() async throws {
         let fixture = try Fixture()
-        defer { fixture.cleanUp() }
+        defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
         let payload = Data((0..<1_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
@@ -337,12 +347,11 @@ struct AppModelTests {
         model.requestRemove([id], trashData: false)
         #expect(await waitUntil(model) { model.transfers.isEmpty })
         #expect(FileManager.default.fileExists(atPath: fixture.downloads.appendingPathComponent("seed.bin").path), "veri silinmemeli")
-        await fixture.shutdown()
     }
 
     @Test func remoteBrowserListsDownloadsAndUploads() async throws {
         let fixture = try Fixture()
-        defer { fixture.cleanUp() }
+        defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
         let remoteRoot = fixture.root.appendingPathComponent("server", isDirectory: true)
@@ -409,14 +418,13 @@ struct AppModelTests {
         model.applyEngineSettings()
         model.resume([bigID])
         #expect(await waitUntil(model, timeout: 60) { model.transfer(bigID)?.status == .completed })
-        await fixture.shutdown()
     }
 
     /// Bağlantı içeren düz metin yapılandırma yalnızca onayla şifrelenir; yedek kalır, Terminal satırları çalışır,
     /// Terminal'de eklenen bağlantı yeniden başlatmadan görünür, şifreleme geri alınabilir.
     @Test func plainConfigIsEncryptedOnlyAfterConsent() async throws {
         let fixture = try Fixture()
-        defer { fixture.cleanUp() }
+        defer { await fixture.cleanUp() }
         let rclone = try #require(vendoredEngine(.rclone))
         let config = fixture.settings.rcloneConfigURL
         let server = fixture.root.appendingPathComponent("server", isDirectory: true)
@@ -453,12 +461,11 @@ struct AppModelTests {
         #expect(RcloneConfigFile.state(of: config) == .plain)
         #expect(model.rcloneConfigState == .plain && fixture.settings.rcloneEncryptConfig == false)
         #expect(model.remotes.map(\.name) == ["sunucu", "terminal"])
-        await fixture.shutdown()
     }
 
     @Test func declinedEncryptionIsNotOfferedAgain() async throws {
         let fixture = try Fixture()
-        defer { fixture.cleanUp() }
+        defer { await fixture.cleanUp() }
         let config = fixture.settings.rcloneConfigURL
         try FileManager.default.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("[yerel]\ntype = local\n".utf8).write(to: config)
@@ -470,18 +477,18 @@ struct AppModelTests {
         await fixture.shutdown()
 
         let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        defer { await reopened.cleanUp() }
         await reopened.model.launch()
         #expect(reopened.model.alert == nil)
         #expect(RcloneConfigFile.state(of: config) == .plain)
         #expect(reopened.model.remotes.map(\.name) == ["yerel"])
-        await reopened.shutdown()
     }
 
     /// Tarayıcıyla oturum açma, yerel sahte bir OAuth sağlayıcısıyla uçtan uca (rclone'un gerçek 53682 sunucusu):
     /// başarılı oturum ve sonraki soru, vazgeçme ve zaman aşımı.
     @Test func browserSignInCompletesCancelsAndTimesOut() async throws {
         let fixture = try Fixture()
-        defer { fixture.cleanUp() }
+        defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
         // Yeni (boş) yapılandırma sormadan şifrelenir: belirteç hiçbir zaman düz metne yazılmaz.
@@ -535,7 +542,6 @@ struct AppModelTests {
         duplicate.start(parameters: fake)
         #expect(await until { duplicate.phase == .failed(fixture.settings.t(.connectionProblemNameInUse)) })
         #expect(try await client.call("config/get", ["name": "İş Drive"])["token"] != nil)
-        await fixture.shutdown()
     }
 
     /// rclone yarım dosya adını kaynaktan ve hedeften türetir: durdurulan iş bitmeden yeni iş başlarsa eski işin
@@ -543,7 +549,7 @@ struct AppModelTests {
     /// hemen sürdürmek, eski iş bitene kadar yeni işi bekletmelidir.
     @Test func rclonePauseAndImmediateResumeKeepThePartialFile() async throws {
         let fixture = try Fixture()
-        defer { fixture.cleanUp() }
+        defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
         let server = fixture.root.appendingPathComponent("server", isDirectory: true)
@@ -579,12 +585,11 @@ struct AppModelTests {
         #expect(try Data(contentsOf: fixture.downloads.appendingPathComponent("parca.bin")) == payload)
         let leftovers = try FileManager.default.contentsOfDirectory(atPath: fixture.downloads.path).filter { $0.hasSuffix(".partial") }
         #expect(leftovers.isEmpty)
-        await fixture.shutdown()
     }
 
     @Test func engineFailureIsReportedAndRestartable() async throws {
         let fixture = try Fixture()
-        defer { fixture.cleanUp() }
+        defer { await fixture.cleanUp() }
         fixture.settings.setCustomEnginePath("/nonexistent/aria2c", for: .aria2)
         let model = fixture.model
         await model.launch()
@@ -634,7 +639,7 @@ struct ViewRenderTests {
     @Test(arguments: ["tr", "en", "ro"])
     func everyScreenRendersInEveryLanguage(code: String) async throws {
         let fixture = try Fixture()
-        defer { fixture.cleanUp() }
+        defer { await fixture.cleanUp() }
         let settings = fixture.settings
         settings.language = AppLanguage(rawValue: code) ?? .tr
         let model = fixture.model
