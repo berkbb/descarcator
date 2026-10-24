@@ -62,6 +62,11 @@ GROUPS = [
 ("filterCompleted", "Bitti", "Completed", "Finalizate"),
 ("filterFailed", "Hatalı", "Failed", "Eșuate"),
 ("emptyFilter", "Bu listede aktarım yok.", "No transfers here.", "Niciun transfer aici."),
+("sidebarNearby", "Bu ağda", "On This Network", "În această rețea"),
+("nearbyFind", "Ağdaki Sunucuları Bul", "Find Servers on This Network", "Găsește servere în această rețea"),
+("nearbySearching", "Aranıyor…", "Searching…", "Se caută…"),
+("nearbyHelp", "%1$@ · %2$@: tıklayınca sunucu ve kapı doldurulmuş bağlantı sayfası açılır.", "%1$@ · %2$@: click to open the connection sheet with the server and port filled in.", "%1$@ · %2$@: faceți clic pentru a deschide fișa conexiunii cu serverul și portul completate."),
+("nearbyResolveFailed", "“%@” sunucusunun adresi bulunamadı. Sunucu açık mı ve aynı ağda mı?", "The address of “%@” could not be found. Is the server on and on the same network?", "Adresa serverului „%@” nu a putut fi găsită. Serverul este pornit și în aceeași rețea?"),
 ]),
 ("Karşılama", [
 ("welcomeTitle", "Descarcator'a hoş geldiniz", "Welcome to Descarcator", "Bun venit în Descarcator"),
@@ -435,6 +440,8 @@ GROUPS = [
 ("settingsRclonePasswordSave", "Kaydet", "Save", "Salvează"),
 ("settingsRcloneBackup", "Eski dosyanın düz metin kopyası: %@. Parolalarınızı hâlâ içerir; gerekmediğinde Çöp Sepeti'ne taşıyın.", "Plain-text copy of the old file: %@. It still contains your passwords; move it to the Trash when you no longer need it.", "Copia în text simplu a fișierului vechi: %@. Conține încă parolele dvs.; mutați-o în Coș când nu mai aveți nevoie de ea."),
 ("settingsConfirmDisconnect", "Bağlantıyı kesmeden önce sor", "Ask before disconnecting", "Întreabă înainte de deconectare"),
+("settingsDiscoverNearby", "Yerel ağdaki sunucuları bul (Bonjour)", "Find servers on the local network (Bonjour)", "Găsește servere în rețeaua locală (Bonjour)"),
+("settingsDiscoverNearbyNote", "SFTP, SMB, WebDAV ve FTP sunucuları kenar çubuğunda listelenir. İlk kez açılınca macOS yerel ağ izni ister.", "SFTP, SMB, WebDAV and FTP servers are listed in the sidebar. The first time, macOS asks for permission to access the local network.", "Serverele SFTP, SMB, WebDAV și FTP sunt afișate în bara laterală. Prima dată, macOS cere permisiunea de acces la rețeaua locală."),
 ("settingsRcloneEncryptNote", "Şifreleme dosyayı diskte, yedeklerde ve eşitlenen klasörlerde korur. Parola macOS'in security aracıyla okunur; sizin adınıza çalışan programlar yine de okuyabilir.", "Encryption protects the file on disk, in backups and in synced folders. The password is read with macOS's security tool, so programs running as you can still read it.", "Criptarea protejează fișierul pe disc, în copiile de rezervă și în dosarele sincronizate. Parola este citită cu instrumentul security din macOS, deci programele care rulează în numele dvs. o pot citi totuși."),
 ("settingsRcloneTerminal", "Terminal'de kullanma", "Using it in Terminal", "Utilizare în Terminal"),
 ("settingsRcloneTerminalNote", "Bu satırlar önce çalıştırılmazsa Terminal'deki rclone yapılandırma parolasını sorar; kalıcı olması için ~/.zshrc dosyasına ekleyin.", "rclone in Terminal asks for the configuration password unless these lines run first; add them to ~/.zshrc to make it permanent.", "rclone din Terminal cere parola configurației dacă aceste rânduri nu rulează mai întâi; adăugați-le în ~/.zshrc pentru a fi permanente."),
@@ -480,12 +487,15 @@ GROUPS = [
 
 INFO_PLIST = {
     "tr": [("CFBundleDisplayName", "Descarcator"), ("CFBundleName", "Descarcator"),
+           ("NSLocalNetworkUsageDescription", "Descarcator, siz istediğinizde yerel ağınızdaki SFTP, SMB, WebDAV ve FTP sunucularını bulur; böylece onlara tek tıkla bağlanabilirsiniz."),
            ("NSHumanReadableCopyright", "Babadogan Tech and Edu. GPL-3.0-or-later. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood ve diğerleri."),
            ("BitTorrent Document", "BitTorrent Belgesi"), ("Metalink Document", "Metalink Belgesi"), ("Magnet Link", "Magnet Bağlantısı")],
     "en": [("CFBundleDisplayName", "Descarcator"), ("CFBundleName", "Descarcator"),
+           ("NSLocalNetworkUsageDescription", "Descarcator finds SFTP, SMB, WebDAV and FTP servers on your local network when you ask it to, so you can connect to them with one click."),
            ("NSHumanReadableCopyright", "Babadogan Tech and Edu. GPL-3.0-or-later. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood and others."),
            ("BitTorrent Document", "BitTorrent Document"), ("Metalink Document", "Metalink Document"), ("Magnet Link", "Magnet Link")],
     "ro": [("CFBundleDisplayName", "Descarcator"), ("CFBundleName", "Descarcator"),
+           ("NSLocalNetworkUsageDescription", "Descarcator găsește serverele SFTP, SMB, WebDAV și FTP din rețeaua locală atunci când îi cereți, ca să vă puteți conecta la ele cu un clic."),
            ("NSHumanReadableCopyright", "Babadogan Tech and Edu. GPL-3.0-or-later. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood și alții."),
            ("BitTorrent Document", "Document BitTorrent"), ("Metalink Document", "Document Metalink"), ("Magnet Link", "Link magnet")],
 }

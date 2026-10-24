@@ -11,4 +11,4 @@
 2. `TransferRecordStore.currentVersion` is bumped only with a migration; a corrupt file is set aside, never deleted.
 3. `AppSettings` keys are listed in `Key.all` (so Reset removes them) and clamp out-of-range stored values.
 4. Engine state folders (`~/Library/Application Support/Descarcator/{aria2,transmission,rclone}`) stay 0700 and their secret-bearing files 0600.
-5. `Info.plist`: bundle id `com.babadogantech.descarcator`, `CFBundleLocalizations` = tr/en/ro, document types and the `magnet` scheme localized in every `InfoPlist.strings` (`infoPlistNamesAreLocalized`).
+5. `Info.plist`: bundle id `com.babadogantech.descarcator`, `CFBundleLocalizations` = tr/en/ro, document types and the `magnet` scheme localized in every `InfoPlist.strings` (`infoPlistNamesAreLocalized`); `NSBonjourServices` equals `BonjourServiceType.allCases` and `NSLocalNetworkUsageDescription` is translated in every `InfoPlist.strings` (`BonjourTests.infoPlistDeclaresTheBrowsedServicesAndLocalNetworkUse`).

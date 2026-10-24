@@ -70,6 +70,37 @@ struct SidebarView: View {
                 .disabled(model.engineStates[.rclone]?.isRunning != true)
                 .accessibilityIdentifier("descarcator.sidebar.newConnection")
             }
+            // Yerel ağdaki sunucular: kullanıcı açınca taranır (macOS yerel ağ izni), tıklanınca bağlantı sayfası dolu açılır.
+            Section(settings.t(.sidebarNearby)) {
+                if !settings.discoverNearbyServers {
+                    Button {
+                        settings.discoverNearbyServers = true
+                        model.startNearbyDiscovery()
+                    } label: {
+                        Label(settings.t(.nearbyFind), systemImage: "dot.radiowaves.left.and.right")
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("descarcator.sidebar.findNearby")
+                } else if model.nearbyServers.isEmpty {
+                    Label(settings.t(.nearbySearching), systemImage: "dot.radiowaves.left.and.right")
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                } else {
+                    ForEach(model.nearbyServers) { server in
+                        Button {
+                            Task { await model.openNearby(server) }
+                        } label: {
+                            Label(OpenSafety.visibleName(server.name), systemImage: server.type.systemImage)
+                                .lineLimit(1)
+                        }
+                        .buttonStyle(.borderless)
+                        .help(settings.t(.nearbyHelp, server.type.displayName, OpenSafety.visibleName(server.name)))
+                        .disabled(model.engineStates[.rclone]?.isRunning != true)
+                        .accessibilityIdentifier("descarcator.sidebar.nearby")
+                    }
+                }
+            }
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom) {

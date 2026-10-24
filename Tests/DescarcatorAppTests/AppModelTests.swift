@@ -1157,6 +1157,35 @@ struct AppModelTests {
         #expect(model.gcsHints["location"]?.contains { $0.value == "europe-west1" } == true)
     }
 
+    /// Bu ağda (Bonjour): seçilen sunucunun adresi çözülür ve bağlantı sayfası sunucu, kapı ve boş bir adla dolu açılır;
+    /// çözülemezse neden gösterilir. Yerel ağ taranmaz: çözümleme testte değiştirilir.
+    @Test func nearbyServersOpenAPrefilledConnectionSheet() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        #expect(!fixture.settings.discoverNearbyServers, "tarama kullanıcı açınca başlar")
+        model.remotesForPreview([RemoteConnection(name: "Ev NAS", type: "sftp")])
+        var asked: [String] = []
+        model.resolveNearby = { server in
+            asked.append(server.name)
+            return ResolvedServer(host: "nas.local", port: 2222)
+        }
+        await model.openNearby(NearbyServer(name: "Ev NAS", type: .sftp))
+        #expect(asked == ["Ev NAS"])
+        let request = try #require(model.newConnectionRequest)
+        #expect(request.mode == .new && request.draft.profile == .sftp && request.draft.name == "Ev NAS 2")
+        #expect(request.draft.values[.host] == "nas.local" && request.draft.values[.port] == "2222")
+        model.newConnectionRequest = nil
+
+        model.resolveNearby = { _ in throw BonjourResolver.Failure.timedOut }
+        await model.openNearby(NearbyServer(name: "Kayıp", type: .smb))
+        #expect(model.newConnectionRequest == nil)
+        #expect(model.alert?.message == fixture.settings.t(.nearbyResolveFailed, "Kayıp"))
+        model.nearbyForPreview([NearbyServer(name: "x", type: .ftp)])
+        model.stopNearbyDiscovery()
+        #expect(model.nearbyServers.isEmpty)
+    }
+
     /// rclone yarım dosya adını kaynaktan ve hedeften türetir: durdurulan iş bitmeden yeni iş başlarsa eski işin
     /// temizliği yeni işin `.partial` dosyasını siler ("chtimes … .partial: no such file or directory"). Duraklatıp
     /// hemen sürdürmek, eski iş bitene kadar yeni işi bekletmelidir.
@@ -1259,6 +1288,10 @@ struct ViewRenderTests {
         model.engineStates = [.aria2: .running(version: "1.37.0"), .transmission: .running(version: "4.1.4"),
                               .rclone: .failed(message: settings.t(.engineStoppedUnexpectedly))]
         render(ContentView(), model: model, settings: settings, name: "\(code)-welcome")
+        // "Bu ağda": tarama açık, bulunan sunucular (bundan sonraki ana pencere çizimlerinde de görünür).
+        settings.discoverNearbyServers = true
+        model.nearbyForPreview([NearbyServer(name: "Ev NAS", type: .smb), NearbyServer(name: "Yazıcı (FTP)", type: .ftp),
+                                NearbyServer(name: "Ofis WebDAV diski uzun bir adla", type: .webdavs)])
 
         model.injectForPreview(Self.sampleTransfers(downloads: fixture.downloads))
         model.remotesForPreview([RemoteConnection(name: "ev-nas", type: "sftp"), RemoteConnection(name: "Drive", type: "drive")])

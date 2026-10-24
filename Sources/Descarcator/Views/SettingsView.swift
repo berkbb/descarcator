@@ -379,6 +379,17 @@ private struct ConnectionSettings: View {
                 Button(settings.t(.menuNewConnection)) { model.beginNewConnection() }
                     .disabled(model.engineStates[.rclone]?.isRunning != true)
                 Toggle(settings.t(.settingsConfirmDisconnect), isOn: $settings.confirmDisconnect)
+                LabeledContent {
+                    Toggle(settings.t(.settingsDiscoverNearby), isOn: $settings.discoverNearbyServers)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                } label: {
+                    Text(settings.t(.settingsDiscoverNearby))
+                    Text(settings.t(.settingsDiscoverNearbyNote))
+                }
+                .onChange(of: settings.discoverNearbyServers) { _, enabled in
+                    if enabled { model.startNearbyDiscovery() } else { model.stopNearbyDiscovery() }
+                }
             }
         }
         .formStyle(.grouped)

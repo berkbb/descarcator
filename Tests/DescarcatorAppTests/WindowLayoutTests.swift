@@ -83,6 +83,10 @@ enum WindowLayoutHarness {
             RemoteEntry(path: "Belge \($0).pdf", name: "Belge \($0).pdf", size: 1_000_000, modified: nil, isDirectory: false)
         })
         model.sidebarSelection = .remote(drive.name)
+        // Kenar çubuğunda "Bu ağda": uzun adlı sunucular tek satırda kalır.
+        settings.discoverNearbyServers = true
+        model.nearbyForPreview([NearbyServer(name: "Ev NAS", type: .sftp),
+                                NearbyServer(name: "Çok uzun adlı bir ofis sunucusu (ikinci kat, arşiv odası)", type: .smb)])
         if scenario == .browserSwitchClient || scenario == .reauthorization {
             model.oauthRegistrations = OAuthRegistrations(clients: [.google: OAuthClient(id: "descarcator-duzen", secret: "")])
         }

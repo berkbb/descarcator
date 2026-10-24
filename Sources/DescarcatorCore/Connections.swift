@@ -150,8 +150,8 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
         id: "webdav", kind: .webdav, name: "WebDAV", group: .fileTransfer, fields: [.url, .vendor, .user, .password],
         required: [.url], documentation: "https://rclone.org/webdav/", systemImage: "globe")
     public static let smb = ConnectionProfile(
-        id: "smb", kind: .smb, name: "SMB", group: .fileTransfer, fields: [.host, .user, .password, .domain],
-        required: [.host], documentation: "https://rclone.org/smb/", systemImage: "server.rack")
+        id: "smb", kind: .smb, name: "SMB", group: .fileTransfer, fields: [.host, .port, .user, .password, .domain],
+        required: [.host], defaults: [.port: "445"], documentation: "https://rclone.org/smb/", systemImage: "server.rack")
     public static let http = ConnectionProfile(
         id: "http", kind: .http, name: "HTTP", group: .fileTransfer, fields: [.url], required: [.url],
         documentation: "https://rclone.org/http/", systemImage: "globe")

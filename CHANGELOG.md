@@ -30,6 +30,11 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
   - Google Cloud Storage: location, storage class, object ACL and bucket ACL (`location`, `storage_class`, `object_acl`, `bucket_acl`).
   - They are stored on the remote, so they apply to every upload and new bucket of that connection.
   - The bundled rclone's full provider data drives each field: a field is shown only when rclone lists the provider for that option (for example, server-side encryption only for AWS, Ceph, China Mobile and MinIO), and the Suggestions menu offers that provider's values with their full description. One `config/providers` call serves S3 and GCS.
+- **On This Network** in the sidebar: Bonjour discovery of SFTP, SMB, WebDAV (HTTP and HTTPS) and FTP servers on the local network (`NWBrowser` for `_sftp-ssh._tcp`, `_smb._tcp`, `_webdav._tcp`, `_webdavs._tcp` and `_ftp._tcp`).
+  - Discovery is off until the user clicks **Find Servers on This Network** or turns it on in Settings › Connections, so macOS asks for local network access only then.
+  - Clicking a server resolves its Bonjour host name and port (`DNSServiceResolve`) and opens the connection sheet with the profile, server, port (for WebDAV the address with the TXT record's path) and a free connection name filled in.
+  - `Info.plist` declares `NSBonjourServices` and an `NSLocalNetworkUsageDescription`, translated in Turkish, English and Romanian.
+  - The SMB profile gains a port field (default 445).
 - A start folder per connection: the browser opens there, and Up and the path bar still reach the root. It is kept in Descarcator's settings, not in `rclone.conf`.
 - Anonymous FTP sign-in (user `anonymous`), as in Cyberduck.
 - Sign In Again for connections to browser sign-in services (sidebar menu, and a one-click notice above the file list when a connection still uses rclone's shared app and Descarcator's own registration exists). It reruns rclone's config flow on the existing remote, answers "refresh the token?" itself, and keeps the connection's other settings; Cancel, or a new sign-in whose root folder cannot be listed, writes the remote back exactly as it was. A setup that is being cleaned up is awaited before the same name is used again.

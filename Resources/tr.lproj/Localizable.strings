@@ -53,6 +53,11 @@
 "filterCompleted" = "Bitti";
 "filterFailed" = "Hatalı";
 "emptyFilter" = "Bu listede aktarım yok.";
+"sidebarNearby" = "Bu ağda";
+"nearbyFind" = "Ağdaki Sunucuları Bul";
+"nearbySearching" = "Aranıyor…";
+"nearbyHelp" = "%1$@ · %2$@: tıklayınca sunucu ve kapı doldurulmuş bağlantı sayfası açılır.";
+"nearbyResolveFailed" = "“%@” sunucusunun adresi bulunamadı. Sunucu açık mı ve aynı ağda mı?";
 "welcomeTitle" = "Descarcator'a hoş geldiniz";
 "welcomeSubtitle" = "Bağlantıları, torrentleri ve uzak sunuculardaki dosyaları tek bir kuyrukta indirin.";
 "welcomeDropHint" = "Bir bağlantıyı, .torrent dosyasını ya da magnet bağlantısını pencereye bırakın ya da yapıştırın (⌘V).";
@@ -400,6 +405,8 @@
 "settingsRclonePasswordSave" = "Kaydet";
 "settingsRcloneBackup" = "Eski dosyanın düz metin kopyası: %@. Parolalarınızı hâlâ içerir; gerekmediğinde Çöp Sepeti'ne taşıyın.";
 "settingsConfirmDisconnect" = "Bağlantıyı kesmeden önce sor";
+"settingsDiscoverNearby" = "Yerel ağdaki sunucuları bul (Bonjour)";
+"settingsDiscoverNearbyNote" = "SFTP, SMB, WebDAV ve FTP sunucuları kenar çubuğunda listelenir. İlk kez açılınca macOS yerel ağ izni ister.";
 "settingsRcloneEncryptNote" = "Şifreleme dosyayı diskte, yedeklerde ve eşitlenen klasörlerde korur. Parola macOS'in security aracıyla okunur; sizin adınıza çalışan programlar yine de okuyabilir.";
 "settingsRcloneTerminal" = "Terminal'de kullanma";
 "settingsRcloneTerminalNote" = "Bu satırlar önce çalıştırılmazsa Terminal'deki rclone yapılandırma parolasını sorar; kalıcı olması için ~/.zshrc dosyasına ekleyin.";

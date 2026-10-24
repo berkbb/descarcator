@@ -145,6 +145,11 @@ final class AppModel {
     /// Açık oturumu olan bağlantılar (kenar çubuğunda işaretlenir): tarayıcıda açık olan, aktarımı süren ya da rclone'un
     /// önbelleğinde arka ucunun hâlâ durduğu (son `sessionLifetime` içinde kullanılan) bağlantılar.
     private(set) var openSessions: Set<String> = []
+    /// Yerel ağda Bonjour ile bulunan sunucular (kenar çubuğunda "Bu ağda").
+    private(set) var nearbyServers: [NearbyServer] = []
+    @ObservationIgnored private var bonjour: BonjourBrowser?
+    /// Bonjour adresini çözer (testler yerel ağa çıkmadan değiştirir).
+    @ObservationIgnored var resolveNearby: (NearbyServer) async throws -> ResolvedServer = { try await BonjourResolver.resolve($0) }
     /// Bağlantısı kesilip tarayıcıda seçili kalan bağlantı ("Bağlantı kesildi" ve Bağlan düğmesi gösterilir).
     private(set) var disconnectedRemote: String?
     @ObservationIgnored private var sessionUse: [String: Date] = [:]
@@ -239,6 +244,7 @@ final class AppModel {
         _ = await (aria2Started, transmissionStarted, rcloneStarted)
         startRefreshing()
         if engineStates[.rclone]?.isRunning == true { await refreshRemotes() }
+        if settings.discoverNearbyServers { startNearbyDiscovery() }
         let opens = pendingOpens
         pendingOpens = []
         open(opens)
@@ -1060,6 +1066,39 @@ final class AppModel {
     func reconnect(_ name: String) {
         selectRemote(name)
     }
+
+    // MARK: - Yerel ağdaki sunucular (Bonjour)
+
+    /// Taramayı başlatır (ayar açılınca ya da açılışta ayar açıksa). İlk taramada macOS yerel ağ izni ister.
+    func startNearbyDiscovery() {
+        guard bonjour == nil else { return }
+        let browser = BonjourBrowser()
+        bonjour = browser
+        browser.start { [weak self] servers in
+            Task { @MainActor in
+                guard let self, self.bonjour === browser else { return }
+                self.nearbyServers = servers
+            }
+        }
+    }
+
+    func stopNearbyDiscovery() {
+        bonjour?.stop()
+        bonjour = nil
+        nearbyServers = []
+    }
+
+    /// Sunucunun adresi çözülür, bağlantı sayfası sunucu ve kapı (WebDAV'da adres) doldurulmuş olarak açılır.
+    func openNearby(_ server: NearbyServer) async {
+        do {
+            let resolved = try await resolveNearby(server)
+            newConnectionRequest = NewConnectionRequest(draft: server.draft(resolved: resolved, existingNames: Set(remotes.map(\.name))))
+        } catch {
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.nearbyResolveFailed, OpenSafety.visibleName(server.name)))
+        }
+    }
+
+    func nearbyForPreview(_ servers: [NearbyServer]) { nearbyServers = servers }
 
     /// Kenar çubuğunda seçili bağlantının adı.
     var selectedRemoteName: String? {

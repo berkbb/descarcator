@@ -1,6 +1,7 @@
 /* Textele Info.plist ale aplicației */
 "CFBundleDisplayName" = "Descarcator";
 "CFBundleName" = "Descarcator";
+"NSLocalNetworkUsageDescription" = "Descarcator găsește serverele SFTP, SMB, WebDAV și FTP din rețeaua locală atunci când îi cereți, ca să vă puteți conecta la ele cu un clic.";
 "NSHumanReadableCopyright" = "Babadogan Tech and Edu. GPL-3.0-or-later. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood și alții.";
 "BitTorrent Document" = "Document BitTorrent";
 "Metalink Document" = "Document Metalink";

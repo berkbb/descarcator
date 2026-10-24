@@ -53,6 +53,11 @@
 "filterCompleted" = "Completed";
 "filterFailed" = "Failed";
 "emptyFilter" = "No transfers here.";
+"sidebarNearby" = "On This Network";
+"nearbyFind" = "Find Servers on This Network";
+"nearbySearching" = "Searching…";
+"nearbyHelp" = "%1$@ · %2$@: click to open the connection sheet with the server and port filled in.";
+"nearbyResolveFailed" = "The address of “%@” could not be found. Is the server on and on the same network?";
 "welcomeTitle" = "Welcome to Descarcator";
 "welcomeSubtitle" = "Download links, torrents and files on remote servers in a single queue.";
 "welcomeDropHint" = "Drop or paste (⌘V) a link, a .torrent file or a magnet link onto the window.";
@@ -400,6 +405,8 @@
 "settingsRclonePasswordSave" = "Save";
 "settingsRcloneBackup" = "Plain-text copy of the old file: %@. It still contains your passwords; move it to the Trash when you no longer need it.";
 "settingsConfirmDisconnect" = "Ask before disconnecting";
+"settingsDiscoverNearby" = "Find servers on the local network (Bonjour)";
+"settingsDiscoverNearbyNote" = "SFTP, SMB, WebDAV and FTP servers are listed in the sidebar. The first time, macOS asks for permission to access the local network.";
 "settingsRcloneEncryptNote" = "Encryption protects the file on disk, in backups and in synced folders. The password is read with macOS's security tool, so programs running as you can still read it.";
 "settingsRcloneTerminal" = "Using it in Terminal";
 "settingsRcloneTerminalNote" = "rclone in Terminal asks for the configuration password unless these lines run first; add them to ~/.zshrc to make it permanent.";

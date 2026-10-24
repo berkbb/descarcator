@@ -86,7 +86,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case toolbarInspector, statusBarDownload, statusBarUpload
     // Kenar çubuğu
     case sidebarTransfers, sidebarConnections, filterAll, filterDownloading, filterSeeding, filterPaused
-    case filterCompleted, filterFailed, emptyFilter
+    case filterCompleted, filterFailed, emptyFilter, sidebarNearby, nearbyFind, nearbySearching, nearbyHelp
+    case nearbyResolveFailed
     // Karşılama
     case welcomeTitle, welcomeSubtitle, welcomeDropHint
     // Motorlar
@@ -171,9 +172,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsNoConnections, settingsRcloneSecurity, settingsRcloneEncrypt, settingsRcloneEncrypted
     case settingsRcloneNotEncrypted, settingsRcloneEnterPassword, settingsRclonePasswordTitle
     case settingsRclonePasswordMessage, settingsRclonePasswordSave, settingsRcloneBackup, settingsConfirmDisconnect
-    case settingsRcloneEncryptNote, settingsRcloneTerminal, settingsRcloneTerminalNote, settingsRcloneCopy
-    case settingsEngineStatus, settingsEnginePath, settingsEngineSource, settingsEngineBundled, settingsEngineCustom
-    case settingsEngineChoose, settingsEngineChooseMessage, settingsEngineUseBundled, settingsEnginesNote
+    case settingsDiscoverNearby, settingsDiscoverNearbyNote, settingsRcloneEncryptNote, settingsRcloneTerminal
+    case settingsRcloneTerminalNote, settingsRcloneCopy, settingsEngineStatus, settingsEnginePath
+    case settingsEngineSource, settingsEngineBundled, settingsEngineCustom, settingsEngineChoose
+    case settingsEngineChooseMessage, settingsEngineUseBundled, settingsEnginesNote
     // Hakkında ve lisanslar
     case aboutVersion, aboutPoweredBy, aboutEngineCredit, aboutRepository, aboutCopyright, aboutAppLicense
     case aboutAria2License, aboutTransmissionLicense, aboutRcloneLicense, aboutNotices, licensePublisher, licenseLabel

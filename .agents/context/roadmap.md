@@ -11,7 +11,7 @@
 
 Dependency groups in priority order, decided with the user on 2026-10-24. Inside a group, an arrow means the item on the left comes first. Item numbers are stable IDs; the sections below keep the topic order.
 
-1. **Cloud accounts and the connection sheet (High):** 54 → 53; 36.
+1. **Cloud accounts and the connection sheet (High):** 54; 36.
 2. **Editing files on servers (High):** 28 + 47 → 7 → 43, 42; 35 after 28; 38 with 39.
 3. **Finder mount (High):** 44 → 45 → 41, 52; 46 after 11.
 4. **Security (High):** 1 after 44.
@@ -127,7 +127,6 @@ Settings seen in the user's screenshots of the three apps (2026-10-24) that Desc
     - **Unblocks:** 25
 52. ⬜ **[Low] Connection history:** a list of recently opened connections and folders in the sidebar and the menu bar extra, stored with the app's settings.
     - **Depends on:** 45
-53. ⬜ **[Low] Bonjour discovery** of SFTP, SMB, WebDAV and FTP servers on the local network (`NWBrowser` for `_sftp-ssh._tcp`, `_smb._tcp`, `_webdav._tcp`, `_ftp._tcp`), offered as one-click connections; needs `NSLocalNetworkUsageDescription` and `NSBonjourServices` in `Info.plist`, translated 1:1 in `tr`, `en` and `ro`.
 
 ### Cloud Accounts (follow-ups to the in-app sign-in)
 

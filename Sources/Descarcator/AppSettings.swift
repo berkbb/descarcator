@@ -69,11 +69,12 @@ final class AppSettings {
         static let customEnginePaths = "customEnginePaths"
         static let remoteStartFolders = "remoteStartFolders"
         static let confirmDisconnect = "confirmDisconnect"
+        static let discoverNearbyServers = "discoverNearbyServers"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
             seedRatioLimit, peerPort, portForwarding, dht, pex, lpd, encryption, rcloneConfigPath, rcloneEncryptConfig,
-            customEnginePaths, remoteStartFolders, confirmDisconnect,
+            customEnginePaths, remoteStartFolders, confirmDisconnect, discoverNearbyServers,
         ]
     }
 
@@ -133,6 +134,8 @@ final class AppSettings {
     var rcloneEncryptConfig: Bool? { didSet { defaults.set(rcloneEncryptConfig, forKey: Key.rcloneEncryptConfig) } }
     /// Paketteki motor yerine kullanılacak çalıştırılabilir dosyalar.
     var customEnginePaths: [String: String] { didSet { defaults.set(customEnginePaths, forKey: Key.customEnginePaths) } }
+    /// Yerel ağdaki sunucuları Bonjour ile bul (kullanıcı açar; macOS ilk taramada yerel ağ izni ister).
+    var discoverNearbyServers: Bool { didSet { defaults.set(discoverNearbyServers, forKey: Key.discoverNearbyServers) } }
     /// Aktarım yokken de bağlantıyı kesmeden önce sor (Cyberduck ve Mountain Duck'taki gibi; varsayılan kapalı).
     var confirmDisconnect: Bool { didSet { defaults.set(confirmDisconnect, forKey: Key.confirmDisconnect) } }
     /// Bağlantı adına göre tarayıcının açılışta gösterdiği klasör (rclone yapılandırmasına yazılmaz).
@@ -167,6 +170,7 @@ final class AppSettings {
         customEnginePaths = (defaults.dictionary(forKey: Key.customEnginePaths) as? [String: String]) ?? [:]
         remoteStartFolders = (defaults.dictionary(forKey: Key.remoteStartFolders) as? [String: String]) ?? [:]
         confirmDisconnect = defaults.object(forKey: Key.confirmDisconnect) as? Bool ?? false
+        discoverNearbyServers = defaults.object(forKey: Key.discoverNearbyServers) as? Bool ?? false
     }
 
     static var systemDownloadsDirectory: URL {
@@ -202,6 +206,7 @@ final class AppSettings {
         customEnginePaths = [:]
         remoteStartFolders = [:]
         confirmDisconnect = false
+        discoverNearbyServers = false
         // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.
         // "AppleLanguages" en sonda silinir: dil atanırken yeniden yazılıyordu.
         Key.all.forEach(defaults.removeObject(forKey:))

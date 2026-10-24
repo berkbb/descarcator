@@ -53,6 +53,11 @@
 "filterCompleted" = "Finalizate";
 "filterFailed" = "Eșuate";
 "emptyFilter" = "Niciun transfer aici.";
+"sidebarNearby" = "În această rețea";
+"nearbyFind" = "Găsește servere în această rețea";
+"nearbySearching" = "Se caută…";
+"nearbyHelp" = "%1$@ · %2$@: faceți clic pentru a deschide fișa conexiunii cu serverul și portul completate.";
+"nearbyResolveFailed" = "Adresa serverului „%@” nu a putut fi găsită. Serverul este pornit și în aceeași rețea?";
 "welcomeTitle" = "Bun venit în Descarcator";
 "welcomeSubtitle" = "Descărcați linkuri, torrente și fișiere de pe servere la distanță într-o singură coadă.";
 "welcomeDropHint" = "Plasați sau lipiți (⌘V) un link, un fișier .torrent sau un link magnet în fereastră.";
@@ -400,6 +405,8 @@
 "settingsRclonePasswordSave" = "Salvează";
 "settingsRcloneBackup" = "Copia în text simplu a fișierului vechi: %@. Conține încă parolele dvs.; mutați-o în Coș când nu mai aveți nevoie de ea.";
 "settingsConfirmDisconnect" = "Întreabă înainte de deconectare";
+"settingsDiscoverNearby" = "Găsește servere în rețeaua locală (Bonjour)";
+"settingsDiscoverNearbyNote" = "Serverele SFTP, SMB, WebDAV și FTP sunt afișate în bara laterală. Prima dată, macOS cere permisiunea de acces la rețeaua locală.";
 "settingsRcloneEncryptNote" = "Criptarea protejează fișierul pe disc, în copiile de rezervă și în dosarele sincronizate. Parola este citită cu instrumentul security din macOS, deci programele care rulează în numele dvs. o pot citi totuși.";
 "settingsRcloneTerminal" = "Utilizare în Terminal";
 "settingsRcloneTerminalNote" = "rclone din Terminal cere parola configurației dacă aceste rânduri nu rulează mai întâi; adăugați-le în ~/.zshrc pentru a fi permanente.";
