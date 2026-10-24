@@ -101,6 +101,31 @@ import Testing
         #expect(!step.isClientIDStep && !next.isClientIDStep && !done.isClientIDStep)
     }
 
+    /// OneDrive drive sorusu: adı olan drive'lar önce, rclone'un yalnızca kimliğiyle gösterdiği drive'lar "Diğer
+    /// drive'lar" altında; hesabın kişisel ya da iş OneDrive'ı önceden seçilir.
+    @Test func oneDriveDrivesAreSplitIntoNamedAndOther() {
+        func step(_ choices: [(String, String)], default value: String = "") -> RcloneConfigStep {
+            RcloneConfigStep(state: "driveid_final", option: "config_driveid", help: "Select drive you want to use",
+                             defaultValue: value, choices: choices.map { .init(value: $0.0, help: $0.1) })
+        }
+        let personal = DriveChoices(step([("b!AAA", "OneDrive (personal)"), ("b!BBB", " (personal)"), ("b!CCC", "b!CCC (personal)"),
+                                          ("b!DDD", ""), ("b!EEE", "Photos (personal)")]))
+        #expect(personal.named.map(\.value) == ["b!AAA", "b!EEE"])
+        #expect(personal.unnamed.map(\.value) == ["b!BBB", "b!CCC", "b!DDD"])
+        #expect(personal.preferred == "b!AAA")
+        // rclone'un varsayılanı adlı drive'lardaysa o seçilir.
+        #expect(DriveChoices(step([("a", "Belgeler (documentLibrary)"), ("b", "OneDrive (business)")], default: "a")).preferred == "a")
+        // İş hesabı: belge kitaplığı değil, kullanıcının OneDrive'ı.
+        let business = DriveChoices(step([("a", "Belgeler (documentLibrary)"), ("b", "OneDrive (business)")]))
+        #expect(business.preferred == "b" && business.unnamed.isEmpty)
+        #expect(DriveChoices(step([("a", "Ekip (documentLibrary)")])).preferred == "a")
+        // Yalnızca adsız drive'lar: hiçbiri önceden seçilmez ("Diğer…").
+        #expect(DriveChoices(step([("b!x", ""), ("b!y", " (personal)")])).preferred == nil)
+        #expect(DriveChoices.type(of: .init(value: "b!y", help: " (personal)")) == "personal")
+        #expect(DriveChoices.name(of: .init(value: "z", help: "Ad (soyad) (business)")) == "Ad (soyad)")
+        #expect(DriveChoices.type(of: .init(value: "z", help: "Yalnızca ad")) == nil)
+    }
+
     /// Paylaşılan Google istemci kimliğini kullanan Drive bağlantıları `config/dump`'tan tanınır.
     @Test func drivesWithoutTheirOwnClientUseTheSharedGoogleClient() async throws {
         let transport = FakeTransport([FakeTransport.json([

@@ -963,6 +963,13 @@ struct ViewRenderTests {
             ("sharedclient", .question(RcloneConfigStep(state: "client_id_warning", option: "config_shared_client_id", type: "bool",
                                                         defaultValue: "false", choices: [.init(value: "true", help: "Yes"), .init(value: "false", help: "No")],
                                                         isExclusive: true))),
+            // OneDrive drive sorusu: hesabın OneDrive'ı seçili, adsız drive'lar "Diğer…" arkasında.
+            ("drives", .question(RcloneConfigStep(state: "driveid_final", option: "config_driveid", help: "Select drive you want to use",
+                                                  choices: [.init(value: "b!AAA", help: "OneDrive (personal)"),
+                                                            .init(value: "b!BBB", help: " (personal)"), .init(value: "b!CCC", help: "")]))),
+            // Yalnızca adsız drive'lar: "Diğer…" seçili, açıklama ve kimlik alanı gösterilir.
+            ("otherdrives", .question(RcloneConfigStep(state: "driveid_final", option: "config_driveid", help: "Select drive you want to use",
+                                                       choices: [.init(value: "b!BBB", help: " (personal)"), .init(value: "b!CCC", help: "")]))),
             ("verifying", .verifying),
             ("failed", .failed("Auth Error: access_denied")),
         ]

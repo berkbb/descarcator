@@ -232,6 +232,11 @@
 "setupTypeSiteID" = "Site kimliği gir (gelişmiş)";
 "setupTypePath" = "Sunucuya göre SharePoint yolu (gelişmiş)";
 "setupChooseDrive" = "Drive'ı seçin";
+"setupOtherChoice" = "Diğer…";
+"setupOtherDrives" = "Diğer drive'lar";
+"setupOtherDrivesNote" = "Microsoft bu drive'ları adsız listeler (ör. sistem ya da uygulama drive'ları). Yalnızca hangisi olduğunu biliyorsanız seçin; dosyalarınız genellikle yukarıdaki OneDrive'dadır.";
+"setupUnnamedDrive" = "Adsız drive · %@";
+"setupEnterDriveID" = "Drive kimliğini yaz";
 "setupDriveOK" = "Bu drive kullanılsın mı?";
 "setupSiteURL" = "SharePoint sitesinin adı ya da adresi";
 "setupSharePointPath" = "Sunucuya göre yol (ör. /teams/hr)";

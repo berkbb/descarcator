@@ -11,7 +11,7 @@
 
 Dependency groups in priority order, decided with the user on 2026-10-24. Inside a group, an arrow means the item on the left comes first. Item numbers are stable IDs; the sections below keep the topic order.
 
-1. **Cloud accounts and the connection sheet (High):** 54 → 33 → 57 → 32 → 50 → 53; 55 and 56 alongside 54; 36.
+1. **Cloud accounts and the connection sheet (High):** 54 → 33 → 57 → 32 → 50 → 53; 56 alongside 54; 36.
 2. **Editing files on servers (High):** 28 + 47 → 7 → 43, 42; 35 after 28; 38 with 39.
 3. **Finder mount (High):** 44 → 45 → 41, 52; 46 after 11.
 4. **Security (High):** 1 after 44.
@@ -142,6 +142,5 @@ Found while testing the in-app sign-in with real Google Drive and OneDrive accou
     - **Done (code side):** one source of truth (`OAuthRegistrations.builtIn` in `Sources/DescarcatorCore/OAuthRegistrations.swift`, every entry empty); a filled-in entry is passed to rclone, skips the shared-client question, hides the client ID fields behind "Use my own client ID (advanced)", and remotes on rclone's shared client get a one-click "Sign In Again" (cancel or a failed check restores the old section); the step-by-step checklist with the redirect URIs verified against rclone v1.75.2 is `docs/oauth-registrations.md`.
     - **Left for the user:** create the five registrations following `docs/oauth-registrations.md` and paste the IDs and secrets into `OAuthRegistrations.builtIn`; publish a public homepage and privacy policy (the repository is private); Google verification of the restricted Drive scope with the yearly security assessment (until then at most 100 test users and refresh tokens that expire after 7 days in "Testing"); Microsoft publisher verification through the Microsoft AI Cloud Partner Program (some work tenants still need admin consent); Dropbox production approval before 500 users. Then check each service by hand as the guide's last section says.
     - **Depends on:** a public homepage and privacy policy URL for the consent screens · **Unblocks:** 56
-55. ⬜ **[Medium] OneDrive drive choice:** preselect the account's default drive ("OneDrive (personal)"), list named drives first, move unnamed drives that rclone shows only as raw IDs under "Other drives" with a short explanation, and show the free-text drive ID field only when "Other…" is chosen.
 56. ⬜ **[Low] First-page help link in the New Connection sheet:** for sign-in services the bottom-left link on the first page reads "Using your own client ID" and opens rclone's documentation; it looks like the link of the client ID step, so users click it instead of "Sign In". Rename it to a help label (for example "About signing in to Google Drive") or show it only at the client ID steps, and explain the Google shared client retirement on the first page too.
     - **Depends on:** 54 (the text depends on whether Descarcator's own client is used)

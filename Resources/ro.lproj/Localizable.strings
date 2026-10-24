@@ -232,6 +232,11 @@
 "setupTypeSiteID" = "Introduceți un ID de site (avansat)";
 "setupTypePath" = "O cale SharePoint relativă la server (avansat)";
 "setupChooseDrive" = "Alegeți unitatea";
+"setupOtherChoice" = "Altceva…";
+"setupOtherDrives" = "Alte unități";
+"setupOtherDrivesNote" = "Microsoft listează aceste unități fără nume (de exemplu unități de sistem sau ale aplicațiilor). Alegeți una doar dacă știți ce unitate este; fișierele dvs. sunt de obicei în OneDrive-ul de mai sus.";
+"setupUnnamedDrive" = "Unitate fără nume · %@";
+"setupEnterDriveID" = "Introduceți un ID de unitate";
 "setupDriveOK" = "Folosiți această unitate?";
 "setupSiteURL" = "Numele sau adresa site-ului SharePoint";
 "setupSharePointPath" = "Cale relativă la server (ex. /teams/hr)";

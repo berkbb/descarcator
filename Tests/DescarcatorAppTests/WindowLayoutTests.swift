@@ -46,8 +46,10 @@ enum WindowLayoutHarness {
         case browserSwitchClient
         /// Yeniden oturum açma sayfası (başlık, alt başlık ve tarayıcı adımı).
         case reauthorization
+        /// OneDrive drive sorusu, yalnızca adsız drive'larla: "Diğer drive'lar" açıklaması ve kimlik alanı.
+        case oneDriveOtherDrives
 
-        var opensSheet: Bool { self == .signInClientID || self == .reauthorization }
+        var opensSheet: Bool { self != .browserSharedGoogle && self != .browserSwitchClient }
     }
 
     /// - Returns: Çıkış kodu (0 başarı; 3 sayfa açılmadı).
@@ -98,6 +100,12 @@ enum WindowLayoutHarness {
                                     mode: .reauthorize(original: ["type": "drive"]), usesDescarcatorClient: true,
                                     client: client, settings: settings) { _ in }
                 setup.showForPreview(.browser(URL(string: "http://127.0.0.1:53682/auth?state=duzen")))
+            } else if scenario == .oneDriveOtherDrives {
+                setup = RemoteSetup(name: "OneDrive", profile: .oneDrive, client: client, settings: settings) { _ in }
+                setup.showForPreview(.question(RcloneConfigStep(
+                    state: "driveid_final", option: "config_driveid", help: "Select drive you want to use",
+                    choices: [.init(value: "b!BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", help: " (personal)"),
+                              .init(value: "b!CCC", help: "")])))
             } else {
                 setup = RemoteSetup(name: "Drive", profile: .googleDrive, client: client, settings: settings) { _ in }
                 setup.showForPreview(.question(RcloneConfigStep(

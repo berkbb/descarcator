@@ -332,7 +332,15 @@ private struct RemoteSetupView: View {
     let close: () -> Void
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
-    @State private var answer = ""
+    /// Seçilen seçenek (radyo düğmeleri); `otherTag` ise yanıt aşağıdaki alanlardan gelir.
+    @State private var selection = ""
+    /// "Diğer drive'lar" arasından seçilen adsız drive ya da `manualTag` (kimliği elle yazma).
+    @State private var otherDrive = ""
+    /// Serbest metin (seçeneksiz sorular ve "Diğer…").
+    @State private var typed = ""
+
+    private static let otherTag = "\u{1}other"
+    private static let manualTag = "\u{1}manual"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -407,9 +415,28 @@ private struct RemoteSetupView: View {
         }
     }
 
+    /// OneDrive drive sorusunda adsız drive'lar ayrı tutulur; diğer sorularda tüm seçenekler radyo düğmesidir.
+    private func drives(_ step: RcloneConfigStep) -> DriveChoices? {
+        step.option == DriveChoices.questionOption ? DriveChoices(step) : nil
+    }
+
+    /// "Diğer…" seçeneği: rclone serbest değer kabul ediyorsa ya da adsız drive'lar varsa.
+    private func offersOther(_ step: RcloneConfigStep) -> Bool {
+        !step.isExclusive || drives(step)?.unnamed.isEmpty == false
+    }
+
+    /// rclone'a gönderilecek yanıt.
+    private func answer(for step: RcloneConfigStep) -> String {
+        guard !step.choices.isEmpty else { return typed }
+        guard selection == Self.otherTag else { return selection }
+        if let drives = drives(step), !drives.unnamed.isEmpty, otherDrive != Self.manualTag { return otherDrive }
+        return step.isExclusive ? "" : typed
+    }
+
     @ViewBuilder
     private func question(_ step: RcloneConfigStep) -> some View {
         let text = settings.setupQuestion(step)
+        let drives = drives(step)
         VStack(alignment: .leading, spacing: 8) {
             if let error = step.error {
                 Text(OpenSafety.visibleName(error))
@@ -424,24 +451,25 @@ private struct RemoteSetupView: View {
                     .textSelection(.enabled)
             }
             if !step.choices.isEmpty {
-                Picker(text.title, selection: $answer) {
-                    ForEach(step.choices, id: \.value) { choice in
+                Picker(text.title, selection: $selection) {
+                    ForEach(drives?.named ?? step.choices, id: \.value) { choice in
                         Text(settings.setupChoice(choice, of: step)).tag(choice.value)
                     }
-                    if !step.isExclusive, !step.choices.contains(where: { $0.value == answer }) {
-                        Text(answer).tag(answer)
+                    if offersOther(step) {
+                        Text(settings.t(.setupOtherChoice)).tag(Self.otherTag)
                     }
                 }
                 .labelsHidden()
                 .pickerStyle(.radioGroup)
-                if !step.isExclusive {
-                    TextField(settings.t(.setupOtherValue), text: $answer)
+                .accessibilityIdentifier("descarcator.setup.choices")
+                if selection == Self.otherTag {
+                    otherAnswer(step, drives: drives)
                 }
             } else if step.isPassword || step.option == "client_secret" {
-                SecureField(text.title, text: $answer)
+                SecureField(text.title, text: $typed)
                     .labelsHidden()
             } else {
-                TextField(text.title, text: $answer)
+                TextField(text.title, text: $typed)
                     .labelsHidden()
             }
             // Paylaşılan Google istemci kimliği kullanımdan kaldırılıyor: kendi kimliğini oluşturmanın kısa yolu.
@@ -449,14 +477,50 @@ private struct RemoteSetupView: View {
                 GoogleClientGuide()
             }
         }
-        .onChange(of: step, initial: true) { _, step in
-            // SharePoint profilinde OneDrive'ın "neyi açmak istiyorsunuz" sorusu site adresiyle başlar.
-            if step.option == "config_type", setup.profile == .sharePoint, step.choices.contains(where: { $0.value == "url" }) {
-                answer = "url"
-                return
+        .onChange(of: step, initial: true) { _, step in prepare(for: step) }
+    }
+
+    /// "Diğer…" seçilince: adsız drive'lar (kısa açıklamayla) ve gerekirse serbest metin alanı.
+    @ViewBuilder
+    private func otherAnswer(_ step: RcloneConfigStep, drives: DriveChoices?) -> some View {
+        if let drives, !drives.unnamed.isEmpty {
+            Text(settings.t(.setupOtherDrives)).font(.caption.bold())
+            Text(settings.t(.setupOtherDrivesNote))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Picker(settings.t(.setupOtherDrives), selection: $otherDrive) {
+                ForEach(drives.unnamed, id: \.value) { choice in
+                    Text(settings.unnamedDrive(choice)).tag(choice.value)
+                }
+                if !step.isExclusive {
+                    Text(settings.t(.setupEnterDriveID)).tag(Self.manualTag)
+                }
             }
-            answer = step.choices.contains(where: { $0.value == step.defaultValue }) || step.choices.isEmpty
-                ? step.defaultValue : step.choices.first?.value ?? ""
+            .labelsHidden()
+            .pickerStyle(.radioGroup)
+        }
+        if !step.isExclusive, drives?.unnamed.isEmpty != false || otherDrive == Self.manualTag {
+            TextField(settings.t(.setupOtherValue), text: $typed)
+        }
+    }
+
+    /// Yeni soruda başlangıç seçimi: SharePoint profilinde site adresi, drive sorusunda hesabın varsayılan drive'ı,
+    /// diğerlerinde rclone'un varsayılanı (seçeneklerde yoksa "Diğer…" ve değeri metin alanında).
+    private func prepare(for step: RcloneConfigStep) {
+        typed = step.choices.isEmpty ? step.defaultValue : ""
+        otherDrive = drives(step)?.unnamed.first?.value ?? Self.manualTag
+        guard !step.choices.isEmpty else { return }
+        if step.option == "config_type", setup.profile == .sharePoint, step.choices.contains(where: { $0.value == "url" }) {
+            selection = "url"
+        } else if let drives = drives(step) {
+            selection = drives.preferred ?? Self.otherTag
+        } else if step.choices.contains(where: { $0.value == step.defaultValue }) {
+            selection = step.defaultValue
+        } else if !step.defaultValue.isEmpty, offersOther(step) {
+            selection = Self.otherTag
+            typed = step.defaultValue
+        } else {
+            selection = step.choices.first?.value ?? ""
         }
     }
 
@@ -467,10 +531,10 @@ private struct RemoteSetupView: View {
             Button(settings.t(.setupOpenBrowser)) { setup.reopenBrowser() }
                 .disabled(url == nil)
         case .question(let step):
-            Button(settings.t(.setupContinue)) { setup.answer(answer) }
+            Button(settings.t(.setupContinue)) { setup.answer(answer(for: step)) }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.glassProminent)
-                .disabled(step.isRequired && answer.isEmpty)
+                .disabled(step.isRequired && answer(for: step).isEmpty)
         case .failed:
             Button(settings.t(.setupTryAgain)) { model.retryRemoteSetup() }
                 .keyboardShortcut(.defaultAction)

@@ -353,6 +353,12 @@ final class AppSettings {
         }
     }
 
+    /// Adsız OneDrive drive'ı: kimliği ve (biliniyorsa) türü.
+    func unnamedDrive(_ choice: RcloneConfigStep.Choice) -> String {
+        let id = OpenSafety.visibleName(choice.value)
+        return t(.setupUnnamedDrive, DriveChoices.type(of: choice).map { "\(id) (\(OpenSafety.visibleName($0)))" } ?? id)
+    }
+
     /// Seçeneğin gösterilen adı: evet/hayır ve OneDrive bağlantı türleri çevrilir; drive ve site adları olduğu gibi kalır.
     func setupChoice(_ choice: RcloneConfigStep.Choice, of step: RcloneConfigStep) -> String {
         if step.type == "bool" {

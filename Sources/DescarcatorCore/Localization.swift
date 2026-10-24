@@ -130,9 +130,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case setupSharedClientIDDetail, googleGuideTitle, googleGuideStepProject, googleGuideStepConsent
     case googleGuideStepClient, googleGuideStepPublish, googleGuideOpenConsole, setupSharedDrive
     case setupChooseSharedDrive, setupOneDriveType, setupTypeOneDrive, setupTypeSharePointRoot, setupTypeSiteURL
-    case setupTypeSearch, setupTypeDriveID, setupTypeSiteID, setupTypePath, setupChooseDrive, setupDriveOK
-    case setupSiteURL, setupSharePointPath, setupSearchTerm, setupChooseSite, setupDriveID, setupSiteID
-    case setupReplaceToken
+    case setupTypeSearch, setupTypeDriveID, setupTypeSiteID, setupTypePath, setupChooseDrive, setupOtherChoice
+    case setupOtherDrives, setupOtherDrivesNote, setupUnnamedDrive, setupEnterDriveID, setupDriveOK, setupSiteURL
+    case setupSharePointPath, setupSearchTerm, setupChooseSite, setupDriveID, setupSiteID, setupReplaceToken
     // Yapılandırma şifrelemesi
     case encryptTitle, encryptMessage, encryptButton, encryptDecline, decryptTitle, decryptMessage, decryptButton
     case encryptedTitle, encryptedMessage

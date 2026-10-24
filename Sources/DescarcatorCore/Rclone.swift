@@ -167,6 +167,52 @@ public struct RcloneConfigStep: Equatable, Sendable {
     }
 }
 
+/// OneDrive'ın "Select drive you want to use" sorusu (`config_driveid`): rclone her drive'ı kimliğiyle ve "Ad (tür)"
+/// açıklamasıyla sunar. Bazı hesaplar adsız drive'lar da döndürür; rclone bunları yalnızca kimlikleriyle gösterir. Bu
+/// drive'lar "Diğer drive'lar" altına alınır ve hesabın varsayılan drive'ı (ör. "OneDrive (personal)") önceden seçilir.
+public struct DriveChoices: Equatable, Sendable {
+    /// Adı olan drive'lar (rclone'un sırasıyla).
+    public let named: [RcloneConfigStep.Choice]
+    /// Yalnızca kimliğiyle bilinen drive'lar.
+    public let unnamed: [RcloneConfigStep.Choice]
+    /// Önceden seçilecek drive: rclone'un varsayılanı, yoksa kişisel ya da iş OneDrive'ı, yoksa ilk adlı drive.
+    public let preferred: String?
+
+    public static let questionOption = "config_driveid"
+
+    public init(_ step: RcloneConfigStep) {
+        var named: [RcloneConfigStep.Choice] = []
+        var unnamed: [RcloneConfigStep.Choice] = []
+        for choice in step.choices {
+            if Self.name(of: choice) == nil { unnamed.append(choice) } else { named.append(choice) }
+        }
+        self.named = named
+        self.unnamed = unnamed
+        if named.contains(where: { $0.value == step.defaultValue }) {
+            preferred = step.defaultValue
+        } else {
+            preferred = (named.first { ["personal", "business"].contains(Self.type(of: $0)?.lowercased() ?? "") } ?? named.first)?.value
+        }
+    }
+
+    /// "OneDrive (personal)" → ("OneDrive", "personal"); tür yoksa nil.
+    static func parts(_ choice: RcloneConfigStep.Choice) -> (name: String, type: String?) {
+        let help = (choice.help.split(separator: "\n").first.map(String.init) ?? "").trimmingCharacters(in: .whitespaces)
+        guard help.hasSuffix(")"), let open = help.lastIndex(of: "(") else { return (help, nil) }
+        let type = String(help[help.index(after: open)..<help.index(before: help.endIndex)]).trimmingCharacters(in: .whitespaces)
+        let name = String(help[..<open]).trimmingCharacters(in: .whitespaces)
+        return (name, type.isEmpty ? nil : type)
+    }
+
+    /// Drive'ın gösterilecek adı; adsızsa (açıklama boş, yalnızca tür ya da kimliğin kendisi) nil.
+    public static func name(of choice: RcloneConfigStep.Choice) -> String? {
+        let name = parts(choice).name
+        return name.isEmpty || name == choice.value ? nil : name
+    }
+
+    public static func type(of choice: RcloneConfigStep.Choice) -> String? { parts(choice).type }
+}
+
 /// rclone uzak denetim (rc) istemcisi: `rclone rcd`, http://127.0.0.1:<kapı>/, temel kimlik doğrulama.
 public struct RcloneClient: Sendable {
     public let base: URL

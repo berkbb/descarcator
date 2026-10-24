@@ -232,6 +232,11 @@
 "setupTypeSiteID" = "Enter a site ID (advanced)";
 "setupTypePath" = "A server-relative SharePoint path (advanced)";
 "setupChooseDrive" = "Choose the drive";
+"setupOtherChoice" = "Other…";
+"setupOtherDrives" = "Other drives";
+"setupOtherDrivesNote" = "Microsoft lists these drives without a name (for example system or app drives). Choose one only if you know which drive it is; your files are usually in the OneDrive above.";
+"setupUnnamedDrive" = "Unnamed drive · %@";
+"setupEnterDriveID" = "Enter a drive ID";
 "setupDriveOK" = "Use this drive?";
 "setupSiteURL" = "SharePoint site name or address";
 "setupSharePointPath" = "Server-relative path (e.g. /teams/hr)";
