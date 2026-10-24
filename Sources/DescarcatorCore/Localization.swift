@@ -131,8 +131,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case fieldStartFolder, fieldStartFolderPrompt, fieldClientID, fieldClientSecret, fieldAccount, fieldKey
     case fieldAzureAccount, fieldAzureKey, fieldB2KeyID, fieldB2Key, fieldSwiftKey, fieldRackspaceKey, fieldSASURL
     case fieldAuthURL, fieldTenant, fieldTenantDomain, fieldUserDomain, fieldSite, fieldAPIKey, fieldAppleID
-    case fieldTwoFactor, fieldMailboxPassword, fieldProjectNumber, fieldServiceAccountFile, profileGCSServiceAccount
-    case profileAzureSAS, connectionGCSNote, connectionICloudNote, connectionProtonNote
+    case fieldTwoFactor, fieldMailboxPassword, fieldBucketLocation, fieldStorageClass, fieldServerSideEncryption
+    case fieldObjectACL, fieldBucketACL, connectionUploadDefaults, connectionUploadDefaultsNote, fieldProjectNumber
+    case fieldServiceAccountFile, profileGCSServiceAccount, profileAzureSAS, connectionGCSNote, connectionICloudNote
+    case connectionProtonNote
     // Tarayıcıda oturum açma
     case setupBrowserDescarcator, reauthTitle, reauthSubtitle, setupReauthVerifyFailed, toastReauthorized
     case setupWorking, setupBrowser, setupBrowserHint, setupOpenBrowser, setupContinue, setupTryAgain, setupTimedOut

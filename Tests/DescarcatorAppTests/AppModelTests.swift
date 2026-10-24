@@ -1125,6 +1125,38 @@ struct AppModelTests {
         #expect(fixture.settings.setupQuestion(RcloneConfigStep(state: "2fa", option: "config_2fa")).title == fixture.settings.t(.fieldTwoFactor))
     }
 
+    /// S3 ve Google Cloud Storage'ın yeni yüklemeler için varsayılanları yapılandırmaya rclone'un seçenek adlarıyla yazılır ve
+    /// düzenlemede okunur; Yeni Bağlantı sayfasının önerileri tek bir `config/providers` çağrısıyla gelir.
+    @Test func uploadDefaultsAreWrittenAndSuggested() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let client = try await fixture.offlineRclone()
+        let aws = ConnectionDraft(name: "aws", profile: .amazonS3, values: [
+            .accessKey: "AK", .secretKey: "SK", .region: "eu-west-1", .bucketLocation: "eu-west-1", .storageClass: "GLACIER_IR",
+            .serverSideEncryption: "AES256", .acl: "private", .bucketACL: "private",
+        ])
+        let gcs = ConnectionDraft(name: "gcs", profile: .googleCloudStorageServiceAccount, values: [
+            .serviceAccountFile: fixture.root.appendingPathComponent("anahtar.json").path, .bucketLocation: "europe-west1",
+            .storageClass: "NEARLINE", .acl: "projectPrivate", .bucketACL: "private",
+        ])
+        for draft in [aws, gcs] {
+            try await client.createRemote(name: draft.name, type: draft.kind.backend, parameters: draft.parameters)
+            let section = try await client.section(draft.name)
+            for (name, value) in draft.parameters where name != "secret_access_key" { #expect(section[name] == value, "\(draft.name): \(name)") }
+            let edited = try #require(ConnectionDraft.editing(name: draft.name, section: section))
+            for field in draft.profile.fields where field.isUploadDefault { #expect(edited.values[field] == draft.values[field], "\(field)") }
+        }
+        let gcsSection = try await client.section("gcs")
+        #expect(gcsSection["object_acl"] == "projectPrivate" && gcsSection["location"] == "europe-west1")
+
+        let model = fixture.model
+        await model.launch()
+        await model.loadS3Hints()
+        #expect(model.s3Hints["AWS"]?.suggestions["storage_class"]?.isEmpty == false)
+        #expect(model.s3Hints["Wasabi"]?.options.contains("server_side_encryption") == false)
+        #expect(model.gcsHints["location"]?.contains { $0.value == "europe-west1" } == true)
+    }
+
     /// rclone yarım dosya adını kaynaktan ve hedeften türetir: durdurulan iş bitmeden yeni iş başlarsa eski işin
     /// temizliği yeni işin `.partial` dosyasını siler ("chtimes … .partial: no such file or directory"). Duraklatıp
     /// hemen sürdürmek, eski iş bitene kadar yeni işi bekletmelidir.
@@ -1273,6 +1305,10 @@ struct ViewRenderTests {
         // En uzun ilk sayfa bağlantısı ("… Microsoft SharePoint").
         render(NewConnectionSheet(request: NewConnectionRequest(draft: ConnectionDraft(name: "SP", profile: .sharePoint))), model: model,
                settings: settings, size: NSSize(width: 560, height: 640), name: "\(code)-connection-sharepoint")
+        // Yeni yüklemeler için varsayılanlar (değeri olduğu için bölüm açık).
+        render(NewConnectionSheet(request: NewConnectionRequest(draft: ConnectionDraft(name: "aws", profile: .amazonS3,
+                                                                                       values: [.storageClass: "GLACIER_IR", .acl: "private"]))),
+               model: model, settings: settings, size: NSSize(width: 560, height: 820), name: "\(code)-connection-s3-upload-defaults")
         // Yeni bağlantı türleri (alan adları profile göre; en uzun form OpenStack Swift Keystone 3).
         for profile in [ConnectionProfile.backblazeB2, .swiftKeystone3, .iCloudDrive, .protonDrive, .googleCloudStorageServiceAccount, .azureBlob] {
             render(NewConnectionSheet(request: NewConnectionRequest(draft: ConnectionDraft(name: "yeni", profile: profile))), model: model,

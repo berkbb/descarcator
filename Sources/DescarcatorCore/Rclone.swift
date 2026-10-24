@@ -348,7 +348,13 @@ public struct RcloneClient: Sendable {
 
     /// S3 sağlayıcıları için rclone'un önerdiği uç noktalar ve bölgeler (`config/providers`, yaklaşık 1 MB).
     public func s3ProviderHints() async throws -> [String: S3ProviderHints] {
-        S3ProviderHints.parse(try await call("config/providers", timeout: 60))
+        try await connectionHints().s3
+    }
+
+    /// S3 sağlayıcılarının ve Google Cloud Storage'ın önerileri tek bir `config/providers` çağrısıyla.
+    public func connectionHints() async throws -> (s3: [String: S3ProviderHints], gcs: [String: [RcloneConfigStep.Choice]]) {
+        let result = try await call("config/providers", timeout: 60)
+        return (S3ProviderHints.parse(result), S3ProviderHints.parseGCS(result))
     }
 
     // MARK: Adım adım yapılandırma (tarayıcıyla oturum açılan hizmetler)

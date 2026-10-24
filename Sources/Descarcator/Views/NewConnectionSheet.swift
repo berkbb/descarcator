@@ -17,11 +17,14 @@ struct NewConnectionSheet: View {
     @State private var confirmsEncryption = false
     /// Descarcator'ın kaydı olan hizmette kullanıcı kendi istemci kimliğini girmek istiyor (gelişmiş).
     @State private var usesOwnClient: Bool
+    /// "Yeni yüklemeler için varsayılanlar" bölümü açık (değeri olan bağlantıda açık başlar).
+    @State private var showsUploadDefaults: Bool
     private let mode: NewConnectionRequest.Mode
 
     init(request: NewConnectionRequest = NewConnectionRequest()) {
         _draft = State(initialValue: request.draft)
         _usesOwnClient = State(initialValue: !(request.draft.values[.clientID] ?? "").isEmpty)
+        _showsUploadDefaults = State(initialValue: request.draft.values.contains { $0.key.isUploadDefault && !$0.value.isEmpty })
         mode = request.mode
     }
 
@@ -72,10 +75,11 @@ struct NewConnectionSheet: View {
         .padding(20)
         .frame(width: 560)
         .onChange(of: draft.profile, initial: true) { previous, profile in
-            // Başka bir S3 sağlayıcısına geçilince öncekinin uç noktası ve bölgesi bırakılır.
+            // Başka bir S3 sağlayıcısına geçilince öncekinin uç noktası, bölgesi ve yükleme varsayılanları bırakılır.
             if previous != profile, previous.s3Provider != nil, previous.s3Provider != profile.s3Provider {
                 draft.values[.endpoint] = nil
                 draft.values[.region] = nil
+                for field in ConnectionProfile.s3UploadDefaults { draft.values[field] = nil }
             }
             applyDefaults()
         }
@@ -121,14 +125,37 @@ struct NewConnectionSheet: View {
         }
     }
 
-    /// S3 profillerinde rclone'un uç nokta ve bölge önerileri.
+    /// rclone'un önerileri: S3'te sağlayıcıya göre uç nokta, bölge ve yükleme varsayılanları; GCS'de yükleme varsayılanları.
     private func suggestions(for field: ConnectionField) -> [RcloneConfigStep.Choice]? {
+        if draft.kind == .gcs, field.isUploadDefault { return model.gcsHints[draft.profile.parameter(for: field)] }
         guard let provider = draft.profile.s3Provider, let hints = model.s3Hints[provider] else { return nil }
         switch field {
         case .endpoint: return hints.endpoints
         case .region: return hints.regions
-        default: return nil
+        default: return field.isUploadDefault ? hints.suggestions[field.parameter] : nil
         }
+    }
+
+    /// Alan bu sağlayıcıda geçerli (rclone'un S3 seçeneklerindeki sağlayıcı listesine göre; öneriler okunmadıysa hepsi).
+    private func applies(_ field: ConnectionField) -> Bool {
+        guard field.isUploadDefault, let provider = draft.profile.s3Provider, let hints = model.s3Hints[provider] else { return true }
+        return hints.options.contains(field.parameter)
+    }
+
+    private var uploadDefaults: [ConnectionField] { draft.profile.fields.filter { $0.isUploadDefault && applies($0) } }
+
+    /// Formun satır sayısı: form kaydırılmaz, yüksekliği gösterilen satırlara göre ayarlanır.
+    private var formRows: Int {
+        guard editsSettings else { return 3 }
+        let clientFields: Set<ConnectionField> = [.clientID, .clientSecret]
+        var rows = 3 + draft.profile.fields.filter { !$0.isUploadDefault && !clientFields.contains($0) && !draft.isHidden($0) }.count
+        if draft.profile.allowsAnonymous { rows += 1 }
+        if original == nil, draft.profile.usesBrowserSignIn {
+            if hasDescarcatorClient { rows += 1 }
+            if !hasDescarcatorClient || usesOwnClient { rows += 3 }
+        }
+        if !uploadDefaults.isEmpty { rows += 1 + (showsUploadDefaults ? uploadDefaults.count + 1 : 0) }
+        return rows
     }
 
     private func suggestionTitle(_ choice: RcloneConfigStep.Choice) -> String {
@@ -200,7 +227,7 @@ struct NewConnectionSheet: View {
                     Toggle(settings.t(.connectionAnonymous), isOn: $draft.isAnonymous)
                         .accessibilityIdentifier("descarcator.connection.anonymous")
                 }
-                ForEach(draft.profile.fields.filter { !clientFields.contains($0) && !draft.isHidden($0) }) { field in
+                ForEach(draft.profile.fields.filter { !clientFields.contains($0) && !draft.isHidden($0) && !$0.isUploadDefault }) { field in
                     fieldView(field)
                 }
             }
@@ -220,10 +247,21 @@ struct NewConnectionSheet: View {
             }
             TextField(settings.t(.fieldStartFolder), text: $draft.startFolder, prompt: Text(settings.t(.fieldStartFolderPrompt)))
                 .accessibilityIdentifier("descarcator.connection.startFolder")
+            if editsSettings, !uploadDefaults.isEmpty {
+                DisclosureGroup(settings.t(.connectionUploadDefaults), isExpanded: $showsUploadDefaults) {
+                    ForEach(uploadDefaults) { field in
+                        fieldView(field)
+                    }
+                    Text(settings.t(.connectionUploadDefaultsNote))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityIdentifier("descarcator.connection.uploadDefaults")
+            }
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
-        .frame(minHeight: !editsSettings ? 170 : draft.profile.usesBrowserSignIn ? 240 : draft.profile.fields.count > 4 ? 400 : 340)
+        .frame(minHeight: max(170, CGFloat(formRows) * 38 + 30))
 
         notes
 

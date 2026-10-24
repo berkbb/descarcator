@@ -238,6 +238,13 @@
 "fieldAppleID" = "Apple Account";
 "fieldTwoFactor" = "Two-factor code";
 "fieldMailboxPassword" = "Mailbox password";
+"fieldBucketLocation" = "Location for new buckets";
+"fieldStorageClass" = "Storage class";
+"fieldServerSideEncryption" = "Server-side encryption";
+"fieldObjectACL" = "Object ACL";
+"fieldBucketACL" = "Bucket ACL";
+"connectionUploadDefaults" = "Defaults for new uploads";
+"connectionUploadDefaultsNote" = "rclone uses these for files uploaded and buckets created through this connection; an empty value keeps the provider's default. Only settings this provider supports are shown.";
 "fieldProjectNumber" = "Project number";
 "fieldServiceAccountFile" = "Service account key file (JSON)";
 "profileGCSServiceAccount" = "Google Cloud Storage (service account)";

@@ -55,6 +55,8 @@ enum WindowLayoutHarness {
         /// En uzun ilk sayfa (OpenStack Swift Keystone 3) ve iCloud Drive'ın uyarı notu.
         case firstPageKeystone3
         case firstPageICloud
+        /// Amazon S3, "Yeni yüklemeler için varsayılanlar" bölümü açık (beş alan ve açıklaması).
+        case firstPageS3UploadDefaults
 
         var opensSheet: Bool { self != .browserSharedGoogle && self != .browserSwitchClient }
     }
@@ -119,7 +121,8 @@ enum WindowLayoutHarness {
                     state: "client_id_warning", option: "config_shared_client_id", type: "bool", defaultValue: "false",
                     choices: [.init(value: "true", help: "Yes"), .init(value: "false", help: "No")], isExclusive: true)))
             }
-            let formOnly = [.firstPageSharePoint, .editSignInConnection, .firstPageKeystone3, .firstPageICloud].contains(scenario)
+            let formOnly = [.firstPageSharePoint, .editSignInConnection, .firstPageKeystone3, .firstPageICloud,
+                            .firstPageS3UploadDefaults].contains(scenario)
             model.connectionSetupForPreview(formOnly ? nil : setup, configState: .encrypted)
             switch scenario {
             case .firstPageSharePoint:
@@ -128,6 +131,9 @@ enum WindowLayoutHarness {
                 model.newConnectionRequest = NewConnectionRequest(draft: ConnectionDraft(name: "os", profile: .swiftKeystone3))
             case .firstPageICloud:
                 model.newConnectionRequest = NewConnectionRequest(draft: ConnectionDraft(name: "icloud", profile: .iCloudDrive))
+            case .firstPageS3UploadDefaults:
+                model.newConnectionRequest = NewConnectionRequest(draft: ConnectionDraft(name: "aws", profile: .amazonS3,
+                                                                                         values: [.storageClass: "STANDARD_IA"]))
             case .editSignInConnection:
                 model.newConnectionRequest = NewConnectionRequest(draft: ConnectionDraft(name: drive.name, profile: .googleDrive),
                                                                   mode: .edit(name: drive.name, section: ["type": "drive"]))

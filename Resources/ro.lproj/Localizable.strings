@@ -238,6 +238,13 @@
 "fieldAppleID" = "Cont Apple";
 "fieldTwoFactor" = "Cod de autentificare cu doi factori";
 "fieldMailboxPassword" = "Parola cutiei poștale";
+"fieldBucketLocation" = "Locația bucketurilor noi";
+"fieldStorageClass" = "Clasă de stocare";
+"fieldServerSideEncryption" = "Criptare pe server";
+"fieldObjectACL" = "ACL obiect";
+"fieldBucketACL" = "ACL bucket";
+"connectionUploadDefaults" = "Valori implicite pentru încărcări noi";
+"connectionUploadDefaultsNote" = "rclone le folosește pentru fișierele încărcate și bucketurile create prin această conexiune; o valoare goală păstrează valoarea implicită a furnizorului. Sunt afișate doar setările acceptate de acest furnizor.";
 "fieldProjectNumber" = "Numărul proiectului";
 "fieldServiceAccountFile" = "Fișier cheie cont de serviciu (JSON)";
 "profileGCSServiceAccount" = "Google Cloud Storage (cont de serviciu)";

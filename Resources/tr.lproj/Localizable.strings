@@ -238,6 +238,13 @@
 "fieldAppleID" = "Apple Hesabı";
 "fieldTwoFactor" = "İki adımlı doğrulama kodu";
 "fieldMailboxPassword" = "Posta kutusu parolası";
+"fieldBucketLocation" = "Yeni kovaların konumu";
+"fieldStorageClass" = "Depolama sınıfı";
+"fieldServerSideEncryption" = "Sunucu tarafı şifreleme";
+"fieldObjectACL" = "Dosya erişim izni (ACL)";
+"fieldBucketACL" = "Kova erişim izni (ACL)";
+"connectionUploadDefaults" = "Yeni yüklemeler için varsayılanlar";
+"connectionUploadDefaultsNote" = "rclone bunları bu bağlantıyla yüklenen dosyalar ve oluşturulan kovalar için kullanır; boş bırakılan değerde sağlayıcının varsayılanı geçerlidir. Yalnızca bu sağlayıcının desteklediği ayarlar gösterilir.";
 "fieldProjectNumber" = "Proje numarası";
 "fieldServiceAccountFile" = "Hizmet hesabı anahtar dosyası (JSON)";
 "profileGCSServiceAccount" = "Google Cloud Storage (hizmet hesabı)";

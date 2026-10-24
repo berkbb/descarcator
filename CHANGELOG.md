@@ -25,6 +25,11 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
   - **Cloud drives:** Files.com, plus iCloud Drive and Proton Drive, which Cyberduck lacks.
   - iCloud Drive and Proton Drive use rclone's step-by-step setup: Apple's verification code is asked for in the sheet, Proton's two-factor code is used once while the connection is checked, and the configuration is encrypted first. A setup whose root folder cannot be listed leaves no remote behind.
   - Field names follow each service (for example "Application key ID" for B2). A test checks that every profile's fields and fixed values are options of the bundled rclone.
+- Defaults for new uploads on S3 and Google Cloud Storage connections, in a collapsible section of the connection sheet that opens by itself when values are set.
+  - S3: location for new buckets, storage class, server-side encryption, object ACL and bucket ACL (`location_constraint`, `storage_class`, `server_side_encryption`, `acl`, `bucket_acl`).
+  - Google Cloud Storage: location, storage class, object ACL and bucket ACL (`location`, `storage_class`, `object_acl`, `bucket_acl`).
+  - They are stored on the remote, so they apply to every upload and new bucket of that connection.
+  - The bundled rclone's full provider data drives each field: a field is shown only when rclone lists the provider for that option (for example, server-side encryption only for AWS, Ceph, China Mobile and MinIO), and the Suggestions menu offers that provider's values with their full description. One `config/providers` call serves S3 and GCS.
 - A start folder per connection: the browser opens there, and Up and the path bar still reach the root. It is kept in Descarcator's settings, not in `rclone.conf`.
 - Anonymous FTP sign-in (user `anonymous`), as in Cyberduck.
 - Sign In Again for connections to browser sign-in services (sidebar menu, and a one-click notice above the file list when a connection still uses rclone's shared app and Descarcator's own registration exists). It reruns rclone's config flow on the existing remote, answers "refresh the token?" itself, and keeps the connection's other settings; Cancel, or a new sign-in whose root folder cannot be listed, writes the remote back exactly as it was. A setup that is being cleaned up is awaited before the same name is used again.

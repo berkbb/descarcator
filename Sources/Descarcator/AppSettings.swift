@@ -497,6 +497,11 @@ extension ConnectionField {
         case .mailboxPassword: .fieldMailboxPassword
         case .projectNumber: .fieldProjectNumber
         case .serviceAccountFile: .fieldServiceAccountFile
+        case .bucketLocation: .fieldBucketLocation
+        case .storageClass: .fieldStorageClass
+        case .serverSideEncryption: .fieldServerSideEncryption
+        case .acl: .fieldObjectACL
+        case .bucketACL: .fieldBucketACL
         }
     }
 }

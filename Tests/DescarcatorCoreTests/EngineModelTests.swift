@@ -425,7 +425,8 @@ import Testing
         let result: JSONValue = ["providers": [
             ["Name": "ftp", "Options": []],
             ["Name": "s3", "Options": [
-                ["Name": "region", "Examples": [
+                ["Name": "provider", "Examples": [["Value": "AWS"], ["Value": "Hetzner"], ["Value": "Minio"], ["Value": "Wasabi"], ["Value": "Other"]]],
+                ["Name": "region", "Provider": "", "Examples": [
                     ["Value": "", "Help": "Use this if unsure.", "Provider": "Minio,Other"],
                     ["Value": "other-v2-signature", "Help": "Use this only if v4 signatures don't work.", "Provider": "Minio,Other"],
                     ["Value": "fsn1", "Help": "Falkenstein", "Provider": "Hetzner"],
@@ -435,15 +436,66 @@ import Testing
                     ["Value": "s3.wasabisys.com", "Help": "Wasabi US East 1 (N. Virginia)", "Provider": "Wasabi"],
                     ["Value": "s3.wasabisys.com", "Help": "Wasabi US East 1 (N. Virginia)", "Provider": "Wasabi"],
                 ]],
-                ["Name": "acl", "Examples": [["Value": "private", "Help": "Owner gets FULL_CONTROL.", "Provider": "Hetzner"]]],
+                ["Name": "acl", "Provider": "AWS,Hetzner,Wasabi", "Examples": [
+                    ["Value": "private", "Help": "Owner gets FULL_CONTROL.\nNo one else has access rights (default).", "Provider": "AWS,Hetzner,Wasabi"],
+                    ["Value": "public-read", "Help": "Owner gets FULL_CONTROL.\nThe AllUsers group gets READ access.", "Provider": "AWS"],
+                ]],
+                ["Name": "server_side_encryption", "Provider": "AWS,Minio", "Examples": [
+                    ["Value": "", "Help": "None", "Provider": "AWS,Minio"], ["Value": "AES256", "Help": "AES256", "Provider": "AWS,Minio"],
+                ]],
+                ["Name": "bucket_acl", "Provider": "AWS,Wasabi", "Examples": [["Value": "private", "Help": "Owner gets FULL_CONTROL."]]],
+                ["Name": "chunk_size"],
+            ]],
+            ["Name": "google cloud storage", "Options": [
+                ["Name": "location", "Examples": [["Value": "", "Help": "Empty for default location (US)"], ["Value": "eu", "Help": "Multi-regional location for Europe"]]],
+                ["Name": "object_acl", "Examples": [["Value": "private", "Help": "Object owner gets OWNER access.\nDefault if left blank."]]],
+                ["Name": "anonymous"],
             ]],
         ]]
         let hints = S3ProviderHints.parse(result)
-        #expect(hints["Hetzner"] == S3ProviderHints(endpoints: [.init(value: "fsn1.your-objectstorage.com", help: "Falkenstein")],
-                                                    regions: [.init(value: "fsn1", help: "Falkenstein")]))
+        #expect(hints["Hetzner"]?.endpoints == [.init(value: "fsn1.your-objectstorage.com", help: "Falkenstein")])
+        #expect(hints["Hetzner"]?.regions == [.init(value: "fsn1", help: "Falkenstein")])
         #expect(hints["Wasabi"]?.endpoints.count == 1)
-        #expect(hints["Minio"] == nil && hints["Other"] == nil, "boş ve imza seçenekleri öneri değildir")
+        #expect(hints["Minio"]?.regions.isEmpty == true && hints["Other"]?.regions.isEmpty == true, "boş ve imza seçenekleri öneri değildir")
+        // Sağlayıcıda geçerli seçenekler: listesiz seçenek hepsinde, listeli seçenek yalnızca listedekilerde.
+        #expect(hints["Wasabi"]?.options.isSuperset(of: ["acl", "bucket_acl", "chunk_size", "region"]) == true)
+        #expect(hints["Wasabi"]?.options.contains("server_side_encryption") == false)
+        #expect(hints["Hetzner"]?.options.contains("bucket_acl") == false && hints["Minio"]?.options.contains("server_side_encryption") == true)
+        // Yükleme varsayılanlarının önerileri tüm açıklamayla (ilk satırlar aynıdır); örneğin sağlayıcı listesi yoksa
+        // seçeneğin sağlayıcıları geçerlidir.
+        #expect(hints["AWS"]?.suggestions["acl"]?.map(\.value) == ["private", "public-read"])
+        #expect(hints["AWS"]?.suggestions["acl"]?.last?.help == "Owner gets FULL_CONTROL. The AllUsers group gets READ access.")
+        #expect(hints["Wasabi"]?.suggestions["acl"]?.map(\.value) == ["private"])
+        #expect(hints["AWS"]?.suggestions["server_side_encryption"]?.map(\.value) == ["AES256"])
+        #expect(hints["Wasabi"]?.suggestions["bucket_acl"]?.map(\.value) == ["private"] && hints["Hetzner"]?.suggestions["bucket_acl"] == nil)
+        let gcs = S3ProviderHints.parseGCS(result)
+        #expect(gcs["location"] == [.init(value: "eu", help: "Multi-regional location for Europe")])
+        #expect(gcs["object_acl"]?.first?.help == "Object owner gets OWNER access. Default if left blank." && gcs["anonymous"] == nil)
         #expect(S3ProviderHints.parse(["providers": []]).isEmpty)
+    }
+
+    /// Yeni yüklemeler için varsayılanlar rclone'un S3 ve GCS seçenek adlarıyla gönderilir.
+    @Test func uploadDefaultsUseTheBackendsOptionNames() {
+        let s3 = ConnectionDraft(name: "aws", profile: .amazonS3, values: [
+            .accessKey: "AK", .secretKey: "SK", .bucketLocation: "eu-west-1", .storageClass: "GLACIER_IR",
+            .serverSideEncryption: "AES256", .acl: "private", .bucketACL: "private",
+        ])
+        #expect(s3.parameters == ["provider": "AWS", "access_key_id": "AK", "secret_access_key": "SK", "env_auth": "false",
+                                  "location_constraint": "eu-west-1", "storage_class": "GLACIER_IR", "server_side_encryption": "AES256",
+                                  "acl": "private", "bucket_acl": "private"])
+        let gcs = ConnectionDraft(name: "g", profile: .googleCloudStorageServiceAccount, values: [
+            .serviceAccountFile: "/k.json", .bucketLocation: "europe-west1", .storageClass: "NEARLINE", .acl: "private", .bucketACL: "private",
+        ])
+        #expect(gcs.parameters == ["service_account_file": "/k.json", "location": "europe-west1", "storage_class": "NEARLINE",
+                                   "object_acl": "private", "bucket_acl": "private"])
+        #expect(ConnectionProfile.s3Providers.allSatisfy { $0.fields.filter(\.isUploadDefault) == ConnectionProfile.s3UploadDefaults })
+        #expect(ConnectionField.allCases.filter(\.isUploadDefault).allSatisfy { !$0.isSecret })
+        // Düzenlemede okunur, boşaltılan varsayılan bölümden çıkar.
+        let section = ["type": "s3", "provider": "AWS", "access_key_id": "AK", "secret_access_key": "SK", "storage_class": "STANDARD_IA"]
+        var draft = ConnectionDraft.editing(name: "aws", section: section)
+        #expect(draft?.values[.storageClass] == "STANDARD_IA")
+        draft?.values[.storageClass] = ""
+        #expect(draft?.edit(of: section).values["storage_class"] == nil)
     }
 }
 

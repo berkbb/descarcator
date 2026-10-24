@@ -158,8 +158,14 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
 
     // MARK: Nesne depolama
 
+    /// Yeni yüklemeler ve kovalar için varsayılanlar (Cyberduck'taki gibi); sağlayıcıda geçerli olmayanlar gösterilmez.
+    public static let s3UploadDefaults: [ConnectionField] = [.bucketLocation, .storageClass, .serverSideEncryption, .acl, .bucketACL]
+    public static let gcsUploadDefaults: [ConnectionField] = [.bucketLocation, .storageClass, .acl, .bucketACL]
+    /// GCS'de aynı alanların rclone adları.
+    static let gcsParameterNames: [ConnectionField: String] = [.bucketLocation: "location", .acl: "object_acl"]
+
     public static let amazonS3 = ConnectionProfile(
-        id: "s3", kind: .s3, name: "Amazon S3", group: .objectStorage, fields: [.accessKey, .secretKey, .region, .endpoint],
+        id: "s3", kind: .s3, name: "Amazon S3", group: .objectStorage, fields: [.accessKey, .secretKey, .region, .endpoint] + s3UploadDefaults,
         required: [.accessKey, .secretKey], fixed: ["provider": "AWS"], documentation: "https://rclone.org/s3/", systemImage: "cloud")
 
     /// rclone v1.75.2'nin S3 sağlayıcıları (AWS ve "Other" dışında), rclone'daki adları ve açıklamalarıyla. Paketteki
@@ -221,7 +227,7 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
     static func s3Compatible(_ provider: String, name: String, nameKey: LKey? = nil) -> ConnectionProfile {
         ConnectionProfile(
             id: "s3.\(provider)", kind: .s3, name: name, nameKey: nameKey, group: .s3Compatible,
-            fields: [.accessKey, .secretKey, .endpoint, .region], required: [.accessKey, .secretKey, .endpoint],
+            fields: [.accessKey, .secretKey, .endpoint, .region] + s3UploadDefaults, required: [.accessKey, .secretKey, .endpoint],
             fixed: ["provider": provider], documentation: "https://rclone.org/s3/", systemImage: "cloud")
     }
 
@@ -280,13 +286,15 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
 
     /// Google hesabıyla tarayıcıda oturum açılır (Descarcator'ın Google kaydı, yoksa rclone'unki ya da kendi kimliği).
     public static let googleCloudStorage = ConnectionProfile(
-        id: "gcs", kind: .gcs, name: "Google Cloud Storage", group: .objectStorage, fields: [.projectNumber, .clientID, .clientSecret],
-        documentation: "https://rclone.org/googlecloudstorage/", systemImage: "cloud")
+        id: "gcs", kind: .gcs, name: "Google Cloud Storage", group: .objectStorage,
+        fields: [.projectNumber, .clientID, .clientSecret] + gcsUploadDefaults,
+        documentation: "https://rclone.org/googlecloudstorage/", systemImage: "cloud", parameterNames: gcsParameterNames)
     /// Hizmet hesabının JSON anahtar dosyasıyla (tarayıcı yok).
     public static let googleCloudStorageServiceAccount = ConnectionProfile(
         id: "gcs.serviceaccount", kind: .gcs, name: "Google Cloud Storage", nameKey: .profileGCSServiceAccount, group: .objectStorage,
-        fields: [.serviceAccountFile, .projectNumber], required: [.serviceAccountFile],
-        documentation: "https://rclone.org/googlecloudstorage/#service-account-support", systemImage: "cloud", signIn: SignIn.none)
+        fields: [.serviceAccountFile, .projectNumber] + gcsUploadDefaults, required: [.serviceAccountFile],
+        documentation: "https://rclone.org/googlecloudstorage/#service-account-support", systemImage: "cloud", signIn: SignIn.none,
+        parameterNames: gcsParameterNames)
     public static let azureBlob = ConnectionProfile(
         id: "azureblob", kind: .azureblob, name: "Microsoft Azure Blob Storage", group: .objectStorage, fields: [.account, .key, .endpoint],
         required: [.account, .key], documentation: "https://rclone.org/azureblob/", systemImage: "cloud",
@@ -393,6 +401,8 @@ public enum ConnectionField: String, CaseIterable, Identifiable, Sendable {
     case clientID, clientSecret
     case account, key, sasURL, authURL, tenant, tenantDomain, site, apiKey, appleID, twoFactor, mailboxPassword
     case projectNumber, serviceAccountFile
+    /// Yeni yüklemeler için varsayılanlar (S3 ve Google Cloud Storage; "Gelişmiş" bölümünde).
+    case bucketLocation, storageClass, serverSideEncryption, acl, bucketACL
 
     public var id: String { rawValue }
 
@@ -425,8 +435,16 @@ public enum ConnectionField: String, CaseIterable, Identifiable, Sendable {
         case .mailboxPassword: "mailbox_password"
         case .projectNumber: "project_number"
         case .serviceAccountFile: "service_account_file"
+        case .bucketLocation: "location_constraint"
+        case .storageClass: "storage_class"
+        case .serverSideEncryption: "server_side_encryption"
+        case .acl: "acl"
+        case .bucketACL: "bucket_acl"
         }
     }
+
+    /// Yeni yüklemeler ve kovalar için varsayılan; formda açılıp kapanan bir bölümde gösterilir.
+    public var isUploadDefault: Bool { [.bucketLocation, .storageClass, .serverSideEncryption, .acl, .bucketACL].contains(self) }
 
     /// Gösterilmeyen, düzenlemede boş bırakılırsa değişmeyen değerler.
     public var isSecret: Bool {
@@ -672,39 +690,77 @@ public struct ConnectionDraft: Equatable, Sendable {
     }
 }
 
-/// rclone'un bir S3 sağlayıcısı için önerdiği uç noktalar ve bölgeler (`config/providers`).
+/// rclone'un bir S3 sağlayıcısı için önerdiği uç noktalar ve bölgeler, sağlayıcıda geçerli seçenekler ve yeni yüklemeler
+/// için varsayılanların önerileri (`config/providers`; rclone'un her seçenekte ve örnekte verdiği `Provider` listesi).
 public struct S3ProviderHints: Equatable, Sendable {
     public var endpoints: [RcloneConfigStep.Choice]
     public var regions: [RcloneConfigStep.Choice]
+    /// Bu sağlayıcıda geçerli seçenekler (ör. `server_side_encryption` yalnızca AWS, Ceph, ChinaMobile ve Minio'da).
+    public var options: Set<String>
+    /// Yeni yüklemeler için varsayılanların önerileri (`storage_class`, `acl`…).
+    public var suggestions: [String: [RcloneConfigStep.Choice]]
 
-    public init(endpoints: [RcloneConfigStep.Choice] = [], regions: [RcloneConfigStep.Choice] = []) {
+    public init(endpoints: [RcloneConfigStep.Choice] = [], regions: [RcloneConfigStep.Choice] = [], options: Set<String> = [],
+                suggestions: [String: [RcloneConfigStep.Choice]] = [:]) {
         self.endpoints = endpoints
         self.regions = regions
+        self.options = options
+        self.suggestions = suggestions
     }
+
+    /// Öneri gösterilen yükleme varsayılanları.
+    static let uploadDefaultOptions: Set<String> = Set(ConnectionProfile.s3UploadDefaults.map(\.parameter))
 
     /// `config/providers` yanıtından sağlayıcı başına öneriler (boş değerler ve "other-v2-signature" atlanır).
     static func parse(_ result: JSONValue) -> [String: S3ProviderHints] {
         guard let s3 = result["providers"]?.array?.first(where: { $0["Name"]?.string == "s3" }) else { return [:] }
+        let options = s3["Options"]?.array ?? []
+        func providers(_ text: String?) -> [String] {
+            (text ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+        // Tüm sağlayıcılar `provider` seçeneğinin örnekleridir; `Provider` listesi boş seçenek hepsinde geçerlidir.
+        let all = (options.first { $0["Name"]?.string == "provider" }?["Examples"]?.array ?? []).compactMap { $0["Value"]?.string }
         var hints: [String: S3ProviderHints] = [:]
-        for option in s3["Options"]?.array ?? [] {
-            guard let name = option["Name"]?.string, name == "endpoint" || name == "region" else { continue }
+        for option in options {
+            guard let name = option["Name"]?.string else { continue }
+            let applies = providers(option["Provider"]?.string)
+            for provider in applies.isEmpty ? all : applies { hints[provider, default: S3ProviderHints()].options.insert(name) }
+            guard name == "endpoint" || name == "region" || uploadDefaultOptions.contains(name) else { continue }
             for example in option["Examples"]?.array ?? [] {
                 guard let value = example["Value"]?.string, !value.isEmpty, value != "other-v2-signature" else { continue }
-                let help = (example["Help"]?.string ?? "").split(separator: "\n").first.map(String.init) ?? ""
+                let lines = (example["Help"]?.string ?? "").split(separator: "\n").map(String.init)
+                // Yükleme varsayılanlarında ilk satır çoğu zaman aynıdır ("Owner gets FULL_CONTROL."): tamamı gösterilir.
+                let help = (name == "endpoint" || name == "region" ? Array(lines.prefix(1)) : lines).joined(separator: " ")
                 let choice = RcloneConfigStep.Choice(value: value, help: help.isEmpty ? value : help)
-                for provider in (example["Provider"]?.string ?? "").split(separator: ",") {
-                    let key = provider.trimmingCharacters(in: .whitespaces)
-                    guard !key.isEmpty else { continue }
+                let exampleProviders = providers(example["Provider"]?.string)
+                for key in exampleProviders.isEmpty ? (applies.isEmpty ? all : applies) : exampleProviders {
                     var entry = hints[key] ?? S3ProviderHints()
-                    if name == "endpoint" {
-                        if !entry.endpoints.contains(choice) { entry.endpoints.append(choice) }
-                    } else if !entry.regions.contains(choice) {
-                        entry.regions.append(choice)
+                    switch name {
+                    case "endpoint": if !entry.endpoints.contains(choice) { entry.endpoints.append(choice) }
+                    case "region": if !entry.regions.contains(choice) { entry.regions.append(choice) }
+                    default: if !(entry.suggestions[name] ?? []).contains(choice) { entry.suggestions[name, default: []].append(choice) }
                     }
                     hints[key] = entry
                 }
             }
         }
         return hints
+    }
+
+    /// Google Cloud Storage'ın yükleme varsayılanları için öneriler (`location`, `storage_class`, `object_acl`,
+    /// `bucket_acl`; seçenek adına göre).
+    static func parseGCS(_ result: JSONValue) -> [String: [RcloneConfigStep.Choice]] {
+        guard let gcs = result["providers"]?.array?.first(where: { $0["Name"]?.string == ConnectionKind.gcs.backend }) else { return [:] }
+        let names = Set(ConnectionProfile.gcsUploadDefaults.map { ConnectionProfile.googleCloudStorage.parameter(for: $0) })
+        var suggestions: [String: [RcloneConfigStep.Choice]] = [:]
+        for option in gcs["Options"]?.array ?? [] {
+            guard let name = option["Name"]?.string, names.contains(name) else { continue }
+            suggestions[name] = (option["Examples"]?.array ?? []).compactMap { example in
+                guard let value = example["Value"]?.string, !value.isEmpty else { return nil }
+                let help = (example["Help"]?.string ?? "").split(separator: "\n").joined(separator: " ")
+                return RcloneConfigStep.Choice(value: value, help: help.isEmpty ? value : help)
+            }
+        }
+        return suggestions
     }
 }

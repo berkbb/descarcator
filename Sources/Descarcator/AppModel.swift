@@ -126,6 +126,8 @@ final class AppModel {
     var browserSelection: Set<RemoteEntry.ID> = []
     /// rclone'un S3 sağlayıcıları için önerdiği uç noktalar ve bölgeler (Yeni Bağlantı sayfası açılınca bir kez okunur).
     private(set) var s3Hints: [String: S3ProviderHints] = [:]
+    /// Google Cloud Storage'ın yükleme varsayılanları için rclone önerileri (seçenek adına göre).
+    private(set) var gcsHints: [String: [RcloneConfigStep.Choice]] = [:]
     /// Etkin rclone yapılandırmasının durumu (şifreli mi).
     private(set) var rcloneConfigState: RcloneConfigState = .missing
     /// Bu oturumda şifrelenen yapılandırmanın düz metin yedeği (Ayarlar'da gösterilir).
@@ -1381,10 +1383,11 @@ final class AppModel {
         rebuildTransfers()
     }
 
-    /// S3 uç nokta ve bölge önerilerini rclone'dan bir kez okur (rclone çalışmıyorsa sonra yeniden denenir).
+    /// S3 ve Google Cloud Storage önerilerini rclone'dan bir kez okur (rclone çalışmıyorsa sonra yeniden denenir).
     func loadS3Hints() async {
-        guard s3Hints.isEmpty, let client = await rclone.client, let hints = try? await client.s3ProviderHints() else { return }
-        s3Hints = hints
+        guard s3Hints.isEmpty, let client = await rclone.client, let hints = try? await client.connectionHints() else { return }
+        s3Hints = hints.s3
+        gcsHints = hints.gcs
     }
 
     // MARK: - Tarayıcıyla oturum açılan bağlantılar
