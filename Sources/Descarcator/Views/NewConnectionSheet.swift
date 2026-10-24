@@ -438,7 +438,7 @@ private struct GoogleClientGuide: View {
             ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text("\(index + 1).").monospacedDigit()
-                    Text(settings.t(step))
+                    Text(settings.t(step)).fixedSize(horizontal: false, vertical: true)
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
