@@ -27,5 +27,5 @@
 
 9. ⬜ **[High] App and engine updates:** a GitHub release checker with Ed25519-signed `.dmg` files (as in Copiator) and an engine updater that runs the build scripts with verified checksums.
 10. ⬜ **[High] Intel verification:** run the universal app and all three engines on an Intel Mac (the x86_64 slices are built and linked but untested).
-11. ⬜ **[Medium] Developer ID signing and notarization** (`SIGN_IDENTITY` is supported by `build_app.sh`) and a GitHub repository with `Scripts/release.sh`.
+11. ⬜ **[Medium] Developer ID signing and notarization** (`SIGN_IDENTITY` is supported by `build_app.sh`) and `Scripts/release.sh` to publish GitHub releases.
 12. ⬜ **[Medium] Hands-on check of the installed app:** Finder double-click on `.torrent`, a `magnet:` link from a browser, the menu bar window, Dock progress, notifications and the firewall prompt for the peer port (covered by tests and off-screen rendering only so far).
