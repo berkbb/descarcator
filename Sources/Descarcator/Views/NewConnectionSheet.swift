@@ -168,6 +168,12 @@ struct NewConnectionSheet: View {
                 ForEach(draft.profile.fields.filter { clientFields.contains($0) }) { field in
                     fieldView(field)
                 }
+                // İstemci kimliği oluşturma yardımı yalnızca kimlik alanlarının yanında (ilk sayfanın alt bağlantısı genel
+                // oturum açma yardımıdır; kullanıcı onu "Oturum Aç" yerine tıklamasın).
+                if draft.profile.usesBrowserSignIn {
+                    Button(settings.t(.connectionOwnClientHelp)) { NSWorkspace.shared.open(draft.profile.documentation) }
+                        .buttonStyle(.link)
+                }
             }
         }
         .formStyle(.grouped)
@@ -188,10 +194,19 @@ struct NewConnectionSheet: View {
         }
 
         HStack {
-            Button(settings.t(draft.profile.usesBrowserSignIn ? .connectionOwnClientHelp : .connectionHelp)) {
-                NSWorkspace.shared.open(draft.profile.documentation)
+            if draft.profile.usesBrowserSignIn {
+                // Sayfanın genişliği sabittir: uzun adlarda iki satıra sarılması pencere boyutunu etkilemez.
+                Button {
+                    NSWorkspace.shared.open(draft.profile.helpPage)
+                } label: {
+                    Text(settings.t(.connectionSignInHelp, settings.profileName(draft.profile)))
+                        .multilineTextAlignment(.leading)
+                }
+                .buttonStyle(.link)
+            } else {
+                Button(settings.t(.connectionHelp)) { NSWorkspace.shared.open(draft.profile.documentation) }
+                    .buttonStyle(.link)
             }
-            .buttonStyle(.link)
             Spacer()
             Button(settings.t(.buttonCancel), role: .cancel) { close() }
                 .keyboardShortcut(.cancelAction)

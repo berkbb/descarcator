@@ -947,6 +947,9 @@ struct ViewRenderTests {
         model.oauthRegistrations = .builtIn
         render(NewConnectionSheet(request: googleDrive), model: model, settings: settings, size: NSSize(width: 560, height: 640),
                name: "\(code)-connection-google-shared")
+        // En uzun ilk sayfa bağlantısı ("… Microsoft SharePoint").
+        render(NewConnectionSheet(request: NewConnectionRequest(draft: ConnectionDraft(name: "SP", profile: .sharePoint))), model: model,
+               settings: settings, size: NSSize(width: 560, height: 640), name: "\(code)-connection-sharepoint")
 
         // Tarayıcıyla oturum açma adımları (sayfa kapanınca kurulum bırakılır; her çizimde yenisi verilir).
         let phases: [(String, RemoteSetup.Phase)] = [

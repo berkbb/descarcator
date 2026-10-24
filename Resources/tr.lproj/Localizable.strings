@@ -169,6 +169,7 @@
 "connectionGoogleNote" = "rclone'un paylaşılan Google uygulaması kullanımdan kaldırılıyor ve çalışmayı bırakacak. Kendi istemci kimliğinizi oluşturup İstemci kimliği alanına girin. Bir bağlantı Drive'ım'ı ya da tek bir ortak drive'ı açar.";
 "connectionMicrosoftNote" = "Bazı Microsoft 365 iş ya da okul hesaplarında rclone uygulamasını önce bir yöneticinin onaylaması gerekir (“Yönetici onayı gerekiyor”). BT yöneticinize başvurun ya da kendi uygulamanızı kaydedip kimliğini İstemci kimliği alanına girin. SharePoint kitaplıkları oturum açtıktan sonra seçilir.";
 "connectionEncryptFirst" = "rclone yapılandırması henüz şifreli değil; oturum belirteci hiçbir zaman düz metin olarak saklanmasın diye önce şifrelenir.";
+"connectionSignInHelp" = "%@ için oturum açma hakkında";
 "connectionOwnClientHelp" = "Kendi istemci kimliğinizi kullanma";
 "connectionOwnClientToggle" = "Kendi istemci kimliğimi kullan (gelişmiş)";
 "connectionDescarcatorApp" = "Descarcator kendi %@ uygulamasıyla oturum açar; izin ekranında Descarcator adını görürsünüz.";

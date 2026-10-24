@@ -48,6 +48,8 @@ enum WindowLayoutHarness {
         case reauthorization
         /// OneDrive drive sorusu, yalnızca adsız drive'larla: "Diğer drive'lar" açıklaması ve kimlik alanı.
         case oneDriveOtherDrives
+        /// Yeni Bağlantı sayfasının ilk adımı, SharePoint (en uzun "… oturum açma hakkında" bağlantısı ve notlar).
+        case firstPageSharePoint
 
         var opensSheet: Bool { self != .browserSharedGoogle && self != .browserSwitchClient }
     }
@@ -112,8 +114,9 @@ enum WindowLayoutHarness {
                     state: "client_id_warning", option: "config_shared_client_id", type: "bool", defaultValue: "false",
                     choices: [.init(value: "true", help: "Yes"), .init(value: "false", help: "No")], isExclusive: true)))
             }
-            model.connectionSetupForPreview(setup, configState: .encrypted)
-            model.newConnectionRequest = NewConnectionRequest()
+            model.connectionSetupForPreview(scenario == .firstPageSharePoint ? nil : setup, configState: .encrypted)
+            model.newConnectionRequest = NewConnectionRequest(
+                draft: ConnectionDraft(name: scenario == .firstPageSharePoint ? "SP" : "", profile: scenario == .firstPageSharePoint ? .sharePoint : .sftp))
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
             guard window.attachedSheet != nil else { return 3 }
         }

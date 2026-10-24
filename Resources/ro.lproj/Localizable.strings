@@ -169,6 +169,7 @@
 "connectionGoogleNote" = "Aplicația Google partajată a rclone este retrasă treptat și va înceta să funcționeze. Creați-vă propriul ID de client și introduceți-l în câmpul ID client. O conexiune deschide Drive-ul meu sau o singură unitate partajată.";
 "connectionMicrosoftNote" = "Unele conturi Microsoft 365 de serviciu sau școală necesită mai întâi aprobarea aplicației rclone de către un administrator („Este necesară aprobarea administratorului”). Contactați administratorul IT sau înregistrați-vă propria aplicație și introduceți ID-ul ei în câmpul ID client. Bibliotecile SharePoint se aleg după autentificare.";
 "connectionEncryptFirst" = "Configurația rclone nu este încă criptată; este criptată mai întâi, ca tokenul de autentificare să nu fie niciodată salvat ca text simplu.";
+"connectionSignInHelp" = "Despre autentificarea în %@";
 "connectionOwnClientHelp" = "Folosirea propriului ID de client";
 "connectionOwnClientToggle" = "Folosește propriul meu ID de client (avansat)";
 "connectionDescarcatorApp" = "Descarcator se autentifică prin propria aplicație %@; ecranul de consimțământ afișează numele Descarcator.";

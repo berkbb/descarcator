@@ -169,6 +169,7 @@
 "connectionGoogleNote" = "rclone's shared Google app is being retired and will stop working. Create your own client ID and enter it in the Client ID field. One connection opens My Drive or one shared drive.";
 "connectionMicrosoftNote" = "Some Microsoft 365 work or school accounts need an administrator to approve rclone's app first (“Need admin approval”). Ask your IT administrator, or register your own app and enter its ID in the Client ID field. SharePoint libraries are chosen after signing in.";
 "connectionEncryptFirst" = "The rclone configuration is not encrypted yet; it is encrypted first so the sign-in token is never stored in plain text.";
+"connectionSignInHelp" = "About signing in to %@";
 "connectionOwnClientHelp" = "Using your own client ID";
 "connectionOwnClientToggle" = "Use my own client ID (advanced)";
 "connectionDescarcatorApp" = "Descarcator signs in with its own %@ app; the consent screen shows the name Descarcator.";

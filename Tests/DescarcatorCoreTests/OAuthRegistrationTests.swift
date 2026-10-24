@@ -85,6 +85,18 @@ import Testing
         #expect(ConnectionProfile.matching(type: "alias", values: [:]) == nil)
     }
 
+    /// İlk sayfanın alt bağlantısı hizmetin genel oturum açma yardımını açar; istemci kimliği bölümüne giden bağlantı
+    /// yalnızca kimlik alanlarının yanında ve istemci kimliği adımlarında kullanılır.
+    @Test func signInProfilesHaveAGeneralHelpPage() {
+        for profile in ConnectionProfile.all where profile.usesBrowserSignIn {
+            #expect(profile.helpPage.fragment == nil && profile.helpPage.host == "rclone.org", "\(profile.id)")
+        }
+        #expect(ConnectionProfile.googleDrive.helpPage.absoluteString == "https://rclone.org/drive/")
+        #expect(ConnectionProfile.googleDrive.documentation.fragment == "making-your-own-client-id")
+        #expect(ConnectionProfile.sharePoint.helpPage.absoluteString == "https://rclone.org/onedrive/")
+        #expect(ConnectionProfile.sftp.helpPage == ConnectionProfile.sftp.documentation)
+    }
+
     /// Kayıtları oluşturma kılavuzu her hizmetin rclone'un gönderdiği yönlendirme adresini ve tek kaynağın yerini verir.
     @Test func registrationGuideListsTheRedirectsAndTheSingleSource() throws {
         let guide = try String(contentsOf: packageRoot.appendingPathComponent("docs/oauth-registrations.md"), encoding: .utf8)

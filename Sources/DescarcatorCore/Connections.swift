@@ -81,6 +81,14 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
 
     public var usesBrowserSignIn: Bool { kind.usesBrowserSignIn }
 
+    /// Hizmetin genel yardım sayfası (`documentation` istemci kimliği bölümüne gidebilir; bu sayfanın başına gider).
+    /// Yeni Bağlantı sayfasının ilk adımındaki "… oturum açma hakkında" bağlantısı bunu açar.
+    public var helpPage: URL {
+        guard var components = URLComponents(url: documentation, resolvingAgainstBaseURL: false) else { return documentation }
+        components.fragment = nil
+        return components.url ?? documentation
+    }
+
     /// S3 profillerinde rclone sağlayıcı adı ("AWS", "Cloudflare"…).
     public var s3Provider: String? { kind == .s3 ? fixed["provider"] : nil }
 
