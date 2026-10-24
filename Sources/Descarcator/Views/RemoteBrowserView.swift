@@ -16,7 +16,10 @@ struct RemoteBrowserView: View {
             VStack(spacing: 0) {
                 pathBar(state)
                 Divider()
-                if state.remote.usesSharedGoogleClient {
+                if model.offersDescarcatorClient(state.remote) {
+                    sharedClientSwitchNotice(state.remote)
+                    Divider()
+                } else if state.remote.usesSharedGoogleClient {
                     sharedGoogleClientNotice
                     Divider()
                 }
@@ -147,6 +150,26 @@ struct RemoteBrowserView: View {
                 .help(settings.t(.browserSharedGoogleClient))
             Button(settings.t(.connectionOwnClientHelp)) { NSWorkspace.shared.open(ConnectionProfile.googleDrive.documentation) }
                 .buttonStyle(.link)
+        }
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+    }
+
+    /// rclone'un paylaşılan istemcisini kullanan bağlantı, hizmetin Descarcator kaydı varken: tek tıkla yeniden oturum açılıp
+    /// Descarcator'ın istemcisine geçilir. Yerleşim `sharedGoogleClientNotice` ile aynıdır (`fixedSize` yok).
+    private func sharedClientSwitchNotice(_ remote: RemoteConnection) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "person.badge.key.fill")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            Text(settings.t(.browserSharedClientSwitch))
+                .lineLimit(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(settings.t(.browserSharedClientSwitch))
+            Button(settings.t(.reauthTitle)) { Task { await model.beginReauthorization(remote.name) } }
+                .disabled(model.engineStates[.rclone]?.isRunning != true)
+                .accessibilityIdentifier("descarcator.browser.reauthorize")
         }
         .font(.callout)
         .padding(.horizontal, 12)

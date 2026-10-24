@@ -14,6 +14,10 @@ import Observation
 /// rclone bağlantıyı (oturum belirteciyle) ilk adımda yazar; OneDrive'ın drive türü ve drive'ı gibi sorular sonra gelir.
 /// Bu yüzden yarım kalan bağlantı (vazgeçme, hata) yapılandırmadan silinir ve akış bitince bağlantı kaydedilmeden önce
 /// kökü bir kez listelenerek denenir: listelenemeyen bağlantı da silinir.
+///
+/// Yeniden oturum açmada (`Mode.reauthorize`) var olan bağlantının akışı baştan yürütülür ("Already have a token -
+/// refresh?" sorusu kendiliğinden "evet" diye yanıtlanır). Bağlantı hiçbir zaman silinmez: vazgeçilir ya da yeni oturum
+/// denenemezse bölüm başlangıçtaki değerleriyle (eski belirteç dahil) geri yazılır.
 @Observable
 final class RemoteSetup {
     enum Phase: Equatable {
@@ -27,9 +31,21 @@ final class RemoteSetup {
         case finished
     }
 
+    enum Mode: Equatable {
+        /// Yeni bağlantı (`config/create`).
+        case create
+        /// Var olan bağlantıda yeniden oturum açma; değer, bölümün başlangıçtaki hâlidir (bellekte kalır, gösterilmez).
+        case reauthorize(original: [String: String])
+
+        var isReauthorization: Bool { if case .reauthorize = self { true } else { false } }
+    }
+
     let name: String
     /// Menüde seçilen profil (SharePoint, OneDrive arka ucunu kullanır).
     let profile: ConnectionProfile
+    let mode: Mode
+    /// Oturum Descarcator'ın kendi OAuth kaydıyla açılıyor (izin ekranında Descarcator adı görünür).
+    let usesDescarcatorClient: Bool
     var kind: ConnectionKind { profile.kind }
     private(set) var phase: Phase = .working
     /// Akış bitti ama rclone bir açıklama bıraktı (ör. hesapta ortak drive bulunamadı).
@@ -47,15 +63,19 @@ final class RemoteSetup {
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let openURL: (URL) -> Void
     @ObservationIgnored private var flow: Task<Void, Never>?
-    @ObservationIgnored private var created = false
+    /// Yapılandırmada temizlenmesi gereken değişiklik var (yeni bağlantı silinir ya da eski bölüm geri yazılır).
+    @ObservationIgnored private var needsCleanup = false
     @ObservationIgnored private var cancelled = false
     @ObservationIgnored private var timedOut = false
 
-    init(name: String, profile: ConnectionProfile, client: RcloneClient, settings: AppSettings,
-         signInTimeout: Duration = RemoteSetup.defaultSignInTimeout, openURL: @escaping (URL) -> Void) {
+    init(name: String, profile: ConnectionProfile, mode: Mode = .create, usesDescarcatorClient: Bool = false,
+         client: RcloneClient, settings: AppSettings, signInTimeout: Duration = RemoteSetup.defaultSignInTimeout,
+         openURL: @escaping (URL) -> Void) {
         self.name = name
         self.signInTimeout = signInTimeout
         self.profile = profile
+        self.mode = mode
+        self.usesDescarcatorClient = usesDescarcatorClient
         self.client = client
         self.settings = settings
         self.openURL = openURL
@@ -85,20 +105,27 @@ final class RemoteSetup {
         if phase == .verifying { flow?.cancel() }
         try? await client.stopOAuth()
         await flow?.value
-        await removePartialRemote()
+        await cleanUp()
     }
 
     // MARK: - Akış
 
     private func begin(parameters: [String: String]) async {
         do {
-            // `config/create` aynı adlı bağlantının üzerine yazar: ad rclone'un güncel listesinde denetlenir.
-            if try await client.remotes().contains(where: { $0.name == name }) {
-                phase = .failed(settings.t(.connectionProblemNameInUse))
-                return
+            switch mode {
+            case .create:
+                // `config/create` aynı adlı bağlantının üzerine yazar: ad rclone'un güncel listesinde denetlenir.
+                if try await client.remotes().contains(where: { $0.name == name }) {
+                    phase = .failed(settings.t(.connectionProblemNameInUse))
+                    return
+                }
+                needsCleanup = true
+                await advance(try await client.beginRemoteSetup(name: name, type: kind.backend, parameters: parameters))
+            case .reauthorize:
+                // Değerler (ör. Descarcator'ın istemci kimliği) hemen yazılır: bundan sonra vazgeçilirse eski bölüm geri gelir.
+                needsCleanup = true
+                await advance(try await client.beginReauthorization(name: name, parameters: parameters))
             }
-            created = true
-            await advance(try await client.beginRemoteSetup(name: name, type: kind.backend, parameters: parameters))
         } catch {
             await fail(error)
         }
@@ -134,24 +161,29 @@ final class RemoteSetup {
             }
         } else if step.option == "config_is_local" {
             await signIn(step)
+        } else if step.option == "config_refresh_token", mode.isReauthorization {
+            // "Already have a token - refresh?": yeniden oturum açmanın amacı yeni belirteçtir.
+            await reply(to: step, with: "true")
         } else {
             phase = .question(step)
         }
     }
 
-    /// Bağlantı kaydedilmeden önce kökü listelenir; listelenemezse silinir ve nedeni gösterilir.
+    /// Bağlantı kaydedilmeden önce kökü listelenir; listelenemezse silinir (yeniden oturum açmada eski hâline döner) ve
+    /// nedeni gösterilir.
     private func verifyAndFinish(notice: String?) async {
         phase = .verifying
         do {
             try await verify(RemoteConnection(name: name, type: kind.backend))
         } catch {
             guard !cancelled else { return }
-            await removePartialRemote()
-            phase = .failed(settings.t(.setupVerifyFailed, settings.engineError(error)))
+            await cleanUp()
+            let reason = settings.engineError(error)
+            phase = .failed(mode.isReauthorization ? settings.t(.setupReauthVerifyFailed, reason) : settings.t(.setupVerifyFailed, reason))
             return
         }
         guard !cancelled else { return }
-        created = false
+        needsCleanup = false
         self.notice = notice
         phase = .finished
         await onFinish?()
@@ -205,14 +237,24 @@ final class RemoteSetup {
 
     private func fail(_ error: Error) async {
         guard !cancelled else { return }
-        await removePartialRemote()
+        await cleanUp()
         phase = .failed(timedOut ? settings.t(.setupTimedOut) : settings.engineError(error))
     }
 
-    private func removePartialRemote() async {
-        guard created else { return }
-        created = false
-        try? await client.deleteRemote(name)
+    /// Yarım kalan yeni bağlantı silinir; yeniden oturum açmada bölüm başlangıçtaki değerleriyle geri yazılır.
+    private func cleanUp() async {
+        guard needsCleanup else { return }
+        needsCleanup = false
+        switch mode {
+        case .create:
+            try? await client.deleteRemote(name)
+        case .reauthorize(let original):
+            if (try? await client.replaceRemote(name: name, values: original)) == nil {
+                // Bir kez daha denenir (ör. rclone yapılandırmayı o an yazıyordu); bölüm hiçbir zaman silinmez.
+                try? await Task.sleep(for: .milliseconds(300))
+                try? await client.replaceRemote(name: name, values: original)
+            }
+        }
     }
 
     // MARK: - Ekran dışı çizim testleri

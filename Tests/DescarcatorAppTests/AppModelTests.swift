@@ -161,9 +161,20 @@ final class TemporaryKeychain: @unchecked Sendable {
 /// Yerel sahte OAuth sağlayıcısı (yalnızca 127.0.0.1): /authorize kodu hemen `redirect_uri`'ye geri gönderir, /token sabit
 /// bir belirteç döndürür. Gerçek Google ya da Microsoft hesabı olmadan rclone'un oturum açma akışını sınar.
 final class FakeOAuthProvider: @unchecked Sendable {
+    /// /authorize'a gelen istemci kimlikleri; her /token çağrısı yeni bir belirteç verir ("sahte-erisim-1", "-2"…).
+    final class Log: @unchecked Sendable {
+        private let lock = NSLock()
+        private var ids: [String] = []
+        private var tokens = 0
+        var clientIDs: [String] { lock.withLock { ids } }
+        func authorized(_ id: String) { lock.withLock { ids.append(id) } }
+        func nextToken() -> Int { lock.withLock { tokens += 1; return tokens } }
+    }
+
     private let listener: NWListener
     private let queue = DispatchQueue(label: "descarcator.tests.fake-oauth")
     private(set) var port: UInt16 = 0
+    let log = Log()
 
     init() throws {
         let parameters = NWParameters.tcp
@@ -173,7 +184,8 @@ final class FakeOAuthProvider: @unchecked Sendable {
 
     func start() async throws {
         let queue = self.queue
-        listener.newConnectionHandler = { connection in Self.serve(connection, queue: queue) }
+        let log = self.log
+        listener.newConnectionHandler = { connection in Self.serve(connection, queue: queue, log: log) }
         port = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<UInt16, Error>) in
             let resumed = Counter()
             listener.stateUpdateHandler = { [listener] state in
@@ -196,13 +208,13 @@ final class FakeOAuthProvider: @unchecked Sendable {
 
     private final class Buffer: @unchecked Sendable { var data = Data() }
 
-    private static func serve(_ connection: NWConnection, queue: DispatchQueue) {
+    private static func serve(_ connection: NWConnection, queue: DispatchQueue, log: Log) {
         connection.start(queue: queue)
         let buffer = Buffer()
         @Sendable func receive() {
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, complete, error in
                 if let data { buffer.data.append(data) }
-                if let response = respond(to: buffer.data) {
+                if let response = respond(to: buffer.data, log: log) {
                     connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
                 } else if complete || error != nil {
                     connection.cancel()
@@ -215,7 +227,7 @@ final class FakeOAuthProvider: @unchecked Sendable {
     }
 
     /// İstek tamamsa yanıtı döndürür (tamam değilse nil).
-    private static func respond(to request: Data) -> Data? {
+    private static func respond(to request: Data, log: Log) -> Data? {
         guard let headerEnd = request.range(of: Data("\r\n\r\n".utf8)) else { return nil }
         let head = String(decoding: request[..<headerEnd.lowerBound], as: UTF8.self)
         let lines = head.components(separatedBy: "\r\n")
@@ -234,11 +246,13 @@ final class FakeOAuthProvider: @unchecked Sendable {
             guard let redirect = query.first(where: { $0.name == "redirect_uri" })?.value,
                   let state = query.first(where: { $0.name == "state" })?.value,
                   var back = URLComponents(string: redirect) else { return reply(400, "text/plain", "bad request") }
+            log.authorized(query.first(where: { $0.name == "client_id" })?.value ?? "")
             back.queryItems = [URLQueryItem(name: "code", value: "sahte-kod"), URLQueryItem(name: "state", value: state)]
             return reply(302, "text/plain", "", extra: "Location: \(back.url?.absoluteString ?? redirect)\r\n")
         case ("POST", "/token"):
+            let number = log.nextToken()
             return reply(200, "application/json",
-                         #"{"access_token":"sahte-erisim","token_type":"Bearer","refresh_token":"sahte-yenileme","expires_in":3600}"#)
+                         #"{"access_token":"sahte-erisim-\#(number)","token_type":"Bearer","refresh_token":"sahte-yenileme-\#(number)","expires_in":3600}"#)
         default:
             return reply(404, "text/plain", "not found")
         }
@@ -249,6 +263,12 @@ final class FakeOAuthProvider: @unchecked Sendable {
         let bytes = Data(body.utf8)
         return Data("HTTP/1.1 \(status) \(reason)\r\nContent-Type: \(type)\r\nContent-Length: \(bytes.count)\r\n\(extra)Connection: close\r\n\r\n".utf8) + bytes
     }
+}
+
+/// Yönlendirmeleri izlemeyen istek: 302 yanıtının kendisi döner (sağlayıcıya gidilmez).
+final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? { nil }
 }
 
 final class Counter: @unchecked Sendable {
@@ -634,6 +654,163 @@ struct AppModelTests {
         #expect(finished.isEmpty)
     }
 
+    /// Kayıtlarda girilecek yönlendirme adresleri paketteki rclone'un gönderdikleriyle aynıdır ve verilen istemci kimliği
+    /// sağlayıcıya iletilir. rclone'un 127.0.0.1:53682 adresi bir kez açılır, yönlendirme izlenmez (sağlayıcıya gidilmez).
+    @Test func oauthRedirectsMatchTheBundledRclone() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let client = try await fixture.offlineRclone()
+        for service in OAuthService.allCases {
+            for backend in service.backends.sorted() {
+                let name = "yonlendirme-\(service.rawValue)"
+                let first = try await client.beginRemoteSetup(name: name, type: backend, parameters: [
+                    "client_id": "kayit-\(service.rawValue)", "client_secret": "gizli", "project_number": "1",
+                ])
+                // Kendi istemci kimliği verilince ilk adım doğrudan tarayıcıdır (paylaşılan istemci sorusu yok).
+                #expect(first.option == "config_is_local", "\(backend): \(first.option ?? "-")")
+                let signIn = Task {
+                    try await client.continueRemoteSetup(name: name, state: first.state, result: "true",
+                                                         parameters: ["config_auth_no_browser": "true"], timeout: 60)
+                }
+                var local: URL?
+                for _ in 0..<100 where local == nil {
+                    local = try? await client.oauthURL()
+                    if local == nil { try? await Task.sleep(for: .milliseconds(100)) }
+                }
+                let authURL = try #require(local, "\(backend)")
+                let (_, response) = try await URLSession.shared.data(from: authURL, delegate: NoRedirects())
+                let location = try #require((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Location"))
+                let query = URLComponents(string: location)?.queryItems ?? []
+                #expect(query.first { $0.name == "redirect_uri" }?.value == service.redirectURI, "\(backend): \(location)")
+                #expect(query.first { $0.name == "client_id" }?.value == "kayit-\(service.rawValue)")
+                try await client.stopOAuth()
+                _ = try? await signIn.value
+                try await client.deleteRemote(name)
+            }
+        }
+        #expect(try await client.remotes().isEmpty)
+    }
+
+    /// Hizmetin Descarcator kaydı varken yeni bağlantı o kayıtla açılır: rclone paylaşılan Google istemcisi sorusunu
+    /// sormaz, sağlayıcı Descarcator'ın istemci kimliğini görür.
+    @Test func newRemotesUseDescarcatorsClientWithoutTheSharedClientQuestion() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let client = try await fixture.offlineRclone()
+        let provider = try FakeOAuthProvider()
+        try await provider.start()
+        defer { provider.stop() }
+        let fake = ["auth_url": provider.url("authorize"), "token_url": provider.url("token")]
+        let registrations = OAuthRegistrations(clients: [.google: OAuthClient(id: "descarcator-test", secret: "descarcator-gizli")])
+        let draft = ConnectionDraft(name: "Drive", profile: .googleDrive)
+        #expect(draft.usesDescarcatorClient(registrations))
+        var options: [String] = []
+        let setup = RemoteSetup(name: "Drive", profile: .googleDrive, usesDescarcatorClient: true, client: client,
+                                settings: fixture.settings) { url in Task { _ = try? await URLSession.shared.data(from: url) } }
+        var finished = false
+        setup.onFinish = { finished = true }
+        setup.verify = { _ in }
+        setup.start(parameters: draft.parameters(using: registrations).merging(fake) { $1 })
+        #expect(await until {
+            if case .question(let step) = setup.phase, let option = step.option, options.last != option { options.append(option) }
+            if case .question(let step) = setup.phase { return step.option == "config_change_team_drive" }
+            return false
+        })
+        #expect(!options.contains("config_shared_client_id") && !options.contains("client_id"))
+        setup.answer("false")
+        #expect(await until { finished })
+        #expect(provider.log.clientIDs == ["descarcator-test"])
+        let section = try await client.section("Drive")
+        #expect(section["client_id"] == "descarcator-test" && section["client_secret"] == "descarcator-gizli")
+        #expect(try await client.remotes().first?.usesDescarcatorClient(registrations) == true)
+    }
+
+    /// rclone'un paylaşılan istemcisini kullanan bağlantı tek tıkla Descarcator'ın istemcisine geçer; vazgeçilir ya da
+    /// yeni oturum denenemezse bağlantı tıpatıp önceki hâline döner (silinmez), Yeniden Dene baştan başlar.
+    @Test func existingRemotesSignInAgainWithDescarcatorsClient() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let client = try #require(await model.rclone.client)
+        let provider = try FakeOAuthProvider()
+        try await provider.start()
+        defer { provider.stop() }
+        let fake = ["auth_url": provider.url("authorize"), "token_url": provider.url("token")]
+        let oldToken = #"{"access_token":"eski","token_type":"Bearer","refresh_token":"eski-yenileme","expiry":"2026-01-01T00:00:00Z"}"#
+        try await client.createRemote(name: "Paylaşılan", type: "drive", parameters: fake.merging(["token": oldToken]) { $1 })
+        await model.refreshRemotes()
+        let shared = try #require(model.remotes.first)
+        #expect(shared.usesRcloneSharedClient && model.canReauthorize(shared))
+        #expect(!model.offersDescarcatorClient(shared), "kayıt yokken geçiş önerilmez")
+        model.oauthRegistrations = OAuthRegistrations(clients: [.google: OAuthClient(id: "descarcator-test", secret: "descarcator-gizli")])
+        #expect(model.offersDescarcatorClient(shared))
+
+        var verifications = 0
+        var failsVerification = false
+        model.configureSetup = { setup in
+            setup.verify = { _ in
+                verifications += 1
+                if failsVerification { throw RPCError.engine("directory not found") }
+            }
+        }
+        let browser: (URL) -> Void = { url in Task { _ = try? await URLSession.shared.data(from: url) } }
+        func teamDriveQuestion() -> Bool {
+            if case .question(let step) = model.remoteSetup?.phase { step.option == "config_change_team_drive" } else { false }
+        }
+        func section() async -> [String: String] { (try? await client.section("Paylaşılan")) ?? [:] }
+
+        let original = await section()
+
+        // Vazgeçme: Descarcator'ın istemci kimliği hemen yazılır; oturum beklerken vazgeçilince bölüm tıpatıp eski hâli.
+        model.openURL = { _ in }
+        await model.beginReauthorization("Paylaşılan")
+        #expect(model.newConnectionRequest != nil && model.remoteSetup?.mode.isReauthorization == true)
+        #expect(model.remoteSetup?.usesDescarcatorClient == true)
+        #expect(await until { if case .browser(_?) = model.remoteSetup?.phase { true } else { false } })
+        #expect(await section()["client_id"] == "descarcator-test")
+        await model.refreshRemotes()
+        #expect(model.remotes.map(\.name) == ["Paylaşılan"], "yeniden oturum açılan bağlantı listede kalır")
+        model.cancelRemoteSetup()
+        await model.awaitSetupCleanup("Paylaşılan")
+        #expect(await section() == original, "vazgeçilince bağlantı önceki hâline dönmeli")
+        #expect(try await client.oauthURL() == nil)
+        model.newConnectionRequest = nil
+
+        // Tek tık: "Already have a token - refresh?" kendiliğinden yanıtlanır; yeni belirteç Descarcator'ın istemcisiyle.
+        model.openURL = browser
+        await model.beginReauthorization("Paylaşılan")
+        #expect(await until(teamDriveQuestion))
+        model.remoteSetup?.answer("false")
+        #expect(await until { model.remoteSetup == nil && model.newConnectionRequest == nil })
+        #expect(verifications == 1)
+        #expect(provider.log.clientIDs == ["descarcator-test"])
+        let reauthorized = await section()
+        #expect(reauthorized["client_id"] == "descarcator-test" && reauthorized["client_secret"] == "descarcator-gizli")
+        #expect(reauthorized["token"]?.contains("sahte-erisim-1") == true)
+        #expect(reauthorized["auth_url"] == fake["auth_url"] && reauthorized["type"] == "drive")
+        #expect(model.remotes.first?.usesDescarcatorClient(model.oauthRegistrations) == true)
+        #expect(!model.offersDescarcatorClient(try #require(model.remotes.first)))
+        #expect(model.toast?.message == fixture.settings.t(.toastReauthorized, "Paylaşılan"))
+
+        // Yeni oturum denenemez (kök listelenemez) → önceki belirteç geri yazılır, neden gösterilir; Yeniden Dene baştan başlar.
+        failsVerification = true
+        await model.beginReauthorization("Paylaşılan")
+        #expect(await until(teamDriveQuestion))
+        model.remoteSetup?.answer("false")
+        let prefix = try #require(fixture.settings.t(.setupReauthVerifyFailed, "").split(separator: ":").first)
+        #expect(await until { if case .failed(let message) = model.remoteSetup?.phase { message.hasPrefix(prefix) } else { false } })
+        #expect(await section() == reauthorized)
+        failsVerification = false
+        model.retryRemoteSetup()
+        #expect(await until(teamDriveQuestion))
+        model.remoteSetup?.answer("false")
+        #expect(await until { model.remoteSetup == nil })
+        #expect(await section()["token"]?.contains("sahte-erisim-3") == true)
+        #expect(provider.log.clientIDs == Array(repeating: "descarcator-test", count: 3))
+        #expect(try await client.remotes().map(\.name) == ["Paylaşılan"])
+    }
+
     /// rclone yarım dosya adını kaynaktan ve hedeften türetir: durdurulan iş bitmeden yeni iş başlarsa eski işin
     /// temizliği yeni işin `.partial` dosyasını siler ("chtimes … .partial: no such file or directory"). Duraklatıp
     /// hemen sürdürmek, eski iş bitene kadar yeni işi bekletmelidir.
@@ -756,10 +933,20 @@ struct ViewRenderTests {
         model.browser = RemoteBrowserState(remote: sharedDrive, path: "", entries: [])
         model.sidebarSelection = .remote("Drive")
         render(ContentView(), model: model, settings: settings, name: "\(code)-browser-shared-google")
+        // Hizmetin Descarcator kaydı varken aynı bağlantı tek tıkla yeniden oturum açmayı önerir.
+        model.oauthRegistrations = OAuthRegistrations(clients: [.google: OAuthClient(id: "descarcator-onizleme", secret: "")])
+        render(ContentView(), model: model, settings: settings, name: "\(code)-browser-switch-client")
 
         render(AddLinksSheet(request: AddLinksRequest(text: "https://example.com/ubuntu.iso\nmagnet:?xt=urn:btih:3a7a40a4c2e1a333d73862cfeec14dbc805e8f10\nsftp://x/y", directory: fixture.downloads)),
                model: model, settings: settings, size: NSSize(width: 600, height: 460), name: "\(code)-addlinks")
         render(NewConnectionSheet(), model: model, settings: settings, size: NSSize(width: 560, height: 640), name: "\(code)-connection")
+        // Descarcator'ın kaydıyla Google Drive: istemci kimliği alanları "kendi istemci kimliğim" anahtarının arkasında.
+        let googleDrive = NewConnectionRequest(draft: ConnectionDraft(name: "Drive", profile: .googleDrive))
+        render(NewConnectionSheet(request: googleDrive), model: model, settings: settings, size: NSSize(width: 560, height: 640),
+               name: "\(code)-connection-google-descarcator")
+        model.oauthRegistrations = .builtIn
+        render(NewConnectionSheet(request: googleDrive), model: model, settings: settings, size: NSSize(width: 560, height: 640),
+               name: "\(code)-connection-google-shared")
 
         // Tarayıcıyla oturum açma adımları (sayfa kapanınca kurulum bırakılır; her çizimde yenisi verilir).
         let phases: [(String, RemoteSetup.Phase)] = [
@@ -786,6 +973,14 @@ struct ViewRenderTests {
             model.connectionSetupForPreview(setup, configState: .encrypted)
             render(NewConnectionSheet(), model: model, settings: settings, size: NSSize(width: 560, height: 520), name: "\(code)-signin-\(name)")
         }
+        // Var olan bağlantıda Descarcator'ın istemcisiyle yeniden oturum açma (başlık ve tarayıcı adımı).
+        let reauthorization = RemoteSetup(name: "İş Drive", profile: .googleDrive, mode: .reauthorize(original: ["type": "drive"]),
+                                          usesDescarcatorClient: true,
+                                          client: RcloneClient(port: 1, user: "", password: "", transport: LoopbackTransport()),
+                                          settings: settings) { _ in }
+        reauthorization.showForPreview(.browser(URL(string: "http://127.0.0.1:53682/auth?state=onizleme")))
+        model.connectionSetupForPreview(reauthorization, configState: .encrypted)
+        render(NewConnectionSheet(), model: model, settings: settings, size: NSSize(width: 560, height: 520), name: "\(code)-reauth-browser")
         model.connectionSetupForPreview(nil, configState: .plain)
         render(SettingsView(), model: model, settings: settings, size: NSSize(width: 640, height: 620), name: "\(code)-settings")
         render(AboutView(), model: model, settings: settings, size: NSSize(width: 600, height: 560), name: "\(code)-about")

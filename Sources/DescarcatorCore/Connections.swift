@@ -222,6 +222,32 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
 
     public static let all: [ConnectionProfile] = menuSections.flatMap { $0 } + s3Providers
 
+    /// Yapılandırmadaki bir bağlantının profili (`type` ve bölüm değerlerinden); Descarcator'ın tanımadığı arka uçlarda nil.
+    public static func matching(type: String, values: [String: String]) -> ConnectionProfile? {
+        guard let kind = ConnectionKind.allCases.first(where: { $0.backend == type }) else { return nil }
+        let flag = { (key: String) in values[key]?.lowercased() == "true" }
+        switch kind {
+        case .s3:
+            let provider = values["provider"] ?? "AWS"
+            if provider == "AWS" { return amazonS3 }
+            return s3Providers.first { $0.s3Provider == provider } ?? s3Providers.last
+        case .ftp:
+            return flag("explicit_tls") ? ftps : ftp
+        case .webdav:
+            let url = values["url"] ?? ""
+            guard url.contains("/remote.php/dav/files/") else { return webdav }
+            switch values["vendor"] {
+            case "nextcloud": return nextcloud
+            case "owncloud": return ownCloud
+            default: return webdav
+            }
+        case .onedrive:
+            return values["drive_type"] == "documentLibrary" ? sharePoint : oneDrive
+        default:
+            return standard(kind)
+        }
+    }
+
     /// Arka ucun varsayılan profili.
     public static func standard(_ kind: ConnectionKind) -> ConnectionProfile {
         switch kind {
@@ -355,6 +381,21 @@ public struct ConnectionDraft: Equatable, Sendable {
             parameters["url"] = Self.davURL(server: value(.host), user: value(.user), path: davPath)?.absoluteString
         }
         return parameters
+    }
+
+    /// Tarayıcıda oturum açılan profillerde Descarcator'ın kaydı rclone'a verilir; kullanıcı kendi istemci kimliğini
+    /// girdiyse ya da hizmetin kaydı henüz yoksa (rclone'un paylaşılan istemcisi) değerler olduğu gibi kalır.
+    public func parameters(using registrations: OAuthRegistrations) -> [String: String] {
+        var parameters = self.parameters
+        guard profile.usesBrowserSignIn, (parameters["client_id"] ?? "").isEmpty else { return parameters }
+        parameters["client_secret"] = nil
+        parameters.merge(registrations.parameters(forBackend: kind.backend)) { $1 }
+        return parameters
+    }
+
+    /// Bu taslak Descarcator'ın kendi OAuth kaydıyla oturum açar.
+    public func usesDescarcatorClient(_ registrations: OAuthRegistrations) -> Bool {
+        profile.usesBrowserSignIn && value(.clientID).isEmpty && registrations.client(forBackend: kind.backend) != nil
     }
 
     /// http(s) adresi; şema yazılmadıysa https.

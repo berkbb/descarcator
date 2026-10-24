@@ -16,13 +16,15 @@ import Testing
 @Suite struct WindowLayoutTests {
     static let widths = [860, 900, 1000, 1120, 1400, 1800, 960]
 
-    @Test(arguments: ["tr", "en", "ro"], [false, true])
-    func remoteBrowserAndSignInSheetLayOutAtEveryWidth(language: String, signInSheet: Bool) async {
+    /// Durumlar: paylaşılan Google istemcisi uyarısı, istemci kimliği adımı, Descarcator istemcisine geçiş uyarısı ve
+    /// yeniden oturum açma sayfası.
+    @Test(arguments: ["tr", "en", "ro"], WindowLayoutHarness.Scenario.allCases)
+    func remoteBrowserAndSignInSheetLayOutAtEveryWidth(language: String, scenario: WindowLayoutHarness.Scenario) async {
         let widths = Self.widths
-        await #expect(processExitsWith: .success) { [language, signInSheet, widths = widths as [Int]] in
+        await #expect(processExitsWith: .success) { [language, scenario, widths = widths as [Int]] in
             // Düzen istisnasız döngüye girerse test takılmaz: süreç 97 koduyla biter.
             DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
-            let code = await MainActor.run { WindowLayoutHarness.run(language: language, signInSheet: signInSheet, widths: widths) }
+            let code = await MainActor.run { WindowLayoutHarness.run(language: language, scenario: scenario, widths: widths) }
             exit(code)
         }
     }
@@ -35,8 +37,21 @@ final class OffscreenWindow: NSWindow {
 
 @MainActor
 enum WindowLayoutHarness {
+    enum Scenario: String, CaseIterable, Sendable, Codable {
+        /// Uzak tarayıcı, rclone'un paylaşılan Google istemcisini kullanan Drive bağlantısı (uyarı şeridi).
+        case browserSharedGoogle
+        /// Oturum açma sayfası, paylaşılan istemci sorusu ve Google kılavuzu.
+        case signInClientID
+        /// Uzak tarayıcı, Descarcator'ın kaydı varken paylaşılan istemcili bağlantı (Yeniden Oturum Aç düğmeli şerit).
+        case browserSwitchClient
+        /// Yeniden oturum açma sayfası (başlık, alt başlık ve tarayıcı adımı).
+        case reauthorization
+
+        var opensSheet: Bool { self == .signInClientID || self == .reauthorization }
+    }
+
     /// - Returns: Çıkış kodu (0 başarı; 3 sayfa açılmadı).
-    static func run(language: String, signInSheet: Bool, widths: [Int]) -> Int32 {
+    static func run(language: String, scenario: Scenario, widths: [Int]) -> Int32 {
         let suite = "DescarcatorLayout-\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
         let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
@@ -57,6 +72,9 @@ enum WindowLayoutHarness {
             RemoteEntry(path: "Belge \($0).pdf", name: "Belge \($0).pdf", size: 1_000_000, modified: nil, isDirectory: false)
         })
         model.sidebarSelection = .remote(drive.name)
+        if scenario == .browserSwitchClient || scenario == .reauthorization {
+            model.oauthRegistrations = OAuthRegistrations(clients: [.google: OAuthClient(id: "descarcator-duzen", secret: "")])
+        }
 
         _ = NSApplication.shared
         // Uygulamadaki `Window` sahnesi gibi: en küçük boyut, araç çubuğu ve başlık pencereye taşınır.
@@ -72,13 +90,20 @@ enum WindowLayoutHarness {
         defer { window.close() }
         layOut(window, width: 1120)
 
-        if signInSheet {
-            let setup = RemoteSetup(name: "Drive", profile: .googleDrive,
-                                    client: RcloneClient(port: 1, user: "", password: "", transport: LoopbackTransport()),
-                                    settings: settings) { _ in }
-            setup.showForPreview(.question(RcloneConfigStep(
-                state: "client_id_warning", option: "config_shared_client_id", type: "bool", defaultValue: "false",
-                choices: [.init(value: "true", help: "Yes"), .init(value: "false", help: "No")], isExclusive: true)))
+        if scenario.opensSheet {
+            let client = RcloneClient(port: 1, user: "", password: "", transport: LoopbackTransport())
+            let setup: RemoteSetup
+            if scenario == .reauthorization {
+                setup = RemoteSetup(name: "tst-google with a rather long connection name", profile: .googleDrive,
+                                    mode: .reauthorize(original: ["type": "drive"]), usesDescarcatorClient: true,
+                                    client: client, settings: settings) { _ in }
+                setup.showForPreview(.browser(URL(string: "http://127.0.0.1:53682/auth?state=duzen")))
+            } else {
+                setup = RemoteSetup(name: "Drive", profile: .googleDrive, client: client, settings: settings) { _ in }
+                setup.showForPreview(.question(RcloneConfigStep(
+                    state: "client_id_warning", option: "config_shared_client_id", type: "bool", defaultValue: "false",
+                    choices: [.init(value: "true", help: "Yes"), .init(value: "false", help: "No")], isExclusive: true)))
+            }
             model.connectionSetupForPreview(setup, configState: .encrypted)
             model.newConnectionRequest = NewConnectionRequest()
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
@@ -90,7 +115,7 @@ enum WindowLayoutHarness {
            let view = window.attachedSheet?.contentView ?? window.contentView,
            let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
             view.cacheDisplay(in: view.bounds, to: rep)
-            let name = "\(language)-window-\(signInSheet ? "signin-clientid" : "browser-shared-google").png"
+            let name = "\(language)-window-\(scenario.rawValue).png"
             try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent(name))
         }

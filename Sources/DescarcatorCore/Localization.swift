@@ -110,19 +110,21 @@ public enum LKey: String, CaseIterable, Sendable {
     case browserName, browserSize, browserModified, browserDownload, browserUpload, browserUploadHelp
     case browserNewFolder, browserNewFolderTitle, browserNewFolderPlaceholder, browserNewFolderCreate, browserDelete
     case browserOpen, browserUp, browserReload, browserEmpty, browserErrorTitle, browserNoConnection
-    case browserNoConnectionHint, browserSharedGoogleClient, deleteRemoteTitle, deleteRemoteMessage
-    case deleteRemoteButton, uploadReplaceTitle, uploadReplaceButton, toastUploadAdded
+    case browserNoConnectionHint, browserSharedGoogleClient, browserSharedClientSwitch, deleteRemoteTitle
+    case deleteRemoteMessage, deleteRemoteButton, uploadReplaceTitle, uploadReplaceButton, toastUploadAdded
     // Bağlantılar
     case connectionTitle, connectionSubtitle, connectionKind, connectionName, connectionNamePrompt
     case connectionStorageNote, connectionOAuthNote, connectionHelp, connectionSave, connectionRemove
     case connectionProblemName, connectionProblemNameInUse, connectionProblemMissing, connectionProblemPort
     case connectionProblemURL, removeConnectionTitle, removeConnectionMessage, removeConnectionButton
     case connectionStorageEncrypted, connectionSignIn, connectionBrowserNote, connectionGoogleNote
-    case connectionMicrosoftNote, connectionEncryptFirst, connectionOwnClientHelp, connectionS3Providers
-    case connectionS3Other, connectionSuggestions, connectionS3Note, connectionDAVNote, fieldHost, fieldPort
-    case fieldUser, fieldPassword, fieldKeyFile, fieldURL, fieldVendor, fieldAccessKey, fieldSecretKey, fieldRegion
-    case fieldEndpoint, fieldDomain, fieldOptional, fieldClientID, fieldClientSecret
+    case connectionMicrosoftNote, connectionEncryptFirst, connectionOwnClientHelp, connectionOwnClientToggle
+    case connectionDescarcatorApp, connectionGoogleDrives, connectionMicrosoftNoteOwnApp, connectionReauthorize
+    case connectionS3Providers, connectionS3Other, connectionSuggestions, connectionS3Note, connectionDAVNote
+    case fieldHost, fieldPort, fieldUser, fieldPassword, fieldKeyFile, fieldURL, fieldVendor, fieldAccessKey
+    case fieldSecretKey, fieldRegion, fieldEndpoint, fieldDomain, fieldOptional, fieldClientID, fieldClientSecret
     // Tarayıcıda oturum açma
+    case setupBrowserDescarcator, reauthTitle, reauthSubtitle, setupReauthVerifyFailed, toastReauthorized
     case setupWorking, setupBrowser, setupBrowserHint, setupOpenBrowser, setupContinue, setupTryAgain, setupTimedOut
     case setupNoticeTitle, setupVerifying, setupVerifyFailed, setupYes, setupNo, setupOtherValue, setupSharedClientID
     case setupSharedClientIDDetail, googleGuideTitle, googleGuideStepProject, googleGuideStepConsent

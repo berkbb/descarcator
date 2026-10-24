@@ -63,7 +63,7 @@ struct ContentView: View {
         }
         .animation(.spring(duration: 0.35), value: model.toast)
         .sheet(item: $model.addLinksRequest) { AddLinksSheet(request: $0) }
-        .sheet(item: $model.newConnectionRequest) { _ in NewConnectionSheet() }
+        .sheet(item: $model.newConnectionRequest) { NewConnectionSheet(request: $0) }
         .onChange(of: model.sidebarSelection) { _, selection in
             if case .remote(let name) = selection { model.selectRemote(name) }
         }

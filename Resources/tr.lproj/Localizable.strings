@@ -138,6 +138,7 @@
 "browserNoConnection" = "Bağlantı seçilmedi";
 "browserNoConnectionHint" = "Kenar çubuğundan bir bağlantı seçin ya da yeni bir bağlantı ekleyin.";
 "browserSharedGoogleClient" = "Bu bağlantı rclone'un paylaşılan Google Drive istemci kimliğini kullanıyor; bu kimlik kullanımdan kaldırılıyor ve çalışmayı bırakacak. Bağlantıyı kendi istemci kimliğinizle yeniden ekleyin.";
+"browserSharedClientSwitch" = "Bu bağlantı rclone'un paylaşılan uygulamasını kullanıyor; paylaşılan uygulamalar sınırlanabilir ya da kapatılabilir. Descarcator'ın kendi uygulamasına geçmek için yeniden oturum açın.";
 "deleteRemoteTitle" = "Seçilen öğeler (%ld) sunucudan silinsin mi?";
 "deleteRemoteMessage" = "“%@” üzerindeki öğeler çoğu sunucuda kalıcı olarak silinir ve geri alınamaz.";
 "deleteRemoteButton" = "Sil";
@@ -169,6 +170,11 @@
 "connectionMicrosoftNote" = "Bazı Microsoft 365 iş ya da okul hesaplarında rclone uygulamasını önce bir yöneticinin onaylaması gerekir (“Yönetici onayı gerekiyor”). BT yöneticinize başvurun ya da kendi uygulamanızı kaydedip kimliğini İstemci kimliği alanına girin. SharePoint kitaplıkları oturum açtıktan sonra seçilir.";
 "connectionEncryptFirst" = "rclone yapılandırması henüz şifreli değil; oturum belirteci hiçbir zaman düz metin olarak saklanmasın diye önce şifrelenir.";
 "connectionOwnClientHelp" = "Kendi istemci kimliğinizi kullanma";
+"connectionOwnClientToggle" = "Kendi istemci kimliğimi kullan (gelişmiş)";
+"connectionDescarcatorApp" = "Descarcator kendi %@ uygulamasıyla oturum açar; izin ekranında Descarcator adını görürsünüz.";
+"connectionGoogleDrives" = "Bir bağlantı Drive'ım'ı ya da tek bir ortak drive'ı açar.";
+"connectionMicrosoftNoteOwnApp" = "Bazı Microsoft 365 iş ya da okul hesaplarında Descarcator uygulamasını önce bir yöneticinin onaylaması gerekir (“Yönetici onayı gerekiyor”); BT yöneticinize başvurun. SharePoint kitaplıkları oturum açtıktan sonra seçilir.";
+"connectionReauthorize" = "Yeniden Oturum Aç…";
 "connectionS3Providers" = "S3 uyumlu sağlayıcılar";
 "connectionS3Other" = "Başka bir S3 uyumlu depolama";
 "connectionSuggestions" = "Öneriler";
@@ -189,6 +195,11 @@
 "fieldOptional" = "isteğe bağlı";
 "fieldClientID" = "İstemci kimliği";
 "fieldClientSecret" = "İstemci gizli anahtarı";
+"setupBrowserDescarcator" = "Tarayıcıda %@ hesabınızla oturum açın ve Descarcator'a erişim izni verin.";
+"reauthTitle" = "Yeniden Oturum Aç";
+"reauthSubtitle" = "“%@” bağlantısında yeniden oturum açılır; bağlantının diğer ayarları değişmez.";
+"setupReauthVerifyFailed" = "Yeni oturum kullanılmadı çünkü kök klasör listelenemedi: %@. Bağlantı önceki oturumuyla kaldı.";
+"toastReauthorized" = "Yeniden oturum açıldı: %@";
 "setupWorking" = "Hazırlanıyor…";
 "setupBrowser" = "Tarayıcıda %@ hesabınızla oturum açın ve rclone'a erişim izni verin.";
 "setupBrowserHint" = "Ardından bu pencere kendiliğinden devam eder. Oturum açma %ld dakika içinde tamamlanmazsa durdurulur.";

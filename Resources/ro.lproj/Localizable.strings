@@ -138,6 +138,7 @@
 "browserNoConnection" = "Nicio conexiune selectată";
 "browserNoConnectionHint" = "Alegeți o conexiune din bara laterală sau adăugați una nouă.";
 "browserSharedGoogleClient" = "Această conexiune folosește ID-ul de client Google Drive partajat al rclone, care este retras treptat și va înceta să funcționeze. Adăugați din nou conexiunea cu propriul ID de client.";
+"browserSharedClientSwitch" = "Această conexiune folosește aplicația partajată a rclone, care poate fi limitată sau închisă. Autentificați-vă din nou pentru a trece la aplicația proprie Descarcator.";
 "deleteRemoteTitle" = "Ștergeți elementele selectate (%ld) de pe server?";
 "deleteRemoteMessage" = "Pe „%@”, majoritatea serverelor șterg elementele definitiv; acțiunea nu poate fi anulată.";
 "deleteRemoteButton" = "Șterge";
@@ -169,6 +170,11 @@
 "connectionMicrosoftNote" = "Unele conturi Microsoft 365 de serviciu sau școală necesită mai întâi aprobarea aplicației rclone de către un administrator („Este necesară aprobarea administratorului”). Contactați administratorul IT sau înregistrați-vă propria aplicație și introduceți ID-ul ei în câmpul ID client. Bibliotecile SharePoint se aleg după autentificare.";
 "connectionEncryptFirst" = "Configurația rclone nu este încă criptată; este criptată mai întâi, ca tokenul de autentificare să nu fie niciodată salvat ca text simplu.";
 "connectionOwnClientHelp" = "Folosirea propriului ID de client";
+"connectionOwnClientToggle" = "Folosește propriul meu ID de client (avansat)";
+"connectionDescarcatorApp" = "Descarcator se autentifică prin propria aplicație %@; ecranul de consimțământ afișează numele Descarcator.";
+"connectionGoogleDrives" = "O conexiune deschide Drive-ul meu sau o singură unitate partajată.";
+"connectionMicrosoftNoteOwnApp" = "Unele conturi Microsoft 365 de serviciu sau școală necesită mai întâi aprobarea aplicației Descarcator de către un administrator („Este necesară aprobarea administratorului”); contactați administratorul IT. Bibliotecile SharePoint se aleg după autentificare.";
+"connectionReauthorize" = "Autentificare din nou…";
 "connectionS3Providers" = "Furnizori compatibili S3";
 "connectionS3Other" = "Altă stocare compatibilă S3";
 "connectionSuggestions" = "Sugestii";
@@ -189,6 +195,11 @@
 "fieldOptional" = "opțional";
 "fieldClientID" = "ID client";
 "fieldClientSecret" = "Secret client";
+"setupBrowserDescarcator" = "Autentificați-vă în %@ în browser și permiteți accesul pentru Descarcator.";
+"reauthTitle" = "Autentificare din nou";
+"reauthSubtitle" = "Vă autentificați din nou pentru conexiunea „%@”; celelalte setări ale ei rămân neschimbate.";
+"setupReauthVerifyFailed" = "Noua autentificare nu a fost păstrată deoarece dosarul rădăcină nu a putut fi listat: %@. Conexiunea își păstrează autentificarea anterioară.";
+"toastReauthorized" = "Autentificare reînnoită: %@";
 "setupWorking" = "Se pregătește…";
 "setupBrowser" = "Autentificați-vă în %@ în browser și permiteți accesul pentru rclone.";
 "setupBrowserHint" = "Apoi această fereastră continuă singură. Autentificarea se oprește dacă nu este finalizată în %ld minute.";

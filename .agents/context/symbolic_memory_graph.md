@@ -17,7 +17,8 @@
 | `N_TRANSMISSION` | `TransmissionService` / `TransmissionClient` | `Sources/DescarcatorCore/Transmission.swift` | BitTorrent |
 | `N_RCLONE` | `RcloneService` / `RcloneClient` | `Sources/DescarcatorCore/Rclone.swift` | Remote storage |
 | `N_RCLONE_VAULT` | `RcloneKeychain`, `RcloneConfigVault`, `FileChangeWatcher` | `Sources/DescarcatorCore/RcloneConfig.swift` | Encrypted rclone config, Keychain password, config watching |
-| `N_REMOTE_SETUP` | `RemoteSetup` | `Sources/Descarcator/RemoteSetup.swift` | OAuth sign-in state machine (working → browser → question → verifying → finished / failed; failed or cancelled setups delete the remote) |
+| `N_REMOTE_SETUP` | `RemoteSetup` | `Sources/Descarcator/RemoteSetup.swift` | OAuth sign-in state machine (working → browser → question → verifying → finished / failed; failed or cancelled new setups delete the remote, failed or cancelled Sign In Again restores the original section) |
+| `N_OAUTH` | `OAuthRegistrations` | `Sources/DescarcatorCore/OAuthRegistrations.swift` | Descarcator's own OAuth client IDs (single source `builtIn`) |
 | `N_RECORDS` | `TransferRecordStore` | `Sources/DescarcatorCore/TransferRecords.swift` | `transfers.json` |
 | `N_SAFETY` | `DownloadQuarantine`, `DownloadTrash` | `Sources/DescarcatorCore/DownloadSafety.swift` | Quarantine, Trash |
 | `N_ORPHANS` | `ChildProcessGuard` | `Sources/DescarcatorCore/ChildProcessGuard.swift` | Child registry, crash handlers, reaping |

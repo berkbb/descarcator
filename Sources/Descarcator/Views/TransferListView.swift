@@ -24,6 +24,13 @@ struct SidebarView: View {
                         .help(remote.type)
                         .tag(SidebarItem.remote(remote.name))
                         .contextMenu {
+                            if model.canReauthorize(remote) {
+                                Button(settings.t(.connectionReauthorize), systemImage: "person.badge.key") {
+                                    Task { await model.beginReauthorization(remote.name) }
+                                }
+                                .disabled(model.engineStates[.rclone]?.isRunning != true)
+                                Divider()
+                            }
                             Button(settings.t(.connectionRemove), systemImage: "trash", role: .destructive) {
                                 model.requestRemoveConnection(remote.name)
                             }

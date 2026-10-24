@@ -138,6 +138,7 @@
 "browserNoConnection" = "No connection selected";
 "browserNoConnectionHint" = "Choose a connection in the sidebar or add a new one.";
 "browserSharedGoogleClient" = "This connection uses rclone's shared Google Drive client ID, which is being retired and will stop working. Add the connection again with your own client ID.";
+"browserSharedClientSwitch" = "This connection uses rclone's shared app, which can be rate-limited or shut down. Sign in again to switch to Descarcator's own app.";
 "deleteRemoteTitle" = "Delete the selected items (%ld) from the server?";
 "deleteRemoteMessage" = "On “%@”, most servers delete items permanently; this cannot be undone.";
 "deleteRemoteButton" = "Delete";
@@ -169,6 +170,11 @@
 "connectionMicrosoftNote" = "Some Microsoft 365 work or school accounts need an administrator to approve rclone's app first (“Need admin approval”). Ask your IT administrator, or register your own app and enter its ID in the Client ID field. SharePoint libraries are chosen after signing in.";
 "connectionEncryptFirst" = "The rclone configuration is not encrypted yet; it is encrypted first so the sign-in token is never stored in plain text.";
 "connectionOwnClientHelp" = "Using your own client ID";
+"connectionOwnClientToggle" = "Use my own client ID (advanced)";
+"connectionDescarcatorApp" = "Descarcator signs in with its own %@ app; the consent screen shows the name Descarcator.";
+"connectionGoogleDrives" = "One connection opens My Drive or one shared drive.";
+"connectionMicrosoftNoteOwnApp" = "Some Microsoft 365 work or school accounts need an administrator to approve Descarcator's app first (“Need admin approval”); ask your IT administrator. SharePoint libraries are chosen after signing in.";
+"connectionReauthorize" = "Sign In Again…";
 "connectionS3Providers" = "S3-compatible providers";
 "connectionS3Other" = "Other S3-compatible storage";
 "connectionSuggestions" = "Suggestions";
@@ -189,6 +195,11 @@
 "fieldOptional" = "optional";
 "fieldClientID" = "Client ID";
 "fieldClientSecret" = "Client secret";
+"setupBrowserDescarcator" = "Sign in to %@ in your browser and allow access for Descarcator.";
+"reauthTitle" = "Sign In Again";
+"reauthSubtitle" = "Signs in again for the connection “%@”; its other settings stay the same.";
+"setupReauthVerifyFailed" = "The new sign-in was not kept because the root folder could not be listed: %@. The connection keeps its previous sign-in.";
+"toastReauthorized" = "Signed in again: %@";
 "setupWorking" = "Preparing…";
 "setupBrowser" = "Sign in to %@ in your browser and allow access for rclone.";
 "setupBrowserHint" = "This window then continues on its own. Sign-in stops if it is not completed within %ld minutes.";

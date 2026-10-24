@@ -47,8 +47,10 @@ struct AddLinksRequest: Identifiable {
     var directory: URL
 }
 
+/// Bağlantı sayfası; `draft` formu önceden doldurur.
 struct NewConnectionRequest: Identifiable {
     let id = UUID()
+    var draft = ConnectionDraft()
 }
 
 /// Uzak dosya tarayıcısının durumu (Cyberduck'taki gibi).
@@ -103,10 +105,19 @@ final class AppModel {
     private(set) var rcloneConfigState: RcloneConfigState = .missing
     /// Bu oturumda şifrelenen yapılandırmanın düz metin yedeği (Ayarlar'da gösterilir).
     private(set) var rcloneConfigBackup: URL?
-    /// Tarayıcıyla oturum açılan bağlantının kurulumu; bitene kadar bağlantı listesinde gösterilmez.
+    /// Tarayıcıyla oturum açılan bağlantının kurulumu; yeni bağlantı bitene kadar bağlantı listesinde gösterilmez.
     private(set) var remoteSetup: RemoteSetup?
+    /// Descarcator'ın kendi OAuth kayıtları (tek kaynak `OAuthRegistrations.builtIn`; testler deneme kaydı verir).
+    @ObservationIgnored var oauthRegistrations: OAuthRegistrations = .builtIn
+    /// Oturum açma adresini açar (varsayılan tarayıcı). Testler tarayıcı yerine adresi kendileri izler.
+    @ObservationIgnored var openURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    /// Testler kurulumu başlamadan değiştirir (ör. kökün listelenmesi yerine sahte deneme).
+    @ObservationIgnored var configureSetup: ((RemoteSetup) -> Void)?
     /// Vazgeçilen kurulumların, silinene kadar listede gösterilmeyen bağlantıları.
     @ObservationIgnored private var removingRemotes: Set<String> = []
+    /// Vazgeçilen kurulumların süren temizliği (bağlantı adına göre). Aynı adla yeni kurulum ya da yeniden oturum açma
+    /// bunu bekler: yoksa yarım yazılmış bölümü başlangıç hâli sanıp sonra geri yazabilirdi.
+    @ObservationIgnored private var setupCleanups: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var configWatcher: FileChangeWatcher?
     @ObservationIgnored private var offersConfigEncryption = false
     @ObservationIgnored private var pendingEncryptionNotice: URL?
@@ -886,8 +897,15 @@ final class AppModel {
     func refreshRemotes() async {
         guard let client = await rclone.client else { return }
         if let list = try? await client.remotes() {
-            let hidden = removingRemotes.union(remoteSetup.map { [$0.name] } ?? [])
-            remotes = list.filter { !hidden.contains($0.name) }
+            // Kurulumu süren yeni bağlantı gizlenir; yeniden oturum açılan bağlantı listede kalır.
+            let settingUp = remoteSetup.flatMap { $0.mode == .create ? $0.name : nil }
+            let hidden = removingRemotes.union(settingUp.map { [$0] } ?? [])
+            let updated = list.filter { !hidden.contains($0.name) }
+            if updated != remotes { remotes = updated }
+            // Açık tarayıcıdaki bağlantının bilgileri (ör. yeniden oturum açınca istemci kimliği) güncel tutulur.
+            if let open = browser?.remote, let current = updated.first(where: { $0.name == open.name }), current != open {
+                browser?.remote = current
+            }
         }
         if case .remote(let name) = sidebarSelection, !remotes.contains(where: { $0.name == name }) {
             sidebarSelection = .filter(.all)
@@ -897,7 +915,7 @@ final class AppModel {
 
     func selectRemote(_ name: String) {
         guard let remote = remotes.first(where: { $0.name == name }) else { return }
-        if browser?.remote != remote {
+        if browser?.remote.name != remote.name {
             browser = RemoteBrowserState(remote: remote, path: "")
             browserSelection = []
             Task { await reloadBrowser() }
@@ -927,14 +945,14 @@ final class AppModel {
         browser = state
         do {
             let entries = try await client.list(state.remote, path: state.path)
-            guard browser?.remote == state.remote, browser?.path == state.path else { return }
+            guard browser?.remote.name == state.remote.name, browser?.path == state.path else { return }
             browser?.entries = entries.sorted { lhs, rhs in
                 if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
                 return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
             }
             browser?.error = nil
         } catch {
-            guard browser?.remote == state.remote, browser?.path == state.path else { return }
+            guard browser?.remote.name == state.remote.name, browser?.path == state.path else { return }
             browser?.entries = []
             browser?.error = settings.engineError(error)
         }
@@ -1075,18 +1093,80 @@ final class AppModel {
     /// Google Drive, OneDrive, Dropbox, Box ya da pCloud bağlantısının kurulumunu başlatır; Yeni Bağlantı sayfası
     /// `remoteSetup`'ı izler. Bitince bağlantı seçilir ve sayfa kapanır.
     func beginRemoteSetup(_ draft: ConnectionDraft) async {
+        await awaitSetupCleanup(draft.name.trimmingCharacters(in: .whitespaces))
         guard remoteSetup == nil, let client = await rclone.client else {
             if remoteSetup == nil { alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.errorEngineUnreachable)) }
             return
         }
-        let setup = RemoteSetup(name: draft.name.trimmingCharacters(in: .whitespaces), profile: draft.profile, client: client,
-                                settings: settings, openURL: { NSWorkspace.shared.open($0) })
+        let setup = RemoteSetup(name: draft.name.trimmingCharacters(in: .whitespaces), profile: draft.profile,
+                                usesDescarcatorClient: draft.usesDescarcatorClient(oauthRegistrations), client: client,
+                                settings: settings, openURL: { [weak self] in self?.openURL($0) })
+        start(setup, parameters: draft.parameters(using: oauthRegistrations))
+    }
+
+    private func start(_ setup: RemoteSetup, parameters: [String: String]) {
+        configureSetup?(setup)
         setup.onFinish = { [weak self, weak setup] in
             guard let self, let setup else { return }
             await self.finishRemoteSetup(setup)
         }
         remoteSetup = setup
-        setup.start(parameters: draft.parameters)
+        setup.start(parameters: parameters)
+    }
+
+    /// Bağlantıda yeniden oturum açılabilir (tarayıcıda oturum açılan bir hizmet; hizmet hesabıyla kurulmamış).
+    func canReauthorize(_ remote: RemoteConnection) -> Bool {
+        remote.oauthService != nil && (remote.clientID != nil || remote.usesRcloneSharedClient)
+    }
+
+    /// Bağlantı rclone'un paylaşılan istemcisini kullanıyor ve hizmetin Descarcator kaydı var: tek tıkla geçilebilir.
+    func offersDescarcatorClient(_ remote: RemoteConnection) -> Bool {
+        remote.usesRcloneSharedClient && oauthRegistrations.client(forBackend: remote.type) != nil
+    }
+
+    /// Var olan bağlantıda yeniden oturum açar (Bağlantı sayfasında, yeni bağlantı gibi adım adım). Bağlantı rclone'un
+    /// paylaşılan istemcisini kullanıyorsa ve hizmetin Descarcator kaydı varsa Descarcator'ın istemcisine geçilir;
+    /// kendi istemci kimliği olan bağlantı onu korur. Vazgeçilirse ya da yeni oturum denenemezse bağlantı eski hâline
+    /// döner (silinmez).
+    func beginReauthorization(_ name: String) async {
+        await awaitSetupCleanup(name)
+        guard remoteSetup == nil, let client = await rclone.client else {
+            if remoteSetup == nil { alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.errorEngineUnreachable)) }
+            return
+        }
+        do {
+            let original = try await client.section(name)
+            guard let type = original["type"], let profile = ConnectionProfile.matching(type: type, values: original),
+                  let remote = remotes.first(where: { $0.name == name }), canReauthorize(remote) else {
+                return
+            }
+            let switches = offersDescarcatorClient(remote)
+            let parameters = switches ? oauthRegistrations.parameters(forBackend: type) : [:]
+            let setup = RemoteSetup(name: name, profile: profile,
+                                    mode: .reauthorize(original: original),
+                                    usesDescarcatorClient: switches || remote.usesDescarcatorClient(oauthRegistrations),
+                                    client: client, settings: settings, openURL: { [weak self] in self?.openURL($0) })
+            // Ana penceredeki kenar çubuğundan ya da tarayıcı uyarısından başlatılır (pencere zaten açıktır).
+            start(setup, parameters: parameters)
+            // Sayfa zaten açıksa (Yeniden Dene) yenisi açılmaz: kapanan sayfa kurulumu durdururdu.
+            if newConnectionRequest == nil { newConnectionRequest = NewConnectionRequest() }
+        } catch {
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+        }
+    }
+
+    /// Başarısız kurulumu yeniden dener: yeni bağlantıda form yeniden gösterilir, yeniden oturum açma baştan başlar.
+    func retryRemoteSetup() {
+        guard let setup = remoteSetup else { return }
+        guard case .reauthorize = setup.mode else {
+            cancelRemoteSetup()
+            return
+        }
+        remoteSetup = nil
+        Task {
+            await setup.cancel()
+            await beginReauthorization(setup.name)
+        }
     }
 
     private func finishRemoteSetup(_ setup: RemoteSetup) async {
@@ -1094,23 +1174,42 @@ final class AppModel {
         remoteSetup = nil
         newConnectionRequest = nil
         await refreshRemotes()
-        sidebarSelection = .remote(setup.name)
-        selectRemote(setup.name)
+        if setup.mode.isReauthorization {
+            showToast(settings.t(.toastReauthorized, OpenSafety.visibleName(setup.name)), systemImage: "checkmark.circle.fill")
+            if browser?.remote.name == setup.name { await reloadBrowser() }
+        } else {
+            sidebarSelection = .remote(setup.name)
+            selectRemote(setup.name)
+        }
         if let notice = setup.notice {
             alert = AlertItem(title: settings.t(.setupNoticeTitle), message: OpenSafety.visibleName(notice))
         }
     }
 
-    /// Kurulumdan vazgeçer (sayfa kapanınca da çağrılır): oturum açma durdurulur, yarım bağlantı silinir.
+    /// Kurulumdan vazgeçer (sayfa kapanınca da çağrılır): oturum açma durdurulur, yarım bağlantı silinir (yeniden oturum
+    /// açmada bağlantı eski hâline döner).
     func cancelRemoteSetup() {
         guard let setup = remoteSetup else { return }
         remoteSetup = nil
-        removingRemotes.insert(setup.name)
-        Task {
+        let removes = setup.mode == .create
+        if removes { removingRemotes.insert(setup.name) }
+        let previous = setupCleanups[setup.name]
+        let cleanup = Task {
+            await previous?.value
             await setup.cancel()
-            removingRemotes.remove(setup.name)
+            if removes { removingRemotes.remove(setup.name) }
             await refreshRemotes()
         }
+        setupCleanups[setup.name] = cleanup
+        Task {
+            await cleanup.value
+            if setupCleanups[setup.name] == cleanup { setupCleanups[setup.name] = nil }
+        }
+    }
+
+    /// Bu adla vazgeçilen kurulumun temizliği bitene kadar bekler.
+    func awaitSetupCleanup(_ name: String) async {
+        await setupCleanups[name]?.value
     }
 
     // MARK: - rclone yapılandırması ve şifreleme

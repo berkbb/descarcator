@@ -30,21 +30,37 @@ public struct RemoteConnection: Identifiable, Hashable, Sendable {
     public let type: String
     /// Bölümde kendi OAuth istemci kimliği (`client_id`) ya da bir Google hizmet hesabı var.
     public let hasOwnClient: Bool
+    /// Bölümdeki OAuth istemci kimliği (gizli değildir; boşsa nil).
+    public let clientID: String?
 
     public var id: String { name }
 
-    public init(name: String, type: String, hasOwnClient: Bool = false) {
+    public init(name: String, type: String, hasOwnClient: Bool = false, clientID: String? = nil) {
         self.name = name
         self.type = type
-        self.hasOwnClient = hasOwnClient
+        self.hasOwnClient = hasOwnClient || clientID?.isEmpty == false
+        self.clientID = clientID?.isEmpty == false ? clientID : nil
     }
 
     /// rclone'un "fs" adı: "ad:".
     public var fs: String { "\(name):" }
 
+    /// Tarayıcıda oturum açılan bir hizmetin bağlantısı (Google Drive, OneDrive, Dropbox, Box, pCloud, GCS).
+    public var oauthService: OAuthService? { OAuthService.forBackend(type) }
+
+    /// Tarayıcıda oturum açılan bağlantı rclone'un paylaşılan OAuth istemcisini kullanıyor (kendi istemci kimliği ya da
+    /// hizmet hesabı yok). Paylaşılan kayıtlar sınırlanabilir ya da kapatılabilir.
+    public var usesRcloneSharedClient: Bool { oauthService != nil && !hasOwnClient }
+
     /// Google Drive bağlantısı rclone'un paylaşılan istemci kimliğini kullanıyor: kullanımdan kaldırılıyor ve çalışmayı
     /// bırakacak.
     public var usesSharedGoogleClient: Bool { type == "drive" && !hasOwnClient }
+
+    /// Bağlantı Descarcator'ın kendi OAuth kaydıyla kurulmuş.
+    public func usesDescarcatorClient(_ registrations: OAuthRegistrations) -> Bool {
+        guard let clientID, let own = registrations.client(forBackend: type) else { return false }
+        return own.id == clientID
+    }
 }
 
 /// Uzak yollar ("klasör/alt/dosya"). Bileşenler "/" ile ayrılır; ".." ve boş bileşenler atılır.
@@ -187,9 +203,47 @@ public struct RcloneClient: Sendable {
         return (dump.object ?? [:]).compactMap { name, section in
             guard let type = section["type"]?.string else { return nil }
             let own = ["client_id", "service_account_file", "service_account_credentials"].contains { section[$0]?.string?.isEmpty == false }
-            return RemoteConnection(name: name, type: type, hasOwnClient: own)
+            return RemoteConnection(name: name, type: type, hasOwnClient: own, clientID: section["client_id"]?.string)
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Bağlantının yapılandırmadaki değerleri (`config/get`; parolalar rclone'un gizlediği biçimde, oturum belirteci
+    /// dahil). Yalnızca bellekte tutulur, hiçbir zaman gösterilmez ya da günlüğe yazılmaz.
+    public func section(_ name: String) async throws -> [String: String] {
+        let result = try await call("config/get", ["name": .string(name)])
+        guard let object = result.object else { throw RPCError.invalidResponse }
+        return object.compactMapValues(\.string)
+    }
+
+    /// Bölümü bu değerlerle baştan yazar (`config/create` önce eski bölümü siler). Değerler yapılandırmadaki biçimdedir
+    /// (`noObscure`: gizlenmiş parolalar yeniden gizlenmez). Tarayıcıda oturum açılan hizmetlerde rclone'un ilk sorusu
+    /// ("Already have a token - refresh?") yanıtlanmadan bırakılır; bölüme dokunmaz.
+    public func replaceRemote(name: String, values: [String: String]) async throws {
+        guard let type = values["type"], !type.isEmpty else { throw RPCError.invalidResponse }
+        var parameters = values
+        parameters["type"] = nil
+        let result = try await call("config/create", [
+            "name": .string(name), "type": .string(type),
+            "parameters": .object(parameters.mapValues(JSONValue.string)),
+            "opt": ["noObscure": true, "nonInteractive": true],
+        ], timeout: 60)
+        if let error = result["Error"]?.string, !error.isEmpty { throw RPCError.engine(error) }
+    }
+
+    /// Anahtarları bölümden siler (`config/unset`). - Returns: Gerçekten silinen anahtarlar.
+    @discardableResult
+    public func unset(_ name: String, keys: [String]) async throws -> [String] {
+        let result = try await call("config/unset", ["name": .string(name), "keys": .array(keys.map(JSONValue.string))])
+        return (result["removed"]?.array ?? []).compactMap(\.string)
+    }
+
+    /// Düz metni rclone'un yapılandırma biçiminde gizler (`core/obscure`).
+    public func obscure(_ clear: String) async throws -> String {
+        guard let obscured = try await call("core/obscure", ["clear": .string(clear)])["obscured"]?.string else {
+            throw RPCError.invalidResponse
+        }
+        return obscured
     }
 
     /// Bağlantı oluşturur; parola türündeki değerleri rclone gizler (`obscure`). Sorular sorulmaz (etkileşimsiz).
@@ -217,6 +271,19 @@ public struct RcloneClient: Sendable {
     public func beginRemoteSetup(name: String, type: String, parameters: [String: String]) async throws -> RcloneConfigStep {
         let result = try await call("config/create", [
             "name": .string(name), "type": .string(type),
+            "parameters": .object(parameters.mapValues(JSONValue.string)),
+            "opt": ["obscure": true, "nonInteractive": true],
+        ], timeout: 120)
+        return try RcloneConfigStep(result)
+    }
+
+    /// Var olan bağlantının yapılandırma akışını baştan başlatır (`config/update`, `nonInteractive`, `continue` yok):
+    /// tarayıcıda oturum açılan hizmetlerde ilk soru "Already have a token - refresh?" (`config_refresh_token`) olur.
+    /// `parameters` (ör. Descarcator'ın `client_id`/`client_secret` değerleri) hemen yazılır; çağıran vazgeçilince
+    /// bölümü eski değerleriyle geri yazar (`replaceRemote`).
+    public func beginReauthorization(name: String, parameters: [String: String]) async throws -> RcloneConfigStep {
+        let result = try await call("config/update", [
+            "name": .string(name),
             "parameters": .object(parameters.mapValues(JSONValue.string)),
             "opt": ["obscure": true, "nonInteractive": true],
         ], timeout: 120)

@@ -23,6 +23,7 @@
 | `LinkClassifier.swift` | `LinkKind`, `ClassifiedLink`, `LinkClassifier` | Input lines → engine |
 | `DownloadSafety.swift` | `DownloadQuarantine`, `DownloadTrash` | Quarantine marking, contained Trash moves |
 | `TransferRecords.swift` | `TransferRecord`, `TransferRecordStore` | Backward-compatible persistence (`transfers.json`) |
+| `OAuthRegistrations.swift` | `OAuthService`, `OAuthClient`, `OAuthRegistrations` | Descarcator's own OAuth client IDs and secrets (single source `builtIn`), backend mapping, redirect URIs rclone sends |
 | `Connections.swift` | `ConnectionKind`, `ConnectionProfile`, `ConnectionField`, `ConnectionDraft`, `S3ProviderHints` | rclone backends, Cyberduck-style connection profiles (grouped Type menu, S3-compatible providers, Nextcloud/ownCloud address building), form validation, rclone endpoint/region suggestions |
 | `Localization.swift` | `AppLanguage`, `StringTable`, `LKey` (generated) | Language resolution and tables |
 | `ChildProcessGuard.swift` | `ChildProcessGuard` | Signal-safe child registry, crash handlers, orphan reaping |

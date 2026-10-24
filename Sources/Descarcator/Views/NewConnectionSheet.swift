@@ -10,10 +10,17 @@ struct NewConnectionSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
-    @State private var draft = ConnectionDraft()
+    @State private var draft: ConnectionDraft
     @State private var isSaving = false
     @State private var error: String?
     @State private var confirmsEncryption = false
+    /// Descarcator'ın kaydı olan hizmette kullanıcı kendi istemci kimliğini girmek istiyor (gelişmiş).
+    @State private var usesOwnClient: Bool
+
+    init(request: NewConnectionRequest = NewConnectionRequest()) {
+        _draft = State(initialValue: request.draft)
+        _usesOwnClient = State(initialValue: !(request.draft.values[.clientID] ?? "").isEmpty)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -23,10 +30,17 @@ struct NewConnectionSheet: View {
                     .foregroundStyle(.tint)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(settings.t(.connectionTitle)).font(.headline)
-                    Text(settings.t(.connectionSubtitle))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    if let setup = model.remoteSetup, setup.mode.isReauthorization {
+                        Text(settings.t(.reauthTitle)).font(.headline)
+                        Text(settings.t(.reauthSubtitle, OpenSafety.visibleName(setup.name)))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(settings.t(.connectionTitle)).font(.headline)
+                        Text(settings.t(.connectionSubtitle))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
 
@@ -47,6 +61,13 @@ struct NewConnectionSheet: View {
             applyDefaults()
         }
         .onChange(of: model.s3Hints.count) { applyDefaults() }
+        .onChange(of: usesOwnClient) { _, own in
+            // Descarcator'ın kaydına dönülünce yazılan kimlik bırakılır.
+            if !own {
+                draft.values[.clientID] = nil
+                draft.values[.clientSecret] = nil
+            }
+        }
         .task { await model.loadS3Hints() }
         // Escape ya da pencerenin kapanması: yarım kalan oturum açma durdurulur.
         .onDisappear { model.cancelRemoteSetup() }
@@ -124,15 +145,29 @@ struct NewConnectionSheet: View {
         .labelsHidden()
     }
 
+    /// Hizmetin Descarcator kaydı var: istemci kimliği alanları yalnızca "kendi istemci kimliğim" seçilince gösterilir.
+    private var hasDescarcatorClient: Bool {
+        draft.profile.usesBrowserSignIn && model.oauthRegistrations.client(forBackend: draft.kind.backend) != nil
+    }
+
     @ViewBuilder
     private var form: some View {
         let problems = draft.problems(existingNames: Set(model.remotes.map(\.name)))
+        let clientFields: Set<ConnectionField> = [.clientID, .clientSecret]
         Form {
             typeMenu
             TextField(settings.t(.connectionName), text: $draft.name, prompt: Text(settings.t(.connectionNamePrompt)))
                 .accessibilityIdentifier("descarcator.connection.name")
-            ForEach(draft.profile.fields) { field in
+            ForEach(draft.profile.fields.filter { !clientFields.contains($0) }) { field in
                 fieldView(field)
+            }
+            if hasDescarcatorClient {
+                Toggle(settings.t(.connectionOwnClientToggle), isOn: $usesOwnClient)
+            }
+            if !hasDescarcatorClient || usesOwnClient {
+                ForEach(draft.profile.fields.filter { clientFields.contains($0) }) { field in
+                    fieldView(field)
+                }
             }
         }
         .formStyle(.grouped)
@@ -171,16 +206,29 @@ struct NewConnectionSheet: View {
     @ViewBuilder
     private var notes: some View {
         if draft.kind.usesBrowserSignIn {
+            let descarcatorClient = draft.usesDescarcatorClient(model.oauthRegistrations)
             Label(settings.t(.connectionBrowserNote), systemImage: "person.badge.key")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            switch draft.kind {
-            case .drive:
-                Label(settings.t(.connectionGoogleNote), systemImage: "exclamationmark.triangle")
+            if descarcatorClient, let service = OAuthService.forBackend(draft.kind.backend) {
+                Label(settings.t(.connectionDescarcatorApp, service.displayName), systemImage: "checkmark.seal")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            switch draft.kind {
+            case .drive:
+                // Yalnızca rclone'un paylaşılan Google istemcisi kullanılacaksa kullanımdan kaldırma uyarısı gösterilir.
+                if descarcatorClient || !(draft.values[.clientID] ?? "").isEmpty {
+                    Label(settings.t(.connectionGoogleDrives), systemImage: "externaldrive")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Label(settings.t(.connectionGoogleNote), systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             case .onedrive:
-                Label(settings.t(.connectionMicrosoftNote), systemImage: "building.2")
+                Label(settings.t(descarcatorClient ? .connectionMicrosoftNoteOwnApp : .connectionMicrosoftNote), systemImage: "building.2")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             default:
@@ -321,7 +369,9 @@ private struct RemoteSetupView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(settings.t(.setupBrowser, settings.profileName(setup.profile))).font(.headline)
+                    Text(settings.t(setup.usesDescarcatorClient ? .setupBrowserDescarcator : .setupBrowser,
+                                    settings.profileName(setup.profile)))
+                        .font(.headline)
                 }
                 Text(settings.t(.setupBrowserHint, setup.signInTimeoutMinutes))
                     .font(.caption)
@@ -345,9 +395,13 @@ private struct RemoteSetupView: View {
     private var notes: some View {
         switch setup.kind {
         case .drive:
-            Text(settings.t(.connectionGoogleNote)).font(.caption).foregroundStyle(.secondary)
+            Text(settings.t(setup.usesDescarcatorClient ? .connectionGoogleDrives : .connectionGoogleNote))
+                .font(.caption)
+                .foregroundStyle(.secondary)
         case .onedrive:
-            Text(settings.t(.connectionMicrosoftNote)).font(.caption).foregroundStyle(.secondary)
+            Text(settings.t(setup.usesDescarcatorClient ? .connectionMicrosoftNoteOwnApp : .connectionMicrosoftNote))
+                .font(.caption)
+                .foregroundStyle(.secondary)
         default:
             EmptyView()
         }
@@ -418,7 +472,7 @@ private struct RemoteSetupView: View {
                 .buttonStyle(.glassProminent)
                 .disabled(step.isRequired && answer.isEmpty)
         case .failed:
-            Button(settings.t(.setupTryAgain)) { model.cancelRemoteSetup() }
+            Button(settings.t(.setupTryAgain)) { model.retryRemoteSetup() }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.glassProminent)
         case .working, .verifying, .finished:
