@@ -174,6 +174,33 @@ import Testing
         await service.stop()
     }
 
+    /// Her profilin alanları ve sabit değerleri paketteki rclone'da o arka ucun seçenekleridir: yanlış bir ad rclone'da
+    /// sessizce yok sayılır ve bağlantı eksik kurulurdu (ör. Proton Drive'da `pass` değil `password`).
+    @Test(.enabled(if: vendoredEngine(.rclone) != nil))
+    func profilesUseOptionsOfTheBundledRclone() async throws {
+        let workspace = try Workspace("rclone-options")
+        let service = RcloneService(stateDirectory: workspace.url("state"))
+        _ = try await service.start(executable: try #require(vendoredEngine(.rclone)), configFile: workspace.url("rclone.conf"),
+                                    onExit: { _ in })
+        let client = try #require(await service.client)
+        let raw = try await client.call("config/providers", timeout: 60)
+        var options: [String: Set<String>] = [:]
+        for provider in raw["providers"]?.array ?? [] {
+            guard let name = provider["Name"]?.string else { continue }
+            options[name] = Set((provider["Options"]?.array ?? []).compactMap { $0["Name"]?.string })
+        }
+        for kind in ConnectionKind.allCases { #expect(options[kind.backend] != nil, "\(kind.backend) paketteki rclone'da yok") }
+        for profile in ConnectionProfile.all {
+            let known = options[profile.kind.backend] ?? []
+            // Nextcloud ve ownCloud'da sunucu adresi rclone'a değil `url` kurulurken kullanılır.
+            for field in profile.fields where !(profile.davPath != nil && field == .host) {
+                #expect(known.contains(profile.parameter(for: field)), "\(profile.id): \(profile.parameter(for: field))")
+            }
+            for key in profile.fixed.keys { #expect(known.contains(key), "\(profile.id): \(key)") }
+        }
+        await service.stop()
+    }
+
     @Test(.enabled(if: vendoredEngine(.rclone) != nil))
     func rcloneCreatesRemoteListsCopiesBothWaysAndDeletes() async throws {
         let workspace = try Workspace("rclone")

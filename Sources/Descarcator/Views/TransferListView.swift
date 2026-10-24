@@ -102,8 +102,10 @@ enum RemoteIcon {
         switch type {
         case "sftp", "ftp", "smb": "server.rack"
         case "webdav", "http": "globe"
-        case "s3", "b2", "azureblob", "gcs", "swift": "cloud"
-        case "drive", "dropbox", "onedrive", "box", "pcloud", "mega", "yandex", "protondrive", "icloud": "icloud"
+        case "s3", "b2", "azureblob", "gcs", "google cloud storage", "swift": "cloud"
+        case "drive", "dropbox", "onedrive", "box", "pcloud", "mega", "yandex", "icloud", "iclouddrive": "icloud"
+        case "protondrive": "lock.icloud"
+        case "filescom": "folder.badge.person.crop"
         case "local", "alias": "folder"
         case "crypt": "lock.shield"
         default: "externaldrive.connected.to.line.below"

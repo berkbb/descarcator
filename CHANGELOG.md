@@ -19,6 +19,11 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
   - An optional **Ask before disconnecting** setting (Settings › Connections, off by default).
   - The sidebar marks remotes with an open session: open in the browser, used by a transfer, or used within rclone's 5-minute backend cache lifetime.
   - The browser then shows "Disconnected" with a **Connect** button.
+- More connection types, all supported by the bundled rclone v1.75.2, as profiles in the Type menu:
+  - **Object storage:** Google Cloud Storage (browser sign-in with Descarcator's Google registration once it exists, or a service account key file), Microsoft Azure Blob Storage (account and key, or a SAS URL), Backblaze B2, OpenStack Swift (Keystone 2 and Keystone 3) and Rackspace Cloud Files (US).
+  - **Cloud drives:** Files.com, plus iCloud Drive and Proton Drive, which Cyberduck lacks.
+  - iCloud Drive and Proton Drive use rclone's step-by-step setup: Apple's verification code is asked for in the sheet, Proton's two-factor code is used once while the connection is checked, and the configuration is encrypted first. A setup whose root folder cannot be listed leaves no remote behind.
+  - Field names follow each service (for example "Application key ID" for B2). A test checks that every profile's fields and fixed values are options of the bundled rclone.
 - A start folder per connection: the browser opens there, and Up and the path bar still reach the root. It is kept in Descarcator's settings, not in `rclone.conf`.
 - Anonymous FTP sign-in (user `anonymous`), as in Cyberduck.
 - Sign In Again for connections to browser sign-in services (sidebar menu, and a one-click notice above the file list when a connection still uses rclone's shared app and Descarcator's own registration exists). It reruns rclone's config flow on the existing remote, answers "refresh the token?" itself, and keeps the connection's other settings; Cancel, or a new sign-in whose root folder cannot be listed, writes the remote back exactly as it was. A setup that is being cleaned up is awaited before the same name is used again.

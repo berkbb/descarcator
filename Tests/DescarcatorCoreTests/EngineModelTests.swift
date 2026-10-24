@@ -323,8 +323,8 @@ import Testing
     @Test func menuIsGroupedLikeCyberduckAndListsEveryProfileOnce() {
         #expect(ConnectionProfile.menuSections.map { $0.map(\.id) } == [
             ["ftp", "ftps", "sftp", "webdav", "smb", "http"],
-            ["s3"],
-            ["dropbox", "drive", "onedrive", "sharepoint", "nextcloud", "owncloud", "box", "pcloud"],
+            ["s3", "gcs", "gcs.serviceaccount", "azureblob", "azureblob.sas", "b2", "swift.keystone2", "swift.keystone3", "swift.rackspace"],
+            ["dropbox", "drive", "onedrive", "sharepoint", "nextcloud", "owncloud", "box", "pcloud", "iclouddrive", "protondrive", "filescom"],
         ])
         let ids = ConnectionProfile.all.map(\.id)
         #expect(Set(ids).count == ids.count, "profil kimlikleri benzersiz olmalı")
@@ -338,6 +338,58 @@ import Testing
         #expect(ConnectionProfile.amazonS3.s3Provider == "AWS" && !ConnectionProfile.amazonS3.required.contains(.endpoint))
         // Eski çağrılar arka ucun varsayılan profilini kullanır.
         #expect(ConnectionDraft(kind: .onedrive).profile == .oneDrive)
+    }
+
+    /// Google Cloud Storage, Azure, B2, OpenStack Swift, Files.com, iCloud Drive ve Proton Drive profilleri: rclone
+    /// seçenek adları, sabit değerler, kurulum biçimi ve yapılandırmadan tanınma.
+    @Test func moreConnectionTypesSendTheirRcloneOptions() throws {
+        #expect(ConnectionKind.gcs.backend == "google cloud storage" && ConnectionKind.b2.backend == "b2")
+        let b2 = ConnectionDraft(name: "yedek", profile: .backblazeB2, values: [.account: "0012ab", .key: "K001xyz"])
+        #expect(b2.problems(existingNames: []).isEmpty && b2.parameters == ["account": "0012ab", "key": "K001xyz"])
+        #expect(ConnectionDraft(name: "y", profile: .backblazeB2).problems(existingNames: []) == [.missing(.account), .missing(.key)])
+        let azure = ConnectionDraft(name: "az", profile: .azureBlob, values: [.account: "hesap", .key: "anahtar=="])
+        #expect(azure.parameters == ["account": "hesap", "key": "anahtar=="])
+        #expect(ConnectionDraft(name: "az", profile: .azureBlobSAS, values: [.sasURL: "https://h.blob.core.windows.net/c?sv=1&sig=x"])
+            .parameters == ["sas_url": "https://h.blob.core.windows.net/c?sv=1&sig=x"])
+        let keystone3 = ConnectionDraft(name: "os", profile: .swiftKeystone3, values: [
+            .authURL: "https://keystone.example/v3", .user: "berk", .key: "parola", .tenant: "proje", .domain: "Default", .tenantDomain: "Default",
+        ])
+        #expect(keystone3.parameters == ["auth": "https://keystone.example/v3", "user": "berk", "key": "parola", "tenant": "proje",
+                                         "domain": "Default", "tenant_domain": "Default", "auth_version": "3"])
+        #expect(ConnectionDraft(name: "rs", profile: .rackspaceUS, values: [.user: "u", .key: "k"]).parameters
+            == ["user": "u", "key": "k", "auth": "https://auth.api.rackspacecloud.com/v1.0"])
+        let proton = ConnectionDraft(name: "proton", profile: .protonDrive, values: [.user: "berk", .password: "p", .twoFactor: "123456"])
+        #expect(proton.parameters == ["username": "berk", "password": "p", "2fa": "123456"])
+        #expect(ConnectionProfile.protonDrive.signIn == .steps && ConnectionProfile.iCloudDrive.signIn == .steps)
+        #expect(ConnectionProfile.protonDrive.usesSetupFlow && !ConnectionProfile.protonDrive.usesBrowserSignIn)
+        #expect(ConnectionDraft(name: "ic", profile: .iCloudDrive, values: [.appleID: "a@example.com", .password: "p"]).parameters
+            == ["apple_id": "a@example.com", "password": "p"])
+        #expect(ConnectionDraft(name: "fc", profile: .filesCom, values: [.site: "ornek", .user: "u", .password: "p"]).parameters
+            == ["site": "ornek", "username": "u", "password": "p"])
+        // GCS: tarayıcıyla (Descarcator'ın Google kaydı) ya da hizmet hesabı dosyasıyla.
+        #expect(ConnectionProfile.googleCloudStorage.usesBrowserSignIn && !ConnectionProfile.googleCloudStorageServiceAccount.usesSetupFlow)
+        let registrations = OAuthRegistrations(clients: [.google: OAuthClient(id: "descarcator", secret: "")])
+        #expect(ConnectionDraft(name: "g", profile: .googleCloudStorage, values: [.projectNumber: "123"]).parameters(using: registrations)
+            == ["project_number": "123", "client_id": "descarcator"])
+        #expect(ConnectionDraft(name: "g", profile: .googleCloudStorageServiceAccount,
+                                values: [.serviceAccountFile: "/k.json"]).parameters(using: registrations) == ["service_account_file": "/k.json"])
+        // Yapılandırmadan tanınma.
+        #expect(ConnectionProfile.matching(type: "google cloud storage", values: ["service_account_file": "/k.json"]) == .googleCloudStorageServiceAccount)
+        #expect(ConnectionProfile.matching(type: "google cloud storage", values: ["token": "{}"]) == .googleCloudStorage)
+        #expect(ConnectionProfile.matching(type: "azureblob", values: ["sas_url": "https://x"]) == .azureBlobSAS)
+        #expect(ConnectionProfile.matching(type: "swift", values: ["auth_version": "2"]) == .swiftKeystone2)
+        #expect(ConnectionProfile.matching(type: "swift", values: ["auth": "https://auth.api.rackspacecloud.com/v1.0"]) == .rackspaceUS)
+        #expect(ConnectionProfile.matching(type: "protondrive", values: [:]) == .protonDrive)
+        // Proton Drive'ın kullanıcı adı düzenlemede `username` anahtarından okunur; adım adım kurulan bağlantılarda
+        // yalnızca ad değişir.
+        let section = ["type": "protondrive", "username": "berk", "password": "x", "client_uid": "u"]
+        #expect(ConnectionDraft.editing(name: "p", section: section)?.values[.user] == "berk")
+        #expect(ConnectionDraft(name: "p", profile: .protonDrive).edit(of: section) == ConnectionEdit(values: section))
+        // Hizmet hesabıyla GCS düzenlenebilir.
+        let gcs = ["type": "google cloud storage", "service_account_file": "/eski.json", "project_number": "1"]
+        var gcsDraft = try #require(ConnectionDraft.editing(name: "g", section: gcs))
+        gcsDraft.values[.serviceAccountFile] = "/yeni.json"
+        #expect(gcsDraft.edit(of: gcs).values["service_account_file"] == "/yeni.json")
     }
 
     @Test func s3ProvidersSendTheirRcloneProviderAndEndpoint() throws {

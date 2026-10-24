@@ -177,7 +177,8 @@ import Testing
     }
 
     @Test func browserSignInKindsSendOnlyTheGivenClientCredentials() {
-        #expect(ConnectionKind.allCases.filter(\.usesBrowserSignIn).map(\.backend) == ["drive", "onedrive", "dropbox", "box", "pcloud"])
+        #expect(ConnectionKind.allCases.filter(\.usesBrowserSignIn).map(\.backend)
+            == ["drive", "onedrive", "dropbox", "box", "pcloud", "google cloud storage"])
         var draft = ConnectionDraft(name: "İş Drive", kind: .drive)
         #expect(draft.problems(existingNames: []).isEmpty)
         #expect(draft.parameters.isEmpty)

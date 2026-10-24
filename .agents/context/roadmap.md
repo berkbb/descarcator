@@ -11,7 +11,7 @@
 
 Dependency groups in priority order, decided with the user on 2026-10-24. Inside a group, an arrow means the item on the left comes first. Item numbers are stable IDs; the sections below keep the topic order.
 
-1. **Cloud accounts and the connection sheet (High):** 54 → 32 → 50 → 53; 36.
+1. **Cloud accounts and the connection sheet (High):** 54 → 50 → 53; 36.
 2. **Editing files on servers (High):** 28 + 47 → 7 → 43, 42; 35 after 28; 38 with 39.
 3. **Finder mount (High):** 44 → 45 → 41, 52; 46 after 11.
 4. **Security (High):** 1 after 44.
@@ -90,7 +90,6 @@ Features of Cyberduck that the remote browser lacks today (audited 2026-10-24 ag
 30. ⬜ **[Medium] Info panel for remote items:** size, modification time, MIME type and checksums (`operations/stat` with hashes); permission and owner editing is not available through rclone, so show them read-only where the backend reports them.
 31. ⬜ **[Medium] Folder sync and compare** between a local folder and a remote folder, in two modes. One-way: a dry-run comparison first, then a copy of what is missing or newer with `sync/copy`; never `sync/sync`. Two-way (decided with the user on 2026-10-24, like Mountain Duck's sync but for a chosen folder pair): rclone `bisync` over rc (`sync/bisync`), where nothing is ever deleted or overwritten for good — files deleted or replaced on either side move into dated backup folders with `--backup-dir1` (local; the app moves them to the Trash only when the user asks) and `--backup-dir2` (on the same remote, a server-side move), so redline 6 holds. Safeguards: the first run is a `--resync` baseline shown as a `--dry-run` first; `--check-access` marker files stop a sync against an empty or wrong path; `--max-delete` caps how much one run may remove; conflicts keep both versions (`--conflict-resolve none` with `--conflict-loser num` and a clear `--conflict-suffix`), matching Mountain Duck's "rename existing"; `--resilient` and `--recover` let an interrupted run continue; `--max-lock` clears a stale lock. Runs on demand ("Sync Now") or on an interval, each run shown in the transfer list with a summary of copied, backed-up and conflicting files.
     - **Depends on:** 40 (transfer filter) and 47 (previous versions on overwrite)
-32. ⬜ **[Medium] More connection types** in the New Connection sheet, all supported by the bundled rclone v1.75.2: Google Cloud Storage, Azure Blob Storage, Backblaze B2, OpenStack Swift and Files.com, plus iCloud Drive and Proton Drive, which Cyberduck lacks, each as a `ConnectionProfile` in the grouped Type menu (Cyberduck's default profiles also include OpenStack Swift Keystone 2/3 and Rackspace US).
 34. ⬜ **[Low] Back/forward history** in the remote browser (today only Up and the path bar), with ⌘[ and ⌘].
 35. ⬜ **[Low] Quick Look preview** of remote files: size-limited download to a quarantined temporary cache, shown with `QLPreviewPanel`.
     - **Depends on:** 28
@@ -125,7 +124,6 @@ Settings seen in the user's screenshots of the three apps (2026-10-24) that Desc
 48. ⬜ **[Medium] System proxy:** read the macOS proxy settings and apply them to every engine (aria2 `all-proxy`, rclone and transmission-daemon through the lowercase `https_proxy`/`http_proxy` environment variables, which both Go and libcurl honor), with an on/off switch; proxy passwords never go on a command line (invariant 4).
 49. ⬜ **[Low] Timeouts and retries:** connection timeout, retry count and retry delay in Settings, applied to aria2 (`connect-timeout`, `timeout`, `max-tries`, `retry-wait`) and rclone (`--contimeout`, `--timeout`, `--retries`, `--retries-sleep`, `--low-level-retries`).
 50. ⬜ **[Low] S3 and Google Cloud Storage defaults and providers:** default region or location, storage class, server-side encryption and ACL for new uploads (`--s3-storage-class`, `--s3-server-side-encryption`, `--s3-acl`, `--gcs-location`, `--gcs-storage-class`, `--gcs-object-acl`, `--gcs-bucket-acl`); the S3 provider presets themselves already exist as connection profiles.
-    - **Depends on:** 32 (the New Connection sheet)
 51. ⬜ **[Low] Debug log:** a Settings switch for verbose engine logging (aria2 `log-level`, transmission-daemon `message-level`, rclone `--log-level DEBUG` with `--log-file`) into the app's own log folder, with "Show in Finder"; off by default, size-limited, and scrubbed so secrets never reach a log (redline 5).
     - **Unblocks:** 25
 52. ⬜ **[Low] Connection history:** a list of recently opened connections and folders in the sidebar and the menu bar extra, stored with the app's settings.

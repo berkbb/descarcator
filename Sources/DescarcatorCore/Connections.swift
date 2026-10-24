@@ -3,8 +3,9 @@ import Foundation
 
 /// Yeni Bağlantı sayfasının kullandığı rclone arka uçları. Menüde arka uçlar değil profiller (`ConnectionProfile`)
 /// gösterilir: aynı arka uç birden çok profile hazır değerlerle hizmet eder (FTP ve FTP-SSL, WebDAV ve Nextcloud…).
-/// OAuth hizmetlerinde (Google Drive, OneDrive, Dropbox, Box, pCloud) kullanıcı tarayıcıda oturum açar; rclone'un
-/// etkileşimsiz yapılandırma adımları uygulamada sorulur (`RcloneClient.beginRemoteSetup`).
+/// OAuth hizmetlerinde (Google Drive, OneDrive, Dropbox, Box, pCloud, Google Cloud Storage) kullanıcı tarayıcıda oturum
+/// açar; rclone'un etkileşimsiz yapılandırma adımları uygulamada sorulur (`RcloneClient.beginRemoteSetup`). iCloud
+/// Drive ve Proton Drive da aynı adım adım akışla kurulur (doğrulama kodu sorusu, kök listelenmeden kaydedilmez).
 public enum ConnectionKind: String, CaseIterable, Identifiable, Sendable {
     case sftp
     case ftp
@@ -17,16 +18,28 @@ public enum ConnectionKind: String, CaseIterable, Identifiable, Sendable {
     case dropbox
     case box
     case pcloud
+    case gcs
+    case azureblob
+    case b2
+    case swift
+    case filescom
+    case iclouddrive
+    case protondrive
 
     public var id: String { rawValue }
 
-    /// rclone arka uç adı.
-    public var backend: String { rawValue }
+    /// rclone arka uç adı (yapılandırmadaki `type`).
+    public var backend: String {
+        switch self {
+        case .gcs: "google cloud storage"
+        default: rawValue
+        }
+    }
 
-    /// Tarayıcıda oturum açılan (OAuth) hizmet.
+    /// Tarayıcıda oturum açılan (OAuth) hizmet. Google Cloud Storage'ın hizmet hesabı profili tarayıcı kullanmaz.
     public var usesBrowserSignIn: Bool {
         switch self {
-        case .drive, .onedrive, .dropbox, .box, .pcloud: true
+        case .drive, .onedrive, .dropbox, .box, .pcloud, .gcs: true
         default: false
         }
     }
@@ -58,10 +71,26 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
     public let davPath: String?
     public let documentation: URL
     public let systemImage: String
+    /// Bağlantının nasıl kurulduğu.
+    public let signIn: SignIn
+    /// Alan adlarının bu profildeki karşılıkları (ör. B2'de "Hesap" yerine "Uygulama anahtarı kimliği").
+    public let titles: [ConnectionField: LKey]
+    /// rclone seçenek adlarının bu profildeki karşılıkları (ör. Proton Drive'da kullanıcı adı `username`).
+    public let parameterNames: [ConnectionField: String]
+
+    public enum SignIn: Sendable {
+        /// Değerler yazılır, bağlantı hemen kaydedilir.
+        case none
+        /// Tarayıcıda oturum açılır (OAuth).
+        case browser
+        /// rclone'un adım adım akışı (ör. doğrulama kodu sorusu); kök listelenmeden kaydedilmez.
+        case steps
+    }
 
     init(id: String, kind: ConnectionKind, name: String, nameKey: LKey? = nil, group: Group, fields: [ConnectionField],
          required: Set<ConnectionField> = [], defaults: [ConnectionField: String] = [:], fixed: [String: String] = [:],
-         davPath: String? = nil, documentation: String, systemImage: String) {
+         davPath: String? = nil, documentation: String, systemImage: String, signIn: SignIn? = nil,
+         titles: [ConnectionField: LKey] = [:], parameterNames: [ConnectionField: String] = [:]) {
         self.id = id
         self.kind = kind
         self.name = name
@@ -74,12 +103,22 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
         self.davPath = davPath
         self.documentation = URL(string: documentation)!
         self.systemImage = systemImage
+        self.signIn = signIn ?? (kind.usesBrowserSignIn ? .browser : .none)
+        self.titles = titles
+        self.parameterNames = parameterNames
     }
 
     public static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
     public func hash(into hasher: inout Hasher) { hasher.combine(id) }
 
-    public var usesBrowserSignIn: Bool { kind.usesBrowserSignIn }
+    public var usesBrowserSignIn: Bool { signIn == .browser }
+
+    /// Bağlantı rclone'un adım adım akışıyla kurulur (tarayıcı ya da doğrulama kodu): oturum bilgileri yapılandırmaya
+    /// yazıldığı için önce yapılandırma şifrelenir, düzenlemede yalnızca ad ve başlangıç klasörü değişir.
+    public var usesSetupFlow: Bool { signIn != .none }
+
+    /// Alanın rclone seçenek adı.
+    public func parameter(for field: ConnectionField) -> String { parameterNames[field] ?? field.parameter }
 
     /// FTP sunucularında anonim oturum ("anonymous" kullanıcısı).
     public var allowsAnonymous: Bool { kind == .ftp }
@@ -221,14 +260,70 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
     public static let pCloud = ConnectionProfile(
         id: "pcloud", kind: .pcloud, name: "pCloud", group: .cloudDrive, fields: [.clientID, .clientSecret],
         documentation: "https://rclone.org/pcloud/", systemImage: "icloud")
+    /// Apple ID ve parola; Apple'ın gönderdiği doğrulama kodu rclone'un `config_2fa` sorusunda girilir.
+    public static let iCloudDrive = ConnectionProfile(
+        id: "iclouddrive", kind: .iclouddrive, name: "iCloud Drive", group: .cloudDrive, fields: [.appleID, .password],
+        required: [.appleID, .password], documentation: "https://rclone.org/iclouddrive/", systemImage: "icloud", signIn: .steps,
+        parameterNames: [.password: "password"])
+    /// Kullanıcı adı ve parola; iki adımlı doğrulama kodu bağlantı denenirken bir kez kullanılır.
+    public static let protonDrive = ConnectionProfile(
+        id: "protondrive", kind: .protondrive, name: "Proton Drive", group: .cloudDrive,
+        fields: [.user, .password, .twoFactor, .mailboxPassword], required: [.user, .password],
+        documentation: "https://rclone.org/protondrive/", systemImage: "lock.icloud", signIn: .steps,
+        parameterNames: [.user: "username", .password: "password"])
+    public static let filesCom = ConnectionProfile(
+        id: "filescom", kind: .filescom, name: "Files.com", group: .cloudDrive, fields: [.site, .user, .password, .apiKey],
+        required: [.site], documentation: "https://rclone.org/filescom/", systemImage: "folder.badge.person.crop",
+        parameterNames: [.user: "username", .password: "password"])
+
+    // MARK: Nesne depolama (S3 dışı)
+
+    /// Google hesabıyla tarayıcıda oturum açılır (Descarcator'ın Google kaydı, yoksa rclone'unki ya da kendi kimliği).
+    public static let googleCloudStorage = ConnectionProfile(
+        id: "gcs", kind: .gcs, name: "Google Cloud Storage", group: .objectStorage, fields: [.projectNumber, .clientID, .clientSecret],
+        documentation: "https://rclone.org/googlecloudstorage/", systemImage: "cloud")
+    /// Hizmet hesabının JSON anahtar dosyasıyla (tarayıcı yok).
+    public static let googleCloudStorageServiceAccount = ConnectionProfile(
+        id: "gcs.serviceaccount", kind: .gcs, name: "Google Cloud Storage", nameKey: .profileGCSServiceAccount, group: .objectStorage,
+        fields: [.serviceAccountFile, .projectNumber], required: [.serviceAccountFile],
+        documentation: "https://rclone.org/googlecloudstorage/#service-account-support", systemImage: "cloud", signIn: SignIn.none)
+    public static let azureBlob = ConnectionProfile(
+        id: "azureblob", kind: .azureblob, name: "Microsoft Azure Blob Storage", group: .objectStorage, fields: [.account, .key, .endpoint],
+        required: [.account, .key], documentation: "https://rclone.org/azureblob/", systemImage: "cloud",
+        titles: [.account: .fieldAzureAccount, .key: .fieldAzureKey])
+    /// Paylaşılan erişim imzası (SAS) adresiyle: hesap anahtarı gerekmez.
+    public static let azureBlobSAS = ConnectionProfile(
+        id: "azureblob.sas", kind: .azureblob, name: "Microsoft Azure Blob Storage", nameKey: .profileAzureSAS, group: .objectStorage,
+        fields: [.sasURL], required: [.sasURL], documentation: "https://rclone.org/azureblob/", systemImage: "cloud")
+    public static let backblazeB2 = ConnectionProfile(
+        id: "b2", kind: .b2, name: "Backblaze B2", group: .objectStorage, fields: [.account, .key], required: [.account, .key],
+        documentation: "https://rclone.org/b2/", systemImage: "cloud", titles: [.account: .fieldB2KeyID, .key: .fieldB2Key])
+    /// OpenStack Swift, Keystone 2 (v2.0) kimlik doğrulaması.
+    public static let swiftKeystone2 = ConnectionProfile(
+        id: "swift.keystone2", kind: .swift, name: "OpenStack Swift (Keystone 2)", group: .objectStorage,
+        fields: [.authURL, .user, .key, .tenant, .region], required: [.authURL, .user, .key], fixed: ["auth_version": "2"],
+        documentation: "https://rclone.org/swift/", systemImage: "cloud", titles: [.key: .fieldSwiftKey])
+    /// OpenStack Swift, Keystone 3: kullanıcı ve proje etki alanlarıyla.
+    public static let swiftKeystone3 = ConnectionProfile(
+        id: "swift.keystone3", kind: .swift, name: "OpenStack Swift (Keystone 3)", group: .objectStorage,
+        fields: [.authURL, .user, .key, .tenant, .domain, .tenantDomain, .region], required: [.authURL, .user, .key],
+        defaults: [.domain: "Default", .tenantDomain: "Default"], fixed: ["auth_version": "3"],
+        documentation: "https://rclone.org/swift/", systemImage: "cloud", titles: [.key: .fieldSwiftKey, .domain: .fieldUserDomain])
+    /// Rackspace Cloud Files (ABD): rclone'un önerdiği kimlik doğrulama adresi.
+    public static let rackspaceUS = ConnectionProfile(
+        id: "swift.rackspace", kind: .swift, name: "Rackspace Cloud Files (US)", group: .objectStorage, fields: [.user, .key, .region],
+        required: [.user, .key], fixed: ["auth": rackspaceAuth], documentation: "https://rclone.org/swift/", systemImage: "cloud",
+        titles: [.key: .fieldRackspaceKey])
+    static let rackspaceAuth = "https://auth.api.rackspacecloud.com/v1.0"
 
     // MARK: Menü
 
     /// Tür menüsünün bölümleri (Cyberduck'taki sırayla); S3 uyumlu sağlayıcılar nesne depolama bölümünde alt menüdür.
     public static let menuSections: [[ConnectionProfile]] = [
         [ftp, ftps, sftp, webdav, smb, http],
-        [amazonS3],
-        [dropbox, googleDrive, oneDrive, sharePoint, nextcloud, ownCloud, box, pCloud],
+        [amazonS3, googleCloudStorage, googleCloudStorageServiceAccount, azureBlob, azureBlobSAS, backblazeB2,
+         swiftKeystone2, swiftKeystone3, rackspaceUS],
+        [dropbox, googleDrive, oneDrive, sharePoint, nextcloud, ownCloud, box, pCloud, iCloudDrive, protonDrive, filesCom],
     ]
 
     public static let all: [ConnectionProfile] = menuSections.flatMap { $0 } + s3Providers
@@ -254,6 +349,14 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
             }
         case .onedrive:
             return values["drive_type"] == "documentLibrary" ? sharePoint : oneDrive
+        case .gcs:
+            let serviceAccount = ["service_account_file", "service_account_credentials"].contains { values[$0]?.isEmpty == false }
+            return serviceAccount ? googleCloudStorageServiceAccount : googleCloudStorage
+        case .azureblob:
+            return values["sas_url"]?.isEmpty == false ? azureBlobSAS : azureBlob
+        case .swift:
+            if values["auth"] == rackspaceAuth { return rackspaceUS }
+            return values["auth_version"] == "2" ? swiftKeystone2 : swiftKeystone3
         default:
             return standard(kind)
         }
@@ -273,6 +376,13 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
         case .dropbox: dropbox
         case .box: box
         case .pcloud: pCloud
+        case .gcs: googleCloudStorage
+        case .azureblob: azureBlob
+        case .b2: backblazeB2
+        case .swift: swiftKeystone3
+        case .filescom: filesCom
+        case .iclouddrive: iCloudDrive
+        case .protondrive: protonDrive
         }
     }
 }
@@ -281,6 +391,8 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
 public enum ConnectionField: String, CaseIterable, Identifiable, Sendable {
     case host, port, user, password, keyFile, url, vendor, accessKey, secretKey, region, endpoint, domain
     case clientID, clientSecret
+    case account, key, sasURL, authURL, tenant, tenantDomain, site, apiKey, appleID, twoFactor, mailboxPassword
+    case projectNumber, serviceAccountFile
 
     public var id: String { rawValue }
 
@@ -300,10 +412,29 @@ public enum ConnectionField: String, CaseIterable, Identifiable, Sendable {
         case .domain: "domain"
         case .clientID: "client_id"
         case .clientSecret: "client_secret"
+        case .account: "account"
+        case .key: "key"
+        case .sasURL: "sas_url"
+        case .authURL: "auth"
+        case .tenant: "tenant"
+        case .tenantDomain: "tenant_domain"
+        case .site: "site"
+        case .apiKey: "api_key"
+        case .appleID: "apple_id"
+        case .twoFactor: "2fa"
+        case .mailboxPassword: "mailbox_password"
+        case .projectNumber: "project_number"
+        case .serviceAccountFile: "service_account_file"
         }
     }
 
-    public var isSecret: Bool { self == .password || self == .secretKey || self == .clientSecret }
+    /// Gösterilmeyen, düzenlemede boş bırakılırsa değişmeyen değerler.
+    public var isSecret: Bool {
+        [.password, .secretKey, .clientSecret, .key, .sasURL, .apiKey, .mailboxPassword].contains(self)
+    }
+
+    /// Bir dosya seçilerek doldurulan alanlar.
+    public var isFile: Bool { self == .keyFile || self == .serviceAccountFile }
 
     /// Seçenekli alanların değerleri (rclone adları).
     public var choices: [String]? {
@@ -361,7 +492,7 @@ public struct ConnectionDraft: Equatable, Sendable {
         guard let type = section["type"], let profile = ConnectionProfile.matching(type: type, values: section) else { return nil }
         var draft = ConnectionDraft(name: name, profile: profile, startFolder: startFolder)
         for field in profile.fields where !field.isSecret {
-            if let value = section[field.parameter], !value.isEmpty { draft.values[field] = value }
+            if let value = section[profile.parameter(for: field)], !value.isEmpty { draft.values[field] = value }
         }
         if profile.davPath != nil, let url = section["url"], let range = url.range(of: "/remote.php/") {
             draft.values[.host] = String(url[..<range.lowerBound])
@@ -389,7 +520,7 @@ public struct ConnectionDraft: Equatable, Sendable {
     /// değişir. Tarayıcıda oturum açılan ve tanınmayan bağlantılarda yalnızca ad değişebilir: değerler olduğu gibi kalır.
     public func edit(of original: [String: String]) -> ConnectionEdit {
         guard let type = original["type"], let originalProfile = ConnectionProfile.matching(type: type, values: original),
-              !profile.usesBrowserSignIn, !originalProfile.usesBrowserSignIn, profile.kind == originalProfile.kind else {
+              !profile.usesSetupFlow, !originalProfile.usesSetupFlow, profile.kind == originalProfile.kind else {
             return ConnectionEdit(values: original)
         }
         var values = original
@@ -398,13 +529,14 @@ public struct ConnectionDraft: Equatable, Sendable {
         var secrets: [String: String] = [:]
         for field in profile.fields where !isHidden(field) {
             let text = value(field)
+            let parameter = profile.parameter(for: field)
             if field.isSecret {
                 if !text.isEmpty {
-                    secrets[field.parameter] = text
-                    values[field.parameter] = nil
+                    secrets[parameter] = text
+                    values[parameter] = nil
                 }
             } else {
-                values[field.parameter] = text.isEmpty ? nil : text
+                values[parameter] = text.isEmpty ? nil : text
             }
         }
         if profile.fields.contains(.vendor) { values["vendor"] = values["vendor"] ?? "other" }
@@ -459,7 +591,7 @@ public struct ConnectionDraft: Equatable, Sendable {
         if !Self.isValidName(trimmed) { problems.append(.invalidName) }
         if existingNames.contains(trimmed) { problems.append(.nameInUse) }
         for field in profile.fields where profile.required.contains(field) && !isHidden(field) {
-            if field.isSecret, original?[field.parameter]?.isEmpty == false { continue }
+            if field.isSecret, original?[profile.parameter(for: field)]?.isEmpty == false { continue }
             if value(field).trimmingCharacters(in: .whitespaces).isEmpty { problems.append(.missing(field)) }
         }
         if profile.fields.contains(.port), let port = values[.port], !port.isEmpty {
@@ -484,7 +616,7 @@ public struct ConnectionDraft: Equatable, Sendable {
     public var parameters: [String: String] {
         var parameters = profile.fixed
         for field in profile.fields where !value(field).isEmpty && !isHidden(field) {
-            parameters[field.parameter] = value(field)
+            parameters[profile.parameter(for: field)] = value(field)
         }
         if isAnonymous, profile.allowsAnonymous {
             parameters["user"] = Self.anonymousUser

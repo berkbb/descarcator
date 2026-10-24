@@ -1076,6 +1076,52 @@ struct AppModelTests {
         throttle(0)
     }
 
+    /// Yeni bağlantı türleri yapılandırmaya rclone'un seçenek adlarıyla yazılır (parolalar gizlenir) ve yazılan bölümden
+    /// yeniden tanınır; iCloud Drive ve Proton Drive adım adım kurulur, sunucuya ulaşılamazsa bağlantı kalmaz. İnternete
+    /// çıkamayan bir rclone kullanılır: her istek kapalı bir yerel vekil kapısında hemen hata verir.
+    @Test func moreConnectionTypesAreCreatedOffline() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let client = try await fixture.offlineRclone()
+        let key = fixture.root.appendingPathComponent("hizmet-hesabi.json").path
+        let drafts = [
+            ConnectionDraft(name: "b2", profile: .backblazeB2, values: [.account: "0012ab", .key: "K001xyz"]),
+            ConnectionDraft(name: "azure", profile: .azureBlob, values: [.account: "hesap", .key: "YW5haHRhcg=="]),
+            ConnectionDraft(name: "azure-sas", profile: .azureBlobSAS, values: [.sasURL: "https://hesap.blob.core.windows.net/k?sv=1&sig=x"]),
+            ConnectionDraft(name: "keystone2", profile: .swiftKeystone2, values: [.authURL: "https://ks.example/v2.0", .user: "u", .key: "k"]),
+            ConnectionDraft(name: "keystone3", profile: .swiftKeystone3, values: [.authURL: "https://ks.example/v3", .user: "u", .key: "k",
+                                                                                 .domain: "Default", .tenantDomain: "Default"]),
+            ConnectionDraft(name: "rackspace", profile: .rackspaceUS, values: [.user: "u", .key: "k"]),
+            ConnectionDraft(name: "files", profile: .filesCom, values: [.site: "ornek", .user: "u", .password: "test-parolasi"]),
+            ConnectionDraft(name: "gcs", profile: .googleCloudStorageServiceAccount, values: [.serviceAccountFile: key, .projectNumber: "1"]),
+        ]
+        for draft in drafts {
+            try await client.createRemote(name: draft.name, type: draft.kind.backend, parameters: draft.parameters)
+            let section = try await client.section(draft.name)
+            #expect(section["type"] == draft.kind.backend, "\(draft.name)")
+            for (name, value) in draft.parameters where name != "password" { #expect(section[name] == value, "\(draft.name): \(name)") }
+            #expect(ConnectionProfile.matching(type: draft.kind.backend, values: section) == draft.profile, "\(draft.name)")
+        }
+        let files = try await client.section("files")
+        #expect(files["password"]?.isEmpty == false && files["password"] != "test-parolasi", "Files.com parolası gizlenmeli")
+
+        // iCloud Drive: rclone bağlantıyı oluştururken Apple'da oturum açar; ulaşılamayınca hata gösterilir, bağlantı kalmaz.
+        let icloudDraft = ConnectionDraft(name: "iCloud", profile: .iCloudDrive, values: [.appleID: "a@example.com", .password: "x"])
+        let icloud = RemoteSetup(name: "iCloud", profile: .iCloudDrive, client: client, settings: fixture.settings) { _ in }
+        icloud.start(parameters: icloudDraft.parameters)
+        #expect(await until { if case .failed = icloud.phase { true } else { false } })
+        #expect(try await client.remotes().contains { $0.name == "iCloud" } == false)
+
+        // Proton Drive: bölüm yazılır, oturum ilk listelemede açılır; kök listelenemezse bağlantı silinir.
+        let protonDraft = ConnectionDraft(name: "Proton", profile: .protonDrive, values: [.user: "berk", .password: "x", .twoFactor: "123456"])
+        let proton = RemoteSetup(name: "Proton", profile: .protonDrive, client: client, settings: fixture.settings) { _ in }
+        proton.start(parameters: protonDraft.parameters)
+        let prefix = try #require(fixture.settings.t(.setupVerifyFailed, "").split(separator: ":").first)
+        #expect(await until { if case .failed(let message) = proton.phase { message.hasPrefix(prefix) } else { false } })
+        #expect(try await client.remotes().contains { $0.name == "Proton" } == false)
+        #expect(fixture.settings.setupQuestion(RcloneConfigStep(state: "2fa", option: "config_2fa")).title == fixture.settings.t(.fieldTwoFactor))
+    }
+
     /// rclone yarım dosya adını kaynaktan ve hedeften türetir: durdurulan iş bitmeden yeni iş başlarsa eski işin
     /// temizliği yeni işin `.partial` dosyasını siler ("chtimes … .partial: no such file or directory"). Duraklatıp
     /// hemen sürdürmek, eski iş bitene kadar yeni işi bekletmelidir.
@@ -1224,6 +1270,11 @@ struct ViewRenderTests {
         // En uzun ilk sayfa bağlantısı ("… Microsoft SharePoint").
         render(NewConnectionSheet(request: NewConnectionRequest(draft: ConnectionDraft(name: "SP", profile: .sharePoint))), model: model,
                settings: settings, size: NSSize(width: 560, height: 640), name: "\(code)-connection-sharepoint")
+        // Yeni bağlantı türleri (alan adları profile göre; en uzun form OpenStack Swift Keystone 3).
+        for profile in [ConnectionProfile.backblazeB2, .swiftKeystone3, .iCloudDrive, .protonDrive, .googleCloudStorageServiceAccount, .azureBlob] {
+            render(NewConnectionSheet(request: NewConnectionRequest(draft: ConnectionDraft(name: "yeni", profile: profile))), model: model,
+                   settings: settings, size: NSSize(width: 560, height: 760), name: "\(code)-connection-\(profile.id)")
+        }
         // Düzenleme (saklı parola "değişmedi"), anonim FTP ve oturum açılan bağlantının düzenlenmesi (yalnızca ad ve klasör).
         render(NewConnectionSheet(request: NewConnectionRequest(
             draft: ConnectionDraft(name: "ev-nas", profile: .sftp, values: [.host: "nas.local", .port: "22", .user: "berk"], startFolder: "Belgeler"),

@@ -128,7 +128,11 @@ public enum LKey: String, CaseIterable, Sendable {
     case connectionReauthorize, connectionS3Providers, connectionS3Other, connectionSuggestions, connectionS3Note
     case connectionDAVNote, fieldHost, fieldPort, fieldUser, fieldPassword, fieldKeyFile, fieldURL, fieldVendor
     case fieldAccessKey, fieldSecretKey, fieldRegion, fieldEndpoint, fieldDomain, fieldOptional, fieldUnchanged
-    case fieldStartFolder, fieldStartFolderPrompt, fieldClientID, fieldClientSecret
+    case fieldStartFolder, fieldStartFolderPrompt, fieldClientID, fieldClientSecret, fieldAccount, fieldKey
+    case fieldAzureAccount, fieldAzureKey, fieldB2KeyID, fieldB2Key, fieldSwiftKey, fieldRackspaceKey, fieldSASURL
+    case fieldAuthURL, fieldTenant, fieldTenantDomain, fieldUserDomain, fieldSite, fieldAPIKey, fieldAppleID
+    case fieldTwoFactor, fieldMailboxPassword, fieldProjectNumber, fieldServiceAccountFile, profileGCSServiceAccount
+    case profileAzureSAS, connectionGCSNote, connectionICloudNote, connectionProtonNote
     // Tarayıcıda oturum açma
     case setupBrowserDescarcator, reauthTitle, reauthSubtitle, setupReauthVerifyFailed, toastReauthorized
     case setupWorking, setupBrowser, setupBrowserHint, setupOpenBrowser, setupContinue, setupTryAgain, setupTimedOut
@@ -138,7 +142,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case setupChooseSharedDrive, setupOneDriveType, setupTypeOneDrive, setupTypeSharePointRoot, setupTypeSiteURL
     case setupTypeSearch, setupTypeDriveID, setupTypeSiteID, setupTypePath, setupChooseDrive, setupOtherChoice
     case setupOtherDrives, setupOtherDrivesNote, setupUnnamedDrive, setupEnterDriveID, setupDriveOK, setupSiteURL
-    case setupSharePointPath, setupSearchTerm, setupChooseSite, setupDriveID, setupSiteID, setupReplaceToken
+    case setupSharePointPath, setupSearchTerm, setupChooseSite, setupDriveID, setupSiteID, setupTwoFactorDetail
+    case setupReplaceToken
     // Yapılandırma şifrelemesi
     case encryptTitle, encryptMessage, encryptButton, encryptDecline, decryptTitle, decryptMessage, decryptButton
     case encryptedTitle, encryptedMessage

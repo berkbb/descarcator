@@ -334,11 +334,14 @@ final class AppSettings {
     /// Profilin menüde ve sayfada gösterilen adı.
     func profileName(_ profile: ConnectionProfile) -> String { profile.nameKey.map { t($0) } ?? profile.name }
 
-    func connectionProblem(_ problem: ConnectionDraft.Problem) -> String {
+    /// Alanın bu profildeki adı (ör. B2'de "Uygulama anahtarı kimliği").
+    func fieldTitle(_ field: ConnectionField, in profile: ConnectionProfile) -> String { t(profile.titles[field] ?? field.titleKey) }
+
+    func connectionProblem(_ problem: ConnectionDraft.Problem, profile: ConnectionProfile? = nil) -> String {
         switch problem {
         case .invalidName: t(.connectionProblemName)
         case .nameInUse: t(.connectionProblemNameInUse)
-        case .missing(let field): t(.connectionProblemMissing, t(field.titleKey))
+        case .missing(let field): t(.connectionProblemMissing, profile.map { fieldTitle(field, in: $0) } ?? t(field.titleKey))
         case .invalidPort: t(.connectionProblemPort)
         case .invalidURL: t(.connectionProblemURL)
         }
@@ -368,6 +371,8 @@ final class AppSettings {
         case "config_driveid_fixed": return (t(.setupDriveID), nil)
         case "config_siteid": return (t(.setupSiteID), nil)
         case "config_refresh_token": return (t(.setupReplaceToken), nil)
+        // iCloud Drive: Apple'ın güvenilir aygıtlara gönderdiği doğrulama kodu.
+        case "config_2fa": return (t(.fieldTwoFactor), t(.setupTwoFactorDetail))
         default: return (OpenSafety.visibleName(lines.first ?? step.option ?? ""), engineDetail)
         }
     }
@@ -479,6 +484,19 @@ extension ConnectionField {
         case .domain: .fieldDomain
         case .clientID: .fieldClientID
         case .clientSecret: .fieldClientSecret
+        case .account: .fieldAccount
+        case .key: .fieldKey
+        case .sasURL: .fieldSASURL
+        case .authURL: .fieldAuthURL
+        case .tenant: .fieldTenant
+        case .tenantDomain: .fieldTenantDomain
+        case .site: .fieldSite
+        case .apiKey: .fieldAPIKey
+        case .appleID: .fieldAppleID
+        case .twoFactor: .fieldTwoFactor
+        case .mailboxPassword: .fieldMailboxPassword
+        case .projectNumber: .fieldProjectNumber
+        case .serviceAccountFile: .fieldServiceAccountFile
         }
     }
 }

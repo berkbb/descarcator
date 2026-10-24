@@ -963,7 +963,7 @@ final class AppModel {
     /// Oturum işaretlerini günceller; aktarımları biten, bağlantısı kesilmiş bağlantılar rclone'un önbelleğinden bırakılır.
     private func updateSessions() async {
         for record in records.values where record.status.isActive {
-            if let spec = record.rclone { remoteNames(of: spec).forEach(touchSession) }
+            if let spec = record.rclone { remoteNames(of: spec).forEach { touchSession($0) } }
         }
         if !lingeringJobs.isEmpty, let client = await rclone.client {
             for job in lingeringJobs.keys where (try? await client.jobStatus(job))?.finished != false {
@@ -1305,7 +1305,7 @@ final class AppModel {
                                                             mode: .duplicate(section: section))
                 return
             }
-            if draft.profile.usesBrowserSignIn {
+            if draft.profile.usesSetupFlow {
                 if let own = section["client_id"], !own.isEmpty, !(remotes.first { $0.name == name }?.usesDescarcatorClient(oauthRegistrations) ?? false) {
                     draft.values[.clientID] = own
                     draft.values[.clientSecret] = section["client_secret"]

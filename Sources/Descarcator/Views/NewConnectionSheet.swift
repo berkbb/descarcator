@@ -32,7 +32,7 @@ struct NewConnectionSheet: View {
     /// yalnızca ad ve başlangıç klasörü değişir.
     private var editsSettings: Bool {
         guard let original else { return true }
-        return ConnectionProfile.matching(type: original["type"] ?? "", values: original).map { !$0.usesBrowserSignIn } ?? false
+        return ConnectionProfile.matching(type: original["type"] ?? "", values: original).map { !$0.usesSetupFlow } ?? false
     }
 
     private var editedName: String? { if case .edit(let name, _) = mode { name } else { nil } }
@@ -223,7 +223,7 @@ struct NewConnectionSheet: View {
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
-        .frame(minHeight: !editsSettings ? 170 : draft.profile.usesBrowserSignIn ? 240 : 340)
+        .frame(minHeight: !editsSettings ? 170 : draft.profile.usesBrowserSignIn ? 240 : draft.profile.fields.count > 4 ? 400 : 340)
 
         notes
 
@@ -233,7 +233,7 @@ struct NewConnectionSheet: View {
                 .foregroundStyle(.red)
                 .textSelection(.enabled)
         } else if let problem = problems.first, !draft.name.isEmpty {
-            Text(settings.connectionProblem(problem))
+            Text(settings.connectionProblem(problem, profile: draft.profile))
                 .font(.caption)
                 .foregroundStyle(.orange)
         }
@@ -255,7 +255,7 @@ struct NewConnectionSheet: View {
             Spacer()
             Button(settings.t(.buttonCancel), role: .cancel) { close() }
                 .keyboardShortcut(.cancelAction)
-            Button(settings.t(original != nil ? .connectionSaveChanges : draft.kind.usesBrowserSignIn ? .connectionSignIn : .connectionSave)) {
+            Button(settings.t(original != nil ? .connectionSaveChanges : draft.profile.usesBrowserSignIn ? .connectionSignIn : .connectionSave)) {
                 save()
             }
                 .keyboardShortcut(.defaultAction)
@@ -268,7 +268,7 @@ struct NewConnectionSheet: View {
     @ViewBuilder
     private var notes: some View {
         if !editsSettings {
-            if draft.profile.usesBrowserSignIn || original.flatMap({ OAuthService.forBackend($0["type"] ?? "") }) != nil {
+            if original.flatMap({ OAuthService.forBackend($0["type"] ?? "") }) != nil {
                 HStack(alignment: .firstTextBaseline) {
                     Label(settings.t(.connectionEditSignInNote), systemImage: "person.badge.key")
                         .font(.caption)
@@ -284,11 +284,13 @@ struct NewConnectionSheet: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-        } else if draft.kind.usesBrowserSignIn {
+        } else if draft.profile.usesSetupFlow {
             let descarcatorClient = draft.usesDescarcatorClient(model.oauthRegistrations)
-            Label(settings.t(.connectionBrowserNote), systemImage: "person.badge.key")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            if draft.profile.usesBrowserSignIn {
+                Label(settings.t(.connectionBrowserNote), systemImage: "person.badge.key")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if descarcatorClient, let service = OAuthService.forBackend(draft.kind.backend) {
                 Label(settings.t(.connectionDescarcatorApp, service.displayName), systemImage: "checkmark.seal")
                     .font(.caption)
@@ -310,6 +312,18 @@ struct NewConnectionSheet: View {
                 Label(settings.t(descarcatorClient ? .connectionMicrosoftNoteOwnApp : .connectionMicrosoftNote), systemImage: "building.2")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            case .gcs:
+                Label(settings.t(.connectionGCSNote), systemImage: "cloud")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            case .iclouddrive:
+                Label(settings.t(.connectionICloudNote), systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            case .protondrive:
+                Label(settings.t(.connectionProtonNote), systemImage: "lock.shield")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             default:
                 EmptyView()
             }
@@ -326,6 +340,10 @@ struct NewConnectionSheet: View {
         } else {
             if draft.kind == .s3 {
                 Label(settings.t(.connectionS3Note), systemImage: "cloud")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if draft.kind == .gcs {
+                Label(settings.t(.connectionGCSNote), systemImage: "cloud")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else if draft.profile.davPath != nil {
@@ -360,7 +378,7 @@ struct NewConnectionSheet: View {
             }
             return
         }
-        if draft.kind.usesBrowserSignIn {
+        if draft.profile.usesSetupFlow {
             // Oturum açma belirteci düz metin dosyaya yazılmasın: yapılandırma önce şifrelenir.
             if model.rcloneConfigState == .encrypted {
                 Task { await model.beginRemoteSetup(draft) }
@@ -385,31 +403,33 @@ struct NewConnectionSheet: View {
     private func fieldView(_ field: ConnectionField) -> some View {
         let binding = Binding(get: { draft.values[field] ?? "" }, set: { draft.values[field] = $0 })
         // Düzenlemede saklı gizli değer gösterilmez: alan boş bırakılırsa değişmez.
-        let keepsSecret = field.isSecret && original?[field.parameter]?.isEmpty == false
+        let keepsSecret = field.isSecret && original?[draft.profile.parameter(for: field)]?.isEmpty == false
         let prompt = keepsSecret ? Text(settings.t(.fieldUnchanged))
             : draft.profile.required.contains(field) ? nil : Text(settings.t(.fieldOptional))
+        let title = settings.fieldTitle(field, in: draft.profile)
         if let choices = field.choices {
-            Picker(settings.t(field.titleKey), selection: Binding(get: { binding.wrappedValue.isEmpty ? choices[0] : binding.wrappedValue },
-                                                                   set: { binding.wrappedValue = $0 })) {
+            Picker(title, selection: Binding(get: { binding.wrappedValue.isEmpty ? choices[0] : binding.wrappedValue },
+                                             set: { binding.wrappedValue = $0 })) {
                 ForEach(choices, id: \.self) { Text($0).tag($0) }
             }
         } else if field.isSecret {
-            SecureField(settings.t(field.titleKey), text: binding, prompt: prompt)
-        } else if field == .keyFile {
+            SecureField(title, text: binding, prompt: prompt)
+        } else if field.isFile {
             HStack {
-                TextField(settings.t(field.titleKey), text: binding, prompt: Text(settings.t(.fieldOptional)))
+                TextField(title, text: binding, prompt: prompt)
                 Button(settings.t(.buttonChoose)) {
                     let panel = NSOpenPanel()
                     panel.canChooseFiles = true
                     panel.canChooseDirectories = false
                     panel.showsHiddenFiles = true
-                    panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ssh")
+                    let home = FileManager.default.homeDirectoryForCurrentUser
+                    panel.directoryURL = field == .keyFile ? home.appendingPathComponent(".ssh") : home.appendingPathComponent("Downloads")
                     if panel.runModal() == .OK, let url = panel.url { binding.wrappedValue = url.path }
                 }
             }
         } else if let suggestions = suggestions(for: field), !suggestions.isEmpty {
             HStack {
-                TextField(settings.t(field.titleKey), text: binding, prompt: prompt)
+                TextField(title, text: binding, prompt: prompt)
                 Menu(settings.t(.connectionSuggestions)) {
                     ForEach(suggestions, id: \.value) { choice in
                         Button(suggestionTitle(choice)) { binding.wrappedValue = choice.value }
@@ -418,7 +438,7 @@ struct NewConnectionSheet: View {
                 .fixedSize()
             }
         } else {
-            TextField(settings.t(field.titleKey), text: binding, prompt: prompt)
+            TextField(title, text: binding, prompt: prompt)
         }
     }
 }
