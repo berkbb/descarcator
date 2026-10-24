@@ -99,7 +99,8 @@ public enum ChildProcessGuard {
             var action = sigaction()
             action.__sigaction_u = __sigaction_u(__sa_handler: childProcessGuardSignalHandler)
             sigemptyset(&action.sa_mask)
-            // İşleyici bir kez çalışır, sonra varsayılana döner: yeniden yükseltilen sinyal uygulamayı sonlandırır.
+            // İşleyici bir kez çalışır, sonra varsayılana döner (SIGILL ve SIGTRAP'te dönmez; `dieFromSignalHandler`
+            // varsayılanı her durumda kendisi kurar).
             action.sa_flags = Int32(SA_RESETHAND)
             sigaction(signal, &action, nil)
         }
@@ -111,6 +112,27 @@ public enum ChildProcessGuard {
             let pid = slots[index]
             if pid > 0 { kill(pid, SIGTERM) }
         }
+    }
+
+    /// Süreci kesinlikle sinyalle sonlandırır; yalnızca sinyal güvenli çağrılar (`sigaction`, `pthread_sigmask`, `raise`,
+    /// `_exit`). `SA_RESETHAND`'e güvenilmez: POSIX, SIGILL ve SIGTRAP'te işleyicinin varsayılana dönmemesine izin verir
+    /// ve macOS öyle yapar. O zaman yeniden yükseltilen sinyal ya da işleyiciden dönünce yeniden çalışan `brk` aynı
+    /// işleyiciyi çağırır ve süreç %100 işlemciyle asılı kalır (AppKit'in `_crashOnException:` yolu). Bu yüzden
+    /// varsayılan davranış açıkça kurulur, işleyicide engellenmiş olan sinyalin engeli kaldırılır ve sinyal yükseltilir.
+    /// Bu noktadan dönülmez: işleyiciden dönmek eşzamanlı bir hatada (SIGSEGV, `brk`) hatalı komutu yeniden çalıştırırdı.
+    /// Sinyal yine de süreci bitirmezse `_exit(128 + sinyal)`.
+    static func dieFromSignalHandler(_ signal: Int32) -> Never {
+        var action = sigaction()
+        action.__sigaction_u = __sigaction_u(__sa_handler: SIG_DFL)
+        sigemptyset(&action.sa_mask)
+        action.sa_flags = 0
+        sigaction(signal, &action, nil)
+        var unblocked = sigset_t()
+        sigemptyset(&unblocked)
+        sigaddset(&unblocked, signal)
+        pthread_sigmask(SIG_UNBLOCK, &unblocked, nil)
+        raise(signal)
+        _exit(128 + signal)
     }
 
     // MARK: Açılışta temizlik
@@ -158,8 +180,9 @@ public enum ChildProcessGuard {
     }
 }
 
-/// C işlev göstergesi olarak kurulan işleyici: yakalama yapmaz, yalnızca sinyal güvenli çağrılar.
+/// C işlev göstergesi olarak kurulan işleyici: yakalama yapmaz, yalnızca sinyal güvenli çağrılar. Alt süreçlere SIGTERM
+/// gönderir, sonra süreci aynı sinyalle sonlandırır (geri dönmez).
 private func childProcessGuardSignalHandler(_ signal: Int32) {
     ChildProcessGuard.terminateRegisteredFromSignalHandler()
-    raise(signal)
+    ChildProcessGuard.dieFromSignalHandler(signal)
 }
