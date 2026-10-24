@@ -35,6 +35,9 @@ struct AlertItem: Identifiable {
     var actionTitle: String?
     var action: (() -> Void)?
     var isDestructive = false
+    /// Vazgeç düğmesinin başka bir adı ve işi (ör. "Şifreleme": bir daha sorulmaz).
+    var cancelTitle: String?
+    var cancelAction: (() -> Void)?
 }
 
 /// Bağlantı Ekle sayfası (önceden doldurulabilir: yapıştırma, sürükle-bırak).
@@ -71,6 +74,8 @@ final class AppModel {
     @ObservationIgnored let aria2: Aria2Service
     @ObservationIgnored let transmission: TransmissionService
     @ObservationIgnored let rclone: RcloneService
+    /// rclone yapılandırma parolasının anahtar zinciri (testler geçici bir anahtar zinciri verir).
+    @ObservationIgnored let keychain: RcloneKeychain
     @ObservationIgnored let supportDirectory: URL
     @ObservationIgnored private let store: TransferRecordStore
 
@@ -92,6 +97,12 @@ final class AppModel {
     private(set) var remotes: [RemoteConnection] = []
     var browser: RemoteBrowserState?
     var browserSelection: Set<RemoteEntry.ID> = []
+    /// Etkin rclone yapılandırmasının durumu (şifreli mi).
+    private(set) var rcloneConfigState: RcloneConfigState = .missing
+    /// Bu oturumda şifrelenen yapılandırmanın düz metin yedeği (Ayarlar'da gösterilir).
+    private(set) var rcloneConfigBackup: URL?
+    @ObservationIgnored private var offersConfigEncryption = false
+    @ObservationIgnored private var pendingEncryptionNotice: URL?
 
     // MARK: Sayfalar ve bildirimler
     var addLinksRequest: AddLinksRequest?
@@ -116,8 +127,9 @@ final class AppModel {
     static let activeInterval: Duration = .seconds(1)
     static let idleInterval: Duration = .seconds(3)
 
-    init(settings: AppSettings = .shared, supportDirectory: URL? = nil) {
+    init(settings: AppSettings = .shared, supportDirectory: URL? = nil, keychain: RcloneKeychain = RcloneKeychain()) {
         self.settings = settings
+        self.keychain = keychain
         let base = supportDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Descarcator", isDirectory: true)
         self.supportDirectory = base
@@ -175,6 +187,7 @@ final class AppModel {
         let opens = pendingOpens
         pendingOpens = []
         open(opens)
+        presentConfigEncryptionNotices()
     }
 
     /// Motoru (yeniden) başlatır.
@@ -195,7 +208,9 @@ final class AppModel {
                 version = try await transmission.start(executable: info.url, downloadDirectory: settings.downloadDirectory,
                                                        settings: settings.transmissionSettings, onExit: onExit)
             case .rclone:
-                version = try await rclone.start(executable: info.url, configFile: settings.rcloneConfigURL, onExit: onExit)
+                let passwordCommand = try await prepareRcloneConfig(executable: info.url)
+                version = try await rclone.start(executable: info.url, configFile: settings.rcloneConfigURL,
+                                                 passwordCommand: passwordCommand, onExit: onExit)
                 try? await rclone.client?.setBandwidth(download: Int64(settings.downloadLimitKB) * 1000,
                                                        upload: Int64(settings.uploadLimitKB) * 1000)
             }
@@ -209,7 +224,11 @@ final class AppModel {
         Task {
             await stopEngine(kind)
             await startEngine(kind)
-            if kind == .rclone { await refreshRemotes() }
+            if kind == .rclone {
+                await refreshRemotes()
+                // Ayarlar'da başka bir yapılandırma seçildiyse: şifreleme önerisi ya da yedek bildirimi.
+                presentConfigEncryptionNotices()
+            }
             await refresh()
         }
     }
@@ -1018,6 +1037,156 @@ final class AppModel {
         selectRemote(name)
     }
 
+    // MARK: - rclone yapılandırması ve şifreleme
+
+    private var configBackupDirectory: URL {
+        supportDirectory.appendingPathComponent("rclone", isDirectory: true).appendingPathComponent("config-backups", isDirectory: true)
+    }
+
+    /// Yapılandırmayı şifreleme ayarına göre hazırlar (`rclone rcd` başlamadan önce).
+    /// - Boş ya da olmayan yapılandırma sormadan şifrelenir (ayar kapalı değilse).
+    /// - Bağlantı içeren düz metin dosya, ayar açıksa yedeklenip şifrelenir; ayar hiç seçilmediyse bir kez sorulur.
+    /// - Şifreli dosyanın parolası anahtar zincirinde yoksa rclone başlatılmaz.
+    /// - Returns: rcd'ye verilecek parola komutu (anahtar zincirinde parola yoksa nil).
+    private func prepareRcloneConfig(executable: URL) async throws -> String? {
+        let config = settings.rcloneConfigURL
+        let command = keychain.passwordCommandValue(for: config)
+        let vault = RcloneConfigVault(executable: executable, config: config, keychain: keychain)
+        defer { rcloneConfigState = RcloneConfigFile.state(of: config) }
+        switch RcloneConfigFile.state(of: config) {
+        case .encrypted:
+            guard await keychain.hasPassword(for: config) else { throw RcloneConfigError.passwordMissing }
+            return command
+        case .missing, .empty:
+            guard settings.rcloneEncryptConfig != false else { break }
+            do {
+                pendingEncryptionNotice = try await vault.encrypt(backupDirectory: configBackupDirectory)
+                rcloneConfigBackup = pendingEncryptionNotice ?? rcloneConfigBackup
+                settings.rcloneEncryptConfig = true
+                return command
+            } catch {
+                // Şifrelenemese de rclone düz metin yapılandırmayla çalışır; hata gösterilir.
+                alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+            }
+        case .plain:
+            if settings.rcloneEncryptConfig == nil { offersConfigEncryption = true }
+            guard settings.rcloneEncryptConfig == true else { break }
+            do {
+                pendingEncryptionNotice = try await vault.encrypt(backupDirectory: configBackupDirectory)
+                rcloneConfigBackup = pendingEncryptionNotice ?? rcloneConfigBackup
+                return command
+            } catch {
+                alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+            }
+        }
+        return await keychain.hasPassword(for: config) ? command : nil
+    }
+
+    /// Açılışta: şifrelenen yapılandırmanın yedeğini bildirir ya da düz metin yapılandırma için şifrelemeyi bir kez önerir.
+    private func presentConfigEncryptionNotices() {
+        guard alert == nil else { return }
+        if let backup = pendingEncryptionNotice {
+            pendingEncryptionNotice = nil
+            alert = encryptionNotice(backup: backup)
+        } else if offersConfigEncryption {
+            offersConfigEncryption = false
+            alert = AlertItem(
+                title: settings.t(.encryptTitle), message: settings.t(.encryptMessage, OpenSafety.visibleName(settings.rcloneConfigURL.path)),
+                actionTitle: settings.t(.encryptButton),
+                action: { [weak self] in
+                    Task {
+                        guard let self else { return }
+                        let previous = self.rcloneConfigBackup
+                        if let failure = await self.applyRcloneEncryption(true) {
+                            self.alert = AlertItem(title: self.settings.t(.errorTitle), message: failure)
+                        } else if let backup = self.rcloneConfigBackup, backup != previous {
+                            self.alert = self.encryptionNotice(backup: backup)
+                        }
+                    }
+                },
+                cancelTitle: settings.t(.encryptDecline),
+                cancelAction: { [weak self] in self?.settings.rcloneEncryptConfig = false }
+            )
+        }
+    }
+
+    private func encryptionNotice(backup: URL) -> AlertItem {
+        AlertItem(title: settings.t(.encryptedTitle), message: settings.t(.encryptedMessage, OpenSafety.visibleName(backup.path)),
+                  actionTitle: settings.t(.buttonShowInFinder),
+                  action: { NSWorkspace.shared.activateFileViewerSelecting([backup]) },
+                  cancelTitle: settings.t(.buttonOK))
+    }
+
+    /// Şifrelemeyi açar ya da kapatır: rclone aktarımları duraklatılır, rclone durdurulur, yapılandırma şifrelenir
+    /// (önce yedeklenir) ya da şifresi çözülür, rclone yeniden başlar.
+    /// - Returns: Hata açıklaması; başarılıysa nil.
+    @discardableResult
+    func applyRcloneEncryption(_ enabled: Bool) async -> String? {
+        let executable: URL
+        if let info = engineInfos[.rclone] {
+            executable = info.url
+        } else {
+            do {
+                executable = try await EngineLocator.probe(.rclone, customPath: settings.customEnginePath(.rclone)).url
+            } catch {
+                return settings.engineError(error)
+            }
+        }
+        await interruptRcloneTransfers()
+        await stopEngine(.rclone)
+        var failure: String?
+        let vault = RcloneConfigVault(executable: executable, config: settings.rcloneConfigURL, keychain: keychain)
+        do {
+            if enabled {
+                // Yedeğin yeri Ayarlar'da ve Yeni Bağlantı sayfasında gösterilir.
+                if let backup = try await vault.encrypt(backupDirectory: configBackupDirectory) { rcloneConfigBackup = backup }
+            } else {
+                try await vault.decrypt()
+            }
+            settings.rcloneEncryptConfig = enabled
+        } catch {
+            failure = settings.engineError(error)
+        }
+        await startEngine(.rclone)
+        await refreshRemotes()
+        return failure
+    }
+
+    /// Şifreli yapılandırmanın parolasını anahtar zincirine yazar (ya da değiştirir) ve rclone'u yeniden başlatır.
+    /// - Returns: Hata açıklaması; başarılıysa nil.
+    @discardableResult
+    func storeRcloneConfigPassword(_ password: String) async -> String? {
+        do {
+            try await keychain.store(password, for: settings.rcloneConfigURL)
+        } catch {
+            return settings.engineError(error)
+        }
+        await interruptRcloneTransfers()
+        await stopEngine(.rclone)
+        await startEngine(.rclone)
+        await refreshRemotes()
+        if case .failed(let message) = engineStates[.rclone] { return message }
+        return nil
+    }
+
+    /// Terminal'de aynı yapılandırmayı kullanmak için kabuk satırları.
+    var rcloneTerminalSetup: String {
+        keychain.terminalSetup(for: settings.rcloneConfigURL, includeConfigPath: settings.rcloneConfigPath != nil)
+    }
+
+    /// rclone durdurulmadan önce süren aktarımları kesilmiş olarak duraklatır (sürdürülünce yeniden başlar).
+    private func interruptRcloneTransfers() async {
+        for (id, record) in records where id.engine == .rclone && record.status.isActive {
+            if let job = record.rclone?.jobID { try? await rclone.client?.stopJob(job) }
+            records[id]?.status = .paused
+            records[id]?.note = .interrupted
+            records[id]?.rclone?.jobID = nil
+            rcloneProgress[id] = nil
+        }
+        recordsDirty = true
+        rebuildTransfers()
+    }
+
     func requestRemoveConnection(_ name: String) {
         alert = AlertItem(
             title: settings.t(.removeConnectionTitle, OpenSafety.visibleName(name)), message: settings.t(.removeConnectionMessage),
@@ -1067,6 +1236,7 @@ final class AppModel {
     }
 
     func remotesForPreview(_ list: [RemoteConnection]) { remotes = list }
+
 
     // MARK: - Varsayılan uygulama
 

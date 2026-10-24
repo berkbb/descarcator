@@ -11,10 +11,10 @@
 
 Dependency groups in priority order, decided with the user on 2026-10-24. Inside a group, an arrow means the item on the left comes first. Item numbers are stable IDs; the sections below keep the topic order.
 
-1. **Cloud accounts and the connection sheet (High):** 2 → 3 → 33 → 32 → 50 → 53; 36 after 3.
+1. **Cloud accounts and the connection sheet (High):** 3 → 33 → 32 → 50 → 53; 36 after 3.
 2. **Editing files on servers (High):** 28 + 47 → 7 → 43, 42; 35 after 28; 38 with 39.
 3. **Finder mount (High):** 44 → 45 → 41, 52; 46 after 11.
-4. **Security (High):** 1 after 2 and 44.
+4. **Security (High):** 1 after 44.
 5. **Distribution (High):** 10 and 12 → 11 → 9; 11 also unblocks 46 and 8.
 6. **Torrent inspector and adding (Medium):** 4 → 13 → 23; 5 on its own.
 7. **Torrent queue, seeding and network (Medium):** 16 → 18; 17, 15, 20, 22.
@@ -31,14 +31,12 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 ### Security
 
 1. ⬜ **[High] Engine sandbox profiles:** run each engine under `sandbox-exec` with networking allowed, writes limited to its state folder and the download folders it was given, and personal folders (`~/.ssh`, Keychains, browser profiles) read-denied, like Copiator's rsync profile. rclone uploads need read access to user-chosen items, so its profile must be rebuilt (or the engine restarted) when new folders are used.
-    - **Depends on:** 2 and 44 (the profile must allow rclone's `--password-command` and `mount_nfs`)
-2. ⬜ **[High] Keychain-backed rclone secrets:** store connection passwords and OAuth tokens in the Keychain and use rclone's `--password-command` or config encryption instead of obscured values in `rclone.conf`. Raised from Medium on 2026-10-24: item 3 puts OAuth refresh tokens into the config, and Cyberduck and Mountain Duck save secrets in the Keychain by default.
-    - **Unblocks:** 3 (do it first so OAuth tokens never sit in plain text) and 1
+    - **Depends on:** 44 (the profile must allow `mount_nfs`, and `/usr/bin/security` for rclone's `--password-command`, which reads the Keychain-backed config password)
 
 ### Features
 
 3. ⬜ **[High] In-app browser sign-in for OAuth services** (Google Drive with shared drives, OneDrive and Microsoft 365 — personal, business and SharePoint libraries — Dropbox, Box, pCloud) through rclone's non-interactive config state machine; today they are added with `rclone config` in Terminal and appear only after the app restarts, so the remote list must also reload when `rclone.conf` changes. Raised from Medium on 2026-10-24: the user's Cyberduck and Mountain Duck bookmarks hold two Google Drive and three OneDrive accounts.
-    - **Depends on:** 2 · **Unblocks:** 33, 32, 50 and 53 (they change the same New Connection sheet) and 36
+    - **Unblocks:** 33, 32, 50 and 53 (they change the same New Connection sheet) and 36
 4. ⬜ **[Medium] Torrent file selection and priorities** before and during download (`files-wanted`, `priority-high/low`), and a peers/trackers tab in the inspector.
     - **Unblocks:** 13 and 23
 5. ⬜ **[Medium] Create torrents** from files and folders (needs `transmission-create` or an in-app bencoder).

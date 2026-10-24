@@ -144,3 +144,43 @@ final class FakeTransport: RPCTransport, @unchecked Sendable {
 
     var recorded: [Request] { lock.withLock { requests } }
 }
+
+/// Testlere özel anahtar zinciri: giriş anahtar zincirine dokunulmaz, arama listesine eklenmez, kendiliğinden kilitlenmez.
+/// Parolası komut satırına değil `security -i`'nin girdisine yazılır.
+final class TemporaryKeychain: @unchecked Sendable {
+    let url: URL
+
+    init(in directory: URL) throws {
+        url = directory.appendingPathComponent("test-\(UUID().uuidString).keychain")
+        try Self.security("create-keychain -p \(Secret.token()) \"\(url.path)\"\nset-keychain-settings \"\(url.path)\"\n")
+        guard FileManager.default.fileExists(atPath: url.path) else { throw CocoaError(.fileNoSuchFile) }
+    }
+
+    func delete() { try? Self.security("delete-keychain \"\(url.path)\"\n") }
+
+    private static func security(_ input: String) throws {
+        let process = Process()
+        process.executableURL = RcloneKeychain.tool
+        process.arguments = ["-i"]
+        let pipe = Pipe()
+        process.standardInput = pipe
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        try pipe.fileHandleForWriting.write(contentsOf: Data(input.utf8))
+        try pipe.fileHandleForWriting.close()
+        process.waitUntilExit()
+    }
+}
+
+/// İş parçacıkları arasında paylaşılan sayaç.
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func increment() { lock.withLock { count += 1 } }
+    var value: Int { lock.withLock { count } }
+}
+
+func posixPermissions(_ url: URL) -> Int? {
+    ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.posixPermissions] as? NSNumber)?.intValue
+}

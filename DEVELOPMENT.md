@@ -13,7 +13,7 @@ Descarcator.app/Contents/MacOS/
 - `DescarcatorCore` holds everything that does not need AppKit: engine processes (`EngineProcess`, `EngineLaunch`, `EngineLocator`), one client, mapper and service per engine, the common `Transfer` model, `LinkClassifier`, `TransferRecordStore`, `DownloadQuarantine`, `DownloadTrash`, `ConnectionDraft` and the localization tables.
 - `Descarcator` (`@MainActor` by default) owns one `AppModel`: it starts the three engines in parallel at launch, polls them (1 s while transfers are active, 3 s otherwise, one refresh at a time), merges engine states with `transfers.json`, applies completion handling and drives the views.
 - Engine state lives in `~/Library/Application Support/Descarcator/` (`aria2/` session and conf, `transmission/` config dir, `rclone/` cache, `transfers.json`, `running-processes.json`), all owner-only.
-- rclone uses the user's rclone configuration (`~/.config/rclone/rclone.conf` by default, or the file chosen in Settings).
+- rclone uses the user's rclone configuration (`~/.config/rclone/rclone.conf` by default, or the file chosen in Settings). It is encrypted with rclone's config encryption; the password lives in the login Keychain (service `com.babadogantech.descarcator.rclone-config`, account = the configuration path) and is written and read only by `/usr/bin/security` (`RcloneKeychain`: written through `security -i` standard input as hex, read by rclone with `--password-command`). `RcloneConfigVault` runs `rclone config encryption set/remove` while `rcd` is stopped and backs up a plain file first.
 
 See `.agents/context/domain_wiki.md` for the RPC contracts and `.agents/AGENTS.md` for the invariants.
 
@@ -33,11 +33,12 @@ This rewrites the three `Localizable.strings` and `InfoPlist.strings` files and 
 | :--- | :--- |
 | `EngineModelTests` | aria2/Transmission/rclone mapping, configuration safety, session handshake, bandwidth format, names, paths, connections, link routing, records, quarantine, Trash containment |
 | `LiveEngineTests` | the real bundled engines: aria2 download + renaming + quarantine, Transmission seeding/stop/start/remove, rclone remotes/list/copy both ways/delete |
-| `AppModelTests` | `AppModel` with all three engines: link download and persistence across relaunch, torrent lifecycle, remote browser (download, no overwrite, upload, folders, delete, pause/resume), engine failure and restart |
+| `RcloneConfigTests` | config state detection, private backups, `--password-command` and shell quoting, no secret in `rcd` arguments, and a live round trip with a temporary keychain (encrypt, `rcd`, Terminal lines, external change, decrypt) |
+| `AppModelTests` | `AppModel` with all three engines: link download and persistence across relaunch, torrent lifecycle, remote browser (download, no overwrite, upload, folders, delete, pause/resume), engine failure and restart, encryption only after consent (backup, Terminal, decrypt) |
 | `ViewRenderTests` | every screen in three languages (light and dark); `DESCARCATOR_SNAPSHOT_DIR` writes PNGs |
 | `LocalizationTests`, `HardcodedTextGuardTests` | 1:1 trilingual tables, Info.plist names, no literal text, labelled icon buttons, SPDX headers |
 
-No test leaves the Mac: HTTP is served by a local `rclone serve http`, torrents are trackerless with DHT/PEX/LPD off.
+No test leaves the Mac: HTTP is served by a local `rclone serve http`, torrents are trackerless with DHT/PEX/LPD off, and Keychain tests use throwaway keychains that are never added to the search list.
 
 ## Stabilization Notes (1.0.0)
 

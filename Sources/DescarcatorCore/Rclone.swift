@@ -109,6 +109,7 @@ public struct RcloneClient: Sendable {
 
     public func deleteRemote(_ name: String) async throws { try await call("config/delete", ["name": .string(name)]) }
 
+
     // MARK: Dosyalar
 
     public func list(_ remote: RemoteConnection, path: String) async throws -> [RemoteEntry] {
@@ -336,7 +337,10 @@ public actor RcloneService {
 
     public var isRunning: Bool { process?.isRunning == true }
 
-    public func start(executable: URL, configFile: URL, onExit: @escaping @Sendable (String) -> Void) async throws -> String {
+    /// - Parameter passwordCommand: Şifreli yapılandırmanın parolasını yazan komut (`--password-command`, ör.
+    ///   `RcloneKeychain.passwordCommandValue`); parolanın kendisi hiçbir zaman komut satırına konmaz.
+    public func start(executable: URL, configFile: URL, passwordCommand: String? = nil,
+                      onExit: @escaping @Sendable (String) -> Void) async throws -> String {
         await stop()
         try PrivateFiles.directory(stateDirectory)
         // Yapılandırma dosyası yoksa oluşturulmaz: rclone ilk bağlantı eklenince dosyayı (ve klasörünü) kendisi yazar.
@@ -348,13 +352,8 @@ public actor RcloneService {
             makeProcess: { port in
                 EngineProcess(
                     executableURL: executable,
-                    arguments: [
-                        "rcd", "--rc-addr", "127.0.0.1:\(port)", "--config", configFile.path,
-                        "--rc-job-expire-duration", "24h", "--log-level", "NOTICE", "--cache-dir", stateDirectory.appendingPathComponent("cache").path,
-                        // Yerelden yerele kopyalar klonlanmaz, gerçekten kopyalanır: ilerleme ve hız sınırı doğru olur ve
-                        // duraklatılıp sürdürülen bir kopya, yarım kalan klon dosyasıyla çakışmaz.
-                        "--local-no-clone",
-                    ],
+                    arguments: Self.arguments(port: port, configFile: configFile, stateDirectory: stateDirectory,
+                                              passwordCommand: passwordCommand),
                     // Parola ortam değişkeniyle verilir: komut satırı her kullanıcıya görünür.
                     environment: EngineProcess.baseEnvironment(extra: ["RCLONE_RC_USER": user, "RCLONE_RC_PASS": password]),
                     workingDirectory: stateDirectory
@@ -368,6 +367,18 @@ public actor RcloneService {
         let watched = started.process
         watched.onExit { [weak watched] _ in onExit(watched?.diagnostic() ?? "") }
         return (try? await started.client.version()) ?? ""
+    }
+
+    static func arguments(port: UInt16, configFile: URL, stateDirectory: URL, passwordCommand: String?) -> [String] {
+        var arguments = [
+            "rcd", "--rc-addr", "127.0.0.1:\(port)", "--config", configFile.path,
+            "--rc-job-expire-duration", "24h", "--log-level", "NOTICE", "--cache-dir", stateDirectory.appendingPathComponent("cache").path,
+            // Yerelden yerele kopyalar klonlanmaz, gerçekten kopyalanır: ilerleme ve hız sınırı doğru olur ve
+            // duraklatılıp sürdürülen bir kopya, yarım kalan klon dosyasıyla çakışmaz.
+            "--local-no-clone",
+        ]
+        if let passwordCommand { arguments += ["--password-command", passwordCommand] }
+        return arguments
     }
 
     public func stop() async {

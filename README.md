@@ -16,6 +16,7 @@ Three engines ship inside the app as universal (Apple Silicon + Intel) binaries 
 - **Add links:** paste or drop any number of links (⌘N or ⌘V). Every line is routed to the right engine before you add it: `http`, `https`, `ftp` and Metalink go to aria2; `magnet:`, info hashes and `.torrent` links go to Transmission. Unsupported lines are shown, not silently dropped.
 - **Torrents:** open `.torrent` files (⌘O, Finder or drag and drop) and `magnet:` links from the browser; seeding with an optional ratio limit; DHT, PEX, local peer discovery, UPnP/NAT-PMP port forwarding and encryption settings; verify local data and ask trackers for more peers.
 - **Connect to servers:** add SFTP, FTP/FTPS, WebDAV, S3-compatible, SMB and HTTP connections; browse folders, download files and folders, upload with a button or by dropping files on the window, create folders and delete (with confirmation). Remotes you set up with `rclone config` (Google Drive, Dropbox, OneDrive and 70+ others) appear automatically.
+- **Encrypted connection settings:** the rclone configuration (server passwords and sign-in tokens) is encrypted on disk with a random password kept in your Keychain. A new configuration is encrypted right away; an existing plain-text one is encrypted only after you agree, and a plain-text copy is kept in `~/Library/Application Support/Descarcator/rclone/config-backups/`, never deleted. Encryption can be turned off again in **Settings › Connections**.
 - **Resume:** aria2 and Transmission continue where they left off after quitting; server transfers can be paused and resumed.
 - **Safe by default:**
   - existing files are never overwritten: aria2 saves a second copy as `name.1.ext`, server downloads use Finder-style names (`report 2.pdf`), and uploads that would replace items on the server ask first;
@@ -35,6 +36,16 @@ Three engines ship inside the app as universal (Apple Silicon + Intel) binaries 
 3. Open the `.dmg` and drag **Descarcator** into **Applications**.
 4. **First launch:** Descarcator is ad-hoc signed, so macOS warns the first time. Go to **System Settings › Privacy & Security** and click **Open Anyway**. macOS may also ask whether `transmission-daemon` may accept incoming connections; allow it for faster torrents.
 5. To open torrents and magnet links with Descarcator by default, use **Settings › General › Make Default for Torrents and Magnets**.
+
+### Using the encrypted rclone configuration in Terminal
+
+rclone in Terminal asks for the configuration password once the file is encrypted. **Settings › Connections › Using it in Terminal** shows the exact lines for your configuration, with a Copy button; for the default location they are:
+
+```bash
+export RCLONE_PASSWORD_COMMAND='/usr/bin/security find-generic-password -s com.babadogantech.descarcator.rclone-config -a /Users/<you>/.config/rclone/rclone.conf -w'
+```
+
+Run that line first (or add it to `~/.zshrc`); `rclone config`, `rclone ls` and friends then work as before. The password is stored in your login Keychain as **Descarcator (rclone)**, created by macOS's `security` tool so rclone can read it without a prompt; the encryption protects the file on disk, in backups and in synced folders, not against programs already running as you. To go back to a plain-text file, turn off **Encrypt the configuration** in Settings (or run `rclone config encryption remove` in Terminal).
 
 ## Development
 

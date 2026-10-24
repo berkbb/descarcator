@@ -16,6 +16,7 @@
 | `N_ARIA2` | `Aria2Service` / `Aria2Client` | `Sources/DescarcatorCore/Aria2.swift` | HTTP/FTP/Metalink |
 | `N_TRANSMISSION` | `TransmissionService` / `TransmissionClient` | `Sources/DescarcatorCore/Transmission.swift` | BitTorrent |
 | `N_RCLONE` | `RcloneService` / `RcloneClient` | `Sources/DescarcatorCore/Rclone.swift` | Remote storage |
+| `N_RCLONE_VAULT` | `RcloneKeychain`, `RcloneConfigVault` | `Sources/DescarcatorCore/RcloneConfig.swift` | Encrypted rclone config, Keychain password |
 | `N_RECORDS` | `TransferRecordStore` | `Sources/DescarcatorCore/TransferRecords.swift` | `transfers.json` |
 | `N_SAFETY` | `DownloadQuarantine`, `DownloadTrash` | `Sources/DescarcatorCore/DownloadSafety.swift` | Quarantine, Trash |
 | `N_ORPHANS` | `ChildProcessGuard` | `Sources/DescarcatorCore/ChildProcessGuard.swift` | Child registry, crash handlers, reaping |

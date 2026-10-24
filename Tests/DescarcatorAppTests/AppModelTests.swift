@@ -26,9 +26,11 @@ final class Fixture {
     let defaults: UserDefaults
     let settings: AppSettings
     let model: AppModel
+    /// rclone yapılandırma parolası bu geçici anahtar zincirine yazılır (giriş anahtar zincirine dokunulmaz).
+    let keychain: TemporaryKeychain
     var downloads: URL { root.appendingPathComponent("downloads", isDirectory: true) }
 
-    init(root existing: URL? = nil, suite existingSuite: String? = nil) throws {
+    init(root existing: URL? = nil, suite existingSuite: String? = nil, keychain existingKeychain: TemporaryKeychain? = nil) throws {
         root = existing ?? DownloadTrash.resolved(FileManager.default.temporaryDirectory
             .appendingPathComponent("DescarcatorApp-\(UUID().uuidString)", isDirectory: true))
         try FileManager.default.createDirectory(at: root.appendingPathComponent("downloads"), withIntermediateDirectories: true)
@@ -48,7 +50,9 @@ final class Fixture {
         for kind in EngineKind.allCases {
             if let url = vendoredEngine(kind) { settings.setCustomEnginePath(url.path, for: kind) }
         }
-        model = AppModel(settings: settings, supportDirectory: root.appendingPathComponent("support", isDirectory: true))
+        keychain = try existingKeychain ?? TemporaryKeychain(in: root)
+        model = AppModel(settings: settings, supportDirectory: root.appendingPathComponent("support", isDirectory: true),
+                         keychain: RcloneKeychain(keychain: keychain.url))
     }
 
     func shutdown() async {
@@ -56,6 +60,7 @@ final class Fixture {
     }
 
     func cleanUp() {
+        keychain.delete()
         defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: root)
     }
@@ -74,6 +79,50 @@ func waitUntil(_ model: AppModel, timeout: TimeInterval = 30, _ condition: () ->
     let states = model.transfers.map { "\($0.id) \($0.name) \($0.status) \($0.completedBytes)/\($0.totalBytes ?? -1) \($0.errorMessage ?? "")" }
     Issue.record("Zaman aşımı; aktarımlar:\n\(states.joined(separator: "\n"))")
     return false
+}
+
+/// Testlere özel anahtar zinciri: giriş anahtar zincirine dokunulmaz, arama listesine eklenmez, kendiliğinden kilitlenmez.
+/// Parolası komut satırına değil `security -i`'nin girdisine yazılır.
+final class TemporaryKeychain: @unchecked Sendable {
+    let url: URL
+
+    init(in directory: URL) throws {
+        url = directory.appendingPathComponent("test-\(UUID().uuidString).keychain")
+        try Self.security("create-keychain -p \(Secret.token()) \"\(url.path)\"\nset-keychain-settings \"\(url.path)\"\n")
+        guard FileManager.default.fileExists(atPath: url.path) else { throw CocoaError(.fileNoSuchFile) }
+    }
+
+    func delete() { try? Self.security("delete-keychain \"\(url.path)\"\n") }
+
+    private static func security(_ input: String) throws {
+        let process = Process()
+        process.executableURL = RcloneKeychain.tool
+        process.arguments = ["-i"]
+        let pipe = Pipe()
+        process.standardInput = pipe
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        try pipe.fileHandleForWriting.write(contentsOf: Data(input.utf8))
+        try pipe.fileHandleForWriting.close()
+        process.waitUntilExit()
+    }
+}
+
+/// Koşul gerçekleşene kadar bekler (modeli yenilemeden).
+@MainActor
+func until(timeout: TimeInterval = 30, _ condition: () -> Bool) async -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+        if condition() { return true }
+        try? await Task.sleep(for: .milliseconds(100))
+    }
+    return condition()
+}
+
+/// Terminal'deki gibi: Ayarlar'da gösterilen satırları çalıştırıp rclone komutu verir.
+func runInTerminal(_ setup: String, _ command: String, rclone: URL) async throws -> OneShot.Output {
+    try await OneShot.run(URL(fileURLWithPath: "/bin/zsh"), arguments: ["-f", "-c", setup + "\n" + command, "zsh", rclone.path], timeout: 60)
 }
 
 /// Tek dosyalık, izleyicisiz bir .torrent üretir.
@@ -143,8 +192,11 @@ struct AppModelTests {
         // Uygulama yeniden açılınca bitmiş aria2 indirmesi (aria2 oturumuna yazılmaz) kayıttan gelir.
         await fixture.shutdown()
         await server.terminate(gracePeriod: 2)
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite)
+        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         await reopened.model.launch()
+        // Şifreli rclone yapılandırması yeniden açılışta anahtar zincirindeki parolayla açılır.
+        #expect(reopened.model.engineStates[.rclone]?.isRunning == true)
+        #expect(reopened.model.rcloneConfigState == .encrypted)
         let restored = await waitUntil(reopened.model, timeout: 10) {
             reopened.model.transfers.contains { $0.id == transfer.id && $0.status == .completed }
         }
@@ -259,6 +311,72 @@ struct AppModelTests {
         await fixture.shutdown()
     }
 
+    /// Bağlantı içeren düz metin yapılandırma yalnızca onayla şifrelenir; yedek kalır, Terminal satırları çalışır,
+    /// şifreleme geri alınabilir.
+    @Test func plainConfigIsEncryptedOnlyAfterConsent() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let rclone = try #require(vendoredEngine(.rclone))
+        let config = fixture.settings.rcloneConfigURL
+        let server = fixture.root.appendingPathComponent("server", isDirectory: true)
+        try FileManager.default.createDirectory(at: server, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("[sunucu]\ntype = alias\nremote = \(server.path)\n".utf8).write(to: config)
+
+        let model = fixture.model
+        await model.launch()
+        #expect(RcloneConfigFile.state(of: config) == .plain, "sormadan şifrelenmemeli")
+        #expect(model.remotes.map(\.name) == ["sunucu"])
+        let offer = try #require(model.alert)
+        #expect(offer.title == fixture.settings.t(.encryptTitle))
+        let encrypt = try #require(offer.action)
+        encrypt()
+        #expect(await until { model.alert?.title == fixture.settings.t(.encryptedTitle) })
+        #expect(RcloneConfigFile.state(of: config) == .encrypted)
+        #expect(model.rcloneConfigState == .encrypted && fixture.settings.rcloneEncryptConfig == true)
+        #expect(model.engineStates[.rclone]?.isRunning == true)
+        #expect(model.remotes.map(\.name) == ["sunucu"])
+        let backup = try #require(model.rcloneConfigBackup)
+        #expect(try String(contentsOf: backup, encoding: .utf8).contains("[sunucu]"))
+        model.alert = nil
+
+        // Terminal'de Ayarlar'daki satırlarla aynı şifreli yapılandırma kullanılır.
+        let added = try await runInTerminal(model.rcloneTerminalSetup, "\"$1\" config create terminal alias remote /tmp >/dev/null",
+                                            rclone: rclone)
+        #expect(added.exitCode == 0, "\(added.text)")
+        await model.refreshRemotes()
+        #expect(model.remotes.map(\.name) == ["sunucu", "terminal"])
+        #expect(RcloneConfigFile.state(of: config) == .encrypted)
+
+        // Şifreleme kapatılınca dosya düz metne döner, bağlantılar yerinde kalır.
+        #expect(await model.applyRcloneEncryption(false) == nil)
+        #expect(RcloneConfigFile.state(of: config) == .plain)
+        #expect(model.rcloneConfigState == .plain && fixture.settings.rcloneEncryptConfig == false)
+        #expect(model.remotes.map(\.name) == ["sunucu", "terminal"])
+        await fixture.shutdown()
+    }
+
+    @Test func declinedEncryptionIsNotOfferedAgain() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let config = fixture.settings.rcloneConfigURL
+        try FileManager.default.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("[yerel]\ntype = local\n".utf8).write(to: config)
+        await fixture.model.launch()
+        let offer = try #require(fixture.model.alert)
+        #expect(offer.cancelTitle == fixture.settings.t(.encryptDecline))
+        offer.cancelAction?()
+        #expect(fixture.settings.rcloneEncryptConfig == false)
+        await fixture.shutdown()
+
+        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        await reopened.model.launch()
+        #expect(reopened.model.alert == nil)
+        #expect(RcloneConfigFile.state(of: config) == .plain)
+        #expect(reopened.model.remotes.map(\.name) == ["yerel"])
+        await reopened.shutdown()
+    }
+
     @Test func engineFailureIsReportedAndRestartable() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanUp() }
@@ -336,6 +454,7 @@ struct ViewRenderTests {
         render(AddLinksSheet(request: AddLinksRequest(text: "https://example.com/ubuntu.iso\nmagnet:?xt=urn:btih:3a7a40a4c2e1a333d73862cfeec14dbc805e8f10\nsftp://x/y", directory: fixture.downloads)),
                model: model, settings: settings, size: NSSize(width: 600, height: 460), name: "\(code)-addlinks")
         render(NewConnectionSheet(), model: model, settings: settings, size: NSSize(width: 560, height: 640), name: "\(code)-connection")
+
         render(SettingsView(), model: model, settings: settings, size: NSSize(width: 640, height: 620), name: "\(code)-settings")
         render(AboutView(), model: model, settings: settings, size: NSSize(width: 600, height: 560), name: "\(code)-about")
         render(MenuBarContent(), model: model, settings: settings, size: NSSize(width: 320, height: 360), name: "\(code)-menubar")

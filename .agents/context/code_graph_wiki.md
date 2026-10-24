@@ -18,7 +18,8 @@
 | `EngineLocator.swift` | `EngineInfo`, `EngineLocator` (`bundledURL`, `locate`, `probe`, `parseVersion`), `OneShot` | Finding bundled/custom engines, version probes |
 | `Aria2.swift` | `Aria2Client`, `Aria2Mapper`, `Aria2Configuration`, `Aria2Service` | aria2 JSON-RPC, status mapping, conf file, lifecycle |
 | `Transmission.swift` | `TransmissionClient`, `TransmissionMapper`, `TransmissionConfiguration`, `TransmissionService` | Transmission RPC with session handshake, mapping, settings.json, lifecycle |
-| `Rclone.swift` | `RemoteEntry`, `RemoteConnection`, `RemotePath`, `RcloneClient`, `RcloneSpec`, `UniqueName`, `RcloneConfigLocation`, `RcloneService` | rclone rc API, remote listing, transfer specs, free names, config location, lifecycle |
+| `Rclone.swift` | `RemoteEntry`, `RemoteConnection`, `RemotePath`, `RcloneClient`, `RcloneSpec`, `UniqueName`, `RcloneConfigLocation`, `RcloneService` | rclone rc API, remote listing, transfer specs, free names, config location, lifecycle (`--password-command`) |
+| `RcloneConfig.swift` | `RcloneConfigState`, `RcloneConfigError`, `RcloneConfigFile`, `RcloneKeychain`, `RcloneConfigVault` | Config encryption state and backups, Keychain password through `/usr/bin/security`, `rclone config encryption set/remove` |
 | `LinkClassifier.swift` | `LinkKind`, `ClassifiedLink`, `LinkClassifier` | Input lines → engine |
 | `DownloadSafety.swift` | `DownloadQuarantine`, `DownloadTrash` | Quarantine marking, contained Trash moves |
 | `TransferRecords.swift` | `TransferRecord`, `TransferRecordStore` | Backward-compatible persistence (`transfers.json`) |

@@ -116,15 +116,20 @@ public enum LKey: String, CaseIterable, Sendable {
     case connectionTitle, connectionSubtitle, connectionKind, connectionName, connectionNamePrompt
     case connectionStorageNote, connectionOAuthNote, connectionHelp, connectionSave, connectionRemove
     case connectionProblemName, connectionProblemNameInUse, connectionProblemMissing, connectionProblemPort
-    case connectionProblemURL, removeConnectionTitle, removeConnectionMessage, removeConnectionButton, fieldHost
-    case fieldPort, fieldUser, fieldPassword, fieldKeyFile, fieldExplicitTLS, fieldURL, fieldVendor, fieldProvider
-    case fieldAccessKey, fieldSecretKey, fieldRegion, fieldEndpoint, fieldDomain, fieldOptional
+    case connectionProblemURL, removeConnectionTitle, removeConnectionMessage, removeConnectionButton
+    case connectionStorageEncrypted, fieldHost, fieldPort, fieldUser, fieldPassword, fieldKeyFile, fieldExplicitTLS
+    case fieldURL, fieldVendor, fieldProvider, fieldAccessKey, fieldSecretKey, fieldRegion, fieldEndpoint, fieldDomain
+    case fieldOptional
+    // Yapılandırma şifrelemesi
+    case encryptTitle, encryptMessage, encryptButton, encryptDecline, decryptTitle, decryptMessage, decryptButton
+    case encryptedTitle, encryptedMessage
     // Bildirimler
     case notifyFinishedTitle, notifyUploadedTitle, notifyFailedTitle, toastAdded, toastDuplicate, toastCopied
     case toastDefaultApp, quitConfirmTitle, quitConfirmMessage, quitConfirmButton, quitConfirmSuppress
     // Hatalar
     case errorTitle, errorAddTitle, errorEngineNotFound, errorEngineLaunch, errorEngineNotResponding
-    case errorEngineUnreachable, errorUnauthorized, errorHTTP, errorInvalidResponse, errorInvalidPath, errorSaveFailed
+    case errorEngineUnreachable, errorUnauthorized, errorHTTP, errorInvalidResponse, errorRclonePasswordMissing
+    case errorKeychain, errorRclonePasswordCharacters, errorRcloneEncryption, errorInvalidPath, errorSaveFailed
     case errorStoreCorrupt
     // Ayarlar
     case settingsGeneral, settingsTransfers, settingsTorrents, settingsConnections, settingsEngines, settingsLanguage
@@ -137,9 +142,12 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsNetwork, settingsPeerPort, settingsPortForwarding, settingsDHT, settingsPEX, settingsLPD
     case settingsEncryption, encryptionAllowed, encryptionPreferred, encryptionRequired, settingsTorrentNote
     case settingsRcloneConfig, settingsRcloneConfigDefault, settingsRcloneConfigNote, settingsConnectionList
-    case settingsNoConnections, settingsEngineStatus, settingsEnginePath, settingsEngineSource, settingsEngineBundled
-    case settingsEngineCustom, settingsEngineChoose, settingsEngineChooseMessage, settingsEngineUseBundled
-    case settingsEnginesNote
+    case settingsNoConnections, settingsRcloneSecurity, settingsRcloneEncrypt, settingsRcloneEncrypted
+    case settingsRcloneNotEncrypted, settingsRcloneEnterPassword, settingsRclonePasswordTitle
+    case settingsRclonePasswordMessage, settingsRclonePasswordSave, settingsRcloneBackup, settingsRcloneEncryptNote
+    case settingsRcloneTerminal, settingsRcloneTerminalNote, settingsRcloneCopy, settingsEngineStatus
+    case settingsEnginePath, settingsEngineSource, settingsEngineBundled, settingsEngineCustom, settingsEngineChoose
+    case settingsEngineChooseMessage, settingsEngineUseBundled, settingsEnginesNote
     // Hakkında ve lisanslar
     case aboutVersion, aboutPoweredBy, aboutEngineCredit, aboutRepository, aboutCopyright, aboutAppLicense
     case aboutAria2License, aboutTransmissionLicense, aboutRcloneLicense, aboutNotices, licensePublisher, licenseLabel

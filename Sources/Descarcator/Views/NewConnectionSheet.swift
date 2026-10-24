@@ -44,7 +44,8 @@ struct NewConnectionSheet: View {
             .scrollDisabled(true)
             .frame(minHeight: 300)
 
-            Label(settings.t(.connectionStorageNote), systemImage: "lock.doc")
+            Label(settings.t(model.rcloneConfigState == .encrypted ? .connectionStorageEncrypted : .connectionStorageNote),
+                  systemImage: "lock.doc")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Label(settings.t(.connectionOAuthNote), systemImage: "person.badge.key")

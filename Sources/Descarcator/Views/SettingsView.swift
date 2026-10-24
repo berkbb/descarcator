@@ -220,8 +220,110 @@ private struct TorrentSettings: View {
 private struct ConnectionSettings: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
+    /// Onay bekleyen şifreleme değişikliği (true: şifrele, false: şifreyi kaldır).
+    @State private var pendingEncryption: Bool?
+    @State private var isApplying = false
+    @State private var entersPassword = false
+    @State private var password = ""
+    @State private var failure: String?
 
     var body: some View {
+        form
+            .confirmationDialog(settings.t(pendingEncryption == false ? .decryptTitle : .encryptTitle),
+                                isPresented: Binding(get: { pendingEncryption != nil }, set: { if !$0 { pendingEncryption = nil } }),
+                                presenting: pendingEncryption) { enabled in
+                Button(settings.t(enabled ? .encryptButton : .decryptButton), role: enabled ? nil : .destructive) { apply(enabled) }
+                Button(settings.t(.buttonCancel), role: .cancel) {}
+            } message: { enabled in
+                Text(settings.t(enabled ? .encryptMessage : .decryptMessage, OpenSafety.visibleName(settings.rcloneConfigURL.path)))
+            }
+            .alert(settings.t(.settingsRclonePasswordTitle), isPresented: $entersPassword) {
+                SecureField(settings.t(.fieldPassword), text: $password)
+                Button(settings.t(.settingsRclonePasswordSave)) { storePassword() }
+                Button(settings.t(.buttonCancel), role: .cancel) { password = "" }
+            } message: {
+                Text(settings.t(.settingsRclonePasswordMessage))
+            }
+            .alert(settings.t(.errorTitle), isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+                Button(settings.t(.buttonOK)) {}
+            } message: {
+                Text(failure ?? "")
+            }
+    }
+
+    private func apply(_ enabled: Bool) {
+        isApplying = true
+        Task {
+            failure = await model.applyRcloneEncryption(enabled)
+            isApplying = false
+        }
+    }
+
+    private func storePassword() {
+        let entered = password
+        password = ""
+        guard !entered.isEmpty else { return }
+        isApplying = true
+        Task {
+            failure = await model.storeRcloneConfigPassword(entered)
+            isApplying = false
+        }
+    }
+
+    @ViewBuilder
+    private var encryptionRows: some View {
+        let encrypted = model.rcloneConfigState == .encrypted
+        LabeledContent {
+            HStack {
+                if isApplying { ProgressView().controlSize(.small) }
+                Toggle(settings.t(.settingsRcloneEncrypt), isOn: Binding(get: { encrypted }, set: { pendingEncryption = $0 }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .disabled(isApplying || model.engineStates[.rclone] == .starting)
+            }
+        } label: {
+            Text(settings.t(.settingsRcloneEncrypt))
+            Text(settings.t(encrypted ? .settingsRcloneEncrypted : .settingsRcloneNotEncrypted))
+        }
+        if encrypted {
+            Button(settings.t(.settingsRcloneEnterPassword)) { entersPassword = true }
+                .disabled(isApplying)
+        }
+        if let backup = model.rcloneConfigBackup {
+            LabeledContent {
+                Button(settings.t(.buttonShowInFinder)) { NSWorkspace.shared.activateFileViewerSelecting([backup]) }
+            } label: {
+                Text(settings.t(.settingsRcloneBackup, OpenSafety.visibleName(backup.path)))
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+        }
+        Text(settings.t(.settingsRcloneEncryptNote))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private var terminalRows: some View {
+        let lines = model.rcloneTerminalSetup
+        Text(lines)
+            .font(.system(.caption, design: .monospaced))
+            .textSelection(.enabled)
+            .lineLimit(nil)
+        LabeledContent {
+            Button(settings.t(.settingsRcloneCopy)) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(lines + "\n", forType: .string)
+            }
+        } label: {
+            Text(settings.t(.settingsRcloneTerminalNote))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var form: some View {
         @Bindable var settings = settings
         Form {
             Section {
@@ -253,6 +355,14 @@ private struct ConnectionSettings: View {
                 Text(settings.t(.settingsRcloneConfigNote))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            Section(settings.t(.settingsRcloneSecurity)) {
+                encryptionRows
+            }
+            if model.rcloneConfigState == .encrypted {
+                Section(settings.t(.settingsRcloneTerminal)) {
+                    terminalRows
+                }
             }
             Section(settings.t(.settingsConnectionList)) {
                 if model.remotes.isEmpty {

@@ -5,6 +5,7 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 ## [Unreleased]
 
 ### Added
+- Keychain-backed rclone configuration: `rclone.conf` is encrypted with rclone's config encryption and a random password kept in the login Keychain; `rclone rcd` reads it through `--password-command` (`/usr/bin/security find-generic-password … -w`), so no secret appears in process arguments or logs. A new or empty configuration is encrypted right away; an existing plain-text one is encrypted after the user agrees, with a 0600 plain-text copy kept in `rclone/config-backups/` and never deleted. Settings › Connections shows the state, turns encryption off again, stores the password of a configuration encrypted elsewhere, and shows the `RCLONE_PASSWORD_COMMAND` line for Terminal with a Copy button.
 - `Scripts/package-engine-sources.sh` and `dist/Descarcator-<version>-engine-sources.tar.gz`: the GPL corresponding source for the bundled aria2 and Transmission (verified upstream source packages, build scripts, `SOURCE.txt` records and rebuild instructions), built by `package.sh` next to the `.dmg` and listed in `SHA256SUMS.txt`.
 
 ### Fixed

@@ -83,7 +83,8 @@ public enum EngineLocator {
     }
 }
 
-/// Kısa süreli bir yardımcı süreç (sürüm okuma). Çıktı sınırlıdır; süre dolarsa süreç durdurulur.
+/// Kısa süreli bir yardımcı süreç (sürüm okuma, `security`, `rclone config encryption`). Çıktı sınırlıdır; süre dolarsa
+/// süreç durdurulur.
 public enum OneShot {
     public struct Output: Sendable {
         public let exitCode: Int32
@@ -92,13 +93,15 @@ public enum OneShot {
 
     public static let maxOutputBytes = 1 << 20
 
+    /// - Parameter input: Standart girdiye yazılıp kapatılır (gizli bilgiler komut satırına değil buraya konur).
     public static func run(_ executable: URL, arguments: [String], timeout: TimeInterval,
-                           environment: [String: String] = EngineProcess.baseEnvironment()) async throws -> Output {
+                           environment: [String: String] = EngineProcess.baseEnvironment(), input: Data? = nil) async throws -> Output {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
         process.environment = environment
-        process.standardInput = FileHandle.nullDevice
+        let inputPipe = input.map { _ in Pipe() }
+        process.standardInput = inputPipe ?? FileHandle.nullDevice
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe
@@ -120,6 +123,12 @@ public enum OneShot {
         ChildProcessGuard.register(process.processIdentifier, name: executable.lastPathComponent)
         defer { ChildProcessGuard.unregister(process.processIdentifier) }
         reader.start()
+        if let inputPipe, let input {
+            // Girdi küçüktür (tek komut satırı); boru arabelleğine sığar ve yazma beklemez.
+            let handle = inputPipe.fileHandleForWriting
+            try? handle.write(contentsOf: input)
+            try? handle.close()
+        }
         let deadline = Date().addingTimeInterval(timeout)
         while process.isRunning {
             if Date() > deadline {

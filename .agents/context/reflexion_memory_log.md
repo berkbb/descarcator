@@ -40,3 +40,8 @@
 ## Episode 8: Transmission Defaults Point Partial Files at `~/Downloads`
 - **Root Cause:** A fresh `settings.json` has `incomplete-dir` = `~/Downloads`.
 - **Guardrail:** `incomplete-dir-enabled=false` is forced on every launch; partial files stay in the chosen folder with `.part`.
+
+## Episode 9: `security -w` Prints Some Passwords as Hex
+- **Context:** A Keychain password with Turkish letters read back as `c3a7c49fc4b1c59f` instead of the typed text.
+- **Root Cause:** `security find-generic-password -w` prints the password data as hex when it is not printable ASCII (non-ASCII letters, tabs); rclone's `--password-command` would then use the hex string as the password.
+- **Guardrail:** Generated passwords are base64url; passwords typed in Settings must be printable ASCII (`RcloneKeychain.isUsablePassword`, `RcloneConfigError.unsupportedPassword`); `store` reads the value back and compares it.

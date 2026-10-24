@@ -65,11 +65,13 @@ final class AppSettings {
         static let lpd = "lpd"
         static let encryption = "encryption"
         static let rcloneConfigPath = "rcloneConfigPath"
+        static let rcloneEncryptConfig = "rcloneEncryptConfig"
         static let customEnginePaths = "customEnginePaths"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
-            seedRatioLimit, peerPort, portForwarding, dht, pex, lpd, encryption, rcloneConfigPath, customEnginePaths,
+            seedRatioLimit, peerPort, portForwarding, dht, pex, lpd, encryption, rcloneConfigPath, rcloneEncryptConfig,
+            customEnginePaths,
         ]
     }
 
@@ -124,6 +126,9 @@ final class AppSettings {
     var encryption: TransmissionConfiguration.Encryption { didSet { defaults.set(encryption.rawValue, forKey: Key.encryption) } }
     /// Seçilen rclone yapılandırma dosyası; nil ise rclone'un varsayılanı (~/.config/rclone/rclone.conf).
     var rcloneConfigPath: String? { didSet { defaults.set(rcloneConfigPath, forKey: Key.rcloneConfigPath) } }
+    /// rclone yapılandırması anahtar zincirindeki bir parolayla şifrelensin mi. nil: henüz sorulmadı (boş ya da yeni
+    /// yapılandırma sormadan şifrelenir; bağlantı içeren düz metin dosya için bir kez sorulur).
+    var rcloneEncryptConfig: Bool? { didSet { defaults.set(rcloneEncryptConfig, forKey: Key.rcloneEncryptConfig) } }
     /// Paketteki motor yerine kullanılacak çalıştırılabilir dosyalar.
     var customEnginePaths: [String: String] { didSet { defaults.set(customEnginePaths, forKey: Key.customEnginePaths) } }
 
@@ -152,6 +157,7 @@ final class AppSettings {
         lpd = defaults.object(forKey: Key.lpd) as? Bool ?? true
         encryption = TransmissionConfiguration.Encryption(rawValue: defaults.object(forKey: Key.encryption) as? Int ?? 1) ?? .preferred
         rcloneConfigPath = defaults.string(forKey: Key.rcloneConfigPath)
+        rcloneEncryptConfig = defaults.object(forKey: Key.rcloneEncryptConfig) as? Bool
         customEnginePaths = (defaults.dictionary(forKey: Key.customEnginePaths) as? [String: String]) ?? [:]
     }
 
@@ -184,6 +190,7 @@ final class AppSettings {
         lpd = true
         encryption = .preferred
         rcloneConfigPath = nil
+        rcloneEncryptConfig = nil
         customEnginePaths = [:]
         // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.
         // "AppleLanguages" en sonda silinir: dil atanırken yeniden yazılıyordu.
@@ -296,6 +303,11 @@ final class AppSettings {
         case RPCError.engine(let message): OpenSafety.visibleName(message)
         case RPCError.http(let status): t(.errorHTTP, status)
         case RPCError.invalidResponse: t(.errorInvalidResponse)
+        case RcloneConfigError.passwordMissing: t(.errorRclonePasswordMissing)
+        case RcloneConfigError.keychainFailed: t(.errorKeychain)
+        case RcloneConfigError.unsupportedPassword: t(.errorRclonePasswordCharacters)
+        case RcloneConfigError.encryptionFailed(let message):
+            message.isEmpty ? t(.errorRcloneEncryption) : t(.errorRcloneEncryption) + "\n" + OpenSafety.visibleName(message)
         default: OpenSafety.visibleName(error.localizedDescription)
         }
     }
@@ -309,6 +321,7 @@ final class AppSettings {
         case .invalidURL: t(.connectionProblemURL)
         }
     }
+
 }
 
 extension TransferStatus {
