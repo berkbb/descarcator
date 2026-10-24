@@ -11,7 +11,7 @@
 
 Dependency groups in priority order, decided with the user on 2026-10-24. Inside a group, an arrow means the item on the left comes first. Item numbers are stable IDs; the sections below keep the topic order.
 
-1. **Cloud accounts and the connection sheet (High):** 33 → 32 → 50 → 53; 36.
+1. **Cloud accounts and the connection sheet (High):** 54 → 33 → 32 → 50 → 53; 55 and 56 alongside 54; 36.
 2. **Editing files on servers (High):** 28 + 47 → 7 → 43, 42; 35 after 28; 38 with 39.
 3. **Finder mount (High):** 44 → 45 → 41, 52; 46 after 11.
 4. **Security (High):** 1 after 44.
@@ -132,3 +132,13 @@ Settings seen in the user's screenshots of the three apps (2026-10-24) that Desc
 52. ⬜ **[Low] Connection history:** a list of recently opened connections and folders in the sidebar and the menu bar extra, stored with the app's settings.
     - **Depends on:** 45
 53. ⬜ **[Low] Bonjour discovery** of SFTP, SMB, WebDAV and FTP servers on the local network (`NWBrowser` for `_sftp-ssh._tcp`, `_smb._tcp`, `_webdav._tcp`, `_ftp._tcp`), offered as one-click connections; needs `NSLocalNetworkUsageDescription` and `NSBonjourServices` in `Info.plist`, translated 1:1 in `tr`, `en` and `ro`.
+
+### Cloud Accounts (follow-ups to the in-app sign-in)
+
+Found while testing the in-app sign-in with real Google Drive and OneDrive accounts on 2026-10-24. The bundled rclone stays the engine; these items remove the dependency on rclone's own OAuth app registrations and fix two confusing steps in the sign-in sheet.
+
+54. ⬜ **[High] Descarcator's own OAuth app registrations for every browser sign-in service:** Google (Drive, and Google Cloud Storage when item 32 adds it with OAuth), Microsoft (one Entra app for OneDrive personal, OneDrive for Business and SharePoint), Dropbox, Box and pCloud, passed to rclone as each remote's `client_id`/`client_secret`, so the consent screens name Descarcator. Rule decided with the user on 2026-10-24: Descarcator never relies on rclone's shared registrations, and every OAuth service added later ships with Descarcator's own registration. Reason: Google retires rclone's shared Drive client during 2026, and any provider can revoke or rate-limit a shared registration the same way (no such announcement from Microsoft as of this date). Microsoft: free multi-tenant registration; publisher verification through the Microsoft AI Cloud Partner Program removes the "unverified" label; some work tenants still need admin consent. Google: full Drive access is a restricted scope, so more than 100 users and removing the unverified-app warning need Google's app verification and a yearly security assessment; while the app stays in "Testing", at most 100 test users can sign in and refresh tokens expire after 7 days. Dropbox, Box and pCloud: free developer apps; Dropbox needs production approval past 500 users. Client secrets inside a desktop app are not confidential (installed apps are public clients); keep them out of logs anyway. Offer existing remotes a one-click re-authorization with Descarcator's client, and keep the "own client ID" path for advanced users.
+    - **Depends on:** a public homepage and privacy policy URL for the consent screens (the repository is private) · **Unblocks:** 56, and the OAuth form of Google Cloud Storage in 32
+55. ⬜ **[Medium] OneDrive drive choice:** preselect the account's default drive ("OneDrive (personal)"), list named drives first, move unnamed drives that rclone shows only as raw IDs under "Other drives" with a short explanation, and show the free-text drive ID field only when "Other…" is chosen.
+56. ⬜ **[Low] First-page help link in the New Connection sheet:** for sign-in services the bottom-left link on the first page reads "Using your own client ID" and opens rclone's documentation; it looks like the link of the client ID step, so users click it instead of "Sign In". Rename it to a help label (for example "About signing in to Google Drive") or show it only at the client ID steps, and explain the Google shared client retirement on the first page too.
+    - **Depends on:** 54 (the text depends on whether Descarcator's own client is used)
