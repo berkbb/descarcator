@@ -28,16 +28,23 @@ public struct RemoteConnection: Identifiable, Hashable, Sendable {
     public let name: String
     /// Arka uç türü ("sftp", "s3", "drive"…).
     public let type: String
+    /// Bölümde kendi OAuth istemci kimliği (`client_id`) ya da bir Google hizmet hesabı var.
+    public let hasOwnClient: Bool
 
     public var id: String { name }
 
-    public init(name: String, type: String) {
+    public init(name: String, type: String, hasOwnClient: Bool = false) {
         self.name = name
         self.type = type
+        self.hasOwnClient = hasOwnClient
     }
 
     /// rclone'un "fs" adı: "ad:".
     public var fs: String { "\(name):" }
+
+    /// Google Drive bağlantısı rclone'un paylaşılan istemci kimliğini kullanıyor: kullanımdan kaldırılıyor ve çalışmayı
+    /// bırakacak.
+    public var usesSharedGoogleClient: Bool { type == "drive" && !hasOwnClient }
 }
 
 /// Uzak yollar ("klasör/alt/dosya"). Bileşenler "/" ile ayrılır; ".." ve boş bileşenler atılır.
@@ -165,7 +172,8 @@ public struct RcloneClient: Sendable {
         let dump = try await call("config/dump")
         return (dump.object ?? [:]).compactMap { name, section in
             guard let type = section["type"]?.string else { return nil }
-            return RemoteConnection(name: name, type: type)
+            let own = ["client_id", "service_account_file", "service_account_credentials"].contains { section[$0]?.string?.isEmpty == false }
+            return RemoteConnection(name: name, type: type, hasOwnClient: own)
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }

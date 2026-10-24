@@ -137,6 +137,7 @@
 "browserErrorTitle" = "Dosarul nu a putut fi deschis";
 "browserNoConnection" = "Nicio conexiune selectată";
 "browserNoConnectionHint" = "Alegeți o conexiune din bara laterală sau adăugați una nouă.";
+"browserSharedGoogleClient" = "Această conexiune folosește ID-ul de client Google Drive partajat al rclone, care este retras treptat și va înceta să funcționeze. Adăugați din nou conexiunea cu propriul ID de client.";
 "deleteRemoteTitle" = "Ștergeți elementele selectate (%ld) de pe server?";
 "deleteRemoteMessage" = "Pe „%@”, majoritatea serverelor șterg elementele definitiv; acțiunea nu poate fi anulată.";
 "deleteRemoteButton" = "Șterge";
@@ -164,7 +165,7 @@
 "connectionStorageEncrypted" = "Conexiunea este salvată în configurația rclone criptată, a cărei parolă este păstrată în portchei.";
 "connectionSignIn" = "Autentificare în browser…";
 "connectionBrowserNote" = "Vă autentificați pe pagina serviciului, în browser; Descarcator nu vede niciodată parola dvs. Tokenul de autentificare este păstrat în configurația rclone criptată.";
-"connectionGoogleNote" = "Aplicația Google partajată a rclone este retrasă treptat și are limite de utilizare. Pentru o utilizare sigură sau intensă, creați-vă propriul ID de client și introduceți-l în câmpul ID client. O conexiune deschide Drive-ul meu sau o singură unitate partajată.";
+"connectionGoogleNote" = "Aplicația Google partajată a rclone este retrasă treptat și va înceta să funcționeze. Creați-vă propriul ID de client și introduceți-l în câmpul ID client. O conexiune deschide Drive-ul meu sau o singură unitate partajată.";
 "connectionMicrosoftNote" = "Unele conturi Microsoft 365 de serviciu sau școală necesită mai întâi aprobarea aplicației rclone de către un administrator („Este necesară aprobarea administratorului”). Contactați administratorul IT sau înregistrați-vă propria aplicație și introduceți ID-ul ei în câmpul ID client. Bibliotecile SharePoint se aleg după autentificare.";
 "connectionEncryptFirst" = "Configurația rclone nu este încă criptată; este criptată mai întâi, ca tokenul de autentificare să nu fie niciodată salvat ca text simplu.";
 "connectionOwnClientHelp" = "Folosirea propriului ID de client";
@@ -200,7 +201,13 @@
 "setupNo" = "Nu";
 "setupOtherValue" = "Altă valoare";
 "setupSharedClientID" = "Continuați cu aplicația Google partajată a rclone?";
-"setupSharedClientIDDetail" = "Aplicația partajată este retrasă treptat și poate înceta să funcționeze. Alegeți Nu pentru a introduce propriul ID de client.";
+"setupSharedClientIDDetail" = "ID-ul de client Google Drive partajat al rclone este retras treptat și va înceta să funcționeze. Alegeți Nu pentru a introduce propriul ID de client (recomandat).";
+"googleGuideTitle" = "Creați-vă propriul ID de client Google";
+"googleGuideStepProject" = "În Google Cloud Console, alegeți sau creați un proiect și activați Google Drive API.";
+"googleGuideStepConsent" = "Configurați ecranul de consimțământ OAuth ca Extern și adăugați-vă ca utilizator de test.";
+"googleGuideStepClient" = "Creați un client OAuth de tip Aplicație desktop și introduceți aici ID-ul și secretul acestuia.";
+"googleGuideStepPublish" = "Publicați aplicația: cât timp rămâne în testare, autentificarea expiră după o săptămână.";
+"googleGuideOpenConsole" = "Deschide Google Cloud Console";
 "setupSharedDrive" = "Deschideți o unitate partajată în loc de Drive-ul meu?";
 "setupChooseSharedDrive" = "Alegeți unitatea partajată";
 "setupOneDriveType" = "Ce doriți să deschideți?";

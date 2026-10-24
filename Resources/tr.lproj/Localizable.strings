@@ -137,6 +137,7 @@
 "browserErrorTitle" = "Klasör açılamadı";
 "browserNoConnection" = "Bağlantı seçilmedi";
 "browserNoConnectionHint" = "Kenar çubuğundan bir bağlantı seçin ya da yeni bir bağlantı ekleyin.";
+"browserSharedGoogleClient" = "Bu bağlantı rclone'un paylaşılan Google Drive istemci kimliğini kullanıyor; bu kimlik kullanımdan kaldırılıyor ve çalışmayı bırakacak. Bağlantıyı kendi istemci kimliğinizle yeniden ekleyin.";
 "deleteRemoteTitle" = "Seçilen öğeler (%ld) sunucudan silinsin mi?";
 "deleteRemoteMessage" = "“%@” üzerindeki öğeler çoğu sunucuda kalıcı olarak silinir ve geri alınamaz.";
 "deleteRemoteButton" = "Sil";
@@ -164,7 +165,7 @@
 "connectionStorageEncrypted" = "Bağlantı, parolası anahtar zincirinizde duran şifreli rclone yapılandırmasına kaydedilir.";
 "connectionSignIn" = "Tarayıcıda Oturum Aç…";
 "connectionBrowserNote" = "Hizmetin kendi sayfasında, tarayıcınızda oturum açarsınız; Descarcator parolanızı hiçbir zaman görmez. Oturum belirteci şifreli rclone yapılandırmasında saklanır.";
-"connectionGoogleNote" = "rclone'un paylaşılan Google uygulaması kullanımdan kaldırılıyor ve hız sınırlıdır. Güvenilir ya da yoğun kullanım için kendi istemci kimliğinizi oluşturup İstemci kimliği alanına girin. Bir bağlantı Drive'ım'ı ya da tek bir ortak drive'ı açar.";
+"connectionGoogleNote" = "rclone'un paylaşılan Google uygulaması kullanımdan kaldırılıyor ve çalışmayı bırakacak. Kendi istemci kimliğinizi oluşturup İstemci kimliği alanına girin. Bir bağlantı Drive'ım'ı ya da tek bir ortak drive'ı açar.";
 "connectionMicrosoftNote" = "Bazı Microsoft 365 iş ya da okul hesaplarında rclone uygulamasını önce bir yöneticinin onaylaması gerekir (“Yönetici onayı gerekiyor”). BT yöneticinize başvurun ya da kendi uygulamanızı kaydedip kimliğini İstemci kimliği alanına girin. SharePoint kitaplıkları oturum açtıktan sonra seçilir.";
 "connectionEncryptFirst" = "rclone yapılandırması henüz şifreli değil; oturum belirteci hiçbir zaman düz metin olarak saklanmasın diye önce şifrelenir.";
 "connectionOwnClientHelp" = "Kendi istemci kimliğinizi kullanma";
@@ -200,7 +201,13 @@
 "setupNo" = "Hayır";
 "setupOtherValue" = "Başka bir değer";
 "setupSharedClientID" = "rclone'un paylaşılan Google uygulamasıyla devam edilsin mi?";
-"setupSharedClientIDDetail" = "Paylaşılan uygulama kullanımdan kaldırılıyor ve çalışmayı bırakabilir. Kendi istemci kimliğinizi girmek için Hayır'ı seçin.";
+"setupSharedClientIDDetail" = "rclone'un paylaşılan Google Drive istemci kimliği kullanımdan kaldırılıyor ve çalışmayı bırakacak. Kendi istemci kimliğinizi girmek için Hayır'ı seçin (önerilir).";
+"googleGuideTitle" = "Kendi Google istemci kimliğinizi oluşturun";
+"googleGuideStepProject" = "Google Cloud Console'da bir proje seçin ya da oluşturun ve Google Drive API'yi etkinleştirin.";
+"googleGuideStepConsent" = "OAuth izin ekranını Harici olarak yapılandırın ve kendinizi test kullanıcısı olarak ekleyin.";
+"googleGuideStepClient" = "Masaüstü uygulaması türünde bir OAuth istemcisi oluşturun; istemci kimliğini ve gizli anahtarını burada girin.";
+"googleGuideStepPublish" = "Uygulamayı yayımlayın: test modunda kaldıkça oturum bir hafta sonra sona erer.";
+"googleGuideOpenConsole" = "Google Cloud Console'u Aç";
 "setupSharedDrive" = "Drive'ım yerine bir ortak drive açılsın mı?";
 "setupChooseSharedDrive" = "Ortak drive'ı seçin";
 "setupOneDriveType" = "Neyi açmak istiyorsunuz?";

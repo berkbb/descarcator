@@ -137,6 +137,7 @@
 "browserErrorTitle" = "The folder could not be opened";
 "browserNoConnection" = "No connection selected";
 "browserNoConnectionHint" = "Choose a connection in the sidebar or add a new one.";
+"browserSharedGoogleClient" = "This connection uses rclone's shared Google Drive client ID, which is being retired and will stop working. Add the connection again with your own client ID.";
 "deleteRemoteTitle" = "Delete the selected items (%ld) from the server?";
 "deleteRemoteMessage" = "On “%@”, most servers delete items permanently; this cannot be undone.";
 "deleteRemoteButton" = "Delete";
@@ -164,7 +165,7 @@
 "connectionStorageEncrypted" = "The connection is saved in the encrypted rclone configuration, whose password is kept in your Keychain.";
 "connectionSignIn" = "Sign In with Browser…";
 "connectionBrowserNote" = "You sign in on the service's own page in your browser; Descarcator never sees your password. The sign-in token is kept in the encrypted rclone configuration.";
-"connectionGoogleNote" = "rclone's shared Google app is being retired and is rate-limited. For reliable or heavy use, create your own client ID and enter it in the Client ID field. One connection opens My Drive or one shared drive.";
+"connectionGoogleNote" = "rclone's shared Google app is being retired and will stop working. Create your own client ID and enter it in the Client ID field. One connection opens My Drive or one shared drive.";
 "connectionMicrosoftNote" = "Some Microsoft 365 work or school accounts need an administrator to approve rclone's app first (“Need admin approval”). Ask your IT administrator, or register your own app and enter its ID in the Client ID field. SharePoint libraries are chosen after signing in.";
 "connectionEncryptFirst" = "The rclone configuration is not encrypted yet; it is encrypted first so the sign-in token is never stored in plain text.";
 "connectionOwnClientHelp" = "Using your own client ID";
@@ -200,7 +201,13 @@
 "setupNo" = "No";
 "setupOtherValue" = "Other value";
 "setupSharedClientID" = "Continue with rclone's shared Google app?";
-"setupSharedClientIDDetail" = "The shared app is being retired and may stop working. Choose No to enter your own client ID.";
+"setupSharedClientIDDetail" = "rclone's shared Google Drive client ID is being retired and will stop working. Choose No to enter your own client ID (recommended).";
+"googleGuideTitle" = "Create your own Google client ID";
+"googleGuideStepProject" = "In Google Cloud Console, choose or create a project and enable the Google Drive API.";
+"googleGuideStepConsent" = "Set up the OAuth consent screen as External and add yourself as a test user.";
+"googleGuideStepClient" = "Create an OAuth client of type Desktop app and enter its client ID and secret here.";
+"googleGuideStepPublish" = "Publish the app: while it stays in testing, sign-in expires after a week.";
+"googleGuideOpenConsole" = "Open Google Cloud Console";
 "setupSharedDrive" = "Open a shared drive instead of My Drive?";
 "setupChooseSharedDrive" = "Choose the shared drive";
 "setupOneDriveType" = "What do you want to open?";

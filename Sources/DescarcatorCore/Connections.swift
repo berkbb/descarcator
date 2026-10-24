@@ -187,6 +187,8 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
     public static let googleDrive = ConnectionProfile(
         id: "drive", kind: .drive, name: "Google Drive", group: .cloudDrive, fields: [.clientID, .clientSecret],
         documentation: "https://rclone.org/drive/#making-your-own-client-id", systemImage: "icloud")
+    /// Google Cloud Console'da kimlik bilgileri (kendi OAuth istemcisini oluşturmak için).
+    public static let googleCloudCredentials = URL(string: "https://console.cloud.google.com/apis/credentials")!
     public static let oneDrive = ConnectionProfile(
         id: "onedrive", kind: .onedrive, name: "Microsoft OneDrive", group: .cloudDrive, fields: [.clientID, .clientSecret],
         documentation: "https://rclone.org/onedrive/#getting-your-own-client-id-and-key", systemImage: "icloud")

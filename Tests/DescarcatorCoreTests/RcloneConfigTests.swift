@@ -91,6 +91,21 @@ import Testing
         #expect(!step.isClientIDStep && !done.isClientIDStep)
     }
 
+    /// Paylaşılan Google istemci kimliğini kullanan Drive bağlantıları `config/dump`'tan tanınır.
+    @Test func drivesWithoutTheirOwnClientUseTheSharedGoogleClient() async throws {
+        let transport = FakeTransport([FakeTransport.json([
+            "paylasilan": ["type": "drive", "token": "{}"],
+            "kendi": ["type": "drive", "client_id": "kimlik.apps.googleusercontent.com", "token": "{}"],
+            "hizmet": ["type": "drive", "service_account_file": "/tmp/anahtar.json"],
+            "bos": ["type": "drive", "client_id": ""],
+            "nas": ["type": "sftp", "host": "nas"],
+        ])])
+        let remotes = try await RcloneClient(port: 5572, user: "u", password: "p", transport: transport).remotes()
+        #expect(remotes.map(\.name) == ["bos", "hizmet", "kendi", "nas", "paylasilan"])
+        #expect(remotes.filter(\.usesSharedGoogleClient).map(\.name) == ["bos", "paylasilan"])
+        #expect(ConnectionProfile.googleCloudCredentials.host == "console.cloud.google.com")
+    }
+
     @Test func remoteSetupUsesTheNonInteractiveStateMachine() async throws {
         let transport = FakeTransport([
             FakeTransport.json(["State": "*oauth-islocal,teamdrive,oauth,", "Error": "",

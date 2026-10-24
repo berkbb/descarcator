@@ -16,6 +16,10 @@ struct RemoteBrowserView: View {
             VStack(spacing: 0) {
                 pathBar(state)
                 Divider()
+                if state.remote.usesSharedGoogleClient {
+                    sharedGoogleClientNotice
+                    Divider()
+                }
                 ZStack {
                     Table(sorted(state.entries), selection: $model.browserSelection, sortOrder: $sortOrder) {
                         TableColumn(settings.t(.browserName), value: \.name, comparator: .localizedStandard) { entry in
@@ -126,6 +130,23 @@ struct RemoteBrowserView: View {
             .padding(.vertical, 7)
         }
         .font(.callout)
+    }
+
+    /// rclone'un paylaşılan Google istemci kimliğiyle kurulmuş Drive bağlantısı: kimlik kullanımdan kaldırılıyor.
+    private var sharedGoogleClientNotice: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            Text(settings.t(.browserSharedGoogleClient))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button(settings.t(.connectionOwnClientHelp)) { NSWorkspace.shared.open(ConnectionProfile.googleDrive.documentation) }
+                .buttonStyle(.link)
+        }
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
     }
 
     @ToolbarContentBuilder

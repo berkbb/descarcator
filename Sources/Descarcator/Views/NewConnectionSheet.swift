@@ -385,6 +385,10 @@ private struct RemoteSetupView: View {
                 TextField(text.title, text: $answer)
                     .labelsHidden()
             }
+            // Paylaşılan Google istemci kimliği kullanımdan kaldırılıyor: kendi kimliğini oluşturmanın kısa yolu.
+            if step.isClientIDStep, setup.kind == .drive {
+                GoogleClientGuide()
+            }
         }
         .onChange(of: step, initial: true) { _, step in
             // SharePoint profilinde OneDrive'ın "neyi açmak istiyorsunuz" sorusu site adresiyle başlar.
@@ -415,5 +419,29 @@ private struct RemoteSetupView: View {
         case .working, .finished:
             EmptyView()
         }
+    }
+}
+
+/// Google Cloud Console'da masaüstü OAuth istemcisi oluşturmanın kısa yolu (rclone belgesindeki adımların özeti).
+private struct GoogleClientGuide: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        let steps: [LKey] = [.googleGuideStepProject, .googleGuideStepConsent, .googleGuideStepClient, .googleGuideStepPublish]
+        VStack(alignment: .leading, spacing: 4) {
+            Text(settings.t(.googleGuideTitle)).font(.caption.bold())
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("\(index + 1).").monospacedDigit()
+                    Text(settings.t(step))
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            Button(settings.t(.googleGuideOpenConsole)) { NSWorkspace.shared.open(ConnectionProfile.googleCloudCredentials) }
+                .buttonStyle(.link)
+                .font(.caption)
+        }
+        .padding(.top, 4)
     }
 }

@@ -110,8 +110,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case browserName, browserSize, browserModified, browserDownload, browserUpload, browserUploadHelp
     case browserNewFolder, browserNewFolderTitle, browserNewFolderPlaceholder, browserNewFolderCreate, browserDelete
     case browserOpen, browserUp, browserReload, browserEmpty, browserErrorTitle, browserNoConnection
-    case browserNoConnectionHint, deleteRemoteTitle, deleteRemoteMessage, deleteRemoteButton, uploadReplaceTitle
-    case uploadReplaceButton, toastUploadAdded
+    case browserNoConnectionHint, browserSharedGoogleClient, deleteRemoteTitle, deleteRemoteMessage
+    case deleteRemoteButton, uploadReplaceTitle, uploadReplaceButton, toastUploadAdded
     // Bağlantılar
     case connectionTitle, connectionSubtitle, connectionKind, connectionName, connectionNamePrompt
     case connectionStorageNote, connectionOAuthNote, connectionHelp, connectionSave, connectionRemove
@@ -125,10 +125,11 @@ public enum LKey: String, CaseIterable, Sendable {
     // Tarayıcıda oturum açma
     case setupWorking, setupBrowser, setupBrowserHint, setupOpenBrowser, setupContinue, setupTryAgain, setupTimedOut
     case setupNoticeTitle, setupYes, setupNo, setupOtherValue, setupSharedClientID, setupSharedClientIDDetail
-    case setupSharedDrive, setupChooseSharedDrive, setupOneDriveType, setupTypeOneDrive, setupTypeSharePointRoot
-    case setupTypeSiteURL, setupTypeSearch, setupTypeDriveID, setupTypeSiteID, setupTypePath, setupChooseDrive
-    case setupDriveOK, setupSiteURL, setupSharePointPath, setupSearchTerm, setupChooseSite, setupDriveID, setupSiteID
-    case setupReplaceToken
+    case googleGuideTitle, googleGuideStepProject, googleGuideStepConsent, googleGuideStepClient
+    case googleGuideStepPublish, googleGuideOpenConsole, setupSharedDrive, setupChooseSharedDrive, setupOneDriveType
+    case setupTypeOneDrive, setupTypeSharePointRoot, setupTypeSiteURL, setupTypeSearch, setupTypeDriveID
+    case setupTypeSiteID, setupTypePath, setupChooseDrive, setupDriveOK, setupSiteURL, setupSharePointPath
+    case setupSearchTerm, setupChooseSite, setupDriveID, setupSiteID, setupReplaceToken
     // Yapılandırma şifrelemesi
     case encryptTitle, encryptMessage, encryptButton, encryptDecline, decryptTitle, decryptMessage, decryptButton
     case encryptedTitle, encryptedMessage

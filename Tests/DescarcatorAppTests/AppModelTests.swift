@@ -513,6 +513,8 @@ struct AppModelTests {
         #expect(opened.count == 1 && opened.first?.host == "127.0.0.1" && opened.first?.port == 53682)
         drive.answer("false")
         #expect(await until { finished })
+        // Kendi istemci kimliğiyle kurulan Drive bağlantısı paylaşılan kimlik uyarısı göstermez.
+        #expect(try await client.remotes().first { $0.name == "İş Drive" }?.usesSharedGoogleClient == false)
         let section = try await client.call("config/get", ["name": "İş Drive"])
         #expect(section["token"]?.string?.contains("sahte-erisim") == true)
         #expect(section["client_id"]?.string == "test-kimlik")
@@ -660,6 +662,12 @@ struct ViewRenderTests {
         ])
         model.sidebarSelection = .remote("ev-nas")
         render(ContentView(), model: model, settings: settings, name: "\(code)-browser")
+        // rclone'un paylaşılan Google istemci kimliğini kullanan Drive bağlantısı uyarı şeridi gösterir.
+        let sharedDrive = RemoteConnection(name: "Drive", type: "drive")
+        #expect(sharedDrive.usesSharedGoogleClient)
+        model.browser = RemoteBrowserState(remote: sharedDrive, path: "", entries: [])
+        model.sidebarSelection = .remote("Drive")
+        render(ContentView(), model: model, settings: settings, name: "\(code)-browser-shared-google")
 
         render(AddLinksSheet(request: AddLinksRequest(text: "https://example.com/ubuntu.iso\nmagnet:?xt=urn:btih:3a7a40a4c2e1a333d73862cfeec14dbc805e8f10\nsftp://x/y", directory: fixture.downloads)),
                model: model, settings: settings, size: NSSize(width: 600, height: 460), name: "\(code)-addlinks")
@@ -676,10 +684,14 @@ struct ViewRenderTests {
             ("teamdrive", .question(RcloneConfigStep(state: "teamdrive_ok", option: "config_change_team_drive", type: "bool",
                                                      defaultValue: "false", choices: [.init(value: "true", help: "Yes"), .init(value: "false", help: "No")],
                                                      isExclusive: true))),
+            // İstemci kimliği adımı: kullanımdan kaldırma uyarısı, Google Cloud Console kılavuzu ve yardım bağlantısı.
+            ("sharedclient", .question(RcloneConfigStep(state: "client_id_warning", option: "config_shared_client_id", type: "bool",
+                                                        defaultValue: "false", choices: [.init(value: "true", help: "Yes"), .init(value: "false", help: "No")],
+                                                        isExclusive: true))),
             ("failed", .failed("Auth Error: access_denied")),
         ]
         for (name, phase) in phases {
-            let setup = RemoteSetup(name: "Drive", profile: name == "teamdrive" ? .googleDrive : .sharePoint,
+            let setup = RemoteSetup(name: "Drive", profile: ["teamdrive", "sharedclient"].contains(name) ? .googleDrive : .sharePoint,
                                     client: RcloneClient(port: 1, user: "", password: "", transport: LoopbackTransport()), settings: settings) { _ in }
             setup.showForPreview(phase)
             model.connectionSetupForPreview(setup, configState: .encrypted)
