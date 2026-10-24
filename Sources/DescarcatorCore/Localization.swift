@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+
+/// Arayüz dilleri. `system`, macOS'un tercih ettiği dili izler.
+public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
+    case system
+    case en
+    case tr
+    case ro
+
+    public static let supportedCodes = ["en", "tr", "ro"]
+
+    public var id: String { rawValue }
+
+    public var nativeName: String? {
+        switch self {
+        case .system: nil
+        case .en: "English"
+        case .tr: "Türkçe"
+        case .ro: "Română"
+        }
+    }
+
+    public var flag: String {
+        switch self {
+        case .system: "🌐"
+        case .en: "🇬🇧"
+        case .tr: "🇹🇷"
+        case .ro: "🇷🇴"
+        }
+    }
+
+    public func resolvedCode(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+        if self != .system { return rawValue }
+        for identifier in preferredLanguages {
+            let code = Locale(identifier: identifier).language.languageCode?.identifier ?? String(identifier.prefix(2))
+            if Self.supportedCodes.contains(code) { return code }
+        }
+        return "en"
+    }
+}
+
+/// Her dil için Localizable.strings tablolarını tutar; uygulama içinde anında dil değişimine izin verir.
+public struct StringTable: Sendable {
+    public let tables: [String: [String: String]]
+
+    public init(tables: [String: [String: String]]) {
+        self.tables = tables
+    }
+
+    public init(bundle: Bundle) {
+        var loaded: [String: [String: String]] = [:]
+        for code in AppLanguage.supportedCodes {
+            if let url = bundle.url(forResource: "Localizable", withExtension: "strings", subdirectory: nil, localization: code),
+               let table = Self.load(contentsOf: url) {
+                loaded[code] = table
+            }
+        }
+        self.init(tables: loaded)
+    }
+
+    public static func load(contentsOf url: URL) -> [String: String]? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: String]
+    }
+
+    /// Eksik çeviride İngilizceye, o da yoksa anahtarın kendisine düşer.
+    public func string(_ key: LKey, language code: String) -> String {
+        tables[code]?[key.rawValue] ?? tables["en"]?[key.rawValue] ?? key.rawValue
+    }
+}
+
+/// Tüm arayüz metinlerinin anahtarları. Her anahtar tr/en/ro tablolarında birebir bulunmalıdır (testlerle denetlenir).
+/// Scripts/dev/generate_strings.py ile strings_source.py'den üretilir; elle değiştirmeyin.
+public enum LKey: String, CaseIterable, Sendable {
+    // Genel
+    case appName, appTagline, unknown, buttonCancel, buttonOK, buttonChoose, buttonClose, buttonShowInFinder
+    case speedFormat, unitKBps, searchPrompt, subtitleActive
+    // Menüler
+    case menuAbout, menuAddLinks, menuOpenTorrent, menuNewConnection, menuTransfer, menuResume, menuPause
+    case menuResumeAll, menuPauseAll, menuRetry, menuReveal, menuCopySource, menuRemove, menuRemoveAndTrash
+    case menuRemoveCompleted, menuInspector, menuWebsite, menuEngineWebsite, menuVerify, menuReannounce
+    case panelOpenTorrent
+    // Araç çubuğu
+    case toolbarAddLinks, toolbarOpenTorrent, toolbarNewConnection, toolbarResume, toolbarPause, toolbarRemove
+    case toolbarInspector, statusBarDownload, statusBarUpload
+    // Kenar çubuğu
+    case sidebarTransfers, sidebarConnections, filterAll, filterDownloading, filterSeeding, filterPaused
+    case filterCompleted, filterFailed, emptyFilter
+    // Karşılama
+    case welcomeTitle, welcomeSubtitle, welcomeDropHint
+    // Motorlar
+    case engineRoleAria2, engineRoleTransmission, engineRoleRclone, engineRunning, engineStarting, engineStopped
+    case engineFailed, engineRestart, engineStoppedUnexpectedly
+    // Aktarım durumu
+    case statusQueued, statusFetchingMetadata, statusChecking, statusDownloading, statusUploading, statusSeeding
+    case statusPaused, statusCompleted, statusFailed, progressOf, progressRemaining, progressPeers, progressRatio
+    case noteInterrupted, noteMissingInEngine, noteRestartsCurrentFile
+    // Ayrıntılar
+    case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
+    case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
+    case detailPeerCounts, detailLocation, detailSource, detailAdded, detailFinished, detailError, detailNote
+    case detailFiles, detailMoreFiles, detailRiskyFile, detailDeceptiveName
+    // Bağlantı ekleme
+    case addLinksTitle, addLinksSubtitle, addLinksDestination, addLinksAdd, addLinksUnsupported, linkMagnet
+    case linkTorrentURL, linkTorrentFile, linkMetalink, linkWeb, linkUnsupported
+    // Kaldırma
+    case removeTrashTitle, removeTrashMessage, removeTrashButton, toastTrashFailed
+    // Uzak dosyalar
+    case browserName, browserSize, browserModified, browserDownload, browserUpload, browserUploadHelp
+    case browserNewFolder, browserNewFolderTitle, browserNewFolderPlaceholder, browserNewFolderCreate, browserDelete
+    case browserOpen, browserUp, browserReload, browserEmpty, browserErrorTitle, browserNoConnection
+    case browserNoConnectionHint, deleteRemoteTitle, deleteRemoteMessage, deleteRemoteButton, uploadReplaceTitle
+    case uploadReplaceButton, toastUploadAdded
+    // Bağlantılar
+    case connectionTitle, connectionSubtitle, connectionKind, connectionName, connectionNamePrompt
+    case connectionStorageNote, connectionOAuthNote, connectionHelp, connectionSave, connectionRemove
+    case connectionProblemName, connectionProblemNameInUse, connectionProblemMissing, connectionProblemPort
+    case connectionProblemURL, removeConnectionTitle, removeConnectionMessage, removeConnectionButton, fieldHost
+    case fieldPort, fieldUser, fieldPassword, fieldKeyFile, fieldExplicitTLS, fieldURL, fieldVendor, fieldProvider
+    case fieldAccessKey, fieldSecretKey, fieldRegion, fieldEndpoint, fieldDomain, fieldOptional
+    // Bildirimler
+    case notifyFinishedTitle, notifyUploadedTitle, notifyFailedTitle, toastAdded, toastDuplicate, toastCopied
+    case toastDefaultApp, quitConfirmTitle, quitConfirmMessage, quitConfirmButton, quitConfirmSuppress
+    // Hatalar
+    case errorTitle, errorAddTitle, errorEngineNotFound, errorEngineLaunch, errorEngineNotResponding
+    case errorEngineUnreachable, errorUnauthorized, errorHTTP, errorInvalidResponse, errorInvalidPath, errorSaveFailed
+    case errorStoreCorrupt
+    // Ayarlar
+    case settingsGeneral, settingsTransfers, settingsTorrents, settingsConnections, settingsEngines, settingsLanguage
+    case languageSystem, restartWarningTitle, restartMenuBarNotice, settingsAppearance, appearanceSystem
+    case appearanceLight, appearanceDark, settingsNotify, settingsMenuBar, settingsDockProgress, settingsPreventSleep
+    case settingsPreventSleepNote, settingsConfirmQuit, settingsDefaultApp, settingsDefaultAppButton
+    case settingsDefaultAppNote, settingsReset, settingsResetConfirm, settingsDownloadFolder, settingsMaxActive
+    case settingsConnectionsPerServer, settingsConnectionsNote, settingsSpeedLimits, settingsDownloadLimit
+    case settingsUploadLimit, settingsUnlimited, settingsSpeedLimitNote, settingsSeedRatio, settingsSeedRatioValue
+    case settingsNetwork, settingsPeerPort, settingsPortForwarding, settingsDHT, settingsPEX, settingsLPD
+    case settingsEncryption, encryptionAllowed, encryptionPreferred, encryptionRequired, settingsTorrentNote
+    case settingsRcloneConfig, settingsRcloneConfigDefault, settingsRcloneConfigNote, settingsConnectionList
+    case settingsNoConnections, settingsEngineStatus, settingsEnginePath, settingsEngineSource, settingsEngineBundled
+    case settingsEngineCustom, settingsEngineChoose, settingsEngineChooseMessage, settingsEngineUseBundled
+    case settingsEnginesNote
+    // Hakkında ve lisanslar
+    case aboutVersion, aboutPoweredBy, aboutEngineCredit, aboutRepository, aboutCopyright, aboutAppLicense
+    case aboutAria2License, aboutTransmissionLicense, aboutRcloneLicense, aboutNotices, licensePublisher, licenseLabel
+    case licenseReadOnly, licenseCopyText, licenseCopied, licenseAppSubtitle, licenseEngineSubtitle
+    case licenseNoticesSubtitle
+    // Menü çubuğu
+    case menuBarIdle, menuBarMore, menuBarSeeding, menuBarOpen, menuBarQuit
+}

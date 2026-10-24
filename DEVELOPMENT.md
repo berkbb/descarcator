@@ -1,0 +1,47 @@
+# Development
+
+## Architecture
+
+```
+Descarcator.app/Contents/MacOS/
+├── Descarcator             SwiftUI app (AppModel, AppSettings, views)
+├── aria2c                  HTTP/HTTPS/FTP/Metalink   ← JSON-RPC  127.0.0.1:<random>  token:<random>
+├── transmission-daemon     BitTorrent                ← RPC       127.0.0.1:<random>  Basic auth + session id
+└── rclone                  remote storage (rcd)      ← rc API    127.0.0.1:<random>  Basic auth
+```
+
+- `DescarcatorCore` holds everything that does not need AppKit: engine processes (`EngineProcess`, `EngineLaunch`, `EngineLocator`), one client, mapper and service per engine, the common `Transfer` model, `LinkClassifier`, `TransferRecordStore`, `DownloadQuarantine`, `DownloadTrash`, `ConnectionDraft` and the localization tables.
+- `Descarcator` (`@MainActor` by default) owns one `AppModel`: it starts the three engines in parallel at launch, polls them (1 s while transfers are active, 3 s otherwise, one refresh at a time), merges engine states with `transfers.json`, applies completion handling and drives the views.
+- Engine state lives in `~/Library/Application Support/Descarcator/` (`aria2/` session and conf, `transmission/` config dir, `rclone/` cache, `transfers.json`, `running-processes.json`), all owner-only.
+- rclone uses the user's rclone configuration (`~/.config/rclone/rclone.conf` by default, or the file chosen in Settings).
+
+See `.agents/context/domain_wiki.md` for the RPC contracts and `.agents/AGENTS.md` for the invariants.
+
+## Localization
+
+All strings live in `Scripts/dev/strings_source.py` as (key, Turkish, English, Romanian). After editing it run:
+
+```bash
+/opt/homebrew/opt/python@3/libexec/bin/python3 -I Scripts/dev/generate_strings.py
+```
+
+This rewrites the three `Localizable.strings` and `InfoPlist.strings` files and the `LKey` enum. `swift test` fails on missing, extra or untranslated keys, mismatched format specifiers and literal text in views.
+
+## Tests
+
+| Suite | What it covers |
+| :--- | :--- |
+| `EngineModelTests` | aria2/Transmission/rclone mapping, configuration safety, session handshake, bandwidth format, names, paths, connections, link routing, records, quarantine, Trash containment |
+| `LiveEngineTests` | the real bundled engines: aria2 download + renaming + quarantine, Transmission seeding/stop/start/remove, rclone remotes/list/copy both ways/delete |
+| `AppModelTests` | `AppModel` with all three engines: link download and persistence across relaunch, torrent lifecycle, remote browser (download, no overwrite, upload, folders, delete, pause/resume), engine failure and restart |
+| `ViewRenderTests` | every screen in three languages (light and dark); `DESCARCATOR_SNAPSHOT_DIR` writes PNGs |
+| `LocalizationTests`, `HardcodedTextGuardTests` | 1:1 trilingual tables, Info.plist names, no literal text, labelled icon buttons, SPDX headers |
+
+No test leaves the Mac: HTTP is served by a local `rclone serve http`, torrents are trackerless with DHT/PEX/LPD off.
+
+## Stabilization Notes (1.0.0)
+
+- aria2 runs with `continue=false`: with it on, aria2 would append to an unrelated same-named file.
+- `AppModel.refresh()` is single-flight; rclone starts are marked before they are awaited, so a transfer cannot be started twice.
+- rclone runs with `--local-no-clone`, bandwidth limits use `UP:DOWN` with byte suffixes, and pausing waits until the stopped job has finished.
+- Transmission's default partial-file folder (`~/Downloads`) is disabled; partial files stay in the chosen folder as `.part`.

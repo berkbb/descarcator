@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Dil dosyalarını (Resources/<dil>.lproj/*.strings) ve LKey'i strings_source.py'den üretir.
+# Kullanım: /opt/homebrew/opt/python@3/libexec/bin/python3 -I Scripts/dev/generate_strings.py
+import os, re, sys
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.dirname(__file__))
+from strings_source import GROUPS, INFO_PLIST
+
+HEADERS = {
+    "tr": "/* Descarcator arayüz metinleri — Türkçe (varsayılan dil). Anahtarlar LKey ile birebir aynıdır. */",
+    "en": "/* Descarcator interface strings — English. Keys match LKey 1:1. */",
+    "ro": "/* Textele interfeței Descarcator — română. Cheile corespund 1:1 cu LKey. */",
+}
+INFO_HEADERS = {"tr": "/* Uygulama Info.plist metinleri */", "en": "/* App Info.plist strings */", "ro": "/* Textele Info.plist ale aplicației */"}
+
+def esc(text):
+    return text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+seen = set()
+for _, rows in GROUPS:
+    for key, *_ in rows:
+        if key in seen: sys.exit(f"duplicate key {key}")
+        seen.add(key)
+
+for index, code in enumerate(["tr", "en", "ro"]):
+    lines = [HEADERS[code], ""]
+    for title, rows in GROUPS:
+        for row in rows:
+            lines.append(f'"{row[0]}" = "{esc(row[1 + index])}";')
+    path = os.path.join(ROOT, "Resources", f"{code}.lproj", "Localizable.strings")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    open(path, "w").write("\n".join(lines) + "\n")
+    info = [INFO_HEADERS[code]] + [f'"{k}" = "{esc(v)}";' for k, v in INFO_PLIST[code]]
+    open(os.path.join(ROOT, "Resources", f"{code}.lproj", "InfoPlist.strings"), "w").write("\n".join(info) + "\n")
+
+# LKey
+enum = ["/// Tüm arayüz metinlerinin anahtarları. Her anahtar tr/en/ro tablolarında birebir bulunmalıdır (testlerle denetlenir).",
+        "/// Scripts/dev/generate_strings.py ile strings_source.py'den üretilir; elle değiştirmeyin.",
+        "public enum LKey: String, CaseIterable, Sendable {"]
+for title, rows in GROUPS:
+    enum.append(f"    // {title}")
+    keys = [r[0] for r in rows]
+    line = "    case "
+    for key in keys:
+        piece = key + ", "
+        if len(line) + len(piece) > 120:
+            enum.append(line.rstrip(", "))
+            line = "    case "
+        line += piece
+    enum.append(line.rstrip(", "))
+enum.append("}")
+loc = os.path.join(ROOT, "Sources", "DescarcatorCore", "Localization.swift")
+src = open(loc).read()
+start = src.index("/// Tüm arayüz metinlerinin anahtarları.")
+end = src.index("}", src.index("public enum LKey")) + 1
+src = src[:start] + "\n".join(enum) + src[end:]
+open(loc, "w").write(src)
+print(f"{len(seen)} keys")

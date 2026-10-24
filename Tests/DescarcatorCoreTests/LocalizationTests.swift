@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+import Testing
+@testable import DescarcatorCore
+
+private let resources = packageRoot.appendingPathComponent("Resources")
+
+private func table(_ code: String, _ name: String = "Localizable") throws -> [String: String] {
+    try #require(StringTable.load(contentsOf: resources.appendingPathComponent("\(code).lproj/\(name).strings")))
+}
+
+/// "%@", "%ld", "%1$@" gibi biçim belirteçleri.
+private func specifiers(_ text: String) -> [String] {
+    let regex = try! NSRegularExpression(pattern: "%(\\d+\\$)?(@|ld|d)")
+    let range = NSRange(text.startIndex..., in: text)
+    return regex.matches(in: text, range: range).map { String(text[Range($0.range, in: text)!]) }.sorted()
+}
+
+@Test(arguments: AppLanguage.supportedCodes)
+func everyKeyIsTranslated(code: String) throws {
+    let strings = try table(code)
+    let expected = Set(LKey.allCases.map(\.rawValue))
+    let actual = Set(strings.keys)
+    #expect(expected.subtracting(actual).sorted() == [], "\(code) dilinde eksik anahtarlar")
+    #expect(actual.subtracting(expected).sorted() == [], "\(code) dilinde fazla anahtarlar")
+    #expect(strings.values.allSatisfy { !$0.isEmpty })
+}
+
+@Test(arguments: ["tr", "ro"])
+func formatSpecifiersMatchEnglish(code: String) throws {
+    let english = try table("en")
+    let other = try table(code)
+    for key in LKey.allCases {
+        #expect(specifiers(english[key.rawValue] ?? "") == specifiers(other[key.rawValue] ?? ""), "\(code): \(key.rawValue)")
+    }
+}
+
+/// Çeviri yerine İngilizce bırakılmış metin yakalanır (ürün adları ve dilde gerçekten aynı yazılan sözcükler hariç).
+@Test(arguments: ["tr", "ro"])
+func translationsAreNotEnglishFallbacks(code: String) throws {
+    let english = try table("en")
+    let other = try table(code)
+    // Dilde gerçekten aynı yazılanlar: "OK", "General" (ro), "Port" (ro), birimler ve hız biçimi.
+    let sameEverywhere: Set<String> = ["appName", "buttonOK", "settingsGeneral", "fieldPort", "speedFormat", "unitKBps"]
+    let identical = LKey.allCases.map(\.rawValue).filter { key in
+        guard let value = other[key], value == english[key], !sameEverywhere.contains(key) else { return false }
+        return value.contains(where: \.isLetter)
+    }
+    #expect(identical == [], "\(code) tablosunda çevrilmemiş görünen metinler")
+}
+
+/// Her dilin kendi dosyaları vardır; Info.plist adları her dilde aynı anahtarlarla bulunur.
+@Test func eachSupportedLanguageHasDedicatedFiles() throws {
+    var infoKeys: [Set<String>] = []
+    for code in AppLanguage.supportedCodes {
+        for name in ["Localizable", "InfoPlist"] {
+            let url = resources.appendingPathComponent("\(code).lproj/\(name).strings")
+            #expect(FileManager.default.fileExists(atPath: url.path), "\(code).lproj/\(name).strings")
+        }
+        let info = try table(code, "InfoPlist")
+        #expect(info["CFBundleDisplayName"] == "Descarcator" && info["CFBundleName"] == "Descarcator")
+        #expect(info["NSHumanReadableCopyright"]?.contains("GPL-3.0-or-later") == true)
+        infoKeys.append(Set(info.keys))
+    }
+    #expect(Set(infoKeys).count == 1)
+}
+
+/// Info.plist'teki belge türü ve bağlantı adları dil dosyalarında çevrilir.
+@Test func infoPlistNamesAreLocalized() throws {
+    let data = try Data(contentsOf: packageRoot.appendingPathComponent("Support/Info.plist"))
+    let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+    #expect(Set(plist["CFBundleLocalizations"] as? [String] ?? []) == Set(AppLanguage.supportedCodes))
+    let documents = (plist["CFBundleDocumentTypes"] as? [[String: Any]] ?? []).compactMap { $0["CFBundleTypeName"] as? String }
+    let urls = (plist["CFBundleURLTypes"] as? [[String: Any]] ?? []).compactMap { $0["CFBundleURLName"] as? String }
+    #expect(documents.count == 2 && urls == ["Magnet Link"])
+    for code in AppLanguage.supportedCodes {
+        let info = try table(code, "InfoPlist")
+        for name in documents + urls { #expect(info[name] != nil, "\(code): \(name)") }
+    }
+}
+
+@Test func resolvesSystemLanguage() {
+    #expect(AppLanguage.system.resolvedCode(preferredLanguages: ["ro-RO", "en-US"]) == "ro")
+    #expect(AppLanguage.system.resolvedCode(preferredLanguages: ["de-DE", "tr-TR"]) == "tr")
+    #expect(AppLanguage.system.resolvedCode(preferredLanguages: ["de-DE"]) == "en")
+    #expect(AppLanguage.tr.resolvedCode(preferredLanguages: ["en-US"]) == "tr")
+}
+
+@Test func stringTableFallsBackToEnglish() {
+    let strings = StringTable(tables: ["en": ["appName": "Descarcator", "unknown": "Unknown"], "tr": ["unknown": "Bilinmiyor"]])
+    #expect(strings.string(.unknown, language: "tr") == "Bilinmiyor")
+    #expect(strings.string(.appName, language: "tr") == "Descarcator")
+    #expect(strings.string(.buttonOK, language: "tr") == "buttonOK")
+}
+
+/// Dil dosyaları tek kaynaktan üretilir; kaynak ile dosyalar ayrışmamalı.
+@Test func stringsFilesMatchTheirSource() throws {
+    let source = try String(contentsOf: packageRoot.appendingPathComponent("Scripts/dev/strings_source.py"), encoding: .utf8)
+    for key in LKey.allCases {
+        #expect(source.contains("(\"\(key.rawValue)\", "), "\(key.rawValue) strings_source.py içinde yok")
+    }
+}

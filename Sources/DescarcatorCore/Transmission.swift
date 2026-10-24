@@ -1,0 +1,359 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+
+/// transmission-daemon RPC istemcisi (http://127.0.0.1:<kapı>/transmission/rpc). Temel kimlik doğrulama ve CSRF
+/// koruması için `X-Transmission-Session-Id` başlığı kullanılır: 409 yanıtında yeni kimlik alınıp istek yinelenir.
+/// Klasik (kebab-case) yöntem adları Transmission 3.x ve 4.x'te aynıdır.
+public actor TransmissionClient {
+    public let endpoint: URL
+    private let authorization: String
+    private let transport: any RPCTransport
+    private var sessionID: String?
+
+    public init(port: UInt16, user: String, password: String, transport: any RPCTransport) {
+        endpoint = URL(string: "http://127.0.0.1:\(port)/transmission/rpc")!
+        authorization = BasicAuth.header(user: user, password: password)
+        self.transport = transport
+    }
+
+    /// Listede istenen alanlar (dosya listeleri yalnızca ayrıntıda istenir).
+    public static let listFields: [JSONValue] = [
+        "hashString", "name", "status", "error", "errorString", "totalSize", "sizeWhenDone", "leftUntilDone",
+        "percentDone", "metadataPercentComplete", "rateDownload", "rateUpload", "eta", "uploadedEver", "uploadRatio",
+        "peersConnected", "peersSendingToUs", "peersGettingFromUs", "downloadDir", "addedDate", "doneDate",
+        "magnetLink", "queuePosition", "isFinished",
+    ]
+    public static let detailFields: [JSONValue] = listFields + ["files", "fileStats"]
+
+    @discardableResult
+    public func call(_ method: String, _ arguments: JSONValue = [:], timeout: TimeInterval = 15) async throws -> JSONValue {
+        let body = try (["method": .string(method), "arguments": arguments] as JSONValue).data()
+        for _ in 0..<2 {
+            var headers = ["Authorization": authorization]
+            if let sessionID { headers["X-Transmission-Session-Id"] = sessionID }
+            let response = try await transport.post(endpoint, headers: headers, body: body, timeout: timeout)
+            switch response.status {
+            case 409:
+                guard let id = response.headers["x-transmission-session-id"], !id.isEmpty else { throw RPCError.invalidResponse }
+                sessionID = id
+                continue
+            case 401, 403: throw RPCError.unauthorized
+            case 200: break
+            default: throw RPCError.http(response.status)
+            }
+            guard let json = try? JSONValue.decode(response.body) else { throw RPCError.invalidResponse }
+            let result = json["result"]?.string ?? ""
+            guard result == "success" else { throw RPCError.engine(result) }
+            return json["arguments"] ?? [:]
+        }
+        throw RPCError.invalidResponse
+    }
+
+    public func version() async throws -> String {
+        let version = try await call("session-get", ["fields": ["version"]])["version"]?.string ?? ""
+        return version.split(separator: " ").first.map(String.init) ?? version
+    }
+
+    public func torrents(fields: [JSONValue] = TransmissionClient.listFields, hashes: [String]? = nil) async throws -> [JSONValue] {
+        var arguments: [String: JSONValue] = ["fields": .array(fields)]
+        if let hashes { arguments["ids"] = .array(hashes.map(JSONValue.string)) }
+        return try await call("torrent-get", .object(arguments))["torrents"]?.array ?? []
+    }
+
+    /// Eklenen ya da zaten listede olan torrent.
+    public struct Added: Equatable, Sendable {
+        public let hash: String
+        public let name: String
+        public let isDuplicate: Bool
+    }
+
+    /// Magnet bağlantısı ya da .torrent adresi ekler (adresi daemon indirir).
+    public func add(link: String, directory: URL) async throws -> Added {
+        try Self.added(try await call("torrent-add", ["filename": .string(link), "download-dir": .string(directory.path)], timeout: 60))
+    }
+
+    /// .torrent dosyasının içeriğini ekler.
+    public func add(metainfo: Data, directory: URL) async throws -> Added {
+        try Self.added(try await call(
+            "torrent-add", ["metainfo": .string(metainfo.base64EncodedString()), "download-dir": .string(directory.path)]
+        ))
+    }
+
+    static func added(_ arguments: JSONValue) throws -> Added {
+        if let torrent = arguments["torrent-added"], let hash = torrent["hashString"]?.string {
+            return Added(hash: hash, name: torrent["name"]?.string ?? hash, isDuplicate: false)
+        }
+        if let torrent = arguments["torrent-duplicate"], let hash = torrent["hashString"]?.string {
+            return Added(hash: hash, name: torrent["name"]?.string ?? hash, isDuplicate: true)
+        }
+        throw RPCError.invalidResponse
+    }
+
+    /// `hashes` nil ise tüm torrentler.
+    public func start(_ hashes: [String]?) async throws { try await call("torrent-start", Self.ids(hashes)) }
+    public func stop(_ hashes: [String]?) async throws { try await call("torrent-stop", Self.ids(hashes)) }
+    public func verify(_ hashes: [String]) async throws { try await call("torrent-verify", Self.ids(hashes)) }
+    public func reannounce(_ hashes: [String]) async throws { try await call("torrent-reannounce", Self.ids(hashes)) }
+
+    /// Torrenti listeden kaldırır. Veriyi daemon hiçbir zaman silmez (`delete-local-data` her zaman false);
+    /// istenirse dosyaları uygulama Çöp Sepeti'ne taşır.
+    public func remove(_ hashes: [String]) async throws {
+        var arguments = Self.ids(hashes)
+        if case .object(var object) = arguments {
+            object["delete-local-data"] = false
+            arguments = .object(object)
+        }
+        try await call("torrent-remove", arguments)
+    }
+
+    public func setSession(_ values: [String: JSONValue]) async throws { try await call("session-set", .object(values)) }
+
+    /// Daemon'u düzgünce kapatır (durum dosyalarını yazar).
+    public func closeSession() async throws { try await call("session-close") }
+
+    static func ids(_ hashes: [String]?) -> JSONValue {
+        guard let hashes else { return [:] }
+        return ["ids": .array(hashes.map(JSONValue.string))]
+    }
+}
+
+/// Transmission durumlarını ortak aktarım biçimine çevirir.
+public enum TransmissionMapper {
+    /// tr_torrent_activity: 0 durdu, 1 denetim sırası, 2 denetleniyor, 3 indirme sırası, 4 indiriyor, 5 gönderme sırası,
+    /// 6 gönderiyor. `error`: 0 yok, 1 izleyici uyarısı, 2 izleyici hatası, 3 yerel hata (aktarım durur).
+    public static func transfer(from torrent: JSONValue) -> Transfer? {
+        guard let hash = torrent["hashString"]?.string, !hash.isEmpty else { return nil }
+        let code = torrent["status"]?.int ?? 0
+        let sizeWhenDone = torrent["sizeWhenDone"]?.int64 ?? 0
+        let left = torrent["leftUntilDone"]?.int64 ?? 0
+        let metadataDone = (torrent["metadataPercentComplete"]?.double ?? 1) >= 1
+        let percentDone = torrent["percentDone"]?.double ?? 0
+        let complete = metadataDone && sizeWhenDone > 0 && left == 0 && percentDone >= 1
+        let error = torrent["error"]?.int ?? 0
+
+        var status: TransferStatus = switch code {
+        case 1, 2: .checking
+        case 3: .queued
+        case 4: metadataDone ? .downloading : .fetchingMetadata
+        case 5, 6: .seeding
+        default: complete ? .completed : .paused
+        }
+        if error == 3 { status = .failed }
+        if status == .queued, !metadataDone { status = .fetchingMetadata }
+
+        let speed = torrent["rateDownload"]?.int64 ?? 0
+        let eta = torrent["eta"]?.int ?? -1
+        let ratio = torrent["uploadRatio"]?.double ?? -1
+        let directory = torrent["downloadDir"]?.string.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
+        let name = torrent["name"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? hash
+        let message = torrent["errorString"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+        let files = (torrent["files"]?.array ?? []).enumerated().map { index, file in
+            TransferFile(
+                path: file["name"]?.string ?? "",
+                length: file["length"]?.int64 ?? 0,
+                completed: file["bytesCompleted"]?.int64 ?? 0,
+                isWanted: torrent["fileStats"]?.array?[safe: index]?["wanted"]?.bool ?? true
+            )
+        }
+        return Transfer(
+            id: TransferID(engine: .transmission, native: hash),
+            name: name,
+            status: status,
+            totalBytes: metadataDone && sizeWhenDone > 0 ? sizeWhenDone : nil,
+            completedBytes: max(0, sizeWhenDone - left),
+            uploadedBytes: torrent["uploadedEver"]?.int64 ?? 0,
+            downloadSpeed: speed,
+            uploadSpeed: torrent["rateUpload"]?.int64 ?? 0,
+            etaSeconds: status == .downloading && eta >= 0 ? eta : nil,
+            connections: torrent["peersConnected"]?.int,
+            seeders: torrent["peersSendingToUs"]?.int,
+            leechers: torrent["peersGettingFromUs"]?.int,
+            ratio: ratio >= 0 ? ratio : nil,
+            directory: directory,
+            localPath: directory.flatMap { metadataDone ? $0.appendingPathComponent(name) : nil },
+            source: torrent["magnetLink"]?.string,
+            errorMessage: error != 0 ? message : nil,
+            addedAt: date(torrent["addedDate"]),
+            finishedAt: date(torrent["doneDate"]),
+            queuePosition: torrent["queuePosition"]?.int,
+            files: files,
+            isWarning: error == 1 || error == 2
+        )
+    }
+
+    static func date(_ value: JSONValue?) -> Date? {
+        guard let seconds = value?.int64, seconds > 0 else { return nil }
+        return Date(timeIntervalSince1970: TimeInterval(seconds))
+    }
+}
+
+/// transmission-daemon ayarları (settings.json). Daemon dosyayı kapanırken yeniden yazar; uygulama her açılışta kendi
+/// değerlerini (RPC kapısı, parola, klasörler) üzerine yazar. Çalışırken değişen ayarlar `session-set` ile gönderilir.
+public enum TransmissionConfiguration {
+    public enum Encryption: Int, Codable, CaseIterable, Sendable {
+        case allowed = 0
+        case preferred = 1
+        case required = 2
+    }
+
+    public struct Settings: Equatable, Sendable {
+        public var downloadQueueSize: Int
+        /// Bayt/saniye; 0 sınırsız.
+        public var downloadLimit: Int64
+        public var uploadLimit: Int64
+        /// nil: oran sınırı yok (gönderim elle durdurulana kadar sürer).
+        public var seedRatioLimit: Double?
+        public var peerPort: Int
+        public var portForwarding: Bool
+        public var dht: Bool
+        public var pex: Bool
+        public var lpd: Bool
+        public var encryption: Encryption
+
+        public init(downloadQueueSize: Int = 5, downloadLimit: Int64 = 0, uploadLimit: Int64 = 0, seedRatioLimit: Double? = nil,
+                    peerPort: Int = 51413, portForwarding: Bool = true, dht: Bool = true, pex: Bool = true, lpd: Bool = true,
+                    encryption: Encryption = .preferred) {
+            self.downloadQueueSize = downloadQueueSize
+            self.downloadLimit = downloadLimit
+            self.uploadLimit = uploadLimit
+            self.seedRatioLimit = seedRatioLimit
+            self.peerPort = peerPort
+            self.portForwarding = portForwarding
+            self.dht = dht
+            self.pex = pex
+            self.lpd = lpd
+            self.encryption = encryption
+        }
+
+        /// Çalışırken değiştirilebilen değerler (settings.json ile aynı adlar). Hız sınırları KB/sn'dir (1000 bayt).
+        public var sessionValues: [String: JSONValue] {
+            let down = max(0, downloadLimit) / 1000
+            let up = max(0, uploadLimit) / 1000
+            return [
+                "download-queue-enabled": true,
+                "download-queue-size": .number(Double(min(max(downloadQueueSize, 1), 50))),
+                "speed-limit-down-enabled": .bool(downloadLimit > 0),
+                "speed-limit-down": .number(Double(max(1, down))),
+                "speed-limit-up-enabled": .bool(uploadLimit > 0),
+                "speed-limit-up": .number(Double(max(1, up))),
+                "seedRatioLimited": .bool(seedRatioLimit != nil),
+                "seedRatioLimit": .number(max(0, seedRatioLimit ?? 2)),
+                "peer-port": .number(Double(min(max(peerPort, 1024), 65535))),
+                "port-forwarding-enabled": .bool(portForwarding),
+                "dht-enabled": .bool(dht),
+                "pex-enabled": .bool(pex),
+                "lpd-enabled": .bool(lpd),
+                "encryption": .string(["tolerated", "preferred", "required"][encryption.rawValue]),
+            ]
+        }
+    }
+
+    /// settings.json içeriği: var olan dosyanın değerleri korunur, uygulamanın değerleri üzerine yazılır.
+    public static func settings(existing: JSONValue?, port: UInt16, user: String, password: String,
+                                downloadDirectory: URL, settings: Settings) -> JSONValue {
+        var values = existing?.object ?? [:]
+        let fixed: [String: JSONValue] = [
+            "rpc-enabled": true,
+            "rpc-bind-address": "127.0.0.1",
+            "rpc-port": .number(Double(port)),
+            "rpc-authentication-required": true,
+            "rpc-username": .string(user),
+            // Daemon düz parolayı ilk açılışta tuzlu özetiyle değiştirir.
+            "rpc-password": .string(password),
+            "rpc-whitelist-enabled": true,
+            "rpc-whitelist": "127.0.0.1,::1",
+            "rpc-host-whitelist-enabled": true,
+            "rpc-host-whitelist": "",
+            "download-dir": .string(downloadDirectory.path),
+            // Yarım dosyalar indirme klasöründe ".part" uzantısıyla durur; başka bir klasöre (ör. ~/Downloads) yazılmaz.
+            "incomplete-dir-enabled": false,
+            "rename-partial-files": true,
+            "start-added-torrents": true,
+            "trash-original-torrent-files": false,
+            "watch-dir-enabled": false,
+            "script-torrent-added-enabled": false,
+            "script-torrent-done-enabled": false,
+            "script-torrent-done-seeding-enabled": false,
+            "umask": "022",
+            "message-level": 2,
+            "ratio-limit-enabled": .bool(settings.seedRatioLimit != nil),
+            "ratio-limit": .number(max(0, settings.seedRatioLimit ?? 2)),
+            "encryption": .number(Double(settings.encryption.rawValue)),
+        ]
+        values.merge(fixed) { _, new in new }
+        var session = settings.sessionValues
+        // settings.json'da oran ve şifreleme adları farklıdır (yukarıda yazıldı).
+        session.removeValue(forKey: "seedRatioLimited")
+        session.removeValue(forKey: "seedRatioLimit")
+        session.removeValue(forKey: "encryption")
+        values.merge(session) { _, new in new }
+        return .object(values)
+    }
+}
+
+/// transmission-daemon sürecini başlatır, yönetir ve kapatır.
+public actor TransmissionService {
+    public let configDirectory: URL
+    private let transport: any RPCTransport
+    private var process: EngineProcess?
+    public private(set) var client: TransmissionClient?
+
+    public init(configDirectory: URL, transport: any RPCTransport = LoopbackTransport()) {
+        self.configDirectory = configDirectory
+        self.transport = transport
+    }
+
+    public var isRunning: Bool { process?.isRunning == true }
+
+    public func start(executable: URL, downloadDirectory: URL, settings: TransmissionConfiguration.Settings,
+                      onExit: @escaping @Sendable (String) -> Void) async throws -> String {
+        await stop()
+        try PrivateFiles.directory(configDirectory)
+        try FileManager.default.createDirectory(at: downloadDirectory, withIntermediateDirectories: true)
+        let user = "descarcator"
+        let password = Secret.token()
+        let configDirectory = self.configDirectory
+        let transport = self.transport
+        let settingsFile = configDirectory.appendingPathComponent("settings.json")
+        let started = try await EngineLaunch.start(
+            makeProcess: { port in
+                let existing = (try? Data(contentsOf: settingsFile)).flatMap { try? JSONValue.decode($0) }
+                let values = TransmissionConfiguration.settings(
+                    existing: existing, port: port, user: user, password: password,
+                    downloadDirectory: downloadDirectory, settings: settings
+                )
+                try PrivateFiles.write(try values.data(), to: settingsFile)
+                return EngineProcess(
+                    executableURL: executable,
+                    arguments: ["--foreground", "--config-dir", configDirectory.path, "--log-level=error"],
+                    environment: EngineProcess.baseEnvironment(extra: ["TRANSMISSION_HOME": configDirectory.path]),
+                    workingDirectory: configDirectory
+                )
+            },
+            makeClient: { TransmissionClient(port: $0, user: user, password: password, transport: transport) },
+            isReady: { (try? await $0.version()) != nil }
+        )
+        process = started.process
+        client = started.client
+        let watched = started.process
+        watched.onExit { [weak watched] _ in onExit(watched?.diagnostic() ?? "") }
+        return (try? await started.client.version()) ?? ""
+    }
+
+    public func stop() async {
+        guard let process else { return }
+        self.process = nil
+        let client = self.client
+        self.client = nil
+        process.onExit { _ in }
+        if process.isRunning, let client {
+            _ = try? await client.closeSession()
+            if await process.waitUntilExit(timeout: 8) { return }
+        }
+        await process.terminate()
+    }
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}

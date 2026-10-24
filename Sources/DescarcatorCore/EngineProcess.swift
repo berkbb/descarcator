@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Darwin
+import Foundation
+import Security
+
+/// Uzun süre çalışan bir motor süreci (aria2c, transmission-daemon, rclone rcd).
+///
+/// - Çıktı borular üzerinden sürekli okunur (dolup motoru durdurmasın); yalnızca son `tailLimit` bayt tanı için saklanır.
+/// - Süreç `ChildProcessGuard`'a kaydedilir: uygulama çökse ya da sonlandırılsa da motor yetim kalmaz.
+/// - Gizli bilgiler (RPC parolaları) komut satırında değil, 0600 izinli yapılandırma dosyalarında ya da ortam
+///   değişkenlerinde verilir: komut satırı `ps` ile her kullanıcıya görünür.
+public final class EngineProcess: @unchecked Sendable {
+    public let executableURL: URL
+    public let arguments: [String]
+    public let environment: [String: String]
+
+    private let process = Process()
+    private let stdoutPipe = Pipe()
+    private let stderrPipe = Pipe()
+    private let lock = NSLock()
+    private var tail = Data()
+    private var exitHandler: (@Sendable (Int32) -> Void)?
+    private var exited = false
+    private var exitStatus: Int32 = 0
+
+    /// Tanı için saklanan çıktının en çok uzunluğu.
+    public static let tailLimit = 16 << 10
+    /// SIGTERM'den sonra beklenen en uzun süre; motor kapanmazsa SIGKILL gönderilir.
+    public static let terminateGracePeriod: TimeInterval = 8
+
+    public init(executableURL: URL, arguments: [String], environment: [String: String], workingDirectory: URL? = nil) {
+        self.executableURL = executableURL
+        self.arguments = arguments
+        self.environment = environment
+        process.executableURL = executableURL
+        process.arguments = arguments
+        process.environment = environment
+        if let workingDirectory { process.currentDirectoryURL = workingDirectory }
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = stdoutPipe
+        process.standardError = stderrPipe
+    }
+
+    /// Motorlara verilen sade ortam: kullanıcı ortamındaki değişkenler (vekil sunucular, dil, kitaplık yolları) sızmaz;
+    /// iletiler İngilizce ve kararlıdır (`LC_ALL=C`).
+    public static func baseEnvironment(extra: [String: String] = [:]) -> [String: String] {
+        let current = ProcessInfo.processInfo.environment
+        var environment: [String: String] = [
+            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+            "LC_ALL": "C",
+            "LANG": "C",
+        ]
+        for key in ["HOME", "USER", "LOGNAME", "TMPDIR"] {
+            if let value = current[key] { environment[key] = value }
+        }
+        environment.merge(extra) { _, new in new }
+        return environment
+    }
+
+    public var pid: Int32 { process.processIdentifier }
+
+    public var isRunning: Bool { process.isRunning }
+
+    /// Motor bittiğinde (beklenmedik çöküş dahil) bir kez çağrılır.
+    public func onExit(_ handler: @escaping @Sendable (Int32) -> Void) {
+        let run: Bool = lock.withLock {
+            if exited { return true }
+            exitHandler = handler
+            return false
+        }
+        if run { handler(lock.withLock { exitStatus }) }
+    }
+
+    public func start() throws {
+        process.terminationHandler = { [weak self] finished in
+            ChildProcessGuard.unregister(finished.processIdentifier)
+            guard let self else { return }
+            let handler: (@Sendable (Int32) -> Void)? = self.lock.withLock {
+                self.exited = true
+                self.exitStatus = finished.terminationStatus
+                defer { self.exitHandler = nil }
+                return self.exitHandler
+            }
+            handler?(finished.terminationStatus)
+        }
+        do {
+            try process.run()
+        } catch {
+            process.terminationHandler = nil
+            throw EngineError.launchFailed(error.localizedDescription)
+        }
+        let pid = process.processIdentifier
+        ChildProcessGuard.register(pid, name: executableURL.lastPathComponent)
+        if !process.isRunning { ChildProcessGuard.unregister(pid) }
+        startReader(stdoutPipe)
+        startReader(stderrPipe)
+    }
+
+    /// Son çıktı (tanı için); görünmez karakterler gösterilirken `OpenSafety.visibleName` ile görünür yapılır.
+    public var outputTail: String {
+        lock.withLock { String(decoding: tail, as: UTF8.self) }
+    }
+
+    /// Çıktının son birkaç anlamlı satırı.
+    public func diagnostic(lines limit: Int = 4) -> String {
+        outputTail.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .suffix(limit)
+            .joined(separator: "\n")
+    }
+
+    /// SIGTERM gönderir (motorlar durumlarını kaydedip çıkar); süre dolarsa SIGKILL. Süreç bitince döner.
+    public func terminate(gracePeriod: TimeInterval = EngineProcess.terminateGracePeriod) async {
+        guard process.isRunning else { return }
+        process.terminate()
+        let deadline = Date().addingTimeInterval(gracePeriod)
+        while process.isRunning, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        if process.isRunning {
+            kill(process.processIdentifier, SIGKILL)
+            while process.isRunning { try? await Task.sleep(for: .milliseconds(20)) }
+        }
+    }
+
+    /// Süreç kendiliğinden bitene kadar bekler (en çok `timeout` saniye). - Returns: Bitti mi?
+    @discardableResult
+    public func waitUntilExit(timeout: TimeInterval) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while process.isRunning, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return !process.isRunning
+    }
+
+    private func startReader(_ pipe: Pipe) {
+        let handle = pipe.fileHandleForReading
+        let thread = Thread { [weak self] in
+            while true {
+                let data = handle.availableData
+                if data.isEmpty { break }
+                self?.append(data)
+            }
+        }
+        thread.name = "EngineProcess.reader"
+        thread.start()
+    }
+
+    private func append(_ data: Data) {
+        lock.withLock {
+            tail.append(data)
+            if tail.count > Self.tailLimit { tail = Data(tail.suffix(Self.tailLimit)) }
+        }
+    }
+}
+
+/// Motor başlatma ve yönetim hataları.
+public enum EngineError: Error, Equatable, Sendable {
+    /// Paketteki (ya da Ayarlar'da seçilen) motor bulunamadı.
+    case notFound(EngineKind)
+    case launchFailed(String)
+    /// Motor başladı ama RPC zamanında yanıt vermedi ya da hemen kapandı; çıktısının son satırları.
+    case notResponding(String)
+    case invalidPath(String)
+}
+
+/// Yalnızca 127.0.0.1'de boş bir TCP kapısı bulur. Kapı hemen bırakılır; motor kapıyı açamazsa başlatıcı yenisini dener.
+public enum LoopbackPort {
+    public static func free() -> UInt16? {
+        let socketFD = socket(AF_INET, SOCK_STREAM, 0)
+        guard socketFD >= 0 else { return nil }
+        defer { close(socketFD) }
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = 0
+        address.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(socketFD, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        guard bound == 0 else { return nil }
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let named = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(socketFD, $0, &length) }
+        }
+        guard named == 0 else { return nil }
+        let port = UInt16(bigEndian: address.sin_port)
+        return port > 0 ? port : nil
+    }
+}
+
+/// RPC parolaları için rastgele, URL ve yapılandırma dosyalarında güvenli simgeler.
+public enum Secret {
+    public static func token(bytes count: Int = 24) -> String {
+        var bytes = [UInt8](repeating: 0, count: count)
+        let status = SecRandomCopyBytes(kSecRandomDefault, count, &bytes)
+        if status != errSecSuccess {
+            for index in bytes.indices { bytes[index] = UInt8.random(in: .min ... .max) }
+        }
+        return Data(bytes).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+}
+
+/// Uygulamanın kendi dosyaları için yalnızca sahibin erişebildiği klasör ve dosyalar.
+public enum PrivateFiles {
+    @discardableResult
+    public static func directory(_ url: URL) throws -> URL {
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        chmod(url.path, 0o700)
+        return url
+    }
+
+    /// Dosyayı 0600 izinle atomik olarak yazar (önce geçici dosya, sonra yeniden adlandırma).
+    public static func write(_ data: Data, to url: URL) throws {
+        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString)")
+        guard FileManager.default.createFile(atPath: temporary.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        do {
+            let handle = try FileHandle(forWritingTo: temporary)
+            try handle.write(contentsOf: data)
+            try handle.close()
+            if rename(temporary.path, url.path) != 0 { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            throw error
+        }
+    }
+}

@@ -1,0 +1,362 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+
+/// aria2'nin JSON-RPC istemcisi (http://127.0.0.1:<kapı>/jsonrpc). Her çağrıda "token:<gizli>" ilk parametredir.
+public struct Aria2Client: Sendable {
+    public let endpoint: URL
+    let secret: String
+    let transport: any RPCTransport
+
+    public init(port: UInt16, secret: String, transport: any RPCTransport) {
+        endpoint = URL(string: "http://127.0.0.1:\(port)/jsonrpc")!
+        self.secret = secret
+        self.transport = transport
+    }
+
+    /// Durum sorgularında istenen alanlar (dosya listeleri dahil; aria2 kuyruğu küçüktür).
+    public static let statusKeys: [JSONValue] = [
+        "gid", "status", "totalLength", "completedLength", "uploadLength", "downloadSpeed", "uploadSpeed", "connections",
+        "errorCode", "errorMessage", "dir", "files", "followedBy", "following", "bittorrent", "numSeeders",
+    ]
+    /// Bir sorguda istenen en çok bekleyen ve bitmiş indirme.
+    public static let pageSize = 1000
+
+    func request(_ method: String, _ params: [JSONValue]) -> JSONValue {
+        ["jsonrpc": "2.0", "id": .string(UUID().uuidString), "method": .string(method),
+         "params": .array([.string("token:\(secret)")] + params)]
+    }
+
+    @discardableResult
+    public func call(_ method: String, _ params: [JSONValue] = [], timeout: TimeInterval = 10) async throws -> JSONValue {
+        let response = try await transport.post(endpoint, headers: [:], body: try request(method, params).data(), timeout: timeout)
+        guard let json = try? JSONValue.decode(response.body) else { throw RPCError.http(response.status) }
+        if let error = json["error"] {
+            let message = error["message"]?.string ?? ""
+            throw message == "Unauthorized" ? RPCError.unauthorized : RPCError.engine(message)
+        }
+        guard let result = json["result"] else { throw RPCError.invalidResponse }
+        return result
+    }
+
+    public func version() async throws -> String {
+        try await call("aria2.getVersion")["version"]?.string ?? ""
+    }
+
+    /// Bağlantıları tek bir indirme olarak ekler (aynı dosyanın yansıları). - Returns: GID.
+    public func addURIs(_ uris: [String], directory: URL) async throws -> String {
+        let result = try await call("aria2.addUri", [.array(uris.map(JSONValue.string)), ["dir": .string(directory.path)]])
+        guard let gid = result.string else { throw RPCError.invalidResponse }
+        return gid
+    }
+
+    /// Metalink dosyasının içeriğini ekler. - Returns: Oluşan indirmelerin GID'leri.
+    public func addMetalink(_ data: Data, directory: URL) async throws -> [String] {
+        let result = try await call("aria2.addMetalink", [.string(data.base64EncodedString()), ["dir": .string(directory.path)]], timeout: 30)
+        return result.array?.compactMap(\.string) ?? []
+    }
+
+    public func pause(_ gid: String) async throws { try await call("aria2.forcePause", [.string(gid)]) }
+    public func unpause(_ gid: String) async throws { try await call("aria2.unpause", [.string(gid)]) }
+    public func pauseAll() async throws { try await call("aria2.forcePauseAll") }
+    public func unpauseAll() async throws { try await call("aria2.unpauseAll") }
+
+    /// İndirmeyi durdurup listeden kaldırır (bitmiş ya da hatalı olanın sonucu silinir). Dosyalara dokunmaz.
+    public func remove(_ gid: String) async throws {
+        do {
+            try await call("aria2.forceRemove", [.string(gid)])
+            // forceRemove eşzamanlı değildir; sonuç kaydı durduktan sonra silinebilir.
+            for _ in 0..<20 {
+                if (try? await call("aria2.removeDownloadResult", [.string(gid)])) != nil { return }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+        } catch RPCError.engine {
+            // Etkin değilse (bitmiş, hatalı, kaldırılmış) yalnızca sonucu silinir.
+            _ = try? await call("aria2.removeDownloadResult", [.string(gid)])
+        }
+    }
+
+    /// Etkin, bekleyen ve bitmiş tüm indirmelerin durumu (tek istek: system.multicall).
+    public func statuses() async throws -> [JSONValue] {
+        func entry(_ method: String, _ extra: [JSONValue]) -> JSONValue {
+            ["methodName": .string(method), "params": .array([.string("token:\(secret)")] + extra)]
+        }
+        let keys = JSONValue.array(Self.statusKeys)
+        let calls: JSONValue = [
+            entry("aria2.tellActive", [keys]),
+            entry("aria2.tellWaiting", [0, .number(Double(Self.pageSize)), keys]),
+            entry("aria2.tellStopped", [0, .number(Double(Self.pageSize)), keys]),
+        ]
+        let body: JSONValue = ["jsonrpc": "2.0", "id": .string(UUID().uuidString), "method": "system.multicall", "params": [calls]]
+        let response = try await transport.post(endpoint, headers: [:], body: try body.data(), timeout: 10)
+        guard let json = try? JSONValue.decode(response.body) else { throw RPCError.http(response.status) }
+        if let error = json["error"] {
+            let message = error["message"]?.string ?? ""
+            throw message == "Unauthorized" ? RPCError.unauthorized : RPCError.engine(message)
+        }
+        guard let results = json["result"]?.array else { throw RPCError.invalidResponse }
+        var all: [JSONValue] = []
+        for result in results {
+            // Başarılı her çağrı tek öğeli bir dizi döndürür; hata ise {faultCode, faultString}.
+            if let fault = result["faultString"]?.string { throw RPCError.engine(fault) }
+            all += result.array?.first?.array ?? []
+        }
+        return all
+    }
+
+    public func changeGlobalOptions(_ options: [String: String]) async throws {
+        try await call("aria2.changeGlobalOption", [.object(options.mapValues(JSONValue.string))])
+    }
+
+    public func saveSession() async throws { try await call("aria2.saveSession") }
+    public func shutdown() async throws { try await call("aria2.shutdown") }
+}
+
+/// aria2 durumlarını ortak aktarım biçimine çevirir.
+public enum Aria2Mapper {
+    /// - Returns: nil: kaldırılmış indirmeler ve kendisi indirme olmayan Metalink üst kayıtları (`followedBy`).
+    public static func transfer(from status: JSONValue) -> Transfer? {
+        guard let gid = status["gid"]?.string, !gid.isEmpty else { return nil }
+        let state = status["status"]?.string ?? ""
+        if state == "removed" { return nil }
+        if let followers = status["followedBy"]?.array, !followers.isEmpty { return nil }
+
+        let total = status["totalLength"]?.int64 ?? 0
+        let completed = status["completedLength"]?.int64 ?? 0
+        let speed = status["downloadSpeed"]?.int64 ?? 0
+        let directory = status["dir"]?.string.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
+        let files = status["files"]?.array ?? []
+        let paths = files.compactMap { $0["path"]?.string }.filter { !$0.isEmpty }
+        let firstURI = files.first?["uris"]?.array?.first?["uri"]?.string
+
+        let transferStatus: TransferStatus = switch state {
+        case "active": total > 0 && completed >= total && status["bittorrent"] != nil ? .seeding : .downloading
+        case "waiting": .queued
+        case "paused": .paused
+        case "error": .failed
+        case "complete": .completed
+        default: .paused
+        }
+
+        let localPath = topLevelItem(paths: paths, directory: directory)
+        let name = status["bittorrent"]?["info"]?["name"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+            ?? localPath?.lastPathComponent
+            ?? firstURI.flatMap(nameFromURI)
+            ?? gid
+        let errorCode = status["errorCode"]?.string ?? "0"
+        let errorMessage = transferStatus == .failed || errorCode != "0" ? status["errorMessage"]?.string.flatMap { $0.isEmpty ? nil : $0 } : nil
+
+        return Transfer(
+            id: TransferID(engine: .aria2, native: gid),
+            name: name,
+            status: transferStatus,
+            totalBytes: total > 0 ? total : nil,
+            completedBytes: completed,
+            uploadedBytes: status["uploadLength"]?.int64 ?? 0,
+            downloadSpeed: transferStatus == .downloading ? speed : 0,
+            uploadSpeed: status["uploadSpeed"]?.int64 ?? 0,
+            etaSeconds: transferStatus == .downloading ? TransferMath.eta(total: total, completed: completed, speed: speed) : nil,
+            connections: status["connections"]?.int,
+            seeders: status["numSeeders"]?.int,
+            directory: directory,
+            localPath: localPath,
+            source: firstURI,
+            errorMessage: errorMessage,
+            files: files.compactMap { file -> TransferFile? in
+                guard let path = file["path"]?.string, !path.isEmpty else { return nil }
+                return TransferFile(
+                    path: relative(path, to: directory), length: file["length"]?.int64 ?? 0,
+                    completed: file["completedLength"]?.int64 ?? 0, isWanted: file["selected"]?.bool ?? true
+                )
+            }
+        )
+    }
+
+    /// Tek dosyada dosyanın kendisi; çok dosyada indirme klasörünün altındaki ortak üst klasör.
+    static func topLevelItem(paths: [String], directory: URL?) -> URL? {
+        guard let first = paths.first else { return nil }
+        if paths.count == 1 { return URL(fileURLWithPath: first) }
+        guard let directory else { return URL(fileURLWithPath: first) }
+        let prefix = directory.standardizedFileURL.path + "/"
+        let components = paths.compactMap { path -> String? in
+            guard path.hasPrefix(prefix) else { return nil }
+            return path.dropFirst(prefix.count).split(separator: "/").first.map(String.init)
+        }
+        guard let top = components.first, components.count == paths.count, components.allSatisfy({ $0 == top }) else {
+            return URL(fileURLWithPath: first)
+        }
+        return directory.appendingPathComponent(top)
+    }
+
+    static func relative(_ path: String, to directory: URL?) -> String {
+        guard let directory else { return path }
+        let prefix = directory.standardizedFileURL.path + "/"
+        return path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : path
+    }
+
+    /// Bağlantının son bileşeni ("dosya.iso"); yoksa sunucu adı.
+    public static func nameFromURI(_ uri: String) -> String? {
+        guard let url = URL(string: uri) else { return nil }
+        let last = url.lastPathComponent
+        if !last.isEmpty, last != "/" { return last.removingPercentEncoding ?? last }
+        return url.host
+    }
+}
+
+/// aria2'nin yapılandırma dosyası (gizli RPC simgesi komut satırında görünmesin diye dosyayla verilir).
+public enum Aria2Configuration {
+    public struct Settings: Equatable, Sendable {
+        public var maxConcurrent: Int
+        public var connectionsPerServer: Int
+        /// Bayt/saniye; 0 sınırsız.
+        public var downloadLimit: Int64
+        public var uploadLimit: Int64
+
+        public init(maxConcurrent: Int = 5, connectionsPerServer: Int = 8, downloadLimit: Int64 = 0, uploadLimit: Int64 = 0) {
+            self.maxConcurrent = maxConcurrent
+            self.connectionsPerServer = connectionsPerServer
+            self.downloadLimit = downloadLimit
+            self.uploadLimit = uploadLimit
+        }
+
+        /// aria2'nin kabul ettiği aralıklar.
+        public var clamped: Settings {
+            Settings(
+                maxConcurrent: min(max(maxConcurrent, 1), 50), connectionsPerServer: min(max(connectionsPerServer, 1), 16),
+                downloadLimit: max(0, downloadLimit), uploadLimit: max(0, uploadLimit)
+            )
+        }
+
+        /// Çalışırken değiştirilebilen genel seçenekler.
+        public var runtimeOptions: [String: String] {
+            let settings = clamped
+            return [
+                "max-concurrent-downloads": String(settings.maxConcurrent),
+                "max-overall-download-limit": String(settings.downloadLimit),
+                "max-overall-upload-limit": String(settings.uploadLimit),
+            ]
+        }
+    }
+
+    /// Yapılandırma metni. Değerlerde satır sonu bulunamaz (yeni bir seçenek eklenemesin).
+    public static func text(port: UInt16, secret: String, downloadDirectory: URL, session: URL, sessionExists: Bool,
+                            parentPID: Int32, settings: Settings) throws -> String {
+        let settings = settings.clamped
+        var options: [(String, String)] = [
+            ("enable-rpc", "true"),
+            ("rpc-listen-port", String(port)),
+            ("rpc-listen-all", "false"),
+            ("rpc-allow-origin-all", "false"),
+            ("rpc-secret", secret),
+            ("rpc-max-request-size", "16M"),
+            ("dir", downloadDirectory.path),
+            // "continue" kapalı: denetim dosyası (.aria2) olmayan aynı adlı bir dosyaya kaldığı yerden yazılmaz (ilgisiz bir
+            // dosya bozulurdu). aria2 kendi yarım indirmelerini denetim dosyasıyla yine sürdürür.
+            ("continue", "false"),
+            ("max-concurrent-downloads", String(settings.maxConcurrent)),
+            ("max-connection-per-server", String(settings.connectionsPerServer)),
+            ("split", String(settings.connectionsPerServer)),
+            ("min-split-size", "1M"),
+            ("max-overall-download-limit", String(settings.downloadLimit)),
+            ("max-overall-upload-limit", String(settings.uploadLimit)),
+            // Var olan dosyanın üzerine yazılmaz: aynı adlı dosya varsa yeni ad verilir ("dosya.1.iso").
+            ("auto-file-renaming", "true"),
+            ("allow-overwrite", "false"),
+            ("file-allocation", "none"),
+            ("remote-time", "true"),
+            ("content-disposition-default-utf8", "true"),
+            ("check-certificate", "true"),
+            // .torrent bağlantıları dosya olarak iner; torrentleri Transmission yönetir. Metalink izlenir.
+            ("follow-torrent", "false"),
+            ("follow-metalink", "true"),
+            ("enable-dht", "false"),
+            ("enable-dht6", "false"),
+            ("bt-enable-lpd", "false"),
+            ("enable-peer-exchange", "false"),
+            ("max-tries", "5"),
+            ("retry-wait", "3"),
+            ("connect-timeout", "30"),
+            ("timeout", "60"),
+            ("disk-cache", "16M"),
+            ("save-session", session.path),
+            ("save-session-interval", "15"),
+            ("force-save", "false"),
+            // Uygulama SIGKILL ile kapansa da aria2 kendiliğinden kapanır.
+            ("stop-with-process", String(parentPID)),
+            ("quiet", "true"),
+            ("summary-interval", "0"),
+            ("console-log-level", "error"),
+        ]
+        if sessionExists { options.append(("input-file", session.path)) }
+        for (key, value) in options where value.contains(where: \.isNewline) {
+            throw EngineError.invalidPath("\(key)")
+        }
+        return options.map { "\($0.0)=\($0.1)" }.joined(separator: "\n") + "\n"
+    }
+}
+
+/// aria2 sürecini başlatır, yönetir ve kapatır.
+public actor Aria2Service {
+    public let stateDirectory: URL
+    private let transport: any RPCTransport
+    private var process: EngineProcess?
+    public private(set) var client: Aria2Client?
+
+    public init(stateDirectory: URL, transport: any RPCTransport = LoopbackTransport()) {
+        self.stateDirectory = stateDirectory
+        self.transport = transport
+    }
+
+    var session: URL { stateDirectory.appendingPathComponent("aria2.session") }
+    var configuration: URL { stateDirectory.appendingPathComponent("aria2.conf") }
+
+    public var isRunning: Bool { process?.isRunning == true }
+
+    /// - Parameter onExit: Motor beklenmedik biçimde kapanırsa çağrılır (son çıktı satırlarıyla).
+    public func start(executable: URL, downloadDirectory: URL, settings: Aria2Configuration.Settings,
+                      onExit: @escaping @Sendable (String) -> Void) async throws -> String {
+        await stop()
+        try PrivateFiles.directory(stateDirectory)
+        try FileManager.default.createDirectory(at: downloadDirectory, withIntermediateDirectories: true)
+        let secret = Secret.token()
+        let session = self.session
+        let configuration = self.configuration
+        let stateDirectory = self.stateDirectory
+        let transport = self.transport
+        let started = try await EngineLaunch.start(
+            makeProcess: { port in
+                let text = try Aria2Configuration.text(
+                    port: port, secret: secret, downloadDirectory: downloadDirectory, session: session,
+                    sessionExists: FileManager.default.fileExists(atPath: session.path),
+                    parentPID: ProcessInfo.processInfo.processIdentifier, settings: settings
+                )
+                try PrivateFiles.write(Data(text.utf8), to: configuration)
+                return EngineProcess(
+                    executableURL: executable, arguments: ["--conf-path=\(configuration.path)"],
+                    environment: EngineProcess.baseEnvironment(), workingDirectory: stateDirectory
+                )
+            },
+            makeClient: { Aria2Client(port: $0, secret: secret, transport: transport) },
+            isReady: { (try? await $0.version()) != nil }
+        )
+        process = started.process
+        client = started.client
+        let watched = started.process
+        watched.onExit { [weak watched] _ in onExit(watched?.diagnostic() ?? "") }
+        return (try? await started.client.version()) ?? ""
+    }
+
+    /// Oturumu kaydedip aria2'yi kapatır; yanıt vermezse süreci durdurur.
+    public func stop() async {
+        guard let process else { return }
+        self.process = nil
+        let client = self.client
+        self.client = nil
+        process.onExit { _ in }
+        if process.isRunning, let client {
+            _ = try? await client.saveSession()
+            _ = try? await client.shutdown()
+            if await process.waitUntilExit(timeout: 5) { return }
+        }
+        await process.terminate()
+    }
+}

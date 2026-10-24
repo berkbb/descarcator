@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import DescarcatorCore
+import SwiftUI
+import UserNotifications
+
+@main
+struct DescarcatorApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @State private var settings = AppSettings.shared
+    @State private var model = AppModel.shared
+
+    var body: some Scene {
+        Window(settings.t(.appName), id: WindowID.main) {
+            ContentView()
+                .environment(model)
+                .environment(settings)
+                .frame(minWidth: 860, minHeight: 520)
+                .task { await model.launch() }
+        }
+        .defaultSize(width: 1120, height: 700)
+        .commands { AppCommands(model: model, settings: settings) }
+
+        Window(settings.t(.menuAbout), id: WindowID.about) {
+            AboutView()
+                .environment(model)
+                .environment(settings)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
+        Settings {
+            SettingsView()
+                .environment(model)
+                .environment(settings)
+        }
+
+        MenuBarExtra(isInserted: $settings.showMenuBarIcon) {
+            MenuBarContent()
+                .environment(model)
+                .environment(settings)
+        } label: {
+            MenuBarLabel(isActive: model.activeCount > 0, title: settings.t(.appName))
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let dock = DockProgress()
+    private var terminating = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return }
+        UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Uygulama çökerse ya da sonlandırılırsa motorlar yetim kalmasın (bkz. ChildProcessGuard).
+        ChildProcessGuard.installCrashHandlers()
+        AppSettings.shared.applyAppearance()
+        let model = AppModel.shared
+        model.onActivityChange = { [dock, weak model] in
+            guard let model else { return }
+            dock.update(fraction: model.combinedFraction, active: model.activeCount > 0, badge: model.activeCount,
+                        enabled: model.settings.showDockProgress)
+        }
+        // Pencere açılmadan (Finder'dan bir .torrent ya da magnet bağlantısıyla) başlatılsa da motorlar hazırlanır.
+        Task { await model.launch() }
+    }
+
+    /// Finder'dan açılan .torrent / .metalink dosyaları ve magnet: bağlantıları.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        AppModel.shared.open(urls)
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if terminating { return .terminateLater }
+        let model = AppModel.shared
+        let settings = AppSettings.shared
+        if settings.confirmQuit, model.activeCount > 0 {
+            let alert = NSAlert()
+            alert.messageText = settings.t(.quitConfirmTitle)
+            alert.informativeText = settings.t(.quitConfirmMessage, model.activeCount)
+            alert.addButton(withTitle: settings.t(.quitConfirmButton))
+            alert.addButton(withTitle: settings.t(.buttonCancel))
+            alert.showsSuppressionButton = true
+            alert.suppressionButton?.title = settings.t(.quitConfirmSuppress)
+            let response = alert.runModal()
+            if alert.suppressionButton?.state == .on { settings.confirmQuit = false }
+            guard response == .alertFirstButtonReturn else { return .terminateCancel }
+        }
+        // Motorlar düzgünce kapatılır (aria2 oturumu, Transmission durum dosyaları); sonra uygulama kapanır.
+        terminating = true
+        Task {
+            await model.prepareForTermination()
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        // Menü çubuğu simgesi açıkken uygulama (ve torrent gönderimi) pencere kapansa da sürer.
+        !AppSettings.shared.showMenuBarIcon
+    }
+}
+
+/// Uygulama öndeyken de bildirim gösterilir; bildirime tıklanınca ana pencere açılır.
+final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    static let shared = NotificationPresenter()
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
+        -> UNNotificationPresentationOptions {
+        [.banner, .sound]
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let identifier = response.notification.request.content.userInfo["transfer"] as? String
+        await MainActor.run {
+            let model = AppModel.shared
+            model.presentMainWindow()
+            if let identifier, let id = TransferID(string: identifier), model.transfer(id) != nil {
+                model.sidebarSelection = .filter(.all)
+                model.selection = [id]
+            }
+        }
+    }
+}
+
+struct AppCommands: Commands {
+    let model: AppModel
+    let settings: AppSettings
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        // Uygulama Finder'dan bir dosyayla başlatıldığında SwiftUI ana pencereyi açmayabilir; açma eylemi modele verilir.
+        let _ = model.registerWindowOpener { [openWindow] in openWindow(id: WindowID.main) }
+        CommandGroup(replacing: .appInfo) {
+            Button(settings.t(.menuAbout)) { openWindow(id: WindowID.about) }
+        }
+
+        CommandGroup(replacing: .newItem) {
+            Button(settings.t(.menuAddLinks)) { model.beginAddLinks() }
+                .keyboardShortcut("n", modifiers: .command)
+            Button(settings.t(.menuOpenTorrent)) { TorrentPanels.chooseTorrents(model: model, settings: settings) }
+                .keyboardShortcut("o", modifiers: .command)
+            Divider()
+            Button(settings.t(.menuNewConnection)) { model.beginNewConnection() }
+                .keyboardShortcut("k", modifiers: .command)
+        }
+
+        CommandMenu(settings.t(.menuTransfer)) {
+            let selected = model.selectedTransfers
+            Button(settings.t(.menuResume)) { model.resume(model.selection) }
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(!selected.contains(where: AppModel.canResume))
+            Button(settings.t(.menuPause)) { model.pause(model.selection) }
+                .keyboardShortcut(".", modifiers: .command)
+                .disabled(!selected.contains(where: AppModel.canPause))
+            Divider()
+            Button(settings.t(.menuResumeAll)) { model.resumeAll() }
+                .keyboardShortcut("r", modifiers: [.command, .option])
+            Button(settings.t(.menuPauseAll)) { model.pauseAll() }
+                .keyboardShortcut(".", modifiers: [.command, .option])
+            Divider()
+            Button(settings.t(.menuReveal)) { if let id = selected.first?.id { model.reveal(id) } }
+                .disabled(selected.count != 1)
+            Button(settings.t(.menuCopySource)) { if let id = selected.first?.id { model.copySource(id) } }
+                .disabled(selected.count != 1 || selected.first?.source == nil)
+            Divider()
+            Button(settings.t(.menuRemove)) { model.requestRemove(model.selection, trashData: false) }
+                .keyboardShortcut(.delete, modifiers: .command)
+                .disabled(selected.isEmpty)
+            Button(settings.t(.menuRemoveAndTrash)) { model.requestRemove(model.selection, trashData: true) }
+                .keyboardShortcut(.delete, modifiers: [.command, .option])
+                .disabled(!selected.contains { $0.direction == .download })
+            Button(settings.t(.menuRemoveCompleted)) { model.removeCompleted() }
+                .disabled(!model.transfers.contains { $0.status == .completed })
+        }
+
+        CommandGroup(before: .toolbar) {
+            Button(settings.t(.menuInspector)) { model.toggleInspector() }
+                .keyboardShortcut("i", modifiers: .command)
+            Divider()
+        }
+
+        CommandGroup(replacing: .help) {
+            Button(settings.t(.menuWebsite)) { NSWorkspace.shared.open(AppLinks.repository) }
+            Divider()
+            ForEach(EngineKind.allCases) { kind in
+                Button(settings.t(.menuEngineWebsite, kind.displayName)) { NSWorkspace.shared.open(AppLinks.website(kind)) }
+            }
+        }
+    }
+}
+
+/// .torrent dosyası seçme paneli.
+enum TorrentPanels {
+    static func chooseTorrents(model: AppModel, settings: AppSettings) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.init(filenameExtension: "torrent"), .init(filenameExtension: "metalink"),
+                                     .init(filenameExtension: "meta4")].compactMap { $0 }
+        panel.prompt = settings.t(.panelOpenTorrent)
+        guard panel.runModal() == .OK else { return }
+        model.open(panel.urls)
+    }
+
+    static func chooseFolder(settings: AppSettings, current: URL) -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = current
+        panel.prompt = settings.t(.buttonChoose)
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+}

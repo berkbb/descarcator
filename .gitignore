@@ -1,0 +1,8 @@
+.build/
+build/
+dist/
+.swiftpm/
+.secrets/
+.DS_Store
+# rclone evrensel ikilisi GitHub'ın 100 MB dosya sınırını aşar; Scripts/fetch-rclone.sh doğrulayarak getirir.
+Vendor/rclone/rclone

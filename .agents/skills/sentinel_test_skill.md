@@ -1,0 +1,36 @@
+# Sentinel Test Skill — Test Execution & Static Validation
+
+> **Memory Category:** TencentDB Procedural Memory (Skill Asset)
+> **Trigger:** Before committing, packaging, or completing any code/resource change in `Descarcator`.
+
+---
+
+## 1. Purpose
+
+Validates `DescarcatorCore` and `Descarcator` across unit tests (fake RPC transports), live tests with the three real bundled engines, the app model flows, off-screen SwiftUI rendering in three languages, and trilingual (`tr`, `en`, `ro`) localization parity.
+
+## 2. Standard Execution Procedure
+
+### Step 1: Regenerate strings if the source changed
+```bash
+/opt/homebrew/opt/python@3/libexec/bin/python3 -I Scripts/dev/generate_strings.py
+```
+
+### Step 2: Run the Full Swift Test Suite
+```bash
+swift test
+```
+- **Expected Result:** all suites pass: `LocalizationTests` (free functions), `HardcodedTextGuardTests`, `Aria2MappingTests`, `TransmissionMappingTests`, `RcloneModelTests`, `ConnectionDraftTests`, `LinkClassifierTests`, `TransferRecordTests`, `HelperTests`, `LiveEngineTests`, `AppModelTests`, `ViewRenderTests`.
+- **Real Engine Requirement:** live and app suites use `Vendor/<engine>/<binary>` (or `DESCARCATOR_ARIA2`, `DESCARCATOR_TRANSMISSION`, `DESCARCATOR_RCLONE` for core tests). If one is missing, run its build script so no suite is skipped. Tests never leave the Mac: HTTP comes from a local `rclone serve http`, torrents are trackerless with DHT/PEX/LPD off.
+
+### Step 3: Inspect the UI (after view changes)
+```bash
+DESCARCATOR_SNAPSHOT_DIR=/tmp/descarcator-snapshots swift test --filter ViewRenderTests
+```
+- Writes every screen in Turkish, English and Romanian (light and dark) as PNG files.
+
+### Step 4: Verify the Universal App Bundle (when packaging)
+```bash
+./Scripts/build_app.sh && ./Scripts/verify_bundle.sh
+```
+- Checks a universal app and engines, system-only linkage, engine versions, license and source files, per-language strings, the `magnet` scheme and the code signature.

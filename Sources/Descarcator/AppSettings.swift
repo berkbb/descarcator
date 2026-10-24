@@ -1,0 +1,402 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import DescarcatorCore
+import Foundation
+import Observation
+import SwiftUI
+
+/// Açık, koyu veya sistemi izleyen (otomatik) görünüm.
+enum AppAppearance: String, CaseIterable, Identifiable {
+    case system
+    case light
+    case dark
+
+    var id: String { rawValue }
+
+    var titleKey: LKey {
+        switch self {
+        case .system: .appearanceSystem
+        case .light: .appearanceLight
+        case .dark: .appearanceDark
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .system: "circle.lefthalf.filled"
+        case .light: "sun.max"
+        case .dark: "moon"
+        }
+    }
+
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
+/// Kullanıcı tercihleri (UserDefaults) ve yerelleştirilmiş metinler için tek kaynak.
+@Observable
+final class AppSettings {
+    static let shared = AppSettings()
+
+    private enum Key {
+        static let language = "language"
+        static let appearance = "appearance"
+        static let notifyOnFinish = "notifyOnFinish"
+        static let showMenuBarIcon = "showMenuBarIcon"
+        static let showDockProgress = "showDockProgress"
+        static let preventSleep = "preventSleep"
+        static let confirmQuit = "confirmQuit"
+        static let downloadDirectory = "downloadDirectory"
+        static let maxActiveDownloads = "maxActiveDownloads"
+        static let connectionsPerServer = "connectionsPerServer"
+        static let downloadLimitKB = "downloadLimitKB"
+        static let uploadLimitKB = "uploadLimitKB"
+        static let seedRatioEnabled = "seedRatioEnabled"
+        static let seedRatioLimit = "seedRatioLimit"
+        static let peerPort = "peerPort"
+        static let portForwarding = "portForwarding"
+        static let dht = "dht"
+        static let pex = "pex"
+        static let lpd = "lpd"
+        static let encryption = "encryption"
+        static let rcloneConfigPath = "rcloneConfigPath"
+        static let customEnginePaths = "customEnginePaths"
+        static let all = [
+            language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
+            downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
+            seedRatioLimit, peerPort, portForwarding, dht, pex, lpd, encryption, rcloneConfigPath, customEnginePaths,
+        ]
+    }
+
+    /// Ayarlarda sunulan sınırlar.
+    static let activeDownloadRange = 1...20
+    static let connectionsRange = 1...16
+    static let speedLimitRange = 0...1_000_000
+    static let peerPortRange = 1024...65535
+
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored let strings: StringTable
+
+    var language: AppLanguage {
+        didSet {
+            defaults.set(language.rawValue, forKey: Key.language)
+            applySystemLanguage()
+        }
+    }
+    var appearance: AppAppearance {
+        didSet {
+            defaults.set(appearance.rawValue, forKey: Key.appearance)
+            applyAppearance()
+        }
+    }
+    /// İndirme bitince ya da hata verince macOS bildirimi.
+    var notifyOnFinish: Bool { didSet { defaults.set(notifyOnFinish, forKey: Key.notifyOnFinish) } }
+    /// Menü çubuğu simgesi. Açıkken son pencere kapanınca uygulama (ve torrent gönderimi) çalışmayı sürdürür.
+    var showMenuBarIcon: Bool { didSet { defaults.set(showMenuBarIcon, forKey: Key.showMenuBarIcon) } }
+    /// Dock simgesinde toplam ilerleme ve etkin aktarım sayısı.
+    var showDockProgress: Bool { didSet { defaults.set(showDockProgress, forKey: Key.showDockProgress) } }
+    /// Aktarım sürerken Mac boşta uyumasın (`caffeinate -i` karşılığı); gönderim (seeding) uyanık tutmaz.
+    var preventSleep: Bool { didSet { defaults.set(preventSleep, forKey: Key.preventSleep) } }
+    /// Etkin aktarım varken çıkmadan önce sor.
+    var confirmQuit: Bool { didSet { defaults.set(confirmQuit, forKey: Key.confirmQuit) } }
+    /// Yeni indirmelerin varsayılan klasörü.
+    var downloadDirectory: URL { didSet { defaults.set(downloadDirectory.path, forKey: Key.downloadDirectory) } }
+    /// Aynı anda en çok kaç indirme (her motorda ayrı uygulanır).
+    var maxActiveDownloads: Int { didSet { defaults.set(maxActiveDownloads, forKey: Key.maxActiveDownloads) } }
+    /// aria2: bir sunucuya en çok bağlantı (dosya parçalara bölünür).
+    var connectionsPerServer: Int { didSet { defaults.set(connectionsPerServer, forKey: Key.connectionsPerServer) } }
+    /// KB/sn (1000 bayt); 0 sınırsız. Her motora ayrı uygulanır.
+    var downloadLimitKB: Int { didSet { defaults.set(downloadLimitKB, forKey: Key.downloadLimitKB) } }
+    var uploadLimitKB: Int { didSet { defaults.set(uploadLimitKB, forKey: Key.uploadLimitKB) } }
+    /// Torrent gönderimi bu orana ulaşınca durur.
+    var seedRatioEnabled: Bool { didSet { defaults.set(seedRatioEnabled, forKey: Key.seedRatioEnabled) } }
+    var seedRatioLimit: Double { didSet { defaults.set(seedRatioLimit, forKey: Key.seedRatioLimit) } }
+    var peerPort: Int { didSet { defaults.set(peerPort, forKey: Key.peerPort) } }
+    var portForwarding: Bool { didSet { defaults.set(portForwarding, forKey: Key.portForwarding) } }
+    var dht: Bool { didSet { defaults.set(dht, forKey: Key.dht) } }
+    var pex: Bool { didSet { defaults.set(pex, forKey: Key.pex) } }
+    var lpd: Bool { didSet { defaults.set(lpd, forKey: Key.lpd) } }
+    var encryption: TransmissionConfiguration.Encryption { didSet { defaults.set(encryption.rawValue, forKey: Key.encryption) } }
+    /// Seçilen rclone yapılandırma dosyası; nil ise rclone'un varsayılanı (~/.config/rclone/rclone.conf).
+    var rcloneConfigPath: String? { didSet { defaults.set(rcloneConfigPath, forKey: Key.rcloneConfigPath) } }
+    /// Paketteki motor yerine kullanılacak çalıştırılabilir dosyalar.
+    var customEnginePaths: [String: String] { didSet { defaults.set(customEnginePaths, forKey: Key.customEnginePaths) } }
+
+    init(defaults: UserDefaults = .standard, bundle: Bundle = .main) {
+        self.defaults = defaults
+        strings = StringTable(bundle: bundle)
+        language = AppLanguage(rawValue: defaults.string(forKey: Key.language) ?? "") ?? .tr
+        appearance = AppAppearance(rawValue: defaults.string(forKey: Key.appearance) ?? "") ?? .system
+        notifyOnFinish = defaults.object(forKey: Key.notifyOnFinish) as? Bool ?? true
+        showMenuBarIcon = defaults.object(forKey: Key.showMenuBarIcon) as? Bool ?? true
+        showDockProgress = defaults.object(forKey: Key.showDockProgress) as? Bool ?? true
+        preventSleep = defaults.object(forKey: Key.preventSleep) as? Bool ?? true
+        confirmQuit = defaults.object(forKey: Key.confirmQuit) as? Bool ?? true
+        downloadDirectory = defaults.string(forKey: Key.downloadDirectory).map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? Self.systemDownloadsDirectory
+        maxActiveDownloads = Self.clamp(defaults.object(forKey: Key.maxActiveDownloads) as? Int ?? 5, Self.activeDownloadRange)
+        connectionsPerServer = Self.clamp(defaults.object(forKey: Key.connectionsPerServer) as? Int ?? 8, Self.connectionsRange)
+        downloadLimitKB = Self.clamp(defaults.object(forKey: Key.downloadLimitKB) as? Int ?? 0, Self.speedLimitRange)
+        uploadLimitKB = Self.clamp(defaults.object(forKey: Key.uploadLimitKB) as? Int ?? 0, Self.speedLimitRange)
+        seedRatioEnabled = defaults.object(forKey: Key.seedRatioEnabled) as? Bool ?? false
+        seedRatioLimit = min(max(defaults.object(forKey: Key.seedRatioLimit) as? Double ?? 2, 0.1), 100)
+        peerPort = Self.clamp(defaults.object(forKey: Key.peerPort) as? Int ?? 51413, Self.peerPortRange)
+        portForwarding = defaults.object(forKey: Key.portForwarding) as? Bool ?? true
+        dht = defaults.object(forKey: Key.dht) as? Bool ?? true
+        pex = defaults.object(forKey: Key.pex) as? Bool ?? true
+        lpd = defaults.object(forKey: Key.lpd) as? Bool ?? true
+        encryption = TransmissionConfiguration.Encryption(rawValue: defaults.object(forKey: Key.encryption) as? Int ?? 1) ?? .preferred
+        rcloneConfigPath = defaults.string(forKey: Key.rcloneConfigPath)
+        customEnginePaths = (defaults.dictionary(forKey: Key.customEnginePaths) as? [String: String]) ?? [:]
+    }
+
+    static var systemDownloadsDirectory: URL {
+        FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads", isDirectory: true)
+    }
+
+    private static func clamp(_ value: Int, _ range: ClosedRange<Int>) -> Int { min(max(value, range.lowerBound), range.upperBound) }
+
+    func resetAll() {
+        language = .tr
+        appearance = .system
+        notifyOnFinish = true
+        showMenuBarIcon = true
+        showDockProgress = true
+        preventSleep = true
+        confirmQuit = true
+        downloadDirectory = Self.systemDownloadsDirectory
+        maxActiveDownloads = 5
+        connectionsPerServer = 8
+        downloadLimitKB = 0
+        uploadLimitKB = 0
+        seedRatioEnabled = false
+        seedRatioLimit = 2
+        peerPort = 51413
+        portForwarding = true
+        dht = true
+        pex = true
+        lpd = true
+        encryption = .preferred
+        rcloneConfigPath = nil
+        customEnginePaths = [:]
+        // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.
+        // "AppleLanguages" en sonda silinir: dil atanırken yeniden yazılıyordu.
+        Key.all.forEach(defaults.removeObject(forKey:))
+        defaults.removeObject(forKey: "AppleLanguages")
+    }
+
+    // MARK: - Motor ayarları
+
+    var aria2Settings: Aria2Configuration.Settings {
+        Aria2Configuration.Settings(
+            maxConcurrent: maxActiveDownloads, connectionsPerServer: connectionsPerServer,
+            downloadLimit: Int64(downloadLimitKB) * 1000, uploadLimit: Int64(uploadLimitKB) * 1000
+        )
+    }
+
+    var transmissionSettings: TransmissionConfiguration.Settings {
+        TransmissionConfiguration.Settings(
+            downloadQueueSize: maxActiveDownloads, downloadLimit: Int64(downloadLimitKB) * 1000,
+            uploadLimit: Int64(uploadLimitKB) * 1000, seedRatioLimit: seedRatioEnabled ? seedRatioLimit : nil,
+            peerPort: peerPort, portForwarding: portForwarding, dht: dht, pex: pex, lpd: lpd, encryption: encryption
+        )
+    }
+
+    var rcloneConfigURL: URL {
+        rcloneConfigPath.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) } ?? RcloneConfigLocation.defaultURL()
+    }
+
+    func customEnginePath(_ kind: EngineKind) -> String? { customEnginePaths[kind.rawValue] }
+
+    func setCustomEnginePath(_ path: String?, for kind: EngineKind) {
+        if let path, !path.isEmpty { customEnginePaths[kind.rawValue] = path } else { customEnginePaths.removeValue(forKey: kind.rawValue) }
+    }
+
+    /// Tüm pencerelere (Ayarlar ve Hakkında dahil) seçilen görünümü uygular.
+    func applyAppearance() {
+        NSApp?.appearance = appearance.nsAppearance
+    }
+
+    /// AppKit'in sistem menüleri bir sonraki açılışta seçilen dili kullansın.
+    private func applySystemLanguage() {
+        if language == .system {
+            defaults.removeObject(forKey: "AppleLanguages")
+        } else {
+            defaults.set([language.rawValue], forKey: "AppleLanguages")
+        }
+    }
+
+    // MARK: - Yerelleştirme ve biçimlendirme
+
+    var languageCode: String { language.resolvedCode() }
+    var locale: Locale { Locale(identifier: languageCode) }
+
+    func t(_ key: LKey) -> String {
+        strings.string(key, language: languageCode)
+    }
+
+    func t(_ key: LKey, _ arguments: any CVarArg...) -> String {
+        String(format: t(key), locale: locale, arguments: arguments)
+    }
+
+    /// "0 kB" (bazı dillerde "Zero kB" yazılırdı).
+    func bytes(_ value: Int64) -> String {
+        value.formatted(.byteCount(style: .file, spellsOutZero: false).locale(locale))
+    }
+
+    func speed(_ value: Int64) -> String {
+        t(.speedFormat, bytes(value))
+    }
+
+    func date(_ value: Date?) -> String {
+        guard let value else { return "" }
+        return value.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale))
+    }
+
+    func percent(_ value: Double) -> String {
+        value.formatted(.percent.precision(.fractionLength(0...1)).locale(locale))
+    }
+
+    func ratio(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(2)).locale(locale))
+    }
+
+    /// Kalan süre: "3 dk 12 sn", "1 sa 4 dk", "2 gün 3 sa".
+    func duration(seconds: Int) -> String {
+        let units: Set<Duration.UnitsFormatStyle.Unit> = seconds >= 86_400 ? [.days, .hours] : seconds >= 3600 ? [.hours, .minutes] : [.minutes, .seconds]
+        return Duration.seconds(seconds).formatted(.units(allowed: units, width: .abbreviated).locale(locale))
+    }
+
+    func status(_ status: TransferStatus) -> String { t(status.titleKey) }
+
+    func note(_ note: TransferNote) -> String {
+        switch note {
+        case .interrupted: t(.noteInterrupted)
+        case .missingInEngine: t(.noteMissingInEngine)
+        case .restartsCurrentFile: t(.noteRestartsCurrentFile)
+        }
+    }
+
+    /// Motor hatasının kullanıcıya gösterilen açıklaması.
+    func engineError(_ error: Error) -> String {
+        switch error {
+        case EngineError.notFound(let kind): t(.errorEngineNotFound, kind.displayName)
+        case EngineError.launchFailed(let message): t(.errorEngineLaunch, OpenSafety.visibleName(message))
+        case EngineError.notResponding(let message):
+            message.isEmpty ? t(.errorEngineNotResponding) : t(.errorEngineNotResponding) + "\n" + OpenSafety.visibleName(message)
+        case EngineError.invalidPath: t(.errorInvalidPath)
+        case RPCError.unauthorized: t(.errorUnauthorized)
+        case RPCError.unreachable: t(.errorEngineUnreachable)
+        case RPCError.engine(let message): OpenSafety.visibleName(message)
+        case RPCError.http(let status): t(.errorHTTP, status)
+        case RPCError.invalidResponse: t(.errorInvalidResponse)
+        default: OpenSafety.visibleName(error.localizedDescription)
+        }
+    }
+
+    func connectionProblem(_ problem: ConnectionDraft.Problem) -> String {
+        switch problem {
+        case .invalidName: t(.connectionProblemName)
+        case .nameInUse: t(.connectionProblemNameInUse)
+        case .missing(let field): t(.connectionProblemMissing, t(field.titleKey))
+        case .invalidPort: t(.connectionProblemPort)
+        case .invalidURL: t(.connectionProblemURL)
+        }
+    }
+}
+
+extension TransferStatus {
+    var titleKey: LKey {
+        switch self {
+        case .queued: .statusQueued
+        case .fetchingMetadata: .statusFetchingMetadata
+        case .checking: .statusChecking
+        case .downloading: .statusDownloading
+        case .uploading: .statusUploading
+        case .seeding: .statusSeeding
+        case .paused: .statusPaused
+        case .completed: .statusCompleted
+        case .failed: .statusFailed
+        }
+    }
+}
+
+extension TransferFilter {
+    var titleKey: LKey {
+        switch self {
+        case .all: .filterAll
+        case .downloading: .filterDownloading
+        case .seeding: .filterSeeding
+        case .paused: .filterPaused
+        case .completed: .filterCompleted
+        case .failed: .filterFailed
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .all: "tray.full"
+        case .downloading: "arrow.down.circle"
+        case .seeding: "arrow.up.circle"
+        case .paused: "pause.circle"
+        case .completed: "checkmark.circle"
+        case .failed: "exclamationmark.triangle"
+        }
+    }
+}
+
+extension EngineKind {
+    /// Motorun ne yaptığını anlatan kısa açıklama.
+    var roleKey: LKey {
+        switch self {
+        case .aria2: .engineRoleAria2
+        case .transmission: .engineRoleTransmission
+        case .rclone: .engineRoleRclone
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .aria2: "arrow.down.circle"
+        case .transmission: "point.3.connected.trianglepath.dotted"
+        case .rclone: "externaldrive.connected.to.line.below"
+        }
+    }
+}
+
+extension ConnectionField {
+    var titleKey: LKey {
+        switch self {
+        case .host: .fieldHost
+        case .port: .fieldPort
+        case .user: .fieldUser
+        case .password: .fieldPassword
+        case .keyFile: .fieldKeyFile
+        case .explicitTLS: .fieldExplicitTLS
+        case .url: .fieldURL
+        case .vendor: .fieldVendor
+        case .provider: .fieldProvider
+        case .accessKey: .fieldAccessKey
+        case .secretKey: .fieldSecretKey
+        case .region: .fieldRegion
+        case .endpoint: .fieldEndpoint
+        case .domain: .fieldDomain
+        }
+    }
+}
+
+extension TransmissionConfiguration.Encryption {
+    var titleKey: LKey {
+        switch self {
+        case .allowed: .encryptionAllowed
+        case .preferred: .encryptionPreferred
+        case .required: .encryptionRequired
+        }
+    }
+}

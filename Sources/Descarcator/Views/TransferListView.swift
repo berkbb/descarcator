@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import DescarcatorCore
+import SwiftUI
+
+struct SidebarView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var model = model
+        List(selection: Binding<SidebarItem?>(get: { model.sidebarSelection }, set: { model.sidebarSelection = $0 ?? .filter(.all) })) {
+            Section(settings.t(.sidebarTransfers)) {
+                ForEach(TransferFilter.allCases) { filter in
+                    Label(settings.t(filter.titleKey), systemImage: filter.systemImage)
+                        .badge(model.count(for: filter))
+                        .tag(SidebarItem.filter(filter))
+                }
+            }
+            Section(settings.t(.sidebarConnections)) {
+                ForEach(model.remotes) { remote in
+                    Label(OpenSafety.visibleName(remote.name), systemImage: RemoteIcon.systemImage(for: remote.type))
+                        .lineLimit(1)
+                        .help(remote.type)
+                        .tag(SidebarItem.remote(remote.name))
+                        .contextMenu {
+                            Button(settings.t(.connectionRemove), systemImage: "trash", role: .destructive) {
+                                model.requestRemoveConnection(remote.name)
+                            }
+                        }
+                }
+                Button {
+                    model.beginNewConnection()
+                } label: {
+                    Label(settings.t(.menuNewConnection), systemImage: "plus")
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .disabled(model.engineStates[.rclone]?.isRunning != true)
+                .accessibilityIdentifier("descarcator.sidebar.newConnection")
+            }
+        }
+        .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom) {
+            let failed = EngineKind.allCases.filter { if case .failed = model.engineStates[$0] { true } else { false } }
+            if !failed.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(failed) { kind in
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                                .accessibilityHidden(true)
+                            Text(settings.t(.engineFailed, kind.displayName))
+                                .lineLimit(1)
+                            Spacer()
+                            Button(settings.t(.engineRestart)) { model.restartEngine(kind) }
+                                .buttonStyle(.borderless)
+                        }
+                        .help({ if case .failed(let message) = model.engineStates[kind] { message } else { "" } }())
+                    }
+                }
+                .font(.caption)
+                .padding(10)
+            }
+        }
+    }
+}
+
+enum RemoteIcon {
+    static func systemImage(for type: String) -> String {
+        switch type {
+        case "sftp", "ftp", "smb": "server.rack"
+        case "webdav", "http": "globe"
+        case "s3", "b2", "azureblob", "gcs", "swift": "cloud"
+        case "drive", "dropbox", "onedrive", "box", "pcloud", "mega", "yandex", "protondrive", "icloud": "icloud"
+        case "local", "alias": "folder"
+        case "crypt": "lock.shield"
+        default: "externaldrive.connected.to.line.below"
+        }
+    }
+}
+
+struct TransferListView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var model = model
+        let transfers = model.visibleTransfers
+        Group {
+            if transfers.isEmpty {
+                ContentUnavailableView(settings.t(model.currentFilter.titleKey), systemImage: model.currentFilter.systemImage,
+                                       description: Text(settings.t(.emptyFilter)))
+            } else {
+                List(selection: $model.selection) {
+                    ForEach(transfers) { transfer in
+                        TransferRow(transfer: transfer, model: model, settings: settings)
+                            .tag(transfer.id)
+                            .contextMenu { contextMenu(for: transfer) }
+                    }
+                }
+                .listStyle(.inset(alternatesRowBackgrounds: true))
+                .accessibilityIdentifier("descarcator.transfers")
+                .contextMenu(forSelectionType: TransferID.self) { _ in } primaryAction: { ids in
+                    if let id = ids.first { model.reveal(id) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func contextMenu(for transfer: Transfer) -> some View {
+        let ids: Set<TransferID> = model.selection.contains(transfer.id) ? model.selection : [transfer.id]
+        if AppModel.canResume(transfer) {
+            Button(settings.t(transfer.status == .failed ? .menuRetry : .menuResume), systemImage: "play.fill") { model.resume(ids) }
+        }
+        if AppModel.canPause(transfer) {
+            Button(settings.t(.menuPause), systemImage: "pause.fill") { model.pause(ids) }
+        }
+        Divider()
+        Button(settings.t(.menuReveal), systemImage: "folder") { model.reveal(transfer.id) }
+        if transfer.source != nil {
+            Button(settings.t(.menuCopySource), systemImage: "doc.on.clipboard") { model.copySource(transfer.id) }
+        }
+        if transfer.engine == .transmission {
+            Divider()
+            Button(settings.t(.menuVerify), systemImage: "checkmark.shield") { model.verify(transfer.id) }
+            Button(settings.t(.menuReannounce), systemImage: "antenna.radiowaves.left.and.right") { model.reannounce(transfer.id) }
+        }
+        Divider()
+        Button(settings.t(.menuRemove), systemImage: "minus.circle") { model.requestRemove(ids, trashData: false) }
+        if transfer.direction == .download {
+            Button(settings.t(.menuRemoveAndTrash), systemImage: "trash", role: .destructive) { model.requestRemove(ids, trashData: true) }
+        }
+    }
+}
+
+/// Bir aktarım satırı: ad, motor, durum, ilerleme, boyut, hız, kalan süre.
+/// Liste satırları ortamdan değil, açık özelliklerden okur: SwiftUI satırları yeniden eklerken ortam nesnelerini
+/// iletmeyebilir (bkz. .agents/rules/ui_rules.md).
+struct TransferRow: View {
+    let transfer: Transfer
+    let model: AppModel
+    let settings: AppSettings
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            TransferIcon(transfer: transfer)
+                .frame(width: 34, height: 34)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(OpenSafety.visibleName(transfer.name))
+                        .font(.headline)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 8)
+                    StatusBadge(status: transfer.status, isWarning: transfer.isWarning, settings: settings)
+                }
+                progressBar
+                Text(detailLine)
+                    .font(.caption)
+                    .foregroundStyle(transfer.status == .failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .lineLimit(2)
+                    .monospacedDigit()
+            }
+            Button {
+                if AppModel.canPause(transfer) { model.pause([transfer.id]) } else { model.resume([transfer.id]) }
+            } label: {
+                Image(systemName: AppModel.canPause(transfer) ? "pause.circle.fill" : "play.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(.tint)
+            }
+            .buttonStyle(.plain)
+            .disabled(!AppModel.canPause(transfer) && !AppModel.canResume(transfer))
+            .help(settings.t(AppModel.canPause(transfer) ? .menuPause : .menuResume))
+            .accessibilityLabel(settings.t(AppModel.canPause(transfer) ? .menuPause : .menuResume))
+            .accessibilityIdentifier("descarcator.transfer.toggle")
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("descarcator.transfer")
+    }
+
+    @ViewBuilder
+    private var progressBar: some View {
+        switch transfer.status {
+        case .fetchingMetadata, .checking:
+            ProgressView().progressViewStyle(.linear)
+        case .seeding:
+            ProgressView(value: 1).tint(.green)
+        case .completed:
+            ProgressView(value: 1).tint(.green)
+        case .failed:
+            ProgressView(value: transfer.fraction ?? 0).tint(.red)
+        case .paused, .queued:
+            ProgressView(value: transfer.fraction ?? 0).tint(.gray)
+        case .downloading, .uploading:
+            if let fraction = transfer.fraction {
+                ProgressView(value: fraction)
+            } else {
+                ProgressView().progressViewStyle(.linear)
+            }
+        }
+    }
+
+    private var detailLine: String {
+        if transfer.status == .failed {
+            if let message = transfer.errorMessage { return OpenSafety.visibleName(message) }
+            if let note = transfer.noteKey { return settings.note(note) }
+            return settings.t(.statusFailed)
+        }
+        var parts: [String] = []
+        if let total = transfer.totalBytes {
+            parts.append(transfer.status.isDone
+                         ? settings.bytes(total)
+                         : settings.t(.progressOf, settings.bytes(transfer.completedBytes), settings.bytes(total)))
+        } else if transfer.completedBytes > 0 {
+            parts.append(settings.bytes(transfer.completedBytes))
+        }
+        if let fraction = transfer.fraction, !transfer.status.isDone { parts.append(settings.percent(fraction)) }
+        switch transfer.status {
+        case .downloading, .uploading, .seeding:
+            if transfer.downloadSpeed > 0 { parts.append("↓ " + settings.speed(transfer.downloadSpeed)) }
+            if transfer.uploadSpeed > 0 { parts.append("↑ " + settings.speed(transfer.uploadSpeed)) }
+            if let eta = transfer.etaSeconds { parts.append(settings.t(.progressRemaining, settings.duration(seconds: eta))) }
+            if transfer.engine == .transmission, let peers = transfer.connections {
+                parts.append(settings.t(.progressPeers, peers))
+            }
+            if transfer.status == .seeding, let ratio = transfer.ratio { parts.append(settings.t(.progressRatio, settings.ratio(ratio))) }
+        default:
+            break
+        }
+        if let note = transfer.noteKey, transfer.status == .paused { parts.append(settings.note(note)) }
+        if transfer.isWarning, let message = transfer.errorMessage { parts.append(OpenSafety.visibleName(message)) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Motor ve dosya türüne göre simge.
+struct TransferIcon: View {
+    let transfer: Transfer
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            if let path = transfer.localPath, FileManager.default.fileExists(atPath: path.path) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: path.path))
+                    .resizable()
+            } else {
+                Image(nsImage: NSWorkspace.shared.icon(for: .data))
+                    .resizable()
+            }
+            Image(systemName: badge)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white, .tint)
+                .symbolRenderingMode(.palette)
+                .background(Circle().fill(.background).padding(-1))
+                .offset(x: 3, y: 3)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var badge: String {
+        if transfer.direction == .upload { return "arrow.up.circle.fill" }
+        switch transfer.engine {
+        case .aria2: return "arrow.down.circle.fill"
+        case .transmission: return "point.3.filled.connected.trianglepath.dotted"
+        case .rclone: return "icloud.circle.fill"
+        }
+    }
+}
+
+struct StatusBadge: View {
+    let status: TransferStatus
+    var isWarning = false
+    let settings: AppSettings
+
+    var body: some View {
+        Text(settings.status(status))
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .background(color.opacity(0.12), in: Capsule())
+    }
+
+    private var color: Color {
+        if isWarning, status != .failed { return .orange }
+        switch status {
+        case .queued: return .secondary
+        case .fetchingMetadata, .checking, .downloading, .uploading: return .accentColor
+        case .seeding: return .teal
+        case .paused: return .orange
+        case .completed: return .green
+        case .failed: return .red
+        }
+    }
+}

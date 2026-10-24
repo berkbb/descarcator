@@ -1,0 +1,373 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import CryptoKit
+import Foundation
+import SwiftUI
+import Testing
+@testable import Descarcator
+@testable import DescarcatorCore
+
+/// Paket kökü (Tests/DescarcatorAppTests/… → kök).
+let packageRoot = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+
+func vendoredEngine(_ kind: EngineKind) -> URL? {
+    let url = packageRoot.appendingPathComponent("Vendor/\(kind.rawValue)/\(kind.executableName)")
+    return FileManager.default.isExecutableFile(atPath: url.path) ? url : nil
+}
+
+let allEnginesAvailable = EngineKind.allCases.allSatisfy { vendoredEngine($0) != nil }
+
+/// Ayrı ayarlar, ayrı destek ve indirme klasörleri, Vendor altındaki gerçek motorlar.
+@MainActor
+final class Fixture {
+    let root: URL
+    let suite: String
+    let defaults: UserDefaults
+    let settings: AppSettings
+    let model: AppModel
+    var downloads: URL { root.appendingPathComponent("downloads", isDirectory: true) }
+
+    init(root existing: URL? = nil, suite existingSuite: String? = nil) throws {
+        root = existing ?? DownloadTrash.resolved(FileManager.default.temporaryDirectory
+            .appendingPathComponent("DescarcatorApp-\(UUID().uuidString)", isDirectory: true))
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("downloads"), withIntermediateDirectories: true)
+        suite = existingSuite ?? "DescarcatorTests-\(UUID().uuidString)"
+        defaults = try #require(UserDefaults(suiteName: suite))
+        // Dil tabloları projenin Resources klasöründen okunur (test paketi uygulama paketi değildir).
+        settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+        settings.downloadDirectory = root.appendingPathComponent("downloads", isDirectory: true)
+        settings.rcloneConfigPath = root.appendingPathComponent("rclone/rclone.conf").path
+        settings.notifyOnFinish = false
+        settings.preventSleep = false
+        settings.portForwarding = false
+        settings.dht = false
+        settings.pex = false
+        settings.lpd = false
+        settings.peerPort = Int(LoopbackPort.free() ?? 51999)
+        for kind in EngineKind.allCases {
+            if let url = vendoredEngine(kind) { settings.setCustomEnginePath(url.path, for: kind) }
+        }
+        model = AppModel(settings: settings, supportDirectory: root.appendingPathComponent("support", isDirectory: true))
+    }
+
+    func shutdown() async {
+        await model.prepareForTermination()
+    }
+
+    func cleanUp() {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: root)
+    }
+}
+
+/// Koşul gerçekleşene kadar modeli yeniler (en çok `timeout` saniye).
+@MainActor
+func waitUntil(_ model: AppModel, timeout: TimeInterval = 30, _ condition: () -> Bool) async -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+        await model.refresh()
+        if condition() { return true }
+        try? await Task.sleep(for: .milliseconds(250))
+    }
+    if condition() { return true }
+    let states = model.transfers.map { "\($0.id) \($0.name) \($0.status) \($0.completedBytes)/\($0.totalBytes ?? -1) \($0.errorMessage ?? "")" }
+    Issue.record("Zaman aşımı; aktarımlar:\n\(states.joined(separator: "\n"))")
+    return false
+}
+
+/// Tek dosyalık, izleyicisiz bir .torrent üretir.
+func makeTorrent(name: String, data: Data, pieceLength: Int = 16 << 10) -> Data {
+    func string(_ text: String) -> Data { bytes(Data(text.utf8)) }
+    func bytes(_ data: Data) -> Data { Data("\(data.count):".utf8) + data }
+    func integer(_ value: Int) -> Data { Data("i\(value)e".utf8) }
+    var pieces = Data()
+    var offset = 0
+    while offset < data.count {
+        let end = min(offset + pieceLength, data.count)
+        pieces.append(contentsOf: Insecure.SHA1.hash(data: data[offset..<end]))
+        offset = end
+    }
+    var info = Data("d".utf8) + string("length") + integer(data.count) + string("name") + string(name)
+    info += string("piece length") + integer(pieceLength) + string("pieces") + bytes(pieces) + Data("e".utf8)
+    return Data("d".utf8) + string("info") + info + Data("e".utf8)
+}
+
+@Suite(.serialized, .enabled(if: allEnginesAvailable))
+@MainActor
+struct AppModelTests {
+    /// Uygulamanın kendi HTTP sunucusu yerine rclone'un "serve http" komutu (yalnızca 127.0.0.1).
+    func serve(_ directory: URL) async throws -> (EngineProcess, UInt16) {
+        let port = try #require(LoopbackPort.free())
+        let process = EngineProcess(executableURL: try #require(vendoredEngine(.rclone)),
+                                    arguments: ["serve", "http", directory.path, "--addr", "127.0.0.1:\(port)", "--config", "/dev/null"],
+                                    environment: EngineProcess.baseEnvironment())
+        try process.start()
+        let url = URL(string: "http://127.0.0.1:\(port)/")!
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline, (try? await URLSession.shared.data(from: url)) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        return (process, port)
+    }
+
+    @Test func launchesAllEnginesAndDownloadsALinkWithQuarantine() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        for kind in EngineKind.allCases {
+            #expect(model.engineStates[kind]?.isRunning == true, "\(kind): \(String(describing: model.engineStates[kind]))")
+        }
+
+        let www = fixture.root.appendingPathComponent("www", isDirectory: true)
+        try FileManager.default.createDirectory(at: www, withIntermediateDirectories: true)
+        try Data(repeating: 7, count: 2_000_000).write(to: www.appendingPathComponent("tool.command"))
+        let (server, port) = try await serve(www)
+        let link = try #require(LinkClassifier.classify("http://127.0.0.1:\(port)/tool.command"))
+        let failed = await model.add([link], directory: fixture.downloads)
+        #expect(failed.isEmpty)
+        #expect(model.toast != nil)
+        let done = await waitUntil(model) { model.transfers.first?.status == .completed }
+        #expect(done)
+        let transfer = try #require(model.transfers.first)
+        #expect(transfer.engine == .aria2 && transfer.name == "tool.command" && transfer.totalBytes == 2_000_000)
+        #expect(transfer.finishedAt != nil)
+        let downloaded = fixture.downloads.appendingPathComponent("tool.command")
+        // Karantina işareti arka planda yazılır.
+        let marked = await waitUntil(model, timeout: 5) { DownloadQuarantine.value(of: downloaded) != nil }
+        #expect(marked, "indirilen dosya karantinaya alınmalı")
+
+        // Desteklenmeyen satır eklenmez, geri döner.
+        let rejected = await model.add([try #require(LinkClassifier.classify("sftp://host/x"))], directory: fixture.downloads)
+        #expect(rejected.count == 1)
+
+        // Uygulama yeniden açılınca bitmiş aria2 indirmesi (aria2 oturumuna yazılmaz) kayıttan gelir.
+        await fixture.shutdown()
+        await server.terminate(gracePeriod: 2)
+        let reopened = try Fixture(root: fixture.root, suite: fixture.suite)
+        await reopened.model.launch()
+        let restored = await waitUntil(reopened.model, timeout: 10) {
+            reopened.model.transfers.contains { $0.id == transfer.id && $0.status == .completed }
+        }
+        #expect(restored)
+        await reopened.shutdown()
+    }
+
+    @Test func torrentLifecycleThroughTheModel() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let payload = Data((0..<1_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        try payload.write(to: fixture.downloads.appendingPathComponent("seed.bin"))
+        let torrentFile = fixture.root.appendingPathComponent("seed.torrent")
+        try makeTorrent(name: "seed.bin", data: payload).write(to: torrentFile)
+
+        model.open([torrentFile])
+        let seeding = await waitUntil(model) { model.transfers.first?.status == .seeding }
+        #expect(seeding)
+        let id = try #require(model.transfers.first?.id)
+        #expect(id.engine == .transmission)
+        #expect(model.count(for: .seeding) == 1 && model.count(for: .completed) == 1)
+
+        // Zaten diskte olan veri bu oturumda indirilmedi: karantinaya alınmaz.
+        #expect(DownloadQuarantine.value(of: fixture.downloads.appendingPathComponent("seed.bin")) == nil)
+
+        model.pause([id])
+        #expect(await waitUntil(model) { model.transfer(id)?.status == .completed })
+        model.resume([id])
+        #expect(await waitUntil(model) { model.transfer(id)?.status == .seeding })
+
+        // Aynı torrent ikinci kez eklenmez.
+        _ = await model.add([try #require(LinkClassifier.classify(torrentFile.path))], directory: fixture.downloads)
+        #expect(model.transfers.count == 1)
+
+        model.requestRemove([id], trashData: false)
+        #expect(await waitUntil(model) { model.transfers.isEmpty })
+        #expect(FileManager.default.fileExists(atPath: fixture.downloads.appendingPathComponent("seed.bin").path), "veri silinmemeli")
+        await fixture.shutdown()
+    }
+
+    @Test func remoteBrowserListsDownloadsAndUploads() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let remoteRoot = fixture.root.appendingPathComponent("server", isDirectory: true)
+        try FileManager.default.createDirectory(at: remoteRoot.appendingPathComponent("Belgeler"), withIntermediateDirectories: true)
+        try Data("merhaba".utf8).write(to: remoteRoot.appendingPathComponent("Belgeler/not.txt"))
+        try Data(repeating: 1, count: 300_000).write(to: remoteRoot.appendingPathComponent("foto.jpg"))
+        let client = try #require(await model.rclone.client)
+        try await client.createRemote(name: "sunucu", type: "alias", parameters: ["remote": remoteRoot.path])
+        await model.refreshRemotes()
+        #expect(model.remotes.map(\.name) == ["sunucu"])
+
+        model.sidebarSelection = .remote("sunucu")
+        model.selectRemote("sunucu")
+        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.count == 2 })
+        #expect(model.browser?.entries.first?.name == "Belgeler", "klasörler önce")
+
+        // Klasöre gir, dosyayı indir.
+        model.navigate(to: "Belgeler")
+        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.map(\.name) == ["not.txt"] })
+        model.download(try #require(model.browser?.entries))
+        #expect(await waitUntil(model) { model.transfers.contains { $0.engine == .rclone && $0.status == .completed } })
+        #expect(try String(contentsOf: fixture.downloads.appendingPathComponent("not.txt"), encoding: .utf8) == "merhaba")
+
+        // Aynı dosya ikinci kez indirilince üzerine yazılmaz.
+        model.download(try #require(model.browser?.entries))
+        #expect(await waitUntil(model) { model.transfers.filter { $0.status == .completed }.count == 2 })
+        #expect(FileManager.default.fileExists(atPath: fixture.downloads.appendingPathComponent("not 2.txt").path))
+
+        // Yükleme ve klasör oluşturma.
+        let local = fixture.root.appendingPathComponent("yeni.md")
+        try Data("# yeni".utf8).write(to: local)
+        model.requestUpload([local])
+        #expect(await waitUntil(model) { model.transfers.contains { $0.direction == .upload && $0.status == .completed } })
+        #expect(try String(contentsOf: remoteRoot.appendingPathComponent("Belgeler/yeni.md"), encoding: .utf8) == "# yeni")
+        model.makeFolder(named: "Arşiv")
+        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.contains { $0.name == "Arşiv" && $0.isDirectory } == true })
+
+        // Aynı adlı öğe yüklenirken önce sorulur.
+        model.requestUpload([local])
+        #expect(model.alert?.isDestructive == true)
+        model.alert = nil
+
+        // Silme onay ister; onaylanınca silinir.
+        let archive = try #require(model.browser?.entries.first { $0.name == "Arşiv" })
+        model.requestDeleteRemote([archive])
+        let action = try #require(model.alert?.action)
+        action()
+        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.contains { $0.name == "Arşiv" } == false })
+
+        // Duraklatılan rclone aktarımı sürdürülmeyi bekler; motor yeniden başlayınca da kesilmiş olarak kalır.
+        let big = remoteRoot.appendingPathComponent("buyuk.bin")
+        try Data(repeating: 9, count: 20_000_000).write(to: big)
+        fixture.settings.downloadLimitKB = 200
+        model.applyEngineSettings()
+        model.navigate(to: "")
+        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.contains { $0.name == "buyuk.bin" } == true })
+        model.download([try #require(model.browser?.entries.first { $0.name == "buyuk.bin" })])
+        #expect(await waitUntil(model) { model.transfers.contains { $0.name == "buyuk.bin" && $0.status == .downloading } })
+        let bigID = try #require(model.transfers.first { $0.name == "buyuk.bin" }?.id)
+        model.pause([bigID])
+        #expect(await waitUntil(model) { model.transfer(bigID)?.status == .paused })
+        #expect(model.transfer(bigID)?.noteKey == .restartsCurrentFile)
+        fixture.settings.downloadLimitKB = 0
+        model.applyEngineSettings()
+        model.resume([bigID])
+        #expect(await waitUntil(model, timeout: 60) { model.transfer(bigID)?.status == .completed })
+        await fixture.shutdown()
+    }
+
+    @Test func engineFailureIsReportedAndRestartable() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        fixture.settings.setCustomEnginePath("/nonexistent/aria2c", for: .aria2)
+        let model = fixture.model
+        await model.launch()
+        guard case .failed(let message) = model.engineStates[.aria2] else {
+            Issue.record("aria2 başlamamalıydı")
+            return
+        }
+        #expect(message.contains("aria2"))
+        #expect(model.engineStates[.transmission]?.isRunning == true)
+        // Bağlantı eklenemez ama uygulama çökmez; hata gösterilir.
+        let failed = await model.add([try #require(LinkClassifier.classify("https://example.invalid/a"))], directory: fixture.downloads)
+        #expect(failed.count == 1 && model.alert != nil)
+        fixture.settings.setCustomEnginePath(vendoredEngine(.aria2)?.path, for: .aria2)
+        await model.startEngine(.aria2)
+        #expect(model.engineStates[.aria2]?.isRunning == true)
+        await fixture.shutdown()
+        for kind in EngineKind.allCases { #expect(model.engineStates[kind] != nil) }
+    }
+}
+
+/// Ana pencere görünümleri ekran dışı bir pencerede çizilir: ortam nesnesi eksikliği ya da düzen çökmesi yakalanır.
+/// DESCARCATOR_SNAPSHOT_DIR verilirse her çizim o klasöre PNG olarak da yazılır.
+@Suite(.serialized)
+@MainActor
+struct ViewRenderTests {
+    private static let snapshotDirectory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"].map { URL(fileURLWithPath: $0) }
+
+    private func render<V: View>(_ view: V, model: AppModel, settings: AppSettings, size: NSSize = NSSize(width: 1120, height: 700),
+                                 name: String, appearance: NSAppearance.Name = .aqua) {
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: appearance)
+        let host = NSHostingView(rootView: view.environment(model).environment(settings).background(Color(nsColor: .windowBackgroundColor)))
+        window.contentView = host
+        window.layoutIfNeeded()
+        window.displayIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        if let directory = Self.snapshotDirectory, let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? rep.representation(using: .png, properties: [:])?.write(to: directory.appendingPathComponent("\(name).png"))
+        }
+        window.close()
+    }
+
+    @Test(arguments: ["tr", "en", "ro"])
+    func everyScreenRendersInEveryLanguage(code: String) async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let settings = fixture.settings
+        settings.language = AppLanguage(rawValue: code) ?? .tr
+        let model = fixture.model
+        model.engineStates = [.aria2: .running(version: "1.37.0"), .transmission: .running(version: "4.1.4"),
+                              .rclone: .failed(message: settings.t(.engineStoppedUnexpectedly))]
+        render(ContentView(), model: model, settings: settings, name: "\(code)-welcome")
+
+        model.injectForPreview(Self.sampleTransfers(downloads: fixture.downloads))
+        model.remotesForPreview([RemoteConnection(name: "ev-nas", type: "sftp"), RemoteConnection(name: "Drive", type: "drive")])
+        model.selection = [TransferID(engine: .transmission, native: "abc")]
+        model.isInspectorVisible = true
+        render(ContentView(), model: model, settings: settings, name: "\(code)-transfers")
+        render(ContentView(), model: model, settings: settings, name: "\(code)-transfers-dark", appearance: .darkAqua)
+
+        model.browser = RemoteBrowserState(remote: RemoteConnection(name: "ev-nas", type: "sftp"), path: "Belgeler/2026", entries: [
+            RemoteEntry(path: "Belgeler/2026/Faturalar", name: "Faturalar", size: nil, modified: Date(timeIntervalSince1970: 1_790_000_000), isDirectory: true),
+            RemoteEntry(path: "Belgeler/2026/rapor.pdf", name: "rapor.pdf", size: 1_234_567, modified: Date(timeIntervalSince1970: 1_791_000_000), isDirectory: false),
+        ])
+        model.sidebarSelection = .remote("ev-nas")
+        render(ContentView(), model: model, settings: settings, name: "\(code)-browser")
+
+        render(AddLinksSheet(request: AddLinksRequest(text: "https://example.com/ubuntu.iso\nmagnet:?xt=urn:btih:3a7a40a4c2e1a333d73862cfeec14dbc805e8f10\nsftp://x/y", directory: fixture.downloads)),
+               model: model, settings: settings, size: NSSize(width: 600, height: 460), name: "\(code)-addlinks")
+        render(NewConnectionSheet(), model: model, settings: settings, size: NSSize(width: 560, height: 640), name: "\(code)-connection")
+        render(SettingsView(), model: model, settings: settings, size: NSSize(width: 640, height: 620), name: "\(code)-settings")
+        render(AboutView(), model: model, settings: settings, size: NSSize(width: 600, height: 560), name: "\(code)-about")
+        render(MenuBarContent(), model: model, settings: settings, size: NSSize(width: 320, height: 360), name: "\(code)-menubar")
+        for document in LicenseDocument.allCases {
+            render(LicenseViewerSheet(item: LicenseViewerItem(document: document, text: "GNU GENERAL PUBLIC LICENSE\n")),
+                   model: model, settings: settings, size: NSSize(width: 640, height: 540), name: "\(code)-license-\(document.rawValue)")
+        }
+    }
+
+    static func sampleTransfers(downloads: URL) -> [Transfer] {
+        let now = Date(timeIntervalSince1970: 1_792_800_000)
+        return [
+            Transfer(id: TransferID(engine: .aria2, native: "g1"), name: "ubuntu-26.04-desktop-arm64.iso", status: .downloading,
+                     totalBytes: 6_100_000_000, completedBytes: 2_450_000_000, downloadSpeed: 18_400_000, etaSeconds: 198, connections: 8,
+                     directory: downloads, source: "https://releases.ubuntu.com/26.04/ubuntu-26.04-desktop-arm64.iso", addedAt: now),
+            Transfer(id: TransferID(engine: .transmission, native: "abc"), name: "Big Buck Bunny", status: .seeding,
+                     totalBytes: 276_000_000, completedBytes: 276_000_000, uploadedBytes: 410_000_000, uploadSpeed: 820_000,
+                     connections: 12, seeders: 0, leechers: 5, ratio: 1.49, directory: downloads,
+                     source: "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c", addedAt: now.addingTimeInterval(60),
+                     files: [TransferFile(path: "Big Buck Bunny/Big Buck Bunny.mp4", length: 276_000_000, completed: 276_000_000)]),
+            Transfer(id: TransferID(engine: .transmission, native: "def"), name: "debian-13.iso", status: .fetchingMetadata,
+                     directory: downloads, addedAt: now.addingTimeInterval(90)),
+            Transfer(id: TransferID(engine: .rclone, native: "r1"), name: "Fotoğraflar 2026", status: .uploading, direction: .upload,
+                     totalBytes: 900_000_000, completedBytes: 120_000_000, uploadSpeed: 4_100_000, etaSeconds: 190,
+                     directory: downloads, source: "/Users/me/Pictures/Fotoğraflar 2026", addedAt: now.addingTimeInterval(120)),
+            Transfer(id: TransferID(engine: .rclone, native: "r2"), name: "rapor.pdf", status: .paused, totalBytes: 1_234_567,
+                     completedBytes: 400_000, directory: downloads, source: "ev-nas:Belgeler/2026/rapor.pdf",
+                     noteKey: .restartsCurrentFile, addedAt: now.addingTimeInterval(150)),
+            Transfer(id: TransferID(engine: .aria2, native: "g2"), name: "missing-file.zip", status: .failed, directory: downloads,
+                     source: "https://example.com/missing-file.zip", errorMessage: "Resource not found", addedAt: now.addingTimeInterval(180)),
+            Transfer(id: TransferID(engine: .aria2, native: "g3"), name: "setup.pkg", status: .completed, totalBytes: 48_000_000,
+                     completedBytes: 48_000_000, directory: downloads, addedAt: now.addingTimeInterval(200), finishedAt: now.addingTimeInterval(260)),
+        ]
+    }
+}

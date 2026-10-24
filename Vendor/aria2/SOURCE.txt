@@ -1,0 +1,14 @@
+name=aria2
+version=1.37.0
+url=https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0.tar.xz
+source=https://github.com/aria2/aria2/tree/release-1.37.0
+package_sha256=60a420ad7085eb616cb6e2bdf0a7206d68ff3d37fb5a956dc44242eb2f79b66b
+license=GPL-2.0-or-later with OpenSSL exception (COPYING)
+sha256=71f05e1138fb66efe8608575b352560f6e02c206444dc1a8924b14700be6f291
+archs=x86_64 arm64
+min_macos=26.0
+configure_flags=--disable-nls --disable-dependency-tracking --enable-silent-rules --with-appletls --without-openssl --without-gnutls --without-libnettle --without-libgmp --without-libgcrypt --without-libssh2 --without-libcares --without-sqlite3 --without-libxml2 --with-libexpat --with-libz --without-libuv --without-tcmalloc --without-jemalloc
+configure_flags_x86_64_extra=--host=x86_64-apple-darwin --build=aarch64-apple-darwin
+features=BitTorrent, GZip, HTTPS, Message Digest, Metalink, XML-RPC
+dependencies=/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation /System/Library/Frameworks/Security.framework/Versions/A/Security /usr/lib/libSystem.B.dylib /usr/lib/libc++.1.dylib /usr/lib/libexpat.1.dylib /usr/lib/libz.1.dylib
+built_with=Apple clang version 21.0.0 (clang-2100.3.34.2)

@@ -1,0 +1,62 @@
+# Descarcator
+
+A native download manager for macOS 26+, built with SwiftUI and Liquid Glass. It is the sibling of [Arhivar](https://github.com/berkbb/arhivar-mac-universal) (archiver) and [Copiator](https://github.com/berkbb/copiator-mac-universal) (copier) and combines a Transmission-style transfer queue with a Cyberduck-style remote file browser.
+
+Three engines ship inside the app as universal (Apple Silicon + Intel) binaries that link only against macOS system libraries:
+
+| Engine | Version | Used for |
+| :--- | :--- | :--- |
+| [aria2](https://github.com/aria2/aria2) | 1.37.0 | HTTP, HTTPS, FTP and Metalink downloads |
+| [Transmission](https://github.com/transmission/transmission) (`transmission-daemon`) | 4.1.4 | Torrent files and magnet links |
+| [rclone](https://github.com/rclone/rclone) | v1.75.2 | SFTP, FTP, WebDAV, S3, SMB, HTTP and every remote in your rclone configuration |
+
+![Arhivar, Copiator and Descarcator icons](docs/icon-family.png)
+
+## Features
+
+- **One queue for everything:** links, torrents and server transfers appear in a single list with status, progress, speed, time left, peers and ratio. Filters: All, Active, Seeding, Paused, Completed, Failed; search by name.
+- **Add links:** paste or drop any number of links (⌘N or ⌘V). Every line is routed to the right engine before you add it: `http`, `https`, `ftp` and Metalink go to aria2; `magnet:`, info hashes and `.torrent` links go to Transmission. Unsupported lines are shown, not silently dropped.
+- **Torrents:** open `.torrent` files (⌘O, Finder or drag and drop) and `magnet:` links from the browser; seeding with an optional ratio limit; DHT, PEX, local peer discovery, UPnP/NAT-PMP port forwarding and encryption settings; verify local data and ask trackers for more peers.
+- **Connect to servers (Cyberduck-style):** add SFTP, FTP/FTPS, WebDAV, S3-compatible, SMB and HTTP connections; browse folders, download files and folders, upload with a button or by dropping files on the window, create folders and delete (with confirmation). Remotes you set up with `rclone config` (Google Drive, Dropbox, OneDrive and 70+ others) appear automatically.
+- **Resume:** aria2 and Transmission continue where they left off after quitting; server transfers can be paused and resumed.
+- **Safe by default:**
+  - existing files are never overwritten: aria2 saves a second copy as `name.1.ext`, server downloads use Finder-style names (`report 2.pdf`), and uploads that would replace items on the server ask first;
+  - every finished download gets the macOS quarantine flag, so downloaded apps and scripts go through Gatekeeper; risky files and names with hidden characters are flagged in the details panel;
+  - removing a transfer never deletes data; "Remove and Move Data to Trash" moves only that transfer's own files to the Trash;
+  - the engines listen only on `127.0.0.1`, with a new random password on every launch, never passed on a command line; they stop when the app quits or crashes.
+- **Speed and queue limits** applied to every engine, connections per server for aria2.
+- **Menu bar and Dock:** total speeds and active transfers in the menu bar (the app keeps seeding without a window), progress and a badge on the Dock icon, notifications when transfers finish or fail, sleep prevention while data is moving.
+- **Languages:** Turkish (default), English, Romanian. **Appearance:** Automatic, Light, Dark.
+
+## Installation
+
+**Requires:** macOS 26 (Tahoe) or later. Runs on Apple Silicon and Intel Macs.
+
+1. Build the `.dmg` (see Development) or download `Descarcator-<version>.dmg` from the Releases page once it is published.
+2. Optionally verify the download: `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`.
+3. Open the `.dmg` and drag **Descarcator** into **Applications**.
+4. **First launch:** Descarcator is ad-hoc signed, so macOS warns the first time. Go to **System Settings › Privacy & Security** and click **Open Anyway**. macOS may also ask whether `transmission-daemon` may accept incoming connections; allow it for faster torrents.
+5. To open torrents and magnet links with Descarcator by default, use **Settings › General › Make Default for Torrents and Magnets**.
+
+## Development
+
+Double-click **`Paketle.command`** in Finder (runs the tests, builds a universal `build/Descarcator.app` with all three engines, `dist/Descarcator-<version>.dmg` and `dist/SHA256SUMS.txt`).
+
+From the terminal:
+
+```bash
+./Scripts/build-aria2.sh            # aria2 1.37.0 from the verified release tarball (universal, system libraries only)
+./Scripts/build-transmission.sh     # transmission-daemon 4.1.4 from the verified release tarball
+./Scripts/fetch-rclone.sh           # official rclone v1.75.2 binaries, verified and merged with lipo
+./Scripts/build_app.sh              # build/Descarcator.app (fetches missing engines first)
+./Scripts/verify_bundle.sh          # bundle audit
+./Scripts/package.sh                # tests + .app + .dmg + SHA256SUMS.txt
+./Scripts/set-version.sh 1.0.1      # change the version (single source: Support/Info.plist)
+swift test                          # unit, live engine, app model and UI render tests
+```
+
+The universal rclone binary (≈180 MB) exceeds GitHub's file size limit, so it is not committed; `build_app.sh` fetches and verifies it when missing. Requires Xcode 26 or later and CMake (for Transmission). See [DEVELOPMENT.md](DEVELOPMENT.md) for the architecture, [roadmap.md](.agents/context/roadmap.md) for planned features and [CHANGELOG.md](CHANGELOG.md) for release notes.
+
+## License
+
+Descarcator is free software under the GNU General Public License, version 3 or later ([LICENSE](LICENSE)); © Babadogan Tech and Edu. aria2 (GPL-2.0-or-later), Transmission (GPL-2.0/GPL-3.0) and rclone (MIT) are bundled unmodified and run as separate programs; their exact sources, build flags and checksums are recorded in `Vendor/<engine>/SOURCE.txt`. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -1,0 +1,385 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+
+/// Uzak depodaki bir öğe (rclone `operations/list`).
+public struct RemoteEntry: Identifiable, Hashable, Sendable {
+    /// Uzak kökten göreli tam yol ("Belgeler/rapor.pdf").
+    public let path: String
+    public let name: String
+    public let size: Int64?
+    public let modified: Date?
+    public let isDirectory: Bool
+    public let mimeType: String?
+
+    public var id: String { path }
+
+    public init(path: String, name: String, size: Int64?, modified: Date?, isDirectory: Bool, mimeType: String? = nil) {
+        self.path = path
+        self.name = name
+        self.size = size
+        self.modified = modified
+        self.isDirectory = isDirectory
+        self.mimeType = mimeType
+    }
+}
+
+/// Bir rclone bağlantısı (yapılandırmadaki "[ad]" bölümü).
+public struct RemoteConnection: Identifiable, Hashable, Sendable {
+    public let name: String
+    /// Arka uç türü ("sftp", "s3", "drive"…).
+    public let type: String
+
+    public var id: String { name }
+
+    public init(name: String, type: String) {
+        self.name = name
+        self.type = type
+    }
+
+    /// rclone'un "fs" adı: "ad:".
+    public var fs: String { "\(name):" }
+}
+
+/// Uzak yollar ("klasör/alt/dosya"). Bileşenler "/" ile ayrılır; ".." ve boş bileşenler atılır.
+public enum RemotePath {
+    public static func components(_ path: String) -> [String] {
+        path.split(separator: "/").map(String.init).filter { !$0.isEmpty && $0 != "." && $0 != ".." }
+    }
+
+    public static func normalized(_ path: String) -> String { components(path).joined(separator: "/") }
+
+    public static func join(_ base: String, _ name: String) -> String {
+        normalized((components(base) + components(name)).joined(separator: "/"))
+    }
+
+    public static func parent(_ path: String) -> String { components(path).dropLast().joined(separator: "/") }
+
+    public static func lastComponent(_ path: String) -> String { components(path).last ?? "" }
+}
+
+/// rclone uzak denetim (rc) istemcisi: `rclone rcd`, http://127.0.0.1:<kapı>/, temel kimlik doğrulama.
+public struct RcloneClient: Sendable {
+    public let base: URL
+    let authorization: String
+    let transport: any RPCTransport
+
+    public init(port: UInt16, user: String, password: String, transport: any RPCTransport) {
+        base = URL(string: "http://127.0.0.1:\(port)/")!
+        authorization = BasicAuth.header(user: user, password: password)
+        self.transport = transport
+    }
+
+    @discardableResult
+    public func call(_ path: String, _ parameters: JSONValue = [:], timeout: TimeInterval = 15) async throws -> JSONValue {
+        let response = try await transport.post(
+            base.appendingPathComponent(path), headers: ["Authorization": authorization], body: try parameters.data(), timeout: timeout
+        )
+        if response.status == 401 || response.status == 403 { throw RPCError.unauthorized }
+        let json = try? JSONValue.decode(response.body)
+        if response.status != 200 {
+            if let message = json?["error"]?.string, !message.isEmpty { throw RPCError.engine(message) }
+            throw RPCError.http(response.status)
+        }
+        guard let json else { throw RPCError.invalidResponse }
+        return json
+    }
+
+    public func version() async throws -> String { try await call("core/version")["version"]?.string ?? "" }
+
+    // MARK: Bağlantılar
+
+    public func remotes() async throws -> [RemoteConnection] {
+        let dump = try await call("config/dump")
+        return (dump.object ?? [:]).compactMap { name, section in
+            guard let type = section["type"]?.string else { return nil }
+            return RemoteConnection(name: name, type: type)
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Bağlantı oluşturur; parola türündeki değerleri rclone gizler (`obscure`). Sorular sorulmaz (etkileşimsiz).
+    public func createRemote(name: String, type: String, parameters: [String: String]) async throws {
+        let result = try await call("config/create", [
+            "name": .string(name), "type": .string(type),
+            "parameters": .object(parameters.mapValues(JSONValue.string)),
+            "opt": ["obscure": true, "nonInteractive": true],
+        ], timeout: 60)
+        if let error = result["Error"]?.string, !error.isEmpty { throw RPCError.engine(error) }
+    }
+
+    public func deleteRemote(_ name: String) async throws { try await call("config/delete", ["name": .string(name)]) }
+
+    // MARK: Dosyalar
+
+    public func list(_ remote: RemoteConnection, path: String) async throws -> [RemoteEntry] {
+        let result = try await call("operations/list", ["fs": .string(remote.fs), "remote": .string(RemotePath.normalized(path))], timeout: 120)
+        return (result["list"]?.array ?? []).compactMap(Self.entry)
+    }
+
+    static func entry(_ item: JSONValue) -> RemoteEntry? {
+        guard let path = item["Path"]?.string, let name = item["Name"]?.string, !name.isEmpty else { return nil }
+        let isDirectory = item["IsDir"]?.bool ?? false
+        let size = item["Size"]?.int64
+        return RemoteEntry(
+            path: RemotePath.normalized(path), name: name,
+            size: isDirectory ? nil : size.flatMap { $0 >= 0 ? $0 : nil },
+            modified: item["ModTime"]?.string.flatMap(parseDate),
+            isDirectory: isDirectory, mimeType: item["MimeType"]?.string
+        )
+    }
+
+    static func parseDate(_ text: String) -> Date? {
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = fractional.date(from: text) { return date }
+        // rclone nanosaniye yazar ("…09.030380049+03:00"); ISO 8601 ayrıştırıcısı en çok milisaniye bekler.
+        if let dot = text.firstIndex(of: "."),
+           let zone = text[dot...].firstIndex(where: { $0 == "Z" || $0 == "+" || $0 == "-" }) {
+            let trimmed = String(text[..<dot]) + "." + text[text.index(after: dot)..<zone].prefix(3) + String(text[zone...])
+            if let date = fractional.date(from: trimmed) { return date }
+        }
+        let plain = ISO8601DateFormatter()
+        return plain.date(from: text)
+    }
+
+    public func makeDirectory(_ remote: RemoteConnection, path: String) async throws {
+        try await call("operations/mkdir", ["fs": .string(remote.fs), "remote": .string(RemotePath.normalized(path))], timeout: 60)
+    }
+
+    /// Uzak dosyayı siler (çoğu arka uçta kalıcıdır; arayüz önce onay ister).
+    public func deleteFile(_ remote: RemoteConnection, path: String) async throws {
+        try await call("operations/deletefile", ["fs": .string(remote.fs), "remote": .string(RemotePath.normalized(path))], timeout: 120)
+    }
+
+    /// Uzak klasörü içindekilerle birlikte siler (kalıcı; arayüz önce onay ister). Kök hiçbir zaman silinmez.
+    public func purge(_ remote: RemoteConnection, path: String) async throws {
+        let normalized = RemotePath.normalized(path)
+        guard !normalized.isEmpty else { throw RPCError.engine("refusing to purge the root") }
+        try await call("operations/purge", ["fs": .string(remote.fs), "remote": .string(normalized)], timeout: 300)
+    }
+
+    // MARK: Aktarımlar
+
+    /// Tek dosya kopyalar (arka planda). - Returns: İş kimliği.
+    public func copyFile(srcFs: String, srcRemote: String, dstFs: String, dstRemote: String) async throws -> Int {
+        let result = try await call("operations/copyfile", [
+            "srcFs": .string(srcFs), "srcRemote": .string(srcRemote), "dstFs": .string(dstFs), "dstRemote": .string(dstRemote),
+            "_async": true,
+        ])
+        guard let id = result["jobid"]?.int else { throw RPCError.invalidResponse }
+        return id
+    }
+
+    /// Klasörü kopyalar (hedefte fazla dosyaları silmez). - Returns: İş kimliği.
+    public func copyDirectory(srcFs: String, dstFs: String) async throws -> Int {
+        let result = try await call("sync/copy", [
+            "srcFs": .string(srcFs), "dstFs": .string(dstFs), "createEmptySrcDirs": true, "_async": true,
+        ])
+        guard let id = result["jobid"]?.int else { throw RPCError.invalidResponse }
+        return id
+    }
+
+    public struct JobStatus: Equatable, Sendable {
+        public let finished: Bool
+        public let success: Bool
+        public let error: String?
+    }
+
+    public func jobStatus(_ id: Int) async throws -> JobStatus {
+        let result = try await call("job/status", ["jobid": .number(Double(id))])
+        let error = result["error"]?.string
+        return JobStatus(finished: result["finished"]?.bool ?? false, success: result["success"]?.bool ?? false,
+                         error: error?.isEmpty == false ? error : nil)
+    }
+
+    public struct Stats: Equatable, Sendable {
+        public let bytes: Int64
+        public let totalBytes: Int64?
+        public let speed: Int64
+        public let eta: Int?
+    }
+
+    public func stats(job id: Int) async throws -> Stats {
+        let result = try await call("core/stats", ["group": .string("job/\(id)")])
+        let total = result["totalBytes"]?.int64
+        return Stats(
+            bytes: result["bytes"]?.int64 ?? 0,
+            totalBytes: total.flatMap { $0 > 0 ? $0 : nil },
+            speed: Int64(max(0, result["speed"]?.double ?? 0)),
+            eta: result["eta"]?.int
+        )
+    }
+
+    public func stopJob(_ id: Int) async throws { try await call("job/stop", ["jobid": .number(Double(id))]) }
+
+    /// Bant genişliği sınırı. rclone biçimi "YÜKLEME:İNDİRME"dir ve soneksiz sayıları KiB sayar; bu yüzden değerler "B"
+    /// sonekiyle bayt/sn olarak gönderilir ("off", "off:500000B", "1000B:off").
+    public func setBandwidth(download: Int64, upload: Int64) async throws {
+        try await call("core/bwlimit", ["rate": .string(Self.bandwidthRate(download: download, upload: upload))])
+    }
+
+    static func bandwidthRate(download: Int64, upload: Int64) -> String {
+        func rate(_ value: Int64) -> String { value > 0 ? "\(value)B" : "off" }
+        return download <= 0 && upload <= 0 ? "off" : "\(rate(upload)):\(rate(download))"
+    }
+
+    public func quit() async throws { try await call("core/quit") }
+}
+
+/// Uygulamanın yönettiği rclone aktarımının tanımı (kayıtta saklanır; sürdürmede yeniden başlatılır).
+public struct RcloneSpec: Codable, Equatable, Sendable {
+    public var srcFs: String
+    public var srcRemote: String?
+    public var dstFs: String
+    public var dstRemote: String?
+    public var isDirectory: Bool
+    /// Çalışan rclone işi (motor yeniden başlayınca geçersizdir).
+    public var jobID: Int?
+
+    public init(srcFs: String, srcRemote: String?, dstFs: String, dstRemote: String?, isDirectory: Bool, jobID: Int? = nil) {
+        self.srcFs = srcFs
+        self.srcRemote = srcRemote
+        self.dstFs = dstFs
+        self.dstRemote = dstRemote
+        self.isDirectory = isDirectory
+        self.jobID = jobID
+    }
+
+    /// Uzak bir öğeyi yerel bir klasöre indirme. Hedefte aynı adlı öğe varsa yeni bir ad seçilir (üzerine yazılmaz).
+    /// - Parameter excluding: Aynı eklemede başka öğelere ayrılmış adlar (henüz diskte değiller).
+    public static func download(_ entry: RemoteEntry, from remote: RemoteConnection, to directory: URL,
+                                excluding: Set<String> = []) -> (spec: RcloneSpec, target: URL) {
+        let target = UniqueName.available(for: entry.name, in: directory, excluding: excluding)
+        if entry.isDirectory {
+            return (RcloneSpec(srcFs: remote.fs + entry.path, srcRemote: nil, dstFs: target.path, dstRemote: nil, isDirectory: true), target)
+        }
+        return (RcloneSpec(srcFs: remote.fs, srcRemote: entry.path, dstFs: directory.path, dstRemote: target.lastPathComponent,
+                           isDirectory: false), target)
+    }
+
+    /// Yerel bir öğeyi uzak klasöre yükleme.
+    public static func upload(_ item: URL, isDirectory: Bool, to remote: RemoteConnection, folder: String) -> RcloneSpec {
+        let destination = RemotePath.join(folder, item.lastPathComponent)
+        if isDirectory {
+            return RcloneSpec(srcFs: item.path, srcRemote: nil, dstFs: remote.fs + destination, dstRemote: nil, isDirectory: true)
+        }
+        return RcloneSpec(srcFs: item.deletingLastPathComponent().path, srcRemote: item.lastPathComponent,
+                          dstFs: remote.fs, dstRemote: destination, isDirectory: false)
+    }
+
+    /// İşi rclone'da başlatır. - Returns: İş kimliği.
+    public func start(with client: RcloneClient) async throws -> Int {
+        if isDirectory { return try await client.copyDirectory(srcFs: srcFs, dstFs: dstFs) }
+        return try await client.copyFile(srcFs: srcFs, srcRemote: srcRemote ?? "", dstFs: dstFs, dstRemote: dstRemote ?? "")
+    }
+}
+
+/// Finder'daki gibi boş ad: "rapor.pdf" varsa "rapor 2.pdf", "rapor 3.pdf"…
+public enum UniqueName {
+    public static func available(for name: String, in directory: URL, excluding: Set<String> = [],
+                                 fileManager: FileManager = .default) -> URL {
+        let safe = sanitized(name)
+        func taken(_ url: URL) -> Bool { excluding.contains(url.lastPathComponent) || exists(url, fileManager) }
+        let first = directory.appendingPathComponent(safe)
+        if !taken(first) { return first }
+        let ext = (safe as NSString).pathExtension
+        let stem = ext.isEmpty || safe.hasPrefix(".") && !safe.dropFirst().contains(".") ? safe : (safe as NSString).deletingPathExtension
+        let suffix = stem == safe ? "" : "." + ext
+        for number in 2...10_000 {
+            let candidate = directory.appendingPathComponent("\(stem) \(number)\(suffix)")
+            if !taken(candidate) { return candidate }
+        }
+        return directory.appendingPathComponent("\(stem) \(UUID().uuidString)\(suffix)")
+    }
+
+    /// Uzak ya da torrent adlarından gelen tek bileşenlik yerel ad: "/" ve ":" kullanılmaz, ".." ve boş ad olmaz.
+    public static func sanitized(_ name: String) -> String {
+        var cleaned = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        cleaned = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.isEmpty || cleaned == "." || cleaned == ".." { cleaned = "download" }
+        return String(cleaned.prefix(255))
+    }
+
+    private static func exists(_ url: URL, _ fileManager: FileManager) -> Bool {
+        var isDirectory: ObjCBool = false
+        if fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) { return true }
+        // Kırık sembolik bağlantılar fileExists'te görünmez ama adı kullanır.
+        return (try? fileManager.destinationOfSymbolicLink(atPath: url.path)) != nil
+    }
+}
+
+/// rclone yapılandırma dosyasının yeri: Ayarlar'da seçilen, yoksa rclone'un kendi varsayılanı.
+public enum RcloneConfigLocation {
+    public static func defaultURL(home: URL = FileManager.default.homeDirectoryForCurrentUser,
+                                  environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
+        if let custom = environment["RCLONE_CONFIG"], !custom.isEmpty { return URL(fileURLWithPath: custom) }
+        let base = environment["XDG_CONFIG_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? home.appendingPathComponent(".config", isDirectory: true)
+        let modern = base.appendingPathComponent("rclone/rclone.conf")
+        let legacy = home.appendingPathComponent(".rclone.conf")
+        if !FileManager.default.fileExists(atPath: modern.path), FileManager.default.fileExists(atPath: legacy.path) { return legacy }
+        return modern
+    }
+}
+
+/// `rclone rcd` sürecini başlatır, yönetir ve kapatır.
+public actor RcloneService {
+    public let stateDirectory: URL
+    private let transport: any RPCTransport
+    private var process: EngineProcess?
+    public private(set) var client: RcloneClient?
+
+    public init(stateDirectory: URL, transport: any RPCTransport = LoopbackTransport()) {
+        self.stateDirectory = stateDirectory
+        self.transport = transport
+    }
+
+    public var isRunning: Bool { process?.isRunning == true }
+
+    public func start(executable: URL, configFile: URL, onExit: @escaping @Sendable (String) -> Void) async throws -> String {
+        await stop()
+        try PrivateFiles.directory(stateDirectory)
+        // Yapılandırma dosyası yoksa oluşturulmaz: rclone ilk bağlantı eklenince dosyayı (ve klasörünü) kendisi yazar.
+        let user = "descarcator"
+        let password = Secret.token()
+        let stateDirectory = self.stateDirectory
+        let transport = self.transport
+        let started = try await EngineLaunch.start(
+            makeProcess: { port in
+                EngineProcess(
+                    executableURL: executable,
+                    arguments: [
+                        "rcd", "--rc-addr", "127.0.0.1:\(port)", "--config", configFile.path,
+                        "--rc-job-expire-duration", "24h", "--log-level", "NOTICE", "--cache-dir", stateDirectory.appendingPathComponent("cache").path,
+                        // Yerelden yerele kopyalar klonlanmaz, gerçekten kopyalanır: ilerleme ve hız sınırı doğru olur ve
+                        // duraklatılıp sürdürülen bir kopya, yarım kalan klon dosyasıyla çakışmaz.
+                        "--local-no-clone",
+                    ],
+                    // Parola ortam değişkeniyle verilir: komut satırı her kullanıcıya görünür.
+                    environment: EngineProcess.baseEnvironment(extra: ["RCLONE_RC_USER": user, "RCLONE_RC_PASS": password]),
+                    workingDirectory: stateDirectory
+                )
+            },
+            makeClient: { RcloneClient(port: $0, user: user, password: password, transport: transport) },
+            isReady: { (try? await $0.version()) != nil }
+        )
+        process = started.process
+        client = started.client
+        let watched = started.process
+        watched.onExit { [weak watched] _ in onExit(watched?.diagnostic() ?? "") }
+        return (try? await started.client.version()) ?? ""
+    }
+
+    public func stop() async {
+        guard let process else { return }
+        self.process = nil
+        let client = self.client
+        self.client = nil
+        process.onExit { _ in }
+        if process.isRunning, let client {
+            _ = try? await client.quit()
+            if await process.waitUntilExit(timeout: 5) { return }
+        }
+        await process.terminate()
+    }
+}

@@ -1,0 +1,353 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import DescarcatorCore
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        TabView {
+            Tab(settings.t(.settingsGeneral), systemImage: "gearshape") { GeneralSettings() }
+            Tab(settings.t(.settingsTransfers), systemImage: "arrow.down.circle") { TransferSettings() }
+            Tab(settings.t(.settingsTorrents), systemImage: "point.3.connected.trianglepath.dotted") { TorrentSettings() }
+            Tab(settings.t(.settingsConnections), systemImage: "server.rack") { ConnectionSettings() }
+            Tab(settings.t(.settingsEngines), systemImage: "cpu") { EngineSettings() }
+        }
+        .frame(width: 600)
+        .scenePadding()
+    }
+}
+
+private struct GeneralSettings: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    @State private var confirmReset = false
+    @State private var initialLanguage: AppLanguage?
+
+    var body: some View {
+        @Bindable var settings = settings
+        Form {
+            Section {
+                Picker(settings.t(.settingsLanguage), selection: $settings.language) {
+                    ForEach(AppLanguage.allCases) { language in
+                        Text("\(language.flag)  \(language.nativeName ?? settings.t(.languageSystem))").tag(language)
+                    }
+                }
+                if let initialLanguage, initialLanguage != settings.language {
+                    Label(settings.t(.restartMenuBarNotice), systemImage: "arrow.clockwise.circle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+                Picker(settings.t(.settingsAppearance), selection: $settings.appearance) {
+                    ForEach(AppAppearance.allCases) { appearance in
+                        Label(settings.t(appearance.titleKey), systemImage: appearance.systemImage).tag(appearance)
+                    }
+                }
+            }
+            Section {
+                Toggle(settings.t(.settingsNotify), isOn: $settings.notifyOnFinish)
+                Toggle(settings.t(.settingsMenuBar), isOn: $settings.showMenuBarIcon)
+                Toggle(settings.t(.settingsDockProgress), isOn: $settings.showDockProgress)
+                Toggle(isOn: $settings.preventSleep) {
+                    Text(settings.t(.settingsPreventSleep))
+                    Text(settings.t(.settingsPreventSleepNote))
+                }
+                Toggle(settings.t(.settingsConfirmQuit), isOn: $settings.confirmQuit)
+            }
+            Section {
+                LabeledContent(settings.t(.settingsDefaultApp)) {
+                    Button(settings.t(.settingsDefaultAppButton)) { model.makeDefaultTorrentApp() }
+                }
+                Text(settings.t(.settingsDefaultAppNote))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Button(settings.t(.settingsReset), role: .destructive) { confirmReset = true }
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { if initialLanguage == nil { initialLanguage = settings.language } }
+        .onChange(of: settings.language) { old, new in
+            guard old != new, new != initialLanguage else { return }
+            model.alert = AlertItem(title: settings.t(.restartWarningTitle), message: settings.t(.restartMenuBarNotice))
+        }
+        .onChange(of: settings.showMenuBarIcon) { model.onActivityChange?() }
+        .onChange(of: settings.showDockProgress) { model.onActivityChange?() }
+        .confirmationDialog(settings.t(.settingsResetConfirm), isPresented: $confirmReset) {
+            Button(settings.t(.settingsReset), role: .destructive) {
+                settings.resetAll()
+                model.applyEngineSettings()
+            }
+            Button(settings.t(.buttonCancel), role: .cancel) {}
+        }
+    }
+}
+
+private struct TransferSettings: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        Form {
+            Section {
+                LabeledContent(settings.t(.settingsDownloadFolder)) {
+                    HStack {
+                        Text(OpenSafety.visibleName(settings.downloadDirectory.path))
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                            .help(settings.downloadDirectory.path)
+                        Button(settings.t(.buttonChoose)) {
+                            if let url = TorrentPanels.chooseFolder(settings: settings, current: settings.downloadDirectory) {
+                                settings.downloadDirectory = url
+                                model.applyEngineSettings()
+                            }
+                        }
+                    }
+                }
+            }
+            Section {
+                Stepper(value: $settings.maxActiveDownloads, in: AppSettings.activeDownloadRange) {
+                    LabeledContent(settings.t(.settingsMaxActive), value: String(settings.maxActiveDownloads))
+                }
+                Stepper(value: $settings.connectionsPerServer, in: AppSettings.connectionsRange) {
+                    LabeledContent(settings.t(.settingsConnectionsPerServer), value: String(settings.connectionsPerServer))
+                }
+                Text(settings.t(.settingsConnectionsNote))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section(settings.t(.settingsSpeedLimits)) {
+                LimitField(title: settings.t(.settingsDownloadLimit), value: $settings.downloadLimitKB, settings: settings)
+                LimitField(title: settings.t(.settingsUploadLimit), value: $settings.uploadLimitKB, settings: settings)
+                Text(settings.t(.settingsSpeedLimitNote))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .onChange(of: settings.maxActiveDownloads) { model.applyEngineSettings() }
+        .onChange(of: settings.downloadLimitKB) { model.applyEngineSettings() }
+        .onChange(of: settings.uploadLimitKB) { model.applyEngineSettings() }
+        .onChange(of: settings.connectionsPerServer) {
+            // Sunucu başına bağlantı aria2'de yalnızca açılışta ayarlanır.
+            model.restartEngine(.aria2)
+        }
+    }
+}
+
+/// KB/sn sınırı; 0 sınırsız.
+private struct LimitField: View {
+    let title: String
+    @Binding var value: Int
+    let settings: AppSettings
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack(spacing: 6) {
+                TextField(title, value: $value, format: .number)
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 90)
+                    .onChange(of: value) { _, new in
+                        let clamped = min(max(new, AppSettings.speedLimitRange.lowerBound), AppSettings.speedLimitRange.upperBound)
+                        if clamped != new { value = clamped }
+                    }
+                Text(settings.t(.unitKBps)).foregroundStyle(.secondary)
+                Text(value == 0 ? settings.t(.settingsUnlimited) : "")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 80, alignment: .leading)
+            }
+        }
+    }
+}
+
+private struct TorrentSettings: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        Form {
+            Section {
+                Toggle(settings.t(.settingsSeedRatio), isOn: $settings.seedRatioEnabled)
+                if settings.seedRatioEnabled {
+                    Stepper(value: $settings.seedRatioLimit, in: 0.1...100, step: 0.1) {
+                        LabeledContent(settings.t(.settingsSeedRatioValue), value: settings.ratio(settings.seedRatioLimit))
+                    }
+                }
+            }
+            Section(settings.t(.settingsNetwork)) {
+                LabeledContent(settings.t(.settingsPeerPort)) {
+                    TextField(settings.t(.settingsPeerPort), value: $settings.peerPort, format: .number.grouping(.never))
+                        .labelsHidden()
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 90)
+                }
+                Toggle(settings.t(.settingsPortForwarding), isOn: $settings.portForwarding)
+                Toggle(settings.t(.settingsDHT), isOn: $settings.dht)
+                Toggle(settings.t(.settingsPEX), isOn: $settings.pex)
+                Toggle(settings.t(.settingsLPD), isOn: $settings.lpd)
+                Picker(settings.t(.settingsEncryption), selection: $settings.encryption) {
+                    ForEach(TransmissionConfiguration.Encryption.allCases, id: \.self) { mode in
+                        Text(settings.t(mode.titleKey)).tag(mode)
+                    }
+                }
+            }
+            Section {
+                Text(settings.t(.settingsTorrentNote))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .onChange(of: settings.seedRatioEnabled) { model.applyEngineSettings() }
+        .onChange(of: settings.seedRatioLimit) { model.applyEngineSettings() }
+        .onChange(of: settings.peerPort) { _, port in
+            let clamped = min(max(port, AppSettings.peerPortRange.lowerBound), AppSettings.peerPortRange.upperBound)
+            if clamped != port { settings.peerPort = clamped } else { model.applyEngineSettings() }
+        }
+        .onChange(of: settings.portForwarding) { model.applyEngineSettings() }
+        .onChange(of: settings.dht) { model.applyEngineSettings() }
+        .onChange(of: settings.pex) { model.applyEngineSettings() }
+        .onChange(of: settings.lpd) { model.applyEngineSettings() }
+        .onChange(of: settings.encryption) { model.applyEngineSettings() }
+    }
+}
+
+private struct ConnectionSettings: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        Form {
+            Section {
+                LabeledContent(settings.t(.settingsRcloneConfig)) {
+                    HStack {
+                        Text(OpenSafety.visibleName(settings.rcloneConfigURL.path))
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                            .help(settings.rcloneConfigURL.path)
+                        Button(settings.t(.buttonChoose)) {
+                            let panel = NSOpenPanel()
+                            panel.canChooseFiles = true
+                            panel.canChooseDirectories = false
+                            panel.showsHiddenFiles = true
+                            panel.directoryURL = settings.rcloneConfigURL.deletingLastPathComponent()
+                            if panel.runModal() == .OK, let url = panel.url {
+                                settings.rcloneConfigPath = url.path
+                                model.restartEngine(.rclone)
+                            }
+                        }
+                    }
+                }
+                if settings.rcloneConfigPath != nil {
+                    Button(settings.t(.settingsRcloneConfigDefault)) {
+                        settings.rcloneConfigPath = nil
+                        model.restartEngine(.rclone)
+                    }
+                }
+                Text(settings.t(.settingsRcloneConfigNote))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section(settings.t(.settingsConnectionList)) {
+                if model.remotes.isEmpty {
+                    Text(settings.t(.settingsNoConnections)).foregroundStyle(.secondary)
+                }
+                ForEach(model.remotes) { remote in
+                    LabeledContent {
+                        Button(settings.t(.connectionRemove), role: .destructive) { model.requestRemoveConnection(remote.name) }
+                    } label: {
+                        Label(OpenSafety.visibleName(remote.name), systemImage: RemoteIcon.systemImage(for: remote.type))
+                        Text(remote.type)
+                    }
+                }
+                Button(settings.t(.menuNewConnection)) { model.beginNewConnection() }
+                    .disabled(model.engineStates[.rclone]?.isRunning != true)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct EngineSettings: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        Form {
+            ForEach(EngineKind.allCases) { kind in
+                Section {
+                    LabeledContent(settings.t(.settingsEngineStatus)) {
+                        EngineDot(kind: kind, state: model.engineStates[kind] ?? .stopped, settings: settings, showsName: false)
+                        Text(statusText(kind)).foregroundStyle(.secondary)
+                    }
+                    if let info = model.engineInfos[kind] {
+                        LabeledContent(settings.t(.settingsEnginePath)) {
+                            Text(OpenSafety.visibleName(info.url.path))
+                                .lineLimit(1)
+                                .truncationMode(.head)
+                                .help(info.url.path)
+                                .textSelection(.enabled)
+                        }
+                        LabeledContent(settings.t(.settingsEngineSource), value: settings.t(info.isBundled ? .settingsEngineBundled : .settingsEngineCustom))
+                    }
+                    if case .failed(let message) = model.engineStates[kind] {
+                        Text(message)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .textSelection(.enabled)
+                    }
+                    HStack {
+                        Button(settings.t(.engineRestart)) { model.restartEngine(kind) }
+                        Button(settings.t(.settingsEngineChoose)) { chooseCustom(kind) }
+                        if settings.customEnginePath(kind) != nil {
+                            Button(settings.t(.settingsEngineUseBundled)) {
+                                settings.setCustomEnginePath(nil, for: kind)
+                                model.restartEngine(kind)
+                            }
+                        }
+                    }
+                } header: {
+                    Label {
+                        Text(kind.displayName)
+                        Text(settings.t(kind.roleKey))
+                    } icon: {
+                        Image(systemName: kind.systemImage)
+                    }
+                }
+            }
+            Section {
+                Text(settings.t(.settingsEnginesNote))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func statusText(_ kind: EngineKind) -> String {
+        switch model.engineStates[kind] ?? .stopped {
+        case .running(let version): settings.t(.engineRunning, kind.displayName, version)
+        case .starting: settings.t(.engineStarting, kind.displayName)
+        case .stopped: settings.t(.engineStopped, kind.displayName)
+        case .failed: settings.t(.engineFailed, kind.displayName)
+        }
+    }
+
+    private func chooseCustom(_ kind: EngineKind) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.treatsFilePackagesAsDirectories = true
+        panel.showsHiddenFiles = true
+        panel.message = settings.t(.settingsEngineChooseMessage, kind.executableName)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        settings.setCustomEnginePath(url.path, for: kind)
+        model.restartEngine(kind)
+    }
+}

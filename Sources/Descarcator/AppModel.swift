@@ -1,0 +1,1125 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import DescarcatorCore
+import Foundation
+import Observation
+@preconcurrency import UserNotifications
+
+/// Bir motorun durumu.
+enum EngineState: Equatable {
+    case stopped
+    case starting
+    case running(version: String)
+    case failed(message: String)
+
+    var isRunning: Bool { if case .running = self { true } else { false } }
+}
+
+/// Kenar çubuğunda seçilen öğe: bir süzgeç ya da bir uzak bağlantı.
+enum SidebarItem: Hashable {
+    case filter(TransferFilter)
+    case remote(String)
+}
+
+struct Toast: Identifiable, Equatable {
+    let id = UUID()
+    let message: String
+    let systemImage: String
+    var revealURL: URL?
+}
+
+struct AlertItem: Identifiable {
+    let id = UUID()
+    let title: String
+    let message: String
+    var actionTitle: String?
+    var action: (() -> Void)?
+    var isDestructive = false
+}
+
+/// Bağlantı Ekle sayfası (önceden doldurulabilir: yapıştırma, sürükle-bırak).
+struct AddLinksRequest: Identifiable {
+    let id = UUID()
+    var text: String
+    var directory: URL
+}
+
+struct NewConnectionRequest: Identifiable {
+    let id = UUID()
+}
+
+/// Uzak dosya tarayıcısının durumu (Cyberduck'taki gibi).
+struct RemoteBrowserState: Equatable {
+    var remote: RemoteConnection
+    var path: String
+    var entries: [RemoteEntry] = []
+    var isLoading = false
+    var error: String?
+}
+
+/// Uygulamanın tek modeli: motorlar, aktarımlar, kayıtlar, uzak bağlantılar ve sayfalar.
+@Observable
+final class AppModel {
+    static let shared = AppModel()
+
+    let settings: AppSettings
+
+    // MARK: Motorlar
+    var engineStates: [EngineKind: EngineState] = [.aria2: .stopped, .transmission: .stopped, .rclone: .stopped]
+    var engineInfos: [EngineKind: EngineInfo] = [:]
+
+    @ObservationIgnored let aria2: Aria2Service
+    @ObservationIgnored let transmission: TransmissionService
+    @ObservationIgnored let rclone: RcloneService
+    @ObservationIgnored let supportDirectory: URL
+    @ObservationIgnored private let store: TransferRecordStore
+
+    // MARK: Aktarımlar
+    private(set) var transfers: [Transfer] = []
+    @ObservationIgnored private var records: [TransferID: TransferRecord] = [:]
+    @ObservationIgnored private var recordsDirty = false
+    @ObservationIgnored private var lastSave = Date.distantPast
+    var selection: Set<TransferID> = []
+    var sidebarSelection: SidebarItem = .filter(.all)
+    var isInspectorVisible = false
+    var searchText = ""
+    private(set) var totalDownloadSpeed: Int64 = 0
+    private(set) var totalUploadSpeed: Int64 = 0
+    /// Seçili tek torrentin dosya listesi (ayrıntı penceresi için ayrıca istenir).
+    private(set) var detailFiles: [TransferID: [TransferFile]] = [:]
+
+    // MARK: Uzak bağlantılar
+    private(set) var remotes: [RemoteConnection] = []
+    var browser: RemoteBrowserState?
+    var browserSelection: Set<RemoteEntry.ID> = []
+
+    // MARK: Sayfalar ve bildirimler
+    var addLinksRequest: AddLinksRequest?
+    var newConnectionRequest: NewConnectionRequest?
+    var newFolderPrompt = false
+    var alert: AlertItem?
+    var toast: Toast?
+    var isDropTargeted = false
+    var restartNoticeVisible = false
+
+    @ObservationIgnored private var launched = false
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var toastTask: Task<Void, Never>?
+    @ObservationIgnored private var pendingOpens: [URL] = []
+    @ObservationIgnored private var openWindow: (() -> Void)?
+    @ObservationIgnored private let sleep = SleepAssertion(reason: "Descarcator: downloading")
+    @ObservationIgnored var onActivityChange: (() -> Void)?
+    @ObservationIgnored private var isTerminating = false
+    @ObservationIgnored private var refreshInFlight = false
+
+    /// Yenileme aralıkları: etkin aktarım varken sık, yoksa seyrek.
+    static let activeInterval: Duration = .seconds(1)
+    static let idleInterval: Duration = .seconds(3)
+
+    init(settings: AppSettings = .shared, supportDirectory: URL? = nil) {
+        self.settings = settings
+        let base = supportDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Descarcator", isDirectory: true)
+        self.supportDirectory = base
+        aria2 = Aria2Service(stateDirectory: base.appendingPathComponent("aria2", isDirectory: true))
+        transmission = TransmissionService(configDirectory: base.appendingPathComponent("transmission", isDirectory: true))
+        rclone = RcloneService(stateDirectory: base.appendingPathComponent("rclone", isDirectory: true))
+        store = TransferRecordStore(url: base.appendingPathComponent("transfers.json"))
+    }
+
+    // MARK: - Açılış ve kapanış
+
+    func registerWindowOpener(_ opener: @escaping () -> Void) {
+        openWindow = opener
+    }
+
+    func presentMainWindow() {
+        NSApp.activate()
+        if let window = NSApp.windows.first(where: { $0.identifier?.rawValue == WindowID.main && $0.canBecomeMain }) {
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            openWindow?()
+        }
+    }
+
+    func launch() async {
+        guard !launched else { return }
+        launched = true
+        _ = try? PrivateFiles.directory(supportDirectory)
+        // Önceki oturumdan (SIGKILL ile kapanmış uygulamadan) kalan motorlar durdurulur.
+        let processFile = supportDirectory.appendingPathComponent("running-processes.json")
+        ChildProcessGuard.reapOrphans(stateFile: processFile)
+        ChildProcessGuard.configure(stateFile: processFile)
+
+        switch store.load() {
+        case .loaded(let loaded):
+            records = Dictionary(uniqueKeysWithValues: loaded.map { ($0.id, $0) })
+        case .setAside(let url):
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.errorStoreCorrupt, url.lastPathComponent))
+        }
+        // rclone işleri motorla birlikte kaybolur: kapanırken süren aktarımlar sürdürülmeyi bekler.
+        for (id, record) in records where id.engine == .rclone && record.status.isActive {
+            records[id]?.status = .paused
+            records[id]?.note = .interrupted
+            records[id]?.rclone?.jobID = nil
+        }
+        rebuildTransfers()
+
+        // Üç motor aynı anda başlatılır.
+        async let aria2Started: Void = startEngine(.aria2)
+        async let transmissionStarted: Void = startEngine(.transmission)
+        async let rcloneStarted: Void = startEngine(.rclone)
+        _ = await (aria2Started, transmissionStarted, rcloneStarted)
+        startRefreshing()
+        if engineStates[.rclone]?.isRunning == true { await refreshRemotes() }
+        let opens = pendingOpens
+        pendingOpens = []
+        open(opens)
+    }
+
+    /// Motoru (yeniden) başlatır.
+    func startEngine(_ kind: EngineKind) async {
+        engineStates[kind] = .starting
+        do {
+            let info = try await EngineLocator.probe(kind, customPath: settings.customEnginePath(kind))
+            engineInfos[kind] = info
+            let onExit: @Sendable (String) -> Void = { [weak self] diagnostic in
+                Task { @MainActor in self?.engineExited(kind, diagnostic: diagnostic) }
+            }
+            let version: String
+            switch kind {
+            case .aria2:
+                version = try await aria2.start(executable: info.url, downloadDirectory: settings.downloadDirectory,
+                                                settings: settings.aria2Settings, onExit: onExit)
+            case .transmission:
+                version = try await transmission.start(executable: info.url, downloadDirectory: settings.downloadDirectory,
+                                                       settings: settings.transmissionSettings, onExit: onExit)
+            case .rclone:
+                version = try await rclone.start(executable: info.url, configFile: settings.rcloneConfigURL, onExit: onExit)
+                try? await rclone.client?.setBandwidth(download: Int64(settings.downloadLimitKB) * 1000,
+                                                       upload: Int64(settings.uploadLimitKB) * 1000)
+            }
+            engineStates[kind] = .running(version: version.isEmpty ? info.version : version)
+        } catch {
+            engineStates[kind] = .failed(message: settings.engineError(error))
+        }
+    }
+
+    func restartEngine(_ kind: EngineKind) {
+        Task {
+            await stopEngine(kind)
+            await startEngine(kind)
+            if kind == .rclone { await refreshRemotes() }
+            await refresh()
+        }
+    }
+
+    private func stopEngine(_ kind: EngineKind) async {
+        switch kind {
+        case .aria2: await aria2.stop()
+        case .transmission: await transmission.stop()
+        case .rclone: await rclone.stop()
+        }
+        engineStates[kind] = .stopped
+    }
+
+    /// Motor beklenmedik biçimde kapandı.
+    func engineExited(_ kind: EngineKind, diagnostic: String) {
+        guard !isTerminating, engineStates[kind]?.isRunning == true else { return }
+        let detail = diagnostic.isEmpty ? settings.t(.engineStoppedUnexpectedly) : settings.t(.engineStoppedUnexpectedly) + "\n" + OpenSafety.visibleName(diagnostic)
+        engineStates[kind] = .failed(message: detail)
+        if kind == .rclone {
+            for (id, record) in records where id.engine == .rclone && record.status.isActive {
+                records[id]?.status = .paused
+                records[id]?.note = .interrupted
+                records[id]?.rclone?.jobID = nil
+            }
+            recordsDirty = true
+            rebuildTransfers()
+        }
+    }
+
+    /// Çıkmadan önce: kayıtlar yazılır, motorlar düzgünce kapatılır (aria2 oturumu, Transmission durumu).
+    func prepareForTermination() async {
+        isTerminating = true
+        refreshTask?.cancel()
+        for (id, record) in records where id.engine == .rclone && record.status.isActive {
+            if let job = record.rclone?.jobID { try? await rclone.client?.stopJob(job) }
+            records[id]?.status = .paused
+            records[id]?.note = .interrupted
+            records[id]?.rclone?.jobID = nil
+        }
+        saveRecords(force: true)
+        sleep.release()
+        async let aria2Stopped: Void = aria2.stop()
+        async let transmissionStopped: Void = transmission.stop()
+        async let rcloneStopped: Void = rclone.stop()
+        _ = await (aria2Stopped, transmissionStopped, rcloneStopped)
+    }
+
+    // MARK: - Yenileme
+
+    private func startRefreshing() {
+        refreshTask?.cancel()
+        refreshTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.refresh()
+                let interval = self.transfers.contains { $0.status.isActive } ? Self.activeInterval : Self.idleInterval
+                try? await Task.sleep(for: interval)
+            }
+        }
+    }
+
+    /// Üç motorun durumunu okur, kayıtlarla birleştirir ve bitişleri işler. Aynı anda tek yenileme çalışır: bekleme
+    /// noktalarında iç içe geçen iki yenileme aynı sıradaki aktarımı iki kez başlatırdı.
+    func refresh() async {
+        guard !refreshInFlight else { return }
+        refreshInFlight = true
+        defer { refreshInFlight = false }
+        var live: [TransferID: Transfer] = [:]
+        var liveEngines = Set<EngineKind>()
+
+        if engineStates[.aria2]?.isRunning == true, let client = await aria2.client {
+            if let statuses = try? await client.statuses() {
+                liveEngines.insert(.aria2)
+                for transfer in statuses.compactMap(Aria2Mapper.transfer) { live[transfer.id] = transfer }
+            }
+        }
+        if engineStates[.transmission]?.isRunning == true, let client = await transmission.client {
+            if let torrents = try? await client.torrents() {
+                liveEngines.insert(.transmission)
+                for transfer in torrents.compactMap(TransmissionMapper.transfer) { live[transfer.id] = transfer }
+            }
+            if let id = singleSelectedTorrent, let detail = try? await client.torrents(fields: TransmissionClient.detailFields, hashes: [id.native]),
+               let files = detail.compactMap(TransmissionMapper.transfer).first?.files {
+                detailFiles = [id: files]
+            }
+        }
+        if engineStates[.rclone]?.isRunning == true, let client = await rclone.client {
+            liveEngines.insert(.rclone)
+            await refreshRcloneJobs(client)
+        }
+
+        merge(live: live, liveEngines: liveEngines)
+        await startQueuedRcloneTransfers()
+        saveRecords()
+        updateActivity()
+    }
+
+    private var singleSelectedTorrent: TransferID? {
+        guard isInspectorVisible, selection.count == 1, let id = selection.first, id.engine == .transmission else { return nil }
+        return id
+    }
+
+    private func merge(live: [TransferID: Transfer], liveEngines: Set<EngineKind>) {
+        let now = Date()
+        for (id, transfer) in live {
+            var record = records[id] ?? TransferRecord(
+                id: id, name: transfer.name, status: transfer.status, direction: transfer.direction, source: transfer.source,
+                addedAt: transfer.addedAt ?? now, sawIncomplete: id.engine == .aria2
+            )
+            let wasDone = record.status.isDone && record.finishedAt != nil
+            let previous = record
+            record.update(from: transfer)
+            if transfer.status.isDone, !wasDone {
+                record.finishedAt = record.finishedAt ?? transfer.finishedAt ?? now
+                complete(&record, transfer: transfer)
+            }
+            if transfer.status == .failed, previous.status != .failed { notifyFailure(record) }
+            if record != previous { recordsDirty = true }
+            records[id] = record
+        }
+        for (id, record) in records where live[id] == nil && liveEngines.contains(id.engine) {
+            switch id.engine {
+            case .transmission:
+                // Torrent Transmission'dan kaldırıldı (başka bir istemciyle ya da uygulamadan): kayıt da gider.
+                records[id] = nil
+                recordsDirty = true
+            case .aria2:
+                if !record.status.isDone, record.status != .failed {
+                    records[id]?.status = .failed
+                    records[id]?.note = .missingInEngine
+                    recordsDirty = true
+                }
+            case .rclone:
+                break
+            }
+        }
+        rebuildTransfers(live: live)
+    }
+
+    private func rebuildTransfers(live: [TransferID: Transfer] = [:]) {
+        var result: [Transfer] = []
+        for (id, record) in records {
+            if var transfer = live[id] {
+                transfer.addedAt = transfer.addedAt ?? record.addedAt
+                transfer.finishedAt = transfer.finishedAt ?? record.finishedAt
+                if transfer.source == nil { transfer.source = record.source }
+                if transfer.status == .failed, transfer.noteKey == nil { transfer.noteKey = record.note }
+                result.append(transfer)
+            } else if id.engine == .rclone, let progress = rcloneProgress[id] {
+                var transfer = record.transfer
+                transfer.downloadSpeed = record.direction == .download ? progress.speed : 0
+                transfer.uploadSpeed = record.direction == .upload ? progress.speed : 0
+                transfer.etaSeconds = progress.eta
+                result.append(transfer)
+            } else if id.engine != .transmission || engineStates[.transmission]?.isRunning != true {
+                result.append(record.transfer)
+            }
+        }
+        result.sort { ($0.addedAt ?? .distantPast, $0.id) < ($1.addedAt ?? .distantPast, $1.id) }
+        if result != transfers { transfers = result }
+        totalDownloadSpeed = transfers.map(\.downloadSpeed).saturatingSum()
+        totalUploadSpeed = transfers.map(\.uploadSpeed).saturatingSum()
+        selection = selection.filter { id in transfers.contains { $0.id == id } }
+    }
+
+    /// Bitişte: karantina (yalnızca bu oturumda ya da önceden bitmemiş görülen indirmeler), bildirim.
+    private func complete(_ record: inout TransferRecord, transfer: Transfer) {
+        if record.direction == .download, record.sawIncomplete, !record.quarantined,
+           let path = transfer.localPath ?? record.localPath.map({ URL(fileURLWithPath: $0) }) {
+            let origin = record.source
+            Task.detached(priority: .utility) {
+                DownloadQuarantine.apply(to: path, agent: "Descarcator", origin: origin)
+            }
+            record.quarantined = true
+        }
+        if !record.notified {
+            record.notified = true
+            notify(title: settings.t(record.direction == .upload ? .notifyUploadedTitle : .notifyFinishedTitle),
+                   body: OpenSafety.visibleName(record.name), id: record.id)
+        }
+    }
+
+    private func notifyFailure(_ record: TransferRecord) {
+        notify(title: settings.t(.notifyFailedTitle), body: OpenSafety.visibleName(record.name), id: record.id)
+    }
+
+    private func saveRecords(force: Bool = false) {
+        guard recordsDirty || force else { return }
+        // İlerleme her saniye değişir; dosya en çok 5 saniyede bir yazılır (durum değişimleri de bu aralıkta kalır).
+        guard force || Date().timeIntervalSince(lastSave) >= 5 else { return }
+        do {
+            try store.save(records.values.sorted { ($0.addedAt, $0.id) < ($1.addedAt, $1.id) })
+            recordsDirty = false
+            lastSave = Date()
+        } catch {
+            showToast(settings.t(.errorSaveFailed), systemImage: "exclamationmark.triangle")
+        }
+    }
+
+    private func updateActivity() {
+        let active = transfers.contains { $0.status.isActive && $0.status != .queued }
+        if active, settings.preventSleep { sleep.acquire() } else { sleep.release() }
+        onActivityChange?()
+    }
+
+    // MARK: rclone işleri
+
+    struct RcloneProgress: Equatable {
+        var speed: Int64
+        var eta: Int?
+    }
+
+    private var rcloneProgress: [TransferID: RcloneProgress] = [:]
+
+    private func refreshRcloneJobs(_ client: RcloneClient) async {
+        for (id, record) in records where id.engine == .rclone && record.status.isActive {
+            guard let job = record.rclone?.jobID else { continue }
+            let status = try? await client.jobStatus(job)
+            let stats = try? await client.stats(job: job)
+            // Beklerken aktarım duraklatıldı, kaldırıldı ya da yeniden başlatıldıysa bu iş artık onun değildir.
+            guard records[id]?.rclone?.jobID == job, records[id]?.status.isActive == true else { continue }
+            guard let status else {
+                records[id]?.status = .paused
+                records[id]?.note = .interrupted
+                records[id]?.rclone?.jobID = nil
+                rcloneProgress[id] = nil
+                recordsDirty = true
+                continue
+            }
+            if let stats {
+                records[id]?.completedBytes = stats.bytes
+                if let total = stats.totalBytes { records[id]?.totalBytes = max(total, stats.bytes) }
+                rcloneProgress[id] = RcloneProgress(speed: status.finished ? 0 : stats.speed, eta: status.finished ? nil : stats.eta)
+            }
+            if status.finished {
+                rcloneProgress[id] = nil
+                records[id]?.rclone?.jobID = nil
+                if status.success {
+                    records[id]?.status = .completed
+                    records[id]?.note = nil
+                    records[id]?.finishedAt = Date()
+                    if let total = records[id]?.totalBytes { records[id]?.completedBytes = total }
+                    if var updated = records[id] {
+                        complete(&updated, transfer: updated.transfer)
+                        records[id] = updated
+                    }
+                    if record.direction == .upload, browser?.remote.fs == record.rclone?.dstFs.prefix(while: { $0 != ":" }).appending(":") {
+                        await reloadBrowser()
+                    }
+                } else {
+                    records[id]?.status = .failed
+                    records[id]?.errorMessage = status.error
+                    if let updated = records[id] { notifyFailure(updated) }
+                }
+                recordsDirty = true
+            }
+        }
+    }
+
+    /// rclone işini durdurur ve gerçekten bitene kadar bekler (en çok 10 sn): sürdürülünce yeni iş aynı hedefe yazar.
+    private func stopRcloneJob(_ job: Int) async {
+        guard let client = await rclone.client else { return }
+        try? await client.stopJob(job)
+        for _ in 0..<100 {
+            if (try? await client.jobStatus(job))?.finished != false { return }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    private func startQueuedRcloneTransfers() async {
+        guard engineStates[.rclone]?.isRunning == true, let client = await rclone.client else { return }
+        let running = records.values.filter { $0.id.engine == .rclone && $0.status.isActive && $0.status != .queued }.count
+        var slots = settings.maxActiveDownloads - running
+        guard slots > 0 else { return }
+        let queued = records.values.filter { $0.id.engine == .rclone && $0.status == .queued }.sorted { $0.addedAt < $1.addedAt }
+        for record in queued where slots > 0 {
+            guard let spec = record.rclone else { continue }
+            // Başlatma çağrısı beklenirken kayıt artık sırada değildir (başka bir geçiş onu yeniden başlatmasın).
+            records[record.id]?.status = record.direction == .upload ? .uploading : .downloading
+            records[record.id]?.sawIncomplete = true
+            slots -= 1
+            do {
+                let job = try await spec.start(with: client)
+                guard records[record.id] != nil else {
+                    // Başlarken listeden kaldırıldı.
+                    try? await client.stopJob(job)
+                    continue
+                }
+                records[record.id]?.rclone?.jobID = job
+            } catch {
+                records[record.id]?.status = .failed
+                records[record.id]?.errorMessage = settings.engineError(error)
+            }
+            recordsDirty = true
+        }
+        rebuildTransfers(live: Dictionary(uniqueKeysWithValues: transfers.filter { $0.id.engine != .rclone }.map { ($0.id, $0) }))
+    }
+
+    // MARK: - Ekleme
+
+    func beginAddLinks(_ text: String = "") {
+        presentMainWindow()
+        let clipboard = text.isEmpty ? (NSPasteboard.general.string(forType: .string) ?? "") : text
+        // Panodaki metin yalnızca bağlantı içeriyorsa önceden doldurulur.
+        let prefill = LinkClassifier.classify(text: clipboard).allSatisfy { $0.kind != .unsupported } ? clipboard : text
+        addLinksRequest = AddLinksRequest(text: String(prefill.prefix(LinkClassifier.maxLength)), directory: settings.downloadDirectory)
+    }
+
+    /// Bağlantıları motorlara ekler. - Returns: Eklenemeyen satırlar.
+    @discardableResult
+    func add(_ links: [ClassifiedLink], directory: URL) async -> [ClassifiedLink] {
+        var failed: [ClassifiedLink] = []
+        var added = 0
+        var duplicates = 0
+        for link in links {
+            do {
+                switch link.kind {
+                case .web:
+                    guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
+                    let gid = try await client.addURIs([link.text], directory: directory)
+                    insertRecord(TransferRecord(id: TransferID(engine: .aria2, native: gid),
+                                                name: Aria2Mapper.nameFromURI(link.text) ?? link.text, status: .queued,
+                                                source: link.text, directory: directory.path, sawIncomplete: true))
+                case .metalinkFile:
+                    guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
+                    let data = try Self.readSmallFile(URL(fileURLWithPath: link.text))
+                    for gid in try await client.addMetalink(data, directory: directory) {
+                        insertRecord(TransferRecord(id: TransferID(engine: .aria2, native: gid), name: gid, status: .queued,
+                                                    source: link.text, directory: directory.path, sawIncomplete: true))
+                    }
+                case .magnet, .torrentURL, .torrentFile:
+                    guard let client = await transmission.client else { throw EngineError.notFound(.transmission) }
+                    let result = link.kind == .torrentFile
+                        ? try await client.add(metainfo: try Self.readSmallFile(URL(fileURLWithPath: link.text)), directory: directory)
+                        : try await client.add(link: link.text, directory: directory)
+                    if result.isDuplicate {
+                        duplicates += 1
+                        continue
+                    }
+                    insertRecord(TransferRecord(id: TransferID(engine: .transmission, native: result.hash), name: result.name,
+                                                status: .fetchingMetadata, source: link.kind == .torrentFile ? nil : link.text,
+                                                directory: directory.path))
+                case .unsupported:
+                    failed.append(link)
+                    continue
+                }
+                added += 1
+            } catch {
+                failed.append(link)
+                alert = AlertItem(title: settings.t(.errorAddTitle), message: settings.engineError(error))
+            }
+        }
+        if added > 0 { showToast(settings.t(.toastAdded, added), systemImage: "arrow.down.circle.fill") }
+        if duplicates > 0 { showToast(settings.t(.toastDuplicate, duplicates), systemImage: "doc.on.doc") }
+        saveRecords(force: true)
+        await refresh()
+        return failed
+    }
+
+    private func insertRecord(_ record: TransferRecord) {
+        if var existing = records[record.id] {
+            existing.status = record.status
+            existing.note = nil
+            records[record.id] = existing
+        } else {
+            records[record.id] = record
+        }
+        recordsDirty = true
+        rebuildTransfers(live: Dictionary(uniqueKeysWithValues: transfers.map { ($0.id, $0) }))
+    }
+
+    /// .torrent ve .metalink dosyaları küçüktür; daha büyük dosyalar okunmaz.
+    static let maxMetadataFileBytes = 16 << 20
+
+    static func readSmallFile(_ url: URL) throws -> Data {
+        let size = (try url.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0
+        guard size <= maxMetadataFileBytes else { throw EngineError.invalidPath(url.path) }
+        return try Data(contentsOf: url)
+    }
+
+    /// Finder'dan açılan, Dock'a ya da pencereye bırakılan dosyalar ve magnet bağlantıları.
+    func open(_ urls: [URL]) {
+        guard launched else {
+            pendingOpens += urls
+            return
+        }
+        var links: [ClassifiedLink] = []
+        var other: [String] = []
+        for url in urls {
+            let text = url.isFileURL ? url.path : url.absoluteString
+            if let link = LinkClassifier.classify(text, line: links.count + 1), link.kind != .unsupported {
+                links.append(link)
+            } else if !url.isFileURL {
+                other.append(text)
+            }
+        }
+        guard !links.isEmpty || !other.isEmpty else { return }
+        presentMainWindow()
+        let directory = settings.downloadDirectory
+        if !links.isEmpty { Task { await add(links, directory: directory) } }
+        if !other.isEmpty { addLinksRequest = AddLinksRequest(text: other.joined(separator: "\n"), directory: directory) }
+    }
+
+    func handleDrop(_ urls: [URL]) {
+        open(urls)
+    }
+
+    // MARK: - Denetim
+
+    var selectedTransfers: [Transfer] { transfers.filter { selection.contains($0.id) } }
+
+    func transfer(_ id: TransferID) -> Transfer? { transfers.first { $0.id == id } }
+
+    static func canPause(_ transfer: Transfer) -> Bool { transfer.status.isActive || transfer.status == .seeding }
+
+    static func canResume(_ transfer: Transfer) -> Bool {
+        switch transfer.status {
+        case .paused: true
+        case .failed: transfer.engine != .transmission || transfer.noteKey == nil
+        case .completed: transfer.engine == .transmission
+        default: false
+        }
+    }
+
+    func pause(_ ids: Set<TransferID>) {
+        Task {
+            for transfer in transfers where ids.contains(transfer.id) && Self.canPause(transfer) {
+                do {
+                    switch transfer.engine {
+                    case .aria2: try await aria2.client?.pause(transfer.id.native)
+                    case .transmission: try await transmission.client?.stop([transfer.id.native])
+                    case .rclone:
+                        let job = records[transfer.id]?.rclone?.jobID
+                        records[transfer.id]?.rclone?.jobID = nil
+                        records[transfer.id]?.status = .paused
+                        records[transfer.id]?.note = .restartsCurrentFile
+                        rcloneProgress[transfer.id] = nil
+                        recordsDirty = true
+                        if let job { await stopRcloneJob(job) }
+                    }
+                } catch {
+                    showToast(settings.engineError(error), systemImage: "exclamationmark.triangle")
+                }
+            }
+            await refresh()
+        }
+    }
+
+    func resume(_ ids: Set<TransferID>) {
+        Task {
+            for transfer in transfers where ids.contains(transfer.id) && Self.canResume(transfer) {
+                do {
+                    switch transfer.engine {
+                    case .aria2:
+                        if transfer.status == .failed {
+                            try await retryAria2(transfer)
+                        } else {
+                            try await aria2.client?.unpause(transfer.id.native)
+                        }
+                    case .transmission: try await transmission.client?.start([transfer.id.native])
+                    case .rclone:
+                        records[transfer.id]?.status = .queued
+                        records[transfer.id]?.errorMessage = nil
+                        records[transfer.id]?.note = nil
+                        recordsDirty = true
+                    }
+                } catch {
+                    showToast(settings.engineError(error), systemImage: "exclamationmark.triangle")
+                }
+            }
+            await refresh()
+        }
+    }
+
+    /// Hatalı ya da motorun tanımadığı aria2 indirmesi aynı bağlantıyla yeniden eklenir; yarım dosya (.aria2 denetim
+    /// dosyasıyla) kaldığı yerden sürer.
+    private func retryAria2(_ transfer: Transfer) async throws {
+        guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
+        guard let source = records[transfer.id]?.source ?? transfer.source,
+              let link = LinkClassifier.classify(source), link.kind == .web else { throw RPCError.invalidResponse }
+        let directory = transfer.directory ?? settings.downloadDirectory
+        try? await client.remove(transfer.id.native)
+        let gid = try await client.addURIs([source], directory: directory)
+        var record = records.removeValue(forKey: transfer.id) ?? TransferRecord(id: transfer.id, name: transfer.name, status: .queued)
+        record = TransferRecord(id: TransferID(engine: .aria2, native: gid), name: record.name, status: .queued, source: source,
+                                directory: directory.path, addedAt: record.addedAt, sawIncomplete: true)
+        if selection.remove(transfer.id) != nil { selection.insert(record.id) }
+        insertRecord(record)
+    }
+
+    func pauseAll() {
+        Task {
+            try? await aria2.client?.pauseAll()
+            try? await transmission.client?.stop(nil)
+            pause(Set(transfers.filter { $0.engine == .rclone && Self.canPause($0) }.map(\.id)))
+            await refresh()
+        }
+    }
+
+    func resumeAll() {
+        Task {
+            try? await aria2.client?.unpauseAll()
+            try? await transmission.client?.start(nil)
+            resume(Set(transfers.filter { $0.engine == .rclone && $0.status == .paused }.map(\.id)))
+            await refresh()
+        }
+    }
+
+    /// Seçilenleri listeden kaldırır; `trashData` ise indirilen verileri Çöp Sepeti'ne taşır (yüklemelerde yerel
+    /// kaynaklara hiçbir zaman dokunulmaz).
+    func requestRemove(_ ids: Set<TransferID>, trashData: Bool) {
+        let chosen = transfers.filter { ids.contains($0.id) }
+        guard !chosen.isEmpty else { return }
+        guard trashData else {
+            remove(chosen, trashData: false)
+            return
+        }
+        alert = AlertItem(
+            title: settings.t(.removeTrashTitle, chosen.count), message: settings.t(.removeTrashMessage),
+            actionTitle: settings.t(.removeTrashButton), action: { [weak self] in self?.remove(chosen, trashData: true) },
+            isDestructive: true
+        )
+    }
+
+    private func remove(_ chosen: [Transfer], trashData: Bool) {
+        Task {
+            var trashProblems = 0
+            for transfer in chosen {
+                switch transfer.engine {
+                case .aria2: try? await aria2.client?.remove(transfer.id.native)
+                case .transmission: try? await transmission.client?.remove([transfer.id.native])
+                case .rclone:
+                    let job = records[transfer.id]?.rclone?.jobID
+                    records[transfer.id]?.rclone?.jobID = nil
+                    if let job { await stopRcloneJob(job) }
+                    rcloneProgress[transfer.id] = nil
+                }
+                if trashData, transfer.direction == .download, let path = transfer.localPath ?? records[transfer.id]?.localPath.map({ URL(fileURLWithPath: $0) }),
+                   let directory = transfer.directory ?? records[transfer.id]?.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) }) {
+                    do {
+                        try DownloadTrash.moveToTrash(path, engine: transfer.engine, inside: directory)
+                    } catch {
+                        trashProblems += 1
+                    }
+                }
+                records[transfer.id] = nil
+                selection.remove(transfer.id)
+            }
+            recordsDirty = true
+            saveRecords(force: true)
+            if trashProblems > 0 { showToast(settings.t(.toastTrashFailed, trashProblems), systemImage: "exclamationmark.triangle") }
+            await refresh()
+        }
+    }
+
+    func removeCompleted() {
+        remove(transfers.filter { $0.status == .completed }, trashData: false)
+    }
+
+    func verify(_ id: TransferID) {
+        guard id.engine == .transmission else { return }
+        Task {
+            try? await transmission.client?.verify([id.native])
+            await refresh()
+        }
+    }
+
+    func reannounce(_ id: TransferID) {
+        guard id.engine == .transmission else { return }
+        Task { try? await transmission.client?.reannounce([id.native]) }
+    }
+
+    func reveal(_ id: TransferID) {
+        guard let transfer = transfer(id) else { return }
+        if let path = transfer.localPath, FileManager.default.fileExists(atPath: path.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([path])
+        } else if let directory = transfer.directory {
+            NSWorkspace.shared.open(directory)
+        }
+    }
+
+    func copySource(_ id: TransferID) {
+        guard let source = transfer(id)?.source else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(source, forType: .string)
+        showToast(settings.t(.toastCopied), systemImage: "doc.on.clipboard")
+    }
+
+    func toggleInspector() { isInspectorVisible.toggle() }
+
+    // MARK: Ayarlar
+
+    /// Hız, kuyruk ve torrent ayarlarını çalışan motorlara uygular (yeniden başlatmadan).
+    func applyEngineSettings() {
+        Task {
+            try? await aria2.client?.changeGlobalOptions(settings.aria2Settings.runtimeOptions)
+            var session = settings.transmissionSettings.sessionValues
+            session["download-dir"] = .string(settings.downloadDirectory.path)
+            try? await transmission.client?.setSession(session)
+            try? await rclone.client?.setBandwidth(download: Int64(settings.downloadLimitKB) * 1000,
+                                                   upload: Int64(settings.uploadLimitKB) * 1000)
+        }
+    }
+
+    // MARK: - Sayılar
+
+    func count(for filter: TransferFilter) -> Int { transfers.lazy.filter(filter.matches).count }
+
+    var activeCount: Int { transfers.lazy.filter { $0.status.isActive }.count }
+
+    var combinedFraction: Double? { TransferMath.combinedFraction(transfers) }
+
+    var visibleTransfers: [Transfer] {
+        guard case .filter(let filter) = sidebarSelection else { return [] }
+        let query = searchText.trimmingCharacters(in: .whitespaces)
+        return transfers.filter { filter.matches($0) && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) }
+    }
+
+    var isBrowsingRemote: Bool {
+        if case .remote = sidebarSelection { return true }
+        return false
+    }
+
+    var currentFilter: TransferFilter {
+        if case .filter(let filter) = sidebarSelection { return filter }
+        return .all
+    }
+
+    // MARK: - Uzak bağlantılar
+
+    func refreshRemotes() async {
+        guard let client = await rclone.client else { return }
+        if let list = try? await client.remotes() { remotes = list }
+        if case .remote(let name) = sidebarSelection, !remotes.contains(where: { $0.name == name }) {
+            sidebarSelection = .filter(.all)
+            browser = nil
+        }
+    }
+
+    func selectRemote(_ name: String) {
+        guard let remote = remotes.first(where: { $0.name == name }) else { return }
+        if browser?.remote != remote {
+            browser = RemoteBrowserState(remote: remote, path: "")
+            browserSelection = []
+            Task { await reloadBrowser() }
+        }
+    }
+
+    func navigate(to path: String) {
+        guard var state = browser else { return }
+        state.path = RemotePath.normalized(path)
+        state.entries = []
+        state.error = nil
+        browser = state
+        browserSelection = []
+        Task { await reloadBrowser() }
+    }
+
+    func open(_ entry: RemoteEntry) {
+        if entry.isDirectory { navigate(to: entry.path) } else { download([entry]) }
+    }
+
+    func reloadBrowser() async {
+        guard var state = browser, let client = await rclone.client else {
+            if browser != nil { browser?.error = settings.t(.errorEngineUnreachable) }
+            return
+        }
+        state.isLoading = true
+        browser = state
+        do {
+            let entries = try await client.list(state.remote, path: state.path)
+            guard browser?.remote == state.remote, browser?.path == state.path else { return }
+            browser?.entries = entries.sorted { lhs, rhs in
+                if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }
+            browser?.error = nil
+        } catch {
+            guard browser?.remote == state.remote, browser?.path == state.path else { return }
+            browser?.entries = []
+            browser?.error = settings.engineError(error)
+        }
+        browser?.isLoading = false
+    }
+
+    /// Uzak öğeleri indirme klasörüne indirir (aynı adlı öğe varsa yeni ad verilir; üzerine yazılmaz).
+    func download(_ entries: [RemoteEntry]) {
+        guard let remote = browser?.remote, !entries.isEmpty else { return }
+        let directory = settings.downloadDirectory
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var reserved = Set<String>()
+        for entry in entries {
+            let (spec, target) = RcloneSpec.download(entry, from: remote, to: directory, excluding: reserved)
+            reserved.insert(target.lastPathComponent)
+            insertRecord(TransferRecord(
+                id: TransferID(engine: .rclone, native: UUID().uuidString), name: entry.name, status: .queued,
+                direction: .download, source: remote.fs + entry.path, directory: directory.path, localPath: target.path,
+                totalBytes: entry.size, sawIncomplete: true, rclone: spec
+            ))
+        }
+        showToast(settings.t(.toastAdded, entries.count), systemImage: "arrow.down.circle.fill")
+        Task { await refresh() }
+    }
+
+    func chooseUpload() {
+        guard browser != nil else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = settings.t(.browserUpload)
+        guard panel.runModal() == .OK else { return }
+        requestUpload(panel.urls)
+    }
+
+    /// Uzak klasörde aynı adlı öğe varsa önce sorulur (yükleme üzerine yazar).
+    func requestUpload(_ urls: [URL]) {
+        guard let state = browser else { return }
+        let items = urls.filter(\.isFileURL)
+        guard !items.isEmpty else { return }
+        let existing = Set(state.entries.map(\.name))
+        let conflicts = items.filter { existing.contains($0.lastPathComponent) }
+        if conflicts.isEmpty {
+            upload(items, to: state.remote, folder: state.path)
+        } else {
+            alert = AlertItem(
+                title: settings.t(.uploadReplaceTitle, conflicts.count),
+                message: conflicts.prefix(5).map { OpenSafety.visibleName($0.lastPathComponent) }.joined(separator: "\n"),
+                actionTitle: settings.t(.uploadReplaceButton),
+                action: { [weak self] in self?.upload(items, to: state.remote, folder: state.path) },
+                isDestructive: true
+            )
+        }
+    }
+
+    private func upload(_ items: [URL], to remote: RemoteConnection, folder: String) {
+        for item in items {
+            let isDirectory = (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+            let size = isDirectory ? nil : (try? item.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
+            insertRecord(TransferRecord(
+                id: TransferID(engine: .rclone, native: UUID().uuidString), name: item.lastPathComponent, status: .queued,
+                direction: .upload, source: item.path, directory: item.deletingLastPathComponent().path, localPath: item.path,
+                totalBytes: size, sawIncomplete: true, rclone: RcloneSpec.upload(item, isDirectory: isDirectory, to: remote, folder: folder)
+            ))
+        }
+        showToast(settings.t(.toastUploadAdded, items.count), systemImage: "arrow.up.circle.fill")
+        Task { await refresh() }
+    }
+
+    func makeFolder(named name: String) {
+        guard let state = browser else { return }
+        let clean = UniqueName.sanitized(name)
+        Task {
+            do {
+                guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
+                try await client.makeDirectory(state.remote, path: RemotePath.join(state.path, clean))
+                await reloadBrowser()
+            } catch {
+                alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+            }
+        }
+    }
+
+    /// Uzak öğeleri siler (çoğu sunucuda kalıcıdır; önce onay istenir).
+    func requestDeleteRemote(_ entries: [RemoteEntry]) {
+        guard let state = browser, !entries.isEmpty else { return }
+        alert = AlertItem(
+            title: settings.t(.deleteRemoteTitle, entries.count),
+            message: settings.t(.deleteRemoteMessage, state.remote.name) + "\n"
+                + entries.prefix(5).map { OpenSafety.visibleName($0.name) }.joined(separator: "\n"),
+            actionTitle: settings.t(.deleteRemoteButton),
+            action: { [weak self] in
+                Task { await self?.deleteRemote(entries, in: state.remote) }
+            },
+            isDestructive: true
+        )
+    }
+
+    private func deleteRemote(_ entries: [RemoteEntry], in remote: RemoteConnection) async {
+        guard let client = await rclone.client else { return }
+        var failures: [String] = []
+        for entry in entries where !RemotePath.normalized(entry.path).isEmpty {
+            do {
+                if entry.isDirectory { try await client.purge(remote, path: entry.path) } else { try await client.deleteFile(remote, path: entry.path) }
+            } catch {
+                failures.append(settings.engineError(error))
+            }
+        }
+        browserSelection = []
+        await reloadBrowser()
+        if let first = failures.first { alert = AlertItem(title: settings.t(.errorTitle), message: first) }
+    }
+
+    func beginNewConnection() {
+        presentMainWindow()
+        newConnectionRequest = NewConnectionRequest()
+    }
+
+    /// Bağlantıyı rclone yapılandırmasına ekler ve kökünü listeleyerek dener.
+    func addConnection(_ draft: ConnectionDraft) async throws {
+        guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
+        let name = draft.name.trimmingCharacters(in: .whitespaces)
+        try await client.createRemote(name: name, type: draft.kind.backend, parameters: draft.parameters)
+        await refreshRemotes()
+        sidebarSelection = .remote(name)
+        selectRemote(name)
+    }
+
+    func requestRemoveConnection(_ name: String) {
+        alert = AlertItem(
+            title: settings.t(.removeConnectionTitle, OpenSafety.visibleName(name)), message: settings.t(.removeConnectionMessage),
+            actionTitle: settings.t(.removeConnectionButton),
+            action: { [weak self] in
+                Task {
+                    try? await self?.rclone.client?.deleteRemote(name)
+                    await self?.refreshRemotes()
+                }
+            },
+            isDestructive: true
+        )
+    }
+
+    // MARK: - Bildirimler
+
+    func showToast(_ message: String, systemImage: String, reveal: URL? = nil) {
+        toast = Toast(message: message, systemImage: systemImage, revealURL: reveal)
+        toastTask?.cancel()
+        toastTask = Task {
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            toast = nil
+        }
+    }
+
+    private func notify(title: String, body: String, id: TransferID) {
+        guard settings.notifyOnFinish, Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return }
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.userInfo = ["transfer": id.description]
+            center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+        }
+    }
+
+    // MARK: - Ekran dışı çizim testleri
+
+    /// Görünüm testleri için örnek aktarımlar (motor gerekmez).
+    func injectForPreview(_ list: [Transfer]) {
+        transfers = list
+        totalDownloadSpeed = list.map(\.downloadSpeed).saturatingSum()
+        totalUploadSpeed = list.map(\.uploadSpeed).saturatingSum()
+    }
+
+    func remotesForPreview(_ list: [RemoteConnection]) { remotes = list }
+
+    // MARK: - Varsayılan uygulama
+
+    /// .torrent dosyaları ve magnet bağlantıları için varsayılan uygulama yapar (kullanıcı isteyince).
+    func makeDefaultTorrentApp() {
+        let appURL = Bundle.main.bundleURL
+        Task {
+            do {
+                if let type = UTType(filenameExtension: "torrent") {
+                    try await NSWorkspace.shared.setDefaultApplication(at: appURL, toOpen: type)
+                }
+                try await NSWorkspace.shared.setDefaultApplication(at: appURL, toOpenURLsWithScheme: "magnet")
+                showToast(settings.t(.toastDefaultApp), systemImage: "checkmark.circle.fill")
+            } catch {
+                alert = AlertItem(title: settings.t(.errorTitle), message: OpenSafety.visibleName(error.localizedDescription))
+            }
+        }
+    }
+}
+
+import UniformTypeIdentifiers
+
+enum AppLinks {
+    static var repository: URL { URL(string: "https://github.com/\(AppInfo.repository)")! }
+    static func website(_ kind: EngineKind) -> URL {
+        switch kind {
+        case .aria2: URL(string: "https://aria2.github.io")!
+        case .transmission: URL(string: "https://transmissionbt.com")!
+        case .rclone: URL(string: "https://rclone.org")!
+        }
+    }
+    static func source(_ kind: EngineKind) -> URL {
+        switch kind {
+        case .aria2: URL(string: "https://github.com/aria2/aria2")!
+        case .transmission: URL(string: "https://github.com/transmission/transmission")!
+        case .rclone: URL(string: "https://github.com/rclone/rclone")!
+        }
+    }
+    static let rcloneConfigDocs = URL(string: "https://rclone.org/commands/rclone_config/")!
+}
+
+enum AppInfo {
+    nonisolated static let bundleIdentifier = "com.babadogantech.descarcator"
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0" }
+    static var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1" }
+    /// GitHub deposu ("sahip/ad"); tek kaynağı Info.plist'teki DescarcatorRepository anahtarıdır.
+    static var repository: String {
+        Bundle.main.object(forInfoDictionaryKey: "DescarcatorRepository") as? String ?? "berkbb/descarcator-mac-universal"
+    }
+    static var currentYear: String { String(Calendar.current.component(.year, from: .now)) }
+}
+
+enum WindowID {
+    static let main = "main"
+    static let about = "about"
+}

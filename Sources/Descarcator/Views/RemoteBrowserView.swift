@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import DescarcatorCore
+import SwiftUI
+
+/// Uzak dosya tarayıcısı (Cyberduck'taki gibi): klasörlerde gezinme, indirme, yükleme, klasör oluşturma ve silme.
+struct RemoteBrowserView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    @State private var sortOrder = [KeyPathComparator(\RemoteEntry.name, comparator: .localizedStandard)]
+    @State private var newFolderName = ""
+
+    var body: some View {
+        @Bindable var model = model
+        if let state = model.browser {
+            VStack(spacing: 0) {
+                pathBar(state)
+                Divider()
+                ZStack {
+                    Table(sorted(state.entries), selection: $model.browserSelection, sortOrder: $sortOrder) {
+                        TableColumn(settings.t(.browserName), value: \.name, comparator: .localizedStandard) { entry in
+                            Label {
+                                Text(OpenSafety.visibleName(entry.name)).lineLimit(1)
+                            } icon: {
+                                Image(nsImage: icon(for: entry))
+                                    .resizable()
+                                    .frame(width: 16, height: 16)
+                            }
+                        }
+                        TableColumn(settings.t(.browserSize)) { entry in
+                            Text(entry.size.map(settings.bytes) ?? "—")
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                        .width(min: 70, ideal: 90, max: 140)
+                        TableColumn(settings.t(.browserModified)) { entry in
+                            Text(settings.date(entry.modified))
+                                .foregroundStyle(.secondary)
+                        }
+                        .width(min: 120, ideal: 160, max: 220)
+                    }
+                    .contextMenu(forSelectionType: RemoteEntry.ID.self) { ids in
+                        let entries = state.entries.filter { ids.contains($0.id) }
+                        if !entries.isEmpty {
+                            Button(settings.t(.browserDownload), systemImage: "arrow.down.circle") { model.download(entries) }
+                            if entries.count == 1, let entry = entries.first, entry.isDirectory {
+                                Button(settings.t(.browserOpen), systemImage: "folder") { model.navigate(to: entry.path) }
+                            }
+                            Divider()
+                            Button(settings.t(.browserDelete), systemImage: "trash", role: .destructive) { model.requestDeleteRemote(entries) }
+                        }
+                    } primaryAction: { ids in
+                        if let entry = state.entries.first(where: { ids.contains($0.id) }) { model.open(entry) }
+                    }
+                    .accessibilityIdentifier("descarcator.browser")
+
+                    if state.isLoading && state.entries.isEmpty {
+                        ProgressView()
+                    } else if let error = state.error {
+                        ContentUnavailableView {
+                            Label(settings.t(.browserErrorTitle), systemImage: "exclamationmark.icloud")
+                        } description: {
+                            Text(error)
+                        } actions: {
+                            Button(settings.t(.browserReload)) { Task { await model.reloadBrowser() } }
+                        }
+                    } else if state.entries.isEmpty, !state.isLoading {
+                        ContentUnavailableView(settings.t(.browserEmpty), systemImage: "folder")
+                    }
+                }
+            }
+            .toolbar { browserToolbar(state) }
+            .alert(settings.t(.browserNewFolderTitle), isPresented: $model.newFolderPrompt) {
+                TextField(settings.t(.browserNewFolderPlaceholder), text: $newFolderName)
+                Button(settings.t(.browserNewFolderCreate)) {
+                    let name = newFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    newFolderName = ""
+                    if !name.isEmpty { model.makeFolder(named: name) }
+                }
+                Button(settings.t(.buttonCancel), role: .cancel) { newFolderName = "" }
+            }
+        } else {
+            ContentUnavailableView(settings.t(.browserNoConnection), systemImage: "server.rack",
+                                   description: Text(settings.t(.browserNoConnectionHint)))
+        }
+    }
+
+    private func sorted(_ entries: [RemoteEntry]) -> [RemoteEntry] {
+        // Klasörler önce; sonra seçilen sütuna göre.
+        let folders = entries.filter(\.isDirectory).sorted(using: sortOrder)
+        let files = entries.filter { !$0.isDirectory }.sorted(using: sortOrder)
+        return folders + files
+    }
+
+    private func icon(for entry: RemoteEntry) -> NSImage {
+        if entry.isDirectory { return NSWorkspace.shared.icon(for: .folder) }
+        let ext = (entry.name as NSString).pathExtension
+        return NSWorkspace.shared.icon(for: UTType(filenameExtension: ext) ?? .data)
+    }
+
+    private func pathBar(_ state: RemoteBrowserState) -> some View {
+        let components = RemotePath.components(state.path)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                Button {
+                    model.navigate(to: "")
+                } label: {
+                    Label(OpenSafety.visibleName(state.remote.name), systemImage: RemoteIcon.systemImage(for: state.remote.type))
+                }
+                .buttonStyle(.borderless)
+                ForEach(Array(components.enumerated()), id: \.offset) { index, component in
+                    Image(systemName: "chevron.right")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                    Button(OpenSafety.visibleName(component)) {
+                        model.navigate(to: components.prefix(index + 1).joined(separator: "/"))
+                    }
+                    .buttonStyle(.borderless)
+                }
+                if state.isLoading {
+                    ProgressView().controlSize(.small).padding(.leading, 6)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+        }
+        .font(.callout)
+    }
+
+    @ToolbarContentBuilder
+    private func browserToolbar(_ state: RemoteBrowserState) -> some ToolbarContent {
+        let selected = state.entries.filter { model.browserSelection.contains($0.id) }
+        ToolbarItemGroup(placement: .navigation) {
+            Button {
+                model.navigate(to: RemotePath.parent(state.path))
+            } label: {
+                Label(settings.t(.browserUp), systemImage: "chevron.up")
+            }
+            .help(settings.t(.browserUp))
+            .disabled(state.path.isEmpty)
+
+            Button {
+                Task { await model.reloadBrowser() }
+            } label: {
+                Label(settings.t(.browserReload), systemImage: "arrow.clockwise")
+            }
+            .help(settings.t(.browserReload))
+        }
+        ToolbarItemGroup(placement: .secondaryAction) {
+            Button {
+                model.download(selected)
+            } label: {
+                Label(settings.t(.browserDownload), systemImage: "arrow.down.circle")
+            }
+            .help(settings.t(.browserDownload))
+            .disabled(selected.isEmpty)
+            .accessibilityIdentifier("descarcator.browser.download")
+
+            Button {
+                model.chooseUpload()
+            } label: {
+                Label(settings.t(.browserUpload), systemImage: "arrow.up.circle")
+            }
+            .help(settings.t(.browserUploadHelp))
+
+            Button {
+                model.newFolderPrompt = true
+            } label: {
+                Label(settings.t(.browserNewFolder), systemImage: "folder.badge.plus")
+            }
+            .help(settings.t(.browserNewFolder))
+
+            Button(role: .destructive) {
+                model.requestDeleteRemote(selected)
+            } label: {
+                Label(settings.t(.browserDelete), systemImage: "trash")
+            }
+            .help(settings.t(.browserDelete))
+            .disabled(selected.isEmpty)
+        }
+    }
+}
+
+import UniformTypeIdentifiers

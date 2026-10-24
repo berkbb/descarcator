@@ -1,0 +1,7 @@
+/* Textele Info.plist ale aplicației */
+"CFBundleDisplayName" = "Descarcator";
+"CFBundleName" = "Descarcator";
+"NSHumanReadableCopyright" = "Babadogan Tech and Edu. GPL-3.0-or-later. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood și alții.";
+"BitTorrent Document" = "Document BitTorrent";
+"Metalink Document" = "Document Metalink";
+"Magnet Link" = "Link magnet";

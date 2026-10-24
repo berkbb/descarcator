@@ -1,0 +1,67 @@
+# Symbolic Memory Graph — State Topology & Node Lookup
+
+> **Memory Category:** TencentDB Symbolic Short-Term Memory Topo-Graph
+> **Scope:** State machines, execution pipelines, and symbolic `node_id` lookup for `Descarcator`.
+
+---
+
+## 1. Symbolic Node Lookup Table
+
+| `node_id` | Symbol | File | Role |
+| :--- | :--- | :--- | :--- |
+| `N_APP_MODEL` | `AppModel` | `Sources/Descarcator/AppModel.swift` | Engines, refresh loop, records, actions, remote browser |
+| `N_SETTINGS` | `AppSettings` | `Sources/Descarcator/AppSettings.swift` | Preferences, engine settings, localization |
+| `N_LAUNCH` | `EngineLaunch` | `Sources/DescarcatorCore/EngineLaunch.swift` | Port, process, readiness |
+| `N_PROCESS` | `EngineProcess` | `Sources/DescarcatorCore/EngineProcess.swift` | Engine child process |
+| `N_ARIA2` | `Aria2Service` / `Aria2Client` | `Sources/DescarcatorCore/Aria2.swift` | HTTP/FTP/Metalink |
+| `N_TRANSMISSION` | `TransmissionService` / `TransmissionClient` | `Sources/DescarcatorCore/Transmission.swift` | BitTorrent |
+| `N_RCLONE` | `RcloneService` / `RcloneClient` | `Sources/DescarcatorCore/Rclone.swift` | Remote storage |
+| `N_RECORDS` | `TransferRecordStore` | `Sources/DescarcatorCore/TransferRecords.swift` | `transfers.json` |
+| `N_SAFETY` | `DownloadQuarantine`, `DownloadTrash` | `Sources/DescarcatorCore/DownloadSafety.swift` | Quarantine, Trash |
+| `N_ORPHANS` | `ChildProcessGuard` | `Sources/DescarcatorCore/ChildProcessGuard.swift` | Child registry, crash handlers, reaping |
+| `N_LINKS` | `LinkClassifier` | `Sources/DescarcatorCore/LinkClassifier.swift` | Input routing |
+
+## 2. Engine State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> stopped
+    stopped --> starting: AppModel.startEngine
+    starting --> running: EngineLaunch ready (version)
+    starting --> failed: not found / not responding (3 ports)
+    running --> failed: process exited (engineExited, last output lines)
+    failed --> starting: Restart
+    running --> stopped: prepareForTermination / restartEngine
+```
+
+## 3. Transfer State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> queued: add (aria2/transmission) or record (rclone)
+    queued --> fetchingMetadata: magnet without metadata
+    fetchingMetadata --> downloading
+    queued --> downloading
+    queued --> uploading: rclone upload
+    downloading --> checking: torrent verify
+    checking --> seeding
+    downloading --> seeding: torrent complete
+    downloading --> completed: aria2 / rclone complete
+    uploading --> completed
+    seeding --> completed: stopped or ratio reached
+    downloading --> paused: pause
+    uploading --> paused: pause (rclone job stopped)
+    paused --> queued: resume
+    downloading --> failed: engine error
+    failed --> queued: retry (aria2 re-add, rclone restart)
+    completed --> [*]: remove
+```
+
+## 4. Refresh Pipeline (`AppModel.refresh`, single-flight)
+
+1. aria2 `system.multicall` → `Aria2Mapper` → live map.
+2. Transmission `torrent-get` → `TransmissionMapper` → live map (+ detail files for the inspected torrent).
+3. rclone: `job/status` + `core/stats` for each active record (skipped if the record changed while awaiting).
+4. `merge`: update/create records, completion handling (quarantine, notification), drop removed torrents, flag missing aria2 downloads.
+5. Start queued rclone records up to `maxActiveDownloads`.
+6. Save records (≤ every 5 s), update sleep assertion, Dock and menu bar.

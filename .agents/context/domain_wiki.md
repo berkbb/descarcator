@@ -1,0 +1,57 @@
+# Domain Wiki — Descarcator Knowledge Asset
+
+> **Memory Category:** TencentDB LLM-Wiki Knowledge Asset
+> **Scope:** Domain workflows, the three engine RPC contracts, security boundaries, transfer lifecycle and macOS integration.
+
+---
+
+## 1. System Overview
+
+**Descarcator** is a universal macOS download manager (`arm64` + `x86_64`, macOS 26+) split into two SwiftPM targets:
+- **`DescarcatorCore`**: engine processes (`EngineProcess`, `EngineLaunch`, `EngineLocator`), RPC clients and services (`Aria2*`, `Transmission*`, `Rclone*`), the common `Transfer` model, link classification, records, quarantine and Trash safety, connections, localization tables, `ChildProcessGuard`, `SleepAssertion`, `OpenSafety`.
+- **`Descarcator`**: `@MainActor` SwiftUI app (`AppModel`, `AppSettings`, views, menu bar, Dock).
+
+## 2. Link Routing (`LinkClassifier`)
+
+| Input | Kind | Engine |
+| :--- | :--- | :--- |
+| `magnet:?xt=urn:btih:…` / `urn:btmh:` | `.magnet` | Transmission (`torrent-add filename`) |
+| bare 40-hex or 32-base32 info hash | `.magnet` (wrapped) | Transmission |
+| `http(s)://…/*.torrent` | `.torrentURL` | Transmission (the daemon fetches it) |
+| local `*.torrent` path or `file://` | `.torrentFile` | Transmission (`metainfo`, ≤ 16 MiB) |
+| local `*.metalink` / `*.meta4` | `.metalinkFile` | aria2 (`addMetalink`) |
+| `http`, `https`, `ftp` (Metalink URLs included) | `.web` | aria2 (`addUri`) |
+| anything else (`sftp://` included) | `.unsupported` | — (SFTP servers are opened as connections) |
+
+## 3. Engine Contracts
+
+### aria2 (`Aria2Client`, `Aria2Configuration`)
+- Launched as `aria2c --conf-path=<state>/aria2.conf`; the 0600 conf carries `enable-rpc`, `rpc-listen-port`, `rpc-listen-all=false`, `rpc-secret`, `dir`, `continue=false`, `allow-overwrite=false`, `auto-file-renaming=true`, `follow-torrent=false`, `follow-metalink=true`, DHT/LPD/PEX off, `save-session` (+ `input-file` when it exists), `stop-with-process=<app pid>`.
+- Status via one `system.multicall` (`tellActive`, `tellWaiting 0..1000`, `tellStopped 0..1000`). Numbers are strings. Status `active/waiting/paused/error/complete/removed`; items with `followedBy` are Metalink parents and are hidden.
+- Pause = `forcePause`, resume = `unpause`, remove = `forceRemove` + `removeDownloadResult`; failed or missing downloads are retried by re-adding the source URL in the same folder (the `.aria2` control file resumes the data).
+- Finished downloads are not in the aria2 session; `transfers.json` keeps them.
+- Verified on 1.37.0: `--continue=true` appends to an unrelated same-named file → keep it off; with it off a second download of the same URL is saved as `name.1.ext`.
+
+### Transmission (`TransmissionClient`, `TransmissionConfiguration`)
+- Launched as `transmission-daemon --foreground --config-dir <state>/transmission --log-level=error`; the app rewrites `settings.json` before each launch (RPC on 127.0.0.1 with a new password, whitelist on, `incomplete-dir-enabled=false` so partial files never land in `~/Downloads` by default, scripts off) and keeps the daemon's other keys.
+- Legacy kebab-case methods (rpc-version 19 on 4.1.4 also speaks JSON-RPC 2.0): `session-get/set`, `torrent-get/add/start/stop/verify/reannounce/remove`, `session-close`. A 409 carries the new `X-Transmission-Session-Id`.
+- Status codes 0 stopped, 1–2 checking, 3 download queue, 4 downloading, 5–6 seeding; `error` 1–2 tracker warning/error (transfer continues), 3 local error (failed). Torrents are identified by `hashString`.
+- Session speed limits are KB/s; settings.json uses `ratio-limit(-enabled)` and numeric `encryption`, `session-set` uses `seedRatioLimit(ed)` and `"tolerated"|"preferred"|"required"`.
+- With authentication on, Transmission does not enforce the host whitelist; the password protects against DNS rebinding.
+
+### rclone (`RcloneClient`, `RcloneService`, `RcloneSpec`)
+- Launched as `rclone rcd --rc-addr 127.0.0.1:<port> --config <file> --rc-job-expire-duration 24h --log-level NOTICE --cache-dir <state>/cache --local-no-clone` with `RCLONE_RC_USER/PASS` in the environment. The config file is rclone's default (`~/.config/rclone/rclone.conf`, legacy `~/.rclone.conf`, `RCLONE_CONFIG`, `XDG_CONFIG_HOME`) or the one chosen in Settings; rclone re-reads it when it changes, so remotes added with `rclone config` in Terminal appear immediately. The app never creates the file itself.
+- `config/dump` (only names and types are read), `config/create` with `opt.obscure=true, nonInteractive=true`, `config/delete`, `operations/list|mkdir|deletefile|purge`, `operations/copyfile` and `sync/copy` with `_async`, `job/status`, `core/stats group=job/<id>`, `job/stop`, `core/bwlimit rate=UP:DOWN` (numbers need the `B` suffix; bare numbers are KiB/s), `core/quit`.
+- Every rc call, synchronous ones included, consumes a job id.
+- rclone transfers are app-managed records (`RcloneSpec`); jobs die with the engine, so interrupted transfers become paused (`TransferNote.interrupted`). Pausing stops the job and waits until it has finished; resuming starts a new job (the unfinished file starts over).
+- `--local-no-clone`: without it, local→local copies are APFS clones that ignore bandwidth limits and a restarted copy can collide with the partial clone of a stopped one (`errno -1`).
+
+## 4. Transfer Lifecycle
+
+`queued → fetchingMetadata/checking → downloading|uploading → seeding (torrents) → completed`, with `paused` and `failed` from any active state. On the first transition to done: `finishedAt`, quarantine (downloads seen incomplete), one notification. Failed transitions notify once.
+
+## 5. macOS Integration
+
+- Finder: `.torrent` and `.metalink` document types (`LSHandlerRank Alternate`), `magnet:` URL scheme; Settings › General can make Descarcator the default via `NSWorkspace.setDefaultApplication`.
+- Menu bar extra (speeds, active transfers, pause/resume all); the app keeps running (and seeding) without a window while it is shown. Dock badge = active transfers, Dock bar = combined progress.
+- Notifications only inside the real bundle (`Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier`).

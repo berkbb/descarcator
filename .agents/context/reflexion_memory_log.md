@@ -1,0 +1,42 @@
+# Reflexion Memory Log — Self-Correction & Episodic Memory
+
+> **Memory Category:** Google DeepMind Reflexion Asset (Episodic Memory & Self-Correction)
+> **Scope:** Non-obvious root causes and verified lessons discovered while building Descarcator 1.0 (2026-10-24).
+
+---
+
+## Episode 1: aria2 `--continue=true` Appends to Unrelated Files
+- **Context:** A second download of the same URL "completed" instantly instead of being saved under a new name.
+- **Root Cause:** With `continue=true`, aria2 resumes any same-named file even without a `.aria2` control file; a smaller unrelated file would be extended with the server's remaining bytes.
+- **Guardrail:** `continue=false` (aria2 still resumes its own downloads through the control file); `LiveEngineTests` expects `sample.1.bin` next to `sample.bin`.
+
+## Episode 2: Re-entrant Refresh Started rclone Jobs Twice
+- **Context:** rclone downloads failed with `couldn't copy … .partial: errno -1`.
+- **Root Cause:** The periodic refresh and explicit `refresh()` calls interleaved at `await` points on the main actor; both saw the same queued record and started two copies to the same destination.
+- **Guardrail:** `refreshInFlight` single-flight guard; queued rclone records are marked active before `RcloneSpec.start` is awaited; job results are applied only if the record still points at the same job.
+
+## Episode 3: rclone Bandwidth Format
+- **Root Cause:** `core/bwlimit` expects `UP:DOWN` (not `DOWN|UP`), and a number without a suffix means KiB/s.
+- **Guardrail:** `RcloneClient.bandwidthRate` sends `"<bytes>B"` or `off` in `UP:DOWN` order; `bandwidthRates` test.
+
+## Episode 4: Local Clones Ignore Limits and Collide on Resume
+- **Root Cause:** rclone clones local→local copies on APFS; clones finish instantly, ignore bandwidth limits, and a restarted copy could fail against the partial clone of a stopped job.
+- **Guardrail:** `rclone rcd --local-no-clone`; pausing waits until the stopped job reports `finished` (`stopRcloneJob`).
+
+## Episode 5: Launch Services Writes an Empty Agent Name Outside the Bundle
+- **Context:** The quarantine value written through `URLResourceValues.quarantineProperties` from a test process has an empty agent field.
+- **Root Cause:** Launch Services takes the agent from the calling bundle, not from `kLSQuarantineAgentNameKey`.
+- **Guardrail:** Tests assert that the attribute exists (`00…` flags), not the agent name.
+
+## Episode 6: Test Bundles Have No Localization Tables
+- **Root Cause:** `Bundle.main` in `swift test` is the test runner, so `AppSettings` showed raw keys in snapshots and error texts.
+- **Guardrail:** App test fixtures pass `Bundle(url: packageRoot/Resources)`.
+
+## Episode 7: Off-Screen Rendering Artifacts
+- **Context:** Snapshots showed a large gap under the first transfer row, black sidebar selection and plain glass buttons.
+- **Root Cause:** Rendering artifacts of `NSHostingView` in an off-screen window before automatic row heights settle.
+- **Guardrail:** Several layout passes settle the rows; judge layout from settled renders, not the first pass (`rules/ui_rules.md` §2).
+
+## Episode 8: Transmission Defaults Point Partial Files at `~/Downloads`
+- **Root Cause:** A fresh `settings.json` has `incomplete-dir` = `~/Downloads`.
+- **Guardrail:** `incomplete-dir-enabled=false` is forced on every launch; partial files stay in the chosen folder with `.part`.

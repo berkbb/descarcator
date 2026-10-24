@@ -1,0 +1,41 @@
+# UI Rules, Localization & SwiftUI Safety Standards
+
+- **Source:** Project UI & Localization Governance (`Descarcator`)
+- **Version:** 1.0.0
+- **Last Review Date:** 2026-10-24
+- **Change Summary:** Initial Descarcator UI rules: 1:1 trilingual localization generated from one source, hardcoded string ban, list-row environment safety, accessibility identifiers, restart warning, honest engine status.
+
+---
+
+## 1. Strict Ban on Hardcoded UI Strings, Mandatory 1:1 Exact Translation & Dedicated File per Language
+
+- Every user-visible string in `Sources/Descarcator/` comes from `settings.t(.key)` with an `LKey` case (`Sources/DescarcatorCore/Localization.swift`).
+- The single source of all strings is `Scripts/dev/strings_source.py` (key, Turkish, English, Romanian). `Scripts/dev/generate_strings.py` writes `Resources/{tr,en,ro}.lproj/Localizable.strings`, `InfoPlist.strings` and the `LKey` enum. Never edit the generated files by hand; Turkish is the default language.
+- Format specifiers (`%@`, `%ld`, `%1$@`) and argument counts match 1:1. Only product names (`aria2`, `Transmission`, `rclone`, `Descarcator`) and genuinely identical words (`OK`, `General`, `Port`, units) may stay the same across tables (`translationsAreNotEnglishFallbacks`).
+- Plural-sensitive counts use neutral phrasing ("Added: %ld") so Turkish, English and Romanian stay correct for every number.
+- Every engine-provided name (torrent names, file lists, remote entries, error messages) is shown through `OpenSafety.visibleName`.
+
+## 2. List Row Environment Safety
+
+- Rows rendered inside `List`/`Table` (`TransferRow`, `StatusBadge`) receive `model` and `settings` as explicit properties, never via `@Environment`.
+- Every view change keeps `ViewRenderTests` green (off-screen rendering of every screen in all three languages; `DESCARCATOR_SNAPSHOT_DIR` writes PNGs for inspection). Off-screen renders show the sidebar selection as a black bar and glass buttons without their backgrounds; these are rendering artifacts, not layout bugs.
+
+## 3. Accessibility
+
+- Icon-only buttons carry `.accessibilityLabel` (enforced by `iconOnlyButtonsHaveAccessibilityLabels`).
+- Language-independent identifiers: `descarcator.transfers`, `descarcator.transfer`, `descarcator.transfer.toggle`, `descarcator.toolbar.addLinks`, `descarcator.toolbar.remove`, `descarcator.addLinks.text`, `descarcator.addLinks.add`, `descarcator.connection.name`, `descarcator.connection.save`, `descarcator.browser`, `descarcator.browser.download`, `descarcator.sidebar.newConnection`, `descarcator.about.license.<document>`.
+- Honor `accessibilityReduceMotion` in animated views.
+
+## 4. Honest Status
+
+- The status bar and the Welcome screen show each engine's real state (running with version, starting, stopped, failed with the engine's last output lines); a failed engine offers Restart in the sidebar.
+- Indeterminate progress is shown when the total is unknown (magnet metadata, servers without a length); ETA is hidden when it cannot be computed.
+- Paused rclone transfers say that the unfinished file starts over on resume (`TransferNote.restartsCurrentFile`).
+
+## 5. macOS MenuBar & In-App Language Switching Restart Warning Standard
+
+- Changing the language shows the `restartWarningTitle` alert and the `restartMenuBarNotice` footer, and writes `AppleLanguages` so Cocoa menus and panels follow at the next launch.
+
+## 6. Split-View Column Size Stability
+
+- Content placed directly in a `NavigationSplitView` column, inspector or `.safeAreaInset` must not have a minimum height that depends on its width: use `.lineLimit(1)` with the full text in `.help` (the sidebar's engine warnings and the status bar follow this).

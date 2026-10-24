@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+
+/// Uygulamanın her aktarım için sakladığı kayıt (transfers.json).
+///
+/// - aria2 bitmiş indirmeleri oturum dosyasına yazmaz; kayıt, uygulama yeniden açılınca da listede kalmalarını sağlar.
+/// - rclone işleri motor kapanınca kaybolur; kayıt, aktarımın tanımını (`RcloneSpec`) saklar ve sürdürmeyi sağlar.
+/// - Torrentlerin durumunu Transmission saklar; kayıt yalnızca karantina ve bildirim gibi uygulama bilgilerini tutar.
+public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
+    public var id: TransferID
+    public var name: String
+    public var status: TransferStatus
+    public var direction: TransferDirection
+    public var source: String?
+    public var directory: String?
+    public var localPath: String?
+    public var totalBytes: Int64?
+    public var completedBytes: Int64
+    public var addedAt: Date
+    public var finishedAt: Date?
+    public var errorMessage: String?
+    public var note: TransferNote?
+    /// Biten indirmenin dosyaları karantina ile işaretlendi.
+    public var quarantined: Bool
+    /// "İndirme bitti" bildirimi gönderildi.
+    public var notified: Bool
+    /// Aktarım bitmemiş hâlde görüldü (zaten diskte olan bir torrentin verisi "indirilmiş" sayılmaz, işaretlenmez).
+    public var sawIncomplete: Bool
+    public var rclone: RcloneSpec?
+
+    public init(id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,
+                source: String? = nil, directory: String? = nil, localPath: String? = nil, totalBytes: Int64? = nil,
+                completedBytes: Int64 = 0, addedAt: Date = Date(), finishedAt: Date? = nil, errorMessage: String? = nil,
+                note: TransferNote? = nil, quarantined: Bool = false, notified: Bool = false, sawIncomplete: Bool = false,
+                rclone: RcloneSpec? = nil) {
+        self.id = id
+        self.name = name
+        self.status = status
+        self.direction = direction
+        self.source = source
+        self.directory = directory
+        self.localPath = localPath
+        self.totalBytes = totalBytes
+        self.completedBytes = completedBytes
+        self.addedAt = addedAt
+        self.finishedAt = finishedAt
+        self.errorMessage = errorMessage
+        self.note = note
+        self.quarantined = quarantined
+        self.notified = notified
+        self.sawIncomplete = sawIncomplete
+        self.rclone = rclone
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, status, direction, source, directory, localPath, totalBytes, completedBytes, addedAt, finishedAt
+        case errorMessage, note, quarantined, notified, sawIncomplete, rclone
+    }
+
+    /// Eksik ya da bilinmeyen alanlar varsayılanlarla okunur (geriye dönük uyumluluk).
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(TransferID.self, forKey: .id)
+        name = (try? container.decodeIfPresent(String.self, forKey: .name)) ?? id.native
+        status = (try? container.decodeIfPresent(TransferStatus.self, forKey: .status)) ?? .paused
+        direction = (try? container.decodeIfPresent(TransferDirection.self, forKey: .direction)) ?? .download
+        source = try? container.decodeIfPresent(String.self, forKey: .source)
+        directory = try? container.decodeIfPresent(String.self, forKey: .directory)
+        localPath = try? container.decodeIfPresent(String.self, forKey: .localPath)
+        totalBytes = try? container.decodeIfPresent(Int64.self, forKey: .totalBytes)
+        completedBytes = (try? container.decodeIfPresent(Int64.self, forKey: .completedBytes)) ?? 0
+        addedAt = (try? container.decodeIfPresent(Date.self, forKey: .addedAt)) ?? Date(timeIntervalSince1970: 0)
+        finishedAt = try? container.decodeIfPresent(Date.self, forKey: .finishedAt)
+        errorMessage = try? container.decodeIfPresent(String.self, forKey: .errorMessage)
+        note = try? container.decodeIfPresent(TransferNote.self, forKey: .note)
+        quarantined = (try? container.decodeIfPresent(Bool.self, forKey: .quarantined)) ?? false
+        notified = (try? container.decodeIfPresent(Bool.self, forKey: .notified)) ?? false
+        sawIncomplete = (try? container.decodeIfPresent(Bool.self, forKey: .sawIncomplete)) ?? false
+        rclone = try? container.decodeIfPresent(RcloneSpec.self, forKey: .rclone)
+    }
+
+    /// Kaydın gösterilecek aktarımı (motor bu aktarımı bildirmediğinde).
+    public var transfer: Transfer {
+        Transfer(
+            id: id, name: name, status: status, direction: direction, totalBytes: totalBytes, completedBytes: completedBytes,
+            directory: directory.map { URL(fileURLWithPath: $0, isDirectory: true) },
+            localPath: localPath.map { URL(fileURLWithPath: $0) }, source: source, errorMessage: errorMessage,
+            noteKey: note, addedAt: addedAt, finishedAt: finishedAt
+        )
+    }
+
+    /// Motordan gelen güncel durumu kayda işler.
+    public mutating func update(from transfer: Transfer) {
+        name = transfer.name
+        if transfer.status != .completed || status != .completed { status = transfer.status }
+        if let directory = transfer.directory?.path { self.directory = directory }
+        if let path = transfer.localPath?.path { localPath = path }
+        if let total = transfer.totalBytes { totalBytes = total }
+        completedBytes = transfer.completedBytes
+        if transfer.source != nil, source == nil { source = transfer.source }
+        errorMessage = transfer.status == .failed ? transfer.errorMessage : nil
+        if !transfer.status.isDone { sawIncomplete = true }
+        if transfer.status != .paused || note != .restartsCurrentFile { note = transfer.noteKey }
+    }
+}
+
+/// Kayıtların JSON dosyası. Bozuk bir dosya sessizce silinmez: yanına ".corrupt-<zaman>" adıyla taşınır.
+public struct TransferRecordStore: Sendable {
+    public let url: URL
+    public static let currentVersion = 1
+
+    struct Envelope: Codable {
+        var version: Int
+        var records: [TransferRecord]
+    }
+
+    public init(url: URL) { self.url = url }
+
+    public enum LoadResult: Equatable, Sendable {
+        case loaded([TransferRecord])
+        /// Dosya okunamadı; kenara alındı (yeni yol).
+        case setAside(URL)
+    }
+
+    public func load() -> LoadResult {
+        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return .loaded([]) }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        if let envelope = try? decoder.decode(Envelope.self, from: data) {
+            var seen = Set<TransferID>()
+            return .loaded(envelope.records.filter { seen.insert($0.id).inserted })
+        }
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let aside = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).corrupt-\(stamp)")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return .setAside(aside)
+    }
+
+    public func save(_ records: [TransferRecord]) throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(Envelope(version: Self.currentVersion, records: records))
+        try PrivateFiles.directory(url.deletingLastPathComponent())
+        try PrivateFiles.write(data, to: url)
+    }
+}

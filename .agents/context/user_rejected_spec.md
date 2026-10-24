@@ -1,0 +1,26 @@
+# User-Rejected Specs & Anti-Feature Redlines
+
+> **Memory Category:** TencentDB L3 Persona & Redline Constraints
+> **Scope:** Architectural redlines, license boundaries, and UX anti-patterns that agents must never introduce.
+
+---
+
+## Redline Specifications (Strictly Forbidden)
+
+1. **No Linking Engines:** aria2, transmission-daemon and rclone run only as separate processes. Never embed or link their source into the Swift binary.
+2. **No Homebrew or Third-Party Runtime Libraries in Bundled Engines:** `/usr/lib` and `/System/Library/Frameworks` only; the user explicitly asked for the engines to be embedded in the app (2026-10-24).
+3. **No Unverified Engine Downloads:** every engine source tarball or binary is SHA-256 verified before use.
+4. **No Remote Control Surface:** engine RPC never binds to anything but `127.0.0.1`, never runs without a per-launch secret, and the Transmission web interface is not built or served.
+5. **No Secrets in Process Arguments or Logs.**
+6. **No Permanent Deletion of Local Data:** local items go to the Trash only, and only the transfer's own items.
+7. **No Silent Overwrites:** of local files (aria2 renaming, rclone free names) or remote files (uploads ask first).
+8. **No Unchecked `Int64` Addition on Sizes or Speeds.**
+9. **No GitHub Actions Dependency for Releases:** packaging stays local (`Scripts/package.sh`).
+
+---
+
+## User-Rejected Features (do not propose or implement)
+
+| # | Feature | Rejected on | Notes |
+|---|---------|-------------|-------|
+| — | (none yet) | — | Record rejected proposals here with the date and the user's reason. |

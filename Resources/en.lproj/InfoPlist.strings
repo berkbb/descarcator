@@ -1,0 +1,7 @@
+/* App Info.plist strings */
+"CFBundleDisplayName" = "Descarcator";
+"CFBundleName" = "Descarcator";
+"NSHumanReadableCopyright" = "Babadogan Tech and Edu. GPL-3.0-or-later. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood and others.";
+"BitTorrent Document" = "BitTorrent Document";
+"Metalink Document" = "Metalink Document";
+"Magnet Link" = "Magnet Link";
