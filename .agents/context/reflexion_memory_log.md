@@ -45,3 +45,13 @@
 - **Context:** A Keychain password with Turkish letters read back as `c3a7c49fc4b1c59f` instead of the typed text.
 - **Root Cause:** `security find-generic-password -w` prints the password data as hex when it is not printable ASCII (non-ASCII letters, tabs); rclone's `--password-command` would then use the hex string as the password.
 - **Guardrail:** Generated passwords are base64url; passwords typed in Settings must be printable ASCII (`RcloneKeychain.isUsablePassword`, `RcloneConfigError.unsupportedPassword`); `store` reads the value back and compares it.
+
+## Episode 10: rclone's OAuth Wait Never Ends on Its Own
+- **Context:** Over rc, the `config/update` call that starts a browser sign-in returns only when the browser sends a code.
+- **Root Cause:** `oauthutil.configSetup` waits on the auth server without a timeout; a closed browser tab leaves the call pending and port 53682 bound.
+- **Guardrail:** `RemoteSetup` stops the wait with `config/oauthstop` on Cancel and after `signInTimeout`, then deletes the half-made remote; tests cover success, cancel and timeout against a local fake provider.
+
+## Episode 11: Swift Compiler Assertion on `try #require(x)()`
+- **Context:** Calling an optional closure unwrapped with `#require` in one expression crashed `swift-frontend` (Swift 6.4, `recordArgumentList` assertion).
+- **Guardrail:** Unwrap into a local first (`let action = try #require(alert.action); action()`).
+

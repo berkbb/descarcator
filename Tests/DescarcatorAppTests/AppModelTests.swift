@@ -2,6 +2,7 @@
 import AppKit
 import CryptoKit
 import Foundation
+import Network
 import SwiftUI
 import Testing
 @testable import Descarcator
@@ -107,6 +108,106 @@ final class TemporaryKeychain: @unchecked Sendable {
         try pipe.fileHandleForWriting.close()
         process.waitUntilExit()
     }
+}
+
+/// Yerel sahte OAuth sağlayıcısı (yalnızca 127.0.0.1): /authorize kodu hemen `redirect_uri`'ye geri gönderir, /token sabit
+/// bir belirteç döndürür. Gerçek Google ya da Microsoft hesabı olmadan rclone'un oturum açma akışını sınar.
+final class FakeOAuthProvider: @unchecked Sendable {
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "descarcator.tests.fake-oauth")
+    private(set) var port: UInt16 = 0
+
+    init() throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        listener = try NWListener(using: parameters)
+    }
+
+    func start() async throws {
+        let queue = self.queue
+        listener.newConnectionHandler = { connection in Self.serve(connection, queue: queue) }
+        port = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<UInt16, Error>) in
+            let resumed = Counter()
+            listener.stateUpdateHandler = { [listener] state in
+                switch state {
+                case .ready:
+                    if resumed.next() == 0 { continuation.resume(returning: listener.port?.rawValue ?? 0) }
+                case .failed(let error):
+                    if resumed.next() == 0 { continuation.resume(throwing: error) }
+                default:
+                    break
+                }
+            }
+            listener.start(queue: queue)
+        }
+    }
+
+    func stop() { listener.cancel() }
+
+    func url(_ path: String) -> String { "http://127.0.0.1:\(port)/\(path)" }
+
+    private final class Buffer: @unchecked Sendable { var data = Data() }
+
+    private static func serve(_ connection: NWConnection, queue: DispatchQueue) {
+        connection.start(queue: queue)
+        let buffer = Buffer()
+        @Sendable func receive() {
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, complete, error in
+                if let data { buffer.data.append(data) }
+                if let response = respond(to: buffer.data) {
+                    connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
+                } else if complete || error != nil {
+                    connection.cancel()
+                } else {
+                    receive()
+                }
+            }
+        }
+        receive()
+    }
+
+    /// İstek tamamsa yanıtı döndürür (tamam değilse nil).
+    private static func respond(to request: Data) -> Data? {
+        guard let headerEnd = request.range(of: Data("\r\n\r\n".utf8)) else { return nil }
+        let head = String(decoding: request[..<headerEnd.lowerBound], as: UTF8.self)
+        let lines = head.components(separatedBy: "\r\n")
+        let length = lines.dropFirst().compactMap { line -> Int? in
+            let parts = line.split(separator: ":", maxSplits: 1)
+            guard parts.count == 2, parts[0].lowercased() == "content-length" else { return nil }
+            return Int(parts[1].trimmingCharacters(in: .whitespaces))
+        }.first ?? 0
+        guard request.count - headerEnd.upperBound >= length else { return nil }
+        let words = (lines.first ?? "").split(separator: " ")
+        let target = words.count > 1 ? String(words[1]) : "/"
+        let components = URLComponents(string: "http://127.0.0.1" + target)
+        switch (words.first.map(String.init), components?.path) {
+        case ("GET", "/authorize"):
+            let query = components?.queryItems ?? []
+            guard let redirect = query.first(where: { $0.name == "redirect_uri" })?.value,
+                  let state = query.first(where: { $0.name == "state" })?.value,
+                  var back = URLComponents(string: redirect) else { return reply(400, "text/plain", "bad request") }
+            back.queryItems = [URLQueryItem(name: "code", value: "sahte-kod"), URLQueryItem(name: "state", value: state)]
+            return reply(302, "text/plain", "", extra: "Location: \(back.url?.absoluteString ?? redirect)\r\n")
+        case ("POST", "/token"):
+            return reply(200, "application/json",
+                         #"{"access_token":"sahte-erisim","token_type":"Bearer","refresh_token":"sahte-yenileme","expires_in":3600}"#)
+        default:
+            return reply(404, "text/plain", "not found")
+        }
+    }
+
+    private static func reply(_ status: Int, _ type: String, _ body: String, extra: String = "") -> Data {
+        let reason = [200: "OK", 302: "Found", 400: "Bad Request", 404: "Not Found"][status] ?? "OK"
+        let bytes = Data(body.utf8)
+        return Data("HTTP/1.1 \(status) \(reason)\r\nContent-Type: \(type)\r\nContent-Length: \(bytes.count)\r\n\(extra)Connection: close\r\n\r\n".utf8) + bytes
+    }
+}
+
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    /// Önceki değeri döndürür ve bir artırır.
+    func next() -> Int { lock.withLock { defer { count += 1 }; return count } }
 }
 
 /// Koşul gerçekleşene kadar bekler (modeli yenilemeden).
@@ -312,7 +413,7 @@ struct AppModelTests {
     }
 
     /// Bağlantı içeren düz metin yapılandırma yalnızca onayla şifrelenir; yedek kalır, Terminal satırları çalışır,
-    /// şifreleme geri alınabilir.
+    /// Terminal'de eklenen bağlantı yeniden başlatmadan görünür, şifreleme geri alınabilir.
     @Test func plainConfigIsEncryptedOnlyAfterConsent() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanUp() }
@@ -340,12 +441,11 @@ struct AppModelTests {
         #expect(try String(contentsOf: backup, encoding: .utf8).contains("[sunucu]"))
         model.alert = nil
 
-        // Terminal'de Ayarlar'daki satırlarla aynı şifreli yapılandırma kullanılır.
+        // Terminal'de eklenen bağlantı dosya izlenerek görünür (yeniden başlatma ya da yenileme düğmesi yok).
         let added = try await runInTerminal(model.rcloneTerminalSetup, "\"$1\" config create terminal alias remote /tmp >/dev/null",
                                             rclone: rclone)
         #expect(added.exitCode == 0, "\(added.text)")
-        await model.refreshRemotes()
-        #expect(model.remotes.map(\.name) == ["sunucu", "terminal"])
+        #expect(await until(timeout: 10) { model.remotes.map(\.name) == ["sunucu", "terminal"] })
         #expect(RcloneConfigFile.state(of: config) == .encrypted)
 
         // Şifreleme kapatılınca dosya düz metne döner, bağlantılar yerinde kalır.
@@ -375,6 +475,67 @@ struct AppModelTests {
         #expect(RcloneConfigFile.state(of: config) == .plain)
         #expect(reopened.model.remotes.map(\.name) == ["yerel"])
         await reopened.shutdown()
+    }
+
+    /// Tarayıcıyla oturum açma, yerel sahte bir OAuth sağlayıcısıyla uçtan uca (rclone'un gerçek 53682 sunucusu):
+    /// başarılı oturum ve sonraki soru, vazgeçme ve zaman aşımı.
+    @Test func browserSignInCompletesCancelsAndTimesOut() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        // Yeni (boş) yapılandırma sormadan şifrelenir: belirteç hiçbir zaman düz metne yazılmaz.
+        #expect(model.rcloneConfigState == .encrypted)
+        #expect(model.alert == nil)
+        let client = try #require(await model.rclone.client)
+        let provider = try FakeOAuthProvider()
+        try await provider.start()
+        defer { provider.stop() }
+        let fake = ["auth_url": provider.url("authorize"), "token_url": provider.url("token")]
+
+        // Tarayıcı: rclone'un adresini açar, yönlendirmeleri izler (sağlayıcı kodu hemen geri gönderir).
+        var opened: [URL] = []
+        let drive = RemoteSetup(name: "İş Drive", kind: .drive, client: client, settings: fixture.settings) { url in
+            opened.append(url)
+            Task { _ = try? await URLSession.shared.data(from: url) }
+        }
+        var finished = false
+        drive.onFinish = { finished = true }
+        drive.start(parameters: ["client_id": "test-kimlik", "client_secret": "test-gizli"].merging(fake) { $1 })
+        #expect(await until { if case .question(let step) = drive.phase { step.option == "config_change_team_drive" } else { false } })
+        #expect(opened.count == 1 && opened.first?.host == "127.0.0.1" && opened.first?.port == 53682)
+        drive.answer("false")
+        #expect(await until { finished })
+        let section = try await client.call("config/get", ["name": "İş Drive"])
+        #expect(section["token"]?.string?.contains("sahte-erisim") == true)
+        #expect(section["client_id"]?.string == "test-kimlik")
+        let file = try String(contentsOf: fixture.settings.rcloneConfigURL, encoding: .utf8)
+        #expect(!file.contains("sahte-erisim") && !file.contains("test-gizli"), "belirteç düz metin olmamalı")
+
+        // Vazgeçme: oturum açma durdurulur, yarım bağlantı silinir, 53682 serbest kalır.
+        var cancelledURL: URL?
+        let onedrive = RemoteSetup(name: "OneDrive", kind: .onedrive, client: client, settings: fixture.settings) { cancelledURL = $0 }
+        onedrive.start(parameters: ["client_id": "x", "client_secret": "y"].merging(fake) { $1 })
+        #expect(await until { if case .browser(let url?) = onedrive.phase { url.port == 53682 } else { false } })
+        #expect(cancelledURL != nil)
+        #expect(try await client.remotes().map(\.name).contains("OneDrive"))
+        await onedrive.cancel()
+        #expect(try await client.remotes().map(\.name) == ["İş Drive"])
+        #expect(try await client.oauthURL() == nil)
+
+        // Zaman aşımı: rclone kendisi beklemeyi bitirmez; uygulama durdurur ve açıklar.
+        let box = RemoteSetup(name: "Box", kind: .box, client: client, settings: fixture.settings, signInTimeout: .seconds(2)) { _ in }
+        box.start(parameters: fake)
+        #expect(await until(timeout: 20) { if case .failed(let message) = box.phase { message == fixture.settings.t(.setupTimedOut) } else { false } })
+        #expect(try await client.remotes().map(\.name) == ["İş Drive"])
+        #expect(try await client.oauthURL() == nil)
+
+        // Aynı ad yeniden kullanılmaz (rclone'un config/create'i üzerine yazardı).
+        let duplicate = RemoteSetup(name: "İş Drive", kind: .drive, client: client, settings: fixture.settings) { _ in }
+        duplicate.start(parameters: fake)
+        #expect(await until { duplicate.phase == .failed(fixture.settings.t(.connectionProblemNameInUse)) })
+        #expect(try await client.call("config/get", ["name": "İş Drive"])["token"] != nil)
+        await fixture.shutdown()
     }
 
     @Test func engineFailureIsReportedAndRestartable() async throws {
@@ -455,6 +616,27 @@ struct ViewRenderTests {
                model: model, settings: settings, size: NSSize(width: 600, height: 460), name: "\(code)-addlinks")
         render(NewConnectionSheet(), model: model, settings: settings, size: NSSize(width: 560, height: 640), name: "\(code)-connection")
 
+        // Tarayıcıyla oturum açma adımları (sayfa kapanınca kurulum bırakılır; her çizimde yenisi verilir).
+        let phases: [(String, RemoteSetup.Phase)] = [
+            ("browser", .browser(URL(string: "http://127.0.0.1:53682/auth?state=onizleme"))),
+            ("question", .question(RcloneConfigStep(state: "choose_type_done", option: "config_type", help: "Type of connection",
+                                                    choices: [.init(value: "onedrive", help: "OneDrive Personal or Business"),
+                                                              .init(value: "sharepoint", help: "Root Sharepoint site"),
+                                                              .init(value: "url", help: "Sharepoint site name or URL")],
+                                                    isExclusive: true))),
+            ("teamdrive", .question(RcloneConfigStep(state: "teamdrive_ok", option: "config_change_team_drive", type: "bool",
+                                                     defaultValue: "false", choices: [.init(value: "true", help: "Yes"), .init(value: "false", help: "No")],
+                                                     isExclusive: true))),
+            ("failed", .failed("Auth Error: access_denied")),
+        ]
+        for (name, phase) in phases {
+            let setup = RemoteSetup(name: "Drive", kind: name == "teamdrive" ? .drive : .onedrive,
+                                    client: RcloneClient(port: 1, user: "", password: "", transport: LoopbackTransport()), settings: settings) { _ in }
+            setup.showForPreview(phase)
+            model.connectionSetupForPreview(setup, configState: .encrypted)
+            render(NewConnectionSheet(), model: model, settings: settings, size: NSSize(width: 560, height: 520), name: "\(code)-signin-\(name)")
+        }
+        model.connectionSetupForPreview(nil, configState: .plain)
         render(SettingsView(), model: model, settings: settings, size: NSSize(width: 640, height: 620), name: "\(code)-settings")
         render(AboutView(), model: model, settings: settings, size: NSSize(width: 600, height: 560), name: "\(code)-about")
         render(MenuBarContent(), model: model, settings: settings, size: NSSize(width: 320, height: 360), name: "\(code)-menubar")

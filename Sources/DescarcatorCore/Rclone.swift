@@ -57,6 +57,76 @@ public enum RemotePath {
     public static func lastComponent(_ path: String) -> String { components(path).last ?? "" }
 }
 
+/// rclone'un etkileşimsiz yapılandırma akışında bir adım (`config/create` / `config/update` yanıtı, rclone `ConfigOut`).
+public struct RcloneConfigStep: Equatable, Sendable {
+    public struct Choice: Equatable, Hashable, Sendable {
+        public let value: String
+        public let help: String
+
+        public init(value: String, help: String) {
+            self.value = value
+            self.help = help
+        }
+    }
+
+    /// Yanıtla birlikte geri gönderilen durum.
+    public let state: String
+    /// Sorulan seçeneğin adı ("config_is_local", "config_change_team_drive"…); nil ise akış bitti.
+    public let option: String?
+    /// rclone'un soru metni (İngilizce).
+    public let help: String
+    /// "bool", "string"…
+    public let type: String
+    public let defaultValue: String
+    public let choices: [Choice]
+    /// Yalnızca seçeneklerden biri seçilebilir.
+    public let isExclusive: Bool
+    /// Boş yanıt kabul edilmez.
+    public let isRequired: Bool
+    public let isPassword: Bool
+    /// Sorudan önce gösterilecek rclone hatası (ya da akış hatayla bittiyse açıklaması).
+    public let error: String?
+
+    public var isFinished: Bool { option == nil }
+
+    public init(state: String, option: String?, help: String = "", type: String = "string", defaultValue: String = "",
+                choices: [Choice] = [], isExclusive: Bool = false, isRequired: Bool = false, isPassword: Bool = false,
+                error: String? = nil) {
+        self.state = state
+        self.option = option
+        self.help = help
+        self.type = type
+        self.defaultValue = defaultValue
+        self.choices = choices
+        self.isExclusive = isExclusive
+        self.isRequired = isRequired
+        self.isPassword = isPassword
+        self.error = error
+    }
+
+    init(_ json: JSONValue) throws {
+        guard json.object != nil else { throw RPCError.invalidResponse }
+        let error = json["Error"]?.string
+        let option = json["Option"]
+        let name = option?["Name"]?.string
+        self.init(
+            state: json["State"]?.string ?? "",
+            option: name?.isEmpty == false ? name : nil,
+            help: option?["Help"]?.string ?? "",
+            type: option?["Type"]?.string ?? "string",
+            defaultValue: option?["DefaultStr"]?.string ?? option?["Default"]?.string ?? "",
+            choices: (option?["Examples"]?.array ?? []).compactMap { example in
+                guard let value = example["Value"]?.string else { return nil }
+                return Choice(value: value, help: example["Help"]?.string ?? value)
+            },
+            isExclusive: option?["Exclusive"]?.bool ?? false,
+            isRequired: option?["Required"]?.bool ?? false,
+            isPassword: option?["IsPassword"]?.bool ?? false,
+            error: error?.isEmpty == false ? error : nil
+        )
+    }
+}
+
 /// rclone uzak denetim (rc) istemcisi: `rclone rcd`, http://127.0.0.1:<kapı>/, temel kimlik doğrulama.
 public struct RcloneClient: Sendable {
     public let base: URL
@@ -109,6 +179,46 @@ public struct RcloneClient: Sendable {
 
     public func deleteRemote(_ name: String) async throws { try await call("config/delete", ["name": .string(name)]) }
 
+    // MARK: Adım adım yapılandırma (tarayıcıyla oturum açılan hizmetler)
+
+    /// Yeni bağlantıyı rclone'un etkileşimsiz yapılandırma akışıyla başlatır (`config/create`, `nonInteractive`).
+    /// Bölüm hemen yazılır; dönen adım bir soru ya da bitti bilgisidir. Aynı adlı bağlantının üzerine yazılır: çağıran
+    /// adın boş olduğunu önce denetler.
+    public func beginRemoteSetup(name: String, type: String, parameters: [String: String]) async throws -> RcloneConfigStep {
+        let result = try await call("config/create", [
+            "name": .string(name), "type": .string(type),
+            "parameters": .object(parameters.mapValues(JSONValue.string)),
+            "opt": ["obscure": true, "nonInteractive": true],
+        ], timeout: 120)
+        return try RcloneConfigStep(result)
+    }
+
+    /// Soruyu yanıtlayıp akışı sürdürür (`config/update`, `continue`). Tarayıcıyla oturum açma adımında yanıt, oturum
+    /// açılınca ya da `stopOAuth` çağrılınca döner.
+    /// - Parameter parameters: Bu çağrıya özgü değerler; "config_" ile başlayanlar kaydedilmez
+    ///   (ör. `config_auth_no_browser`: tarayıcıyı rclone değil uygulama açar).
+    public func continueRemoteSetup(name: String, state: String, result answer: String, parameters: [String: String] = [:],
+                                    timeout: TimeInterval = 120) async throws -> RcloneConfigStep {
+        let result = try await call("config/update", [
+            "name": .string(name),
+            "parameters": .object(parameters.mapValues(JSONValue.string)),
+            "opt": ["obscure": true, "nonInteractive": true, "continue": true, "state": .string(state), "result": .string(answer)],
+        ], timeout: timeout)
+        return try RcloneConfigStep(result)
+    }
+
+    /// Süren tarayıcı oturumunun yerel adresi (`config/oauthstatus`: http://127.0.0.1:53682/auth?state=…). Yalnızca
+    /// 127.0.0.1 üzerindeki http adresleri kabul edilir; oturum açma sürmüyorsa nil.
+    public func oauthURL() async throws -> URL? {
+        let result = try await call("config/oauthstatus")
+        guard result["status"]?.string == "running", let text = result["authUrl"]?.string, let url = URL(string: text),
+              url.scheme == "http", url.host == "127.0.0.1" else { return nil }
+        return url
+    }
+
+    /// Süren tarayıcı oturumunu durdurur (`config/oauthstop`); bekleyen `continueRemoteSetup` hatayla döner ve rclone'un
+    /// 53682 kapısı serbest kalır. Süren oturum yoksa rclone hata döndürür.
+    public func stopOAuth() async throws { try await call("config/oauthstop") }
 
     // MARK: Dosyalar
 

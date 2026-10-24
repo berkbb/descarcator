@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import DescarcatorCore
 
-/// rclone yapılandırma şifrelemesi (anahtar zinciri).
+/// rclone yapılandırma şifrelemesi (anahtar zinciri), adım adım yapılandırma ve dosya izleme.
 @Suite struct RcloneConfigTests {
     @Test func detectsConfigStateLikeRclone() throws {
         let workspace = try Workspace("rclone-state")
@@ -61,6 +61,114 @@ import Testing
         let plain = RcloneService.arguments(port: 5572, configFile: URL(fileURLWithPath: "/tmp/rclone.conf"),
                                             stateDirectory: URL(fileURLWithPath: "/tmp/state"), passwordCommand: nil)
         #expect(!plain.contains("--password-command"))
+    }
+
+    @Test func parsesConfigSteps() throws {
+        let question: JSONValue = [
+            "State": "teamdrive_ok", "Error": "", "Result": "",
+            "Option": [
+                "Name": "config_change_team_drive", "Help": "Configure this as a Shared Drive (Team Drive)?\n", "Type": "bool",
+                "Default": false, "DefaultStr": "false", "Exclusive": true, "Required": false, "IsPassword": false,
+                "Examples": [["Value": "true", "Help": "Yes"], ["Value": "false", "Help": "No"]],
+            ],
+        ]
+        let step = try RcloneConfigStep(question)
+        #expect(step.option == "config_change_team_drive")
+        #expect(step.state == "teamdrive_ok")
+        #expect(step.type == "bool" && step.defaultValue == "false" && step.isExclusive && !step.isRequired)
+        #expect(step.choices == [.init(value: "true", help: "Yes"), .init(value: "false", help: "No")])
+        #expect(!step.isFinished && step.error == nil)
+
+        let done = try RcloneConfigStep(["State": "", "Option": .null, "Error": "", "Result": ""])
+        #expect(done.isFinished && done.error == nil)
+        let note = try RcloneConfigStep(["State": "", "Option": .null, "Error": "No Shared Drives found in your account"])
+        #expect(note.isFinished && note.error == "No Shared Drives found in your account")
+        #expect(throws: RPCError.self) { try RcloneConfigStep(.array([])) }
+    }
+
+    @Test func remoteSetupUsesTheNonInteractiveStateMachine() async throws {
+        let transport = FakeTransport([
+            FakeTransport.json(["State": "*oauth-islocal,teamdrive,oauth,", "Error": "",
+                                "Option": ["Name": "config_is_local", "Type": "bool", "DefaultStr": "true"]]),
+            FakeTransport.json(["State": "", "Option": .null, "Error": ""]),
+            FakeTransport.json(["status": "running", "authUrl": "http://127.0.0.1:53682/auth?state=abc"]),
+            FakeTransport.json(["status": "running", "authUrl": "https://example.com/auth?state=abc"]),
+            FakeTransport.json(["status": "stopped"]),
+            FakeTransport.json([:]),
+        ])
+        let client = RcloneClient(port: 5572, user: "u", password: "p", transport: transport)
+        let first = try await client.beginRemoteSetup(name: "Drive", type: "drive", parameters: ["client_id": "kimlik"])
+        #expect(first.option == "config_is_local")
+        let done = try await client.continueRemoteSetup(name: "Drive", state: first.state, result: "true",
+                                                        parameters: ["config_auth_no_browser": "true"])
+        #expect(done.isFinished)
+        #expect(try await client.oauthURL() == URL(string: "http://127.0.0.1:53682/auth?state=abc"))
+        // Yalnızca 127.0.0.1 üzerindeki http adresi tarayıcıda açılır.
+        #expect(try await client.oauthURL() == nil)
+        #expect(try await client.oauthURL() == nil)
+        try await client.stopOAuth()
+
+        let requests = transport.recorded
+        #expect(requests.map(\.url.path) == ["/config/create", "/config/update", "/config/oauthstatus", "/config/oauthstatus",
+                                             "/config/oauthstatus", "/config/oauthstop"])
+        #expect(requests[0].body["type"]?.string == "drive")
+        #expect(requests[0].body["parameters"]?["client_id"]?.string == "kimlik")
+        #expect(requests[0].body["opt"]?["nonInteractive"]?.bool == true)
+        #expect(requests[0].body["opt"]?["obscure"]?.bool == true)
+        #expect(requests[1].body["opt"]?["continue"]?.bool == true)
+        #expect(requests[1].body["opt"]?["state"]?.string == "*oauth-islocal,teamdrive,oauth,")
+        #expect(requests[1].body["opt"]?["result"]?.string == "true")
+        #expect(requests[1].body["parameters"]?["config_auth_no_browser"]?.string == "true")
+    }
+
+    @Test func browserSignInKindsSendOnlyTheGivenClientCredentials() {
+        #expect(ConnectionKind.allCases.filter(\.usesBrowserSignIn).map(\.backend) == ["drive", "onedrive", "dropbox", "box", "pcloud"])
+        var draft = ConnectionDraft(name: "İş Drive", kind: .drive)
+        #expect(draft.problems(existingNames: []).isEmpty)
+        #expect(draft.parameters.isEmpty)
+        draft.values[.clientID] = " kimlik.apps.googleusercontent.com "
+        draft.values[.clientSecret] = " gizli "
+        // Gizli değerler kırpılmaz (boşluk parolanın parçası olabilir).
+        #expect(draft.parameters == ["client_id": "kimlik.apps.googleusercontent.com", "client_secret": " gizli "])
+        #expect(ConnectionField.clientSecret.isSecret && !ConnectionField.clientID.isSecret)
+        #expect(ConnectionKind.drive.documentation.absoluteString.hasPrefix("https://rclone.org/drive/"))
+    }
+
+    @Test func watcherSeesNewReplacedAndAppendedFiles() async throws {
+        let workspace = try Workspace("rclone-watch")
+        // Klasör henüz yok: var olan en yakın üst klasör izlenir.
+        let url = workspace.url("later/rclone/rclone.conf")
+        let counter = Counter()
+        let watcher = FileChangeWatcher(url: url, debounce: 0.1) { counter.increment() }
+        watcher.start()
+        defer { watcher.stop() }
+        try await Task.sleep(for: .milliseconds(200))
+
+        try workspace.write("later/rclone/rclone.conf", Data("[a]\ntype = local\n".utf8))
+        #expect(await eventually(timeout: 5) { counter.value >= 1 })
+
+        // rclone gibi: başka bir yerde yazılıp yerine taşınan dosya.
+        try await Task.sleep(for: .milliseconds(300))
+        var seen = counter.value
+        let replacement = try workspace.write("elsewhere/new.conf", Data("[b]\ntype = local\n".utf8))
+        _ = try FileManager.default.replaceItemAt(url, withItemAt: replacement)
+        #expect(await eventually(timeout: 5) { counter.value > seen })
+
+        // Yerinde ekleme (Terminal'de `>>`).
+        try await Task.sleep(for: .milliseconds(300))
+        seen = counter.value
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("\n[c]\ntype = local\n".utf8))
+        try handle.close()
+        #expect(await eventually(timeout: 5) { counter.value > seen })
+
+        watcher.stop()
+        try await Task.sleep(for: .milliseconds(200))
+        seen = counter.value
+        try workspace.write("later/rclone/rclone.conf", Data("[d]\ntype = local\n".utf8))
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(counter.value == seen, "durdurulan izleyici çağırmamalı")
     }
 
     /// Gerçek rclone ve geçici bir anahtar zinciri: şifreleme, yedek, `--password-command` ile rcd, Terminal satırları,

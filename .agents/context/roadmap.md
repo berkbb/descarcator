@@ -11,7 +11,7 @@
 
 Dependency groups in priority order, decided with the user on 2026-10-24. Inside a group, an arrow means the item on the left comes first. Item numbers are stable IDs; the sections below keep the topic order.
 
-1. **Cloud accounts and the connection sheet (High):** 3 → 33 → 32 → 50 → 53; 36 after 3.
+1. **Cloud accounts and the connection sheet (High):** 33 → 32 → 50 → 53; 36.
 2. **Editing files on servers (High):** 28 + 47 → 7 → 43, 42; 35 after 28; 38 with 39.
 3. **Finder mount (High):** 44 → 45 → 41, 52; 46 after 11.
 4. **Security (High):** 1 after 44.
@@ -35,8 +35,6 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ### Features
 
-3. ⬜ **[High] In-app browser sign-in for OAuth services** (Google Drive with shared drives, OneDrive and Microsoft 365 — personal, business and SharePoint libraries — Dropbox, Box, pCloud) through rclone's non-interactive config state machine; today they are added with `rclone config` in Terminal and appear only after the app restarts, so the remote list must also reload when `rclone.conf` changes. Raised from Medium on 2026-10-24: the user's Cyberduck and Mountain Duck bookmarks hold two Google Drive and three OneDrive accounts.
-    - **Unblocks:** 33, 32, 50 and 53 (they change the same New Connection sheet) and 36
 4. ⬜ **[Medium] Torrent file selection and priorities** before and during download (`files-wanted`, `priority-high/low`), and a peers/trackers tab in the inspector.
     - **Unblocks:** 13 and 23
 5. ⬜ **[Medium] Create torrents** from files and folders (needs `transmission-create` or an in-app bencoder).
@@ -92,15 +90,12 @@ Features of Cyberduck that the remote browser lacks today (audited 2026-10-24 ag
 30. ⬜ **[Medium] Info panel for remote items:** size, modification time, MIME type and checksums (`operations/stat` with hashes); permission and owner editing is not available through rclone, so show them read-only where the backend reports them.
 31. ⬜ **[Medium] Folder sync and compare** between a local folder and a remote folder: a dry-run comparison first, then a one-way copy with `sync/copy`; never `sync/sync` or `bisync`, which delete (redline 6).
     - **Depends on:** 40 and 47
-32. ⬜ **[Medium] More connection types** in the New Connection sheet, all supported by the bundled rclone v1.75.2: Google Cloud Storage, Azure Blob Storage, Backblaze B2, OpenStack Swift and Files.com, plus iCloud Drive and Proton Drive, which Cyberduck lacks (OAuth services are item 3).
-    - **Depends on:** 3
+32. ⬜ **[Medium] More connection types** in the New Connection sheet, all supported by the bundled rclone v1.75.2: Google Cloud Storage, Azure Blob Storage, Backblaze B2, OpenStack Swift and Files.com, plus iCloud Drive and Proton Drive, which Cyberduck lacks (Google Drive, OneDrive, Dropbox, Box and pCloud are already in the sheet).
 33. ⬜ **[Medium] Edit and duplicate saved connections** (⌘E in Cyberduck); today a connection can only be removed. Includes a start folder and anonymous FTP sign-in.
-    - **Depends on:** 3
 34. ⬜ **[Low] Back/forward history** in the remote browser (today only Up and the path bar), with ⌘[ and ⌘].
 35. ⬜ **[Low] Quick Look preview** of remote files: size-limited download to a quarantined temporary cache, shown with `QLPreviewPanel`.
     - **Depends on:** 28
 36. ⬜ **[Low] Share links** for backends that support them (`operations/publiclink`: S3 presigned URLs, Dropbox, Google Drive, OneDrive), copied to the clipboard with the expiry shown.
-    - **Depends on:** 3
 37. ⬜ **[Low] Multiple browser windows or tabs** so two remotes can be open side by side; today the app has a single main window.
 38. ⬜ **[Low] "Download To…" and "Download As…":** choose the folder or the name for a single download, with an optional "open after download".
     - **Unblocks:** 39 (build them together)
@@ -131,10 +126,9 @@ Settings seen in the user's screenshots of the three apps (2026-10-24) that Desc
 48. ⬜ **[Medium] System proxy:** read the macOS proxy settings and apply them to every engine (aria2 `all-proxy`, rclone and transmission-daemon through the lowercase `https_proxy`/`http_proxy` environment variables, which both Go and libcurl honor), with an on/off switch; proxy passwords never go on a command line (invariant 4).
 49. ⬜ **[Low] Timeouts and retries:** connection timeout, retry count and retry delay in Settings, applied to aria2 (`connect-timeout`, `timeout`, `max-tries`, `retry-wait`) and rclone (`--contimeout`, `--timeout`, `--retries`, `--retries-sleep`, `--low-level-retries`).
 50. ⬜ **[Low] S3 and Google Cloud Storage defaults and providers:** default region or location, storage class, server-side encryption and ACL for new uploads (`--s3-storage-class`, `--s3-server-side-encryption`, `--s3-acl`, `--gcs-location`, `--gcs-storage-class`, `--gcs-object-acl`, `--gcs-bucket-acl`), and the full S3 provider list rclone v1.75.2 knows (53, against 7 in the New Connection sheet today), like Cyberduck's connection profiles.
-    - **Depends on:** 3 and 32 (the New Connection sheet)
+    - **Depends on:** 32 (the New Connection sheet)
 51. ⬜ **[Low] Debug log:** a Settings switch for verbose engine logging (aria2 `log-level`, transmission-daemon `message-level`, rclone `--log-level DEBUG` with `--log-file`) into the app's own log folder, with "Show in Finder"; off by default, size-limited, and scrubbed so secrets never reach a log (redline 5).
     - **Unblocks:** 25
 52. ⬜ **[Low] Connection history:** a list of recently opened connections and folders in the sidebar and the menu bar extra, stored with the app's settings.
     - **Depends on:** 45
 53. ⬜ **[Low] Bonjour discovery** of SFTP, SMB, WebDAV and FTP servers on the local network (`NWBrowser` for `_sftp-ssh._tcp`, `_smb._tcp`, `_webdav._tcp`, `_ftp._tcp`), offered as one-click connections; needs `NSLocalNetworkUsageDescription` and `NSBonjourServices` in `Info.plist`, translated 1:1 in `tr`, `en` and `ro`.
-    - **Depends on:** 3 (the New Connection sheet)

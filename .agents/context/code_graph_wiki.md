@@ -18,8 +18,8 @@
 | `EngineLocator.swift` | `EngineInfo`, `EngineLocator` (`bundledURL`, `locate`, `probe`, `parseVersion`), `OneShot` | Finding bundled/custom engines, version probes |
 | `Aria2.swift` | `Aria2Client`, `Aria2Mapper`, `Aria2Configuration`, `Aria2Service` | aria2 JSON-RPC, status mapping, conf file, lifecycle |
 | `Transmission.swift` | `TransmissionClient`, `TransmissionMapper`, `TransmissionConfiguration`, `TransmissionService` | Transmission RPC with session handshake, mapping, settings.json, lifecycle |
-| `Rclone.swift` | `RemoteEntry`, `RemoteConnection`, `RemotePath`, `RcloneClient`, `RcloneSpec`, `UniqueName`, `RcloneConfigLocation`, `RcloneService` | rclone rc API, remote listing, transfer specs, free names, config location, lifecycle (`--password-command`) |
-| `RcloneConfig.swift` | `RcloneConfigState`, `RcloneConfigError`, `RcloneConfigFile`, `RcloneKeychain`, `RcloneConfigVault` | Config encryption state and backups, Keychain password through `/usr/bin/security`, `rclone config encryption set/remove` |
+| `Rclone.swift` | `RemoteEntry`, `RemoteConnection`, `RemotePath`, `RcloneConfigStep`, `RcloneClient`, `RcloneSpec`, `UniqueName`, `RcloneConfigLocation`, `RcloneService` | rclone rc API, step-by-step config (`beginRemoteSetup`, `continueRemoteSetup`, `oauthURL`, `stopOAuth`), remote listing, transfer specs, free names, config location, lifecycle (`--password-command`) |
+| `RcloneConfig.swift` | `RcloneConfigState`, `RcloneConfigError`, `RcloneConfigFile`, `RcloneKeychain`, `RcloneConfigVault`, `FileChangeWatcher` | Config encryption state and backups, Keychain password through `/usr/bin/security`, `rclone config encryption set/remove`, file and folder watching |
 | `LinkClassifier.swift` | `LinkKind`, `ClassifiedLink`, `LinkClassifier` | Input lines → engine |
 | `DownloadSafety.swift` | `DownloadQuarantine`, `DownloadTrash` | Quarantine marking, contained Trash moves |
 | `TransferRecords.swift` | `TransferRecord`, `TransferRecordStore` | Backward-compatible persistence (`transfers.json`) |
@@ -35,6 +35,7 @@
 | :--- | :--- | :--- |
 | `DescarcatorApp.swift` | `DescarcatorApp`, `AppDelegate`, `NotificationPresenter`, `AppCommands`, `TorrentPanels` | Scenes, open-file/URL handling, quit flow, menus |
 | `AppModel.swift` | `AppModel`, `EngineState`, `SidebarItem`, `RemoteBrowserState`, `AppLinks`, `AppInfo` | Engines, refresh loop, records merge, actions, remote browser |
+| `RemoteSetup.swift` | `RemoteSetup` | Browser sign-in for OAuth services: rclone config steps, browser opening, cancel, timeout, cleanup of half-made remotes |
 | `AppSettings.swift` | `AppSettings`, `AppAppearance` | Preferences, engine settings, formatting |
 | `StatusItems.swift` | `MenuBarContent`, `MenuBarLabel`, `DockProgress` | Menu bar and Dock |
 | `Views/*.swift` | `ContentView`, `SidebarView`, `TransferListView`, `TransferRow`, `TransferDetailView`, `AddLinksSheet`, `RemoteBrowserView`, `NewConnectionSheet`, `WelcomeView`, `SettingsView`, `AboutView`, `LicenseViewerSheet` | UI |

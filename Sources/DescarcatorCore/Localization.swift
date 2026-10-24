@@ -117,9 +117,17 @@ public enum LKey: String, CaseIterable, Sendable {
     case connectionStorageNote, connectionOAuthNote, connectionHelp, connectionSave, connectionRemove
     case connectionProblemName, connectionProblemNameInUse, connectionProblemMissing, connectionProblemPort
     case connectionProblemURL, removeConnectionTitle, removeConnectionMessage, removeConnectionButton
-    case connectionStorageEncrypted, fieldHost, fieldPort, fieldUser, fieldPassword, fieldKeyFile, fieldExplicitTLS
-    case fieldURL, fieldVendor, fieldProvider, fieldAccessKey, fieldSecretKey, fieldRegion, fieldEndpoint, fieldDomain
-    case fieldOptional
+    case connectionStorageEncrypted, connectionSignIn, connectionBrowserNote, connectionGoogleNote
+    case connectionMicrosoftNote, connectionEncryptFirst, connectionOwnClientHelp, fieldHost, fieldPort, fieldUser
+    case fieldPassword, fieldKeyFile, fieldExplicitTLS, fieldURL, fieldVendor, fieldProvider, fieldAccessKey
+    case fieldSecretKey, fieldRegion, fieldEndpoint, fieldDomain, fieldOptional, fieldClientID, fieldClientSecret
+    // Tarayıcıda oturum açma
+    case setupWorking, setupBrowser, setupBrowserHint, setupOpenBrowser, setupContinue, setupTryAgain, setupTimedOut
+    case setupNoticeTitle, setupYes, setupNo, setupOtherValue, setupSharedClientID, setupSharedClientIDDetail
+    case setupSharedDrive, setupChooseSharedDrive, setupOneDriveType, setupTypeOneDrive, setupTypeSharePointRoot
+    case setupTypeSiteURL, setupTypeSearch, setupTypeDriveID, setupTypeSiteID, setupTypePath, setupChooseDrive
+    case setupDriveOK, setupSiteURL, setupSharePointPath, setupSearchTerm, setupChooseSite, setupDriveID, setupSiteID
+    case setupReplaceToken
     // Yapılandırma şifrelemesi
     case encryptTitle, encryptMessage, encryptButton, encryptDecline, decryptTitle, decryptMessage, decryptButton
     case encryptedTitle, encryptedMessage

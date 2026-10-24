@@ -101,6 +101,11 @@ final class AppModel {
     private(set) var rcloneConfigState: RcloneConfigState = .missing
     /// Bu oturumda şifrelenen yapılandırmanın düz metin yedeği (Ayarlar'da gösterilir).
     private(set) var rcloneConfigBackup: URL?
+    /// Tarayıcıyla oturum açılan bağlantının kurulumu; bitene kadar bağlantı listesinde gösterilmez.
+    private(set) var remoteSetup: RemoteSetup?
+    /// Vazgeçilen kurulumların, silinene kadar listede gösterilmeyen bağlantıları.
+    @ObservationIgnored private var removingRemotes: Set<String> = []
+    @ObservationIgnored private var configWatcher: FileChangeWatcher?
     @ObservationIgnored private var offersConfigEncryption = false
     @ObservationIgnored private var pendingEncryptionNotice: URL?
 
@@ -213,6 +218,7 @@ final class AppModel {
                                                  passwordCommand: passwordCommand, onExit: onExit)
                 try? await rclone.client?.setBandwidth(download: Int64(settings.downloadLimitKB) * 1000,
                                                        upload: Int64(settings.uploadLimitKB) * 1000)
+                watchRcloneConfig()
             }
             engineStates[kind] = .running(version: version.isEmpty ? info.version : version)
         } catch {
@@ -262,6 +268,9 @@ final class AppModel {
     func prepareForTermination() async {
         isTerminating = true
         refreshTask?.cancel()
+        configWatcher?.stop()
+        // Yarım kalan oturum açma durdurulur ve bağlantı yapılandırmadan silinir.
+        if let remoteSetup { await remoteSetup.cancel() }
         for (id, record) in records where id.engine == .rclone && record.status.isActive {
             if let job = record.rclone?.jobID { try? await rclone.client?.stopJob(job) }
             records[id]?.status = .paused
@@ -861,7 +870,10 @@ final class AppModel {
 
     func refreshRemotes() async {
         guard let client = await rclone.client else { return }
-        if let list = try? await client.remotes() { remotes = list }
+        if let list = try? await client.remotes() {
+            let hidden = removingRemotes.union(remoteSetup.map { [$0.name] } ?? [])
+            remotes = list.filter { !hidden.contains($0.name) }
+        }
         if case .remote(let name) = sidebarSelection, !remotes.contains(where: { $0.name == name }) {
             sidebarSelection = .filter(.all)
             browser = nil
@@ -1037,6 +1049,49 @@ final class AppModel {
         selectRemote(name)
     }
 
+    // MARK: - Tarayıcıyla oturum açılan bağlantılar
+
+    /// Google Drive, OneDrive, Dropbox, Box ya da pCloud bağlantısının kurulumunu başlatır; Yeni Bağlantı sayfası
+    /// `remoteSetup`'ı izler. Bitince bağlantı seçilir ve sayfa kapanır.
+    func beginRemoteSetup(_ draft: ConnectionDraft) async {
+        guard remoteSetup == nil, let client = await rclone.client else {
+            if remoteSetup == nil { alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.errorEngineUnreachable)) }
+            return
+        }
+        let setup = RemoteSetup(name: draft.name.trimmingCharacters(in: .whitespaces), kind: draft.kind, client: client,
+                                settings: settings, openURL: { NSWorkspace.shared.open($0) })
+        setup.onFinish = { [weak self, weak setup] in
+            guard let self, let setup else { return }
+            await self.finishRemoteSetup(setup)
+        }
+        remoteSetup = setup
+        setup.start(parameters: draft.parameters)
+    }
+
+    private func finishRemoteSetup(_ setup: RemoteSetup) async {
+        guard remoteSetup === setup else { return }
+        remoteSetup = nil
+        newConnectionRequest = nil
+        await refreshRemotes()
+        sidebarSelection = .remote(setup.name)
+        selectRemote(setup.name)
+        if let notice = setup.notice {
+            alert = AlertItem(title: settings.t(.setupNoticeTitle), message: OpenSafety.visibleName(notice))
+        }
+    }
+
+    /// Kurulumdan vazgeçer (sayfa kapanınca da çağrılır): oturum açma durdurulur, yarım bağlantı silinir.
+    func cancelRemoteSetup() {
+        guard let setup = remoteSetup else { return }
+        remoteSetup = nil
+        removingRemotes.insert(setup.name)
+        Task {
+            await setup.cancel()
+            removingRemotes.remove(setup.name)
+            await refreshRemotes()
+        }
+    }
+
     // MARK: - rclone yapılandırması ve şifreleme
 
     private var configBackupDirectory: URL {
@@ -1187,6 +1242,26 @@ final class AppModel {
         rebuildTransfers()
     }
 
+    /// rclone.conf'u (ve klasörünü) izler: Terminal'de ya da başka bir uygulamada eklenen bağlantılar hemen görünür.
+    private func watchRcloneConfig() {
+        let url = settings.rcloneConfigURL
+        if configWatcher?.url == url { return }
+        configWatcher?.stop()
+        let watcher = FileChangeWatcher(url: url) { [weak self] in
+            Task { @MainActor in await self?.rcloneConfigChanged() }
+        }
+        watcher.start()
+        configWatcher = watcher
+    }
+
+    /// rclone.conf diskte değişti ya da uygulama etkinleşti: durum ve bağlantı listesi yenilenir (rclone rcd değişen
+    /// dosyayı kendisi yeniden okur).
+    func rcloneConfigChanged() async {
+        guard launched, !isTerminating else { return }
+        rcloneConfigState = RcloneConfigFile.state(of: settings.rcloneConfigURL)
+        await refreshRemotes()
+    }
+
     func requestRemoveConnection(_ name: String) {
         alert = AlertItem(
             title: settings.t(.removeConnectionTitle, OpenSafety.visibleName(name)), message: settings.t(.removeConnectionMessage),
@@ -1237,6 +1312,10 @@ final class AppModel {
 
     func remotesForPreview(_ list: [RemoteConnection]) { remotes = list }
 
+    func connectionSetupForPreview(_ setup: RemoteSetup?, configState: RcloneConfigState) {
+        remoteSetup = setup
+        rcloneConfigState = configState
+    }
 
     // MARK: - Varsayılan uygulama
 

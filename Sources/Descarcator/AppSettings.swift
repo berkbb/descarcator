@@ -322,6 +322,57 @@ final class AppSettings {
         }
     }
 
+    /// rclone yapılandırma sorusunun başlığı ve açıklaması. Bilinen sorular çevrilir; bilinmeyenlerde rclone'un kendi
+    /// metni gösterilir (motor iletileri gibi).
+    func setupQuestion(_ step: RcloneConfigStep) -> (title: String, detail: String?) {
+        let lines = step.help.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        // Satır sonları korunur; her satırdaki gizli karakterler görünür yapılır.
+        let rest = lines.dropFirst().map(OpenSafety.visibleName).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        let engineDetail = rest.isEmpty ? nil : rest
+        switch step.option {
+        case "config_shared_client_id": return (t(.setupSharedClientID), t(.setupSharedClientIDDetail))
+        case "client_id": return (t(.fieldClientID), nil)
+        case "client_secret": return (t(.fieldClientSecret), nil)
+        case "config_change_team_drive": return (t(.setupSharedDrive), nil)
+        case "config_team_drive": return (t(.setupChooseSharedDrive), nil)
+        case "config_type": return (t(.setupOneDriveType), nil)
+        case "config_driveid": return (t(.setupChooseDrive), nil)
+        // "Drive OK?" ardından rclone'un bulduğu drive'ın adı, türü ve adresi gelir.
+        case "config_drive_ok": return (t(.setupDriveOK), engineDetail)
+        case "config_site_url": return (t(.setupSiteURL), nil)
+        case "config_sharepoint_url": return (t(.setupSharePointPath), nil)
+        case "config_search_term": return (t(.setupSearchTerm), nil)
+        case "config_site": return (t(.setupChooseSite), nil)
+        case "config_driveid_fixed": return (t(.setupDriveID), nil)
+        case "config_siteid": return (t(.setupSiteID), nil)
+        case "config_refresh_token": return (t(.setupReplaceToken), nil)
+        default: return (OpenSafety.visibleName(lines.first ?? step.option ?? ""), engineDetail)
+        }
+    }
+
+    /// Seçeneğin gösterilen adı: evet/hayır ve OneDrive bağlantı türleri çevrilir; drive ve site adları olduğu gibi kalır.
+    func setupChoice(_ choice: RcloneConfigStep.Choice, of step: RcloneConfigStep) -> String {
+        if step.type == "bool" {
+            switch choice.value {
+            case "true": return t(.setupYes)
+            case "false": return t(.setupNo)
+            default: break
+            }
+        }
+        if step.option == "config_type" {
+            switch choice.value {
+            case "onedrive": return t(.setupTypeOneDrive)
+            case "sharepoint": return t(.setupTypeSharePointRoot)
+            case "url": return t(.setupTypeSiteURL)
+            case "search": return t(.setupTypeSearch)
+            case "driveid": return t(.setupTypeDriveID)
+            case "siteid": return t(.setupTypeSiteID)
+            case "path": return t(.setupTypePath)
+            default: break
+            }
+        }
+        return OpenSafety.visibleName(choice.help.split(separator: "\n").first.map(String.init) ?? choice.value)
+    }
 }
 
 extension TransferStatus {
@@ -400,6 +451,8 @@ extension ConnectionField {
         case .region: .fieldRegion
         case .endpoint: .fieldEndpoint
         case .domain: .fieldDomain
+        case .clientID: .fieldClientID
+        case .clientSecret: .fieldClientSecret
         }
     }
 }

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
-/// Yeni Bağlantı sayfasında desteklenen sunucu türleri (rclone arka uçları). OAuth ile oturum açılan hizmetler
-/// (Google Drive, Dropbox, OneDrive…) `rclone config` ile eklenir ve listede kendiliğinden görünür.
+/// Yeni Bağlantı sayfasında desteklenen sunucu türleri (rclone arka uçları). OAuth hizmetlerinde (Google Drive,
+/// OneDrive, Dropbox, Box, pCloud) kullanıcı tarayıcıda oturum açar; rclone'un etkileşimsiz yapılandırma adımları
+/// uygulamada sorulur (`RcloneClient.beginRemoteSetup`).
 public enum ConnectionKind: String, CaseIterable, Identifiable, Sendable {
     case sftp
     case ftp
@@ -10,6 +11,11 @@ public enum ConnectionKind: String, CaseIterable, Identifiable, Sendable {
     case s3
     case smb
     case http
+    case drive
+    case onedrive
+    case dropbox
+    case box
+    case pcloud
 
     public var id: String { rawValue }
 
@@ -25,6 +31,29 @@ public enum ConnectionKind: String, CaseIterable, Identifiable, Sendable {
         case .s3: "Amazon S3"
         case .smb: "SMB"
         case .http: "HTTP"
+        case .drive: "Google Drive"
+        case .onedrive: "OneDrive / Microsoft 365"
+        case .dropbox: "Dropbox"
+        case .box: "Box"
+        case .pcloud: "pCloud"
+        }
+    }
+
+    /// Tarayıcıda oturum açılan (OAuth) hizmet.
+    public var usesBrowserSignIn: Bool {
+        switch self {
+        case .drive, .onedrive, .dropbox, .box, .pcloud: true
+        default: false
+        }
+    }
+
+    /// rclone belgesi: OAuth hizmetlerinde kendi istemci kimliğinin nasıl alınacağı.
+    public var documentation: URL {
+        switch self {
+        case .drive: URL(string: "https://rclone.org/drive/#making-your-own-client-id")!
+        case .onedrive: URL(string: "https://rclone.org/onedrive/#getting-your-own-client-id-and-key")!
+        case .dropbox: URL(string: "https://rclone.org/dropbox/#get-your-own-dropbox-app-id")!
+        default: URL(string: "https://rclone.org/\(backend)/")!
         }
     }
 
@@ -33,6 +62,7 @@ public enum ConnectionKind: String, CaseIterable, Identifiable, Sendable {
         case .sftp, .ftp, .smb: "server.rack"
         case .webdav, .http: "globe"
         case .s3: "cloud"
+        case .drive, .onedrive, .dropbox, .box, .pcloud: "icloud"
         }
     }
 
@@ -44,6 +74,8 @@ public enum ConnectionKind: String, CaseIterable, Identifiable, Sendable {
         case .s3: [.provider, .accessKey, .secretKey, .region, .endpoint]
         case .smb: [.host, .user, .password, .domain]
         case .http: [.url]
+        // İsteğe bağlı: kendi uygulama kaydı (paylaşılan rclone uygulaması kısıtlıysa ya da yönetici onayı gerekiyorsa).
+        case .drive, .onedrive, .dropbox, .box, .pcloud: [.clientID, .clientSecret]
         }
     }
 
@@ -59,6 +91,7 @@ public enum ConnectionKind: String, CaseIterable, Identifiable, Sendable {
 /// Bağlantı alanları; `parameter` rclone'daki adıdır.
 public enum ConnectionField: String, CaseIterable, Identifiable, Sendable {
     case host, port, user, password, keyFile, explicitTLS, url, vendor, provider, accessKey, secretKey, region, endpoint, domain
+    case clientID, clientSecret
 
     public var id: String { rawValue }
 
@@ -78,10 +111,12 @@ public enum ConnectionField: String, CaseIterable, Identifiable, Sendable {
         case .region: "region"
         case .endpoint: "endpoint"
         case .domain: "domain"
+        case .clientID: "client_id"
+        case .clientSecret: "client_secret"
         }
     }
 
-    public var isSecret: Bool { self == .password || self == .secretKey }
+    public var isSecret: Bool { self == .password || self == .secretKey || self == .clientSecret }
     public var isToggle: Bool { self == .explicitTLS }
     public var isRequired: Bool { [.host, .url, .accessKey, .secretKey].contains(self) }
 

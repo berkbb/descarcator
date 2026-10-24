@@ -193,3 +193,71 @@ public struct RcloneConfigVault: Sendable {
         guard output.exitCode == 0 else { throw RcloneConfigError.encryptionFailed(OneShot.lastLines(output.text)) }
     }
 }
+
+/// Bir dosyayı ve klasörünü izler; değişince (art arda olaylar birleştirilerek) `onChange` çağrılır. rclone ve çoğu
+/// düzenleyici dosyayı yeni bir dosya yazıp yeniden adlandırarak kaydeder: bu yüzden klasör de izlenir ve dosya izi her
+/// olayda yeniden kurulur. Klasör henüz yoksa var olan en yakın üst klasör izlenir.
+public final class FileChangeWatcher: @unchecked Sendable {
+    public let url: URL
+    private let debounce: TimeInterval
+    private let onChange: @Sendable () -> Void
+    private let queue = DispatchQueue(label: "com.babadogantech.descarcator.file-watcher")
+    private var sources: [DispatchSourceFileSystemObject] = []
+    private var pending: DispatchWorkItem?
+    private var stopped = false
+
+    public init(url: URL, debounce: TimeInterval = 0.4, onChange: @escaping @Sendable () -> Void) {
+        self.url = url
+        self.debounce = debounce
+        self.onChange = onChange
+    }
+
+    deinit {
+        for source in sources { source.cancel() }
+    }
+
+    public func start() { queue.async { self.rearm() } }
+
+    public func stop() {
+        queue.sync {
+            stopped = true
+            pending?.cancel()
+            for source in sources { source.cancel() }
+            sources = []
+        }
+    }
+
+    private func rearm() {
+        guard !stopped else { return }
+        for source in sources { source.cancel() }
+        sources = []
+        var directory = url.deletingLastPathComponent()
+        while !FileManager.default.fileExists(atPath: directory.path), directory.pathComponents.count > 1 {
+            directory = directory.deletingLastPathComponent()
+        }
+        watch(directory, events: .write)
+        watch(url, events: [.write, .extend, .delete, .rename])
+    }
+
+    private func watch(_ target: URL, events: DispatchSource.FileSystemEvent) {
+        let descriptor = open(target.path, O_EVTONLY)
+        guard descriptor >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: events, queue: queue)
+        source.setEventHandler { [weak self] in self?.changed() }
+        source.setCancelHandler { close(descriptor) }
+        sources.append(source)
+        source.resume()
+    }
+
+    private func changed() {
+        guard !stopped else { return }
+        pending?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.stopped else { return }
+            self.rearm()
+            self.onChange()
+        }
+        pending = work
+        queue.asyncAfter(deadline: .now() + debounce, execute: work)
+    }
+}
