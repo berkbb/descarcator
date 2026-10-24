@@ -170,7 +170,8 @@ public enum BonjourResolver {
                 DNSServiceSetDispatchQueue(reference, queue)
                 queue.asyncAfter(deadline: .now() + timeout) {
                     box.finish(.failure(Failure.timedOut))
-                    Unmanaged<Box>.fromOpaque(context).release()
+                    // passRetained ile alınan sahiplik bırakılır; ham işaretçi @Sendable kapanışa taşınmaz.
+                    Unmanaged.passUnretained(box).release()
                 }
             }
         }
