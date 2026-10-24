@@ -428,6 +428,10 @@ private struct RemoteSetupView: View {
 }
 
 /// Google Cloud Console'da masaüstü OAuth istemcisi oluşturmanın kısa yolu (rclone belgesindeki adımların özeti).
+/// Sayfa boyunu içeriğine göre aldığından adımlar sarılmış yüksekliklerini bildirmeli (`fixedSize` dikeyde; yoksa
+/// kısaltılırlar). Bu güvenlidir çünkü sayfanın genişliği sabittir (`.frame(width: 560)`): yükseklik genişliği
+/// değiştiremez, düzen döngüye giremez. Uzak tarayıcıdaki uyarı şeridi ise pencereyle genişlediği için `fixedSize`
+/// kullanmaz. İkisini de `WindowLayoutTests` gerçek pencerede birkaç genişlikte dener.
 private struct GoogleClientGuide: View {
     @Environment(AppSettings.self) private var settings
 
@@ -438,7 +442,9 @@ private struct GoogleClientGuide: View {
             ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text("\(index + 1).").monospacedDigit()
-                    Text(settings.t(step)).fixedSize(horizontal: false, vertical: true)
+                    Text(settings.t(step))
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)

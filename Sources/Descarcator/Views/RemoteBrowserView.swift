@@ -133,14 +133,18 @@ struct RemoteBrowserView: View {
     }
 
     /// rclone'un paylaşılan Google istemci kimliğiyle kurulmuş Drive bağlantısı: kimlik kullanımdan kaldırılıyor.
+    /// Metnin yüksekliği pencere boyutunu etkilemez: `fixedSize` yok, satır sayısı sınırlı (gerekirse kısaltılır, tamamı
+    /// ipucunda). Sarılan metnin yüksekliği genişliğe bağlıyken pencerenin en küçük boyutuna yansırsa AppKit düzeni
+    /// döngüye girer ("more Update Constraints in Window passes than there are views").
     private var sharedGoogleClientNotice: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
                 .accessibilityHidden(true)
             Text(settings.t(.browserSharedGoogleClient))
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
+                .lineLimit(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(settings.t(.browserSharedGoogleClient))
             Button(settings.t(.connectionOwnClientHelp)) { NSWorkspace.shared.open(ConnectionProfile.googleDrive.documentation) }
                 .buttonStyle(.link)
         }
