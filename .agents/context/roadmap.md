@@ -12,15 +12,15 @@
 ### Security
 
 1. ⬜ **[High] Engine sandbox profiles:** run each engine under `sandbox-exec` with networking allowed, writes limited to its state folder and the download folders it was given, and personal folders (`~/.ssh`, Keychains, browser profiles) read-denied, like Copiator's rsync profile. rclone uploads need read access to user-chosen items, so its profile must be rebuilt (or the engine restarted) when new folders are used.
-2. ⬜ **[Medium] Keychain-backed rclone secrets:** store new connection passwords in the Keychain and use rclone's `--password-command` or config encryption instead of obscured values in `rclone.conf`.
+2. ⬜ **[High] Keychain-backed rclone secrets:** store connection passwords and OAuth tokens in the Keychain and use rclone's `--password-command` or config encryption instead of obscured values in `rclone.conf`. Raised from Medium on 2026-10-24: item 3 puts OAuth refresh tokens into the config, and Cyberduck and Mountain Duck save secrets in the Keychain by default.
 
 ### Features
 
-3. ⬜ **[Medium] In-app browser sign-in for OAuth services** (Google Drive, Dropbox, OneDrive, Box, pCloud) through rclone's non-interactive config state machine; today they are added with `rclone config` in Terminal.
+3. ⬜ **[High] In-app browser sign-in for OAuth services** (Google Drive with shared drives, OneDrive and Microsoft 365 — personal, business and SharePoint libraries — Dropbox, Box, pCloud) through rclone's non-interactive config state machine; today they are added with `rclone config` in Terminal and appear only after the app restarts, so the remote list must also reload when `rclone.conf` changes. Raised from Medium on 2026-10-24: the user's Cyberduck and Mountain Duck bookmarks hold two Google Drive and three OneDrive accounts.
 4. ⬜ **[Medium] Torrent file selection and priorities** before and during download (`files-wanted`, `priority-high/low`), and a peers/trackers tab in the inspector.
 5. ⬜ **[Medium] Create torrents** from files and folders (needs `transmission-create` or an in-app bencoder).
 6. ⬜ **[Low] Shortcuts and Siri actions** ("Add Link", "Pause All", "Resume All") like the sibling apps, and a Finder service "Download with Descarcator" for selected `.torrent` files.
-7. ⬜ **[Low] Remote rename, move and drag-out** in the remote browser; download progress per folder item.
+7. ⬜ **[Medium] Remote rename, move, duplicate and drag-out** in the remote browser (`operations/movefile`, `operations/copyfile`); download progress per folder item. Raised from Low on 2026-10-24: renaming files on hosting servers is a basic Cyberduck task for the user.
 8. ⬜ **[Low] Browser integration** for `http(s)` links (a Safari extension that hands links to the app).
 
 ### Engines & Distribution
@@ -32,26 +32,49 @@
 
 ### Torrent Features (Transmission parity)
 
-Features of the Transmission app that Descarcator lacks today (audited 2026-10-24; the app only sends session-wide `session-set` values and never `torrent-set`). The Transmission web interface and remote control stay out of scope (redline 4 in `user_rejected_spec.md`).
+Features of the Transmission app that Descarcator lacks today (audited 2026-10-24 against the code and the user's Transmission screenshots; the app only sends session-wide `session-set` values and never `torrent-set`). Not planned: the web interface and remote control (redline 4 in `user_rejected_spec.md`) and running a script when a download finishes (`script-torrent-done-*`, arbitrary code execution).
 
 13. ⬜ **[Medium] Per-torrent settings** in the inspector: download/upload limits, seeding ratio and idle limit, bandwidth priority and "honor global limits" (`torrent-set`: `downloadLimit(ed)`, `uploadLimit(ed)`, `seedRatioMode/Limit`, `seedIdleMode/Limit`, `bandwidthPriority`, `honorsSessionLimits`).
 14. ⬜ **[Medium] Alternative speed mode** ("turtle") with its own limits, a toolbar and menu bar toggle, and an optional schedule (`alt-speed-up/down`, `alt-speed-enabled`, `alt-speed-time-*`); it should also cap aria2 and rclone so the switch applies to every engine.
 15. ⬜ **[Medium] Move a torrent's data** to another folder ("Set Location", `torrent-set-location` with `move: true`), with the same Trash and overwrite rules as removal.
-16. ⬜ **[Low] Queue order:** move transfers to the top, up, down or bottom (`queue-move-*` for torrents, `aria2.changePosition` for links) and drag reordering in the list.
-17. ⬜ **[Low] Watch folder:** add `.torrent` files that appear in a chosen folder, implemented in the app (FSEvents → `torrent-add`) so quarantine, size limits and duplicate checks still apply; the daemon's own `watch-dir` stays off.
-18. ⬜ **[Low] Peer blocklist** from a user-supplied URL (`blocklist-url`, `blocklist-enabled`, `blocklist-update`), downloaded over HTTPS only.
-19. ⬜ **[Low] Labels and groups:** tag transfers and filter the sidebar by tag (`labels` for torrents; stored in `TransferRecord` for aria2 and rclone).
-20. ⬜ **[Low] Separate folder for incomplete downloads** (`incomplete-dir`), today partial files stay next to the final name as `.part`; must never point at `~/Downloads` by default (reflexion episode 8).
+16. ⬜ **[Medium] Seeding and queue controls:** stop seeding after N idle minutes (`idle-seeding-limit`, `idle-seeding-limit-enabled`), remove a torrent from the list when seeding finishes, a seeding queue (`seed-queue-enabled`, `seed-queue-size`) next to today's download queue, and let stalled transfers leave the queue after N minutes (`queue-stalled-enabled`, `queue-stalled-minutes`).
+17. ⬜ **[Medium] Peer port status and peer limits:** an open/closed indicator next to the peer port in Settings (`port-test`), a random port on every launch (`peer-port-random-on-start`), a µTP switch (`utp-enabled`) and global and per-torrent connection limits (`peer-limit-global`, `peer-limit-per-torrent`).
+18. ⬜ **[Low] Queue order:** move transfers to the top, up, down or bottom (`queue-move-*` for torrents, `aria2.changePosition` for links), drag reordering in the list, and "Resume Now" to skip the queue (`torrent-start-now`).
+19. ⬜ **[Low] Watch folder:** add `.torrent` files that appear in a chosen folder, implemented in the app (FSEvents → `torrent-add`) so quarantine, size limits and duplicate checks still apply; the daemon's own `watch-dir` stays off.
+20. ⬜ **[Low] Peer blocklist** from a user-supplied URL (`blocklist-url`, `blocklist-enabled`, `blocklist-update`), downloaded over HTTPS only, with an optional weekly update.
+21. ⬜ **[Low] Labels and groups:** tag transfers and filter the sidebar by tag (`labels` for torrents; stored in `TransferRecord` for aria2 and rclone), optionally with a download folder per group.
+22. ⬜ **[Low] Separate folder for incomplete downloads** (`incomplete-dir`), today partial files stay next to the final name as `.part`; must never point at `~/Downloads` by default (reflexion episode 8).
+23. ⬜ **[Low] Add-torrent window:** choose the destination folder, the files (item 4) and whether to start right away for each torrent; a global "start when added" default (`start-added-torrents`, always on today).
+24. ⬜ **[Low] Finish actions:** verify local data after a download completes, and an optional sound when a download or seeding finishes.
+25. ⬜ **[Low] Statistics and logs:** a statistics window with session and cumulative totals (`session-stats`) and a message log that shows the engines' output tails.
+26. ⬜ **[Low] List presentation:** sort transfers (name, progress, date added, speed, ratio, queue order), a compact row style and a piece and availability bar for torrents.
+27. ⬜ **[Low] Torrent file handling:** save or share a torrent's `.torrent` file, and an option to move added `.torrent` files to the Trash (`trash-original-torrent-files`; never deleted, redline 6).
 
 ### Remote Browser Features (Cyberduck parity)
 
-Features of Cyberduck that the remote browser lacks today (audited 2026-10-24; the app uses only `operations/list`, `copyfile`, `deletefile`, `mkdir`, `purge` and `sync/copy`).
+Features of Cyberduck that the remote browser lacks today (audited 2026-10-24 against the code and the user's Cyberduck screenshots; the app uses only `operations/list`, `copyfile`, `deletefile`, `mkdir`, `purge` and `sync/copy`). Not possible through rclone: changing permissions or owners, sending server commands or opening an SSH terminal, creating or expanding archives on the server, Cryptomator vaults and DRACOON. rclone's own `crypt` remotes already work.
 
-21. ⬜ **[Medium] Search and filter in the current remote folder** and a "Show Hidden Files" toggle; the toolbar search box filters only the transfer list today.
-22. ⬜ **[Medium] Info panel for remote items:** size, modification time, MIME type and checksums (`operations/stat` with hashes); permission and owner editing is not available through rclone, so show them read-only where the backend reports them.
-23. ⬜ **[Medium] Edit with an external editor:** download to a private temporary folder, open with the chosen app, and upload on save after a one-time confirmation per editing session (never a silent overwrite, redline 7).
-24. ⬜ **[Medium] Folder sync and compare** between a local folder and a remote folder: a dry-run comparison first, then a one-way copy with `sync/copy`; never `sync/sync` or `bisync`, which delete (redline 6).
-25. ⬜ **[Low] Back/forward history** in the remote browser (today only Up and the path bar), with ⌘[ and ⌘].
-26. ⬜ **[Low] Quick Look preview** of remote files: size-limited download to a quarantined temporary cache, shown with `QLPreviewPanel`.
-27. ⬜ **[Low] Share links** for backends that support them (`operations/publiclink`: S3 presigned URLs, Dropbox, Google Drive, OneDrive), copied to the clipboard with the expiry shown.
-28. ⬜ **[Low] Multiple browser windows or tabs** so two remotes can be open side by side; today the app has a single main window.
+28. ⬜ **[High] Edit with an external editor:** download to a private temporary folder, open with the chosen app, and upload on save after a one-time confirmation per editing session (never a silent overwrite, redline 7). Raised from Medium on 2026-10-24: editing files on hosting servers is a main Cyberduck use for the user.
+29. ⬜ **[Medium] Search and filter in the current remote folder** and a "Show Hidden Files" toggle; the toolbar search box filters only the transfer list today.
+30. ⬜ **[Medium] Info panel for remote items:** size, modification time, MIME type and checksums (`operations/stat` with hashes); permission and owner editing is not available through rclone, so show them read-only where the backend reports them.
+31. ⬜ **[Medium] Folder sync and compare** between a local folder and a remote folder: a dry-run comparison first, then a one-way copy with `sync/copy`; never `sync/sync` or `bisync`, which delete (redline 6).
+32. ⬜ **[Medium] More connection types** in the New Connection sheet, all supported by the bundled rclone v1.75.2: Google Cloud Storage, Azure Blob Storage, Backblaze B2, OpenStack Swift and Files.com, plus iCloud Drive and Proton Drive, which Cyberduck lacks (OAuth services are item 3).
+33. ⬜ **[Medium] Edit and duplicate saved connections** (⌘E in Cyberduck); today a connection can only be removed. Includes a start folder and anonymous FTP sign-in.
+34. ⬜ **[Low] Back/forward history** in the remote browser (today only Up and the path bar), with ⌘[ and ⌘].
+35. ⬜ **[Low] Quick Look preview** of remote files: size-limited download to a quarantined temporary cache, shown with `QLPreviewPanel`.
+36. ⬜ **[Low] Share links** for backends that support them (`operations/publiclink`: S3 presigned URLs, Dropbox, Google Drive, OneDrive), copied to the clipboard with the expiry shown.
+37. ⬜ **[Low] Multiple browser windows or tabs** so two remotes can be open side by side; today the app has a single main window.
+38. ⬜ **[Low] "Download To…" and "Download As…":** choose the folder or the name for a single download, with an optional "open after download".
+39. ⬜ **[Low] Same-name choice per transfer:** rename (today's default), resume, skip, or overwrite after an explicit confirmation (never silent, redline 7).
+40. ⬜ **[Low] Transfer filter:** skip files matching patterns such as `.DS_Store`, `._*` and `.git` in folder uploads and downloads (rclone filter options on the copy job).
+41. ⬜ **[Low] Reopen the last connections at launch** ("save workspace").
+42. ⬜ **[Low] Copy a remote item's address** (`sftp://…`, `https://…`) to the clipboard.
+43. ⬜ **[Low] Create an empty file** on the server.
+
+### Finder Mount (Mountain Duck parity)
+
+Verified on 2026-10-24: the bundled rclone mounts a remote as a Finder volume with `rclone nfsmount` as a normal user, without sudo, macFUSE or a kernel extension, and its NFS server listens on `127.0.0.1` only; a test mount wrote, read and unmounted cleanly. rclone's NFS server has no per-user access control (unlike the engine RPC endpoints it has no secret), so other user accounts on the same Mac can reach a remote while it is mounted. Deleting in Finder deletes on the server immediately, after Finder's own confirmation. Two-way sync stays out of scope (item 31).
+
+44. ⬜ **[High] Mount connections in Finder:** mount and unmount each connection from the sidebar and the menu bar extra (`rclone nfsmount` with `--vfs-cache-mode full`), a chosen mount folder, a read-only option, and cache settings matching Mountain Duck (cache folder, evict files unopened for N days with `--vfs-cache-max-age`, size cap with `--vfs-cache-max-size`); notifications when a volume mounts, unmounts or fails to upload; quitting waits for pending uploads (`vfs/stats`) or asks, every mount process registers with `ChildProcessGuard` (invariant 8), and Settings warns about shared Macs.
+45. ⬜ **[Medium] Start at login and remount:** a "Start at login" option (`SMAppService.mainApp`) and remounting the volumes that were mounted at quit; the app keeps running in the menu bar without a window, as it already does for seeding.
+46. ⬜ **[Medium] Integrated mode with Apple File Provider** (like Mountain Duck's "Integrated" mode and the OneDrive app): online-only placeholders, "Always keep offline", cloud status badges in Finder, browsing indexed folders while offline, sync conflicts resolved by renaming, optional file locking. Needs a File Provider app extension, an App Group and Developer ID signing, so it is blocked by item 11.
