@@ -312,6 +312,9 @@ final class AppSettings {
         }
     }
 
+    /// Profilin menüde ve sayfada gösterilen adı.
+    func profileName(_ profile: ConnectionProfile) -> String { profile.nameKey.map { t($0) } ?? profile.name }
+
     func connectionProblem(_ problem: ConnectionDraft.Problem) -> String {
         switch problem {
         case .invalidName: t(.connectionProblemName)
@@ -442,10 +445,8 @@ extension ConnectionField {
         case .user: .fieldUser
         case .password: .fieldPassword
         case .keyFile: .fieldKeyFile
-        case .explicitTLS: .fieldExplicitTLS
         case .url: .fieldURL
         case .vendor: .fieldVendor
-        case .provider: .fieldProvider
         case .accessKey: .fieldAccessKey
         case .secretKey: .fieldSecretKey
         case .region: .fieldRegion

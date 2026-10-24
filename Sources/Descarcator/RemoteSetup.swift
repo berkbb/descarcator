@@ -23,7 +23,9 @@ final class RemoteSetup {
     }
 
     let name: String
-    let kind: ConnectionKind
+    /// Menüde seçilen profil (SharePoint, OneDrive arka ucunu kullanır).
+    let profile: ConnectionProfile
+    var kind: ConnectionKind { profile.kind }
     private(set) var phase: Phase = .working
     /// Akış bitti ama rclone bir açıklama bıraktı (ör. hesapta ortak drive bulunamadı).
     private(set) var notice: String?
@@ -42,11 +44,11 @@ final class RemoteSetup {
     @ObservationIgnored private var cancelled = false
     @ObservationIgnored private var timedOut = false
 
-    init(name: String, kind: ConnectionKind, client: RcloneClient, settings: AppSettings,
+    init(name: String, profile: ConnectionProfile, client: RcloneClient, settings: AppSettings,
          signInTimeout: Duration = RemoteSetup.defaultSignInTimeout, openURL: @escaping (URL) -> Void) {
         self.name = name
         self.signInTimeout = signInTimeout
-        self.kind = kind
+        self.profile = profile
         self.client = client
         self.settings = settings
         self.openURL = openURL

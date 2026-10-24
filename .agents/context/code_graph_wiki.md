@@ -23,7 +23,7 @@
 | `LinkClassifier.swift` | `LinkKind`, `ClassifiedLink`, `LinkClassifier` | Input lines → engine |
 | `DownloadSafety.swift` | `DownloadQuarantine`, `DownloadTrash` | Quarantine marking, contained Trash moves |
 | `TransferRecords.swift` | `TransferRecord`, `TransferRecordStore` | Backward-compatible persistence (`transfers.json`) |
-| `Connections.swift` | `ConnectionKind`, `ConnectionField`, `ConnectionDraft` | New Connection form model and validation |
+| `Connections.swift` | `ConnectionKind`, `ConnectionProfile`, `ConnectionField`, `ConnectionDraft`, `S3ProviderHints` | rclone backends, Cyberduck-style connection profiles (grouped Type menu, S3-compatible providers, Nextcloud/ownCloud address building), form validation, rclone endpoint/region suggestions |
 | `Localization.swift` | `AppLanguage`, `StringTable`, `LKey` (generated) | Language resolution and tables |
 | `ChildProcessGuard.swift` | `ChildProcessGuard` | Signal-safe child registry, crash handlers, orphan reaping |
 | `SleepAssertion.swift` | `SleepAssertion` | IOPM idle-sleep assertion |

@@ -118,9 +118,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case connectionProblemName, connectionProblemNameInUse, connectionProblemMissing, connectionProblemPort
     case connectionProblemURL, removeConnectionTitle, removeConnectionMessage, removeConnectionButton
     case connectionStorageEncrypted, connectionSignIn, connectionBrowserNote, connectionGoogleNote
-    case connectionMicrosoftNote, connectionEncryptFirst, connectionOwnClientHelp, fieldHost, fieldPort, fieldUser
-    case fieldPassword, fieldKeyFile, fieldExplicitTLS, fieldURL, fieldVendor, fieldProvider, fieldAccessKey
-    case fieldSecretKey, fieldRegion, fieldEndpoint, fieldDomain, fieldOptional, fieldClientID, fieldClientSecret
+    case connectionMicrosoftNote, connectionEncryptFirst, connectionOwnClientHelp, connectionS3Providers
+    case connectionS3Other, connectionSuggestions, connectionS3Note, connectionDAVNote, fieldHost, fieldPort
+    case fieldUser, fieldPassword, fieldKeyFile, fieldURL, fieldVendor, fieldAccessKey, fieldSecretKey, fieldRegion
+    case fieldEndpoint, fieldDomain, fieldOptional, fieldClientID, fieldClientSecret
     // Tarayıcıda oturum açma
     case setupWorking, setupBrowser, setupBrowserHint, setupOpenBrowser, setupContinue, setupTryAgain, setupTimedOut
     case setupNoticeTitle, setupYes, setupNo, setupOtherValue, setupSharedClientID, setupSharedClientIDDetail

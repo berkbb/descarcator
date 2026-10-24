@@ -495,7 +495,7 @@ struct AppModelTests {
 
         // Tarayıcı: rclone'un adresini açar, yönlendirmeleri izler (sağlayıcı kodu hemen geri gönderir).
         var opened: [URL] = []
-        let drive = RemoteSetup(name: "İş Drive", kind: .drive, client: client, settings: fixture.settings) { url in
+        let drive = RemoteSetup(name: "İş Drive", profile: .googleDrive, client: client, settings: fixture.settings) { url in
             opened.append(url)
             Task { _ = try? await URLSession.shared.data(from: url) }
         }
@@ -514,7 +514,7 @@ struct AppModelTests {
 
         // Vazgeçme: oturum açma durdurulur, yarım bağlantı silinir, 53682 serbest kalır.
         var cancelledURL: URL?
-        let onedrive = RemoteSetup(name: "OneDrive", kind: .onedrive, client: client, settings: fixture.settings) { cancelledURL = $0 }
+        let onedrive = RemoteSetup(name: "OneDrive", profile: .oneDrive, client: client, settings: fixture.settings) { cancelledURL = $0 }
         onedrive.start(parameters: ["client_id": "x", "client_secret": "y"].merging(fake) { $1 })
         #expect(await until { if case .browser(let url?) = onedrive.phase { url.port == 53682 } else { false } })
         #expect(cancelledURL != nil)
@@ -524,14 +524,14 @@ struct AppModelTests {
         #expect(try await client.oauthURL() == nil)
 
         // Zaman aşımı: rclone kendisi beklemeyi bitirmez; uygulama durdurur ve açıklar.
-        let box = RemoteSetup(name: "Box", kind: .box, client: client, settings: fixture.settings, signInTimeout: .seconds(2)) { _ in }
+        let box = RemoteSetup(name: "Box", profile: .box, client: client, settings: fixture.settings, signInTimeout: .seconds(2)) { _ in }
         box.start(parameters: fake)
         #expect(await until(timeout: 20) { if case .failed(let message) = box.phase { message == fixture.settings.t(.setupTimedOut) } else { false } })
         #expect(try await client.remotes().map(\.name) == ["İş Drive"])
         #expect(try await client.oauthURL() == nil)
 
         // Aynı ad yeniden kullanılmaz (rclone'un config/create'i üzerine yazardı).
-        let duplicate = RemoteSetup(name: "İş Drive", kind: .drive, client: client, settings: fixture.settings) { _ in }
+        let duplicate = RemoteSetup(name: "İş Drive", profile: .googleDrive, client: client, settings: fixture.settings) { _ in }
         duplicate.start(parameters: fake)
         #expect(await until { duplicate.phase == .failed(fixture.settings.t(.connectionProblemNameInUse)) })
         #expect(try await client.call("config/get", ["name": "İş Drive"])["token"] != nil)
@@ -630,7 +630,7 @@ struct ViewRenderTests {
             ("failed", .failed("Auth Error: access_denied")),
         ]
         for (name, phase) in phases {
-            let setup = RemoteSetup(name: "Drive", kind: name == "teamdrive" ? .drive : .onedrive,
+            let setup = RemoteSetup(name: "Drive", profile: name == "teamdrive" ? .googleDrive : .sharePoint,
                                     client: RcloneClient(port: 1, user: "", password: "", transport: LoopbackTransport()), settings: settings) { _ in }
             setup.showForPreview(phase)
             model.connectionSetupForPreview(setup, configState: .encrypted)

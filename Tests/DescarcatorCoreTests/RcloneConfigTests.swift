@@ -131,7 +131,8 @@ import Testing
         // Gizli değerler kırpılmaz (boşluk parolanın parçası olabilir).
         #expect(draft.parameters == ["client_id": "kimlik.apps.googleusercontent.com", "client_secret": " gizli "])
         #expect(ConnectionField.clientSecret.isSecret && !ConnectionField.clientID.isSecret)
-        #expect(ConnectionKind.drive.documentation.absoluteString.hasPrefix("https://rclone.org/drive/"))
+        #expect(ConnectionProfile.googleDrive.documentation.absoluteString.hasPrefix("https://rclone.org/drive/"))
+        #expect(ConnectionProfile.sharePoint.kind == .onedrive && ConnectionProfile.sharePoint.usesBrowserSignIn)
     }
 
     @Test func watcherSeesNewReplacedAndAppendedFiles() async throws {

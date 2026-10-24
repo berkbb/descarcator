@@ -153,6 +153,27 @@ import Testing
         #expect(saved.contains("\"rpc-password\": \"{"))
     }
 
+    /// Tür menüsündeki S3 sağlayıcıları paketteki rclone'un listesiyle birebir aynıdır; öneriler rc üzerinden okunur.
+    @Test(.enabled(if: vendoredEngine(.rclone) != nil))
+    func s3ProfilesMatchTheBundledRclone() async throws {
+        let workspace = try Workspace("rclone-providers")
+        let service = RcloneService(stateDirectory: workspace.url("state"))
+        _ = try await service.start(executable: try #require(vendoredEngine(.rclone)), configFile: workspace.url("rclone.conf"),
+                                    onExit: { _ in })
+        let client = try #require(await service.client)
+        let raw = try await client.call("config/providers", timeout: 60)
+        let s3 = try #require(raw["providers"]?.array?.first { $0["Name"]?.string == "s3" })
+        let option = try #require(s3["Options"]?.array?.first { $0["Name"]?.string == "provider" })
+        let bundled = Set((option["Examples"]?.array ?? []).compactMap { $0["Value"]?.string })
+        #expect(Set(ConnectionProfile.s3Providers.compactMap(\.s3Provider) + ["AWS"]) == bundled)
+        let hints = try await client.s3ProviderHints()
+        #expect(hints["Wasabi"]?.endpoints.contains { $0.value == "s3.wasabisys.com" } == true)
+        #expect(hints["Hetzner"]?.regions.map(\.value).contains("fsn1") == true)
+        #expect(hints["Storj"]?.endpoints.count == 1)
+        #expect(hints["AWS"]?.regions.isEmpty == false)
+        await service.stop()
+    }
+
     @Test(.enabled(if: vendoredEngine(.rclone) != nil))
     func rcloneCreatesRemoteListsCopiesBothWaysAndDeletes() async throws {
         let workspace = try Workspace("rclone")

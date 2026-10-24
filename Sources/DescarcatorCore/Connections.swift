@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
-/// Yeni Bağlantı sayfasında desteklenen sunucu türleri (rclone arka uçları). OAuth hizmetlerinde (Google Drive,
-/// OneDrive, Dropbox, Box, pCloud) kullanıcı tarayıcıda oturum açar; rclone'un etkileşimsiz yapılandırma adımları
-/// uygulamada sorulur (`RcloneClient.beginRemoteSetup`).
+/// Yeni Bağlantı sayfasının kullandığı rclone arka uçları. Menüde arka uçlar değil profiller (`ConnectionProfile`)
+/// gösterilir: aynı arka uç birden çok profile hazır değerlerle hizmet eder (FTP ve FTP-SSL, WebDAV ve Nextcloud…).
+/// OAuth hizmetlerinde (Google Drive, OneDrive, Dropbox, Box, pCloud) kullanıcı tarayıcıda oturum açar; rclone'un
+/// etkileşimsiz yapılandırma adımları uygulamada sorulur (`RcloneClient.beginRemoteSetup`).
 public enum ConnectionKind: String, CaseIterable, Identifiable, Sendable {
     case sftp
     case ftp
@@ -22,23 +23,6 @@ public enum ConnectionKind: String, CaseIterable, Identifiable, Sendable {
     /// rclone arka uç adı.
     public var backend: String { rawValue }
 
-    /// Gösterilen ad (protokol adları her dilde aynıdır).
-    public var displayName: String {
-        switch self {
-        case .sftp: "SFTP"
-        case .ftp: "FTP"
-        case .webdav: "WebDAV"
-        case .s3: "Amazon S3"
-        case .smb: "SMB"
-        case .http: "HTTP"
-        case .drive: "Google Drive"
-        case .onedrive: "OneDrive / Microsoft 365"
-        case .dropbox: "Dropbox"
-        case .box: "Box"
-        case .pcloud: "pCloud"
-        }
-    }
-
     /// Tarayıcıda oturum açılan (OAuth) hizmet.
     public var usesBrowserSignIn: Bool {
         switch self {
@@ -46,51 +30,217 @@ public enum ConnectionKind: String, CaseIterable, Identifiable, Sendable {
         default: false
         }
     }
+}
 
-    /// rclone belgesi: OAuth hizmetlerinde kendi istemci kimliğinin nasıl alınacağı.
-    public var documentation: URL {
-        switch self {
-        case .drive: URL(string: "https://rclone.org/drive/#making-your-own-client-id")!
-        case .onedrive: URL(string: "https://rclone.org/onedrive/#getting-your-own-client-id-and-key")!
-        case .dropbox: URL(string: "https://rclone.org/dropbox/#get-your-own-dropbox-app-id")!
-        default: URL(string: "https://rclone.org/\(backend)/")!
-        }
+/// Bağlantı profili (Cyberduck'ın `.cyberduckprofile` karşılığı): bir rclone arka ucu ve bir sağlayıcı için hazır
+/// değerler. Yeni Bağlantı sayfasının Tür menüsü profillerden oluşur; S3 uyumlu sağlayıcıların her biri ayrı bir
+/// profildir (`provider` rclone'daki adıdır, uç nokta ve bölge önerileri rclone'un `config/providers` verisinden gelir).
+public struct ConnectionProfile: Identifiable, Hashable, Sendable {
+    public enum Group: Int, CaseIterable, Sendable {
+        case fileTransfer, objectStorage, cloudDrive, s3Compatible
     }
 
-    public var systemImage: String {
-        switch self {
-        case .sftp, .ftp, .smb: "server.rack"
-        case .webdav, .http: "globe"
-        case .s3: "cloud"
-        case .drive, .onedrive, .dropbox, .box, .pcloud: "icloud"
-        }
+    public let id: String
+    public let kind: ConnectionKind
+    /// Gösterilen ad (protokol ve ürün adları her dilde aynıdır).
+    public let name: String
+    /// Genel girişlerde ad yerine çevrilen metin ("Başka bir S3 uyumlu depolama").
+    public let nameKey: LKey?
+    public let group: Group
+    /// Formda sırasıyla gösterilen alanlar.
+    public let fields: [ConnectionField]
+    public let required: Set<ConnectionField>
+    /// Önceden doldurulan, değiştirilebilir değerler (kapı numarası).
+    public let defaults: [ConnectionField: String]
+    /// Her zaman gönderilen rclone değerleri (`provider`, `vendor`, `explicit_tls`).
+    public let fixed: [String: String]
+    /// Nextcloud ve ownCloud: WebDAV adresi sunucu adresinden ve kullanıcı adından kurulur ("%@" kullanıcı adıdır).
+    public let davPath: String?
+    public let documentation: URL
+    public let systemImage: String
+
+    init(id: String, kind: ConnectionKind, name: String, nameKey: LKey? = nil, group: Group, fields: [ConnectionField],
+         required: Set<ConnectionField> = [], defaults: [ConnectionField: String] = [:], fixed: [String: String] = [:],
+         davPath: String? = nil, documentation: String, systemImage: String) {
+        self.id = id
+        self.kind = kind
+        self.name = name
+        self.nameKey = nameKey
+        self.group = group
+        self.fields = fields
+        self.required = required
+        self.defaults = defaults
+        self.fixed = fixed
+        self.davPath = davPath
+        self.documentation = URL(string: documentation)!
+        self.systemImage = systemImage
     }
 
-    public var fields: [ConnectionField] {
-        switch self {
-        case .sftp: [.host, .port, .user, .password, .keyFile]
-        case .ftp: [.host, .port, .user, .password, .explicitTLS]
-        case .webdav: [.url, .vendor, .user, .password]
-        case .s3: [.provider, .accessKey, .secretKey, .region, .endpoint]
-        case .smb: [.host, .user, .password, .domain]
-        case .http: [.url]
-        // İsteğe bağlı: kendi uygulama kaydı (paylaşılan rclone uygulaması kısıtlıysa ya da yönetici onayı gerekiyorsa).
-        case .drive, .onedrive, .dropbox, .box, .pcloud: [.clientID, .clientSecret]
-        }
+    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    public func hash(into hasher: inout Hasher) { hasher.combine(id) }
+
+    public var usesBrowserSignIn: Bool { kind.usesBrowserSignIn }
+
+    /// S3 profillerinde rclone sağlayıcı adı ("AWS", "Cloudflare"…).
+    public var s3Provider: String? { kind == .s3 ? fixed["provider"] : nil }
+
+    // MARK: Dosya aktarımı
+
+    public static let ftp = ConnectionProfile(
+        id: "ftp", kind: .ftp, name: "FTP", group: .fileTransfer, fields: [.host, .port, .user, .password],
+        required: [.host], defaults: [.port: "21"], documentation: "https://rclone.org/ftp/", systemImage: "server.rack")
+    public static let ftps = ConnectionProfile(
+        id: "ftps", kind: .ftp, name: "FTP-SSL (Explicit AUTH TLS)", group: .fileTransfer, fields: [.host, .port, .user, .password],
+        required: [.host], defaults: [.port: "21"], fixed: ["explicit_tls": "true"], documentation: "https://rclone.org/ftp/",
+        systemImage: "lock.shield")
+    public static let sftp = ConnectionProfile(
+        id: "sftp", kind: .sftp, name: "SFTP", group: .fileTransfer, fields: [.host, .port, .user, .password, .keyFile],
+        required: [.host], defaults: [.port: "22"], documentation: "https://rclone.org/sftp/", systemImage: "server.rack")
+    public static let webdav = ConnectionProfile(
+        id: "webdav", kind: .webdav, name: "WebDAV", group: .fileTransfer, fields: [.url, .vendor, .user, .password],
+        required: [.url], documentation: "https://rclone.org/webdav/", systemImage: "globe")
+    public static let smb = ConnectionProfile(
+        id: "smb", kind: .smb, name: "SMB", group: .fileTransfer, fields: [.host, .user, .password, .domain],
+        required: [.host], documentation: "https://rclone.org/smb/", systemImage: "server.rack")
+    public static let http = ConnectionProfile(
+        id: "http", kind: .http, name: "HTTP", group: .fileTransfer, fields: [.url], required: [.url],
+        documentation: "https://rclone.org/http/", systemImage: "globe")
+
+    // MARK: Nesne depolama
+
+    public static let amazonS3 = ConnectionProfile(
+        id: "s3", kind: .s3, name: "Amazon S3", group: .objectStorage, fields: [.accessKey, .secretKey, .region, .endpoint],
+        required: [.accessKey, .secretKey], fixed: ["provider": "AWS"], documentation: "https://rclone.org/s3/", systemImage: "cloud")
+
+    /// rclone v1.75.2'nin S3 sağlayıcıları (AWS ve "Other" dışında), rclone'daki adları ve açıklamalarıyla. Paketteki
+    /// rclone'un listesiyle birebir aynı olduğu canlı bir testle denetlenir.
+    static let s3ProviderNames: [(provider: String, name: String)] = [
+        ("Alibaba", "Alibaba Cloud Object Storage System (OSS)"),
+        ("ArvanCloud", "Arvan Cloud Object Storage (AOS)"),
+        ("BizflyCloud", "Bizfly Cloud Simple Storage"),
+        ("Ceph", "Ceph Object Storage"),
+        ("ChinaMobile", "China Mobile Ecloud Elastic Object Storage (EOS)"),
+        ("Cloudflare", "Cloudflare R2 Storage"),
+        ("Cubbit", "Cubbit DS3 Object Storage"),
+        ("DigitalOcean", "DigitalOcean Spaces"),
+        ("Dreamhost", "Dreamhost DreamObjects"),
+        ("Exaba", "Exaba Object Storage"),
+        ("Fastly", "Fastly Object Storage"),
+        ("FileLu", "FileLu S5 (S3-Compatible Object Storage)"),
+        ("FlashBlade", "Pure Storage FlashBlade Object Storage"),
+        ("GCS", "Google Cloud Storage"),
+        ("HCP", "Hitachi Content Platform (HCP)"),
+        ("Hetzner", "Hetzner Object Storage"),
+        ("HuaweiOBS", "Huawei Object Storage Service"),
+        ("IBMCOS", "IBM COS S3"),
+        ("IDrive", "IDrive e2"),
+        ("ImpossibleCloud", "Impossible Cloud Object Storage"),
+        ("Intercolo", "Intercolo Object Storage"),
+        ("IONOS", "IONOS Cloud"),
+        ("Leviia", "Leviia Object Storage"),
+        ("Liara", "Liara Object Storage"),
+        ("Linode", "Linode Object Storage"),
+        ("LyveCloud", "Seagate Lyve Cloud"),
+        ("Magalu", "Magalu Object Storage"),
+        ("Mega", "MEGA S4 Object Storage"),
+        ("Minio", "Minio Object Storage"),
+        ("Netease", "Netease Object Storage (NOS)"),
+        ("Outscale", "OUTSCALE Object Storage (OOS)"),
+        ("OVHcloud", "OVHcloud Object Storage"),
+        ("Petabox", "Petabox Object Storage"),
+        ("Qiniu", "Qiniu Object Storage (Kodo)"),
+        ("Rabata", "Rabata Cloud Storage"),
+        ("RackCorp", "RackCorp Object Storage"),
+        ("Rclone", "Rclone S3 Server"),
+        ("Scaleway", "Scaleway Object Storage"),
+        ("Scality", "Scality (RING / ARTESCA)"),
+        ("SeaweedFS", "SeaweedFS S3"),
+        ("Selectel", "Selectel Object Storage"),
+        ("Servercore", "Servercore Object Storage"),
+        ("SpectraLogic", "Spectra Logic Black Pearl"),
+        ("Storj", "Storj (S3 Compatible Gateway)"),
+        ("Synology", "Synology C2 Object Storage"),
+        ("TencentCOS", "Tencent Cloud Object Storage (COS)"),
+        ("US3", "US3 Object Storage"),
+        ("Wasabi", "Wasabi Object Storage"),
+        ("Zadara", "Zadara Object Storage"),
+        ("Zata", "Zata (S3 compatible Gateway)"),
+        ("ZeroServices", "Zero Services GmbH (ZERO-Z3)"),
+    ]
+
+    static func s3Compatible(_ provider: String, name: String, nameKey: LKey? = nil) -> ConnectionProfile {
+        ConnectionProfile(
+            id: "s3.\(provider)", kind: .s3, name: name, nameKey: nameKey, group: .s3Compatible,
+            fields: [.accessKey, .secretKey, .endpoint, .region], required: [.accessKey, .secretKey, .endpoint],
+            fixed: ["provider": provider], documentation: "https://rclone.org/s3/", systemImage: "cloud")
     }
 
-    public var defaultPort: String? {
-        switch self {
-        case .sftp: "22"
-        case .ftp: "21"
-        default: nil
+    /// S3 uyumlu sağlayıcılar (Tür menüsünde alt menü), en sonda genel "başka bir sağlayıcı".
+    public static let s3Providers: [ConnectionProfile] = s3ProviderNames.map { s3Compatible($0.provider, name: $0.name) }
+        + [s3Compatible("Other", name: "Other", nameKey: .connectionS3Other)]
+
+    // MARK: Bulut sürücüler
+
+    public static let dropbox = ConnectionProfile(
+        id: "dropbox", kind: .dropbox, name: "Dropbox", group: .cloudDrive, fields: [.clientID, .clientSecret],
+        documentation: "https://rclone.org/dropbox/#get-your-own-dropbox-app-id", systemImage: "icloud")
+    public static let googleDrive = ConnectionProfile(
+        id: "drive", kind: .drive, name: "Google Drive", group: .cloudDrive, fields: [.clientID, .clientSecret],
+        documentation: "https://rclone.org/drive/#making-your-own-client-id", systemImage: "icloud")
+    public static let oneDrive = ConnectionProfile(
+        id: "onedrive", kind: .onedrive, name: "Microsoft OneDrive", group: .cloudDrive, fields: [.clientID, .clientSecret],
+        documentation: "https://rclone.org/onedrive/#getting-your-own-client-id-and-key", systemImage: "icloud")
+    /// OneDrive arka ucu; oturum açtıktan sonraki soruda SharePoint sitesi seçilir.
+    public static let sharePoint = ConnectionProfile(
+        id: "sharepoint", kind: .onedrive, name: "Microsoft SharePoint", group: .cloudDrive, fields: [.clientID, .clientSecret],
+        documentation: "https://rclone.org/onedrive/#getting-your-own-client-id-and-key", systemImage: "building.2")
+    public static let nextcloud = ConnectionProfile(
+        id: "nextcloud", kind: .webdav, name: "Nextcloud", group: .cloudDrive, fields: [.host, .user, .password],
+        required: [.host, .user], fixed: ["vendor": "nextcloud"], davPath: "/remote.php/dav/files/%@/",
+        documentation: "https://rclone.org/webdav/#nextcloud", systemImage: "cloud")
+    public static let ownCloud = ConnectionProfile(
+        id: "owncloud", kind: .webdav, name: "ownCloud", group: .cloudDrive, fields: [.host, .user, .password],
+        required: [.host, .user], fixed: ["vendor": "owncloud"], davPath: "/remote.php/dav/files/%@/",
+        documentation: "https://rclone.org/webdav/#owncloud", systemImage: "cloud")
+    public static let box = ConnectionProfile(
+        id: "box", kind: .box, name: "Box", group: .cloudDrive, fields: [.clientID, .clientSecret],
+        documentation: "https://rclone.org/box/", systemImage: "icloud")
+    public static let pCloud = ConnectionProfile(
+        id: "pcloud", kind: .pcloud, name: "pCloud", group: .cloudDrive, fields: [.clientID, .clientSecret],
+        documentation: "https://rclone.org/pcloud/", systemImage: "icloud")
+
+    // MARK: Menü
+
+    /// Tür menüsünün bölümleri (Cyberduck'taki sırayla); S3 uyumlu sağlayıcılar nesne depolama bölümünde alt menüdür.
+    public static let menuSections: [[ConnectionProfile]] = [
+        [ftp, ftps, sftp, webdav, smb, http],
+        [amazonS3],
+        [dropbox, googleDrive, oneDrive, sharePoint, nextcloud, ownCloud, box, pCloud],
+    ]
+
+    public static let all: [ConnectionProfile] = menuSections.flatMap { $0 } + s3Providers
+
+    /// Arka ucun varsayılan profili.
+    public static func standard(_ kind: ConnectionKind) -> ConnectionProfile {
+        switch kind {
+        case .sftp: sftp
+        case .ftp: ftp
+        case .webdav: webdav
+        case .s3: amazonS3
+        case .smb: smb
+        case .http: http
+        case .drive: googleDrive
+        case .onedrive: oneDrive
+        case .dropbox: dropbox
+        case .box: box
+        case .pcloud: pCloud
         }
     }
 }
 
 /// Bağlantı alanları; `parameter` rclone'daki adıdır.
 public enum ConnectionField: String, CaseIterable, Identifiable, Sendable {
-    case host, port, user, password, keyFile, explicitTLS, url, vendor, provider, accessKey, secretKey, region, endpoint, domain
+    case host, port, user, password, keyFile, url, vendor, accessKey, secretKey, region, endpoint, domain
     case clientID, clientSecret
 
     public var id: String { rawValue }
@@ -102,10 +252,8 @@ public enum ConnectionField: String, CaseIterable, Identifiable, Sendable {
         case .user: "user"
         case .password: "pass"
         case .keyFile: "key_file"
-        case .explicitTLS: "explicit_tls"
         case .url: "url"
         case .vendor: "vendor"
-        case .provider: "provider"
         case .accessKey: "access_key_id"
         case .secretKey: "secret_access_key"
         case .region: "region"
@@ -117,14 +265,11 @@ public enum ConnectionField: String, CaseIterable, Identifiable, Sendable {
     }
 
     public var isSecret: Bool { self == .password || self == .secretKey || self == .clientSecret }
-    public var isToggle: Bool { self == .explicitTLS }
-    public var isRequired: Bool { [.host, .url, .accessKey, .secretKey].contains(self) }
 
     /// Seçenekli alanların değerleri (rclone adları).
     public var choices: [String]? {
         switch self {
         case .vendor: ["other", "nextcloud", "owncloud", "sharepoint", "fastmail", "rclone"]
-        case .provider: ["AWS", "Cloudflare", "DigitalOcean", "GCS", "Minio", "Wasabi", "Other"]
         default: nil
         }
     }
@@ -133,13 +278,20 @@ public enum ConnectionField: String, CaseIterable, Identifiable, Sendable {
 /// Yeni bağlantı taslağı ve doğrulaması.
 public struct ConnectionDraft: Equatable, Sendable {
     public var name: String
-    public var kind: ConnectionKind
+    public var profile: ConnectionProfile
     public var values: [ConnectionField: String]
 
-    public init(name: String = "", kind: ConnectionKind = .sftp, values: [ConnectionField: String] = [:]) {
+    public var kind: ConnectionKind { profile.kind }
+
+    public init(name: String = "", profile: ConnectionProfile = .sftp, values: [ConnectionField: String] = [:]) {
         self.name = name
-        self.kind = kind
+        self.profile = profile
         self.values = values
+    }
+
+    /// Arka ucun varsayılan profiliyle.
+    public init(name: String = "", kind: ConnectionKind, values: [ConnectionField: String] = [:]) {
+        self.init(name: name, profile: .standard(kind), values: values)
     }
 
     public enum Problem: Equatable, Sendable {
@@ -158,41 +310,110 @@ public struct ConnectionDraft: Equatable, Sendable {
         }
     }
 
+    private func value(_ field: ConnectionField) -> String {
+        (values[field] ?? "").trimmingCharacters(in: field.isSecret ? [] : .whitespaces)
+    }
+
     public func problems(existingNames: Set<String>) -> [Problem] {
         var problems: [Problem] = []
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         if !Self.isValidName(trimmed) { problems.append(.invalidName) }
         if existingNames.contains(trimmed) { problems.append(.nameInUse) }
-        for field in kind.fields where field.isRequired {
-            if (values[field] ?? "").trimmingCharacters(in: .whitespaces).isEmpty { problems.append(.missing(field)) }
+        for field in profile.fields where profile.required.contains(field) {
+            if value(field).trimmingCharacters(in: .whitespaces).isEmpty { problems.append(.missing(field)) }
         }
-        if kind.fields.contains(.port), let port = values[.port], !port.isEmpty {
+        if profile.fields.contains(.port), let port = values[.port], !port.isEmpty {
             if Int(port).map({ !(1...65535).contains($0) }) ?? true { problems.append(.invalidPort) }
         }
-        if kind.fields.contains(.url), let text = values[.url], !text.isEmpty {
+        if profile.fields.contains(.url), let text = values[.url], !text.isEmpty {
             let scheme = URL(string: text)?.scheme?.lowercased()
             if scheme != "http" && scheme != "https" || URL(string: text)?.host?.isEmpty != false { problems.append(.invalidURL) }
         }
-        if kind.fields.contains(.endpoint), let text = values[.endpoint], !text.isEmpty, URL(string: text)?.scheme == nil {
+        // rclone uç noktaları şemasız da yazılır ("s3.wasabisys.com"); şema yoksa https sayılır.
+        if profile.fields.contains(.endpoint), !value(.endpoint).isEmpty, Self.webURL(value(.endpoint)) == nil {
+            problems.append(.invalidURL)
+        }
+        if let davPath = profile.davPath, !value(.host).isEmpty, !value(.user).isEmpty,
+           Self.davURL(server: value(.host), user: value(.user), path: davPath) == nil {
             problems.append(.invalidURL)
         }
         return problems
     }
 
-    /// rclone `config/create` parametreleri (boş değerler gönderilmez).
+    /// rclone `config/create` parametreleri: profilin sabit değerleri ve dolu alanlar (boş değerler gönderilmez).
     public var parameters: [String: String] {
-        var parameters: [String: String] = [:]
-        for field in kind.fields {
-            let value = (values[field] ?? "").trimmingCharacters(in: field.isSecret ? [] : .whitespaces)
-            if field.isToggle {
-                parameters[field.parameter] = value == "true" ? "true" : "false"
-            } else if !value.isEmpty {
-                parameters[field.parameter] = value
+        var parameters = profile.fixed
+        for field in profile.fields where !value(field).isEmpty {
+            parameters[field.parameter] = value(field)
+        }
+        if profile.fields.contains(.vendor) { parameters["vendor"] = parameters["vendor"] ?? "other" }
+        if kind == .s3, parameters["access_key_id"] != nil { parameters["env_auth"] = "false" }
+        if let davPath = profile.davPath {
+            parameters["host"] = nil
+            parameters["url"] = Self.davURL(server: value(.host), user: value(.user), path: davPath)?.absoluteString
+        }
+        return parameters
+    }
+
+    /// http(s) adresi; şema yazılmadıysa https.
+    static func webURL(_ text: String) -> URL? {
+        guard let url = URL(string: text.contains("://") ? text : "https://" + text),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host?.isEmpty == false else { return nil }
+        return url
+    }
+
+    /// Nextcloud / ownCloud WebDAV adresi: "cloud.example.com" ya da "https://example.com/nextcloud" + kullanıcının
+    /// dosya yolu. Adres zaten "/remote.php/" içeriyorsa olduğu gibi kullanılır.
+    public static func davURL(server: String, user: String, path template: String) -> URL? {
+        let server = server.trimmingCharacters(in: .whitespaces)
+        guard !user.isEmpty, let base = webURL(server), var components = URLComponents(url: base, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
+        var path = components.path
+        if !path.contains("/remote.php/") {
+            while path.hasSuffix("/") { path.removeLast() }
+            path += String(format: template, user)
+        }
+        components.path = path
+        components.query = nil
+        components.fragment = nil
+        return components.url
+    }
+}
+
+/// rclone'un bir S3 sağlayıcısı için önerdiği uç noktalar ve bölgeler (`config/providers`).
+public struct S3ProviderHints: Equatable, Sendable {
+    public var endpoints: [RcloneConfigStep.Choice]
+    public var regions: [RcloneConfigStep.Choice]
+
+    public init(endpoints: [RcloneConfigStep.Choice] = [], regions: [RcloneConfigStep.Choice] = []) {
+        self.endpoints = endpoints
+        self.regions = regions
+    }
+
+    /// `config/providers` yanıtından sağlayıcı başına öneriler (boş değerler ve "other-v2-signature" atlanır).
+    static func parse(_ result: JSONValue) -> [String: S3ProviderHints] {
+        guard let s3 = result["providers"]?.array?.first(where: { $0["Name"]?.string == "s3" }) else { return [:] }
+        var hints: [String: S3ProviderHints] = [:]
+        for option in s3["Options"]?.array ?? [] {
+            guard let name = option["Name"]?.string, name == "endpoint" || name == "region" else { continue }
+            for example in option["Examples"]?.array ?? [] {
+                guard let value = example["Value"]?.string, !value.isEmpty, value != "other-v2-signature" else { continue }
+                let help = (example["Help"]?.string ?? "").split(separator: "\n").first.map(String.init) ?? ""
+                let choice = RcloneConfigStep.Choice(value: value, help: help.isEmpty ? value : help)
+                for provider in (example["Provider"]?.string ?? "").split(separator: ",") {
+                    let key = provider.trimmingCharacters(in: .whitespaces)
+                    guard !key.isEmpty else { continue }
+                    var entry = hints[key] ?? S3ProviderHints()
+                    if name == "endpoint" {
+                        if !entry.endpoints.contains(choice) { entry.endpoints.append(choice) }
+                    } else if !entry.regions.contains(choice) {
+                        entry.regions.append(choice)
+                    }
+                    hints[key] = entry
+                }
             }
         }
-        if kind == .s3 { parameters["provider"] = parameters["provider"] ?? "AWS" }
-        if kind == .webdav { parameters["vendor"] = parameters["vendor"] ?? "other" }
-        if kind == .s3, parameters["access_key_id"] != nil { parameters["env_auth"] = "false" }
-        return parameters
+        return hints
     }
 }

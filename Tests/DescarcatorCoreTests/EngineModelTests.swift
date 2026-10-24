@@ -311,9 +311,87 @@ import Testing
         #expect(ConnectionDraft(name: "dav", kind: .webdav, values: [.url: "https://cloud.example/remote.php/dav"]).parameters["vendor"] == "other")
         let s3 = ConnectionDraft(name: "s3", kind: .s3, values: [.accessKey: "AK", .secretKey: "SK"])
         #expect(s3.parameters == ["provider": "AWS", "access_key_id": "AK", "secret_access_key": "SK", "env_auth": "false"])
-        let ftp = ConnectionDraft(name: "f", kind: .ftp, values: [.host: "h", .explicitTLS: "true"])
-        #expect(ftp.parameters["explicit_tls"] == "true")
-        #expect(ConnectionKind.allCases.allSatisfy { !$0.fields.isEmpty })
+        let ftp = ConnectionDraft(name: "f", kind: .ftp, values: [.host: "h"])
+        #expect(ftp.parameters == ["host": "h"])
+        #expect(ConnectionDraft(name: "f", profile: .ftps, values: [.host: "h"]).parameters == ["host": "h", "explicit_tls": "true"])
+        #expect(ConnectionProfile.all.allSatisfy { !$0.fields.isEmpty })
+    }
+}
+
+/// Cyberduck'taki gibi bağlantı profilleri: Tür menüsü bölümleri, hazır değerler, S3 uyumlu sağlayıcılar.
+@Suite struct ConnectionProfileTests {
+    @Test func menuIsGroupedLikeCyberduckAndListsEveryProfileOnce() {
+        #expect(ConnectionProfile.menuSections.map { $0.map(\.id) } == [
+            ["ftp", "ftps", "sftp", "webdav", "smb", "http"],
+            ["s3"],
+            ["dropbox", "drive", "onedrive", "sharepoint", "nextcloud", "owncloud", "box", "pcloud"],
+        ])
+        let ids = ConnectionProfile.all.map(\.id)
+        #expect(Set(ids).count == ids.count, "profil kimlikleri benzersiz olmalı")
+        for kind in ConnectionKind.allCases {
+            #expect(ConnectionProfile.standard(kind).kind == kind)
+            #expect(ConnectionProfile.all.contains(ConnectionProfile.standard(kind)))
+        }
+        #expect(ConnectionProfile.s3Providers.count == ConnectionProfile.s3ProviderNames.count + 1)
+        #expect(ConnectionProfile.s3Providers.allSatisfy { $0.kind == .s3 && $0.group == .s3Compatible && $0.required.contains(.endpoint) })
+        #expect(ConnectionProfile.s3Providers.last?.s3Provider == "Other" && ConnectionProfile.s3Providers.last?.nameKey == .connectionS3Other)
+        #expect(ConnectionProfile.amazonS3.s3Provider == "AWS" && !ConnectionProfile.amazonS3.required.contains(.endpoint))
+        // Eski çağrılar arka ucun varsayılan profilini kullanır.
+        #expect(ConnectionDraft(kind: .onedrive).profile == .oneDrive)
+    }
+
+    @Test func s3ProvidersSendTheirRcloneProviderAndEndpoint() throws {
+        let wasabi = try #require(ConnectionProfile.s3Providers.first { $0.s3Provider == "Wasabi" })
+        var draft = ConnectionDraft(name: "arsiv", profile: wasabi, values: [.accessKey: "AK", .secretKey: "SK"])
+        #expect(draft.problems(existingNames: []) == [.missing(.endpoint)])
+        draft.values[.endpoint] = "s3.eu-central-1.wasabisys.com"
+        #expect(draft.problems(existingNames: []).isEmpty, "şemasız uç nokta geçerlidir")
+        #expect(draft.parameters == ["provider": "Wasabi", "access_key_id": "AK", "secret_access_key": "SK",
+                                     "endpoint": "s3.eu-central-1.wasabisys.com", "env_auth": "false"])
+        draft.values[.endpoint] = "not an address"
+        #expect(draft.problems(existingNames: []) == [.invalidURL])
+        draft.values[.endpoint] = "ftp://example.com"
+        #expect(draft.problems(existingNames: []) == [.invalidURL])
+    }
+
+    @Test func nextcloudAndOwnCloudBuildTheWebDAVAddress() {
+        func url(_ server: String, _ user: String) -> String? {
+            ConnectionDraft(name: "nc", profile: .nextcloud, values: [.host: server, .user: user, .password: "p"]).parameters["url"]
+        }
+        #expect(url("cloud.example.com", "berk") == "https://cloud.example.com/remote.php/dav/files/berk/")
+        #expect(url(" http://example.com/nextcloud/ ", "berk") == "http://example.com/nextcloud/remote.php/dav/files/berk/")
+        #expect(url("https://example.com/remote.php/webdav/", "berk") == "https://example.com/remote.php/webdav/")
+        #expect(url("cloud.example.com", "Berk B") == "https://cloud.example.com/remote.php/dav/files/Berk%20B/")
+        let draft = ConnectionDraft(name: "oc", profile: .ownCloud, values: [.host: "files.example.org", .user: "ali", .password: "p"])
+        #expect(draft.parameters == ["vendor": "owncloud", "url": "https://files.example.org/remote.php/dav/files/ali/", "user": "ali", "pass": "p"])
+        #expect(draft.problems(existingNames: []).isEmpty)
+        #expect(ConnectionDraft(name: "nc", profile: .nextcloud, values: [.host: "cloud.example.com"]).problems(existingNames: []) == [.missing(.user)])
+        #expect(ConnectionDraft(name: "nc", profile: .nextcloud, values: [.host: "ftp://x", .user: "u"]).problems(existingNames: []) == [.invalidURL])
+    }
+
+    @Test func parsesS3ProviderHintsFromRclone() {
+        let result: JSONValue = ["providers": [
+            ["Name": "ftp", "Options": []],
+            ["Name": "s3", "Options": [
+                ["Name": "region", "Examples": [
+                    ["Value": "", "Help": "Use this if unsure.", "Provider": "Minio,Other"],
+                    ["Value": "other-v2-signature", "Help": "Use this only if v4 signatures don't work.", "Provider": "Minio,Other"],
+                    ["Value": "fsn1", "Help": "Falkenstein", "Provider": "Hetzner"],
+                ]],
+                ["Name": "endpoint", "Examples": [
+                    ["Value": "fsn1.your-objectstorage.com", "Help": "Falkenstein\nGermany", "Provider": "Hetzner"],
+                    ["Value": "s3.wasabisys.com", "Help": "Wasabi US East 1 (N. Virginia)", "Provider": "Wasabi"],
+                    ["Value": "s3.wasabisys.com", "Help": "Wasabi US East 1 (N. Virginia)", "Provider": "Wasabi"],
+                ]],
+                ["Name": "acl", "Examples": [["Value": "private", "Help": "Owner gets FULL_CONTROL.", "Provider": "Hetzner"]]],
+            ]],
+        ]]
+        let hints = S3ProviderHints.parse(result)
+        #expect(hints["Hetzner"] == S3ProviderHints(endpoints: [.init(value: "fsn1.your-objectstorage.com", help: "Falkenstein")],
+                                                    regions: [.init(value: "fsn1", help: "Falkenstein")]))
+        #expect(hints["Wasabi"]?.endpoints.count == 1)
+        #expect(hints["Minio"] == nil && hints["Other"] == nil, "boş ve imza seçenekleri öneri değildir")
+        #expect(S3ProviderHints.parse(["providers": []]).isEmpty)
     }
 }
 

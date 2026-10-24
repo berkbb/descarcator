@@ -97,6 +97,8 @@ final class AppModel {
     private(set) var remotes: [RemoteConnection] = []
     var browser: RemoteBrowserState?
     var browserSelection: Set<RemoteEntry.ID> = []
+    /// rclone'un S3 sağlayıcıları için önerdiği uç noktalar ve bölgeler (Yeni Bağlantı sayfası açılınca bir kez okunur).
+    private(set) var s3Hints: [String: S3ProviderHints] = [:]
     /// Etkin rclone yapılandırmasının durumu (şifreli mi).
     private(set) var rcloneConfigState: RcloneConfigState = .missing
     /// Bu oturumda şifrelenen yapılandırmanın düz metin yedeği (Ayarlar'da gösterilir).
@@ -1049,6 +1051,12 @@ final class AppModel {
         selectRemote(name)
     }
 
+    /// S3 uç nokta ve bölge önerilerini rclone'dan bir kez okur (rclone çalışmıyorsa sonra yeniden denenir).
+    func loadS3Hints() async {
+        guard s3Hints.isEmpty, let client = await rclone.client, let hints = try? await client.s3ProviderHints() else { return }
+        s3Hints = hints
+    }
+
     // MARK: - Tarayıcıyla oturum açılan bağlantılar
 
     /// Google Drive, OneDrive, Dropbox, Box ya da pCloud bağlantısının kurulumunu başlatır; Yeni Bağlantı sayfası
@@ -1058,7 +1066,7 @@ final class AppModel {
             if remoteSetup == nil { alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.errorEngineUnreachable)) }
             return
         }
-        let setup = RemoteSetup(name: draft.name.trimmingCharacters(in: .whitespaces), kind: draft.kind, client: client,
+        let setup = RemoteSetup(name: draft.name.trimmingCharacters(in: .whitespaces), profile: draft.profile, client: client,
                                 settings: settings, openURL: { NSWorkspace.shared.open($0) })
         setup.onFinish = { [weak self, weak setup] in
             guard let self, let setup else { return }
@@ -1354,7 +1362,6 @@ enum AppLinks {
         case .rclone: URL(string: "https://github.com/rclone/rclone")!
         }
     }
-    static let rcloneConfigDocs = URL(string: "https://rclone.org/commands/rclone_config/")!
 }
 
 enum AppInfo {

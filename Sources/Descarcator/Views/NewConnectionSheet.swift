@@ -3,8 +3,9 @@ import AppKit
 import DescarcatorCore
 import SwiftUI
 
-/// Yeni Bağlantı sayfası: SFTP, FTP, WebDAV, S3, SMB ve HTTP sunucuları rclone yapılandırmasına eklenir; Google Drive,
-/// OneDrive, Dropbox, Box ve pCloud için tarayıcıda oturum açılır (`RemoteSetup`).
+/// Yeni Bağlantı sayfası. Tür menüsü Cyberduck'taki gibi bölümlenmiş bağlantı profillerinden oluşur (dosya aktarımı,
+/// nesne depolama ve S3 uyumlu sağlayıcılar alt menüsü, bulut sürücüler). Sunucular rclone yapılandırmasına eklenir;
+/// Google Drive, OneDrive, SharePoint, Dropbox, Box ve pCloud için tarayıcıda oturum açılır (`RemoteSetup`).
 struct NewConnectionSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
@@ -17,7 +18,7 @@ struct NewConnectionSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                Image(systemName: (model.remoteSetup?.kind ?? draft.kind).systemImage)
+                Image(systemName: (model.remoteSetup?.profile ?? draft.profile).systemImage)
                     .font(.title2)
                     .foregroundStyle(.tint)
                     .accessibilityHidden(true)
@@ -37,9 +38,16 @@ struct NewConnectionSheet: View {
         }
         .padding(20)
         .frame(width: 560)
-        .onChange(of: draft.kind, initial: true) { _, kind in
-            if let port = kind.defaultPort, (draft.values[.port] ?? "").isEmpty { draft.values[.port] = port }
+        .onChange(of: draft.profile, initial: true) { previous, profile in
+            // Başka bir S3 sağlayıcısına geçilince öncekinin uç noktası ve bölgesi bırakılır.
+            if previous != profile, previous.s3Provider != nil, previous.s3Provider != profile.s3Provider {
+                draft.values[.endpoint] = nil
+                draft.values[.region] = nil
+            }
+            applyDefaults()
         }
+        .onChange(of: model.s3Hints.count) { applyDefaults() }
+        .task { await model.loadS3Hints() }
         // Escape ya da pencerenin kapanması: yarım kalan oturum açma durdurulur.
         .onDisappear { model.cancelRemoteSetup() }
         .confirmationDialog(settings.t(.encryptTitle), isPresented: $confirmsEncryption) {
@@ -65,24 +73,71 @@ struct NewConnectionSheet: View {
         dismiss()
     }
 
+    /// Profilin hazır değerleri boş alanlara yazılır; rclone'un tek bir uç nokta önerdiği sağlayıcıda o uç nokta seçilir.
+    private func applyDefaults() {
+        for (field, value) in draft.profile.defaults where (draft.values[field] ?? "").isEmpty { draft.values[field] = value }
+        if let endpoints = suggestions(for: .endpoint), endpoints.count == 1, (draft.values[.endpoint] ?? "").isEmpty {
+            draft.values[.endpoint] = endpoints[0].value
+        }
+    }
+
+    /// S3 profillerinde rclone'un uç nokta ve bölge önerileri.
+    private func suggestions(for field: ConnectionField) -> [RcloneConfigStep.Choice]? {
+        guard let provider = draft.profile.s3Provider, let hints = model.s3Hints[provider] else { return nil }
+        switch field {
+        case .endpoint: return hints.endpoints
+        case .region: return hints.regions
+        default: return nil
+        }
+    }
+
+    private func suggestionTitle(_ choice: RcloneConfigStep.Choice) -> String {
+        choice.help == choice.value ? choice.value : OpenSafety.visibleName(choice.help) + " — " + choice.value
+    }
+
+    /// Tür menüsü: Cyberduck'taki gibi bölümler; S3 uyumlu sağlayıcılar Amazon S3'ün altında bir alt menüdür.
+    private var typeMenu: some View {
+        LabeledContent(settings.t(.connectionKind)) {
+            Menu {
+                ForEach(Array(ConnectionProfile.menuSections.enumerated()), id: \.offset) { index, section in
+                    if index > 0 { Divider() }
+                    profilePicker(section)
+                    if section.contains(.amazonS3) {
+                        Menu(settings.t(.connectionS3Providers)) { profilePicker(ConnectionProfile.s3Providers) }
+                    }
+                }
+            } label: {
+                Label(settings.profileName(draft.profile), systemImage: draft.profile.systemImage)
+            }
+            .fixedSize()
+            .accessibilityIdentifier("descarcator.connection.type")
+        }
+    }
+
+    private func profilePicker(_ profiles: [ConnectionProfile]) -> some View {
+        Picker(settings.t(.connectionKind), selection: $draft.profile) {
+            ForEach(profiles) { profile in
+                Label(settings.profileName(profile), systemImage: profile.systemImage).tag(profile)
+            }
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
+    }
+
     @ViewBuilder
     private var form: some View {
         let problems = draft.problems(existingNames: Set(model.remotes.map(\.name)))
         Form {
-            Picker(settings.t(.connectionKind), selection: $draft.kind) {
-                ForEach(ConnectionKind.allCases) { kind in
-                    Text(kind.displayName).tag(kind)
-                }
-            }
+            typeMenu
             TextField(settings.t(.connectionName), text: $draft.name, prompt: Text(settings.t(.connectionNamePrompt)))
                 .accessibilityIdentifier("descarcator.connection.name")
-            ForEach(draft.kind.fields) { field in
+            ForEach(draft.profile.fields) { field in
                 fieldView(field)
             }
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
-        .frame(minHeight: draft.kind.usesBrowserSignIn ? 200 : 300)
+        .frame(minHeight: draft.profile.usesBrowserSignIn ? 200 : 300)
 
         notes
 
@@ -98,8 +153,8 @@ struct NewConnectionSheet: View {
         }
 
         HStack {
-            Button(settings.t(draft.kind.usesBrowserSignIn ? .connectionOwnClientHelp : .connectionHelp)) {
-                NSWorkspace.shared.open(draft.kind.usesBrowserSignIn ? draft.kind.documentation : AppLinks.rcloneConfigDocs)
+            Button(settings.t(draft.profile.usesBrowserSignIn ? .connectionOwnClientHelp : .connectionHelp)) {
+                NSWorkspace.shared.open(draft.profile.documentation)
             }
             .buttonStyle(.link)
             Spacer()
@@ -142,6 +197,15 @@ struct NewConnectionSheet: View {
                     .textSelection(.enabled)
             }
         } else {
+            if draft.kind == .s3 {
+                Label(settings.t(.connectionS3Note), systemImage: "cloud")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if draft.profile.davPath != nil {
+                Label(settings.t(.connectionDAVNote), systemImage: "globe")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Label(settings.t(model.rcloneConfigState == .encrypted ? .connectionStorageEncrypted : .connectionStorageNote),
                   systemImage: "lock.doc")
                 .font(.caption)
@@ -178,16 +242,14 @@ struct NewConnectionSheet: View {
     @ViewBuilder
     private func fieldView(_ field: ConnectionField) -> some View {
         let binding = Binding(get: { draft.values[field] ?? "" }, set: { draft.values[field] = $0 })
-        if field.isToggle {
-            Toggle(settings.t(field.titleKey), isOn: Binding(get: { binding.wrappedValue == "true" }, set: { binding.wrappedValue = $0 ? "true" : "false" }))
-        } else if let choices = field.choices {
+        let prompt = draft.profile.required.contains(field) ? nil : Text(settings.t(.fieldOptional))
+        if let choices = field.choices {
             Picker(settings.t(field.titleKey), selection: Binding(get: { binding.wrappedValue.isEmpty ? choices[0] : binding.wrappedValue },
                                                                    set: { binding.wrappedValue = $0 })) {
                 ForEach(choices, id: \.self) { Text($0).tag($0) }
             }
         } else if field.isSecret {
-            SecureField(settings.t(field.titleKey), text: binding,
-                        prompt: field.isRequired ? nil : Text(settings.t(.fieldOptional)))
+            SecureField(settings.t(field.titleKey), text: binding, prompt: prompt)
         } else if field == .keyFile {
             HStack {
                 TextField(settings.t(field.titleKey), text: binding, prompt: Text(settings.t(.fieldOptional)))
@@ -200,9 +262,18 @@ struct NewConnectionSheet: View {
                     if panel.runModal() == .OK, let url = panel.url { binding.wrappedValue = url.path }
                 }
             }
+        } else if let suggestions = suggestions(for: field), !suggestions.isEmpty {
+            HStack {
+                TextField(settings.t(field.titleKey), text: binding, prompt: prompt)
+                Menu(settings.t(.connectionSuggestions)) {
+                    ForEach(suggestions, id: \.value) { choice in
+                        Button(suggestionTitle(choice)) { binding.wrappedValue = choice.value }
+                    }
+                }
+                .fixedSize()
+            }
         } else {
-            TextField(settings.t(field.titleKey), text: binding,
-                      prompt: field.isRequired ? nil : Text(settings.t(.fieldOptional)))
+            TextField(settings.t(field.titleKey), text: binding, prompt: prompt)
         }
     }
 }
@@ -220,7 +291,7 @@ private struct RemoteSetupView: View {
             content
                 .frame(maxWidth: .infinity, minHeight: 160, alignment: .topLeading)
             HStack {
-                Button(settings.t(.connectionOwnClientHelp)) { NSWorkspace.shared.open(setup.kind.documentation) }
+                Button(settings.t(.connectionOwnClientHelp)) { NSWorkspace.shared.open(setup.profile.documentation) }
                     .buttonStyle(.link)
                 Spacer()
                 Button(settings.t(.buttonCancel), role: .cancel) { close() }
@@ -242,7 +313,7 @@ private struct RemoteSetupView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(settings.t(.setupBrowser, setup.kind.displayName)).font(.headline)
+                    Text(settings.t(.setupBrowser, settings.profileName(setup.profile))).font(.headline)
                 }
                 Text(settings.t(.setupBrowserHint, setup.signInTimeoutMinutes))
                     .font(.caption)
@@ -313,6 +384,11 @@ private struct RemoteSetupView: View {
             }
         }
         .onChange(of: step, initial: true) { _, step in
+            // SharePoint profilinde OneDrive'ın "neyi açmak istiyorsunuz" sorusu site adresiyle başlar.
+            if step.option == "config_type", setup.profile == .sharePoint, step.choices.contains(where: { $0.value == "url" }) {
+                answer = "url"
+                return
+            }
             answer = step.choices.contains(where: { $0.value == step.defaultValue }) || step.choices.isEmpty
                 ? step.defaultValue : step.choices.first?.value ?? ""
         }

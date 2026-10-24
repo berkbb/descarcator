@@ -179,6 +179,11 @@ public struct RcloneClient: Sendable {
 
     public func deleteRemote(_ name: String) async throws { try await call("config/delete", ["name": .string(name)]) }
 
+    /// S3 sağlayıcıları için rclone'un önerdiği uç noktalar ve bölgeler (`config/providers`, yaklaşık 1 MB).
+    public func s3ProviderHints() async throws -> [String: S3ProviderHints] {
+        S3ProviderHints.parse(try await call("config/providers", timeout: 60))
+    }
+
     // MARK: Adım adım yapılandırma (tarayıcıyla oturum açılan hizmetler)
 
     /// Yeni bağlantıyı rclone'un etkileşimsiz yapılandırma akışıyla başlatır (`config/create`, `nonInteractive`).
