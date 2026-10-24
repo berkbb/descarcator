@@ -19,8 +19,19 @@ struct SidebarView: View {
             }
             Section(settings.t(.sidebarConnections)) {
                 ForEach(model.remotes) { remote in
-                    Label(OpenSafety.visibleName(remote.name), systemImage: RemoteIcon.systemImage(for: remote.type))
-                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Label(OpenSafety.visibleName(remote.name), systemImage: RemoteIcon.systemImage(for: remote.type))
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        // Açık oturum (tarayıcıda açık, aktarımı süren ya da rclone'un önbelleğinde duran bağlantı).
+                        if model.openSessions.contains(remote.name) {
+                            Circle()
+                                .fill(.green)
+                                .frame(width: 7, height: 7)
+                                .help(settings.t(.sessionOpen))
+                                .accessibilityLabel(settings.t(.sessionOpen))
+                        }
+                    }
                         .help(remote.type)
                         .tag(SidebarItem.remote(remote.name))
                         .contextMenu {
@@ -38,6 +49,10 @@ struct SidebarView: View {
                                     Task { await model.beginReauthorization(remote.name) }
                                 }
                                 .disabled(model.engineStates[.rclone]?.isRunning != true)
+                                Divider()
+                            }
+                            if model.disconnectTarget(remote.name) != nil {
+                                Button(settings.t(.browserDisconnect), systemImage: "eject") { model.requestDisconnect(remote.name) }
                                 Divider()
                             }
                             Button(settings.t(.connectionRemove), systemImage: "trash", role: .destructive) {

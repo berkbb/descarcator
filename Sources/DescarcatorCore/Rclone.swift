@@ -314,6 +314,18 @@ public struct RcloneClient: Sendable {
         return (result["removed"]?.array ?? []).compactMap(\.string)
     }
 
+    /// Bağlantının rclone önbelleğindeki arka uçlarını bırakır: boştaki FTP, SFTP ve SMB bağlantıları hemen kapanır, sonraki
+    /// istek yeniden bağlanır. rclone'da tek bir bağlantı için ayrı bir çağrı yoktur: `fscache/clear` tüm önbelleği boşaltır
+    /// ve başka bağlantılarda süren işleri bozabilir (denendi: başka bir FTP bağlantısındaki kopya "object not found" ile
+    /// bitti). Bölüme dokunan her yapılandırma çağrısı ise yalnızca o bağlantının girişlerini siler; bölümde olmayan bir
+    /// anahtarı silmek (`config/unset`) değerleri değiştirmeden bunu yapar (rclone dosyayı aynı içerikle yeniden yazar).
+    public func dropCachedBackend(_ name: String) async throws {
+        try await unset(name, keys: [Self.disconnectKey])
+    }
+
+    /// Hiçbir bağlantıda bulunmayan, yalnızca önbelleği bırakmak için silinen anahtar.
+    static let disconnectKey = "descarcator_disconnect"
+
     /// Düz metni rclone'un yapılandırma biçiminde gizler (`core/obscure`).
     public func obscure(_ clear: String) async throws -> String {
         guard let obscured = try await call("core/obscure", ["clear": .string(clear)])["obscured"]?.string else {

@@ -75,3 +75,12 @@
 - **Root Cause:** The notice's `Text` used `.fixedSize(horizontal: false, vertical: true)` in an `HStack` that grows with the window. Its height depends on the proposed width and becomes enormous when SwiftUI computes the minimum size, which feeds the window's minimum-size constraints; AppKit throws "more Update Constraints in Window passes than there are views". `ViewRenderTests` missed it: an `NSHostingView` in a plain window without the bridged toolbar laid out once and never hit the loop.
 - **Guardrail:** Text that grows with the window wraps with a line limit and `.frame(maxWidth: .infinity, alignment: .leading)`, never vertical `fixedSize`; vertical `fixedSize` is only for fixed-width containers (the 560 pt sign-in sheet). `WindowLayoutTests` hosts `ContentView` in an `NSHostingController` with `sceneBridgingOptions = [.toolbars, .title]` in an offscreen but ordered-in window (so sheets attach), at several widths, inside exit tests; it fails on the old notice in every language.
 
+## Episode 16: Pausing During the Start Call Left the rclone Job Running
+- **Context:** The Disconnect test's "Pause and Disconnect" step failed about one run in three; the paused download's FTP connection stayed open for over a minute.
+- **Root Cause:** `startQueuedRcloneTransfers` marks a record downloading before `spec.start` returns the job ID (to avoid double starts, episode 2). A pause in that window found no job to stop; when the start call returned, the job ID was written into the now-paused record and the job kept running, holding its connection until it finished plus rclone's idle timeout.
+- **Guardrail:** After `spec.start` returns, a record that is no longer active gets its job stopped. The stop is registered synchronously in `stoppingRcloneTransfers`, so a quick resume cannot restart the transfer before the old job is gone (episode 12). Disconnect also treats starting, stopping and stop-timed-out (`lingeringJobs`) transfers as busy.
+
+## Episode 17: `fscache/clear` Breaks Running Jobs
+- **Context:** Choosing how Disconnect makes rclone close idle FTP connections.
+- **Root Cause:** `fscache/clear` empties the whole backend cache and shuts the backends down. A copy running on another FTP remote then failed with "object not found".
+- **Guardrail:** Drop only the remote's own entries through a config write: `config/unset` of a key that never exists (`dropCachedBackend`). Probes and `disconnectClosesOnlyThatRemotesConnections` count the server-side connections with `lsof`.

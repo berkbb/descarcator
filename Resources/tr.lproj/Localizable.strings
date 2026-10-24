@@ -140,6 +140,17 @@
 "browserNoConnection" = "Bağlantı seçilmedi";
 "browserNoConnectionHint" = "Kenar çubuğundan bir bağlantı seçin ya da yeni bir bağlantı ekleyin.";
 "browserSharedGoogleClient" = "Bu bağlantı rclone'un paylaşılan Google Drive istemci kimliğini kullanıyor; bu kimlik kullanımdan kaldırılıyor ve çalışmayı bırakacak. Bağlantıyı kendi istemci kimliğinizle yeniden ekleyin.";
+"browserDisconnect" = "Bağlantıyı Kes";
+"browserDisconnectedTitle" = "Bağlantı kesildi";
+"browserDisconnectedMessage" = "“%@” ile oturum kapatıldı.";
+"browserConnect" = "Bağlan";
+"sessionOpen" = "Oturum açık";
+"disconnectConfirmTitle" = "“%@” bağlantısı kesilsin mi?";
+"disconnectConfirmMessage" = "Sunucuyla açık bağlantılar kapanır; tarayıcıda yeniden açınca yeniden bağlanılır.";
+"disconnectTransfersTitle" = "“%@” üzerinde aktarımlar sürüyor";
+"disconnectTransfersMessage" = "Süren aktarım: %ld. Sürmeye devam edebilirler (bitince bağlantı kapanır) ya da duraklatılabilirler (sonra sürdürülür; yarım kalan dosya baştan aktarılır). Veri kaybolmaz.";
+"disconnectKeepTransfers" = "Sürsünler";
+"disconnectStopTransfers" = "Duraklat ve Bağlantıyı Kes";
 "browserSharedClientSwitch" = "Bu bağlantı rclone'un paylaşılan uygulamasını kullanıyor; paylaşılan uygulamalar sınırlanabilir ya da kapatılabilir. Descarcator'ın kendi uygulamasına geçmek için yeniden oturum açın.";
 "deleteRemoteTitle" = "Seçilen öğeler (%ld) sunucudan silinsin mi?";
 "deleteRemoteMessage" = "“%@” üzerindeki öğeler çoğu sunucuda kalıcı olarak silinir ve geri alınamaz.";
@@ -355,6 +366,7 @@
 "settingsRclonePasswordMessage" = "Parola anahtar zincirinize kaydedilir ve rclone yeniden başlatılır.";
 "settingsRclonePasswordSave" = "Kaydet";
 "settingsRcloneBackup" = "Eski dosyanın düz metin kopyası: %@. Parolalarınızı hâlâ içerir; gerekmediğinde Çöp Sepeti'ne taşıyın.";
+"settingsConfirmDisconnect" = "Bağlantıyı kesmeden önce sor";
 "settingsRcloneEncryptNote" = "Şifreleme dosyayı diskte, yedeklerde ve eşitlenen klasörlerde korur. Parola macOS'in security aracıyla okunur; sizin adınıza çalışan programlar yine de okuyabilir.";
 "settingsRcloneTerminal" = "Terminal'de kullanma";
 "settingsRcloneTerminalNote" = "Bu satırlar önce çalıştırılmazsa Terminal'deki rclone yapılandırma parolasını sorar; kalıcı olması için ~/.zshrc dosyasına ekleyin.";

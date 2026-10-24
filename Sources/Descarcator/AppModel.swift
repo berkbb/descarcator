@@ -38,6 +38,9 @@ struct AlertItem: Identifiable {
     /// Vazgeç düğmesinin başka bir adı ve işi (ör. "Şifreleme": bir daha sorulmaz).
     var cancelTitle: String?
     var cancelAction: (() -> Void)?
+    /// İkinci bir seçenek (ör. "Duraklat ve Bağlantıyı Kes").
+    var secondaryTitle: String?
+    var secondaryAction: (() -> Void)?
 }
 
 /// Bağlantı Ekle sayfası (önceden doldurulabilir: yapıştırma, sürükle-bırak).
@@ -137,6 +140,14 @@ final class AppModel {
     @ObservationIgnored var configureSetup: ((RemoteSetup) -> Void)?
     /// Vazgeçilen kurulumların, silinene kadar listede gösterilmeyen bağlantıları.
     @ObservationIgnored private var removingRemotes: Set<String> = []
+    /// Açık oturumu olan bağlantılar (kenar çubuğunda işaretlenir): tarayıcıda açık olan, aktarımı süren ya da rclone'un
+    /// önbelleğinde arka ucunun hâlâ durduğu (son `sessionLifetime` içinde kullanılan) bağlantılar.
+    private(set) var openSessions: Set<String> = []
+    /// Bağlantısı kesilip tarayıcıda seçili kalan bağlantı ("Bağlantı kesildi" ve Bağlan düğmesi gösterilir).
+    private(set) var disconnectedRemote: String?
+    @ObservationIgnored private var sessionUse: [String: Date] = [:]
+    /// Bağlantısı kesilen ama aktarımları sürsün denen bağlantılar: aktarımlar bitince rclone'un önbelleğinden bırakılır.
+    @ObservationIgnored private(set) var pendingDisconnects: Set<String> = []
     /// Tarayıcıda oturum açılan yeni bağlantıların başlangıç klasörü (kurulum bitince kaydedilir).
     @ObservationIgnored private var pendingStartFolders: [String: String] = [:]
     /// Vazgeçilen kurulumların süren temizliği (bağlantı adına göre). Aynı adla yeni kurulum ya da yeniden oturum açma
@@ -368,6 +379,7 @@ final class AppModel {
 
         merge(live: live, liveEngines: liveEngines)
         await startQueuedRcloneTransfers()
+        await updateSessions()
         saveRecords()
         updateActivity()
     }
@@ -493,6 +505,11 @@ final class AppModel {
     /// başlayan yeni işin dosyasını da silerdi ("chtimes … .partial: no such file or directory").
     /// Değer, aynı aktarım için süren durdurma sayısıdır (hızlı duraklat/sürdür/duraklat üst üste binebilir).
     @ObservationIgnored private var stoppingRcloneTransfers: [TransferID: Int] = [:]
+    /// Başlatma çağrısı beklenen rclone aktarımları (iş kimliği henüz bilinmiyor).
+    @ObservationIgnored private var startingRcloneTransfers: Set<TransferID> = []
+    /// Durdurma isteğinden sonra beklenen sürede bitmeyen rclone işleri ve kullandıkları bağlantılar: bitene kadar bu
+    /// bağlantılar meşgul sayılır (arka uç erken bırakılırsa işin bağlantısı boşta kalma süresi dolana kadar açık kalırdı).
+    @ObservationIgnored private var lingeringJobs: [Int: [String]] = [:]
 
     private func refreshRcloneJobs(_ client: RcloneClient) async {
         for (id, record) in records where id.engine == .rclone && record.status.isActive {
@@ -541,8 +558,9 @@ final class AppModel {
 
     /// rclone işini durdurur ve gerçekten bitene kadar bekler (en çok 30 sn): sürdürülünce yeni iş aynı yarım dosyaya
     /// yazar. Beklerken aktarım `stoppingRcloneTransfers`'ta tutulur, sıradan başlatılmaz.
-    private func stopRcloneJob(_ job: Int, for id: TransferID) async {
-        stoppingRcloneTransfers[id, default: 0] += 1
+    /// - Parameter registered: Durdurma `stoppingRcloneTransfers`'a çağıran tarafından zaten yazıldı (eşzamanlı olarak).
+    private func stopRcloneJob(_ job: Int, for id: TransferID, registered: Bool = false) async {
+        if !registered { stoppingRcloneTransfers[id, default: 0] += 1 }
         defer {
             let remaining = (stoppingRcloneTransfers[id] ?? 1) - 1
             stoppingRcloneTransfers[id] = remaining > 0 ? remaining : nil
@@ -553,6 +571,7 @@ final class AppModel {
             if (try? await client.jobStatus(job))?.finished != false { return }
             try? await Task.sleep(for: .milliseconds(100))
         }
+        if let spec = records[id]?.rclone { lingeringJobs[job] = remoteNames(of: spec) }
     }
 
     private func startQueuedRcloneTransfers() async {
@@ -569,11 +588,22 @@ final class AppModel {
             records[record.id]?.status = record.direction == .upload ? .uploading : .downloading
             records[record.id]?.sawIncomplete = true
             slots -= 1
+            startingRcloneTransfers.insert(record.id)
+            defer { startingRcloneTransfers.remove(record.id) }
             do {
                 let job = try await spec.start(with: client)
                 guard records[record.id] != nil else {
                     // Başlarken listeden kaldırıldı.
                     try? await client.stopJob(job)
+                    continue
+                }
+                guard records[record.id]?.status.isActive == true else {
+                    // Başlatma beklenirken duraklatıldı (ör. "Duraklat ve Bağlantıyı Kes"): duraklatma iş kimliğini henüz
+                    // bilmiyordu, iş durdurulmasa görünmeden sürerdi. Durdurma kaydı hemen yazılır: bu arada sürdürülen
+                    // aktarım eski iş bitmeden yeniden başlamaz (aynı yarım dosya, bkz. reflexion 12).
+                    stoppingRcloneTransfers[record.id, default: 0] += 1
+                    let id = record.id
+                    Task { await self.stopRcloneJob(job, for: id, registered: true) }
                     continue
                 }
                 records[record.id]?.rclone?.jobID = job
@@ -714,25 +744,30 @@ final class AppModel {
 
     func pause(_ ids: Set<TransferID>) {
         Task {
-            for transfer in transfers where ids.contains(transfer.id) && Self.canPause(transfer) {
-                do {
-                    switch transfer.engine {
-                    case .aria2: try await aria2.client?.pause(transfer.id.native)
-                    case .transmission: try await transmission.client?.stop([transfer.id.native])
-                    case .rclone:
-                        let job = records[transfer.id]?.rclone?.jobID
-                        records[transfer.id]?.rclone?.jobID = nil
-                        records[transfer.id]?.status = .paused
-                        records[transfer.id]?.note = .restartsCurrentFile
-                        rcloneProgress[transfer.id] = nil
-                        recordsDirty = true
-                        if let job { await stopRcloneJob(job, for: transfer.id) }
-                    }
-                } catch {
-                    showToast(settings.engineError(error), systemImage: "exclamationmark.triangle")
-                }
-            }
+            await pauseNow(ids)
             await refresh()
+        }
+    }
+
+    /// Duraklatır ve rclone işleri gerçekten durana kadar bekler.
+    private func pauseNow(_ ids: Set<TransferID>) async {
+        for transfer in transfers where ids.contains(transfer.id) && Self.canPause(transfer) {
+            do {
+                switch transfer.engine {
+                case .aria2: try await aria2.client?.pause(transfer.id.native)
+                case .transmission: try await transmission.client?.stop([transfer.id.native])
+                case .rclone:
+                    let job = records[transfer.id]?.rclone?.jobID
+                    records[transfer.id]?.rclone?.jobID = nil
+                    records[transfer.id]?.status = .paused
+                    records[transfer.id]?.note = .restartsCurrentFile
+                    rcloneProgress[transfer.id] = nil
+                    recordsDirty = true
+                    if let job { await stopRcloneJob(job, for: transfer.id) }
+                }
+            } catch {
+                showToast(settings.engineError(error), systemImage: "exclamationmark.triangle")
+            }
         }
     }
 
@@ -906,6 +941,124 @@ final class AppModel {
         return transfers.filter { filter.matches($0) && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) }
     }
 
+    // MARK: - Oturumlar ve bağlantıyı kesme (Cyberduck'taki Disconnect, ⌘Y)
+
+    /// rclone önbellekteki arka ucu bu kadar süre kullanılmayınca kendisi bırakır (`--fs-cache-expire-duration`, 5 dk).
+    static let sessionLifetime: TimeInterval = 300
+
+    private func touchSession(_ name: String) {
+        sessionUse[name] = Date()
+        if !openSessions.contains(name) { openSessions.insert(name) }
+    }
+
+    /// Aktarımın kullandığı bağlantılar ("ad:yol" biçimindeki rclone adları).
+    private func remoteNames(of spec: RcloneSpec) -> [String] {
+        [spec.srcFs, spec.dstFs].compactMap { fs in
+            guard let colon = fs.firstIndex(of: ":") else { return nil }
+            let name = String(fs[..<colon])
+            return remotes.contains { $0.name == name } ? name : nil
+        }
+    }
+
+    /// Oturum işaretlerini günceller; aktarımları biten, bağlantısı kesilmiş bağlantılar rclone'un önbelleğinden bırakılır.
+    private func updateSessions() async {
+        for record in records.values where record.status.isActive {
+            if let spec = record.rclone { remoteNames(of: spec).forEach(touchSession) }
+        }
+        if !lingeringJobs.isEmpty, let client = await rclone.client {
+            for job in lingeringJobs.keys where (try? await client.jobStatus(job))?.finished != false {
+                lingeringJobs[job] = nil
+            }
+        }
+        for name in pendingDisconnects where !isRemoteBusy(name) {
+            // Durum beklemeden önce yazılır: bırakma sürerken başka bir yenileme oturumu açık göstermesin.
+            pendingDisconnects.remove(name)
+            sessionUse[name] = nil
+            openSessions.remove(name)
+            try? await rclone.client?.dropCachedBackend(name)
+        }
+        let now = Date()
+        var open = Set<String>()
+        for (name, used) in sessionUse {
+            if pendingDisconnects.contains(name) || browser?.remote.name == name || now.timeIntervalSince(used) < Self.sessionLifetime {
+                open.insert(name)
+            } else {
+                sessionUse[name] = nil
+            }
+        }
+        if open != openSessions { openSessions = open }
+    }
+
+    /// Bağlantıyı kullanan bir rclone işi süren, başlatılan ya da durdurulmakta olan aktarım var: arka ucu bırakmak için
+    /// beklenir (iş bitmeden bırakılırsa bağlantısı rclone'un boşta kalma süresi dolana kadar açık kalırdı).
+    private func isRemoteBusy(_ name: String) -> Bool {
+        lingeringJobs.values.contains { $0.contains(name) } || records.values.contains { record in
+            guard let spec = record.rclone, remoteNames(of: spec).contains(name) else { return false }
+            return record.status.isActive || startingRcloneTransfers.contains(record.id) || stoppingRcloneTransfers[record.id] != nil
+        }
+    }
+
+    /// Kesilebilecek bağlantı: verilen ad, yoksa tarayıcıda açık ya da kenar çubuğunda seçili olan.
+    func disconnectTarget(_ name: String? = nil) -> String? {
+        let candidate = name ?? browser?.remote.name ?? selectedRemoteName
+        guard let candidate, browser?.remote.name == candidate || openSessions.contains(candidate) else { return nil }
+        return candidate
+    }
+
+    /// Bağlantıyı keser. Süren aktarımlar sessizce kesilmez: sürsünler mi, duraklatılsınlar mı diye sorulur (ikisinde de veri
+    /// kaybolmaz). Ayarlarda istenmişse aktarım yokken de onay alınır.
+    func requestDisconnect(_ name: String? = nil) {
+        guard let name = disconnectTarget(name) else { return }
+        let active = records.values.filter { record in
+            record.status.isActive && record.rclone.map { remoteNames(of: $0).contains(name) } == true
+        }.count
+        if active > 0 {
+            alert = AlertItem(
+                title: settings.t(.disconnectTransfersTitle, OpenSafety.visibleName(name)), message: settings.t(.disconnectTransfersMessage, active),
+                actionTitle: settings.t(.disconnectKeepTransfers), action: { [weak self] in Task { await self?.disconnect(name, stopTransfers: false) } },
+                secondaryTitle: settings.t(.disconnectStopTransfers),
+                secondaryAction: { [weak self] in Task { await self?.disconnect(name, stopTransfers: true) } })
+        } else if settings.confirmDisconnect {
+            alert = AlertItem(
+                title: settings.t(.disconnectConfirmTitle, OpenSafety.visibleName(name)), message: settings.t(.disconnectConfirmMessage),
+                actionTitle: settings.t(.browserDisconnect), action: { [weak self] in Task { await self?.disconnect(name, stopTransfers: false) } })
+        } else {
+            Task { await disconnect(name, stopTransfers: false) }
+        }
+    }
+
+    /// Tarayıcı oturumunu bitirir ve rclone'un bu bağlantı için önbellekte tuttuğu arka ucu bırakır (boştaki FTP, SFTP ve
+    /// SMB bağlantıları kapanır; başka bağlantılara ve onların işlerine dokunulmaz). `stopTransfers` ise bu bağlantının
+    /// aktarımları önce duraklatılır; değilse sürer ve arka uç onlar bitince bırakılır.
+    func disconnect(_ name: String, stopTransfers: Bool) async {
+        // Tarayıcı oturumu hemen biter; aktarımların durması (rclone işi bitene kadar) ardından beklenir.
+        if browser?.remote.name == name {
+            browser = nil
+            browserSelection = []
+            disconnectedRemote = name
+        }
+        if stopTransfers {
+            let ids = Set(records.values.filter { record in
+                record.status.isActive && record.rclone.map { remoteNames(of: $0).contains(name) } == true
+            }.map(\.id))
+            await pauseNow(ids)
+        }
+        sessionUse[name] = nil
+        if isRemoteBusy(name) {
+            pendingDisconnects.insert(name)
+        } else {
+            pendingDisconnects.remove(name)
+            openSessions.remove(name)
+            try? await rclone.client?.dropCachedBackend(name)
+        }
+        await updateSessions()
+    }
+
+    /// Bağlantısı kesilen bağlantıyı tarayıcıda yeniden açar.
+    func reconnect(_ name: String) {
+        selectRemote(name)
+    }
+
     /// Kenar çubuğunda seçili bağlantının adı.
     var selectedRemoteName: String? {
         if case .remote(let name) = sidebarSelection { return name }
@@ -945,6 +1098,8 @@ final class AppModel {
 
     func selectRemote(_ name: String) {
         guard let remote = remotes.first(where: { $0.name == name }) else { return }
+        disconnectedRemote = nil
+        pendingDisconnects.remove(name)
         if browser?.remote.name != remote.name {
             browser = RemoteBrowserState(remote: remote, path: settings.startFolder(for: name))
             browserSelection = []
@@ -975,6 +1130,7 @@ final class AppModel {
         browser = state
         do {
             let entries = try await client.list(state.remote, path: state.path)
+            touchSession(state.remote.name)
             guard browser?.remote.name == state.remote.name, browser?.path == state.path else { return }
             browser?.entries = entries.sorted { lhs, rhs in
                 if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
@@ -1581,6 +1737,11 @@ final class AppModel {
     }
 
     func remotesForPreview(_ list: [RemoteConnection]) { remotes = list }
+
+    func sessionsForPreview(_ open: Set<String>, disconnected: String? = nil) {
+        openSessions = open
+        disconnectedRemote = disconnected
+    }
 
     func connectionSetupForPreview(_ setup: RemoteSetup?, configState: RcloneConfigState) {
         remoteSetup = setup

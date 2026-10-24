@@ -140,6 +140,17 @@
 "browserNoConnection" = "Nicio conexiune selectată";
 "browserNoConnectionHint" = "Alegeți o conexiune din bara laterală sau adăugați una nouă.";
 "browserSharedGoogleClient" = "Această conexiune folosește ID-ul de client Google Drive partajat al rclone, care este retras treptat și va înceta să funcționeze. Adăugați din nou conexiunea cu propriul ID de client.";
+"browserDisconnect" = "Deconectează";
+"browserDisconnectedTitle" = "Deconectat";
+"browserDisconnectedMessage" = "Sesiunea cu „%@” a fost închisă.";
+"browserConnect" = "Conectează";
+"sessionOpen" = "Sesiune deschisă";
+"disconnectConfirmTitle" = "Vă deconectați de la „%@”?";
+"disconnectConfirmMessage" = "Conexiunile deschise către server se închid; redeschiderea în browser reconectează.";
+"disconnectTransfersTitle" = "Pe „%@” sunt transferuri în desfășurare";
+"disconnectTransfersMessage" = "Transferuri în desfășurare: %ld. Pot continua (conexiunea se închide când se termină) sau pot fi întrerupte (le reluați mai târziu; fișierul neterminat începe de la capăt). Nu se pierd date.";
+"disconnectKeepTransfers" = "Lasă-le să continue";
+"disconnectStopTransfers" = "Întrerupe și deconectează";
 "browserSharedClientSwitch" = "Această conexiune folosește aplicația partajată a rclone, care poate fi limitată sau închisă. Autentificați-vă din nou pentru a trece la aplicația proprie Descarcator.";
 "deleteRemoteTitle" = "Ștergeți elementele selectate (%ld) de pe server?";
 "deleteRemoteMessage" = "Pe „%@”, majoritatea serverelor șterg elementele definitiv; acțiunea nu poate fi anulată.";
@@ -355,6 +366,7 @@
 "settingsRclonePasswordMessage" = "Parola este salvată în portchei, iar rclone este repornit.";
 "settingsRclonePasswordSave" = "Salvează";
 "settingsRcloneBackup" = "Copia în text simplu a fișierului vechi: %@. Conține încă parolele dvs.; mutați-o în Coș când nu mai aveți nevoie de ea.";
+"settingsConfirmDisconnect" = "Întreabă înainte de deconectare";
 "settingsRcloneEncryptNote" = "Criptarea protejează fișierul pe disc, în copiile de rezervă și în dosarele sincronizate. Parola este citită cu instrumentul security din macOS, deci programele care rulează în numele dvs. o pot citi totuși.";
 "settingsRcloneTerminal" = "Utilizare în Terminal";
 "settingsRcloneTerminalNote" = "rclone din Terminal cere parola configurației dacă aceste rânduri nu rulează mai întâi; adăugați-le în ~/.zshrc pentru a fi permanente.";

@@ -86,9 +86,20 @@ struct RemoteBrowserView: View {
                 }
                 Button(settings.t(.buttonCancel), role: .cancel) { newFolderName = "" }
             }
+        } else if let name = model.disconnectedRemote, model.selectedRemoteName == name {
+            ContentUnavailableView {
+                Label(settings.t(.browserDisconnectedTitle), systemImage: "eject.circle")
+            } description: {
+                Text(settings.t(.browserDisconnectedMessage, OpenSafety.visibleName(name)))
+            } actions: {
+                Button(settings.t(.browserConnect)) { model.reconnect(name) }
+                    .disabled(model.engineStates[.rclone]?.isRunning != true)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ContentUnavailableView(settings.t(.browserNoConnection), systemImage: "server.rack",
                                    description: Text(settings.t(.browserNoConnectionHint)))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -194,6 +205,14 @@ struct RemoteBrowserView: View {
                 Label(settings.t(.browserReload), systemImage: "arrow.clockwise")
             }
             .help(settings.t(.browserReload))
+
+            Button {
+                model.requestDisconnect(state.remote.name)
+            } label: {
+                Label(settings.t(.browserDisconnect), systemImage: "eject")
+            }
+            .help(settings.t(.browserDisconnect))
+            .accessibilityIdentifier("descarcator.browser.disconnect")
         }
         ToolbarItemGroup(placement: .secondaryAction) {
             Button {

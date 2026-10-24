@@ -982,6 +982,100 @@ struct AppModelTests {
         #expect(fixture.settings.remoteStartFolders["ftp-son 2"] == nil)
     }
 
+    /// Bağlantıyı kesme (⌘Y): tarayıcı oturumu biter ve rclone yalnızca bu bağlantının arka ucunu bırakır; sunucu tarafındaki
+    /// FTP bağlantıları kapanır (sunucu sürecinin uçları `lsof` ile sayılır), başka bir bağlantınınki açık kalır. Süren
+    /// aktarımlar sorulmadan kesilmez: sürerlerse bağlantı onlar bitince kapanır, duraklatılırlarsa hemen.
+    @Test func disconnectClosesOnlyThatRemotesConnections() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let served = fixture.root.appendingPathComponent("ftp", isDirectory: true)
+        try FileManager.default.createDirectory(at: served, withIntermediateDirectories: true)
+        try Data("merhaba".utf8).write(to: served.appendingPathComponent("not.txt"))
+        try Data(repeating: 5, count: 4_000_000).write(to: served.appendingPathComponent("buyuk.bin"))
+        let (server, port) = try await fixture.serveFTP(served, user: "berk", password: "test-parolasi")
+        let (otherServer, otherPort) = try await fixture.serveFTP(served)
+        func open(_ process: EngineProcess, _ port: UInt16) -> Int { fixture.ftpConnections(to: port, from: process.pid) ?? -1 }
+        func throttle(_ limit: Int) {
+            fixture.settings.downloadLimitKB = limit
+            fixture.settings.uploadLimitKB = limit
+            model.applyEngineSettings()
+        }
+        func browse(_ name: String) async -> Bool {
+            model.sidebarSelection = .remote(name)
+            model.reconnect(name)
+            return await waitUntil(model, timeout: 15) { model.browser?.remote.name == name && model.browser?.entries.count == 2 }
+        }
+
+        try await model.saveConnection(ConnectionDraft(name: "ftp", profile: .ftp, values: [
+            .host: "127.0.0.1", .port: String(port), .user: "berk", .password: "test-parolasi",
+        ]), mode: .new)
+        try await model.saveConnection(ConnectionDraft(name: "diger", profile: .ftp, values: [.host: "127.0.0.1", .port: String(otherPort)],
+                                                       isAnonymous: true), mode: .new)
+        #expect(await browse("diger"))
+        #expect(await browse("ftp"))
+        #expect(await waitUntil(model, timeout: 10) { open(server, port) >= 1 && open(otherServer, otherPort) >= 1 })
+        #expect(model.openSessions == ["ftp", "diger"] && model.disconnectTarget() == "ftp")
+
+        // Aktarım yok, onay kapalı: hemen kesilir; yalnızca bu sunucunun bağlantıları kapanır.
+        model.requestDisconnect()
+        #expect(await waitUntil(model, timeout: 10) { open(server, port) == 0 })
+        #expect(model.browser == nil && model.disconnectedRemote == "ftp" && model.alert == nil)
+        #expect(!model.openSessions.contains("ftp") && model.disconnectTarget() == nil)
+        #expect(open(otherServer, otherPort) >= 1 && model.openSessions.contains("diger"), "başka bağlantının oturumu açık kalır")
+
+        // Bağlan: oturum yeniden açılır. "Bağlantıyı kesmeden önce sor" açıkken önce onay istenir.
+        #expect(await browse("ftp"))
+        #expect(await waitUntil(model, timeout: 10) { open(server, port) >= 1 && model.openSessions.contains("ftp") })
+        fixture.settings.confirmDisconnect = true
+        model.requestDisconnect("ftp")
+        let confirmation = try #require(model.alert)
+        #expect(confirmation.secondaryAction == nil && model.browser != nil)
+        let confirm = try #require(confirmation.action)
+        model.alert = nil
+        confirm()
+        #expect(await waitUntil(model, timeout: 10) { open(server, port) == 0 && model.browser == nil })
+        fixture.settings.confirmDisconnect = false
+
+        // Süren aktarım, "Sürsünler": aktarım biter, bağlantı ancak sonra kapanır.
+        #expect(await browse("ftp"))
+        throttle(400)
+        model.download([try #require(model.browser?.entries.first { $0.name == "buyuk.bin" })])
+        #expect(await waitUntil(model) { model.transfers.contains { $0.name == "buyuk.bin" && $0.status == .downloading } })
+        let kept = try #require(model.transfers.first { $0.name == "buyuk.bin" }?.id)
+        model.requestDisconnect("ftp")
+        let question = try #require(model.alert)
+        #expect(question.secondaryAction != nil)
+        let keepRunning = try #require(question.action)
+        model.alert = nil
+        keepRunning()
+        #expect(await waitUntil(model, timeout: 10) { model.browser == nil && model.pendingDisconnects.contains("ftp") })
+        #expect(model.transfer(kept)?.status == .downloading && open(server, port) >= 1, "aktarım sürerken bağlantı açık kalır")
+        #expect(model.openSessions.contains("ftp"))
+        throttle(0)
+        #expect(await waitUntil(model, timeout: 60) { model.transfer(kept)?.status == .completed })
+        #expect(await waitUntil(model, timeout: 10) { open(server, port) == 0 && !model.pendingDisconnects.contains("ftp") })
+        #expect(!model.openSessions.contains("ftp"))
+
+        // "Duraklat ve Bağlantıyı Kes": aktarım duraklatılır (sonra sürdürülebilir), bağlantı hemen kapanır.
+        #expect(await browse("ftp"))
+        throttle(400)
+        model.download([try #require(model.browser?.entries.first { $0.name == "buyuk.bin" })])
+        #expect(await waitUntil(model) { model.transfers.contains { $0.name == "buyuk.bin" && $0.id != kept && $0.status == .downloading } })
+        let stopped = try #require(model.transfers.first { $0.name == "buyuk.bin" && $0.id != kept }?.id)
+        model.requestDisconnect("ftp")
+        let stop = try #require(model.alert?.secondaryAction)
+        model.alert = nil
+        stop()
+        #expect(await waitUntil(model, timeout: 10) { model.browser == nil && model.transfer(stopped)?.status == .paused })
+        // rclone işinin durması (en çok 30 sn beklenir) ve arka ucun bırakılması.
+        #expect(await waitUntil(model, timeout: 60) { !model.openSessions.contains("ftp") && open(server, port) == 0 })
+        #expect(model.pendingDisconnects.isEmpty && model.transfer(stopped).map(AppModel.canResume) == true)
+        #expect(open(otherServer, otherPort) >= 1)
+        throttle(0)
+    }
+
     /// rclone yarım dosya adını kaynaktan ve hedeften türetir: durdurulan iş bitmeden yeni iş başlarsa eski işin
     /// temizliği yeni işin `.partial` dosyasını siler ("chtimes … .partial: no such file or directory"). Duraklatıp
     /// hemen sürdürmek, eski iş bitene kadar yeni işi bekletmelidir.
@@ -1097,7 +1191,16 @@ struct ViewRenderTests {
             RemoteEntry(path: "Belgeler/2026/rapor.pdf", name: "rapor.pdf", size: 1_234_567, modified: Date(timeIntervalSince1970: 1_791_000_000), isDirectory: false),
         ])
         model.sidebarSelection = .remote("ev-nas")
+        // Kenar çubuğunda açık oturum işareti; araç çubuğunda Bağlantıyı Kes.
+        model.sessionsForPreview(["ev-nas"])
         render(ContentView(), model: model, settings: settings, name: "\(code)-browser")
+        // Bağlantısı kesilen bağlantı: "Bağlantı kesildi" ve Bağlan düğmesi.
+        let browsing = model.browser
+        model.browser = nil
+        model.sessionsForPreview([], disconnected: "ev-nas")
+        render(ContentView(), model: model, settings: settings, name: "\(code)-browser-disconnected")
+        model.browser = browsing
+        model.sessionsForPreview(["ev-nas"])
         // rclone'un paylaşılan Google istemci kimliğini kullanan Drive bağlantısı uyarı şeridi gösterir.
         let sharedDrive = RemoteConnection(name: "Drive", type: "drive")
         #expect(sharedDrive.usesSharedGoogleClient)

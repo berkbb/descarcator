@@ -140,6 +140,17 @@
 "browserNoConnection" = "No connection selected";
 "browserNoConnectionHint" = "Choose a connection in the sidebar or add a new one.";
 "browserSharedGoogleClient" = "This connection uses rclone's shared Google Drive client ID, which is being retired and will stop working. Add the connection again with your own client ID.";
+"browserDisconnect" = "Disconnect";
+"browserDisconnectedTitle" = "Disconnected";
+"browserDisconnectedMessage" = "The session with “%@” was closed.";
+"browserConnect" = "Connect";
+"sessionOpen" = "Session open";
+"disconnectConfirmTitle" = "Disconnect from “%@”?";
+"disconnectConfirmMessage" = "Open connections to the server are closed; opening it in the browser again reconnects.";
+"disconnectTransfersTitle" = "Transfers are in progress on “%@”";
+"disconnectTransfersMessage" = "Transfers in progress: %ld. They can keep running (the connection closes when they finish) or be paused (resume them later; the unfinished file starts over). No data is lost.";
+"disconnectKeepTransfers" = "Keep Running";
+"disconnectStopTransfers" = "Pause and Disconnect";
 "browserSharedClientSwitch" = "This connection uses rclone's shared app, which can be rate-limited or shut down. Sign in again to switch to Descarcator's own app.";
 "deleteRemoteTitle" = "Delete the selected items (%ld) from the server?";
 "deleteRemoteMessage" = "On “%@”, most servers delete items permanently; this cannot be undone.";
@@ -355,6 +366,7 @@
 "settingsRclonePasswordMessage" = "The password is saved in your Keychain and rclone is restarted.";
 "settingsRclonePasswordSave" = "Save";
 "settingsRcloneBackup" = "Plain-text copy of the old file: %@. It still contains your passwords; move it to the Trash when you no longer need it.";
+"settingsConfirmDisconnect" = "Ask before disconnecting";
 "settingsRcloneEncryptNote" = "Encryption protects the file on disk, in backups and in synced folders. The password is read with macOS's security tool, so programs running as you can still read it.";
 "settingsRcloneTerminal" = "Using it in Terminal";
 "settingsRcloneTerminalNote" = "rclone in Terminal asks for the configuration password unless these lines run first; add them to ~/.zshrc to make it permanent.";

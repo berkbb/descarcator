@@ -110,8 +110,11 @@ public enum LKey: String, CaseIterable, Sendable {
     case browserName, browserSize, browserModified, browserDownload, browserUpload, browserUploadHelp
     case browserNewFolder, browserNewFolderTitle, browserNewFolderPlaceholder, browserNewFolderCreate, browserDelete
     case browserOpen, browserUp, browserReload, browserEmpty, browserErrorTitle, browserNoConnection
-    case browserNoConnectionHint, browserSharedGoogleClient, browserSharedClientSwitch, deleteRemoteTitle
-    case deleteRemoteMessage, deleteRemoteButton, uploadReplaceTitle, uploadReplaceButton, toastUploadAdded
+    case browserNoConnectionHint, browserSharedGoogleClient, browserDisconnect, browserDisconnectedTitle
+    case browserDisconnectedMessage, browserConnect, sessionOpen, disconnectConfirmTitle, disconnectConfirmMessage
+    case disconnectTransfersTitle, disconnectTransfersMessage, disconnectKeepTransfers, disconnectStopTransfers
+    case browserSharedClientSwitch, deleteRemoteTitle, deleteRemoteMessage, deleteRemoteButton, uploadReplaceTitle
+    case uploadReplaceButton, toastUploadAdded
     // Bağlantılar
     case connectionTitle, connectionSubtitle, connectionKind, connectionName, connectionNamePrompt
     case connectionStorageNote, connectionOAuthNote, connectionHelp, connectionSave, connectionEditTitle
@@ -160,10 +163,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsRcloneConfig, settingsRcloneConfigDefault, settingsRcloneConfigNote, settingsConnectionList
     case settingsNoConnections, settingsRcloneSecurity, settingsRcloneEncrypt, settingsRcloneEncrypted
     case settingsRcloneNotEncrypted, settingsRcloneEnterPassword, settingsRclonePasswordTitle
-    case settingsRclonePasswordMessage, settingsRclonePasswordSave, settingsRcloneBackup, settingsRcloneEncryptNote
-    case settingsRcloneTerminal, settingsRcloneTerminalNote, settingsRcloneCopy, settingsEngineStatus
-    case settingsEnginePath, settingsEngineSource, settingsEngineBundled, settingsEngineCustom, settingsEngineChoose
-    case settingsEngineChooseMessage, settingsEngineUseBundled, settingsEnginesNote
+    case settingsRclonePasswordMessage, settingsRclonePasswordSave, settingsRcloneBackup, settingsConfirmDisconnect
+    case settingsRcloneEncryptNote, settingsRcloneTerminal, settingsRcloneTerminalNote, settingsRcloneCopy
+    case settingsEngineStatus, settingsEnginePath, settingsEngineSource, settingsEngineBundled, settingsEngineCustom
+    case settingsEngineChoose, settingsEngineChooseMessage, settingsEngineUseBundled, settingsEnginesNote
     // Hakkında ve lisanslar
     case aboutVersion, aboutPoweredBy, aboutEngineCredit, aboutRepository, aboutCopyright, aboutAppLicense
     case aboutAria2License, aboutTransmissionLicense, aboutRcloneLicense, aboutNotices, licensePublisher, licenseLabel

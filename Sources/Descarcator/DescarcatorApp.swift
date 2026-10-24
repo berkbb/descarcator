@@ -165,6 +165,10 @@ struct AppCommands: Commands {
                 if let name = model.selectedRemoteName { Task { await model.beginDuplicateConnection(name) } }
             }
             .disabled(model.selectedRemoteName == nil || model.engineStates[.rclone]?.isRunning != true)
+            // Cyberduck'taki gibi ⌘Y: tarayıcıda açık bağlantının oturumunu kapatır.
+            Button(settings.t(.browserDisconnect)) { model.requestDisconnect() }
+                .keyboardShortcut("y", modifiers: .command)
+                .disabled(model.disconnectTarget() == nil)
         }
 
         CommandMenu(settings.t(.menuTransfer)) {
