@@ -16,6 +16,8 @@
 "menuAddLinks" = "Adaugă linkuri…";
 "menuOpenTorrent" = "Deschide fișier torrent…";
 "menuNewConnection" = "Conexiune nouă…";
+"menuEditConnection" = "Editează conexiunea…";
+"menuDuplicateConnection" = "Duplică conexiunea…";
 "menuTransfer" = "Transferuri";
 "menuResume" = "Reia";
 "menuPause" = "Întrerupe";
@@ -154,6 +156,14 @@
 "connectionOAuthNote" = "Pentru Google Drive, OneDrive, SharePoint, Dropbox, Box și pCloud vă autentificați în browser: alegeți-le din meniul Tip.";
 "connectionHelp" = "Ajutor pentru configurarea rclone";
 "connectionSave" = "Conectează și salvează";
+"connectionEditTitle" = "Editează conexiunea";
+"connectionDuplicateTitle" = "Duplică conexiunea";
+"connectionEditSubtitle" = "Modificările se salvează în configurația rclone; parolele lăsate goale rămân neschimbate.";
+"connectionSaveChanges" = "Salvează";
+"connectionAnonymous" = "Autentificare anonimă";
+"connectionEditLimited" = "Celelalte setări ale acestui tip de conexiune se modifică cu „rclone config” în Terminal.";
+"connectionEditSignInNote" = "Pentru a schimba contul sau ID-ul de client, autentificați-vă din nou.";
+"connectionRenameBusy" = "Această conexiune are transferuri în desfășurare. Întrerupeți-le sau așteptați să se termine înainte de a o redenumi.";
 "connectionRemove" = "Elimină conexiunea…";
 "connectionProblemName" = "Numele poate conține doar litere, cifre, spații și _ - . + @ și nu poate începe cu spațiu sau -.";
 "connectionProblemNameInUse" = "Există deja o conexiune cu acest nume.";
@@ -194,6 +204,9 @@
 "fieldEndpoint" = "Punct de acces";
 "fieldDomain" = "Domeniu";
 "fieldOptional" = "opțional";
+"fieldUnchanged" = "neschimbat";
+"fieldStartFolder" = "Dosar de pornire";
+"fieldStartFolderPrompt" = "opțional, ex. Documente/2026";
 "fieldClientID" = "ID client";
 "fieldClientSecret" = "Secret client";
 "setupBrowserDescarcator" = "Autentificați-vă în %@ în browser și permiteți accesul pentru Descarcator.";

@@ -77,10 +77,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case appName, appTagline, unknown, buttonCancel, buttonOK, buttonChoose, buttonClose, buttonShowInFinder
     case speedFormat, unitKBps, searchPrompt, subtitleActive
     // Menüler
-    case menuAbout, menuAddLinks, menuOpenTorrent, menuNewConnection, menuTransfer, menuResume, menuPause
-    case menuResumeAll, menuPauseAll, menuRetry, menuReveal, menuCopySource, menuRemove, menuRemoveAndTrash
-    case menuRemoveCompleted, menuInspector, menuWebsite, menuEngineWebsite, menuVerify, menuReannounce
-    case panelOpenTorrent
+    case menuAbout, menuAddLinks, menuOpenTorrent, menuNewConnection, menuEditConnection, menuDuplicateConnection
+    case menuTransfer, menuResume, menuPause, menuResumeAll, menuPauseAll, menuRetry, menuReveal, menuCopySource
+    case menuRemove, menuRemoveAndTrash, menuRemoveCompleted, menuInspector, menuWebsite, menuEngineWebsite
+    case menuVerify, menuReannounce, panelOpenTorrent
     // Araç çubuğu
     case toolbarAddLinks, toolbarOpenTorrent, toolbarNewConnection, toolbarResume, toolbarPause, toolbarRemove
     case toolbarInspector, statusBarDownload, statusBarUpload
@@ -114,7 +114,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case deleteRemoteMessage, deleteRemoteButton, uploadReplaceTitle, uploadReplaceButton, toastUploadAdded
     // Bağlantılar
     case connectionTitle, connectionSubtitle, connectionKind, connectionName, connectionNamePrompt
-    case connectionStorageNote, connectionOAuthNote, connectionHelp, connectionSave, connectionRemove
+    case connectionStorageNote, connectionOAuthNote, connectionHelp, connectionSave, connectionEditTitle
+    case connectionDuplicateTitle, connectionEditSubtitle, connectionSaveChanges, connectionAnonymous
+    case connectionEditLimited, connectionEditSignInNote, connectionRenameBusy, connectionRemove
     case connectionProblemName, connectionProblemNameInUse, connectionProblemMissing, connectionProblemPort
     case connectionProblemURL, removeConnectionTitle, removeConnectionMessage, removeConnectionButton
     case connectionStorageEncrypted, connectionSignIn, connectionBrowserNote, connectionGoogleNote
@@ -122,8 +124,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case connectionOwnClientToggle, connectionDescarcatorApp, connectionGoogleDrives, connectionMicrosoftNoteOwnApp
     case connectionReauthorize, connectionS3Providers, connectionS3Other, connectionSuggestions, connectionS3Note
     case connectionDAVNote, fieldHost, fieldPort, fieldUser, fieldPassword, fieldKeyFile, fieldURL, fieldVendor
-    case fieldAccessKey, fieldSecretKey, fieldRegion, fieldEndpoint, fieldDomain, fieldOptional, fieldClientID
-    case fieldClientSecret
+    case fieldAccessKey, fieldSecretKey, fieldRegion, fieldEndpoint, fieldDomain, fieldOptional, fieldUnchanged
+    case fieldStartFolder, fieldStartFolderPrompt, fieldClientID, fieldClientSecret
     // Tarayıcıda oturum açma
     case setupBrowserDescarcator, reauthTitle, reauthSubtitle, setupReauthVerifyFailed, toastReauthorized
     case setupWorking, setupBrowser, setupBrowserHint, setupOpenBrowser, setupContinue, setupTryAgain, setupTimedOut

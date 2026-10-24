@@ -277,6 +277,36 @@ public struct RcloneClient: Sendable {
         if let error = result["Error"]?.string, !error.isEmpty { throw RPCError.engine(error) }
     }
 
+    /// Düzenlenen bağlantıyı yazar: bölüm `edit.values` ile baştan yazılır, yeni yazılan gizli değerler `obscure` ile
+    /// eklenir (rclone yalnızca parola türündeki seçenekleri gizler; ör. S3 gizli anahtarı düz kalır). Ad değiştiyse
+    /// bölüm önce yeni adla yazılır ve eksiksiz yazıldığı denetlenir; eski bölüm ancak sonra silinir.
+    public func saveRemote(name: String, edit: ConnectionEdit, replacing previous: String? = nil) async throws {
+        do {
+            try await replaceRemote(name: name, values: edit.values)
+        } catch {
+            // Oturumu yazarken sunucuya bağlanan arka uçlar (ör. iCloud) hata verse de bölümü yazar; eksiksizse sürer.
+            guard previous != nil, try await hasAll(edit.values, in: name) else { throw error }
+        }
+        if !edit.secrets.isEmpty {
+            let result = try await call("config/update", [
+                "name": .string(name), "parameters": .object(edit.secrets.mapValues(JSONValue.string)),
+                "opt": ["obscure": true, "nonInteractive": true],
+            ], timeout: 60)
+            if let error = result["Error"]?.string, !error.isEmpty { throw RPCError.engine(error) }
+        }
+        guard let previous, previous != name else { return }
+        guard try await hasAll(edit.values, in: name) else {
+            try? await deleteRemote(name)
+            throw RPCError.engine("the connection could not be written under its new name")
+        }
+        try await deleteRemote(previous)
+    }
+
+    private func hasAll(_ values: [String: String], in name: String) async throws -> Bool {
+        let written = try await section(name)
+        return values.allSatisfy { written[$0.key] == $0.value }
+    }
+
     /// Anahtarları bölümden siler (`config/unset`). - Returns: Gerçekten silinen anahtarlar.
     @discardableResult
     public func unset(_ name: String, keys: [String]) async throws -> [String] {

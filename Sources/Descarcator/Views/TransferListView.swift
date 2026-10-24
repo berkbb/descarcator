@@ -24,6 +24,15 @@ struct SidebarView: View {
                         .help(remote.type)
                         .tag(SidebarItem.remote(remote.name))
                         .contextMenu {
+                            Button(settings.t(.menuEditConnection), systemImage: "pencil") {
+                                Task { await model.beginEditConnection(remote.name) }
+                            }
+                            .disabled(model.engineStates[.rclone]?.isRunning != true)
+                            Button(settings.t(.menuDuplicateConnection), systemImage: "plus.square.on.square") {
+                                Task { await model.beginDuplicateConnection(remote.name) }
+                            }
+                            .disabled(model.engineStates[.rclone]?.isRunning != true)
+                            Divider()
                             if model.canReauthorize(remote) {
                                 Button(settings.t(.connectionReauthorize), systemImage: "person.badge.key") {
                                     Task { await model.beginReauthorization(remote.name) }

@@ -16,6 +16,8 @@
 "menuAddLinks" = "Bağlantı Ekle…";
 "menuOpenTorrent" = "Torrent Dosyası Aç…";
 "menuNewConnection" = "Yeni Bağlantı…";
+"menuEditConnection" = "Bağlantıyı Düzenle…";
+"menuDuplicateConnection" = "Bağlantıyı Çoğalt…";
 "menuTransfer" = "Aktarımlar";
 "menuResume" = "Sürdür";
 "menuPause" = "Duraklat";
@@ -154,6 +156,14 @@
 "connectionOAuthNote" = "Google Drive, OneDrive, SharePoint, Dropbox, Box ve pCloud'da tarayıcıda oturum açılır: Tür menüsünden seçin.";
 "connectionHelp" = "rclone yapılandırma yardımı";
 "connectionSave" = "Bağlan ve Kaydet";
+"connectionEditTitle" = "Bağlantıyı Düzenle";
+"connectionDuplicateTitle" = "Bağlantıyı Çoğalt";
+"connectionEditSubtitle" = "Değişiklikler rclone yapılandırmasına kaydedilir; boş bırakılan parolalar değişmez.";
+"connectionSaveChanges" = "Kaydet";
+"connectionAnonymous" = "Anonim oturum aç";
+"connectionEditLimited" = "Bu bağlantı türünün diğer ayarları Terminal'de “rclone config” ile değiştirilir.";
+"connectionEditSignInNote" = "Hesabı ya da istemci kimliğini değiştirmek için yeniden oturum açın.";
+"connectionRenameBusy" = "Bu bağlantının süren aktarımları var. Adını değiştirmeden önce onları duraklatın ya da bitmelerini bekleyin.";
 "connectionRemove" = "Bağlantıyı Kaldır…";
 "connectionProblemName" = "Ad yalnızca harf, rakam, boşluk ve _ - . + @ içerebilir; boşluk ya da - ile başlayamaz.";
 "connectionProblemNameInUse" = "Bu adda bir bağlantı zaten var.";
@@ -194,6 +204,9 @@
 "fieldEndpoint" = "Uç nokta";
 "fieldDomain" = "Etki alanı";
 "fieldOptional" = "isteğe bağlı";
+"fieldUnchanged" = "değişmedi";
+"fieldStartFolder" = "Başlangıç klasörü";
+"fieldStartFolderPrompt" = "isteğe bağlı, ör. Belgeler/2026";
 "fieldClientID" = "İstemci kimliği";
 "fieldClientSecret" = "İstemci gizli anahtarı";
 "setupBrowserDescarcator" = "Tarayıcıda %@ hesabınızla oturum açın ve Descarcator'a erişim izni verin.";

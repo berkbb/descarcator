@@ -6,6 +6,7 @@ import SwiftUI
 /// Yeni Bağlantı sayfası. Tür menüsü Cyberduck'taki gibi bölümlenmiş bağlantı profillerinden oluşur (dosya aktarımı,
 /// nesne depolama ve S3 uyumlu sağlayıcılar alt menüsü, bulut sürücüler). Sunucular rclone yapılandırmasına eklenir;
 /// Google Drive, OneDrive, SharePoint, Dropbox, Box ve pCloud için tarayıcıda oturum açılır (`RemoteSetup`).
+/// Aynı sayfa bağlantı düzenlemede (⌘E) ve çoğaltmada da kullanılır: gizli değerler gösterilmez, boş bırakılırsa değişmez.
 struct NewConnectionSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
@@ -16,11 +17,25 @@ struct NewConnectionSheet: View {
     @State private var confirmsEncryption = false
     /// Descarcator'ın kaydı olan hizmette kullanıcı kendi istemci kimliğini girmek istiyor (gelişmiş).
     @State private var usesOwnClient: Bool
+    private let mode: NewConnectionRequest.Mode
 
     init(request: NewConnectionRequest = NewConnectionRequest()) {
         _draft = State(initialValue: request.draft)
         _usesOwnClient = State(initialValue: !(request.draft.values[.clientID] ?? "").isEmpty)
+        mode = request.mode
     }
+
+    /// Düzenlenen ya da çoğaltılan bağlantının bölümü (yeni bağlantıda nil).
+    private var original: [String: String]? { mode.section }
+
+    /// Formda ayar alanları gösterilir. Tarayıcıda oturum açılan ve Descarcator'ın tanımadığı bağlantılar düzenlenirken
+    /// yalnızca ad ve başlangıç klasörü değişir.
+    private var editsSettings: Bool {
+        guard let original else { return true }
+        return ConnectionProfile.matching(type: original["type"] ?? "", values: original).map { !$0.usesBrowserSignIn } ?? false
+    }
+
+    private var editedName: String? { if case .edit(let name, _) = mode { name } else { nil } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -36,8 +51,12 @@ struct NewConnectionSheet: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
-                        Text(settings.t(.connectionTitle)).font(.headline)
-                        Text(settings.t(.connectionSubtitle))
+                        switch mode {
+                        case .new: Text(settings.t(.connectionTitle)).font(.headline)
+                        case .edit: Text(settings.t(.connectionEditTitle)).font(.headline)
+                        case .duplicate: Text(settings.t(.connectionDuplicateTitle)).font(.headline)
+                        }
+                        Text(settings.t(original == nil ? .connectionSubtitle : .connectionEditSubtitle))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -116,22 +135,33 @@ struct NewConnectionSheet: View {
         choice.help == choice.value ? choice.value : OpenSafety.visibleName(choice.help) + " — " + choice.value
     }
 
-    /// Tür menüsü: Cyberduck'taki gibi bölümler; S3 uyumlu sağlayıcılar Amazon S3'ün altında bir alt menüdür.
+    /// Tür menüsü: Cyberduck'taki gibi bölümler; S3 uyumlu sağlayıcılar Amazon S3'ün altında bir alt menüdür. Düzenlerken
+    /// yalnızca aynı rclone arka ucunun profilleri (ör. FTP ve FTP-SSL, S3 sağlayıcıları) seçilebilir.
+    @ViewBuilder
     private var typeMenu: some View {
+        let sections = ConnectionProfile.menuSections.map { section in
+            section.filter { original == nil || $0.kind == draft.kind }
+        }.filter { !$0.isEmpty }
         LabeledContent(settings.t(.connectionKind)) {
-            Menu {
-                ForEach(Array(ConnectionProfile.menuSections.enumerated()), id: \.offset) { index, section in
-                    if index > 0 { Divider() }
-                    profilePicker(section)
-                    if section.contains(.amazonS3) {
-                        Menu(settings.t(.connectionS3Providers)) { profilePicker(ConnectionProfile.s3Providers) }
+            if editsSettings {
+                Menu {
+                    ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
+                        if index > 0 { Divider() }
+                        profilePicker(section)
+                        if section.contains(.amazonS3) {
+                            Menu(settings.t(.connectionS3Providers)) { profilePicker(ConnectionProfile.s3Providers) }
+                        }
                     }
+                } label: {
+                    Label(settings.profileName(draft.profile), systemImage: draft.profile.systemImage)
                 }
-            } label: {
-                Label(settings.profileName(draft.profile), systemImage: draft.profile.systemImage)
+                .fixedSize()
+                .accessibilityIdentifier("descarcator.connection.type")
+            } else if let original, let profile = ConnectionProfile.matching(type: original["type"] ?? "", values: original) {
+                Label(settings.profileName(profile), systemImage: profile.systemImage)
+            } else {
+                Text(OpenSafety.visibleName(original?["type"] ?? ""))
             }
-            .fixedSize()
-            .accessibilityIdentifier("descarcator.connection.type")
         }
     }
 
@@ -150,21 +180,34 @@ struct NewConnectionSheet: View {
         draft.profile.usesBrowserSignIn && model.oauthRegistrations.client(forBackend: draft.kind.backend) != nil
     }
 
+    /// Formdaki sorunlar; düzenlemede bağlantının kendi adı kullanılabilir ve yalnızca ad değişebiliyorsa alanlar denetlenmez.
+    private var problems: [ConnectionDraft.Problem] {
+        let names = Set(model.remotes.map(\.name)).subtracting(editedName.map { [$0] } ?? [])
+        let problems = draft.problems(existingNames: names, keeping: original)
+        return editsSettings ? problems : problems.filter { $0 == .invalidName || $0 == .nameInUse }
+    }
+
     @ViewBuilder
     private var form: some View {
-        let problems = draft.problems(existingNames: Set(model.remotes.map(\.name)))
+        let problems = self.problems
         let clientFields: Set<ConnectionField> = [.clientID, .clientSecret]
         Form {
             typeMenu
             TextField(settings.t(.connectionName), text: $draft.name, prompt: Text(settings.t(.connectionNamePrompt)))
                 .accessibilityIdentifier("descarcator.connection.name")
-            ForEach(draft.profile.fields.filter { !clientFields.contains($0) }) { field in
-                fieldView(field)
+            if editsSettings {
+                if draft.profile.allowsAnonymous {
+                    Toggle(settings.t(.connectionAnonymous), isOn: $draft.isAnonymous)
+                        .accessibilityIdentifier("descarcator.connection.anonymous")
+                }
+                ForEach(draft.profile.fields.filter { !clientFields.contains($0) && !draft.isHidden($0) }) { field in
+                    fieldView(field)
+                }
             }
-            if hasDescarcatorClient {
+            if original == nil, hasDescarcatorClient {
                 Toggle(settings.t(.connectionOwnClientToggle), isOn: $usesOwnClient)
             }
-            if !hasDescarcatorClient || usesOwnClient {
+            if original == nil, !hasDescarcatorClient || usesOwnClient {
                 ForEach(draft.profile.fields.filter { clientFields.contains($0) }) { field in
                     fieldView(field)
                 }
@@ -175,10 +218,12 @@ struct NewConnectionSheet: View {
                         .buttonStyle(.link)
                 }
             }
+            TextField(settings.t(.fieldStartFolder), text: $draft.startFolder, prompt: Text(settings.t(.fieldStartFolderPrompt)))
+                .accessibilityIdentifier("descarcator.connection.startFolder")
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
-        .frame(minHeight: draft.profile.usesBrowserSignIn ? 200 : 300)
+        .frame(minHeight: !editsSettings ? 170 : draft.profile.usesBrowserSignIn ? 240 : 340)
 
         notes
 
@@ -210,7 +255,9 @@ struct NewConnectionSheet: View {
             Spacer()
             Button(settings.t(.buttonCancel), role: .cancel) { close() }
                 .keyboardShortcut(.cancelAction)
-            Button(settings.t(draft.kind.usesBrowserSignIn ? .connectionSignIn : .connectionSave)) { save() }
+            Button(settings.t(original != nil ? .connectionSaveChanges : draft.kind.usesBrowserSignIn ? .connectionSignIn : .connectionSave)) {
+                save()
+            }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.glassProminent)
                 .disabled(!problems.isEmpty || isSaving || model.engineStates[.rclone]?.isRunning != true)
@@ -220,7 +267,24 @@ struct NewConnectionSheet: View {
 
     @ViewBuilder
     private var notes: some View {
-        if draft.kind.usesBrowserSignIn {
+        if !editsSettings {
+            if draft.profile.usesBrowserSignIn || original.flatMap({ OAuthService.forBackend($0["type"] ?? "") }) != nil {
+                HStack(alignment: .firstTextBaseline) {
+                    Label(settings.t(.connectionEditSignInNote), systemImage: "person.badge.key")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if let name = editedName, let remote = model.remotes.first(where: { $0.name == name }), model.canReauthorize(remote) {
+                        Button(settings.t(.connectionReauthorize)) { Task { await model.beginReauthorization(name) } }
+                            .disabled(model.engineStates[.rclone]?.isRunning != true)
+                    }
+                }
+            } else {
+                Label(settings.t(.connectionEditLimited), systemImage: "terminal")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        } else if draft.kind.usesBrowserSignIn {
             let descarcatorClient = draft.usesDescarcatorClient(model.oauthRegistrations)
             Label(settings.t(.connectionBrowserNote), systemImage: "person.badge.key")
                 .font(.caption)
@@ -273,14 +337,29 @@ struct NewConnectionSheet: View {
                   systemImage: "lock.doc")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Label(settings.t(.connectionOAuthNote), systemImage: "person.badge.key")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            if original == nil {
+                Label(settings.t(.connectionOAuthNote), systemImage: "person.badge.key")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
     private func save() {
         error = nil
+        if original != nil {
+            isSaving = true
+            Task {
+                do {
+                    try await model.saveConnection(draft, mode: mode)
+                    dismiss()
+                } catch {
+                    self.error = settings.engineError(error)
+                }
+                isSaving = false
+            }
+            return
+        }
         if draft.kind.usesBrowserSignIn {
             // Oturum açma belirteci düz metin dosyaya yazılmasın: yapılandırma önce şifrelenir.
             if model.rcloneConfigState == .encrypted {
@@ -305,7 +384,10 @@ struct NewConnectionSheet: View {
     @ViewBuilder
     private func fieldView(_ field: ConnectionField) -> some View {
         let binding = Binding(get: { draft.values[field] ?? "" }, set: { draft.values[field] = $0 })
-        let prompt = draft.profile.required.contains(field) ? nil : Text(settings.t(.fieldOptional))
+        // Düzenlemede saklı gizli değer gösterilmez: alan boş bırakılırsa değişmez.
+        let keepsSecret = field.isSecret && original?[field.parameter]?.isEmpty == false
+        let prompt = keepsSecret ? Text(settings.t(.fieldUnchanged))
+            : draft.profile.required.contains(field) ? nil : Text(settings.t(.fieldOptional))
         if let choices = field.choices {
             Picker(settings.t(field.titleKey), selection: Binding(get: { binding.wrappedValue.isEmpty ? choices[0] : binding.wrappedValue },
                                                                    set: { binding.wrappedValue = $0 })) {

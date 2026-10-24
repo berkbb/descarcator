@@ -49,8 +49,30 @@ struct AddLinksRequest: Identifiable {
 
 /// Bağlantı sayfası; `draft` formu önceden doldurur.
 struct NewConnectionRequest: Identifiable {
+    enum Mode: Equatable {
+        case new
+        /// Var olan bağlantı; `section` yapılandırmadaki değerleridir (gizli değerler gösterilmez).
+        case edit(name: String, section: [String: String])
+        /// Var olan bağlantının yeni adla kopyası (tarayıcıda oturum açılmayan bağlantılar; parolalar kopyalanır).
+        case duplicate(section: [String: String])
+
+        var section: [String: String]? {
+            switch self {
+            case .new: nil
+            case .edit(_, let section), .duplicate(let section): section
+            }
+        }
+    }
+
     let id = UUID()
     var draft = ConnectionDraft()
+    var mode: Mode = .new
+}
+
+/// Bağlantı değiştirilemedi.
+enum ConnectionChangeError: Error, Equatable {
+    /// Bağlantının süren aktarımları var (ad değiştirilirse işleri eski adla sürerdi).
+    case transfersActive
 }
 
 /// Uzak dosya tarayıcısının durumu (Cyberduck'taki gibi).
@@ -115,6 +137,8 @@ final class AppModel {
     @ObservationIgnored var configureSetup: ((RemoteSetup) -> Void)?
     /// Vazgeçilen kurulumların, silinene kadar listede gösterilmeyen bağlantıları.
     @ObservationIgnored private var removingRemotes: Set<String> = []
+    /// Tarayıcıda oturum açılan yeni bağlantıların başlangıç klasörü (kurulum bitince kaydedilir).
+    @ObservationIgnored private var pendingStartFolders: [String: String] = [:]
     /// Vazgeçilen kurulumların süren temizliği (bağlantı adına göre). Aynı adla yeni kurulum ya da yeniden oturum açma
     /// bunu bekler: yoksa yarım yazılmış bölümü başlangıç hâli sanıp sonra geri yazabilirdi.
     @ObservationIgnored private var setupCleanups: [String: Task<Void, Never>] = [:]
@@ -882,6 +906,12 @@ final class AppModel {
         return transfers.filter { filter.matches($0) && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) }
     }
 
+    /// Kenar çubuğunda seçili bağlantının adı.
+    var selectedRemoteName: String? {
+        if case .remote(let name) = sidebarSelection { return name }
+        return nil
+    }
+
     var isBrowsingRemote: Bool {
         if case .remote = sidebarSelection { return true }
         return false
@@ -916,7 +946,7 @@ final class AppModel {
     func selectRemote(_ name: String) {
         guard let remote = remotes.first(where: { $0.name == name }) else { return }
         if browser?.remote.name != remote.name {
-            browser = RemoteBrowserState(remote: remote, path: "")
+            browser = RemoteBrowserState(remote: remote, path: settings.startFolder(for: name))
             browserSelection = []
             Task { await reloadBrowser() }
         }
@@ -1072,14 +1102,127 @@ final class AppModel {
         newConnectionRequest = NewConnectionRequest()
     }
 
-    /// Bağlantıyı rclone yapılandırmasına ekler ve kökünü listeleyerek dener.
+    /// Bağlantıyı rclone yapılandırmasına ekler ve tarayıcıda açar (başlangıç klasörüyle).
     func addConnection(_ draft: ConnectionDraft) async throws {
         guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
         let name = draft.name.trimmingCharacters(in: .whitespaces)
         try await client.createRemote(name: name, type: draft.kind.backend, parameters: draft.parameters)
+        settings.setStartFolder(draft.startFolder, for: name)
         await refreshRemotes()
         sidebarSelection = .remote(name)
         selectRemote(name)
+    }
+
+    // MARK: - Düzenleme ve çoğaltma
+
+    /// Bağlantı Düzenle sayfası (Cyberduck'ta ⌘E): değerler yapılandırmadan okunur, gizli değerler gösterilmez.
+    func beginEditConnection(_ name: String) async {
+        guard let client = await rclone.client else {
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.errorEngineUnreachable))
+            return
+        }
+        do {
+            let section = try await client.section(name)
+            let draft = ConnectionDraft.editing(name: name, section: section, startFolder: settings.startFolder(for: name))
+                ?? ConnectionDraft(name: name, startFolder: settings.startFolder(for: name))
+            newConnectionRequest = NewConnectionRequest(draft: draft, mode: .edit(name: name, section: section))
+        } catch {
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+        }
+    }
+
+    /// Bağlantının kopyası: ayarları ve parolaları yeni adla kopyalanır. Tarayıcıda oturum açılan hizmetlerde oturum
+    /// belirteci kopyalanmaz (iki bağlantı aynı belirteci yenileyince biri geçersiz kalabilir; ör. Box): sayfa aynı hizmet
+    /// ve istemci kimliğiyle yeni bir oturum açmak üzere açılır.
+    func beginDuplicateConnection(_ name: String) async {
+        guard let client = await rclone.client else {
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.errorEngineUnreachable))
+            return
+        }
+        do {
+            let section = try await client.section(name)
+            let copyName = ConnectionDraft.copyName(of: name, existing: Set(remotes.map(\.name)))
+            let startFolder = settings.startFolder(for: name)
+            guard var draft = ConnectionDraft.editing(name: copyName, section: section, startFolder: startFolder) else {
+                // Tanınmayan arka uç: bölüm olduğu gibi kopyalanır.
+                newConnectionRequest = NewConnectionRequest(draft: ConnectionDraft(name: copyName, startFolder: startFolder),
+                                                            mode: .duplicate(section: section))
+                return
+            }
+            if draft.profile.usesBrowserSignIn {
+                if let own = section["client_id"], !own.isEmpty, !(remotes.first { $0.name == name }?.usesDescarcatorClient(oauthRegistrations) ?? false) {
+                    draft.values[.clientID] = own
+                    draft.values[.clientSecret] = section["client_secret"]
+                } else {
+                    draft.values[.clientID] = nil
+                }
+                newConnectionRequest = NewConnectionRequest(draft: draft)
+            } else {
+                newConnectionRequest = NewConnectionRequest(draft: draft, mode: .duplicate(section: section))
+            }
+        } catch {
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+        }
+    }
+
+    /// Düzenlenen ya da çoğaltılan bağlantıyı kaydeder. Ad değişirse süren aktarım olmamalı; sıradaki ve duraklatılmış
+    /// aktarımlar ve başlangıç klasörü yeni ada taşınır.
+    func saveConnection(_ draft: ConnectionDraft, mode: NewConnectionRequest.Mode) async throws {
+        guard case .new = mode else {
+            guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
+            let name = draft.name.trimmingCharacters(in: .whitespaces)
+            switch mode {
+            case .new:
+                break
+            case .edit(let previous, let section):
+                if name != previous, hasActiveTransfers(on: previous) { throw ConnectionChangeError.transfersActive }
+                // Liste yenilenince eski ad seçimden düşer; açık olduğu önceden bilinmeli.
+                let wasOpen = browser?.remote.name == previous || selectedRemoteName == previous
+                try await client.saveRemote(name: name, edit: draft.edit(of: section), replacing: previous)
+                settings.setStartFolder(nil, for: previous)
+                settings.setStartFolder(draft.startFolder, for: name)
+                if name != previous { moveReferences(from: previous, to: name) }
+                await refreshRemotes()
+                if wasOpen {
+                    browser = nil
+                    sidebarSelection = .remote(name)
+                    selectRemote(name)
+                }
+            case .duplicate(let section):
+                try await client.saveRemote(name: name, edit: draft.edit(of: section))
+                settings.setStartFolder(draft.startFolder, for: name)
+                await refreshRemotes()
+                sidebarSelection = .remote(name)
+                selectRemote(name)
+            }
+            return
+        }
+        try await addConnection(draft)
+    }
+
+    /// Bağlantıyı kullanan sıradaki ya da süren aktarım var.
+    func hasActiveTransfers(on remote: String) -> Bool {
+        records.values.contains { record in
+            guard record.status.isActive, let spec = record.rclone else { return false }
+            return spec.srcFs.hasPrefix(remote + ":") || spec.dstFs.hasPrefix(remote + ":")
+        }
+    }
+
+    /// Adı değişen bağlantının aktarım kayıtları (rclone işi, kaynak) yeni adı kullanır.
+    private func moveReferences(from old: String, to new: String) {
+        let oldFs = old + ":"
+        let newFs = new + ":"
+        func moved(_ text: String) -> String { text.hasPrefix(oldFs) ? newFs + text.dropFirst(oldFs.count) : text }
+        for (id, record) in records where id.engine == .rclone {
+            guard var spec = record.rclone, spec.srcFs.hasPrefix(oldFs) || spec.dstFs.hasPrefix(oldFs) else { continue }
+            spec.srcFs = moved(spec.srcFs)
+            spec.dstFs = moved(spec.dstFs)
+            records[id]?.rclone = spec
+            records[id]?.source = record.source.map(moved)
+            recordsDirty = true
+        }
+        saveRecords(force: true)
+        rebuildTransfers()
     }
 
     /// S3 uç nokta ve bölge önerilerini rclone'dan bir kez okur (rclone çalışmıyorsa sonra yeniden denenir).
@@ -1098,7 +1241,9 @@ final class AppModel {
             if remoteSetup == nil { alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.errorEngineUnreachable)) }
             return
         }
-        let setup = RemoteSetup(name: draft.name.trimmingCharacters(in: .whitespaces), profile: draft.profile,
+        let name = draft.name.trimmingCharacters(in: .whitespaces)
+        pendingStartFolders[name] = draft.startFolder
+        let setup = RemoteSetup(name: name, profile: draft.profile,
                                 usesDescarcatorClient: draft.usesDescarcatorClient(oauthRegistrations), client: client,
                                 settings: settings, openURL: { [weak self] in self?.openURL($0) })
         start(setup, parameters: draft.parameters(using: oauthRegistrations))
@@ -1178,6 +1323,7 @@ final class AppModel {
             showToast(settings.t(.toastReauthorized, OpenSafety.visibleName(setup.name)), systemImage: "checkmark.circle.fill")
             if browser?.remote.name == setup.name { await reloadBrowser() }
         } else {
+            settings.setStartFolder(pendingStartFolders.removeValue(forKey: setup.name), for: setup.name)
             sidebarSelection = .remote(setup.name)
             selectRemote(setup.name)
         }
@@ -1192,7 +1338,10 @@ final class AppModel {
         guard let setup = remoteSetup else { return }
         remoteSetup = nil
         let removes = setup.mode == .create
-        if removes { removingRemotes.insert(setup.name) }
+        if removes {
+            removingRemotes.insert(setup.name)
+            pendingStartFolders[setup.name] = nil
+        }
         let previous = setupCleanups[setup.name]
         let cleanup = Task {
             await previous?.value
@@ -1389,6 +1538,7 @@ final class AppModel {
             action: { [weak self] in
                 Task {
                     try? await self?.rclone.client?.deleteRemote(name)
+                    self?.settings.setStartFolder(nil, for: name)
                     await self?.refreshRemotes()
                 }
             },

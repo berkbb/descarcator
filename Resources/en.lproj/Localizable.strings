@@ -16,6 +16,8 @@
 "menuAddLinks" = "Add Links…";
 "menuOpenTorrent" = "Open Torrent File…";
 "menuNewConnection" = "New Connection…";
+"menuEditConnection" = "Edit Connection…";
+"menuDuplicateConnection" = "Duplicate Connection…";
 "menuTransfer" = "Transfers";
 "menuResume" = "Resume";
 "menuPause" = "Pause";
@@ -154,6 +156,14 @@
 "connectionOAuthNote" = "Google Drive, OneDrive, SharePoint, Dropbox, Box and pCloud sign in through your browser: choose them in the Type menu.";
 "connectionHelp" = "rclone configuration help";
 "connectionSave" = "Connect and Save";
+"connectionEditTitle" = "Edit Connection";
+"connectionDuplicateTitle" = "Duplicate Connection";
+"connectionEditSubtitle" = "Changes are saved in the rclone configuration; passwords left empty stay unchanged.";
+"connectionSaveChanges" = "Save";
+"connectionAnonymous" = "Anonymous sign-in";
+"connectionEditLimited" = "Other settings of this connection type are changed with “rclone config” in Terminal.";
+"connectionEditSignInNote" = "To change the account or the client ID, sign in again.";
+"connectionRenameBusy" = "This connection has transfers in progress. Pause them or let them finish before renaming it.";
 "connectionRemove" = "Remove Connection…";
 "connectionProblemName" = "The name may contain only letters, digits, spaces and _ - . + @, and cannot start with a space or -.";
 "connectionProblemNameInUse" = "A connection with this name already exists.";
@@ -194,6 +204,9 @@
 "fieldEndpoint" = "Endpoint";
 "fieldDomain" = "Domain";
 "fieldOptional" = "optional";
+"fieldUnchanged" = "unchanged";
+"fieldStartFolder" = "Start folder";
+"fieldStartFolderPrompt" = "optional, e.g. Documents/2026";
 "fieldClientID" = "Client ID";
 "fieldClientSecret" = "Client secret";
 "setupBrowserDescarcator" = "Sign in to %@ in your browser and allow access for Descarcator.";

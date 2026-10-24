@@ -89,6 +89,45 @@ final class Fixture {
         return (process, port)
     }
 
+    /// Yerel FTP sunucusu (`rclone serve ftp`, yalnızca 127.0.0.1). Kullanıcı verilmezse rclone'un varsayılanı geçerlidir:
+    /// yalnızca "anonymous" kullanıcısı, her parolayla. - Returns: Sunucu süreci ve kapısı.
+    @discardableResult
+    func serveFTP(_ directory: URL, user: String? = nil, password: String? = nil) async throws -> (process: EngineProcess, port: UInt16) {
+        let port = try #require(LoopbackPort.free())
+        // Kullanıcı ve parola, uygulamadaki gibi komut satırına değil ortam değişkenlerine (rclone'un RCLONE_<SEÇENEK>) yazılır.
+        var environment: [String: String] = [:]
+        if let user { environment["RCLONE_USER"] = user }
+        if let password { environment["RCLONE_PASS"] = password }
+        let process = EngineProcess(executableURL: try #require(vendoredEngine(.rclone)),
+                                    // Test diskte değiştirdiği dosyaları hemen görsün (VFS klasör önbelleği yok).
+                                    arguments: ["serve", "ftp", directory.path, "--addr", "127.0.0.1:\(port)", "--config", "/dev/null",
+                                                "--dir-cache-time", "0s"],
+                                    environment: EngineProcess.baseEnvironment(extra: environment))
+        try process.start()
+        helpers.append(process)
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline, ftpConnections(to: port, from: nil) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        return (process, port)
+    }
+
+    /// 127.0.0.1:`port` ile kurulmuş TCP bağlantıları (`lsof`). `pid` verilirse yalnızca o sürecin uçları sayılır;
+    /// verilmezse sunucu dinliyorsa 0 (dinlemiyorsa nil) döner.
+    func ftpConnections(to port: UInt16, from pid: Int32?) -> Int? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
+        process.arguments = pid.map { ["-nP", "-a", "-p", String($0), "-iTCP@127.0.0.1:\(port)", "-sTCP:ESTABLISHED"] }
+            ?? ["-nP", "-iTCP@127.0.0.1:\(port)", "-sTCP:LISTEN"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return nil }
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        let lines = output.split(separator: "\n").count
+        if pid == nil { return lines > 1 ? 0 : nil }
+        return max(0, lines - 1)
+    }
+
     /// İnternete çıkamayan ayrı bir `rclone rcd` (düz metin yapılandırma): HTTP ve HTTPS istekleri kapalı bir yerel
     /// vekil kapısına yönelir; 127.0.0.1 (sahte OAuth sağlayıcısı, rclone'un 53682 sunucusu) vekilden hiç geçmez.
     /// Oturum açma sonrası adımlar ve deneme listelemesi Google ya da Microsoft'a gidilmeden, hızla hata verir.
@@ -811,6 +850,138 @@ struct AppModelTests {
         #expect(try await client.remotes().map(\.name) == ["Paylaşılan"])
     }
 
+    /// Bağlantı düzenleme (⌘E), ad değiştirme, çoğaltma, başlangıç klasörü ve anonim FTP; testin başlattığı yerel FTP
+    /// sunucularıyla (`rclone serve ftp`, yalnızca 127.0.0.1).
+    @Test func connectionsAreEditedRenamedAndDuplicated() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let client = try #require(await model.rclone.client)
+        let served = fixture.root.appendingPathComponent("ftp", isDirectory: true)
+        try FileManager.default.createDirectory(at: served.appendingPathComponent("Belgeler"), withIntermediateDirectories: true)
+        try Data("merhaba".utf8).write(to: served.appendingPathComponent("Belgeler/not.txt"))
+        let port = try await fixture.serveFTP(served, user: "berk", password: "test-parolasi").port
+        let anonymousPort = try await fixture.serveFTP(served).port
+        func lists(_ name: String, _ path: String = "Belgeler") async -> Bool {
+            (try? await client.list(RemoteConnection(name: name, type: "ftp"), path: path).contains { $0.name == "not.txt" }) == true
+        }
+
+        // Yeni bağlantı başlangıç klasöründe açılır; parola gizlenerek yazılır.
+        let draft = ConnectionDraft(name: "ftp-sunucu", profile: .ftp,
+                                    values: [.host: "127.0.0.1", .port: String(port), .user: "berk", .password: "test-parolasi"],
+                                    startFolder: "/Belgeler/")
+        try await model.saveConnection(draft, mode: .new)
+        #expect(model.browser?.path == "Belgeler" && fixture.settings.startFolder(for: "ftp-sunucu") == "Belgeler")
+        #expect(await waitUntil(model, timeout: 15) { model.browser?.entries.map(\.name) == ["not.txt"] })
+        let stored = try await client.section("ftp-sunucu")
+        #expect(stored["pass"]?.isEmpty == false && stored["pass"] != "test-parolasi")
+
+        // Düzenleme: değerler okunur, parola gösterilmez; ad değişir, parola boş bırakılır (değişmez).
+        await model.beginEditConnection("ftp-sunucu")
+        let request = try #require(model.newConnectionRequest)
+        guard case .edit(let previous, let section) = request.mode else {
+            Issue.record("düzenleme sayfası açılmadı")
+            return
+        }
+        #expect(previous == "ftp-sunucu" && request.draft.values[.host] == "127.0.0.1" && request.draft.values[.password] == nil)
+        #expect(request.draft.startFolder == "Belgeler" && request.draft.profile == .ftp)
+        var edited = request.draft
+        edited.name = "ftp-yeni"
+        #expect(edited.problems(existingNames: [], keeping: section).isEmpty)
+        try await model.saveConnection(edited, mode: request.mode)
+        model.newConnectionRequest = nil
+        #expect(model.remotes.map(\.name) == ["ftp-yeni"])
+        #expect(try await client.section("ftp-yeni")["pass"] == stored["pass"])
+        #expect(fixture.settings.startFolder(for: "ftp-yeni") == "Belgeler" && fixture.settings.remoteStartFolders["ftp-sunucu"] == nil)
+        #expect(model.sidebarSelection == .remote("ftp-yeni"))
+        #expect(await waitUntil(model, timeout: 15) { model.browser?.remote.name == "ftp-yeni" && model.browser?.entries.map(\.name) == ["not.txt"] })
+
+        // Yazılan parola rclone'da gizlenir: yanlış parolayla listelenemez, doğrusuyla listelenir.
+        var password = try #require(ConnectionDraft.editing(name: "ftp-yeni", section: try await client.section("ftp-yeni"),
+                                                            startFolder: "Belgeler"))
+        password.values[.password] = "yanlis"
+        try await model.saveConnection(password, mode: .edit(name: "ftp-yeni", section: try await client.section("ftp-yeni")))
+        #expect(!(await lists("ftp-yeni")))
+        password.values[.password] = "test-parolasi"
+        try await model.saveConnection(password, mode: .edit(name: "ftp-yeni", section: try await client.section("ftp-yeni")))
+        #expect(await lists("ftp-yeni"))
+        #expect(try await client.section("ftp-yeni")["pass"] != "test-parolasi")
+
+        // Süren aktarım varken ad değişmez; duraklatılınca değişir, aktarım yeni adla sürer.
+        try Data(repeating: 3, count: 6_000_000).write(to: served.appendingPathComponent("Belgeler/buyuk.bin"))
+        fixture.settings.downloadLimitKB = 300
+        fixture.settings.uploadLimitKB = 300
+        model.applyEngineSettings()
+        await model.reloadBrowser()
+        model.download([try #require(model.browser?.entries.first { $0.name == "buyuk.bin" })])
+        #expect(await waitUntil(model) { model.transfers.contains { $0.name == "buyuk.bin" && $0.status == .downloading } })
+        let id = try #require(model.transfers.first { $0.name == "buyuk.bin" }?.id)
+        #expect(model.hasActiveTransfers(on: "ftp-yeni"))
+        var renamed = try #require(ConnectionDraft.editing(name: "ftp-son", section: try await client.section("ftp-yeni")))
+        await #expect(throws: ConnectionChangeError.transfersActive) {
+            try await model.saveConnection(renamed, mode: .edit(name: "ftp-yeni", section: try await client.section("ftp-yeni")))
+        }
+        model.pause([id])
+        #expect(await waitUntil(model) { model.transfer(id)?.status == .paused })
+        renamed.startFolder = ""
+        try await model.saveConnection(renamed, mode: .edit(name: "ftp-yeni", section: try await client.section("ftp-yeni")))
+        #expect(model.remotes.map(\.name) == ["ftp-son"] && model.browser?.path == "")
+        #expect(model.transfer(id)?.source?.hasPrefix("ftp-son:") == true)
+        fixture.settings.downloadLimitKB = 0
+        fixture.settings.uploadLimitKB = 0
+        model.applyEngineSettings()
+        model.resume([id])
+        #expect(await waitUntil(model, timeout: 60) { model.transfer(id)?.status == .completed })
+
+        // Çoğaltma: ayarlar ve gizlenmiş parola yeni adla kopyalanır.
+        await model.beginDuplicateConnection("ftp-son")
+        let copy = try #require(model.newConnectionRequest)
+        guard case .duplicate = copy.mode else {
+            Issue.record("çoğaltma sayfası açılmadı")
+            return
+        }
+        #expect(copy.draft.name == "ftp-son 2")
+        try await model.saveConnection(copy.draft, mode: copy.mode)
+        model.newConnectionRequest = nil
+        #expect(try await client.section("ftp-son 2")["pass"] == client.section("ftp-son")["pass"])
+        #expect(await lists("ftp-son 2"))
+        #expect(model.sidebarSelection == .remote("ftp-son 2"))
+
+        // Anonim FTP: sunucu yalnızca "anonymous" kullanıcısını kabul eder.
+        let anonymous = ConnectionDraft(name: "anonim", profile: .ftp, values: [.host: "127.0.0.1", .port: String(anonymousPort)],
+                                        isAnonymous: true)
+        try await model.saveConnection(anonymous, mode: .new)
+        #expect(try await client.section("anonim")["user"] == "anonymous")
+        #expect(await lists("anonim"))
+        var named = try #require(ConnectionDraft.editing(name: "anonim", section: try await client.section("anonim")))
+        #expect(named.isAnonymous)
+        named.isAnonymous = false
+        named.values[.user] = "berk"
+        named.values[.password] = "test-parolasi"
+        try await model.saveConnection(named, mode: .edit(name: "anonim", section: try await client.section("anonim")))
+        #expect(!(await lists("anonim")), "adı olan kullanıcı bu sunucuda reddedilir")
+
+        // Tarayıcıda oturum açılan bağlantı çoğaltılınca belirteç kopyalanmaz: aynı istemciyle yeni oturum açılır.
+        try await client.createRemote(name: "drive-kendi", type: "drive", parameters: [
+            "client_id": "kendi-kimlik", "client_secret": "kendi-gizli", "token": #"{"access_token":"x","token_type":"Bearer"}"#,
+        ])
+        await model.refreshRemotes()
+        await model.beginDuplicateConnection("drive-kendi")
+        let signIn = try #require(model.newConnectionRequest)
+        #expect(signIn.mode == .new && signIn.draft.profile == .googleDrive && signIn.draft.name == "drive-kendi 2")
+        #expect(signIn.draft.values[.clientID] == "kendi-kimlik" && signIn.draft.values[.clientSecret] == "kendi-gizli")
+        model.newConnectionRequest = nil
+
+        // Kaldırılan bağlantının başlangıç klasörü ayarlardan silinir.
+        fixture.settings.setStartFolder("Belgeler", for: "ftp-son 2")
+        model.requestRemoveConnection("ftp-son 2")
+        let remove = try #require(model.alert?.action)
+        remove()
+        #expect(await until { !model.remotes.contains { $0.name == "ftp-son 2" } })
+        #expect(fixture.settings.remoteStartFolders["ftp-son 2"] == nil)
+    }
+
     /// rclone yarım dosya adını kaynaktan ve hedeften türetir: durdurulan iş bitmeden yeni iş başlarsa eski işin
     /// temizliği yeni işin `.partial` dosyasını siler ("chtimes … .partial: no such file or directory"). Duraklatıp
     /// hemen sürdürmek, eski iş bitene kadar yeni işi bekletmelidir.
@@ -950,6 +1121,17 @@ struct ViewRenderTests {
         // En uzun ilk sayfa bağlantısı ("… Microsoft SharePoint").
         render(NewConnectionSheet(request: NewConnectionRequest(draft: ConnectionDraft(name: "SP", profile: .sharePoint))), model: model,
                settings: settings, size: NSSize(width: 560, height: 640), name: "\(code)-connection-sharepoint")
+        // Düzenleme (saklı parola "değişmedi"), anonim FTP ve oturum açılan bağlantının düzenlenmesi (yalnızca ad ve klasör).
+        render(NewConnectionSheet(request: NewConnectionRequest(
+            draft: ConnectionDraft(name: "ev-nas", profile: .sftp, values: [.host: "nas.local", .port: "22", .user: "berk"], startFolder: "Belgeler"),
+            mode: .edit(name: "ev-nas", section: ["type": "sftp", "host": "nas.local", "user": "berk", "pass": "gizli"]))),
+               model: model, settings: settings, size: NSSize(width: 560, height: 700), name: "\(code)-connection-edit")
+        render(NewConnectionSheet(request: NewConnectionRequest(
+            draft: ConnectionDraft(name: "ayna", profile: .ftp, values: [.host: "ftp.example.org"], isAnonymous: true))),
+               model: model, settings: settings, size: NSSize(width: 560, height: 640), name: "\(code)-connection-ftp-anonymous")
+        render(NewConnectionSheet(request: NewConnectionRequest(
+            draft: ConnectionDraft(name: "Drive", profile: .googleDrive), mode: .edit(name: "Drive", section: ["type": "drive", "token": "{}"]))),
+               model: model, settings: settings, size: NSSize(width: 560, height: 420), name: "\(code)-connection-edit-signin")
 
         // Tarayıcıyla oturum açma adımları (sayfa kapanınca kurulum bırakılır; her çizimde yenisi verilir).
         let phases: [(String, RemoteSetup.Phase)] = [

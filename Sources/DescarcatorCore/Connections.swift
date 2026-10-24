@@ -81,6 +81,9 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
 
     public var usesBrowserSignIn: Bool { kind.usesBrowserSignIn }
 
+    /// FTP sunucularında anonim oturum ("anonymous" kullanıcısı).
+    public var allowsAnonymous: Bool { kind == .ftp }
+
     /// Hizmetin genel yardım sayfası (`documentation` istemci kimliği bölümüne gidebilir; bu sayfanın başına gider).
     /// Yeni Bağlantı sayfasının ilk adımındaki "… oturum açma hakkında" bağlantısı bunu açar.
     public var helpPage: URL {
@@ -311,18 +314,117 @@ public enum ConnectionField: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Bağlantı düzenlemesinin yazılacak hâli: bölümün tüm değerleri (yapılandırmadaki biçimde, `noObscure` ile yazılır) ve
+/// kullanıcının yeni yazdığı gizli değerler (düz metin; rclone parola türündekileri gizleyerek ayrıca yazar).
+public struct ConnectionEdit: Equatable, Sendable {
+    public var values: [String: String]
+    public var secrets: [String: String]
+
+    public init(values: [String: String], secrets: [String: String] = [:]) {
+        self.values = values
+        self.secrets = secrets
+    }
+}
+
 /// Yeni bağlantı taslağı ve doğrulaması.
 public struct ConnectionDraft: Equatable, Sendable {
     public var name: String
     public var profile: ConnectionProfile
     public var values: [ConnectionField: String]
+    /// Tarayıcının açılışta gösterdiği klasör (rclone parametresi değildir; uygulama ayarlarında saklanır).
+    public var startFolder: String
+    /// FTP: anonim oturum (kullanıcı adı ve parola alanları kullanılmaz).
+    public var isAnonymous: Bool
 
     public var kind: ConnectionKind { profile.kind }
 
-    public init(name: String = "", profile: ConnectionProfile = .sftp, values: [ConnectionField: String] = [:]) {
+    public init(name: String = "", profile: ConnectionProfile = .sftp, values: [ConnectionField: String] = [:],
+                startFolder: String = "", isAnonymous: Bool = false) {
         self.name = name
         self.profile = profile
         self.values = values
+        self.startFolder = startFolder
+        self.isAnonymous = isAnonymous
+    }
+
+    /// Anonim FTP oturumunun kullanıcı adı ve parolası (rclone belgesindeki gibi; parola rclone'da gizlenir).
+    public static let anonymousUser = "anonymous"
+
+    /// Anonim oturumda kullanıcı adı ve parola alanları gösterilmez ve gönderilmez.
+    public func isHidden(_ field: ConnectionField) -> Bool {
+        isAnonymous && profile.allowsAnonymous && (field == .user || field == .password)
+    }
+
+    /// Yapılandırmadaki bir bağlantının düzenleme taslağı (gizli alanlar boş kalır: boş bırakılan gizli alan değişmez).
+    /// Descarcator'ın tanımadığı arka uçlarda nil.
+    public static func editing(name: String, section: [String: String], startFolder: String = "") -> ConnectionDraft? {
+        guard let type = section["type"], let profile = ConnectionProfile.matching(type: type, values: section) else { return nil }
+        var draft = ConnectionDraft(name: name, profile: profile, startFolder: startFolder)
+        for field in profile.fields where !field.isSecret {
+            if let value = section[field.parameter], !value.isEmpty { draft.values[field] = value }
+        }
+        if profile.davPath != nil, let url = section["url"], let range = url.range(of: "/remote.php/") {
+            draft.values[.host] = String(url[..<range.lowerBound])
+            draft.values[.user] = section["user"]
+        }
+        if profile.allowsAnonymous, section["user"] == anonymousUser {
+            draft.isAnonymous = true
+            draft.values[.user] = nil
+        }
+        return draft
+    }
+
+    /// Ad çakışmasız bir kopya adı: "ev-nas 2", "ev-nas 3"… (rclone adı en çok 64 karakter).
+    public static func copyName(of name: String, existing: Set<String>) -> String {
+        for number in 2...10_000 {
+            let suffix = " \(number)"
+            let candidate = String(name.prefix(64 - suffix.count)).trimmingCharacters(in: .whitespaces) + suffix
+            if !existing.contains(candidate) { return candidate }
+        }
+        return String(UUID().uuidString.prefix(8))
+    }
+
+    /// Var olan bölümün düzenlenmiş hâli. Formda olmayan anahtarlar (rclone'un kendi yazdıkları, belirteçler) korunur,
+    /// boş bırakılan gizli alanlar değişmez, boşaltılan alanlar silinir, önceki profilin sabit değerleri yenisininkilerle
+    /// değişir. Tarayıcıda oturum açılan ve tanınmayan bağlantılarda yalnızca ad değişebilir: değerler olduğu gibi kalır.
+    public func edit(of original: [String: String]) -> ConnectionEdit {
+        guard let type = original["type"], let originalProfile = ConnectionProfile.matching(type: type, values: original),
+              !profile.usesBrowserSignIn, !originalProfile.usesBrowserSignIn, profile.kind == originalProfile.kind else {
+            return ConnectionEdit(values: original)
+        }
+        var values = original
+        for key in originalProfile.fixed.keys where profile.fixed[key] == nil { values[key] = nil }
+        values.merge(profile.fixed) { $1 }
+        var secrets: [String: String] = [:]
+        for field in profile.fields where !isHidden(field) {
+            let text = value(field)
+            if field.isSecret {
+                if !text.isEmpty {
+                    secrets[field.parameter] = text
+                    values[field.parameter] = nil
+                }
+            } else {
+                values[field.parameter] = text.isEmpty ? nil : text
+            }
+        }
+        if profile.fields.contains(.vendor) { values["vendor"] = values["vendor"] ?? "other" }
+        if kind == .s3, values["access_key_id"] != nil { values["env_auth"] = "false" }
+        if let davPath = profile.davPath {
+            values["host"] = nil
+            values["url"] = Self.davURL(server: value(.host), user: value(.user), path: davPath)?.absoluteString
+        }
+        let wasAnonymous = originalProfile.allowsAnonymous && original["user"] == Self.anonymousUser
+        if isAnonymous, profile.allowsAnonymous {
+            values["user"] = Self.anonymousUser
+            if !wasAnonymous {
+                values["pass"] = nil
+                secrets["pass"] = Self.anonymousUser
+            }
+        } else if wasAnonymous, secrets["pass"] == nil {
+            // Saklı parola anonim oturumundur; artık adı olan kullanıcıya ait değildir.
+            values["pass"] = nil
+        }
+        return ConnectionEdit(values: values, secrets: secrets)
     }
 
     /// Arka ucun varsayılan profiliyle.
@@ -350,12 +452,14 @@ public struct ConnectionDraft: Equatable, Sendable {
         (values[field] ?? "").trimmingCharacters(in: field.isSecret ? [] : .whitespaces)
     }
 
-    public func problems(existingNames: Set<String>) -> [Problem] {
+    /// - Parameter original: Düzenlenen bağlantının bölümü; orada değeri olan gizli alan boş bırakılabilir (değişmez).
+    public func problems(existingNames: Set<String>, keeping original: [String: String]? = nil) -> [Problem] {
         var problems: [Problem] = []
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         if !Self.isValidName(trimmed) { problems.append(.invalidName) }
         if existingNames.contains(trimmed) { problems.append(.nameInUse) }
-        for field in profile.fields where profile.required.contains(field) {
+        for field in profile.fields where profile.required.contains(field) && !isHidden(field) {
+            if field.isSecret, original?[field.parameter]?.isEmpty == false { continue }
             if value(field).trimmingCharacters(in: .whitespaces).isEmpty { problems.append(.missing(field)) }
         }
         if profile.fields.contains(.port), let port = values[.port], !port.isEmpty {
@@ -379,8 +483,12 @@ public struct ConnectionDraft: Equatable, Sendable {
     /// rclone `config/create` parametreleri: profilin sabit değerleri ve dolu alanlar (boş değerler gönderilmez).
     public var parameters: [String: String] {
         var parameters = profile.fixed
-        for field in profile.fields where !value(field).isEmpty {
+        for field in profile.fields where !value(field).isEmpty && !isHidden(field) {
             parameters[field.parameter] = value(field)
+        }
+        if isAnonymous, profile.allowsAnonymous {
+            parameters["user"] = Self.anonymousUser
+            parameters["pass"] = Self.anonymousUser
         }
         if profile.fields.contains(.vendor) { parameters["vendor"] = parameters["vendor"] ?? "other" }
         if kind == .s3, parameters["access_key_id"] != nil { parameters["env_auth"] = "false" }

@@ -67,11 +67,12 @@ final class AppSettings {
         static let rcloneConfigPath = "rcloneConfigPath"
         static let rcloneEncryptConfig = "rcloneEncryptConfig"
         static let customEnginePaths = "customEnginePaths"
+        static let remoteStartFolders = "remoteStartFolders"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
             seedRatioLimit, peerPort, portForwarding, dht, pex, lpd, encryption, rcloneConfigPath, rcloneEncryptConfig,
-            customEnginePaths,
+            customEnginePaths, remoteStartFolders,
         ]
     }
 
@@ -131,6 +132,8 @@ final class AppSettings {
     var rcloneEncryptConfig: Bool? { didSet { defaults.set(rcloneEncryptConfig, forKey: Key.rcloneEncryptConfig) } }
     /// Paketteki motor yerine kullanılacak çalıştırılabilir dosyalar.
     var customEnginePaths: [String: String] { didSet { defaults.set(customEnginePaths, forKey: Key.customEnginePaths) } }
+    /// Bağlantı adına göre tarayıcının açılışta gösterdiği klasör (rclone yapılandırmasına yazılmaz).
+    var remoteStartFolders: [String: String] { didSet { defaults.set(remoteStartFolders, forKey: Key.remoteStartFolders) } }
 
     init(defaults: UserDefaults = .standard, bundle: Bundle = .main) {
         self.defaults = defaults
@@ -159,6 +162,7 @@ final class AppSettings {
         rcloneConfigPath = defaults.string(forKey: Key.rcloneConfigPath)
         rcloneEncryptConfig = defaults.object(forKey: Key.rcloneEncryptConfig) as? Bool
         customEnginePaths = (defaults.dictionary(forKey: Key.customEnginePaths) as? [String: String]) ?? [:]
+        remoteStartFolders = (defaults.dictionary(forKey: Key.remoteStartFolders) as? [String: String]) ?? [:]
     }
 
     static var systemDownloadsDirectory: URL {
@@ -192,6 +196,7 @@ final class AppSettings {
         rcloneConfigPath = nil
         rcloneEncryptConfig = nil
         customEnginePaths = [:]
+        remoteStartFolders = [:]
         // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.
         // "AppleLanguages" en sonda silinir: dil atanırken yeniden yazılıyordu.
         Key.all.forEach(defaults.removeObject(forKey:))
@@ -220,6 +225,14 @@ final class AppSettings {
     }
 
     func customEnginePath(_ kind: EngineKind) -> String? { customEnginePaths[kind.rawValue] }
+
+    /// Bağlantının başlangıç klasörü ("" kök).
+    func startFolder(for remote: String) -> String { RemotePath.normalized(remoteStartFolders[remote] ?? "") }
+
+    func setStartFolder(_ path: String?, for remote: String) {
+        let normalized = RemotePath.normalized(path ?? "")
+        if normalized.isEmpty { remoteStartFolders.removeValue(forKey: remote) } else { remoteStartFolders[remote] = normalized }
+    }
 
     func setCustomEnginePath(_ path: String?, for kind: EngineKind) {
         if let path, !path.isEmpty { customEnginePaths[kind.rawValue] = path } else { customEnginePaths.removeValue(forKey: kind.rawValue) }
@@ -306,6 +319,7 @@ final class AppSettings {
         case RcloneConfigError.passwordMissing: t(.errorRclonePasswordMissing)
         case RcloneConfigError.keychainFailed: t(.errorKeychain)
         case RcloneConfigError.unsupportedPassword: t(.errorRclonePasswordCharacters)
+        case ConnectionChangeError.transfersActive: t(.connectionRenameBusy)
         case RcloneConfigError.encryptionFailed(let message):
             message.isEmpty ? t(.errorRcloneEncryption) : t(.errorRcloneEncryption) + "\n" + OpenSafety.visibleName(message)
         default: OpenSafety.visibleName(error.localizedDescription)

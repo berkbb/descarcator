@@ -155,6 +155,16 @@ struct AppCommands: Commands {
             Divider()
             Button(settings.t(.menuNewConnection)) { model.beginNewConnection() }
                 .keyboardShortcut("k", modifiers: .command)
+            // Cyberduck'taki gibi ⌘E: kenar çubuğunda seçili bağlantıyı düzenler.
+            Button(settings.t(.menuEditConnection)) {
+                if let name = model.selectedRemoteName { Task { await model.beginEditConnection(name) } }
+            }
+            .keyboardShortcut("e", modifiers: .command)
+            .disabled(model.selectedRemoteName == nil || model.engineStates[.rclone]?.isRunning != true)
+            Button(settings.t(.menuDuplicateConnection)) {
+                if let name = model.selectedRemoteName { Task { await model.beginDuplicateConnection(name) } }
+            }
+            .disabled(model.selectedRemoteName == nil || model.engineStates[.rclone]?.isRunning != true)
         }
 
         CommandMenu(settings.t(.menuTransfer)) {

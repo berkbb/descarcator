@@ -50,6 +50,8 @@ enum WindowLayoutHarness {
         case oneDriveOtherDrives
         /// Yeni Bağlantı sayfasının ilk adımı, SharePoint (en uzun "… oturum açma hakkında" bağlantısı ve notlar).
         case firstPageSharePoint
+        /// Oturum açılan bağlantının düzenlenmesi: yalnızca ad ve başlangıç klasörü, not ve Yeniden Oturum Aç düğmesi.
+        case editSignInConnection
 
         var opensSheet: Bool { self != .browserSharedGoogle && self != .browserSwitchClient }
     }
@@ -114,9 +116,17 @@ enum WindowLayoutHarness {
                     state: "client_id_warning", option: "config_shared_client_id", type: "bool", defaultValue: "false",
                     choices: [.init(value: "true", help: "Yes"), .init(value: "false", help: "No")], isExclusive: true)))
             }
-            model.connectionSetupForPreview(scenario == .firstPageSharePoint ? nil : setup, configState: .encrypted)
-            model.newConnectionRequest = NewConnectionRequest(
-                draft: ConnectionDraft(name: scenario == .firstPageSharePoint ? "SP" : "", profile: scenario == .firstPageSharePoint ? .sharePoint : .sftp))
+            let formOnly = scenario == .firstPageSharePoint || scenario == .editSignInConnection
+            model.connectionSetupForPreview(formOnly ? nil : setup, configState: .encrypted)
+            switch scenario {
+            case .firstPageSharePoint:
+                model.newConnectionRequest = NewConnectionRequest(draft: ConnectionDraft(name: "SP", profile: .sharePoint))
+            case .editSignInConnection:
+                model.newConnectionRequest = NewConnectionRequest(draft: ConnectionDraft(name: drive.name, profile: .googleDrive),
+                                                                  mode: .edit(name: drive.name, section: ["type": "drive"]))
+            default:
+                model.newConnectionRequest = NewConnectionRequest()
+            }
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
             guard window.attachedSheet != nil else { return 3 }
         }
