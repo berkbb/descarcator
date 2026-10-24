@@ -16,6 +16,7 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
   - It ends the browsing session and makes rclone drop only that remote's cached backend, so idle FTP, SFTP and SMB connections close at once; other remotes and their jobs are not touched.
   - rclone v1.75.2 has no per-remote cache call, and `fscache/clear` empties the whole cache. In a test it failed a copy running on another FTP remote with "object not found", so it is not used. Any config write drops only that remote's entries, so Descarcator unsets a key that never exists (`config/unset`).
   - Running transfers are never cut silently. The user chooses **Keep Running** (the connection closes when they finish) or **Pause and Disconnect** (paused, resumable later); no data is lost either way.
+  - If a transfer is paused while rclone is still opening its file, that one connection can stay open until rclone's own 1-minute idle timeout. Global idle-timeout flags were not added because they stop the per-remote drop from working.
   - An optional **Ask before disconnecting** setting (Settings › Connections, off by default).
   - The sidebar marks remotes with an open session: open in the browser, used by a transfer, or used within rclone's 5-minute backend cache lifetime.
   - The browser then shows "Disconnected" with a **Connect** button.

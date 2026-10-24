@@ -1064,15 +1064,18 @@ struct AppModelTests {
         model.download([try #require(model.browser?.entries.first { $0.name == "buyuk.bin" })])
         #expect(await waitUntil(model) { model.transfers.contains { $0.name == "buyuk.bin" && $0.id != kept && $0.status == .downloading } })
         let stopped = try #require(model.transfers.first { $0.name == "buyuk.bin" && $0.id != kept }?.id)
+        #expect(open(otherServer, otherPort) >= 1, "başka bağlantının oturumu açık kalır")
         model.requestDisconnect("ftp")
         let stop = try #require(model.alert?.secondaryAction)
         model.alert = nil
         stop()
         #expect(await waitUntil(model, timeout: 10) { model.browser == nil && model.transfer(stopped)?.status == .paused })
-        // rclone işinin durması (en çok 30 sn beklenir) ve arka ucun bırakılması.
-        #expect(await waitUntil(model, timeout: 60) { !model.openSessions.contains("ftp") && open(server, port) == 0 })
-        #expect(model.pendingDisconnects.isEmpty && model.transfer(stopped).map(AppModel.canResume) == true)
-        #expect(open(otherServer, otherPort) >= 1)
+        // rclone işi durunca (en çok 30 sn beklenir) arka uç bırakılır ve oturum kapanır.
+        #expect(await waitUntil(model, timeout: 60) { !model.openSessions.contains("ftp") && model.pendingDisconnects.isEmpty })
+        #expect(model.transfer(stopped).map(AppModel.canResume) == true)
+        // Bağlantı çoğu zaman hemen kapanır. Aktarım rclone dosyayı açarken duraklatıldıysa rclone o bağlantıyı bırakılmış
+        // arka uca sonradan geri koyabilir; o zaman rclone'un boşta kalma süresiyle (1 dk) kapanır.
+        #expect(await waitUntil(model, timeout: 90) { open(server, port) == 0 })
         throttle(0)
     }
 

@@ -84,3 +84,4 @@
 - **Context:** Choosing how Disconnect makes rclone close idle FTP connections.
 - **Root Cause:** `fscache/clear` empties the whole backend cache and shuts the backends down. A copy running on another FTP remote then failed with "object not found".
 - **Guardrail:** Drop only the remote's own entries through a config write: `config/unset` of a key that never exists (`dropCachedBackend`). Probes and `disconnectClosesOnlyThatRemotesConnections` count the server-side connections with `lsof`.
+- **Also learned:** global backend flags such as `--ftp-idle-timeout` on `rcd` make rclone cache backends under a canonical name with a config suffix, and the per-remote drop then misses them (tried as an idle-timeout backstop; the first disconnect stopped closing anything). Keep backend defaults off the `rcd` command line.
