@@ -10,6 +10,13 @@ and controls it over a password-protected RPC channel bound to `127.0.0.1`. The 
 SHA-256, build flags and binary SHA-256 of every bundled engine are recorded in `Vendor/<engine>/SOURCE.txt` (inside
 the app as `<engine>-SOURCE.txt`). Users can replace any engine at any time (Settings › Engines).
 
+**Corresponding source.** Every Descarcator release is published together with
+`Descarcator-<version>-engine-sources.tar.gz`, from the same place as the `.dmg`. It contains the unmodified upstream
+source packages of aria2 and Transmission that the bundled binaries were built from, the scripts that built them,
+their `SOURCE.txt` build records and instructions to rebuild them. If you received Descarcator without this archive,
+ask the person or site you got it from, or download the source packages from the URLs in `<engine>-SOURCE.txt` and
+check them against the recorded SHA-256 digests.
+
 ## aria2
 
 - Author: Tatsuhiro Tsujikawa and contributors — https://aria2.github.io
@@ -25,9 +32,18 @@ the app as `<engine>-SOURCE.txt`). Users can replace any engine at any time (Set
 - Source code: https://github.com/transmission/transmission (release tarball `transmission-4.1.4.tar.xz`, SHA-256
   verified against the digest GitHub publishes for the release asset)
 - License: GNU General Public License, version 2 or version 3 (or any later version endorsed by Mnemosyne LLC), with
-  permission to link against OpenSSL. Some source files and bundled third-party libraries (libevent, libdeflate,
-  libnatpmp, miniupnpc, dht, libpsl, libutp, libb64 and others) carry more permissive licenses (MIT, BSD). The
-  combined text ships with the app as `transmission-License.txt`.
+  permission to link against OpenSSL. Some of its source files carry more permissive licenses.
+- Third-party libraries compiled into `transmission-daemon` from the copies inside the Transmission source package:
+  - BSD 3-Clause: libevent (© Niels Provos and Nick Mathewson), libnatpmp and miniupnpc (© Thomas Bernard)
+  - MIT: dht (© Juliusz Chroboczek), libdeflate (© Eric Biggers), libpsl (© Tim Rühsen), libutp (© BitTorrent,
+    Inc.), RapidJSON (© THL A29 Limited, a Tencent company, and Milo Yip), fast_float (© The fast_float authors),
+    {fmt} (© Victor Zverovich and {fmt} contributors)
+  - zlib: crcany (© Mark Adler)
+  - Boost Software License 1.0: small (© Alan Freitas), UTF8-CPP (© Nemanja Trifunovic), wide-integer
+    (© Christopher Kormanyos)
+  - Public domain: libb64, wildmat
+- The combined text — the license choice, the GPL texts and each library's own license with its copyright notice —
+  ships with the app as `transmission-License.txt` (sources: `Vendor/transmission/licenses/`).
 - Only `transmission-daemon` is built, from the unmodified upstream source, by `Scripts/build-transmission.sh`
   (CommonCrypto, macOS libcurl; GTK, Qt, the Mac client, the web interface, utilities and tests are not built). In
   Homebrew this program is part of the `transmission-cli` package.
@@ -42,12 +58,12 @@ the app as `<engine>-SOURCE.txt`). Users can replace any engine at any time (Set
 
 ## Copiator and Arhivar (derived components)
 
-Some components of Descarcator are derived from Copiator (GPL-3.0-or-later, © Babadogan Tech and Edu),
-https://github.com/berkbb/copiator-mac-universal, which in turn derives parts from Arhivar (MIT, © Berk Babadoğan),
-https://github.com/berkbb/arhivar-mac-universal: the child process guard, the sleep assertion, the open-safety
-helpers, the localization engine, the license viewer, the settings and window structure, the icon generator, the
-build and packaging scripts, and the test infrastructure. The derived code is distributed as part of Descarcator
-under GPL-3.0-or-later; Arhivar's original notice is kept below as the MIT license requires.
+Some components of Descarcator are derived from Copiator (GPL-3.0-or-later, © Babadogan Tech and Edu), which in turn
+derives parts from Arhivar (© Berk Babadoğan), https://github.com/berkbb/arhivar-mac-universal: the child process
+guard, the sleep assertion, the open-safety helpers, the localization engine, the license viewer, the settings and
+window structure, the icon generator, the build and packaging scripts, and the test infrastructure. The derived code is
+distributed as part of Descarcator under GPL-3.0-or-later. Those parts were taken from Arhivar while it was released
+under the MIT license (Arhivar is GPL-3.0 since October 2026), so Arhivar's original notice is kept below.
 
 ```
 MIT License
