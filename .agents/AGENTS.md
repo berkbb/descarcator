@@ -6,7 +6,7 @@
 
 ## 1. Project Identity & Mission
 
-**Descarcator** (`descarcator-mac-universal`, bundle id `com.babadogantech.descarcator`) is a native macOS 26 (Tahoe) universal (`arm64` + `x86_64`) download manager built with Swift 6.2 and SwiftUI (Liquid Glass). It is the sibling of **Arhivar** (archiver) and **Copiator** (copier) and combines a Transmission-style transfer queue with a Cyberduck-style remote file browser. It bundles three engines inside the app and runs each as a separate process controlled over a local RPC channel:
+**Descarcator** (`descarcator-mac-universal`, bundle id `com.babadogantech.descarcator`) is a native macOS 26 (Tahoe) universal (`arm64` + `x86_64`) download manager built with Swift 6.2 and SwiftUI (Liquid Glass). It is the sibling of **Arhivar** (archiver) and **Copiator** (copier) and combines one transfer queue for links, torrents and server transfers with a remote file browser. It bundles three engines inside the app and runs each as a separate process controlled over a local RPC channel:
 
 | Engine | Executable in `Contents/MacOS` | Role | Control channel |
 | :--- | :--- | :--- | :--- |

@@ -1,6 +1,6 @@
 # Descarcator
 
-A native download manager for macOS 26+, built with SwiftUI and Liquid Glass. It combines a Transmission-style transfer queue with a Cyberduck-style remote file browser.
+A native download manager for macOS 26+, built with SwiftUI and Liquid Glass. It combines one transfer queue for links, torrents and server transfers with a remote file browser.
 
 Three engines ship inside the app as universal (Apple Silicon + Intel) binaries that link only against macOS system libraries:
 
@@ -15,7 +15,7 @@ Three engines ship inside the app as universal (Apple Silicon + Intel) binaries 
 - **One queue for everything:** links, torrents and server transfers appear in a single list with status, progress, speed, time left, peers and ratio. Filters: All, Active, Seeding, Paused, Completed, Failed; search by name.
 - **Add links:** paste or drop any number of links (⌘N or ⌘V). Every line is routed to the right engine before you add it: `http`, `https`, `ftp` and Metalink go to aria2; `magnet:`, info hashes and `.torrent` links go to Transmission. Unsupported lines are shown, not silently dropped.
 - **Torrents:** open `.torrent` files (⌘O, Finder or drag and drop) and `magnet:` links from the browser; seeding with an optional ratio limit; DHT, PEX, local peer discovery, UPnP/NAT-PMP port forwarding and encryption settings; verify local data and ask trackers for more peers.
-- **Connect to servers (Cyberduck-style):** add SFTP, FTP/FTPS, WebDAV, S3-compatible, SMB and HTTP connections; browse folders, download files and folders, upload with a button or by dropping files on the window, create folders and delete (with confirmation). Remotes you set up with `rclone config` (Google Drive, Dropbox, OneDrive and 70+ others) appear automatically.
+- **Connect to servers:** add SFTP, FTP/FTPS, WebDAV, S3-compatible, SMB and HTTP connections; browse folders, download files and folders, upload with a button or by dropping files on the window, create folders and delete (with confirmation). Remotes you set up with `rclone config` (Google Drive, Dropbox, OneDrive and 70+ others) appear automatically.
 - **Resume:** aria2 and Transmission continue where they left off after quitting; server transfers can be paused and resumed.
 - **Safe by default:**
   - existing files are never overwritten: aria2 saves a second copy as `name.1.ext`, server downloads use Finder-style names (`report 2.pdf`), and uploads that would replace items on the server ask first;

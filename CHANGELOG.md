@@ -14,7 +14,7 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 ## [1.0.0] — 2026-10-24
 
 ### Added
-- First version: a native macOS 26 download manager, sibling of Arhivar and Copiator, combining a Transmission-style transfer queue with a Cyberduck-style remote file browser.
+- First version: a native macOS 26 download manager, sibling of Arhivar and Copiator, combining one transfer queue for links, torrents and server transfers with a remote file browser.
 - Bundled universal engines linked only against macOS system libraries: aria2 1.37.0 (HTTP, HTTPS, FTP, Metalink), transmission-daemon 4.1.4 (torrents, magnet links) and rclone v1.75.2 (SFTP, FTP, WebDAV, S3, SMB, HTTP and every rclone remote), each run as a separate process over a password-protected `127.0.0.1` RPC channel.
 - Reproducible engine scripts with SHA-256 verified sources: `build-aria2.sh`, `build-transmission.sh`, `fetch-rclone.sh`; provenance in `Vendor/<engine>/SOURCE.txt`.
 - Add Links sheet with per-line engine routing, `.torrent` / `.metalink` opening from Finder, the `magnet:` URL scheme, drag and drop and paste.

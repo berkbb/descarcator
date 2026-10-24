@@ -28,7 +28,7 @@ check them against the recorded SHA-256 digests.
 
 ## Transmission (transmission-daemon)
 
-- Copyright Mnemosyne LLC and the Transmission contributors — https://transmissionbt.com
+- Copyright Mnemosyne LLC and the Transmission contributors
 - Source code: https://github.com/transmission/transmission (release tarball `transmission-4.1.4.tar.xz`, SHA-256
   verified against the digest GitHub publishes for the release asset)
 - License: GNU General Public License, version 2 or version 3 (or any later version endorsed by Mnemosyne LLC), with
@@ -45,7 +45,7 @@ check them against the recorded SHA-256 digests.
 - The combined text — the license choice, the GPL texts and each library's own license with its copyright notice —
   ships with the app as `transmission-License.txt` (sources: `Vendor/transmission/licenses/`).
 - Only `transmission-daemon` is built, from the unmodified upstream source, by `Scripts/build-transmission.sh`
-  (CommonCrypto, macOS libcurl; GTK, Qt, the Mac client, the web interface, utilities and tests are not built). In
+  (CommonCrypto, macOS libcurl; the graphical clients, the web interface, utilities and tests are not built). In
   Homebrew this program is part of the `transmission-cli` package.
 
 ## rclone
