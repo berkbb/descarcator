@@ -1,6 +1,6 @@
 # Descarcator
 
-A native download manager for macOS 26+, built with SwiftUI and Liquid Glass. It is the sibling of [Arhivar](https://github.com/berkbb/arhivar-mac-universal) (archiver) and [Copiator](https://github.com/berkbb/copiator-mac-universal) (copier) and combines a Transmission-style transfer queue with a Cyberduck-style remote file browser.
+A native download manager for macOS 26+, built with SwiftUI and Liquid Glass. It combines a Transmission-style transfer queue with a Cyberduck-style remote file browser.
 
 Three engines ship inside the app as universal (Apple Silicon + Intel) binaries that link only against macOS system libraries:
 
@@ -9,8 +9,6 @@ Three engines ship inside the app as universal (Apple Silicon + Intel) binaries 
 | [aria2](https://github.com/aria2/aria2) | 1.37.0 | HTTP, HTTPS, FTP and Metalink downloads |
 | [Transmission](https://github.com/transmission/transmission) (`transmission-daemon`) | 4.1.4 | Torrent files and magnet links |
 | [rclone](https://github.com/rclone/rclone) | v1.75.2 | SFTP, FTP, WebDAV, S3, SMB, HTTP and every remote in your rclone configuration |
-
-![Arhivar, Copiator and Descarcator icons](docs/icon-family.png)
 
 ## Features
 
