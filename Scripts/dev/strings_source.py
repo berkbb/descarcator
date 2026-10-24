@@ -224,6 +224,8 @@ GROUPS = [
 ("setupTryAgain", "Yeniden Dene", "Try Again", "Încearcă din nou"),
 ("setupTimedOut", "Oturum açma zamanında tamamlanmadı.", "Sign-in was not completed in time.", "Autentificarea nu a fost finalizată la timp."),
 ("setupNoticeTitle", "Bağlantı eklendi", "Connection added", "Conexiune adăugată"),
+("setupVerifying", "Bağlantı deneniyor…", "Checking the connection…", "Se verifică conexiunea…"),
+("setupVerifyFailed", "Bağlantı kaydedilmedi çünkü kök klasörü listelenemedi: %@", "The connection was not saved because its root folder could not be listed: %@", "Conexiunea nu a fost salvată deoarece dosarul ei rădăcină nu a putut fi listat: %@"),
 ("setupYes", "Evet", "Yes", "Da"),
 ("setupNo", "Hayır", "No", "Nu"),
 ("setupOtherValue", "Başka bir değer", "Other value", "Altă valoare"),

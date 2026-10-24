@@ -30,7 +30,7 @@ final class Fixture {
     /// rclone yapılandırma parolası bu geçici anahtar zincirine yazılır (giriş anahtar zincirine dokunulmaz).
     let keychain: TemporaryKeychain
     var downloads: URL { root.appendingPathComponent("downloads", isDirectory: true) }
-    /// Testin başlattığı yardımcı süreçler (rclone serve http); `cleanUp` durdurur.
+    /// Testin başlattığı yardımcı süreçler (rclone serve http, çevrimdışı rclone rcd); `cleanUp` durdurur.
     private var helpers: [EngineProcess] = []
 
     init(root existing: URL? = nil, suite existingSuite: String? = nil, keychain existingKeychain: TemporaryKeychain? = nil) throws {
@@ -87,6 +87,31 @@ final class Fixture {
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline, (try? await URLSession.shared.data(from: url)) == nil { try? await Task.sleep(for: .milliseconds(100)) }
         return (process, port)
+    }
+
+    /// İnternete çıkamayan ayrı bir `rclone rcd` (düz metin yapılandırma): HTTP ve HTTPS istekleri kapalı bir yerel
+    /// vekil kapısına yönelir; 127.0.0.1 (sahte OAuth sağlayıcısı, rclone'un 53682 sunucusu) vekilden hiç geçmez.
+    /// Oturum açma sonrası adımlar ve deneme listelemesi Google ya da Microsoft'a gidilmeden, hızla hata verir.
+    func offlineRclone() async throws -> RcloneClient {
+        let port = try #require(LoopbackPort.free())
+        let closedProxy = "http://127.0.0.1:\(try #require(LoopbackPort.free()))"
+        let password = Secret.token()
+        let directory = root.appendingPathComponent("offline-rclone", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let process = EngineProcess(
+            executableURL: try #require(vendoredEngine(.rclone)),
+            arguments: ["rcd", "--rc-addr", "127.0.0.1:\(port)", "--config", directory.appendingPathComponent("rclone.conf").path,
+                        "--cache-dir", directory.appendingPathComponent("cache").path, "--low-level-retries", "1", "--retries", "1"],
+            environment: EngineProcess.baseEnvironment(extra: ["RCLONE_RC_USER": "test", "RCLONE_RC_PASS": password,
+                                                               "HTTPS_PROXY": closedProxy, "HTTP_PROXY": closedProxy])
+        )
+        try process.start()
+        helpers.append(process)
+        let client = RcloneClient(port: port, user: "test", password: password, transport: LoopbackTransport())
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline, (try? await client.version()) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        _ = try await client.version()
+        return client
     }
 }
 
@@ -485,7 +510,8 @@ struct AppModelTests {
     }
 
     /// Tarayıcıyla oturum açma, yerel sahte bir OAuth sağlayıcısıyla uçtan uca (rclone'un gerçek 53682 sunucusu):
-    /// başarılı oturum ve sonraki soru, vazgeçme ve zaman aşımı.
+    /// başarılı oturum ve sonraki soru, vazgeçme ve zaman aşımı. Bitmiş bağlantının denenmesi (kökün listelenmesi)
+    /// Google'a gitmemesi için burada değiştirilir; gerçek denemeyi `unfinishedSignInsLeaveNoRemote` sınar.
     @Test func browserSignInCompletesCancelsAndTimesOut() async throws {
         let fixture = try Fixture()
         defer { await fixture.cleanUp() }
@@ -507,12 +533,15 @@ struct AppModelTests {
             Task { _ = try? await URLSession.shared.data(from: url) }
         }
         var finished = false
+        var verified: [RemoteConnection] = []
         drive.onFinish = { finished = true }
+        drive.verify = { verified.append($0) }
         drive.start(parameters: ["client_id": "test-kimlik", "client_secret": "test-gizli"].merging(fake) { $1 })
         #expect(await until { if case .question(let step) = drive.phase { step.option == "config_change_team_drive" } else { false } })
         #expect(opened.count == 1 && opened.first?.host == "127.0.0.1" && opened.first?.port == 53682)
         drive.answer("false")
         #expect(await until { finished })
+        #expect(verified.map(\.fs) == ["İş Drive:"], "bağlantı kaydedilmeden önce bir kez denenir")
         // Kendi istemci kimliğiyle kurulan Drive bağlantısı paylaşılan kimlik uyarısı göstermez.
         #expect(try await client.remotes().first { $0.name == "İş Drive" }?.usesSharedGoogleClient == false)
         let section = try await client.call("config/get", ["name": "İş Drive"])
@@ -544,6 +573,65 @@ struct AppModelTests {
         duplicate.start(parameters: fake)
         #expect(await until { duplicate.phase == .failed(fixture.settings.t(.connectionProblemNameInUse)) })
         #expect(try await client.call("config/get", ["name": "İş Drive"])["token"] != nil)
+    }
+
+    /// rclone bağlantıyı (oturum belirteciyle) OneDrive'ın drive türü ve drive'ı seçilmeden önce kaydeder. Yarım kalan
+    /// bağlantı kalmamalı: rclone hatayı gösterip başka bir soruya geçtiğinde akış bitmiş sayılmaz, sonraki soruda
+    /// vazgeçilince bağlantı silinir, rclone akışı bitse de kökü listelenemeyen bağlantı kaydedilmez. Ayrı, internete
+    /// çıkamayan bir rclone kullanılır: Google ve Microsoft'a hiç gidilmez, oradaki her istek hemen hata verir.
+    @Test func unfinishedSignInsLeaveNoRemote() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let client = try await fixture.offlineRclone()
+        let provider = try FakeOAuthProvider()
+        try await provider.start()
+        defer { provider.stop() }
+        let fake = ["auth_url": provider.url("authorize"), "token_url": provider.url("token")]
+        let browser: (URL) -> Void = { url in Task { _ = try? await URLSession.shared.data(from: url) } }
+        func question(_ setup: RemoteSetup) -> RcloneConfigStep? {
+            if case .question(let step) = setup.phase { step } else { nil }
+        }
+        var finished: [String] = []
+
+        // Paylaşılan Google istemci kimliği: rclone uyarır, varsayılan yanıt Hayır; Hayır'dan sonra kendi kimliği sorulur.
+        let shared = RemoteSetup(name: "Paylaşılan", profile: .googleDrive, client: client, settings: fixture.settings, openURL: browser)
+        shared.start(parameters: fake)
+        #expect(await until { question(shared)?.option == "config_shared_client_id" })
+        let warning = try #require(question(shared))
+        #expect(warning.defaultValue == "false" && warning.isClientIDStep)
+        #expect(warning.help.contains("being retired"))
+        #expect(fixture.settings.setupQuestion(warning).detail == fixture.settings.t(.setupSharedClientIDDetail))
+        shared.answer("false")
+        #expect(await until { question(shared)?.option == "client_id" })
+        await shared.cancel()
+        #expect(try await client.remotes().isEmpty)
+
+        // OneDrive: drive'lar listelenemez → rclone hatayı gösterip drive kimliği sorusuna geçer (bitmiş sayılmaz).
+        let onedrive = RemoteSetup(name: "OneDrive", profile: .oneDrive, client: client, settings: fixture.settings, openURL: browser)
+        onedrive.onFinish = { finished.append("OneDrive") }
+        onedrive.start(parameters: ["client_id": "x", "client_secret": "y"].merging(fake) { $1 })
+        #expect(await until { question(onedrive)?.option == "config_type" })
+        #expect(question(onedrive)?.isClientIDStep == false)
+        #expect(try await client.call("config/get", ["name": "OneDrive"])["token"] != nil, "belirteç drive seçilmeden yazılır")
+        onedrive.answer("onedrive")
+        #expect(await until { question(onedrive)?.option == "config_driveid_fixed" })
+        #expect(question(onedrive)?.error?.contains("Failed to query available drives") == true)
+        // Vazgeçme: oturum açılmış ama drive seçilmemiş bağlantı silinir.
+        await onedrive.cancel()
+        #expect(try await client.remotes().isEmpty)
+
+        // Google Drive: rclone akışı biter ama kök listelenemez → bağlantı silinir, neden gösterilir.
+        let drive = RemoteSetup(name: "Drive", profile: .googleDrive, client: client, settings: fixture.settings, openURL: browser)
+        drive.onFinish = { finished.append("Drive") }
+        drive.start(parameters: ["client_id": "x", "client_secret": "y"].merging(fake) { $1 })
+        #expect(await until { question(drive)?.option == "config_change_team_drive" })
+        drive.answer("false")
+        #expect(await until { if case .failed = drive.phase { true } else { false } })
+        guard case .failed(let message) = drive.phase else { return }
+        let prefix = try #require(fixture.settings.t(.setupVerifyFailed, "").split(separator: ":").first)
+        #expect(message.hasPrefix(prefix) && message.contains("root directory"), "\(message)")
+        #expect(try await client.remotes().isEmpty)
+        #expect(finished.isEmpty)
     }
 
     /// rclone yarım dosya adını kaynaktan ve hedeften türetir: durdurulan iş bitmeden yeni iş başlarsa eski işin
@@ -688,6 +776,7 @@ struct ViewRenderTests {
             ("sharedclient", .question(RcloneConfigStep(state: "client_id_warning", option: "config_shared_client_id", type: "bool",
                                                         defaultValue: "false", choices: [.init(value: "true", help: "Yes"), .init(value: "false", help: "No")],
                                                         isExclusive: true))),
+            ("verifying", .verifying),
             ("failed", .failed("Auth Error: access_denied")),
         ]
         for (name, phase) in phases {

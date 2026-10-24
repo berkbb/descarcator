@@ -10,7 +10,10 @@ import Observation
 /// yanıtlanır: rclone 127.0.0.1:53682'de kendi doğrulama sunucusunu açar ve yanıtı oturum açılana kadar bekletir.
 /// Tarayıcıyı rclone değil uygulama açar (`config_auth_no_browser`; adres `config/oauthstatus`'tan okunur). rclone
 /// beklemeyi kendisi bitirmez: vazgeçilirse ya da `signInTimeout` dolarsa `config/oauthstop` ile durdurulur.
-/// Yarım kalan bağlantı yapılandırmadan silinir.
+///
+/// rclone bağlantıyı (oturum belirteciyle) ilk adımda yazar; OneDrive'ın drive türü ve drive'ı gibi sorular sonra gelir.
+/// Bu yüzden yarım kalan bağlantı (vazgeçme, hata) yapılandırmadan silinir ve akış bitince bağlantı kaydedilmeden önce
+/// kökü bir kez listelenerek denenir: listelenemeyen bağlantı da silinir.
 @Observable
 final class RemoteSetup {
     enum Phase: Equatable {
@@ -18,6 +21,8 @@ final class RemoteSetup {
         /// Kullanıcı tarayıcıda oturum açıyor (adres henüz bilinmiyorsa nil).
         case browser(URL?)
         case question(RcloneConfigStep)
+        /// rclone akışı bitti; bağlantının kökü listeleniyor.
+        case verifying
         case failed(String)
         case finished
     }
@@ -36,6 +41,8 @@ final class RemoteSetup {
     var signInTimeoutMinutes: Int { max(1, Int(signInTimeout.components.seconds / 60)) }
 
     @ObservationIgnored var onFinish: (() async -> Void)?
+    /// Bitmiş bağlantıyı dener (varsayılan: kökünü bir kez listeler). Testler gerçek hizmete gitmeden değiştirir.
+    @ObservationIgnored var verify: (RemoteConnection) async throws -> Void
     @ObservationIgnored private let client: RcloneClient
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let openURL: (URL) -> Void
@@ -52,6 +59,7 @@ final class RemoteSetup {
         self.client = client
         self.settings = settings
         self.openURL = openURL
+        verify = { [client] remote in _ = try await client.list(remote, path: "") }
     }
 
     func start(parameters: [String: String]) {
@@ -68,10 +76,13 @@ final class RemoteSetup {
         if case .browser(let url?) = phase { openURL(url) }
     }
 
-    /// Vazgeçer: süren oturum açma durdurulur, akışın bitmesi beklenir ve yarım bağlantı silinir.
+    /// Vazgeçer: süren oturum açma durdurulur, akışın bitmesi beklenir ve yarım bağlantı silinir. rclone'un yanıtı
+    /// beklenen yapılandırma adımları kesilmez (yanıt bağlantıyı silindikten sonra yeniden yazabilirdi); yalnızca
+    /// salt okunur deneme listelemesi kesilir (ağ yoksa rclone yeniden denerken uzun sürebilir).
     func cancel() async {
         guard !cancelled, phase != .finished else { return }
         cancelled = true
+        if phase == .verifying { flow?.cancel() }
         try? await client.stopOAuth()
         await flow?.value
         await removePartialRemote()
@@ -101,17 +112,49 @@ final class RemoteSetup {
         }
     }
 
-    private func advance(_ step: RcloneConfigStep) async {
+    /// Bir adım sonra en çok bu kadar soru sorulmadan durum değiştirilir (rclone döngüye girerse akış hatayla biter).
+    static let maxJumps = 8
+
+    private func advance(_ step: RcloneConfigStep, jumps: Int = 0) async {
         guard !cancelled else { return }
         if step.isFinished {
-            notice = step.error
-            phase = .finished
-            await onFinish?()
+            await verifyAndFinish(notice: step.error)
+        } else if step.isJump {
+            // rclone hatayı gösterip başka bir duruma geçiyor (ör. drive'lar listelenemedi → drive kimliği sorusu):
+            // akış o durumdan sürer, hata sonraki sorunun üstünde gösterilir.
+            guard jumps < Self.maxJumps else {
+                await fail(RPCError.engine(step.error ?? step.state))
+                return
+            }
+            do {
+                let next = try await client.continueRemoteSetup(name: name, state: step.state, result: "")
+                await advance(next.showing(step.error), jumps: jumps + 1)
+            } catch {
+                await fail(error)
+            }
         } else if step.option == "config_is_local" {
             await signIn(step)
         } else {
             phase = .question(step)
         }
+    }
+
+    /// Bağlantı kaydedilmeden önce kökü listelenir; listelenemezse silinir ve nedeni gösterilir.
+    private func verifyAndFinish(notice: String?) async {
+        phase = .verifying
+        do {
+            try await verify(RemoteConnection(name: name, type: kind.backend))
+        } catch {
+            guard !cancelled else { return }
+            await removePartialRemote()
+            phase = .failed(settings.t(.setupVerifyFailed, settings.engineError(error)))
+            return
+        }
+        guard !cancelled else { return }
+        created = false
+        self.notice = notice
+        phase = .finished
+        await onFinish?()
     }
 
     private func signIn(_ step: RcloneConfigStep) async {

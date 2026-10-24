@@ -197,6 +197,8 @@
 "setupTryAgain" = "Yeniden Dene";
 "setupTimedOut" = "Oturum açma zamanında tamamlanmadı.";
 "setupNoticeTitle" = "Bağlantı eklendi";
+"setupVerifying" = "Bağlantı deneniyor…";
+"setupVerifyFailed" = "Bağlantı kaydedilmedi çünkü kök klasörü listelenemedi: %@";
 "setupYes" = "Evet";
 "setupNo" = "Hayır";
 "setupOtherValue" = "Başka bir değer";

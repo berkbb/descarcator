@@ -60,3 +60,8 @@
 - **Root Cause:** rclone derives the partial name from the target and the source fingerprint (`copy.checkPartial`, crc32), so a restarted copy uses the same `.partial` name. `pause` marked the record paused before the stopped job had finished; a resume in between started the new job, and the old job's `removeFailedPartialCopy` then unlinked the new job's file.
 - **Guardrail:** `stoppingRcloneTransfers` keeps a transfer out of `startQueuedRcloneTransfers` until its stopped job reports finished (`stopRcloneJob(_:for:)`, up to 30 s). `rclonePauseAndImmediateResumeKeepThePartialFile` reproduces the race (2 of 3 runs failed without the fix).
 
+## Episode 13: A OneDrive Sign-In Left a Remote Without `drive_id`
+- **Context:** Hands-on testing with a real OneDrive account left a remote that failed with "unable to get drive_id and drive_type".
+- **Root Cause:** rclone saves the remote and its token before the drive type and drive are chosen. When a later step fails, rclone answers with `Option: null`, a non-empty `State` and an `Error` (its `ConfigError`: show the error, then continue at that state); `RcloneConfigStep.isFinished` only checked `Option == nil`, so the sheet reported success and kept the half-made remote. Reproduced offline: a `rcd` whose `HTTPS_PROXY` points at a closed loopback port makes every Google/Microsoft call fail at once.
+- **Guardrail:** `isFinished` needs an empty state; `isJump` steps are continued with an empty result and their error is shown above the next question; a finished remote's root is listed once (`RemoteSetup.verify`) and removed if that fails. `unfinishedSignInsLeaveNoRemote` runs against such an offline `rcd`.
+

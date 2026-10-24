@@ -197,6 +197,8 @@
 "setupTryAgain" = "Try Again";
 "setupTimedOut" = "Sign-in was not completed in time.";
 "setupNoticeTitle" = "Connection added";
+"setupVerifying" = "Checking the connection…";
+"setupVerifyFailed" = "The connection was not saved because its root folder could not be listed: %@";
 "setupYes" = "Yes";
 "setupNo" = "No";
 "setupOtherValue" = "Other value";

@@ -94,10 +94,24 @@ public struct RcloneConfigStep: Equatable, Sendable {
     /// Sorudan önce gösterilecek rclone hatası (ya da akış hatayla bittiyse açıklaması).
     public let error: String?
 
-    public var isFinished: Bool { option == nil }
+    /// Akış bitti: ne soru ne de gidilecek durum var.
+    public var isFinished: Bool { option == nil && state.isEmpty }
+
+    /// Soru yok ama durum var: rclone hatayı gösterip o duruma geçer (rclone `ConfigError`, ör. OneDrive drive'ları
+    /// listelenemeyince "driveid"). rclone'un kendi `config` komutu gibi bu durumdan boş yanıtla sürdürülmeli; bitmiş
+    /// sayılırsa bağlantı drive seçilmeden kalır ("unable to get drive_id and drive_type").
+    public var isJump: Bool { option == nil && !state.isEmpty }
 
     /// Google'ın paylaşılan istemci kimliği sorusu ya da kendi istemci kimliğinin ve gizli anahtarının soruları.
     public var isClientIDStep: Bool { ["config_shared_client_id", "client_id", "client_secret"].contains(option ?? "") }
+
+    /// Aynı adım, önceki bir adımdan kalan hatayla (hata yoksa kendi hatası korunur).
+    public func showing(_ earlier: String?) -> RcloneConfigStep {
+        guard let earlier, !earlier.isEmpty else { return self }
+        return RcloneConfigStep(state: state, option: option, help: help, type: type, defaultValue: defaultValue, choices: choices,
+                                isExclusive: isExclusive, isRequired: isRequired, isPassword: isPassword,
+                                error: [earlier, error].compactMap { $0 }.joined(separator: "\n"))
+    }
 
     public init(state: String, option: String?, help: String = "", type: String = "string", defaultValue: String = "",
                 choices: [Choice] = [], isExclusive: Bool = false, isRequired: Bool = false, isPassword: Bool = false,

@@ -35,7 +35,7 @@
 | :--- | :--- | :--- |
 | `DescarcatorApp.swift` | `DescarcatorApp`, `AppDelegate`, `NotificationPresenter`, `AppCommands`, `TorrentPanels` | Scenes, open-file/URL handling, quit flow, menus |
 | `AppModel.swift` | `AppModel`, `EngineState`, `SidebarItem`, `RemoteBrowserState`, `AppLinks`, `AppInfo` | Engines, refresh loop, records merge, actions, remote browser |
-| `RemoteSetup.swift` | `RemoteSetup` | Browser sign-in for OAuth services: rclone config steps, browser opening, cancel, timeout, cleanup of half-made remotes |
+| `RemoteSetup.swift` | `RemoteSetup` | Browser sign-in for OAuth services: rclone config steps (including `ConfigError` jumps), browser opening, cancel, timeout, root listing before a remote is kept, cleanup of half-made remotes |
 | `AppSettings.swift` | `AppSettings`, `AppAppearance` | Preferences, engine settings, formatting |
 | `StatusItems.swift` | `MenuBarContent`, `MenuBarLabel`, `DockProgress` | Menu bar and Dock |
 | `Views/*.swift` | `ContentView`, `SidebarView`, `TransferListView`, `TransferRow`, `TransferDetailView`, `AddLinksSheet`, `RemoteBrowserView`, `NewConnectionSheet`, `WelcomeView`, `SettingsView`, `AboutView`, `LicenseViewerSheet` | UI |

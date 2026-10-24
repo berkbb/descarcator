@@ -197,6 +197,8 @@
 "setupTryAgain" = "Încearcă din nou";
 "setupTimedOut" = "Autentificarea nu a fost finalizată la timp.";
 "setupNoticeTitle" = "Conexiune adăugată";
+"setupVerifying" = "Se verifică conexiunea…";
+"setupVerifyFailed" = "Conexiunea nu a fost salvată deoarece dosarul ei rădăcină nu a putut fi listat: %@";
 "setupYes" = "Da";
 "setupNo" = "Nu";
 "setupOtherValue" = "Altă valoare";

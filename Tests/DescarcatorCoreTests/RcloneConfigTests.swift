@@ -85,10 +85,20 @@ import Testing
         #expect(note.isFinished && note.error == "No Shared Drives found in your account")
         #expect(throws: RPCError.self) { try RcloneConfigStep(.array([])) }
 
+        // rclone `ConfigError`: soru yok ama durum var → akış bitmedi, o durumdan sürer (OneDrive drive'ları listelenemedi).
+        let jump = try RcloneConfigStep(["State": "driveid", "Option": .null, "Result": "",
+                                         "Error": "Failed to query available drives\nEnter the drive ID manually instead"])
+        #expect(!jump.isFinished && jump.isJump && jump.option == nil)
+        #expect(!step.isJump && !done.isJump)
+        let next = RcloneConfigStep(state: "driveid_end", option: "config_driveid_fixed", help: "Drive ID")
+        let shown = next.showing(jump.error)
+        #expect(shown.error == jump.error && shown.option == "config_driveid_fixed" && shown.state == "driveid_end")
+        #expect(next.showing(nil) == next)
+
         // Kendi istemci kimliğine yardım bağlantısı yalnızca istemci kimliği adımlarında gösterilir.
         let clientSteps = ["config_shared_client_id", "client_id", "client_secret"].map { RcloneConfigStep(state: "s", option: $0) }
         #expect(clientSteps.allSatisfy { $0.isClientIDStep })
-        #expect(!step.isClientIDStep && !done.isClientIDStep)
+        #expect(!step.isClientIDStep && !next.isClientIDStep && !done.isClientIDStep)
     }
 
     /// Paylaşılan Google istemci kimliğini kullanan Drive bağlantıları `config/dump`'tan tanınır.

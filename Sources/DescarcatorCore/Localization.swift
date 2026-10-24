@@ -124,12 +124,13 @@ public enum LKey: String, CaseIterable, Sendable {
     case fieldEndpoint, fieldDomain, fieldOptional, fieldClientID, fieldClientSecret
     // Tarayıcıda oturum açma
     case setupWorking, setupBrowser, setupBrowserHint, setupOpenBrowser, setupContinue, setupTryAgain, setupTimedOut
-    case setupNoticeTitle, setupYes, setupNo, setupOtherValue, setupSharedClientID, setupSharedClientIDDetail
-    case googleGuideTitle, googleGuideStepProject, googleGuideStepConsent, googleGuideStepClient
-    case googleGuideStepPublish, googleGuideOpenConsole, setupSharedDrive, setupChooseSharedDrive, setupOneDriveType
-    case setupTypeOneDrive, setupTypeSharePointRoot, setupTypeSiteURL, setupTypeSearch, setupTypeDriveID
-    case setupTypeSiteID, setupTypePath, setupChooseDrive, setupDriveOK, setupSiteURL, setupSharePointPath
-    case setupSearchTerm, setupChooseSite, setupDriveID, setupSiteID, setupReplaceToken
+    case setupNoticeTitle, setupVerifying, setupVerifyFailed, setupYes, setupNo, setupOtherValue, setupSharedClientID
+    case setupSharedClientIDDetail, googleGuideTitle, googleGuideStepProject, googleGuideStepConsent
+    case googleGuideStepClient, googleGuideStepPublish, googleGuideOpenConsole, setupSharedDrive
+    case setupChooseSharedDrive, setupOneDriveType, setupTypeOneDrive, setupTypeSharePointRoot, setupTypeSiteURL
+    case setupTypeSearch, setupTypeDriveID, setupTypeSiteID, setupTypePath, setupChooseDrive, setupDriveOK
+    case setupSiteURL, setupSharePointPath, setupSearchTerm, setupChooseSite, setupDriveID, setupSiteID
+    case setupReplaceToken
     // Yapılandırma şifrelemesi
     case encryptTitle, encryptMessage, encryptButton, encryptDecline, decryptTitle, decryptMessage, decryptButton
     case encryptedTitle, encryptedMessage

@@ -312,6 +312,11 @@ private struct RemoteSetupView: View {
                 ProgressView().controlSize(.small)
                 Text(settings.t(.setupWorking)).foregroundStyle(.secondary)
             }
+        case .verifying:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(settings.t(.setupVerifying)).foregroundStyle(.secondary)
+            }
         case .browser:
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
@@ -416,7 +421,7 @@ private struct RemoteSetupView: View {
             Button(settings.t(.setupTryAgain)) { model.cancelRemoteSetup() }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.glassProminent)
-        case .working, .finished:
+        case .working, .verifying, .finished:
             EmptyView()
         }
     }

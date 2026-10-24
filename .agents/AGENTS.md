@@ -40,7 +40,7 @@ License: **GPL-3.0-or-later**.
 | Tier | Category | Scope in Descarcator | Storage / Artifact |
 | :--- | :--- | :--- | :--- |
 | **L0** | **Conversation / Execution Logs** | Raw turns, `swift test` output, engine output tails | Session transcripts & temporary build outputs |
-| **L1** | **Atom (Atomic Parameters)** | `EngineLaunch.readinessTimeout = 20 s`, `attempts = 3`, `EngineProcess.terminateGracePeriod = 8 s`, `tailLimit = 16 KiB`, `activeInterval = 1 s`, `idleInterval = 3 s`, record save window = 5 s, `LinkClassifier.maxLinks = 1000`, `maxLength = 64 KiB`, `AppModel.maxMetadataFileBytes = 16 MiB`, `DownloadQuarantine.maxItems = 200 000`, `RemoteSetup.defaultSignInTimeout = 600 s`, `FileChangeWatcher` debounce = 0.4 s | `EngineLaunch.swift`, `EngineProcess.swift`, `AppModel.swift` |
+| **L1** | **Atom (Atomic Parameters)** | `EngineLaunch.readinessTimeout = 20 s`, `attempts = 3`, `EngineProcess.terminateGracePeriod = 8 s`, `tailLimit = 16 KiB`, `activeInterval = 1 s`, `idleInterval = 3 s`, record save window = 5 s, `LinkClassifier.maxLinks = 1000`, `maxLength = 64 KiB`, `AppModel.maxMetadataFileBytes = 16 MiB`, `DownloadQuarantine.maxItems = 200 000`, `RemoteSetup.defaultSignInTimeout = 600 s`, `RemoteSetup.maxJumps = 8`, `FileChangeWatcher` debounce = 0.4 s | `EngineLaunch.swift`, `EngineProcess.swift`, `AppModel.swift` |
 | **L2** | **Scenario (Engine & Runtime States)** | `AppModel` (`EngineState`, transfers, records, browser state), `AppSettings` (`UserDefaults`), `transfers.json`, engine state folders | `context/symbolic_memory_graph.md`, `context/domain_wiki.md` |
 | **L3** | **Persona (Governance & Invariants)** | Constitution, security redlines, SDD gates, localization rules | `AGENTS.md`, `rules/`, `context/user_rejected_spec.md` |
 
