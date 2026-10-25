@@ -30,19 +30,53 @@ import Testing
     }
 
     static let big = pseudoRandomData(count: 420_000, seed: 11)
-    static let small = Data(String(repeating: "küçük dosya ", count: 2_500).utf8)
+    static let small = Data(String(repeating: "küçük dosya ", count: 10_000).utf8)
 
     static func sampleTorrent() -> (torrent: Data, hash: String) {
         TorrentFixture.makeMultiFile(name: "örnek", files: [("big.bin", big), ("alt/small.txt", small)])
     }
 
     /// Gönderen ve alan daemon: alan torrenti duraklatılmış ekler, yalnızca büyük dosyayı yüksek öncelikle seçer ve
-    /// başlatır; seçilmeyen dosya tamamlanmaz. Sonra indirme sürerken (seçilen dosya bitmiş, torrent açıkken) küçük dosya
-    /// da seçilir ve tamamlanır. Eşler sekmesinin verisi gerçek bağlantıdan okunur.
+    /// başlatır; seçilmeyen dosyanın parçaları istenmez. İndirme sürerken küçük dosya da seçilir ve ikisi de tamamlanır. Eşler sekmesinin verisi gerçek bağlantıdan okunur.
     @Test(.enabled(if: vendoredEngine(.transmission) != nil))
     func fileSelectionAndPrioritiesBeforeAndDuringDownload() async throws {
         let workspace = try Workspace("torrent-files")
         try await Self.withSwarm(workspace) { seeder, leecher in try await Self.selectFiles(workspace, seeder: seeder, leecher: leecher) }
+    }
+
+    /// Torrentin kendi ayarları (madde 13) `torrent-set` ile yazılır ve `torrent-get` ile aynı geri okunur; daemon yeniden
+    /// başlayınca da kalır (Transmission onları `.resume` dosyasına yazar).
+    @Test(.enabled(if: vendoredEngine(.transmission) != nil))
+    func perTorrentOptionsRoundTripThroughTheDaemon() async throws {
+        let workspace = try Workspace("torrent-options")
+        let (torrent, hash) = Self.sampleTorrent()
+        var daemon = try await Self.startDaemon(workspace, name: "single")
+        do {
+            _ = try await daemon.client.add(metainfo: torrent, directory: daemon.downloads, paused: true)
+            let initial = TransmissionMapper.detail(from: try #require(try await daemon.client.torrents(fields: TransmissionClient.detailFields,
+                                                                                                         hashes: [hash]).first))
+            // Yeni torrent oturumun sınır değerlerini alır (uygulama sınırsızken 1 KB/sn yazar; sınır kapalı).
+            #expect(initial.options == TorrentOptions(downloadLimitKB: 1, uploadLimitKB: 1))
+            let chosen = TorrentOptions(downloadLimited: true, downloadLimitKB: 750, uploadLimited: true, uploadLimitKB: 40,
+                                        ratioMode: .custom, ratioLimit: 3.25, idleMode: .unlimited, idleMinutes: 90,
+                                        bandwidthPriority: .low, honorsSessionLimits: false)
+            try await daemon.client.setOptions(hash, chosen)
+            let read = TransmissionMapper.detail(from: try #require(try await daemon.client.torrents(fields: TransmissionClient.detailFields,
+                                                                                                      hashes: [hash]).first))
+            #expect(read.options == chosen)
+
+            await daemon.stop()
+            daemon = try await Self.startDaemon(workspace, name: "single")
+            let reopened = await eventually {
+                guard let torrent = try? await daemon.client.torrents(fields: TransmissionClient.detailFields, hashes: [hash]).first else { return false }
+                return TransmissionMapper.detail(from: torrent).options == chosen
+            }
+            #expect(reopened)
+        } catch {
+            await daemon.stop()
+            throw error
+        }
+        await daemon.stop()
     }
 
     /// Gönderen ve alan daemon'u başlatır, gövdeyi çalıştırır ve gövde hata verse de ikisini durdurur (yetim kalmaz).
@@ -73,7 +107,7 @@ import Testing
         let added = try await leecher.client.add(metainfo: torrent, directory: leecher.downloads, paused: true)
         #expect(added.hash == hash && !added.isDuplicate)
         // Duraklatılmış eklenen torrentin dosya listesi hemen vardır (.torrent dosyası); hepsi seçili, öncelik normal.
-        var detail = TransmissionMapper.detail(from: try #require(try await leecher.client.torrents(fields: TransmissionClient.detailFields,
+        let detail = TransmissionMapper.detail(from: try #require(try await leecher.client.torrents(fields: TransmissionClient.detailFields,
                                                                                                     hashes: [hash]).first))
         #expect(detail.files.map(\.path) == ["örnek/big.bin", "örnek/alt/small.txt"])
         #expect(detail.files.allSatisfy { $0.isWanted && $0.priority == .normal })
@@ -84,36 +118,41 @@ import Testing
         await #expect(throws: RPCError.engine("file index out of range")) {
             try await leecher.client.setFiles(hash, indices: [5], wanted: true)
         }
+        // Gönderen yavaşlatılır (40 KB/sn): seçim, indirme gerçekten sürerken değişir; eşler de bu sırada okunur (seçilen
+        // dosyalar bitince iki taraf gönderen olur ve bağlantı kapanır, yeniden bağlanma zamanlayıcıya kalır).
+        try await seeder.client.setSession(["speed-limit-up": 40, "speed-limit-up-enabled": true])
         try await leecher.client.start([hash])
-
-        // Eşler indirme sürerken okunur: seçilen dosyalar bitince iki taraf da gönderen olur ve bağlantı kapanır.
         var peers: [TorrentPeer] = []
-        let bigDone = await eventually(timeout: 60) {
+        var midway: TorrentDetail?
+        let progressed = await eventually(timeout: 60) {
             guard let torrent = try? await leecher.client.torrents(fields: TransmissionClient.detailFields, hashes: [hash]).first else { return false }
             let detail = TransmissionMapper.detail(from: torrent)
             if peers.isEmpty { peers = detail.peers }
-            return detail.files.first?.completed == Int64(big.count)
+            guard let first = detail.files.first, first.completed >= Int64(big.count * 6 / 10) else { return false }
+            midway = detail
+            return true
         }
-        #expect(bigDone)
-        detail = TransmissionMapper.detail(from: try #require(try await leecher.client.torrents(fields: TransmissionClient.detailFields,
-                                                                                                hashes: [hash]).first))
-        #expect(detail.files.map(\.isWanted) == [true, false])
-        #expect(detail.files.map(\.priority) == [.high, .normal])
-        #expect(detail.files[1].completed < Int64(small.count), "seçilmeyen dosya tamamlanmaz")
-        #expect(try Data(contentsOf: leecher.downloads.appendingPathComponent("örnek/big.bin")) == big)
-        #expect(!FileManager.default.fileExists(atPath: leecher.downloads.appendingPathComponent("örnek/alt/small.txt").path))
+        #expect(progressed)
+        let half = try #require(midway)
+        #expect(half.files.map(\.isWanted) == [true, false])
+        #expect(half.files.map(\.priority) == [.high, .normal])
+        // Seçilmeyen dosyanın yalnızca büyük dosyayla paylaştığı parça gelir (en çok bir parça, 16 KiB); seçilseydi o da
+        // aşağı yukarı büyük dosya kadar ilerlemiş olurdu.
+        #expect(half.files[1].completed <= Int64(16 << 10), "seçilmeyen dosyanın kendi parçaları istenmez")
         // Eş gönderendir: adres ve kapısı, istemci adı ve elindeki oran gerçek bağlantıdan.
         let peer = try #require(peers.first)
         #expect(peer.address == "127.0.0.1" && peer.port == seeder.peerPort)
         #expect(peer.clientName.hasPrefix("Transmission 4.1.4"))
         #expect(peer.progress == 1)
-        #expect(detail.trackers.isEmpty)
+        #expect(half.trackers.isEmpty)
 
         // İndirme sürerken seçim değişir: küçük dosya da indirilir.
         try await leecher.client.setFiles(hash, indices: [1], wanted: true)
-        let smallDone = await eventually(timeout: 60) {
+        try await seeder.client.setSession(["speed-limit-up-enabled": false])
+        let allDone = await eventually(timeout: 60) {
             (try? Data(contentsOf: leecher.downloads.appendingPathComponent("örnek/alt/small.txt"))) == small
+                && (try? Data(contentsOf: leecher.downloads.appendingPathComponent("örnek/big.bin"))) == big
         }
-        #expect(smallDone)
+        #expect(allDone)
     }
 }

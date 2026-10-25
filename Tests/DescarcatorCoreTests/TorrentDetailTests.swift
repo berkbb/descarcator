@@ -54,6 +54,28 @@ enum TransmissionFixtures {
         #expect(transfer.files.map(\.priority) == [.high, .normal])
     }
 
+    /// Torrent ayarları (madde 13) gerçek çıktıdan okunur; `torrent-set` değerleri sınırlara oturtulur.
+    @Test func optionsMapAndClamp() throws {
+        let leecher = try #require(TransmissionMapper.detail(from: try TransmissionFixtures.torrent(TransmissionFixtures.leecher)).options)
+        #expect(leecher == TorrentOptions(downloadLimited: true, downloadLimitKB: 1_200, uploadLimited: true, uploadLimitKB: 80,
+                                          ratioMode: .custom, ratioLimit: 1.5, idleMode: .custom, idleMinutes: 45,
+                                          bandwidthPriority: .high, honorsSessionLimits: false))
+        let seeder = try #require(TransmissionMapper.detail(from: try TransmissionFixtures.torrent(TransmissionFixtures.seeder)).options)
+        #expect(seeder == TorrentOptions())
+        #expect(TransmissionMapper.detail(from: ["hashString": "x"]).options == nil)
+
+        let values = leecher.values
+        #expect(values["downloadLimit"] == 1_200 && values["downloadLimited"] == true && values["uploadLimit"] == 80)
+        #expect(values["seedRatioMode"] == 1 && values["seedRatioLimit"] == 1.5 && values["seedIdleMode"] == 1 && values["seedIdleLimit"] == 45)
+        #expect(values["bandwidthPriority"] == 1 && values["honorsSessionLimits"] == false)
+
+        // 0 KB/sn torrenti tamamen durdururdu; sınırlar ve sonlu olmayan oran düzeltilir.
+        let wild = TorrentOptions(downloadLimitKB: 0, uploadLimitKB: -5, ratioLimit: .infinity, idleMinutes: 0).values
+        #expect(wild["downloadLimit"] == 1 && wild["uploadLimit"] == 1 && wild["seedRatioLimit"] == 2 && wild["seedIdleLimit"] == 1)
+        #expect(TorrentOptions(ratioLimit: 0.01).clamped.ratioLimit == 0.1)
+        #expect(TorrentOptions.limitWhenEnabling(1) == 100 && TorrentOptions.limitWhenEnabling(250) == 250)
+    }
+
     /// Boş bir `files-wanted` / `files-unwanted` dizisi Transmission'da "bütün dosyalar" demektir: hiç gönderilmez.
     @Test func fileChoiceNeverSendsEmptyLists() {
         let all = TorrentFileChoice.arguments(wanted: [true, true, true])

@@ -79,5 +79,20 @@ struct TorrentAppTests {
         #expect(model.torrentDetails[id]?.files.map(\.isWanted) == [true, false])
         model.setFiles([1], wanted: true, of: id)
         #expect(await waitUntil(model) { model.torrentDetails[id]?.files.map(\.isWanted) == [true, true] })
+
+        // Torrentin kendi ayarları (madde 13): Ayarlar sekmesinin değerleri daemon'a yazılır; 0 KB/sn düzeltilir.
+        #expect(model.torrentDetails[id]?.options == TorrentOptions(downloadLimitKB: 1, uploadLimitKB: 1))
+        var options = try #require(model.torrentDetails[id]?.options)
+        options.uploadLimited = true
+        options.uploadLimitKB = 0
+        options.ratioMode = .unlimited
+        options.bandwidthPriority = .high
+        model.setTorrentOptions(options, for: id)
+        #expect(model.torrentDetails[id]?.options?.uploadLimitKB == 1, "hemen gösterilir")
+        options.uploadLimitKB = 1
+        #expect(await waitUntil(model) { model.torrentDetails[id]?.options == options })
+        let stored = TransmissionMapper.detail(from: try #require(try await client.torrents(fields: TransmissionClient.detailFields,
+                                                                                             hashes: [hash]).first))
+        #expect(stored.options == options)
     }
 }

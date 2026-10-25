@@ -47,6 +47,8 @@ struct TransferDetailContent: View {
                                 settings: settings)
             case .peers: TorrentPeersTab(peers: model.torrentDetails[transfer.id]?.peers ?? [], settings: settings)
             case .trackers: TorrentTrackersTab(trackers: model.torrentDetails[transfer.id]?.trackers ?? [], settings: settings)
+            case .options:
+                TorrentOptionsTab(id: transfer.id, options: model.torrentDetails[transfer.id]?.options, model: model, settings: settings)
             }
         }
         .padding(16)

@@ -23,8 +23,8 @@ public actor TransmissionClient {
         "peersConnected", "peersSendingToUs", "peersGettingFromUs", "downloadDir", "addedDate", "doneDate",
         "magnetLink", "queuePosition", "isFinished", "downloadedEver",
     ]
-    /// Ayrıntılar: dosyalar ve seçimleri, eşler, izleyiciler.
-    public static let detailFields: [JSONValue] = listFields + ["files", "fileStats", "peers", "trackerStats"]
+    /// Ayrıntılar: dosyalar ve seçimleri, eşler, izleyiciler ve torrentin kendi ayarları.
+    public static let detailFields: [JSONValue] = listFields + ["files", "fileStats", "peers", "trackerStats"] + TorrentOptions.fields
 
     @discardableResult
     public func call(_ method: String, _ arguments: JSONValue = [:], timeout: TimeInterval = 15) async throws -> JSONValue {
@@ -131,6 +131,11 @@ public actor TransmissionClient {
     public func setFiles(_ hash: String, indices: [Int], wanted: Bool) async throws {
         guard !indices.isEmpty else { return }
         try await set([hash], [wanted ? "files-wanted" : "files-unwanted": TorrentFileChoice.indices(indices)])
+    }
+
+    /// Torrentin kendi ayarları (madde 13): hız sınırları, oran ve boşta kalma sınırı, bant genişliği önceliği.
+    public func setOptions(_ hash: String, _ options: TorrentOptions) async throws {
+        try await set([hash], options.values)
     }
 
     /// Dosyaların indirme önceliği.

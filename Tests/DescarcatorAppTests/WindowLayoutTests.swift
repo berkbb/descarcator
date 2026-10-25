@@ -873,7 +873,10 @@ enum WindowLayoutHarness {
             TorrentTracker(id: 2, tier: 2, announce: "http://127.0.0.1:9/announce", host: "127.0.0.1:9", state: .active),
             TorrentTracker(id: 3, tier: 2, announce: "http://127.0.0.1:10/announce", host: "127.0.0.1:10", state: .inactive),
         ]
-        return TorrentDetail(files: files, peers: peers, trackers: trackers)
+        let options = TorrentOptions(downloadLimited: true, downloadLimitKB: 125_000, uploadLimited: false, uploadLimitKB: 50,
+                                     ratioMode: .custom, ratioLimit: 2.75, idleMode: .custom, idleMinutes: 45, bandwidthPriority: .high,
+                                     honorsSessionLimits: false)
+        return TorrentDetail(files: files, peers: peers, trackers: trackers, options: options)
     }
 
     /// Torrent ayrıntılarının bir sekmesi açık; her genişlikte denetçi görünür ve içerik denetçiye sığar.

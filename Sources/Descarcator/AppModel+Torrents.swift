@@ -2,12 +2,15 @@
 import DescarcatorCore
 import Foundation
 
-/// Ayrıntılar'ın sekmeleri. Dosyalar her motorda vardır; eşler ve izleyiciler yalnızca torrentlerde.
+/// Ayrıntılar'ın sekmeleri. Dosyalar çok dosyalı her aktarımda vardır; eşler, izleyiciler ve ayarlar yalnızca torrentlerde
+/// (`TransferDetailView.tabs`).
 enum InspectorTab: String, CaseIterable, Identifiable, Codable, Sendable {
     case info
     case files
     case peers
     case trackers
+    /// Torrentin kendi ayarları (madde 13).
+    case options
 
     var id: String { rawValue }
 
@@ -17,6 +20,7 @@ enum InspectorTab: String, CaseIterable, Identifiable, Codable, Sendable {
         case .files: .inspectorTabFiles
         case .peers: .inspectorTabPeers
         case .trackers: .inspectorTabTrackers
+        case .options: .inspectorTabOptions
         }
     }
 
@@ -26,12 +30,8 @@ enum InspectorTab: String, CaseIterable, Identifiable, Codable, Sendable {
         case .files: "doc.on.doc"
         case .peers: "person.2"
         case .trackers: "antenna.radiowaves.left.and.right"
+        case .options: "slider.horizontal.3"
         }
-    }
-
-    /// Bu motorun aktarımlarında gösterilen sekmeler.
-    static func tabs(for engine: EngineKind) -> [InspectorTab] {
-        engine == .transmission ? allCases : [.info, .files]
     }
 }
 
@@ -81,6 +81,24 @@ extension AppModel {
             do {
                 guard let client = await transmission.client else { throw EngineError.notFound(.transmission) }
                 try await client.setPriority(id.native, indices: valid, priority: priority)
+                await refreshTorrentDetail(id, client: client)
+            } catch {
+                showToast(settings.engineError(error), systemImage: "exclamationmark.triangle")
+            }
+        }
+    }
+
+    /// Torrentin kendi ayarlarını değiştirir (`torrent-set`); ayarlar hemen gösterilir, sonra daemon'dan yeniden okunur.
+    func setTorrentOptions(_ options: TorrentOptions, for id: TransferID) {
+        guard id.engine == .transmission, var detail = torrentDetails[id] else { return }
+        let value = options.clamped
+        guard detail.options != value else { return }
+        detail.options = value
+        torrentDetails[id] = detail
+        Task {
+            do {
+                guard let client = await transmission.client else { throw EngineError.notFound(.transmission) }
+                try await client.setOptions(id.native, value)
                 await refreshTorrentDetail(id, client: client)
             } catch {
                 showToast(settings.engineError(error), systemImage: "exclamationmark.triangle")

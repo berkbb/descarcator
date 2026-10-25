@@ -102,19 +102,117 @@ public struct TorrentTracker: Hashable, Sendable {
     }
 }
 
-/// Seçili torrentin ayrıntıları (Ayrıntılar'ın Dosyalar, Eşler ve İzleyiciler sekmeleri).
+/// Torrentin kendi ayarları (madde 13; `torrent-get` / `torrent-set`). Hız sınırları KB/sn'dir (1000 bayt, Transmission'ın
+/// `speed-units`'i), boşta kalma sınırı dakikadır.
+public struct TorrentOptions: Equatable, Sendable {
+    /// Oran ve boşta kalma sınırının kaynağı (`seedRatioMode`, `seedIdleMode`: 0 genel ayar, 1 bu torrentin değeri, 2 sınırsız).
+    public enum LimitMode: Int, CaseIterable, Sendable {
+        case global = 0
+        case custom = 1
+        case unlimited = 2
+    }
+
+    public static let speedRange = 1...1_000_000
+    /// Sınır açılırken önerilen değer: yeni torrentler oturumun sınırını alır ve uygulama sınırsızken oturuma 1 KB/sn
+    /// yazar (sınır kapalıdır); kutu işaretlenince 1 KB/sn yerine bu gösterilir.
+    public static let suggestedSpeedLimitKB = 100
+
+    /// Kutu işaretlenince kullanılacak sınır.
+    public static func limitWhenEnabling(_ value: Int) -> Int { value <= speedRange.lowerBound ? suggestedSpeedLimitKB : value }
+    public static let ratioRange = 0.1...10_000.0
+    public static let idleRange = 1...40_320
+
+    public var downloadLimited: Bool
+    public var downloadLimitKB: Int
+    public var uploadLimited: Bool
+    public var uploadLimitKB: Int
+    public var ratioMode: LimitMode
+    public var ratioLimit: Double
+    public var idleMode: LimitMode
+    public var idleMinutes: Int
+    public var bandwidthPriority: TorrentPriority
+    /// Genel (oturum) hız sınırlarına da uyar.
+    public var honorsSessionLimits: Bool
+
+    public init(downloadLimited: Bool = false, downloadLimitKB: Int = 100, uploadLimited: Bool = false, uploadLimitKB: Int = 100,
+                ratioMode: LimitMode = .global, ratioLimit: Double = 2, idleMode: LimitMode = .global, idleMinutes: Int = 30,
+                bandwidthPriority: TorrentPriority = .normal, honorsSessionLimits: Bool = true) {
+        self.downloadLimited = downloadLimited
+        self.downloadLimitKB = downloadLimitKB
+        self.uploadLimited = uploadLimited
+        self.uploadLimitKB = uploadLimitKB
+        self.ratioMode = ratioMode
+        self.ratioLimit = ratioLimit
+        self.idleMode = idleMode
+        self.idleMinutes = idleMinutes
+        self.bandwidthPriority = bandwidthPriority
+        self.honorsSessionLimits = honorsSessionLimits
+    }
+
+    /// `torrent-get` alanları.
+    public static let fields: [JSONValue] = [
+        "downloadLimit", "downloadLimited", "uploadLimit", "uploadLimited", "seedRatioMode", "seedRatioLimit", "seedIdleMode",
+        "seedIdleLimit", "bandwidthPriority", "honorsSessionLimits",
+    ]
+
+    /// Yanıtta ayar alanları yoksa nil.
+    public init?(torrent: JSONValue) {
+        guard torrent["downloadLimited"]?.bool != nil, torrent["seedRatioMode"]?.int != nil else { return nil }
+        self.init(
+            downloadLimited: torrent["downloadLimited"]?.bool ?? false,
+            downloadLimitKB: torrent["downloadLimit"]?.int ?? 100,
+            uploadLimited: torrent["uploadLimited"]?.bool ?? false,
+            uploadLimitKB: torrent["uploadLimit"]?.int ?? 100,
+            ratioMode: (torrent["seedRatioMode"]?.int).flatMap(LimitMode.init(rawValue:)) ?? .global,
+            ratioLimit: torrent["seedRatioLimit"]?.double ?? 2,
+            idleMode: (torrent["seedIdleMode"]?.int).flatMap(LimitMode.init(rawValue:)) ?? .global,
+            idleMinutes: torrent["seedIdleLimit"]?.int ?? 30,
+            bandwidthPriority: (torrent["bandwidthPriority"]?.int).flatMap(TorrentPriority.init(rawValue:)) ?? .normal,
+            honorsSessionLimits: torrent["honorsSessionLimits"]?.bool ?? true
+        )
+    }
+
+    /// Sınırlara oturtulmuş değerler (0 KB/sn sınır bir torrenti tamamen durdururdu).
+    public var clamped: TorrentOptions {
+        var copy = self
+        copy.downloadLimitKB = min(max(downloadLimitKB, Self.speedRange.lowerBound), Self.speedRange.upperBound)
+        copy.uploadLimitKB = min(max(uploadLimitKB, Self.speedRange.lowerBound), Self.speedRange.upperBound)
+        copy.ratioLimit = ratioLimit.isFinite ? min(max(ratioLimit, Self.ratioRange.lowerBound), Self.ratioRange.upperBound) : 2
+        copy.idleMinutes = min(max(idleMinutes, Self.idleRange.lowerBound), Self.idleRange.upperBound)
+        return copy
+    }
+
+    /// `torrent-set` değerleri.
+    public var values: [String: JSONValue] {
+        let value = clamped
+        return [
+            "downloadLimited": .bool(value.downloadLimited), "downloadLimit": .number(Double(value.downloadLimitKB)),
+            "uploadLimited": .bool(value.uploadLimited), "uploadLimit": .number(Double(value.uploadLimitKB)),
+            "seedRatioMode": .number(Double(value.ratioMode.rawValue)), "seedRatioLimit": .number(value.ratioLimit),
+            "seedIdleMode": .number(Double(value.idleMode.rawValue)), "seedIdleLimit": .number(Double(value.idleMinutes)),
+            "bandwidthPriority": .number(Double(value.bandwidthPriority.rawValue)),
+            "honorsSessionLimits": .bool(value.honorsSessionLimits),
+        ]
+    }
+}
+
+/// Seçili torrentin ayrıntıları (Ayrıntılar'ın Dosyalar, Eşler, İzleyiciler ve Ayarlar sekmeleri).
 public struct TorrentDetail: Equatable, Sendable {
     public var files: [TransferFile]
     public var peers: [TorrentPeer]
     public var trackers: [TorrentTracker]
     /// Torrentin bilgisi (dosya listesi) geldi mi; magnet bağlantılarında gelene kadar dosya seçilemez.
     public var hasMetadata: Bool
+    /// Torrentin kendi ayarları (yanıtta yoksa nil).
+    public var options: TorrentOptions?
 
-    public init(files: [TransferFile] = [], peers: [TorrentPeer] = [], trackers: [TorrentTracker] = [], hasMetadata: Bool = true) {
+    public init(files: [TransferFile] = [], peers: [TorrentPeer] = [], trackers: [TorrentTracker] = [], hasMetadata: Bool = true,
+                options: TorrentOptions? = nil) {
         self.files = files
         self.peers = peers
         self.trackers = trackers
         self.hasMetadata = hasMetadata
+        self.options = options
     }
 }
 
@@ -191,6 +289,6 @@ extension TransmissionMapper {
             )
         }
         return TorrentDetail(files: files, peers: peers, trackers: trackers,
-                             hasMetadata: (torrent["metadataPercentComplete"]?.double ?? 1) >= 1)
+                             hasMetadata: (torrent["metadataPercentComplete"]?.double ?? 1) >= 1, options: TorrentOptions(torrent: torrent))
     }
 }
