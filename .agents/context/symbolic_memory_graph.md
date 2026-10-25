@@ -26,6 +26,7 @@
 | `N_ORPHANS` | `ChildProcessGuard` | `Sources/DescarcatorCore/ChildProcessGuard.swift` | Child registry, crash handlers, reaping |
 | `N_LINKS` | `LinkClassifier` | `Sources/DescarcatorCore/LinkClassifier.swift` | Input routing |
 | `N_MOUNTS` | `RcloneMount`, `MountTable`, `MountRecovery`, `FinderVolume` | `Sources/DescarcatorCore/Mounts.swift`, `Sources/Descarcator/AppModel+Mounts.swift` | Finder volumes (`rclone nfsmount`), stale-mount recovery, pending uploads |
+| `N_SANDBOX` | `EngineSandbox`, `SandboxLaunch`, `SandboxSetup`, `RcloneConfigPaths`, `AppModel.reconcileSandboxGrants` | `Sources/DescarcatorCore/EngineSandbox.swift`, `Sources/Descarcator/AppModel+Sandbox.swift` | Engine sandbox profiles (item 1), folder grants, restart when idle, fallback |
 | `N_WORKSPACE` | `ConnectionHistory`, `AppModel.restoreWorkspace`, `LoginItemControl` | `Sources/DescarcatorCore/ConnectionHistory.swift`, `Sources/Descarcator/AppModel+Mounts.swift` | Last connection at launch, history, start at login |
 
 ## 2. Engine State Machine
@@ -96,6 +97,23 @@ stateDiagram-v2
 2. Transmission `torrent-get` → `TransmissionMapper` → live map (+ detail files for the inspected torrent).
 3. rclone: `job/status` + `core/stats` for each active record (skipped if the record changed while awaiting).
 4. `merge`: update/create records, completion handling (quarantine, notification), drop removed torrents, flag missing aria2 downloads.
-5. Start queued rclone records up to `maxActiveDownloads`.
+4a. `reconcileSandboxGrants`: for each running engine whose profile no longer covers its required folders (and, for rclone, the items named in its configuration), restart it if it is idle, then release transfers waiting for folder access.
+5. Start queued rclone records up to `maxActiveDownloads` (not while rclone restarts for its sandbox; records whose folder is not granted yet stay queued with `waitingForFolderAccess`).
 6. Finder volumes: `vfs/queue` of each mounted volume through `RcloneMount.uploads()` (names in `VolumeUploadFilter` are held and left out; each mount also holds them itself every 0.5 s; pending uploads; a file counts as failing after 3 consecutive failed attempts read from `delay`, never from `tries`; one notification per newly failing file, with its own error from the volume's output); a volume whose mount vanished while its process runs is stopped and forgotten.
 7. Save records (≤ every 5 s), update sleep assertion, Dock and menu bar.
+
+## 6. Engine Sandbox Grants (`AppModel+Sandbox.swift`, item 1)
+
+```mermaid
+stateDiagram-v2
+    [*] --> covered: engine started with a profile for its required folders
+    covered --> missing: new download folder, Settings default folder, alias target or key file in the rclone config
+    missing --> covered: engine idle → restartForSandbox (new profile) → releaseWaitingTransfers
+    missing --> waiting: engine busy → transfer added paused (aria2, Transmission) or kept queued (rclone), note waitingForFolderAccess
+    waiting --> covered: running transfers finish → refresh → reconcileSandboxGrants restarts the engine → transfer resumes
+    missing --> attempted: restart did not cover the folder (same missing set is not retried)
+    [*] --> failed: sandbox-exec missing or profile rejected → engine stopped, one alert
+    failed --> unsandboxed: user chooses Run Without Sandbox (Settings › Engines switch off)
+    unsandboxed --> covered: user turns the switch back on (engine restarts)
+```
+

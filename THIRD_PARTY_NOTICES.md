@@ -65,6 +65,10 @@ window structure, the icon generator, the build and packaging scripts, and the t
 distributed as part of Descarcator under GPL-3.0-or-later. Those parts were taken from Arhivar while it was released
 under the MIT license (Arhivar is GPL-3.0 since October 2026), so Arhivar's original notice is kept below.
 
+The engine sandbox profiles (`Sources/DescarcatorCore/EngineSandbox.swift`) are adapted from Copiator's rsync sandbox
+(`Sandbox.swift`, GPL-3.0-or-later, © Babadogan Tech and Edu) and are distributed as part of Descarcator under
+GPL-3.0-or-later.
+
 ```
 MIT License
 

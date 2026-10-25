@@ -14,7 +14,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 1. **Cloud accounts and the connection sheet (High):** 54 (code shipped; waiting for the user's registrations).
 2. **Editing files on servers (High):** 47 (code shipped; hands-on check of S3 and B2 server versions left). Items 28, 7, 43, 42, 35, 38 and 39 shipped on 2026-10-25.
 3. **Finder mount (High):** 46 after 11. Items 44, 45, 41 and 52 shipped on 2026-10-25.
-4. **Security (High):** 1 (44 shipped, so it can start).
+4. **Security (High):** item 1 (engine sandbox profiles) shipped on 2026-10-25.
 5. **Distribution (High):** 10 and 12 → 11 → 9; 11 also unblocks 46 and 8.
 6. **Torrent inspector and adding (Medium):** 4 → 13 → 23; 5 on its own.
 7. **Torrent queue, seeding and network (Medium):** 16 → 18; 17, 15, 20, 22.
@@ -28,16 +28,12 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ## Open
 
-### Security
-
-1. ⬜ **[High] Engine sandbox profiles:** run each engine under `sandbox-exec` with networking allowed, writes limited to its state folder and the download folders it was given, and personal folders (`~/.ssh`, Keychains, browser profiles) read-denied, like Copiator's rsync profile. rclone uploads need read access to user-chosen items, so its profile must be rebuilt (or the engine restarted) when new folders are used.
-    - **Must allow:** the `rclone nfsmount` processes of Finder volumes (item 44, shipped): `/sbin/mount` and `mount_nfs` (rclone runs `mount -t nfs`), `/sbin/umount`, writes to the volume cache (`VolumeCache.noindex` or the chosen folder) and the mount folders, a loopback listener for the NFS server and the mount's rc; and `/usr/bin/security` for rclone's `--password-command`, which reads the Keychain-backed config password
-
 ### Features
 
 4. ⬜ **[Medium] Torrent file selection and priorities** before and during download (`files-wanted`, `priority-high/low`), and a peers/trackers tab in the inspector.
     - **Unblocks:** 13 and 23
 5. ⬜ **[Medium] Create torrents** from files and folders (needs `transmission-create` or an in-app bencoder).
+    - **Sandbox:** a bundled `transmission-create` runs under its own `EngineSandbox` profile (reads the chosen items, writes only the `.torrent` target)
     - **Depends on:** adding `transmission-create` to `Scripts/build-transmission.sh`, with its license notices and the engine source archive
 6. ⬜ **[Low] Shortcuts and Siri actions** ("Add Link", "Pause All", "Resume All") like the sibling apps, and a Finder service "Download with Descarcator" for selected `.torrent` files.
 8. ⬜ **[Low] Browser integration** for `http(s)` links (a Safari extension that hands links to the app).
@@ -60,6 +56,7 @@ Features of the Transmission app that Descarcator lacks today (audited 2026-10-2
     - **Depends on:** 4 (the new inspector tabs)
 14. ⬜ **[Medium] Alternative speed mode** ("turtle") with its own limits, a toolbar and menu bar toggle, and an optional schedule (`alt-speed-up/down`, `alt-speed-enabled`, `alt-speed-time-*`); it should also cap aria2 and rclone so the switch applies to every engine.
 15. ⬜ **[Medium] Move a torrent's data** to another folder ("Set Location", `torrent-set-location` with `move: true`), with the same Trash and overwrite rules as removal.
+    - **Sandbox:** the target folder must be granted first (`prepareFolderAccess`; the daemon restarts only when no torrent is downloading)
 16. ⬜ **[Medium] Seeding and queue controls:** stop seeding after N idle minutes (`idle-seeding-limit`, `idle-seeding-limit-enabled`), remove a torrent from the list when seeding finishes, a seeding queue (`seed-queue-enabled`, `seed-queue-size`) next to today's download queue, and let stalled transfers leave the queue after N minutes (`queue-stalled-enabled`, `queue-stalled-minutes`).
     - **Unblocks:** 18 (same queue settings)
 17. ⬜ **[Medium] Peer port status and peer limits:** an open/closed indicator next to the peer port in Settings (`port-test`), a random port on every launch (`peer-port-random-on-start`), a µTP switch (`utp-enabled`) and global and per-torrent connection limits (`peer-limit-global`, `peer-limit-per-torrent`).
@@ -70,7 +67,7 @@ Features of the Transmission app that Descarcator lacks today (audited 2026-10-2
 20. ⬜ **[Low] Peer blocklist** from a user-supplied URL (`blocklist-url`, `blocklist-enabled`, `blocklist-update`), downloaded over HTTPS only, with an optional weekly update.
 21. ⬜ **[Low] Labels and groups:** tag transfers and filter the sidebar by tag (`labels` for torrents; stored in `TransferRecord` for aria2 and rclone), optionally with a download folder per group.
     - **Unblocks:** 26 (both change the transfer list and `TransferRecord`)
-22. ⬜ **[Low] Separate folder for incomplete downloads** (`incomplete-dir`), today partial files stay next to the final name as `.part`; must never point at `~/Downloads` by default (reflexion episode 8).
+22. ⬜ **[Low] Separate folder for incomplete downloads** (`incomplete-dir`), today partial files stay next to the final name as `.part`; must never point at `~/Downloads` by default (reflexion episode 8). The folder must be added to Transmission's sandbox grants (`requiredWritableFolders`).
 23. ⬜ **[Low] Add-torrent window:** choose the destination folder, the files (item 4) and whether to start right away for each torrent; a global "start when added" default (`start-added-torrents`, always on today).
     - **Depends on:** 4 (file selection)
 24. ⬜ **[Low] Finish actions:** verify local data after a download completes, and an optional sound when a download or seeding finishes.
@@ -107,7 +104,7 @@ Settings seen in the user's screenshots of the three apps (2026-10-24) that Desc
     - **Left:** a hands-on check of server versions against a real versioned S3 bucket and B2 (the local `rclone serve s3` has no `ListObjectVersions`, so only the listing format is tested); browsing a folder as it was at a date (`version_at`) is not offered.
 48. ⬜ **[Medium] System proxy:** read the macOS proxy settings and apply them to every engine (aria2 `all-proxy`, rclone and transmission-daemon through the lowercase `https_proxy`/`http_proxy` environment variables, which both Go and libcurl honor), with an on/off switch; proxy passwords never go on a command line (invariant 4).
 49. ⬜ **[Low] Timeouts and retries:** connection timeout, retry count and retry delay in Settings, applied to aria2 (`connect-timeout`, `timeout`, `max-tries`, `retry-wait`) and rclone (`--contimeout`, `--timeout`, `--retries`, `--retries-sleep`, `--low-level-retries`).
-51. ⬜ **[Low] Debug log:** a Settings switch for verbose engine logging (aria2 `log-level`, transmission-daemon `message-level`, rclone `--log-level DEBUG` with `--log-file`) into the app's own log folder, with "Show in Finder"; off by default, size-limited, and scrubbed so secrets never reach a log (redline 5).
+51. ⬜ **[Low] Debug log:** a Settings switch for verbose engine logging (aria2 `log-level`, transmission-daemon `message-level`, rclone `--log-level DEBUG` with `--log-file`) into the app's own log folder, with "Show in Finder"; off by default, size-limited, and scrubbed so secrets never reach a log (redline 5). The log folder must be writable in each engine's sandbox profile.
     - **Unblocks:** 25
 
 ### Cloud Accounts (follow-ups to the in-app sign-in)
