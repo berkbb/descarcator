@@ -66,6 +66,8 @@
 | New user-facing string | `Scripts/dev/strings_source.py` (all three languages) → run `generate_strings.py`; `LocalizationTests` |
 | New engine option / RPC method | `domain_wiki.md` §3, `EngineModelTests` (fake transport), `LiveEngineTests` |
 | Writes that replace a server file | Pass `IgnoreTimes` and `backup(forItem:)`; never let rclone overwrite through `movefile` (same-size targets on FTP delete the source); `RemoteFileLiveTests` |
+| Test that moves or renames folders on `rclone serve ftp` | Start the server with `keepsFolderCache: true` and call `forgetFTPFolderCaches()` / `forgetFolderCache()` after writing to the served folder directly; `--dir-cache-time 0s` crashes rclone v1.75.2 during folder renames (reflexion episode 40) |
+| Remote browser listing | Only the newest `reloadBrowser` result is applied (`browserListing`); tests inject listings through `AppModel.listFolder`; `olderBrowserListingsNeverReplaceNewerOnes` |
 | New view inside a `Table` cell | Pass the model explicitly: `@Environment(AppModel.self)` is not available in table cells (crash) |
 | New `TransferStatus` | `isActive`/`isDone`/`isFinished`, `TransferFilter.matches`, `titleKey`, `StatusBadge`, `TransferRow.progressBar`, `AppModel.merge`/`rebuildTransfers`, `rowActions`, `stoppedStatusRoundTripsAndIsFinished` |
 | Transfer row or list layout | `WindowLayoutTests.transferRowButtonsStayInsideAtEveryWidth`, `sidebarFiltersChangeTheContentWhenClicked`; no vertical `fixedSize` text |
