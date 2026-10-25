@@ -100,3 +100,27 @@
 - **Context:** The inline rename field (a view with `@Environment(AppModel.self)`) crashed the window with "No Observable object of type AppModel found" as soon as it appeared in a `Table` cell; only the new `WindowLayoutTests` scenario caught it.
 - **Root Cause:** On macOS 26 a SwiftUI `Table` is an `NSOutlineView` subclass whose cells are hosted separately; environment objects set on the window's root view do not reach views created inside the cells.
 - **Guardrail:** Views inside table cells get the model as a parameter (`RenameField(entry:model:)`). The AppKit table has no accessibility identifier from SwiftUI either, so `RemoteDragOut` finds it by its column titles; `WindowLayoutTests` fails (exit 5) if it cannot.
+
+## Episode 21: Copying a Quarantined File to an NFS Volume Left an Empty File
+- **Context:** Probing `rclone nfsmount` for Finder volumes (item 44): `cp` of a downloaded file into the volume failed with "fcopyfile failed: Operation not permitted" and left a 0-byte file; `xattr -w` on the volume failed the same way.
+- **Root Cause:** macOS stores extended attributes on NFSv3 in AppleDouble `._` files and locks them first. Without `locallocks` the NFS client sends the lock to the server, rclone's NFS server has no lock manager, and the attribute write fails with EPERM, which makes `copyfile` give up after creating the file.
+- **Guardrail:** `-o locallocks` on every volume (`RcloneMountCommand`); `LiveMountTests.mountWritesReadsCopiesWithAttributesAndUnmounts` copies a quarantined file with `cp` and checks `nfsstat -m`. The `._` sidecars are uploaded; rclone's `--noappledouble` only works for FUSE mounts, so the Settings note says so.
+
+## Episode 22: The Kernel Unmounted a Slow but Working Volume
+- **Context:** Considering `-o soft` / `-o deadtimeout` so that a dead NFS volume would clear itself.
+- **Root Cause:** with `deadtimeout=10` and a server limited to 25 kB/s, a read waited for rclone, the mount was marked unresponsive and the kernel force-unmounted the live volume after about 45 s ("Device not configured"); rclone did not notice and kept running.
+- **Guardrail:** hard mounts without `soft` or `deadtimeout`; the app force-unmounts its own dead volumes (on unexpected exit and at launch). `MountModelTests.mountArgumentsStayLocalAndCarryNoSecret` and the live test reject both options.
+
+## Episode 23: A Dead NFS Volume Hung Finder
+- **Context:** After SIGKILL of a mount's rclone, `ls` on the mount point blocked for 95 s, and Finder and SystemUIServer sat in uninterruptible waits until `umount -f` removed the mount.
+- **Root Cause:** hard NFS mounts wait for the server forever; any `stat` of the mount point (including `realpath`, `FileManager.fileExists`, `mkdir -p`) hangs the calling thread.
+- **Guardrail:** mounts are found only with `getfsstat(MNT_NOWAIT)` (`MountTable`); `MountPaths.canonical` resolves only the parent folder; unmounting runs `umount -f` and `diskutil unmount force` in child processes with time limits (`MountRecovery`); before reusing a mount folder the table is checked and a dead mount is removed first. Tests mount with `-o nobrowse` so Finder never sees test volumes, and `staleMountIsRecoveredWithinTheTimeLimit` never touches the dead mount.
+
+## Episode 24: A Modal Panel Opened Inside a Task Never Closed
+- **Context:** The quit-uploads window was first shown with `NSApp.runModal(for:)` from the task that handles `applicationShouldTerminate`; a probe hung with the panel open: neither the polling task's `stopModal` nor a `DispatchQueue.main.asyncAfter` timer ever ran.
+- **Root Cause:** a main-actor task runs as a block on GCD's main queue, and GCD does not drain the main queue re-entrantly; the nested modal run loop therefore runs no other main-actor job.
+- **Guardrail:** `QuitUploadsPanel.run` starts the modal session from `RunLoop.main.perform(inModes: [.default, .modalPanel])` and returns through a continuation; a probe confirmed it works inside `.terminateLater`. `NSApp.terminate` itself must not be called from a GCD block (the existing quit flow already depends on that).
+
+## Episode 25: `NSApp` Is Nil in Model Tests
+- **Context:** `openRemote` (history, restored workspace) called `presentMainWindow`, and the test process crashed with "Unexpectedly found nil while implicitly unwrapping an Optional value"; the crashed runs left two `rclone rcd` processes orphaned (test processes have no crash handlers).
+- **Guardrail:** `presentMainWindow` returns when `NSApp` is nil. After a crashed test run, check `pgrep -fl <worktree>/Vendor` and stop leftovers.

@@ -25,6 +25,8 @@
 | `N_SAFETY` | `DownloadQuarantine`, `DownloadTrash` | `Sources/DescarcatorCore/DownloadSafety.swift` | Quarantine, Trash |
 | `N_ORPHANS` | `ChildProcessGuard` | `Sources/DescarcatorCore/ChildProcessGuard.swift` | Child registry, crash handlers, reaping |
 | `N_LINKS` | `LinkClassifier` | `Sources/DescarcatorCore/LinkClassifier.swift` | Input routing |
+| `N_MOUNTS` | `RcloneMount`, `MountTable`, `MountRecovery`, `FinderVolume` | `Sources/DescarcatorCore/Mounts.swift`, `Sources/Descarcator/AppModel+Mounts.swift` | Finder volumes (`rclone nfsmount`), stale-mount recovery, pending uploads |
+| `N_WORKSPACE` | `ConnectionHistory`, `AppModel.restoreWorkspace`, `LoginItemControl` | `Sources/DescarcatorCore/ConnectionHistory.swift`, `Sources/Descarcator/AppModel+Mounts.swift` | Last connection at launch, history, start at login |
 
 ## 2. Engine State Machine
 
@@ -62,11 +64,32 @@ stateDiagram-v2
     completed --> [*]: remove
 ```
 
-## 4. Refresh Pipeline (`AppModel.refresh`, single-flight)
+## 4. Finder Volume State Machine (`FinderVolume.State`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> mounting: mount (sidebar, toolbar, File menu, menu bar, remount at launch)
+    mounting --> mounted: in getfsstat + rc answers
+    mounting --> [*]: failed (alert, folder removed)
+    mounting --> failed: failed at launch (stays listed)
+    mounted --> waitingForUploads: Unmount When Uploaded
+    waitingForUploads --> unmounting: vfs/queue empty
+    mounted --> unmounting: unmount (no pending uploads, or Unmount Now)
+    unmounting --> mounted: busy (ask: Force Unmount)
+    unmounting --> [*]: unmounted (removed from mountedVolumes)
+    mounted --> [*]: ejected outside the app (process exits, mount gone)
+    mounted --> failed: rclone died, dead mount force-unmounted (alert)
+    failed --> mounting: Mount Again
+    failed --> [*]: Don't Mount at Launch
+    mounted --> [*]: quit (kept in mountedVolumes, remounted at launch)
+```
+
+## 5. Refresh Pipeline (`AppModel.refresh`, single-flight)
 
 1. aria2 `system.multicall` → `Aria2Mapper` → live map.
 2. Transmission `torrent-get` → `TransmissionMapper` → live map (+ detail files for the inspected torrent).
 3. rclone: `job/status` + `core/stats` for each active record (skipped if the record changed while awaiting).
 4. `merge`: update/create records, completion handling (quarantine, notification), drop removed torrents, flag missing aria2 downloads.
 5. Start queued rclone records up to `maxActiveDownloads`.
-6. Save records (≤ every 5 s), update sleep assertion, Dock and menu bar.
+6. Finder volumes: `vfs/queue` of each mounted volume (pending and failed uploads, one notification per newly failing file); a volume whose mount vanished while its process runs is stopped and forgotten.
+7. Save records (≤ every 5 s), update sleep assertion, Dock and menu bar.

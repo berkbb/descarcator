@@ -13,8 +13,8 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 1. **Cloud accounts and the connection sheet (High):** 54 (code shipped; waiting for the user's registrations).
 2. **Editing files on servers (High):** 47 (code shipped; hands-on check of S3 and B2 server versions left). Items 28, 7, 43, 42, 35, 38 and 39 shipped on 2026-10-25.
-3. **Finder mount (High):** 44 → 45 → 41, 52; 46 after 11.
-4. **Security (High):** 1 after 44.
+3. **Finder mount (High):** 46 after 11. Items 44, 45, 41 and 52 shipped on 2026-10-25.
+4. **Security (High):** 1 (44 shipped, so it can start).
 5. **Distribution (High):** 10 and 12 → 11 → 9; 11 also unblocks 46 and 8.
 6. **Torrent inspector and adding (Medium):** 4 → 13 → 23; 5 on its own.
 7. **Torrent queue, seeding and network (Medium):** 16 → 18; 17, 15, 20, 22.
@@ -31,7 +31,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 ### Security
 
 1. ⬜ **[High] Engine sandbox profiles:** run each engine under `sandbox-exec` with networking allowed, writes limited to its state folder and the download folders it was given, and personal folders (`~/.ssh`, Keychains, browser profiles) read-denied, like Copiator's rsync profile. rclone uploads need read access to user-chosen items, so its profile must be rebuilt (or the engine restarted) when new folders are used.
-    - **Depends on:** 44 (the profile must allow `mount_nfs`, and `/usr/bin/security` for rclone's `--password-command`, which reads the Keychain-backed config password)
+    - **Must allow:** the `rclone nfsmount` processes of Finder volumes (item 44, shipped): `/sbin/mount` and `mount_nfs` (rclone runs `mount -t nfs`), `/sbin/umount`, writes to the volume cache (`VolumeCache.noindex` or the chosen folder) and the mount folders, a loopback listener for the NFS server and the mount's rc; and `/usr/bin/security` for rclone's `--password-command`, which reads the Keychain-backed config password
 
 ### Features
 
@@ -90,19 +90,13 @@ Features of Cyberduck that the remote browser lacks today (audited 2026-10-24 ag
 34. ⬜ **[Low] Back/forward history** in the remote browser (today only Up and the path bar), with ⌘[ and ⌘].
 37. ⬜ **[Low] Multiple browser windows or tabs** so two remotes can be open side by side; today the app has a single main window.
 40. ⬜ **[Low] Transfer filter:** skip files matching patterns such as `.DS_Store`, `._*` and `.git` in folder uploads and downloads (rclone filter options on the copy job).
-41. ⬜ **[Low] Reopen the last connections at launch** ("save workspace").
-    - **Depends on:** 45 (restoring state at launch)
 
 ### Finder Mount (Mountain Duck parity)
 
-Verified on 2026-10-24: the bundled rclone mounts a remote as a Finder volume with `rclone nfsmount` as a normal user, without sudo, macFUSE or a kernel extension, and its NFS server listens on `127.0.0.1` only; a test mount wrote, read and unmounted cleanly. rclone's NFS server has no per-user access control (unlike the engine RPC endpoints it has no secret), so other user accounts on the same Mac can reach a remote while it is mounted. Deleting in Finder deletes on the server immediately, after Finder's own confirmation. Two-way folder sync with backups of deleted and overwritten files is item 31.
+Finder volumes ("Mount in Finder", `rclone nfsmount`), start at login, remounting at launch, the last connection at launch and the connection history shipped on 2026-10-25 (items 44, 45, 41 and 52, see the CHANGELOG). rclone's NFS server has no per-user access control (unlike the engine RPC endpoints it has no secret), so other user accounts on the same Mac can reach a remote while it is mounted; Settings › Volumes says so. Finder stores extended attributes in AppleDouble `._` files and view settings in `.DS_Store` files on NFS volumes, and they are uploaded: rclone's `--noappledouble` only works for FUSE mounts. Two-way folder sync with backups of deleted and overwritten files is item 31.
 
-44. ⬜ **[High] Mount connections in Finder:** mount and unmount each connection from the sidebar and the menu bar extra (`rclone nfsmount` with `--vfs-cache-mode full`), a chosen mount folder, a read-only option, and cache settings matching Mountain Duck (cache folder, evict files unopened for N days with `--vfs-cache-max-age`, size cap with `--vfs-cache-max-size`); notifications when a volume mounts, unmounts or fails to upload; quitting waits for pending uploads (`vfs/stats`) or asks, every mount process registers with `ChildProcessGuard` (invariant 8), and Settings warns about shared Macs.
-    - **Unblocks:** 45, 46 and 1
-45. ⬜ **[Medium] Start at login and remount:** a "Start at login" option (`SMAppService.mainApp`) and remounting the volumes that were mounted at quit; the app keeps running in the menu bar without a window, as it already does for seeding.
-    - **Depends on:** 44 · **Unblocks:** 41 and 52
 46. ⬜ **[Medium] Integrated mode with Apple File Provider** (like Mountain Duck's "Integrated" mode and the OneDrive app): online-only placeholders, "Always keep offline", cloud status badges in Finder, browsing indexed folders while offline, sync conflicts resolved by renaming, optional file locking. Needs a File Provider app extension, an App Group and Developer ID signing, so it is blocked by item 11.
-    - **Depends on:** 11 and 44
+    - **Depends on:** 11 (44 shipped)
 
 ### Connection & Diagnostics Settings (Cyberduck, Mountain Duck and Transmission parity)
 
@@ -115,8 +109,6 @@ Settings seen in the user's screenshots of the three apps (2026-10-24) that Desc
 49. ⬜ **[Low] Timeouts and retries:** connection timeout, retry count and retry delay in Settings, applied to aria2 (`connect-timeout`, `timeout`, `max-tries`, `retry-wait`) and rclone (`--contimeout`, `--timeout`, `--retries`, `--retries-sleep`, `--low-level-retries`).
 51. ⬜ **[Low] Debug log:** a Settings switch for verbose engine logging (aria2 `log-level`, transmission-daemon `message-level`, rclone `--log-level DEBUG` with `--log-file`) into the app's own log folder, with "Show in Finder"; off by default, size-limited, and scrubbed so secrets never reach a log (redline 5).
     - **Unblocks:** 25
-52. ⬜ **[Low] Connection history:** a list of recently opened connections and folders in the sidebar and the menu bar extra, stored with the app's settings.
-    - **Depends on:** 45
 
 ### Cloud Accounts (follow-ups to the in-app sign-in)
 
