@@ -11,7 +11,7 @@
 
 | File | Primary Symbols | Responsibilities |
 | :--- | :--- | :--- |
-| `Transfer.swift` | `EngineKind`, `TransferID`, `TransferStatus`, `TransferDirection`, `TransferFile`, `Transfer`, `TransferNote`, `TransferFilter`, `TransferMath`, `Int64.saturatingAdding` | Engine-independent model, filters, ETA, combined progress |
+| `Transfer.swift` | `EngineKind`, `TransferID`, `TransferStatus` (`stopped`, `isActive`, `isDone`, `isFinished`), `TransferDirection`, `TransferFile`, `Transfer`, `TransferNote`, `TransferFilter`, `TransferMath`, `Int64.saturatingAdding` | Engine-independent model, filters, ETA, combined progress; `isFinished` (completed, failed, stopped) drives Clear and the row's ✕ |
 | `RPCTransport.swift` | `JSONValue`, `HTTPResponse`, `RPCTransport`, `RPCError`, `LoopbackTransport`, `BasicAuth` | Flexible JSON, loopback-only HTTP |
 | `EngineProcess.swift` | `EngineProcess`, `EngineError`, `LoopbackPort`, `Secret`, `PrivateFiles` | Long-running engine processes, output tail, graceful stop, free ports, secrets, 0600 files |
 | `EngineLaunch.swift` | `EngineLaunch.start` | Port → process → readiness loop with retries |
@@ -29,7 +29,7 @@
 | `Bonjour.swift` | `BonjourServiceType`, `NearbyServer`, `ResolvedServer`, `BonjourResolver`, `BonjourBrowser` | Local network discovery (`NWBrowser`), `DNSServiceResolve`, prefilled connection drafts |
 | `RcloneConfig.swift` | `RcloneConfigState`, `RcloneConfigError`, `RcloneConfigFile`, `RcloneKeychain`, `RcloneConfigVault`, `FileChangeWatcher` | Config encryption state and backups, Keychain password through `/usr/bin/security`, `rclone config encryption set/remove`, file and folder watching |
 | `LinkClassifier.swift` | `LinkKind`, `ClassifiedLink`, `LinkClassifier` | Input lines → engine |
-| `DownloadSafety.swift` | `DownloadQuarantine`, `DownloadTrash` | Quarantine marking, contained Trash moves |
+| `DownloadSafety.swift` | `DownloadQuarantine`, `DownloadTrash` | Quarantine marking, contained Trash moves (`moveToTrash(_:engine:inside:trash:)`: the app passes its injectable `moveToTrash`) |
 | `TransferRecords.swift` | `TransferRecord`, `TransferRecordStore` | Backward-compatible persistence (`transfers.json`) |
 | `OAuthRegistrations.swift` | `OAuthService`, `OAuthClient`, `OAuthRegistrations` | Descarcator's own OAuth client IDs and secrets (single source `builtIn`), backend mapping, redirect URIs rclone sends |
 | `Connections.swift` | `ConnectionKind`, `ConnectionProfile` (`SignIn`, `titles`, `parameterNames`), `ConnectionField`, `ConnectionDraft`, `ConnectionEdit`, `S3ProviderHints` | rclone backends, Cyberduck-style connection profiles (grouped Type menu, S3-compatible providers, GCS, Azure, B2, Swift, Files.com, iCloud Drive, Proton Drive), form validation, edit drafts and edited sections, anonymous FTP, S3/GCS suggestions and per-provider options |
@@ -43,7 +43,7 @@
 | File | Primary Symbols | Responsibilities |
 | :--- | :--- | :--- |
 | `DescarcatorApp.swift` | `DescarcatorApp`, `AppDelegate`, `NotificationPresenter`, `AppCommands`, `TorrentPanels` | Scenes, open-file/URL handling, quit flow, menus |
-| `AppModel.swift` | `AppModel`, `EngineState`, `SidebarItem`, `RemoteBrowserState`, `AppLinks`, `AppInfo` | Engines, refresh loop, records merge, actions, remote browser |
+| `AppModel.swift` | `AppModel`, `EngineState`, `SidebarItem`, `RemoteBrowserState`, `AppLinks`, `AppInfo`, `TransferRowActions`, `TransferListEmptyState`, `AppModel.StopKind`, `stopKind`, `rowActions(for:)`, `requestStop`, `requestRemoveFromList`, `clearableTransfers(in:)`, `clearList`, `transferListEmptyState` | Engines, refresh loop, records merge, actions, remote browser; row buttons, Stop (seeding → completed, active/queued → stopped, `detachFromEngine`, `moveDownloadedDataToTrash`), Clear, empty states |
 | `AppModel+Editing.swift` | `EditingSession`, `EditorApps`, `AppModel.edit`, `startEditing`, `editedFileChanged`, `uploadEditingSession`, `requestEndEditing`, `endEditing`, `closeEditingSessions`, `recoverEditingLeftovers` | Editing sessions (item 28): private 0700 copies, file watching, one confirmation per session, conflict check, Trash for unsaved copies |
 | `AppModel+Versions.swift` | `VersionsRequest`, `AppModel.backup(forItem:)`, `versions(for:)`, `restore`, `download(_:for:)` | Previous versions (item 47) |
 | `AppModel+RemoteFiles.swift` | `MoveRequest`, `AppModel.beginRename`, `rename`, `performRename`, `retargetEditingSessions`, `requestMove`, `move`, `duplicate`, `downloadPromised`, `makeFile`, `quickLook`, `endQuickLook`, `quickLookClosed`, `copyAddress`, `copyRclonePath` | Rename, move, duplicate, drag-out downloads, new file, Quick Look cache, addresses (items 7, 43, 35, 42) |
@@ -55,7 +55,7 @@
 | `RemoteSetup.swift` | `RemoteSetup` | Browser sign-in for OAuth services: rclone config steps (including `ConfigError` jumps), browser opening, cancel, timeout, root listing before a remote is kept, cleanup of half-made remotes |
 | `AppSettings.swift` | `AppSettings`, `AppAppearance` | Preferences, engine settings, formatting |
 | `StatusItems.swift` | `MenuBarContent`, `MenuBarLabel`, `DockProgress` | Menu bar and Dock |
-| `Views/*.swift` | `ContentView`, `SidebarView` (connections with session markers, On This Network), `TransferListView`, `TransferRow`, `TransferDetailView`, `AddLinksSheet`, `RemoteBrowserView` (Disconnect, Sign In Again notice, Share Link, Edit, inline `RenameField`, Space for Quick Look), `EditingSessionRow`, `VolumeRow`, `HistoryRow`, `QuitUploadsView` / `QuitUploadsPanel`, `PreviousVersionsSheet`, `MoveToSheet`, `SameNameSheet`, `NewConnectionSheet` (new, edit, duplicate, upload defaults, OneDrive drives), `ShareLinkSheet`, `WelcomeView`, `SettingsView` (General: start at login; Volumes: `VolumeSettings`), `AboutView`, `LicenseViewerSheet` | UI |
+| `Views/*.swift` | `ContentView`, `SidebarView` (connections with session markers, On This Network), `TransferListView`, `TransferRow`, `TransferRowButtons` / `RowIconButton` (model passed explicitly), `ClearListButton`, `TransferEmptyStateView`, `TransferDetailView`, `AddLinksSheet`, `RemoteBrowserView` (Disconnect, Sign In Again notice, Share Link, Edit, inline `RenameField`, Space for Quick Look), `EditingSessionRow`, `VolumeRow`, `HistoryRow`, `QuitUploadsView` / `QuitUploadsPanel`, `PreviousVersionsSheet`, `MoveToSheet`, `SameNameSheet`, `NewConnectionSheet` (new, edit, duplicate, upload defaults, OneDrive drives), `ShareLinkSheet`, `WelcomeView`, `SettingsView` (General: start at login; Volumes: `VolumeSettings`), `AboutView`, `LicenseViewerSheet` | UI |
 
 ## 2. Impact Map
 
@@ -65,6 +65,8 @@
 | New engine option / RPC method | `domain_wiki.md` §3, `EngineModelTests` (fake transport), `LiveEngineTests` |
 | Writes that replace a server file | Pass `IgnoreTimes` and `backup(forItem:)`; never let rclone overwrite through `movefile` (same-size targets on FTP delete the source); `RemoteFileLiveTests` |
 | New view inside a `Table` cell | Pass the model explicitly: `@Environment(AppModel.self)` is not available in table cells (crash) |
+| New `TransferStatus` | `isActive`/`isDone`/`isFinished`, `TransferFilter.matches`, `titleKey`, `StatusBadge`, `TransferRow.progressBar`, `AppModel.merge`/`rebuildTransfers`, `rowActions`, `stoppedStatusRoundTripsAndIsFinished` |
+| Transfer row or list layout | `WindowLayoutTests.transferRowButtonsStayInsideAtEveryWidth`, `sidebarFiltersChangeTheContentWhenClicked`; no vertical `fixedSize` text |
 | `TransferRecord` fields | Defaults in `init(from:)`, `TransferRecordTests.decodesOldAndUnknownValues`, `skills/snapshot_audit_skill.md` |
 | Engine version bump | `Vendor/<engine>/SOURCE.txt` via the build script, `THIRD_PARTY_NOTICES.md`, `LiveEngineTests` version expectations, README |
 | Mount arguments or mount lifecycle | `MountModelTests`, `LiveMountTests`, `MountAppTests.swift`; never stat a mount point that may be dead (use `MountTable`); every process through `EngineProcess`/`OneShot` (`ChildProcessGuard`); tests mount with `browsable: false` and unmount in cleanup |

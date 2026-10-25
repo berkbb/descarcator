@@ -1,9 +1,9 @@
 # UI Rules, Localization & SwiftUI Safety Standards
 
 - **Source:** Project UI & Localization Governance (`Descarcator`)
-- **Version:** 1.0.0
-- **Last Review Date:** 2026-10-24
-- **Change Summary:** Initial Descarcator UI rules: 1:1 trilingual localization generated from one source, hardcoded string ban, list-row environment safety, accessibility identifiers, restart warning, honest engine status.
+- **Version:** 1.1.0
+- **Last Review Date:** 2026-10-25
+- **Change Summary:** Initial Descarcator UI rules: 1:1 trilingual localization generated from one source, hardcoded string ban, list-row environment safety, accessibility identifiers, restart warning, honest engine status. 2026-10-25: transfer row buttons and empty states (identifiers, explicit model in rows, filter-specific empty states).
 
 ---
 
@@ -17,13 +17,15 @@
 
 ## 2. List Row Environment Safety
 
-- Rows rendered inside `List`/`Table` (`TransferRow`, `StatusBadge`) receive `model` and `settings` as explicit properties, never via `@Environment`.
+- Rows rendered inside `List`/`Table` (`TransferRow`, `TransferRowButtons`, `RowIconButton`, `StatusBadge`) receive `model` and `settings` as explicit properties, never via `@Environment`.
+- Row buttons have fixed square slots (`TransferRowButtons.slot`); a hidden button keeps its slot so the ✕ column stays aligned. Buttons that act on unfinished work (Stop, ✕ on an unfinished transfer) ask first; their tooltip ends with an ellipsis.
+- Every sidebar filter has its own empty state (`TransferEmptyStateView`); the Welcome screen belongs to All with no transfers only. Unmatched searches say so and offer Clear Search.
 - Every view change keeps `ViewRenderTests` green (off-screen rendering of every screen in all three languages; `DESCARCATOR_SNAPSHOT_DIR` writes PNGs for inspection). Off-screen renders show the sidebar selection as a black bar and glass buttons without their backgrounds; these are rendering artifacts, not layout bugs.
 
 ## 3. Accessibility
 
 - Icon-only buttons carry `.accessibilityLabel` (enforced by `iconOnlyButtonsHaveAccessibilityLabels`).
-- Language-independent identifiers: `descarcator.transfers`, `descarcator.transfer`, `descarcator.transfer.toggle`, `descarcator.toolbar.addLinks`, `descarcator.toolbar.remove`, `descarcator.addLinks.text`, `descarcator.addLinks.add`, `descarcator.connection.name`, `descarcator.connection.save`, `descarcator.browser`, `descarcator.browser.download`, `descarcator.sidebar.newConnection`, `descarcator.about.license.<document>`.
+- Language-independent identifiers: `descarcator.transfers`, `descarcator.transfer`, `descarcator.transfer.toggle`, `descarcator.transfer.stop`, `descarcator.transfer.remove`, `descarcator.transfers.empty`, `descarcator.toolbar.addLinks`, `descarcator.toolbar.remove`, `descarcator.addLinks.text`, `descarcator.addLinks.add`, `descarcator.connection.name`, `descarcator.connection.save`, `descarcator.browser`, `descarcator.browser.download`, `descarcator.sidebar.newConnection`, `descarcator.about.license.<document>`.
 - Honor `accessibilityReduceMotion` in animated views.
 
 ## 4. Honest Status

@@ -62,6 +62,12 @@ stateDiagram-v2
     downloading --> failed: engine error
     failed --> queued: retry (aria2 re-add, rclone restart)
     completed --> [*]: remove
+    seeding --> completed: Stop Seeding (row button, no question)
+    queued --> stopped: Stop (asked; engine forgets it)
+    downloading --> stopped: Stop (asked; partial data kept or moved to the Trash)
+    uploading --> stopped: Stop (asked)
+    stopped --> [*]: remove (row ✕ at once) or Clear
+    failed --> [*]: remove or Clear
 ```
 
 ## 4. Finder Volume State Machine (`FinderVolume.State`)

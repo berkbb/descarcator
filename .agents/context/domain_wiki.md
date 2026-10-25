@@ -103,6 +103,10 @@
 
 `queued → fetchingMetadata/checking → downloading|uploading → seeding (torrents) → completed`, with `paused` and `failed` from any active state. On the first transition to done: `finishedAt`, quarantine (downloads seen incomplete), one notification. Failed transitions notify once.
 
+- **Stop** (row button, context menu): a seeding torrent gets `torrent-stop` and maps to `completed` (Resume seeds again). An active or queued transfer is asked about, then becomes `stopped` at once in its record, and the engine forgets it: aria2 `forceRemove` + `removeDownloadResult` (aria2 saves its `.aria2` control file, the partial file stays), Transmission `torrent-remove` with `delete-local-data: false`, rclone `job/stop` awaited until finished (rclone deletes only its own `.partial` of the current file, as with Pause). Stopped records exist only in `transfers.json`; `merge` skips them and does not flag them missing. "Stop and Move Partial Data to Trash" moves only the transfer's own item and engine partial file (`DownloadTrash`). Stopped transfers are not resumed; adding the same link or torrent again replaces the record.
+- **Finished** = `completed`, `failed`, `stopped` (`TransferStatus.isFinished`). The row's ✕ removes finished transfers at once and asks for the others (Remove keeps data, Remove and Move Data to Trash for downloads). **Clear** removes the finished transfers of the selected filter (`clearableTransfers(in:)`), never touching data; paused and seeding transfers are unfinished work and stay.
+- **Empty states:** `transferListEmptyState` is `welcome` only for All with no transfers; other filters show their own state, and a search without matches in a non-empty filter shows `search`.
+
 ## 5. macOS Integration
 
 - Finder: `.torrent` and `.metalink` document types (`LSHandlerRank Alternate`), `magnet:` URL scheme; Settings › General can make Descarcator the default via `NSWorkspace.setDefaultApplication`.

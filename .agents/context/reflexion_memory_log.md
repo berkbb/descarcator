@@ -124,3 +124,23 @@
 ## Episode 25: `NSApp` Is Nil in Model Tests
 - **Context:** `openRemote` (history, restored workspace) called `presentMainWindow`, and the test process crashed with "Unexpectedly found nil while implicitly unwrapping an Optional value"; the crashed runs left two `rclone rcd` processes orphaned (test processes have no crash handlers).
 - **Guardrail:** `presentMainWindow` returns when `NSApp` is nil. After a crashed test run, check `pgrep -fl <worktree>/Vendor` and stop leftovers.
+
+## Episode 26: Every Filter Showed the Welcome Screen
+- **Context:** "The list doesn't respond when a filter is clicked" (user, 2026-10-25).
+- **Root Cause:** `ContentView` chose the Welcome screen from `model.transfers.isEmpty`, independent of the selected filter. With no transfers, Active, Seeding, Paused, Completed and Failed all showed the same Welcome screen; only the sidebar highlight changed. With transfers, an empty filter showed a generic "No transfers here." and an unmatched search looked the same.
+- **Guardrail:** `AppModel.transferListEmptyState` decides: `welcome` only for All, otherwise the filter's own state, or `search`. `sidebarFiltersChangeTheContentWhenClicked` selects each filter through the sidebar's `NSTableView` and requires the selection, the highlight and the drawn detail area to change; with the old condition it fails (exit 13). Synthesized mouse events do not work there: the test process is not the active app, so the offscreen window never becomes key and the first click is spent on activation; `selectRowIndexes` drives the same SwiftUI binding as a click.
+
+## Episode 27: The Details Inspector Below ~960 pt Loops AppKit's Layout
+- **Context:** Laying out the transfer rows with the inspector open at the existing seven widths.
+- **Root Cause:** With the inspector open the split view needs about 954 pt (sidebar, detail and inspector minimums), but the window's minimum stays at the root view's 860 pt. Setting the window to 860–940 pt then throws "more Update Constraints in Window passes than there are views" — also with no transfers (Welcome screen) and with the original rows, so it predates the row buttons. Opening the inspector at 860 pt does not loop.
+- **Guardrail:** roadmap item 55; until then the inspector layout scenario runs at 1000 pt and wider. Measure view minimums with `NSHostingController.sizeThatFits(in:)` at width 1 before blaming a view: the rows, list, status bar and Welcome screen need at most 185 pt.
+
+## Episode 28: rclone's `job/list` Counts Itself
+- **Context:** Checking that a stopped rclone transfer left no job running.
+- **Root Cause:** every rc call is a job, so `runningIds` from `job/list` always contains the `job/list` call itself.
+- **Guardrail:** tests check `core/stats` → `transferring` (empty when no file is copied) and poll, because `stopRcloneJob` finishes asynchronously after the record already shows Stopped.
+
+## Episode 29: A Refresh in Flight Could Revive a Removed Transfer
+- **Context:** Making Remove one click away on every row.
+- **Root Cause:** `merge` created a record for any live engine transfer. A refresh that read aria2 before a removal and merged after it brought the transfer back; the next refresh no longer found it in aria2 and marked it failed ("missing in engine"). Stop had the same race in the other direction (live status overwriting `stopped`).
+- **Guardrail:** `remove` records the ids in `removedTransfers` before awaiting the engine and `stop` writes `stopped` first; `merge` skips both (`insertRecord` clears an id that is added again).
