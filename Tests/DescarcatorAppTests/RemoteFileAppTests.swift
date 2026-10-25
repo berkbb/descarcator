@@ -9,8 +9,9 @@ import Testing
 /// `rclone serve ftp/s3` sunucuları. `AppModelTests` ile aynı sırada (tek tek) çalışır.
 extension AppModelTests {
     /// Yerel bir FTP sunucusu ve ona bağlı "barindirma" bağlantısı (web barındırma gibi: public_html).
+    /// - Parameter keepsFolderCache: Test sunucuda klasör taşıyor ya da adını değiştiriyor (`Fixture.serveFTP`).
     @MainActor
-    static func hosting(_ fixture: Fixture, files: [String: String] = [:],
+    static func hosting(_ fixture: Fixture, files: [String: String] = [:], keepsFolderCache: Bool = false,
                         serverOptions: [String] = []) async throws -> (served: URL, remote: String) {
         let served = fixture.root.appendingPathComponent("hosting", isDirectory: true)
         for (path, text) in files {
@@ -19,7 +20,8 @@ extension AppModelTests {
             try Data(text.utf8).write(to: url)
         }
         try FileManager.default.createDirectory(at: served.appendingPathComponent("public_html"), withIntermediateDirectories: true)
-        let (_, port) = try await fixture.serveFTP(served, user: "deneme", password: "deneme-parola", extra: serverOptions)
+        let (_, port) = try await fixture.serveFTP(served, user: "deneme", password: "deneme-parola", keepsFolderCache: keepsFolderCache,
+                                                   extra: serverOptions)
         try await fixture.model.saveConnection(ConnectionDraft(name: "barindirma", profile: .ftp, values: [
             .host: "127.0.0.1", .port: String(port), .user: "deneme", .password: "deneme-parola",
         ]), mode: .new)
@@ -255,10 +257,12 @@ extension AppModelTests {
         let model = fixture.model
         model.openInEditor = { _, _ in }
         await model.launch()
+        // Klasörler sunucuda yeniden adlandırılır ve taşınır: sunucu klasör önbelleği tutar (`Fixture.serveFTP`), diske
+        // doğrudan yazılanlar `forgetFTPFolderCaches()` ile gösterilir.
         let (served, remote) = try await Self.hosting(fixture, files: [
             "public_html/index.php": "<?php echo 1;", "public_html/eski.php": "<?php echo 2;", "public_html/css/site.css": "body{}",
             "public_html/js/app.js": "x", "arsiv/index.php": "eski arşiv",
-        ])
+        ], keepsFolderCache: true)
         let html = served.appendingPathComponent("public_html")
         #expect(await Self.browse(model, remote, path: "public_html") { model.browser?.entries.count == 4 })
         func entry(_ name: String) throws -> RemoteEntry { try #require(model.browser?.entries.first { $0.name == name }) }
@@ -303,6 +307,7 @@ extension AppModelTests {
 
         // Taşı…: klasörler listelenir; çakışan öğe taşınmaz, diğeri taşınır.
         try Data("x".utf8).write(to: served.appendingPathComponent("arsiv/app.js"))
+        try await fixture.forgetFTPFolderCaches()
         model.requestMove([try entry("eski.php"), try entry("js")])
         let move = try #require(model.moveRequest)
         #expect(try await model.folders(in: "", for: move).map(\.name) == ["arsiv", "public_html"])
@@ -313,6 +318,7 @@ extension AppModelTests {
         #expect(Self.text(served.appendingPathComponent("arsiv/eski.php")) == "<?php echo 1;")
         #expect(Self.text(served.appendingPathComponent("arsiv/js/app.js")) == "x")
         try Data("y".utf8).write(to: html.appendingPathComponent("index.php"))
+        try await fixture.forgetFTPFolderCaches()
         #expect(await Self.browse(model, remote, path: "public_html") { model.browser?.entries.contains { $0.name == "index.php" } == true })
         model.requestMove([try entry("index.php")])
         let conflicting = try #require(model.moveRequest)
@@ -347,6 +353,7 @@ extension AppModelTests {
         let big = served.appendingPathComponent("buyuk", isDirectory: true)
         try FileManager.default.createDirectory(at: big, withIntermediateDirectories: true)
         for index in 0..<3 { try Data(repeating: UInt8(index), count: 1_500_000).write(to: big.appendingPathComponent("parca\(index).bin")) }
+        try await fixture.forgetFTPFolderCaches()
         fixture.settings.downloadLimitKB = 600
         model.applyEngineSettings()
         #expect(await Self.browse(model, remote, path: "") { model.browser?.entries.contains { $0.name == "buyuk" } == true })

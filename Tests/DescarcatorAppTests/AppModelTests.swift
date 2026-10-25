@@ -98,24 +98,52 @@ final class Fixture {
     /// yalnızca "anonymous" kullanıcısı, her parolayla. - Returns: Sunucu süreci ve kapısı.
     /// - Parameter extra: Sunucuya verilen ek seçenekler (ör. yavaş sunucu için `--bwlimit`, yazmayı reddeden sunucu için
     ///   `--read-only`).
+    /// - Parameter keepsFolderCache: Sunucuda klasör taşıyan ya da adını değiştiren testler için. Varsayılan sunucu klasör
+    ///   önbelleği tutmaz (`--dir-cache-time 0s`): test diskte değiştirdiği dosyaları hemen görür. Ama rclone v1.75.2'nin
+    ///   VFS'i bu ayarla her klasör okumasından hemen sonra önbellek temizliğini başlatır (`Dir.cacheCleanup` →
+    ///   `ForgetAll`, üst klasörün öğe haritasını dolaşır) ve bir klasörün adı değişirken üst klasörün haritası yalnızca o
+    ///   klasörün kilidiyle yazılır (`Dir.rename`): sunucu süreci "concurrent map iteration and map write" ile çöker,
+    ///   yeniden adlandırma "EOF" hatası verir ve sonraki her listeleme başarısız olur. `true` ise önbellek bir saat tutulur
+    ///   (temizlik test boyunca hiç çalışmaz); test diske kendisi yazdıklarını `forgetFTPFolderCaches()` ile gösterir.
     @discardableResult
-    func serveFTP(_ directory: URL, user: String? = nil, password: String? = nil,
+    func serveFTP(_ directory: URL, user: String? = nil, password: String? = nil, keepsFolderCache: Bool = false,
                   extra: [String] = []) async throws -> (process: EngineProcess, port: UInt16) {
         let port = try #require(LoopbackPort.free())
         // Kullanıcı ve parola, uygulamadaki gibi komut satırına değil ortam değişkenlerine (rclone'un RCLONE_<SEÇENEK>) yazılır.
         var environment: [String: String] = [:]
         if let user { environment["RCLONE_USER"] = user }
         if let password { environment["RCLONE_PASS"] = password }
-        let process = EngineProcess(executableURL: try #require(vendoredEngine(.rclone)),
-                                    // Test diskte değiştirdiği dosyaları hemen görsün (VFS klasör önbelleği yok).
-                                    arguments: ["serve", "ftp", directory.path, "--addr", "127.0.0.1:\(port)", "--config", "/dev/null",
-                                                "--dir-cache-time", "0s"] + extra,
+        var arguments = ["serve", "ftp", directory.path, "--addr", "127.0.0.1:\(port)", "--config", "/dev/null"]
+        var cache: RcloneClient?
+        if keepsFolderCache {
+            // Önbelleği unutturmak için sunucunun kendi rc'si (yalnızca 127.0.0.1, parolalı; parola ortamda).
+            let rcPort = try #require(LoopbackPort.free())
+            let rcPassword = Secret.token()
+            environment["RCLONE_RC_USER"] = "test"
+            environment["RCLONE_RC_PASS"] = rcPassword
+            arguments += ["--dir-cache-time", "1h", "--rc", "--rc-addr", "127.0.0.1:\(rcPort)"]
+            cache = RcloneClient(port: rcPort, user: "test", password: rcPassword, transport: LoopbackTransport())
+        } else {
+            // Test diskte değiştirdiği dosyaları hemen görsün (VFS klasör önbelleği yok). Bu sunucuda klasör taşınmaz.
+            arguments += ["--dir-cache-time", "0s"]
+        }
+        let process = EngineProcess(executableURL: try #require(vendoredEngine(.rclone)), arguments: arguments + extra,
                                     environment: EngineProcess.baseEnvironment(extra: environment))
         try process.start()
         helpers.append(process)
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline, ftpConnections(to: port, from: nil) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        if let cache { ftpFolderCaches.append(cache) }
         return (process, port)
+    }
+
+    /// Klasör önbelleği tutan FTP sunucularının rc'leri (`serveFTP(keepsFolderCache: true)`).
+    private var ftpFolderCaches: [RcloneClient] = []
+
+    /// Test diske kendisi yazdıktan sonra: önbellek tutan FTP sunucuları klasörleri yeniden okur (`vfs/forget`). Sunucuda
+    /// bir klasör taşınırken çağrılmamalıdır (önbellek temizliğiyle aynı yarış).
+    func forgetFTPFolderCaches() async throws {
+        for cache in ftpFolderCaches { _ = try await cache.call("vfs/forget") }
     }
 
     /// Yerel S3 sunucusu (`rclone serve s3`, yalnızca 127.0.0.1); üst düzey klasörler kovadır. Erişim anahtarı çifti

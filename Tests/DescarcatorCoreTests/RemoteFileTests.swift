@@ -163,17 +163,35 @@ struct RemoteFileLiveTests {
         let server: EngineProcess
         let client: RcloneClient
         let remote = RemoteConnection(name: "ftp", type: "ftp")
+        /// Klasör önbelleği tutan sunucunun kendi rc'si (`keepsFolderCache`).
+        let folderCache: RcloneClient?
 
-        init() async throws {
+        /// - Parameter keepsFolderCache: Sunucuda klasör taşıyan testler için. Varsayılan sunucu klasör önbelleği tutmaz
+        ///   (`--dir-cache-time 0s`, diske yazılan hemen görünür), ama rclone v1.75.2'nin VFS'i o zaman her klasör
+        ///   okumasından hemen sonra önbellek temizliğini başlatır ve klasör adı değişirken çökebilir ("concurrent map
+        ///   iteration and map write", ayrıntı `Fixture.serveFTP`). `true` ise önbellek bir saat tutulur; test diske
+        ///   yazdıklarını `forgetFolderCache()` ile gösterir.
+        init(keepsFolderCache: Bool = false) async throws {
             workspace = try Workspace("remote-files")
             served = try workspace.mkdir("served")
             let rclone = try #require(vendoredEngine(.rclone))
             let port = try #require(LoopbackPort.free())
             // Kullanıcı ve deneme parolası komut satırına değil ortama yazılır.
-            server = EngineProcess(executableURL: rclone,
-                                   arguments: ["serve", "ftp", served.path, "--addr", "127.0.0.1:\(port)", "--config", "/dev/null",
-                                               "--dir-cache-time", "0s"],
-                                   environment: EngineProcess.baseEnvironment(extra: ["RCLONE_USER": "deneme", "RCLONE_PASS": "deneme-parola"]))
+            var environment = ["RCLONE_USER": "deneme", "RCLONE_PASS": "deneme-parola"]
+            var arguments = ["serve", "ftp", served.path, "--addr", "127.0.0.1:\(port)", "--config", "/dev/null"]
+            if keepsFolderCache {
+                let rcPort = try #require(LoopbackPort.free())
+                let rcPassword = Secret.token()
+                environment["RCLONE_RC_USER"] = "test"
+                environment["RCLONE_RC_PASS"] = rcPassword
+                arguments += ["--dir-cache-time", "1h", "--rc", "--rc-addr", "127.0.0.1:\(rcPort)"]
+                folderCache = RcloneClient(port: rcPort, user: "test", password: rcPassword, transport: LoopbackTransport())
+            } else {
+                arguments += ["--dir-cache-time", "0s"]
+                folderCache = nil
+            }
+            server = EngineProcess(executableURL: rclone, arguments: arguments,
+                                   environment: EngineProcess.baseEnvironment(extra: environment))
             try server.start()
             service = RcloneService(stateDirectory: workspace.url("state"))
             _ = try await service.start(executable: rclone, configFile: workspace.url("config/rclone.conf"),
@@ -194,9 +212,14 @@ struct RemoteFileLiveTests {
 
         func text(_ path: String) -> String? { try? String(contentsOf: served.appendingPathComponent(path), encoding: .utf8) }
 
+        /// Test diske kendisi yazdıktan sonra sunucu klasörleri yeniden okur (`vfs/forget`; klasör taşınırken çağrılmaz).
+        func forgetFolderCache() async throws {
+            if let folderCache { _ = try await folderCache.call("vfs/forget") }
+        }
+
         /// Sunucu ve rcd, test yarıda kalsa da durdurulur.
-        static func run(_ body: (FTPFixture) async throws -> Void) async throws {
-            let fixture = try await FTPFixture()
+        static func run(keepsFolderCache: Bool = false, _ body: (FTPFixture) async throws -> Void) async throws {
+            let fixture = try await FTPFixture(keepsFolderCache: keepsFolderCache)
             do {
                 try await body(fixture)
             } catch {
@@ -248,12 +271,14 @@ struct RemoteFileLiveTests {
     }
 
     @Test func movesAndCopiesNeverReplaceAnExistingName() async throws {
-        try await FTPFixture.run { fixture in
+        // Klasör sunucuda taşınır: sunucu klasör önbelleği tutar (`FTPFixture.init`).
+        try await FTPFixture.run(keepsFolderCache: true) { fixture in
             let client = fixture.client
             let remote = fixture.remote
             try fixture.workspace.write("served/www/new.php", Data("NEW".utf8))
             try fixture.workspace.write("served/www/old.php", Data("OLD".utf8))
             try fixture.workspace.write("served/www/css/site.css", Data("body{}".utf8))
+            try await fixture.forgetFolderCache()
 
             #expect(try await client.stat(remote, path: "www/new.php")?.size == 3)
             #expect(try await client.stat(remote, path: "www/none.php") == nil)
