@@ -1181,6 +1181,30 @@ struct AppModelTests {
         #expect(model.gcsHints["location"]?.contains { $0.value == "europe-west1" } == true)
     }
 
+    /// Bu ağda: sunucu çıkmazsa "Aranıyor…" bir süre sonra "Sunucu bulunamadı" olur; durdurunca ya da yeniden başlayınca
+    /// sıfırlanır. Gerçek tarayıcı açılmaz (yerel ağ izni istenmez): yalnızca zamanlayıcı denenir.
+    @Test func nearbySearchSaysNothingWasFoundAfterAWhile() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let interval = AppModel.nearbyQuietInterval
+        AppModel.nearbyQuietInterval = .milliseconds(100)
+        defer { AppModel.nearbyQuietInterval = interval }
+
+        model.scheduleNearbyQuietNotice()
+        #expect(!model.nearbySearchIsQuiet, "önce Aranıyor… gösterilir")
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(model.nearbySearchIsQuiet, "sunucu çıkmadı: Sunucu bulunamadı")
+
+        // Yeniden başlayınca yeniden "Aranıyor…"; durdurunca sıfırlanır ve bekleyen zamanlayıcı bir şey değiştirmez.
+        model.scheduleNearbyQuietNotice()
+        #expect(!model.nearbySearchIsQuiet)
+        model.stopNearbyDiscovery()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(!model.nearbySearchIsQuiet)
+        #expect(fixture.settings.t(.nearbyNoneFound) != fixture.settings.t(.nearbySearching))
+    }
+
     /// Bu ağda (Bonjour): seçilen sunucunun adresi çözülür ve bağlantı sayfası sunucu, kapı ve boş bir adla dolu açılır;
     /// çözülemezse neden gösterilir. Yerel ağ taranmaz: çözümleme testte değiştirilir.
     @Test func nearbyServersOpenAPrefilledConnectionSheet() async throws {

@@ -56,6 +56,9 @@
 "sidebarNearby" = "În această rețea";
 "nearbyFind" = "Găsește servere în această rețea";
 "nearbySearching" = "Se caută…";
+"nearbyNoneFound" = "Niciun server găsit";
+"nearbyListeningHelp" = "Descarcator continuă să asculte rețeaua locală; un server SFTP, SMB, WebDAV sau FTP apare aici când devine disponibil.";
+"nearbyStop" = "Oprește căutarea";
 "nearbyHelp" = "%1$@ · %2$@: faceți clic pentru a deschide fișa conexiunii cu serverul și portul completate.";
 "nearbyResolveFailed" = "Adresa serverului „%@” nu a putut fi găsită. Serverul este pornit și în aceeași rețea?";
 "welcomeTitle" = "Bun venit în Descarcator";

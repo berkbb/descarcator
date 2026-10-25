@@ -56,6 +56,9 @@
 "sidebarNearby" = "On This Network";
 "nearbyFind" = "Find Servers on This Network";
 "nearbySearching" = "Searching…";
+"nearbyNoneFound" = "No servers found";
+"nearbyListeningHelp" = "Descarcator keeps listening on the local network; an SFTP, SMB, WebDAV or FTP server shows up here when it appears.";
+"nearbyStop" = "Stop Searching";
 "nearbyHelp" = "%1$@ · %2$@: click to open the connection sheet with the server and port filled in.";
 "nearbyResolveFailed" = "The address of “%@” could not be found. Is the server on and on the same network?";
 "welcomeTitle" = "Welcome to Descarcator";

@@ -185,7 +185,12 @@ final class AppModel {
     }
     /// Yerel ağda Bonjour ile bulunan sunucular (kenar çubuğunda "Bu ağda").
     private(set) var nearbyServers: [NearbyServer] = []
+    /// Tarama `nearbyQuietInterval` boyunca sunucu bulamadı: kenar çubuğu "bulunamadı" der (tarama sürer).
+    private(set) var nearbySearchIsQuiet = false
     @ObservationIgnored private var bonjour: BonjourBrowser?
+    @ObservationIgnored private var nearbyQuietTask: Task<Void, Never>?
+    /// "Aranıyor…" ne kadar gösterilir; ardından sunucu yoksa "Sunucu bulunamadı" (testler kısaltır).
+    static var nearbyQuietInterval: Duration = .seconds(6)
     /// Bonjour adresini çözer (testler yerel ağa çıkmadan değiştirir).
     @ObservationIgnored var resolveNearby: (NearbyServer) async throws -> ResolvedServer = { try await BonjourResolver.resolve($0) }
     /// Bağlantısı kesilip tarayıcıda seçili kalan bağlantı ("Bağlantı kesildi" ve Bağlan düğmesi gösterilir).
@@ -1181,12 +1186,27 @@ final class AppModel {
                 self.nearbyServers = servers
             }
         }
+        scheduleNearbyQuietNotice()
+    }
+
+    /// Sunucu çıkmazsa bir süre sonra "Aranıyor…" yerine "Sunucu bulunamadı" gösterilir; tarama arka planda sürer.
+    func scheduleNearbyQuietNotice() {
+        nearbySearchIsQuiet = false
+        nearbyQuietTask?.cancel()
+        nearbyQuietTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.nearbyQuietInterval)
+            guard !Task.isCancelled, let self else { return }
+            self.nearbySearchIsQuiet = true
+        }
     }
 
     func stopNearbyDiscovery() {
         bonjour?.stop()
         bonjour = nil
         nearbyServers = []
+        nearbyQuietTask?.cancel()
+        nearbyQuietTask = nil
+        nearbySearchIsQuiet = false
     }
 
     /// Sunucunun adresi çözülür, bağlantı sayfası sunucu ve kapı (WebDAV'da adres) doldurulmuş olarak açılır.

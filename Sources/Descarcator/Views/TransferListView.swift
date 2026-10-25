@@ -125,9 +125,19 @@ struct SidebarView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("descarcator.sidebar.findNearby")
                 } else if model.nearbyServers.isEmpty {
-                    Label(settings.t(.nearbySearching), systemImage: "dot.radiowaves.left.and.right")
+                    // Sunucu yoksa bir süre sonra "bulunamadı" denir; tarama sürer, sağ tıkla durdurulur.
+                    Label(settings.t(model.nearbySearchIsQuiet ? .nearbyNoneFound : .nearbySearching),
+                          systemImage: "dot.radiowaves.left.and.right")
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .help(settings.t(.nearbyListeningHelp))
+                        .contextMenu {
+                            Button(settings.t(.nearbyStop)) {
+                                settings.discoverNearbyServers = false
+                                model.stopNearbyDiscovery()
+                            }
+                        }
+                        .accessibilityIdentifier("descarcator.sidebar.nearbySearching")
                 } else {
                     ForEach(model.nearbyServers) { server in
                         Button {

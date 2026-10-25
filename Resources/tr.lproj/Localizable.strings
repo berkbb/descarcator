@@ -56,6 +56,9 @@
 "sidebarNearby" = "Bu ağda";
 "nearbyFind" = "Ağdaki Sunucuları Bul";
 "nearbySearching" = "Aranıyor…";
+"nearbyNoneFound" = "Sunucu bulunamadı";
+"nearbyListeningHelp" = "Descarcator yerel ağı dinlemeye devam eder; bir SFTP, SMB, WebDAV ya da FTP sunucusu açılınca burada görünür.";
+"nearbyStop" = "Aramayı Durdur";
 "nearbyHelp" = "%1$@ · %2$@: tıklayınca sunucu ve kapı doldurulmuş bağlantı sayfası açılır.";
 "nearbyResolveFailed" = "“%@” sunucusunun adresi bulunamadı. Sunucu açık mı ve aynı ağda mı?";
 "welcomeTitle" = "Descarcator'a hoş geldiniz";
