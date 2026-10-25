@@ -104,9 +104,9 @@ extension AppModelTests {
         #expect(MountTable.entry(at: MountPaths.canonical(point)) == nil)
     }
 
-    /// Çıkış: bekleyen yükleme beklenirse sunucuya ulaşır; "Şimdi Çık" denirse önbellekte kalır ve birim çıkışta
-    /// kaldırılır (bir sonraki bağlamada yüklenir, bkz. `LiveMountTests`).
-    @Test func quitWaitsForPendingWritesOrKeepsThemInTheCache() async throws {
+    /// Çıkış: bekleyen yükleme beklenirse sunucuya ulaşır; "Şimdi Çık" denirse önbellekte kalır, birim çıkışta
+    /// kaldırılır ve açılışta yeniden bağlanınca yüklenir (veri kaybolmaz).
+    @Test func quitKeepsPendingWritesAndTheNextLaunchRemountsAndUploadsThem() async throws {
         let fixture = try Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
@@ -135,8 +135,26 @@ extension AppModelTests {
         #expect(kill(pid, 0) != 0)
         #expect(model.volumes.isEmpty)
         #expect(Self.text(server.appendingPathComponent("ikinci.txt")) == nil)
-        // Bağlı birimlerin listesi korunur.
+        // Açılışta yeniden bağlanacaklar listesi korunur.
         #expect(model.settings.mountedVolumes["yerel"] == path)
+
+        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        defer { await reopened.cleanUp() }
+        await reopened.model.launch()
+        #expect(reopened.model.volume("yerel")?.state == .mounted)
+        #expect(MountTable.entry(at: path) != nil)
+        let uploaded = await waitUntil(reopened.model, timeout: 60) { Self.text(server.appendingPathComponent("ikinci.txt")) == "ikinci\n" }
+        #expect(uploaded)
+
+        // Ayar kapalıysa açılışta bağlanmaz (liste korunur).
+        await reopened.shutdown()
+        let third = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        defer { await third.cleanUp() }
+        third.settings.remountAtLaunch = false
+        await third.model.launch()
+        #expect(third.model.volumes.isEmpty)
+        #expect(MountTable.entry(at: path) == nil)
+        #expect(third.settings.mountedVolumes["yerel"] == path)
     }
 
     /// Birimin rclone'u ölünce (SIGKILL) bağlama ölü kalır (Finder askıda kalırdı): uygulama bunu fark eder, birimi süre

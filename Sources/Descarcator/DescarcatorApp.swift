@@ -75,6 +75,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Uygulamaya dönülünce (ör. Terminal'de `rclone config` sonrası) bağlantı listesi yenilenir.
     func applicationDidBecomeActive(_ notification: Notification) {
         Task { await AppModel.shared.rcloneConfigChanged() }
+        // Giriş öğesi Sistem Ayarları'nda onaylanmış ya da kapatılmış olabilir.
+        AppModel.shared.refreshLoginItemStatus()
     }
 
     /// Finder'dan açılan .torrent / .metalink dosyaları ve magnet: bağlantıları.

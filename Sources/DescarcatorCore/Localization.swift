@@ -203,7 +203,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case sameNameDownloadSubtitle, sameNameUploadSubtitle, sameNameMore, sameNameKeepBoth, sameNameSkip
     case sameNameResume, sameNameReplaceLocal, sameNameReplaceRemote, sameNameReplaceRemoteUnkept, sameNameContinue
     case sameNameReplaceButton, sameNameConfirmTitle, toastSkipped
-    // Finder birimleri
+    // Finder birimleri ve oturum açınca başlatma
     case sidebarVolumes, volumeMount, volumeMountHelp, volumeUnmount, volumeUnmountHelp, volumeMountedHelp
     case volumeMounting, volumeUnmounting, volumeWaiting, volumePendingHelp, volumeFailingHelp, volumeMountAgain
     case volumeForget, mountFailedTitle, unmountPendingTitle, unmountPendingMessage, unmountWaitButton
@@ -212,9 +212,11 @@ public enum LKey: String, CaseIterable, Sendable {
     case staleFailedMessage, connectionMounted, notifyMountedTitle, notifyUnmountedTitle, notifyEjectedPending
     case notifyUploadFailedTitle, notifyUploadFailedBody, quitUploadsTitle, quitUploadsMessage, quitUploadsNote
     case quitUploadsQuitNow, settingsVolumes, settingsMountFolder, settingsUseDefault, settingsMountFolderNote
-    case settingsMountReadOnly, settingsNotifyVolumes, settingsMountCache, settingsMountCacheFolder
-    case settingsMountCacheAge, settingsMountCacheAgeValue, settingsMountCacheSize, settingsMountCacheSizeValue
-    case settingsMountCacheNote, settingsMountSecurityNote
+    case settingsMountReadOnly, settingsRemountAtLaunch, settingsNotifyVolumes, settingsMountCache
+    case settingsMountCacheFolder, settingsMountCacheAge, settingsMountCacheAgeValue, settingsMountCacheSize
+    case settingsMountCacheSizeValue, settingsMountCacheNote, settingsMountSecurityNote, settingsStartAtLogin
+    case settingsStartAtLoginNote, loginItemRequiresApproval, loginItemOpenSettings, loginItemFailed
+    case loginItemApprovalTitle
     // Menü çubuğu
     case menuBarIdle, menuBarMore, menuBarSeeding, menuBarOpen, menuBarQuit
 }

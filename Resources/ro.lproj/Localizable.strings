@@ -577,6 +577,7 @@
 "settingsUseDefault" = "Folosește valoarea implicită";
 "settingsMountFolderNote" = "Volumele sunt montate în acest dosar, în dosare cu numele conexiunii, și apar în bara laterală Finder. Spotlight nu indexează dosarele al căror nume se termină cu „.noindex”, deci nu descarcă fiecare fișier de pe server.";
 "settingsMountReadOnly" = "Montează doar pentru citire";
+"settingsRemountAtLaunch" = "La pornire, remontează volumele care erau montate la închidere";
 "settingsNotifyVolumes" = "Notifică la montarea sau demontarea unui volum ori la eșuarea unei încărcări";
 "settingsMountCache" = "Memorie cache";
 "settingsMountCacheFolder" = "Dosarul memoriei cache";
@@ -586,6 +587,12 @@
 "settingsMountCacheSizeValue" = "Până la %ld GB";
 "settingsMountCacheNote" = "Fișierele sunt descărcate în cache când sunt deschise; modificările salvate sunt scrise mai întâi aici, apoi încărcate. Fișierele care așteaptă încărcarea nu sunt eliminate din cauza acestor limite. Modificările se aplică la următoarea montare.";
 "settingsMountSecurityNote" = "Serverul NFS al rclone poate fi accesat doar de pe acest Mac (127.0.0.1), dar nu are parolă: cât timp un volum este montat, și alte conturi de utilizator de pe acest Mac pot accesa fișierele de pe server. Pe un Mac partajat, montați volumele doar cât aveți nevoie de ele. Fișierele șterse în Finder sunt șterse imediat de pe server (Finder întreabă mai întâi) și pe majoritatea serverelor nu pot fi recuperate. Finder păstrează informațiile fișierelor (etichete, carantină) în fișiere ascunse „._”, iar setările de afișare ale dosarelor în fișiere „.DS_Store”; și acestea sunt încărcate.";
+"settingsStartAtLogin" = "Pornește la autentificare";
+"settingsStartAtLoginNote" = "Descarcator pornește când vă autentificați pe acest Mac și remontează volumele care erau montate la închidere.";
+"loginItemRequiresApproval" = "Se așteaptă aprobarea dvs.: activați Descarcator în Configurări sistem › General › Elemente de autentificare.";
+"loginItemOpenSettings" = "Deschide Elemente de autentificare";
+"loginItemFailed" = "Pornirea la autentificare nu a putut fi modificată.";
+"loginItemApprovalTitle" = "Este necesară aprobarea";
 "menuBarIdle" = "Niciun transfer activ";
 "menuBarMore" = "…și încă %ld";
 "menuBarSeeding" = "Torrente partajate: %ld";

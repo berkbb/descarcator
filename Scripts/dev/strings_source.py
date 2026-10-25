@@ -580,7 +580,7 @@ GROUPS = [
 ("sameNameConfirmTitle", "Aynı adlı öğeler (%ld) değiştirilsin mi?", "Replace the items with the same name (%ld)?", "Înlocuiți elementele cu același nume (%ld)?"),
 ("toastSkipped", "Atlanan öğe: %ld", "Items skipped: %ld", "Elemente omise: %ld"),
 ]),
-("Finder birimleri", [
+("Finder birimleri ve oturum açınca başlatma", [
 ("sidebarVolumes", "Finder'da bağlı", "Mounted in Finder", "Montate în Finder"),
 ("volumeMount", "Finder'da Bağla", "Mount in Finder", "Montează în Finder"),
 ("volumeMountHelp", "Bu bağlantıyı Finder'da bir birim olarak bağla", "Mount this connection as a volume in Finder", "Montează această conexiune ca volum în Finder"),
@@ -624,6 +624,7 @@ GROUPS = [
 ("settingsUseDefault", "Varsayılanı Kullan", "Use Default", "Folosește valoarea implicită"),
 ("settingsMountFolderNote", "Birimler bu klasörde, bağlantının adını taşıyan klasörlere bağlanır ve Finder'ın kenar çubuğunda görünür. Spotlight adı “.noindex” ile biten klasörleri dizinlemez; böylece sunucudaki her dosyayı indirmez.", "Volumes are mounted in this folder, in folders named after the connection, and appear in Finder's sidebar. Spotlight does not index folders whose names end in “.noindex”, so it does not download every file on the server.", "Volumele sunt montate în acest dosar, în dosare cu numele conexiunii, și apar în bara laterală Finder. Spotlight nu indexează dosarele al căror nume se termină cu „.noindex”, deci nu descarcă fiecare fișier de pe server."),
 ("settingsMountReadOnly", "Yalnızca okunur bağla", "Mount read-only", "Montează doar pentru citire"),
+("settingsRemountAtLaunch", "Açılışta, çıkarken bağlı olan birimleri yeniden bağla", "Remount at launch the volumes that were mounted at quit", "La pornire, remontează volumele care erau montate la închidere"),
 ("settingsNotifyVolumes", "Birim bağlanınca, kaldırılınca ya da bir yükleme başarısız olunca bildirim göster", "Notify when a volume mounts, unmounts or an upload fails", "Notifică la montarea sau demontarea unui volum ori la eșuarea unei încărcări"),
 ("settingsMountCache", "Önbellek", "Cache", "Memorie cache"),
 ("settingsMountCacheFolder", "Önbellek klasörü", "Cache folder", "Dosarul memoriei cache"),
@@ -633,6 +634,12 @@ GROUPS = [
 ("settingsMountCacheSizeValue", "En çok %ld GB", "Up to %ld GB", "Până la %ld GB"),
 ("settingsMountCacheNote", "Dosyalar açılınca önbelleğe indirilir; kaydedilen değişiklikler önce buraya yazılır, sonra sunucuya yüklenir. Yüklenmeyi bekleyen dosyalar bu sınırlar yüzünden silinmez. Değişiklikler bir sonraki bağlamada geçerli olur.", "Files are downloaded into the cache when opened; saved changes are written here first and then uploaded. Files waiting to upload are never removed because of these limits. Changes apply the next time a volume is mounted.", "Fișierele sunt descărcate în cache când sunt deschise; modificările salvate sunt scrise mai întâi aici, apoi încărcate. Fișierele care așteaptă încărcarea nu sunt eliminate din cauza acestor limite. Modificările se aplică la următoarea montare."),
 ("settingsMountSecurityNote", "rclone'un NFS sunucusu yalnızca bu Mac'ten (127.0.0.1) erişilebilir ama parolası yoktur: birim bağlıyken bu Mac'teki başka kullanıcı hesapları da sunucudaki dosyalara erişebilir. Paylaşılan Mac'lerde birimleri yalnızca gerektiğinde bağlayın. Finder'da silinen dosyalar sunucudan hemen silinir (Finder önce sorar) ve çoğu sunucuda geri alınamaz. Finder dosya bilgilerini (etiketler, karantina) gizli “._” dosyalarında, klasör görünümünü “.DS_Store” dosyalarında tutar; bunlar da sunucuya yüklenir.", "rclone's NFS server can be reached only from this Mac (127.0.0.1) but has no password: while a volume is mounted, other user accounts on this Mac can reach the files on the server too. On shared Macs, mount volumes only while you need them. Files deleted in Finder are deleted on the server at once (Finder asks first) and on most servers cannot be restored. Finder keeps file information (tags, quarantine) in hidden “._” files and folder view settings in “.DS_Store” files; these are uploaded too.", "Serverul NFS al rclone poate fi accesat doar de pe acest Mac (127.0.0.1), dar nu are parolă: cât timp un volum este montat, și alte conturi de utilizator de pe acest Mac pot accesa fișierele de pe server. Pe un Mac partajat, montați volumele doar cât aveți nevoie de ele. Fișierele șterse în Finder sunt șterse imediat de pe server (Finder întreabă mai întâi) și pe majoritatea serverelor nu pot fi recuperate. Finder păstrează informațiile fișierelor (etichete, carantină) în fișiere ascunse „._”, iar setările de afișare ale dosarelor în fișiere „.DS_Store”; și acestea sunt încărcate."),
+("settingsStartAtLogin", "Oturum açınca başlat", "Start at login", "Pornește la autentificare"),
+("settingsStartAtLoginNote", "Descarcator bu Mac'te oturum açtığınızda başlar ve çıkarken bağlı olan birimleri yeniden bağlar.", "Descarcator starts when you log in to this Mac and remounts the volumes that were mounted at quit.", "Descarcator pornește când vă autentificați pe acest Mac și remontează volumele care erau montate la închidere."),
+("loginItemRequiresApproval", "macOS onayınızı bekliyor: Sistem Ayarları › Genel › Giriş Öğeleri'nde Descarcator'ı açın.", "Waiting for your approval: turn on Descarcator in System Settings › General › Login Items.", "Se așteaptă aprobarea dvs.: activați Descarcator în Configurări sistem › General › Elemente de autentificare."),
+("loginItemOpenSettings", "Giriş Öğeleri Ayarlarını Aç", "Open Login Items Settings", "Deschide Elemente de autentificare"),
+("loginItemFailed", "Oturum açınca başlatma değiştirilemedi.", "Start at login could not be changed.", "Pornirea la autentificare nu a putut fi modificată."),
+("loginItemApprovalTitle", "Onayınız gerekiyor", "Approval needed", "Este necesară aprobarea"),
 ]),
 ("Menü çubuğu", [
 ("menuBarIdle", "Etkin aktarım yok", "No active transfers", "Niciun transfer activ"),

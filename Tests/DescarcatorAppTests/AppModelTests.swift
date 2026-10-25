@@ -1520,6 +1520,8 @@ struct ViewRenderTests {
         model.connectionSetupForPreview(reauthorization, configState: .encrypted)
         render(NewConnectionSheet(), model: model, settings: settings, size: NSSize(width: 560, height: 520), name: "\(code)-reauth-browser")
         model.connectionSetupForPreview(nil, configState: .plain)
+        // Oturum açınca başlatma macOS onayını bekliyor: Giriş Öğeleri düğmesi gösterilir.
+        model.loginItemStatus = .requiresApproval
         render(SettingsView(), model: model, settings: settings, size: NSSize(width: 640, height: 720), name: "\(code)-settings")
         render(VolumeSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 900), name: "\(code)-settings-volumes")
         // Finder birimleri: kenar çubuğu, araç çubuğunda Bağlamayı Kaldır, menü çubuğu ve çıkış penceresi.

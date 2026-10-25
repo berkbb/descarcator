@@ -3,6 +3,7 @@ import AppKit
 import DescarcatorCore
 import Foundation
 import Observation
+import ServiceManagement
 @preconcurrency import UserNotifications
 
 /// Bir motorun durumu.
@@ -212,7 +213,7 @@ final class AppModel {
     /// Öğeyi Çöp Sepeti'ne taşır (testler kullanıcının Çöp Sepeti'ne dokunmadan değiştirir).
     @ObservationIgnored var moveToTrash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
 
-    // MARK: Finder'daki birimler (madde 44)
+    // MARK: Finder'daki birimler (madde 44, 45)
     /// Finder'da bağlı (ya da bağlanan, kaldırılan, bağlanamayan) bağlantılar.
     var volumes: [FinderVolume] = []
     /// Her birimin `rclone nfsmount` süreci (bağlantı adına göre).
@@ -228,6 +229,9 @@ final class AppModel {
     /// Çıkarken yüklenmeyi bekleyen dosyalar ve son yükleme hatası (bekleme penceresinde gösterilir).
     var quitPendingUploads = 0
     var quitUploadProblem: String?
+    /// Oturum açınca başlatma (`SMAppService.mainApp`; testler sahtesini verir) ve gerçek durumu.
+    @ObservationIgnored var loginItem: any LoginItemControl = MainAppLoginItem()
+    var loginItemStatus: SMAppService.Status = .notRegistered
 
     // MARK: Sayfalar ve bildirimler
     var addLinksRequest: AddLinksRequest?
@@ -313,6 +317,7 @@ final class AppModel {
         startRefreshing()
         if engineStates[.rclone]?.isRunning == true { await refreshRemotes() }
         if settings.discoverNearbyServers { startNearbyDiscovery() }
+        refreshLoginItemStatus()
         let opens = pendingOpens
         pendingOpens = []
         open(opens)
@@ -322,6 +327,8 @@ final class AppModel {
         // önbelleği (yalnızca uygulamanın indirdiği kopyalar) silinir.
         recoverEditingLeftovers()
         try? FileManager.default.removeItem(at: quickLookDirectory)
+        // Çıkarken bağlı olan birimler en sonda bağlanır (yavaş bir sunucu açılışın geri kalanını bekletmesin).
+        await remountVolumes()
     }
 
     /// Motoru (yeniden) başlatır.

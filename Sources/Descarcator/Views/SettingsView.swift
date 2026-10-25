@@ -57,6 +57,26 @@ private struct GeneralSettings: View {
                 Toggle(settings.t(.settingsConfirmQuit), isOn: $settings.confirmQuit)
             }
             Section {
+                // Gerçek durum macOS'ten okunur (onay bekliyorsa da açık gösterilir).
+                LabeledContent {
+                    Toggle(settings.t(.settingsStartAtLogin), isOn: Binding(get: { model.startsAtLogin }, set: { model.setStartAtLogin($0) }))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                } label: {
+                    Text(settings.t(.settingsStartAtLogin))
+                    Text(settings.t(.settingsStartAtLoginNote))
+                }
+                if model.loginItemStatus == .requiresApproval {
+                    LabeledContent {
+                        Button(settings.t(.loginItemOpenSettings)) { model.loginItem.openSystemSettings() }
+                    } label: {
+                        Text(settings.t(.loginItemRequiresApproval))
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                }
+            }
+            Section {
                 LabeledContent(settings.t(.settingsDefaultApp)) {
                     Button(settings.t(.settingsDefaultAppButton)) { model.makeDefaultTorrentApp() }
                 }
@@ -69,7 +89,10 @@ private struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { if initialLanguage == nil { initialLanguage = settings.language } }
+        .onAppear {
+            if initialLanguage == nil { initialLanguage = settings.language }
+            model.refreshLoginItemStatus()
+        }
         .onChange(of: settings.language) { old, new in
             guard old != new, new != initialLanguage else { return }
             model.alert = AlertItem(title: settings.t(.restartWarningTitle), message: settings.t(.restartMenuBarNotice))
@@ -483,7 +506,7 @@ private struct EngineSettings: View {
     }
 }
 
-/// Finder'da bağlanan birimler (madde 44): bağlama klasörü, salt okunur, bildirimler, önbellek ve
+/// Finder'da bağlanan birimler (madde 44, 45): bağlama klasörü, salt okunur, açılışta yeniden bağlama, önbellek ve
 /// güvenlik notu. Değişiklikler bir sonraki bağlamada geçerli olur.
 struct VolumeSettings: View {
     @Environment(AppModel.self) private var model
@@ -499,6 +522,7 @@ struct VolumeSettings: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Toggle(settings.t(.settingsMountReadOnly), isOn: $settings.mountReadOnly)
+                Toggle(settings.t(.settingsRemountAtLaunch), isOn: $settings.remountAtLaunch)
                 Toggle(settings.t(.settingsNotifyVolumes), isOn: $settings.notifyVolumes)
             }
             Section(settings.t(.settingsMountCache)) {

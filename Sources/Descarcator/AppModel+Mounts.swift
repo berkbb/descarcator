@@ -342,6 +342,18 @@ extension AppModel {
         }
     }
 
+    /// Açılışta, çıkarken bağlı olan birimler yeniden bağlanır (madde 45). Silinen bağlantılar listeden çıkar.
+    func remountVolumes() async {
+        guard settings.remountAtLaunch, engineStates[.rclone]?.isRunning == true else { return }
+        let names = settings.mountedVolumes.keys.sorted()
+        for name in names where !remotes.contains(where: { $0.name == name }) { settings.mountedVolumes[name] = nil }
+        await withTaskGroup(of: Void.self) { group in
+            for name in names where remotes.contains(where: { $0.name == name }) {
+                group.addTask { await self.mountNow(name, atLaunch: true) }
+            }
+        }
+    }
+
     /// Birimi Finder'da açar.
     func showVolume(_ name: String) {
         guard let volume = volume(name), volume.isMounted else { return }

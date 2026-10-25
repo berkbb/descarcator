@@ -577,6 +577,7 @@
 "settingsUseDefault" = "Use Default";
 "settingsMountFolderNote" = "Volumes are mounted in this folder, in folders named after the connection, and appear in Finder's sidebar. Spotlight does not index folders whose names end in “.noindex”, so it does not download every file on the server.";
 "settingsMountReadOnly" = "Mount read-only";
+"settingsRemountAtLaunch" = "Remount at launch the volumes that were mounted at quit";
 "settingsNotifyVolumes" = "Notify when a volume mounts, unmounts or an upload fails";
 "settingsMountCache" = "Cache";
 "settingsMountCacheFolder" = "Cache folder";
@@ -586,6 +587,12 @@
 "settingsMountCacheSizeValue" = "Up to %ld GB";
 "settingsMountCacheNote" = "Files are downloaded into the cache when opened; saved changes are written here first and then uploaded. Files waiting to upload are never removed because of these limits. Changes apply the next time a volume is mounted.";
 "settingsMountSecurityNote" = "rclone's NFS server can be reached only from this Mac (127.0.0.1) but has no password: while a volume is mounted, other user accounts on this Mac can reach the files on the server too. On shared Macs, mount volumes only while you need them. Files deleted in Finder are deleted on the server at once (Finder asks first) and on most servers cannot be restored. Finder keeps file information (tags, quarantine) in hidden “._” files and folder view settings in “.DS_Store” files; these are uploaded too.";
+"settingsStartAtLogin" = "Start at login";
+"settingsStartAtLoginNote" = "Descarcator starts when you log in to this Mac and remounts the volumes that were mounted at quit.";
+"loginItemRequiresApproval" = "Waiting for your approval: turn on Descarcator in System Settings › General › Login Items.";
+"loginItemOpenSettings" = "Open Login Items Settings";
+"loginItemFailed" = "Start at login could not be changed.";
+"loginItemApprovalTitle" = "Approval needed";
 "menuBarIdle" = "No active transfers";
 "menuBarMore" = "…and %ld more";
 "menuBarSeeding" = "Seeding torrents: %ld";
