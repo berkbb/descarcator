@@ -71,11 +71,20 @@ final class AppSettings {
         static let confirmDisconnect = "confirmDisconnect"
         static let discoverNearbyServers = "discoverNearbyServers"
         static let keepRemoteVersions = "keepRemoteVersions"
+        static let mountFolderPath = "mountFolderPath"
+        static let mountCachePath = "mountCachePath"
+        static let mountReadOnly = "mountReadOnly"
+        static let mountCacheMaxAgeDays = "mountCacheMaxAgeDays"
+        static let mountCacheMaxSizeGB = "mountCacheMaxSizeGB"
+        static let mountedVolumes = "mountedVolumes"
+        static let notifyVolumes = "notifyVolumes"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
             seedRatioLimit, peerPort, portForwarding, dht, pex, lpd, encryption, rcloneConfigPath, rcloneEncryptConfig,
             customEnginePaths, remoteStartFolders, confirmDisconnect, discoverNearbyServers, keepRemoteVersions,
+            mountFolderPath, mountCachePath, mountReadOnly, mountCacheMaxAgeDays, mountCacheMaxSizeGB,
+            mountedVolumes, notifyVolumes,
         ]
     }
 
@@ -146,6 +155,24 @@ final class AppSettings {
     /// Bağlantı adına göre tarayıcının açılışta gösterdiği klasör (rclone yapılandırmasına yazılmaz).
     var remoteStartFolders: [String: String] { didSet { defaults.set(remoteStartFolders, forKey: Key.remoteStartFolders) } }
 
+    // MARK: Finder'da bağlanan birimler (madde 44)
+
+    /// Birimlerin bağlandığı klasör; nil ise `<destek>/Volumes.noindex`.
+    var mountFolderPath: String? { didSet { defaults.set(mountFolderPath, forKey: Key.mountFolderPath) } }
+    /// Birimlerin önbellek klasörü (yüklenmemiş değişiklikler de burada); nil ise `<destek>/VolumeCache.noindex`.
+    var mountCachePath: String? { didSet { defaults.set(mountCachePath, forKey: Key.mountCachePath) } }
+    /// Birimler yalnızca okunur bağlanır.
+    var mountReadOnly: Bool { didSet { defaults.set(mountReadOnly, forKey: Key.mountReadOnly) } }
+    /// Bu kadar gündür açılmayan dosyalar önbellekten çıkarılır.
+    var mountCacheMaxAgeDays: Int { didSet { defaults.set(mountCacheMaxAgeDays, forKey: Key.mountCacheMaxAgeDays) } }
+    /// Önbelleğin en büyük boyutu (GB); 0 sınırsız.
+    var mountCacheMaxSizeGB: Int { didSet { defaults.set(mountCacheMaxSizeGB, forKey: Key.mountCacheMaxSizeGB) } }
+    /// Kullanıcının bağladığı ve kendisi kaldırmadığı birimler (bağlantı adı → bağlama noktası). Çıkışta silinmez; yollar
+    /// ölü bağlamaların kurtarılmasında kullanılır.
+    var mountedVolumes: [String: String] { didSet { defaults.set(mountedVolumes, forKey: Key.mountedVolumes) } }
+    /// Birim bağlanınca, kaldırılınca ya da önbellekten yükleme başarısız olunca bildirim.
+    var notifyVolumes: Bool { didSet { defaults.set(notifyVolumes, forKey: Key.notifyVolumes) } }
+
     init(defaults: UserDefaults = .standard, bundle: Bundle = .main) {
         self.defaults = defaults
         strings = StringTable(bundle: bundle)
@@ -177,7 +204,20 @@ final class AppSettings {
         confirmDisconnect = defaults.object(forKey: Key.confirmDisconnect) as? Bool ?? false
         discoverNearbyServers = defaults.object(forKey: Key.discoverNearbyServers) as? Bool ?? false
         keepRemoteVersions = defaults.object(forKey: Key.keepRemoteVersions) as? Bool ?? false
+        mountFolderPath = defaults.string(forKey: Key.mountFolderPath)
+        mountCachePath = defaults.string(forKey: Key.mountCachePath)
+        mountReadOnly = defaults.object(forKey: Key.mountReadOnly) as? Bool ?? false
+        mountCacheMaxAgeDays = Self.clamp(defaults.object(forKey: Key.mountCacheMaxAgeDays) as? Int ?? Self.defaultCacheMaxAgeDays,
+                                          MountOptions.cacheMaxAgeRange)
+        mountCacheMaxSizeGB = Self.clamp(defaults.object(forKey: Key.mountCacheMaxSizeGB) as? Int ?? Self.defaultCacheMaxSizeGB,
+                                         MountOptions.cacheMaxSizeRange)
+        mountedVolumes = (defaults.dictionary(forKey: Key.mountedVolumes) as? [String: String]) ?? [:]
+        notifyVolumes = defaults.object(forKey: Key.notifyVolumes) as? Bool ?? true
     }
+
+    /// Önbellek varsayılanları: 30 günde açılmayan dosyalar çıkarılır, en çok 10 GB.
+    static let defaultCacheMaxAgeDays = 30
+    static let defaultCacheMaxSizeGB = 10
 
     static var systemDownloadsDirectory: URL {
         FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
@@ -214,9 +254,18 @@ final class AppSettings {
         confirmDisconnect = false
         discoverNearbyServers = false
         keepRemoteVersions = false
+        mountFolderPath = nil
+        mountCachePath = nil
+        mountReadOnly = false
+        mountCacheMaxAgeDays = Self.defaultCacheMaxAgeDays
+        mountCacheMaxSizeGB = Self.defaultCacheMaxSizeGB
+        notifyVolumes = true
+        // Bağlı birimlerin listesi (`mountedVolumes`) silinmez: birimler hâlâ bağlı olabilir; liste
+        // kaldırılınca ve çıkışta güncellenir.
         // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.
         // "AppleLanguages" en sonda silinir: dil atanırken yeniden yazılıyordu.
-        Key.all.forEach(defaults.removeObject(forKey:))
+        Key.all.filter { $0 != Key.mountedVolumes }
+            .forEach(defaults.removeObject(forKey:))
         defaults.removeObject(forKey: "AppleLanguages")
     }
 
@@ -337,6 +386,7 @@ final class AppSettings {
         case RcloneConfigError.keychainFailed: t(.errorKeychain)
         case RcloneConfigError.unsupportedPassword: t(.errorRclonePasswordCharacters)
         case ConnectionChangeError.transfersActive: t(.connectionRenameBusy)
+        case ConnectionChangeError.mounted: t(.connectionMounted)
         case RemoteFileError.exists(let name): t(.errorRemoteExists, OpenSafety.visibleName(name))
         case RemoteFileError.tooLarge(let limit): t(.errorRemoteTooLarge, bytes(limit))
         case RemoteFileError.invalidName: t(.errorRemoteInvalidName)

@@ -85,6 +85,8 @@ struct ShareLinkRequest: Identifiable {
 enum ConnectionChangeError: Error, Equatable {
     /// Bağlantının süren aktarımları var (ad değiştirilirse işleri eski adla sürerdi).
     case transfersActive
+    /// Bağlantı Finder'da bağlı (birimin süreci eski adı kullanır).
+    case mounted
 }
 
 /// Uzak dosya tarayıcısının durumu (Cyberduck'taki gibi).
@@ -210,6 +212,23 @@ final class AppModel {
     /// Öğeyi Çöp Sepeti'ne taşır (testler kullanıcının Çöp Sepeti'ne dokunmadan değiştirir).
     @ObservationIgnored var moveToTrash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
 
+    // MARK: Finder'daki birimler (madde 44)
+    /// Finder'da bağlı (ya da bağlanan, kaldırılan, bağlanamayan) bağlantılar.
+    var volumes: [FinderVolume] = []
+    /// Her birimin `rclone nfsmount` süreci (bağlantı adına göre).
+    @ObservationIgnored var mountServices: [String: RcloneMount] = [:]
+    /// Yükleme hatası bildirilmiş dosyalar (birime göre); kuyruktan çıkınca unutulur.
+    @ObservationIgnored var notifiedUploadFailures: [String: Set<String>] = [:]
+    /// rcd'ye verilen parola komutu; birimler de aynısını kullanır (komut satırında parola yok).
+    @ObservationIgnored var rclonePasswordCommand: String?
+    /// Testler birimleri Finder'dan gizler (`-o nobrowse`): Finder test birimlerine dokunmaz.
+    @ObservationIgnored var mountsVisibleInFinder = true
+    /// Testler önbellekten yüklemeyi geciktirir (bekleyen yükleme); nil rclone'un varsayılanı.
+    @ObservationIgnored var mountWriteBackSeconds: Int?
+    /// Çıkarken yüklenmeyi bekleyen dosyalar ve son yükleme hatası (bekleme penceresinde gösterilir).
+    var quitPendingUploads = 0
+    var quitUploadProblem: String?
+
     // MARK: Sayfalar ve bildirimler
     var addLinksRequest: AddLinksRequest?
     var newConnectionRequest: NewConnectionRequest?
@@ -227,7 +246,7 @@ final class AppModel {
     @ObservationIgnored private var openWindow: (() -> Void)?
     @ObservationIgnored private let sleep = SleepAssertion(reason: "Descarcator: downloading")
     @ObservationIgnored var onActivityChange: (() -> Void)?
-    @ObservationIgnored private var isTerminating = false
+    @ObservationIgnored private(set) var isTerminating = false
     @ObservationIgnored private var refreshInFlight = false
 
     /// Yenileme aralıkları: etkin aktarım varken sık, yoksa seyrek.
@@ -284,11 +303,13 @@ final class AppModel {
         }
         rebuildTransfers()
 
-        // Üç motor aynı anda başlatılır.
+        // Üç motor aynı anda başlatılır; bu arada önceki oturumdan kalan ölü Finder birimleri (rclone'u ölmüş NFS
+        // bağlamaları Finder'ı askıda bırakır) zorla kaldırılır.
         async let aria2Started: Void = startEngine(.aria2)
         async let transmissionStarted: Void = startEngine(.transmission)
         async let rcloneStarted: Void = startEngine(.rclone)
-        _ = await (aria2Started, transmissionStarted, rcloneStarted)
+        async let staleRecovered: String? = recoverStaleMounts()
+        let (_, _, _, staleReport) = await (aria2Started, transmissionStarted, rcloneStarted, staleRecovered)
         startRefreshing()
         if engineStates[.rclone]?.isRunning == true { await refreshRemotes() }
         if settings.discoverNearbyServers { startNearbyDiscovery() }
@@ -296,6 +317,7 @@ final class AppModel {
         pendingOpens = []
         open(opens)
         presentConfigEncryptionNotices()
+        reportStaleMounts(staleReport)
         // Önceki oturumdan kalan düzenleme kopyaları (yüklenmemiş değişiklikler) Çöp Sepeti'ne taşınır; Hızlı Bakış
         // önbelleği (yalnızca uygulamanın indirdiği kopyalar) silinir.
         recoverEditingLeftovers()
@@ -321,6 +343,7 @@ final class AppModel {
                                                        settings: settings.transmissionSettings, onExit: onExit)
             case .rclone:
                 let passwordCommand = try await prepareRcloneConfig(executable: info.url)
+                rclonePasswordCommand = passwordCommand
                 version = try await rclone.start(executable: info.url, configFile: settings.rcloneConfigURL,
                                                  passwordCommand: passwordCommand, onExit: onExit)
                 try? await rclone.client?.setBandwidth(download: Int64(settings.downloadLimitKB) * 1000,
@@ -388,10 +411,13 @@ final class AppModel {
         }
         saveRecords(force: true)
         sleep.release()
+        // Finder birimleri kaldırılır (bekleyen yüklemeler çıkış penceresinde beklendi ya da kullanıcı "Şimdi Çık" dedi:
+        // önbellekte kalırlar ve bir sonraki bağlamada yüklenir). Liste korunur: açılışta yeniden bağlanırlar.
+        async let volumesUnmounted: Void = unmountAllVolumesForQuit()
         async let aria2Stopped: Void = aria2.stop()
         async let transmissionStopped: Void = transmission.stop()
         async let rcloneStopped: Void = rclone.stop()
-        _ = await (aria2Stopped, transmissionStopped, rcloneStopped)
+        _ = await (volumesUnmounted, aria2Stopped, transmissionStopped, rcloneStopped)
     }
 
     // MARK: - Yenileme
@@ -446,6 +472,7 @@ final class AppModel {
         merge(live: live, liveEngines: liveEngines)
         await startQueuedRcloneTransfers()
         await updateSessions()
+        await refreshVolumes()
         saveRecords()
         updateActivity()
     }
@@ -1410,6 +1437,8 @@ final class AppModel {
                 break
             case .edit(let previous, let section):
                 if name != previous, hasActiveTransfers(on: previous) { throw ConnectionChangeError.transfersActive }
+                // Bağlı birimin süreci eski adı kullanır; birim önce kaldırılmalı.
+                if name != previous, volume(previous) != nil { throw ConnectionChangeError.mounted }
                 // Liste yenilenince eski ad seçimden düşer; açık olduğu önceden bilinmeli.
                 let wasOpen = browser?.remote.name == previous || selectedRemoteName == previous
                 try await client.saveRemote(name: name, edit: draft.edit(of: section), replacing: previous)
@@ -1767,6 +1796,11 @@ final class AppModel {
     }
 
     func requestRemoveConnection(_ name: String) {
+        // Bağlı birimin süreci bağlantıyı kullanır: önce birim kaldırılmalı (yüklenmemiş değişiklikler kaybolmasın).
+        if volume(name) != nil {
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.connectionMounted))
+            return
+        }
         alert = AlertItem(
             title: settings.t(.removeConnectionTitle, OpenSafety.visibleName(name)), message: settings.t(.removeConnectionMessage),
             actionTitle: settings.t(.removeConnectionButton),
@@ -1794,14 +1828,26 @@ final class AppModel {
     }
 
     private func notify(title: String, body: String, id: TransferID) {
-        guard settings.notifyOnFinish, Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return }
+        guard settings.notifyOnFinish else { return }
+        postNotification(title: title, body: body, userInfo: ["transfer": id.description])
+    }
+
+    /// Finder birimlerinin bildirimleri (bağlandı, kaldırıldı, yükleme başarısız; Ayarlar › Birimler).
+    func notifyVolume(title: String, body: String, name: String) {
+        guard settings.notifyVolumes else { return }
+        postNotification(title: title, body: body, userInfo: ["volume": name])
+    }
+
+    /// Bildirimler yalnızca gerçek uygulama paketinde gösterilir (testlerde ve `swift run`'da değil).
+    private func postNotification(title: String, body: String, userInfo: [String: String]) {
+        guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return }
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = body
-            content.userInfo = ["transfer": id.description]
+            content.userInfo = userInfo
             center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
         }
     }

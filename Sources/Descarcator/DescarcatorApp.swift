@@ -98,9 +98,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if alert.suppressionButton?.state == .on { settings.confirmQuit = false }
             guard response == .alertFirstButtonReturn else { return .terminateCancel }
         }
-        // Motorlar düzgünce kapatılır (aria2 oturumu, Transmission durum dosyaları); sonra uygulama kapanır.
+        // Motorlar düzgünce kapatılır (aria2 oturumu, Transmission durum dosyaları); sonra uygulama kapanır. Finder
+        // birimlerinin önbelleğinde yüklenmeyi bekleyen dosyalar varsa önce onlar beklenir (ilerleme, "Şimdi Çık" ya da
+        // "Vazgeç"): birimler kaldırılınca rclone bekleyen yüklemeleri bir sonraki bağlamaya bırakır.
         terminating = true
         Task {
+            if model.hasMountedVolumes, await model.pendingMountUploads(flush: true) > 0 {
+                guard await QuitUploadsPanel.run(model: model, settings: settings) else {
+                    terminating = false
+                    NSApp.reply(toApplicationShouldTerminate: false)
+                    return
+                }
+            }
             await model.prepareForTermination()
             NSApp.reply(toApplicationShouldTerminate: true)
         }
@@ -124,8 +133,14 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, @
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let identifier = response.notification.request.content.userInfo["transfer"] as? String
+        let volume = response.notification.request.content.userInfo["volume"] as? String
         await MainActor.run {
             let model = AppModel.shared
+            // Birim bildirimi: bağlıysa birim Finder'da açılır.
+            if let volume, model.isMounted(volume) {
+                model.showVolume(volume)
+                return
+            }
             model.presentMainWindow()
             if let identifier, let id = TransferID(string: identifier), model.transfer(id) != nil {
                 model.sidebarSelection = .filter(.all)
@@ -169,6 +184,12 @@ struct AppCommands: Commands {
             Button(settings.t(.browserDisconnect)) { model.requestDisconnect() }
                 .keyboardShortcut("y", modifiers: .command)
                 .disabled(model.disconnectTarget() == nil)
+            // Kenar çubuğunda seçili bağlantıyı Finder'da bağlar ya da kaldırır (madde 44).
+            let selectedRemote = model.selectedRemoteName
+            Button(settings.t(.volumeMount)) { if let selectedRemote { model.mount(selectedRemote) } }
+                .disabled(selectedRemote.map { !model.canMount($0) } ?? true)
+            Button(settings.t(.volumeUnmount)) { if let selectedRemote { model.requestUnmount(selectedRemote) } }
+                .disabled(selectedRemote.map { !model.isMounted($0) } ?? true)
         }
 
         CommandMenu(settings.t(.menuTransfer)) {

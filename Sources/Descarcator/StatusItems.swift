@@ -53,6 +53,7 @@ struct MenuBarContent: View {
             }
             Button(settings.t(.menuAddLinks), systemImage: "link.badge.plus") { model.beginAddLinks() }
                 .buttonStyle(.borderless)
+            volumeSection
             Divider()
             HStack {
                 Button(settings.t(.menuBarOpen)) { model.presentMainWindow() }
@@ -62,6 +63,71 @@ struct MenuBarContent: View {
         }
         .padding(14)
         .frame(width: 320)
+    }
+
+    /// Finder'da bağlı birimler (Finder'da göster, kaldır) ve bağlanabilecek bağlantılar (madde 44).
+    @ViewBuilder
+    private var volumeSection: some View {
+        let mountable = model.remotes.filter { model.canMount($0.name) && model.volume($0.name) == nil }
+        if !model.volumes.isEmpty || !mountable.isEmpty {
+            Divider()
+            Text(settings.t(.sidebarVolumes))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            ForEach(model.volumes) { volume in
+                HStack(spacing: 8) {
+                    Label(OpenSafety.visibleName(volume.name), systemImage: volume.isFailed ? "externaldrive.badge.exclamationmark" : "externaldrive.fill")
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 4)
+                    if volume.pendingUploads > 0 {
+                        Text(settings.t(.volumeWaiting, volume.pendingUploads))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    if volume.isMounted {
+                        Button {
+                            model.showVolume(volume.name)
+                        } label: {
+                            Image(systemName: "folder")
+                        }
+                        .buttonStyle(.borderless)
+                        .help(settings.t(.buttonShowInFinder))
+                        .accessibilityLabel(settings.t(.buttonShowInFinder))
+                        Button {
+                            model.requestUnmount(volume.name)
+                        } label: {
+                            Image(systemName: "eject")
+                        }
+                        .buttonStyle(.borderless)
+                        .help(settings.t(.volumeUnmount))
+                        .accessibilityLabel(settings.t(.volumeUnmount))
+                    } else if volume.isFailed {
+                        Button {
+                            model.mount(volume.name)
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .buttonStyle(.borderless)
+                        .help(settings.t(.volumeMountAgain))
+                        .accessibilityLabel(settings.t(.volumeMountAgain))
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+                .font(.callout)
+            }
+            if !mountable.isEmpty {
+                Menu(settings.t(.volumeMount)) {
+                    ForEach(mountable) { remote in
+                        Button(OpenSafety.visibleName(remote.name)) { model.mount(remote.name) }
+                    }
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+        }
     }
 }
 

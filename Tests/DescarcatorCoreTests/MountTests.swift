@@ -1,0 +1,308 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Darwin
+import Foundation
+import Testing
+@testable import DescarcatorCore
+
+/// `rclone nfsmount` ile Finder birimleri (madde 44): komut satırı, bağlama tablosu, kuyruk biçimi ve gerçek bağlamalar.
+/// Gerçek bağlamalar yalnızca geçici klasörlerde, yerel bir uzakla ve Finder'dan gizli (`-o nobrowse`) yapılır; her test
+/// başarısız olsa da bağlamayı kaldırır. Testler bağlama noktasına yalnızca canlı bağlamada dokunur; ölü bağlama
+/// yalnızca `getfsstat` ile denetlenir (bağlama noktasına dokunmak süreci askıda bırakırdı).
+@Suite struct MountModelTests {
+    @Test func mountArgumentsStayLocalAndCarryNoSecret() {
+        let options = MountOptions(readOnly: false, cacheDirectory: URL(fileURLWithPath: "/tmp/cache"), cacheMaxAgeDays: 30,
+                                   cacheMaxSizeGB: 10, browsable: true)
+        let command = "/usr/bin/security find-generic-password -s svc -a \"/Users/me/.config/rclone/rclone.conf\" -w"
+        let arguments = RcloneMountCommand.arguments(remote: "ev-nas:", mountPoint: URL(fileURLWithPath: "/tmp/Volumes.noindex/ev-nas"),
+                                                     configFile: URL(fileURLWithPath: "/tmp/rclone.conf"), passwordCommand: command,
+                                                     rcPort: 50123, options: options)
+        #expect(Array(arguments.prefix(3)) == ["nfsmount", "ev-nas:", "/tmp/Volumes.noindex/ev-nas"])
+        func value(_ flag: String) -> String? {
+            arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+        }
+        // NFS sunucusu ve denetim kanalı yalnızca 127.0.0.1'de.
+        #expect(value("--addr") == "127.0.0.1:0")
+        #expect(value("--rc-addr") == "127.0.0.1:50123")
+        #expect(arguments.contains("--rc"))
+        #expect(value("--config") == "/tmp/rclone.conf")
+        #expect(value("--password-command") == command)
+        #expect(value("--cache-dir") == "/tmp/cache")
+        #expect(value("--vfs-cache-mode") == "full")
+        #expect(value("--vfs-cache-max-age") == "720h")
+        #expect(value("--vfs-cache-max-size") == "10G")
+        // macOS'in NFS istemcisi kilitleri yerelde tutmalı (yoksa öznitelikli dosyalar kopyalanamaz).
+        #expect(value("-o") == "locallocks")
+        #expect(value("--log-level") == "NOTICE")
+        // Gizli bilgi ve kendini ayıran ya da yalnızca FUSE'ta işleyen seçenekler yok.
+        for forbidden in ["--rc-pass", "--rc-user", "--rc-no-auth", "DEBUG", "soft", "--noappledouble", "--noapplexattr", "--volname",
+                          "--read-only", "nobrowse", "--allow-other"] {
+            #expect(!arguments.contains(forbidden), "\(forbidden)")
+        }
+        #expect(!arguments.contains { $0.hasPrefix("deadtimeout") })
+
+        var readOnly = options
+        readOnly.readOnly = true
+        readOnly.cacheMaxSizeGB = 0
+        readOnly.browsable = false
+        readOnly.writeBackSeconds = 60
+        readOnly.cacheMaxAgeDays = 0
+        let other = RcloneMountCommand.arguments(remote: "a:", mountPoint: URL(fileURLWithPath: "/tmp/a"), configFile: URL(fileURLWithPath: "/c"),
+                                                 passwordCommand: nil, rcPort: 1, options: readOnly)
+        #expect(other.contains("--read-only") && other.contains("rdonly") && other.contains("nobrowse"))
+        #expect(!other.contains("--vfs-cache-max-size") && !other.contains("--password-command"))
+        #expect(other.contains("60s"))
+        // Gün sınırın altına inmez.
+        #expect(other[other.firstIndex(of: "--vfs-cache-max-age")! + 1] == "24h")
+    }
+
+    /// rclone v1.75.2'nin `vfs/queue` yanıtı (gerçek çıktıdan): bekleyen, yüklenen ve başarısız denemeli öğeler.
+    @Test func vfsQueueParsesRcloneOutput() throws {
+        let body = #"""
+        {"queue": [{"name": "locked/._fail.txt","id": 4,"size": 4096,"expiry": 114.954627167,"tries": 1,"delay": 120,"uploading": false},
+                   {"name": "locked/fail.txt","id": 3,"size": 10,"expiry": -0.5,"tries": 0,"delay": 5,"uploading": true},
+                   {"name": "q.txt","id": 1,"size": 7,"expiry": 58.962827542,"tries": 0,"delay": 60,"uploading": false}]}
+        """#
+        let items = RcloneClient.queueItems(try JSONValue.decode(Data(body.utf8)))
+        #expect(items.count == 3)
+        #expect(items[0] == VFSQueueItem(name: "locked/._fail.txt", id: 4, size: 4096, expiry: 114.954627167, tries: 1, uploading: false))
+        #expect(items[0].hasFailed && !items[1].hasFailed)
+        #expect(items[1].uploading && items[2].expiry > 0)
+        #expect(RcloneClient.queueItems(try JSONValue.decode(Data(#"{"queue": []}"#.utf8))).isEmpty)
+    }
+
+    /// Yalnızca Descarcator'ın bağlamaları: rclone'un yerel NFS sunucusu, bu kullanıcı, bağlama klasörü ya da kayıtlı yol.
+    @Test func mountTableKeepsOnlyOwnLocalNFSMounts() {
+        let uid: uid_t = 501
+        let root = "/Users/me/Library/Application Support/Descarcator/Volumes.noindex"
+        let entries = [
+            MountEntry(path: root + "/ev-nas", source: "localhost:/", type: "nfs", owner: uid),
+            // Unicode biçimi farklı yazılmış ad (NFD) da aynı köktedir.
+            MountEntry(path: root + "/Bulu\u{0308}t", source: "localhost:/", type: "nfs", owner: uid),
+            MountEntry(path: root + "/başkası", source: "localhost:/", type: "nfs", owner: 502),
+            MountEntry(path: root + "/smb", source: "//me@nas/share", type: "smbfs", owner: uid),
+            MountEntry(path: root + "/uzak-nfs", source: "nas.local:/export", type: "nfs", owner: uid),
+            MountEntry(path: "/Volumes/Data", source: "/dev/disk3s5", type: "apfs", owner: 0),
+            MountEntry(path: "/Users/me/elle-bağlanan", source: "localhost:/", type: "nfs", owner: uid),
+            MountEntry(path: "/Users/me/eski-klasör/drive", source: "127.0.0.1:/", type: "nfs", owner: uid),
+            // Kökün kendisi ve benzer adlı kardeş klasör kökün içinde sayılmaz.
+            MountEntry(path: root, source: "localhost:/", type: "nfs", owner: uid),
+            MountEntry(path: root + "-başka/x", source: "localhost:/", type: "nfs", owner: uid),
+        ]
+        let ours = MountTable.ours(in: entries, roots: [root + "/"], points: ["/Users/me/eski-klasör/drive/"], uid: uid)
+        #expect(ours.map(\.path) == [root + "/ev-nas", root + "/Bulu\u{0308}t", "/Users/me/eski-klasör/drive"])
+        // Tabloda ayrık (NFD) yazılmış ad, bileşik (NFC) adla da bulunur.
+        #expect(MountTable.entry(at: root + "/Bul\u{00FC}t", in: entries) != nil)
+        #expect(MountTable.entry(at: root + "/ev-nas/", in: entries)?.path == root + "/ev-nas")
+        #expect(MountTable.entry(at: root + "/yok", in: entries) == nil)
+        // Kök boş ya da "/" ise hiçbir şey eşleşmez.
+        #expect(MountTable.ours(in: entries, roots: ["/", ""], points: [], uid: uid).isEmpty)
+    }
+
+    @Test func mountPathsResolveTheParentOnly() throws {
+        let workspace = try Workspace("MountPaths")
+        let root = try workspace.mkdir("Volumes.noindex")
+        // Bağlama noktasının kendisi yoktur (ya da ölü bir bağlamadır): yalnızca üst klasör çözülür.
+        let point = root.appendingPathComponent("yok")
+        #expect(MountPaths.canonical(point) == MountPaths.canonicalRoot(root) + "/yok")
+        #expect(MountPaths.key("/a/b/") == "/a/b")
+        #expect(MountPaths.key("/a/\u{00E7}") == MountPaths.key("/a/c\u{0327}"))
+    }
+}
+
+/// Gerçek `rclone nfsmount` bağlamaları (sudo, macFUSE ya da çekirdek uzantısı gerekmez).
+@Suite(.serialized) struct LiveMountTests {
+    /// Geçici klasörde bir sunucu klasörü, onu `alias` uzağıyla gösteren yapılandırma ve bağlama kökü.
+    struct Setup {
+        let workspace: Workspace
+        let server: URL
+        let config: URL
+        let root: URL
+        let cache: URL
+
+        init(_ name: String) throws {
+            workspace = try Workspace(name)
+            server = try workspace.mkdir("server")
+            root = try workspace.mkdir("Volumes.noindex")
+            cache = try workspace.mkdir("cache")
+            config = try workspace.write("rclone.conf", Data("[yerel]\ntype = alias\nremote = \(server.path)\n".utf8))
+        }
+
+        func mount(_ name: String = "yerel") -> RcloneMount {
+            let point = root.appendingPathComponent(name)
+            try? FileManager.default.createDirectory(at: point, withIntermediateDirectories: true)
+            return RcloneMount(remote: "yerel:", mountPoint: point)
+        }
+
+        func options(readOnly: Bool = false, writeBack: Int? = nil) -> MountOptions {
+            MountOptions(readOnly: readOnly, cacheDirectory: cache, cacheMaxAgeDays: 30, cacheMaxSizeGB: 10, browsable: false,
+                         writeBackSeconds: writeBack)
+        }
+
+        /// Test başarısız olsa da: bağlama kaldırılır, süreç durur, kökteki her şey zorla kaldırılır.
+        func cleanUp(_ mount: RcloneMount) async {
+            _ = await mount.unmount(force: true)
+            _ = await MountRecovery.recoverStale(roots: [root], points: [])
+        }
+    }
+
+    static var available: Bool { vendoredEngine(.rclone) != nil }
+
+    private static func nfsParameters(of path: String) async throws -> String {
+        let output = try await OneShot.run(URL(fileURLWithPath: "/usr/bin/nfsstat"), arguments: ["-m"], timeout: 15)
+        let lines = output.text.components(separatedBy: "\n")
+        guard let start = lines.firstIndex(where: { $0.hasPrefix(path + " from") }) else { return "" }
+        return lines[start...].prefix(6).first { $0.contains("NFS parameters") } ?? ""
+    }
+
+    private static func listeningAddresses(of pid: Int32) async throws -> [String] {
+        let output = try await OneShot.run(URL(fileURLWithPath: "/usr/sbin/lsof"),
+                                           arguments: ["-nP", "-a", "-p", String(pid), "-iTCP", "-sTCP:LISTEN"], timeout: 15)
+        return output.text.split(separator: "\n").dropFirst().compactMap { line in
+            line.split(separator: " ").first { $0.contains(":") && $0.contains(".") }.map(String.init)
+        }
+    }
+
+    @Test(.enabled(if: available), .timeLimit(.minutes(3)))
+    func mountWritesReadsCopiesWithAttributesAndUnmounts() async throws {
+        let setup = try Setup("MountLive")
+        let mount = setup.mount()
+        defer { await setup.cleanUp(mount) }
+        try await mount.start(executable: try #require(vendoredEngine(.rclone)), configFile: setup.config, passwordCommand: nil,
+                              options: setup.options(), onExit: { _, _ in })
+        let entry = try #require(MountTable.entry(at: mount.mountPath))
+        #expect(entry.isLocalNFS && entry.owner == getuid())
+        #expect(MountTable.ours(in: MountTable.entries(), roots: [MountPaths.canonicalRoot(setup.root)], points: []).map(\.path) == [entry.path])
+
+        // NFS sunucusu ve denetim kanalı yalnızca 127.0.0.1'de; yerel kilitler açık.
+        let pid = try #require(await mount.pid)
+        let addresses = try await Self.listeningAddresses(of: pid)
+        #expect(addresses.count == 2)
+        #expect(addresses.allSatisfy { $0.hasPrefix("127.0.0.1:") }, "\(addresses)")
+        let parameters = try await Self.nfsParameters(of: mount.mountPath)
+        #expect(parameters.contains("locallocks"), "\(parameters)")
+        #expect(parameters.contains("tcp") && !parameters.contains("soft") && !parameters.contains("deadtimeout"))
+
+        // Önbellek seçenekleri rclone'a ulaştı (vfs/stats).
+        let client = try #require(await mount.client)
+        let stats = try await client.call("vfs/stats")
+        #expect(stats["opt"]?["CacheMode"]?.int == 3)
+        let maxAge: Int64 = 30 * 24 * 3600 * 1_000_000_000
+        let maxSize: Int64 = 10 << 30
+        #expect(stats["opt"]?["CacheMaxAge"]?.int64 == maxAge)
+        #expect(stats["opt"]?["CacheMaxSize"]?.int64 == maxSize)
+        #expect(stats["opt"]?["ReadOnly"]?.bool == false)
+
+        // Yazma, okuma ve karantina öznitelikli bir dosyanın `cp` ile kopyalanması (locallocks olmadan boş dosya kalırdı).
+        let payload = pseudoRandomData(count: 300_000)
+        try payload.write(to: mount.mountPoint.appendingPathComponent("veri.bin"))
+        #expect(try Data(contentsOf: mount.mountPoint.appendingPathComponent("veri.bin")) == payload)
+        let source = try setup.workspace.write("karantinali.txt", Data("öznitelikli içerik\n".utf8))
+        let marked = try await OneShot.run(URL(fileURLWithPath: "/usr/bin/xattr"),
+                                           arguments: ["-w", "com.apple.quarantine", "0081;00000000;Test;", source.path], timeout: 15)
+        #expect(marked.exitCode == 0)
+        let copy = try await OneShot.run(URL(fileURLWithPath: "/bin/cp"), arguments: [source.path, mount.mountPoint.appendingPathComponent("kopya.txt").path],
+                                         timeout: 30)
+        #expect(copy.exitCode == 0, "\(copy.text)")
+        let uploaded = await eventually(timeout: 60) {
+            let queue = (try? await client.vfsQueue()) ?? [VFSQueueItem(name: "?", id: 0, size: 0, expiry: 0, tries: 0, uploading: true)]
+            await client.uploadNow(queue)
+            return queue.isEmpty
+        }
+        #expect(uploaded)
+        #expect(try Data(contentsOf: setup.server.appendingPathComponent("veri.bin")) == payload)
+        #expect(try String(contentsOf: setup.server.appendingPathComponent("kopya.txt"), encoding: .utf8) == "öznitelikli içerik\n")
+
+        // Düzgün kaldırma: bağlama ve süreç gider.
+        #expect(await mount.unmount(force: false) == .unmounted)
+        #expect(MountTable.entry(at: mount.mountPath) == nil)
+        #expect(kill(pid, 0) != 0)
+    }
+
+    @Test(.enabled(if: available), .timeLimit(.minutes(2)))
+    func readOnlyVolumeRefusesWrites() async throws {
+        let setup = try Setup("MountReadOnly")
+        try Data("salt okunur\n".utf8).write(to: setup.server.appendingPathComponent("oku.txt"))
+        let mount = setup.mount()
+        defer { await setup.cleanUp(mount) }
+        try await mount.start(executable: try #require(vendoredEngine(.rclone)), configFile: setup.config, passwordCommand: nil,
+                              options: setup.options(readOnly: true), onExit: { _, _ in })
+        #expect(try String(contentsOf: mount.mountPoint.appendingPathComponent("oku.txt"), encoding: .utf8) == "salt okunur\n")
+        #expect(throws: (any Error).self) { try Data("x".utf8).write(to: mount.mountPoint.appendingPathComponent("yeni.txt")) }
+        #expect(!FileManager.default.fileExists(atPath: setup.server.appendingPathComponent("yeni.txt").path))
+        let values = try mount.mountPoint.resourceValues(forKeys: [.volumeIsReadOnlyKey])
+        #expect(values.volumeIsReadOnly == true)
+    }
+
+    /// Açık dosyası olan birim sormadan kaldırılmaz; zorla kaldırma bağlamayı ve süreci bitirir.
+    @Test(.enabled(if: available), .timeLimit(.minutes(2)))
+    func busyVolumeIsOnlyForcedOnRequest() async throws {
+        let setup = try Setup("MountBusy")
+        try Data("açık\n".utf8).write(to: setup.server.appendingPathComponent("acik.txt"))
+        let mount = setup.mount()
+        defer { await setup.cleanUp(mount) }
+        try await mount.start(executable: try #require(vendoredEngine(.rclone)), configFile: setup.config, passwordCommand: nil,
+                              options: setup.options(), onExit: { _, _ in })
+        let pid = try #require(await mount.pid)
+        let handle = try FileHandle(forReadingFrom: mount.mountPoint.appendingPathComponent("acik.txt"))
+        #expect(await mount.unmount(force: false) == .busy)
+        #expect(MountTable.entry(at: mount.mountPath) != nil)
+        #expect(await mount.isRunning)
+        #expect(await mount.unmount(force: true) == .unmounted)
+        #expect(MountTable.entry(at: mount.mountPath) == nil)
+        #expect(kill(pid, 0) != 0)
+        try? handle.close()
+    }
+
+    /// rclone ölünce (SIGKILL) bağlama ölü kalır ve ona dokunan her şey (Finder dahil) askıda kalırdı. Kurtarma ölü
+    /// bağlamayı yalnızca bağlama tablosundan bulur ve süre sınırı içinde zorla kaldırır; test sürecinin hiçbir adımı
+    /// bağlama noktasına dokunmaz, bu yüzden askıda kalamaz.
+    @Test(.enabled(if: available), .timeLimit(.minutes(2)))
+    func staleMountIsRecoveredWithinTheTimeLimit() async throws {
+        let setup = try Setup("MountStale")
+        let mount = setup.mount()
+        defer { await setup.cleanUp(mount) }
+        let exited = Counter()
+        try await mount.start(executable: try #require(vendoredEngine(.rclone)), configFile: setup.config, passwordCommand: nil,
+                              options: setup.options()) { _, unexpected in if unexpected { exited.increment() } }
+        let pid = try #require(await mount.pid)
+        #expect(kill(pid, SIGKILL) == 0)
+        #expect(await eventually(timeout: 10) { kill(pid, 0) != 0 && exited.value == 1 })
+        // Süreç öldü, bağlama hâlâ tabloda (ölü).
+        #expect(MountTable.entry(at: mount.mountPath) != nil)
+        let started = Date()
+        let result = await MountRecovery.recoverStale(roots: [setup.root], points: [])
+        let elapsed = Date().timeIntervalSince(started)
+        #expect(result.recovered == [mount.mountPath] && result.failed.isEmpty)
+        #expect(MountTable.entry(at: mount.mountPath) == nil)
+        #expect(elapsed < 40, "kurtarma \(elapsed) sn sürdü")
+        // Boş bağlama klasörü silinir (içinde bir şey olsaydı dokunulmazdı).
+        MountRecovery.removeEmptyMountPoint(mount.mountPoint)
+        #expect(!FileManager.default.fileExists(atPath: mount.mountPoint.path))
+    }
+
+    /// Bekleyen bir yüklemeyle SIGTERM (çıkışta "Şimdi Çık"): rclone hemen ayırır, değişiklik önbellekte kalır ve bir
+    /// sonraki bağlamada yüklenir; veri kaybolmaz.
+    @Test(.enabled(if: available), .timeLimit(.minutes(3)))
+    func pendingWriteSurvivesUnmountAndUploadsOnNextMount() async throws {
+        let setup = try Setup("MountPending")
+        let first = setup.mount()
+        defer { await setup.cleanUp(first) }
+        try await first.start(executable: try #require(vendoredEngine(.rclone)), configFile: setup.config, passwordCommand: nil,
+                              options: setup.options(writeBack: 600), onExit: { _, _ in })
+        try Data("bekleyen değişiklik\n".utf8).write(to: first.mountPoint.appendingPathComponent("bekleyen.txt"))
+        let client = try #require(await first.client)
+        let queued = await eventually(timeout: 15) { ((try? await client.vfsQueue()) ?? []).contains { $0.name == "bekleyen.txt" } }
+        #expect(queued)
+        #expect(await first.unmount(force: true) == .unmounted)
+        #expect(!FileManager.default.fileExists(atPath: setup.server.appendingPathComponent("bekleyen.txt").path))
+
+        let second = setup.mount()
+        defer { await setup.cleanUp(second) }
+        try await second.start(executable: try #require(vendoredEngine(.rclone)), configFile: setup.config, passwordCommand: nil,
+                               options: setup.options(writeBack: 1), onExit: { _, _ in })
+        let arrived = await eventually(timeout: 60) {
+            (try? String(contentsOf: setup.server.appendingPathComponent("bekleyen.txt"), encoding: .utf8)) == "bekleyen değişiklik\n"
+        }
+        #expect(arrived)
+    }
+}

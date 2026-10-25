@@ -203,6 +203,18 @@ public enum LKey: String, CaseIterable, Sendable {
     case sameNameDownloadSubtitle, sameNameUploadSubtitle, sameNameMore, sameNameKeepBoth, sameNameSkip
     case sameNameResume, sameNameReplaceLocal, sameNameReplaceRemote, sameNameReplaceRemoteUnkept, sameNameContinue
     case sameNameReplaceButton, sameNameConfirmTitle, toastSkipped
+    // Finder birimleri
+    case sidebarVolumes, volumeMount, volumeMountHelp, volumeUnmount, volumeUnmountHelp, volumeMountedHelp
+    case volumeMounting, volumeUnmounting, volumeWaiting, volumePendingHelp, volumeFailingHelp, volumeMountAgain
+    case volumeForget, mountFailedTitle, unmountPendingTitle, unmountPendingMessage, unmountWaitButton
+    case unmountNowButton, unmountBusyTitle, unmountBusyMessage, unmountForceButton, unmountFailedTitle
+    case volumeStoppedTitle, volumeStoppedMessage, volumeStopped, staleRecoveredTitle, staleRecoveredMessage
+    case staleFailedMessage, connectionMounted, notifyMountedTitle, notifyUnmountedTitle, notifyEjectedPending
+    case notifyUploadFailedTitle, notifyUploadFailedBody, quitUploadsTitle, quitUploadsMessage, quitUploadsNote
+    case quitUploadsQuitNow, settingsVolumes, settingsMountFolder, settingsUseDefault, settingsMountFolderNote
+    case settingsMountReadOnly, settingsNotifyVolumes, settingsMountCache, settingsMountCacheFolder
+    case settingsMountCacheAge, settingsMountCacheAgeValue, settingsMountCacheSize, settingsMountCacheSizeValue
+    case settingsMountCacheNote, settingsMountSecurityNote
     // Menü çubuğu
     case menuBarIdle, menuBarMore, menuBarSeeding, menuBarOpen, menuBarQuit
 }

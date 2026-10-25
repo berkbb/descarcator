@@ -1,0 +1,426 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Darwin
+import Foundation
+
+/// Finder'da bağlanan birimin (`rclone nfsmount`) seçenekleri (madde 44).
+public struct MountOptions: Equatable, Sendable {
+    /// Yalnızca okunur: rclone yazmayı reddeder (`--read-only`), Finder birimi kilitli gösterir (`-o rdonly`).
+    public var readOnly: Bool
+    /// VFS önbelleği. Henüz yüklenmemiş değişiklikler de buradadır: `~/Library/Caches` altına konmaz (sistem orayı
+    /// boşaltabilir).
+    public var cacheDirectory: URL
+    /// Bu kadar gündür açılmayan dosyalar önbellekten çıkarılır (`--vfs-cache-max-age`; Mountain Duck'taki gibi).
+    public var cacheMaxAgeDays: Int
+    /// Önbelleğin en büyük boyutu (GiB); 0 sınırsız (`--vfs-cache-max-size`).
+    public var cacheMaxSizeGB: Int
+    /// Finder'da (kenar çubuğu, masaüstü) görünür. Testler kapatır (`-o nobrowse`): Finder test birimlerine dokunmaz.
+    public var browsable: Bool
+    /// Kapatılan dosyanın yüklenmeden önce beklediği süre (sn). nil: rclone'un varsayılanı (5 sn). Testler bekleyen bir
+    /// yüklemeyi tutmak için uzatır.
+    public var writeBackSeconds: Int?
+
+    public init(readOnly: Bool = false, cacheDirectory: URL, cacheMaxAgeDays: Int = 30, cacheMaxSizeGB: Int = 10,
+                browsable: Bool = true, writeBackSeconds: Int? = nil) {
+        self.readOnly = readOnly
+        self.cacheDirectory = cacheDirectory
+        self.cacheMaxAgeDays = cacheMaxAgeDays
+        self.cacheMaxSizeGB = cacheMaxSizeGB
+        self.browsable = browsable
+        self.writeBackSeconds = writeBackSeconds
+    }
+
+    public static let cacheMaxAgeRange = 1...365
+    public static let cacheMaxSizeRange = 0...10_000
+}
+
+/// `rclone nfsmount` komut satırı. rclone v1.75.2'de denendi (2026-10-25):
+/// - NFS sunucusunda kimlik doğrulama yoktur; yalnızca 127.0.0.1'de dinler (`--addr 127.0.0.1:0`, kapıyı rclone seçer).
+/// - `-o locallocks`: macOS'in NFS istemcisi kilitleri sunucudan (NLM) ister, rclone'un sunucusunda NLM yoktur. Bu seçenek
+///   olmadan genişletilmiş öznitelik yazmak (AppleDouble `._` dosyası kilit ister) "Operation not permitted" ile biter ve
+///   karantina ya da başka öznitelikleri olan bir dosyayı Finder'la ya da `cp` ile kopyalamak boş bir dosya bırakır.
+/// - `--noappledouble`, `--noapplexattr` ve `--volname` yalnızca FUSE bağlamalarında işler: nfsmount'ta `._` ve
+///   `.DS_Store` dosyaları yine sunucuya yüklenir, birimin Finder'daki adı bağlama klasörünün adıdır. Bu yüzden verilmez;
+///   klasör bağlantının adını taşır.
+/// - Unicode normalleştirme ve büyük/küçük harf için rclone'un macOS varsayılanları kalır (`--vfs-case-insensitive`).
+/// - `-o soft` ve `-o deadtimeout` verilmez: yavaş ama çalışan bir sunucuda (25 kB/sn ile denendi) çekirdek canlı
+///   bağlamayı 45 sn sonra ayırdı ve okuma "Device not configured" ile bitti. Ölü bağlamaları uygulama kendisi ayırır
+///   (`MountRecovery`).
+/// - Hata ayıklama günlüğü (`DEBUG`) kullanılmaz: rclone denetim parolasını ortam değişkeninden okurken günlüğe yazar.
+public enum RcloneMountCommand {
+    public static func arguments(remote: String, mountPoint: URL, configFile: URL, passwordCommand: String?, rcPort: UInt16,
+                                 options: MountOptions) -> [String] {
+        var arguments = [
+            "nfsmount", remote, mountPoint.path,
+            "--config", configFile.path,
+            "--addr", "127.0.0.1:0",
+            // Bağlamanın kendi denetim kanalı (bekleyen yüklemeler: `vfs/queue`); kullanıcı ve parola ortam değişkeninde.
+            "--rc", "--rc-addr", "127.0.0.1:\(rcPort)",
+            "--cache-dir", options.cacheDirectory.path,
+            "--vfs-cache-mode", "full",
+            "--vfs-cache-max-age", "\(min(max(options.cacheMaxAgeDays, MountOptions.cacheMaxAgeRange.lowerBound), MountOptions.cacheMaxAgeRange.upperBound) * 24)h",
+            "-o", "locallocks",
+            "--log-level", "NOTICE",
+        ]
+        if options.cacheMaxSizeGB > 0 {
+            arguments += ["--vfs-cache-max-size", "\(min(options.cacheMaxSizeGB, MountOptions.cacheMaxSizeRange.upperBound))G"]
+        }
+        if let writeBack = options.writeBackSeconds { arguments += ["--vfs-write-back", "\(max(0, writeBack))s"] }
+        if options.readOnly { arguments += ["--read-only", "-o", "rdonly"] }
+        if !options.browsable { arguments += ["-o", "nobrowse"] }
+        if let passwordCommand { arguments += ["--password-command", passwordCommand] }
+        return arguments
+    }
+}
+
+/// Bağlı bir dosya sistemi (`getfsstat`).
+public struct MountEntry: Equatable, Sendable {
+    /// Bağlama noktası (çekirdeğin yazdığı gerçek yol, ör. "/private/var/…").
+    public let path: String
+    /// Kaynak ("localhost:/" rclone'un NFS sunucusu).
+    public let source: String
+    public let type: String
+    public let owner: uid_t
+
+    public init(path: String, source: String, type: String, owner: uid_t) {
+        self.path = path
+        self.source = source
+        self.type = type
+        self.owner = owner
+    }
+
+    /// rclone'un yerel NFS sunucusundan bağlanmış.
+    public var isLocalNFS: Bool {
+        type == "nfs" && ["localhost:", "127.0.0.1:"].contains { source.hasPrefix($0) }
+    }
+}
+
+/// Bağlama tablosu. `getfsstat(MNT_NOWAIT)` sunucuya sormaz: yanıt vermeyen (ölü) bir NFS bağlamasında da beklemez.
+/// Bağlama noktalarının kendisine (`stat`, `FileManager`) ölü bir bağlamada dokunmak süreci askıda bırakır; bu yüzden
+/// bağlamalar yalnızca buradan denetlenir.
+public enum MountTable {
+    public static func entries() -> [MountEntry] {
+        let count = getfsstat(nil, 0, MNT_NOWAIT)
+        guard count > 0 else { return [] }
+        // Arada yeni bir bağlama eklenebilir: biraz fazla yer ayrılır.
+        let capacity = Int(count) + 8
+        let buffer = UnsafeMutableBufferPointer<statfs>.allocate(capacity: capacity)
+        defer { buffer.deallocate() }
+        let filled = getfsstat(buffer.baseAddress, Int32(MemoryLayout<statfs>.stride * capacity), MNT_NOWAIT)
+        guard filled > 0 else { return [] }
+        return buffer.prefix(Int(filled)).map { item in
+            var item = item
+            return MountEntry(path: string(&item.f_mntonname), source: string(&item.f_mntfromname),
+                              type: string(&item.f_fstypename), owner: item.f_owner)
+        }
+    }
+
+    private static func string<T>(_ field: inout T) -> String {
+        withUnsafeBytes(of: &field) { raw in
+            let bytes = raw.prefix { $0 != 0 }
+            return String(decoding: bytes, as: UTF8.self)
+        }
+    }
+
+    /// Bu yoldaki bağlama (yoksa nil).
+    public static func entry(at path: String, in entries: [MountEntry] = MountTable.entries()) -> MountEntry? {
+        let key = MountPaths.key(path)
+        return entries.first { MountPaths.key($0.path) == key }
+    }
+
+    /// Descarcator'ın bağlamaları: rclone'un yerel NFS sunucusundan, bu kullanıcının, verilen köklerin içinde ya da
+    /// verilen yollarda. Başka hiçbir bağlamaya dokunulmaz.
+    public static func ours(in entries: [MountEntry], roots: [String], points: [String], uid: uid_t = getuid()) -> [MountEntry] {
+        let rootKeys = roots.map { MountPaths.key($0) }.filter { $0.count > 1 }
+        let pointKeys = Set(points.map { MountPaths.key($0) })
+        return entries.filter { entry in
+            guard entry.isLocalNFS, entry.owner == uid else { return false }
+            let key = MountPaths.key(entry.path)
+            return pointKeys.contains(key) || rootKeys.contains { key.hasPrefix($0 + "/") }
+        }
+    }
+}
+
+/// Bağlama yolları: karşılaştırmada Unicode biçimi ve sondaki "/" fark etmez. Bağlama noktasının kendisi hiçbir zaman
+/// çözülmez (`realpath` ölü bir bağlamada askıda kalırdı); yalnızca üst klasörü çözülür.
+public enum MountPaths {
+    public static func key(_ path: String) -> String {
+        var trimmed = path
+        while trimmed.count > 1, trimmed.hasSuffix("/") { trimmed.removeLast() }
+        return trimmed.decomposedStringWithCanonicalMapping
+    }
+
+    /// Çekirdeğin bağlama tablosunda göreceği yol: üst klasör gerçek yoluna çözülür (ör. /var → /private/var), son bileşen
+    /// olduğu gibi kalır.
+    public static func canonical(_ url: URL) -> String {
+        let parent = url.deletingLastPathComponent().path
+        let name = url.lastPathComponent
+        guard let resolved = realpath(parent, nil) else { return url.standardizedFileURL.path }
+        defer { free(resolved) }
+        let base = String(cString: resolved)
+        return (base == "/" ? "" : base) + "/" + name
+    }
+
+    /// Kök klasörün gerçek yolu (kök bir bağlama değildir; içindeki bağlamalar çözülmez).
+    public static func canonicalRoot(_ url: URL) -> String {
+        guard let resolved = realpath(url.path, nil) else { return url.standardizedFileURL.path }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+}
+
+/// Bağlamayı kaldırma sonucu.
+public enum UnmountResult: Equatable, Sendable {
+    case unmounted
+    /// Birimde açık dosyalar var (`umount`: "Resource busy").
+    case busy
+    case failed(String)
+}
+
+/// Bağlamaları kaldırır. Her adım süre sınırlıdır ve ayrı bir süreçte (`umount`, `diskutil`) çalışır: ölü bir NFS
+/// bağlamasında askıda kalan o süreçtir, uygulama değil.
+public enum MountRecovery {
+    static let umountTool = URL(fileURLWithPath: "/sbin/umount")
+    static let diskutilTool = URL(fileURLWithPath: "/usr/sbin/diskutil")
+
+    /// Düzgün kaldırma (`umount`); kullanımdaki birimde `.busy`.
+    public static func unmount(_ path: String, timeout: TimeInterval = 20) async -> UnmountResult {
+        guard MountTable.entry(at: path) != nil else { return .unmounted }
+        do {
+            let output = try await OneShot.run(umountTool, arguments: [path], timeout: timeout)
+            if await waitUntilGone(path, timeout: 3) { return .unmounted }
+            let text = output.text.lowercased()
+            if text.contains("busy") { return .busy }
+            return .failed(OneShot.lastLines(output.text))
+        } catch {
+            return await waitUntilGone(path, timeout: 1) ? .unmounted : .failed("umount")
+        }
+    }
+
+    /// Zorla kaldırır: önce `umount -f`, olmazsa `diskutil unmount force`. Açık dosyası olan uygulamalar kaydedilmemiş
+    /// değişikliklerini yazamaz; yalnızca kullanıcı isteyince, çıkarken ve ölü bağlamalarda kullanılır.
+    /// - Returns: Bağlama kalktı mı.
+    @discardableResult
+    public static func forceUnmount(_ path: String, timeout: TimeInterval = 15) async -> Bool {
+        if MountTable.entry(at: path) == nil { return true }
+        _ = try? await OneShot.run(umountTool, arguments: ["-f", path], timeout: timeout)
+        if await waitUntilGone(path, timeout: 3) { return true }
+        _ = try? await OneShot.run(diskutilTool, arguments: ["unmount", "force", path], timeout: timeout)
+        return await waitUntilGone(path, timeout: 3)
+    }
+
+    /// Descarcator'ın ölü bağlamalarını zorla kaldırır (açılışta ya da bir bağlama süreci beklenmedik biçimde bitince).
+    /// - Parameters:
+    ///   - roots: Bağlama klasörleri (ör. `Volumes.noindex`); içlerindeki rclone NFS bağlamaları.
+    ///   - points: Kaydedilmiş bağlama noktaları (klasör sonradan değiştiyse).
+    ///   - keeping: Çalışan, canlı bağlamalar (dokunulmaz).
+    /// - Returns: Kaldırılan ve kaldırılamayan bağlamaların yolları.
+    public static func recoverStale(roots: [URL], points: [String], keeping: Set<String> = []) async
+        -> (recovered: [String], failed: [String]) {
+        let live = Set(keeping.map { MountPaths.key($0) })
+        let stale = MountTable.ours(in: MountTable.entries(), roots: roots.map { MountPaths.canonicalRoot($0) }, points: points)
+            .filter { !live.contains(MountPaths.key($0.path)) }
+        var recovered: [String] = []
+        var failed: [String] = []
+        for entry in stale {
+            if await forceUnmount(entry.path) { recovered.append(entry.path) } else { failed.append(entry.path) }
+        }
+        return (recovered, failed)
+    }
+
+    /// Bağlama tablodan kalkana kadar bekler (en çok `timeout` saniye).
+    public static func waitUntilGone(_ path: String, timeout: TimeInterval) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while MountTable.entry(at: path) != nil {
+            if Date() > deadline { return false }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return true
+    }
+
+    /// Boş bağlama klasörünü siler (`rmdir`: içinde bir şey varsa silinmez; kullanıcı verisine dokunulmaz). Klasör hâlâ
+    /// bağlıysa hiç denenmez.
+    public static func removeEmptyMountPoint(_ url: URL) {
+        guard MountTable.entry(at: MountPaths.canonical(url)) == nil else { return }
+        _ = rmdir(url.path)
+    }
+}
+
+/// Önbellekten yüklenmeyi bekleyen bir dosya (`vfs/queue`).
+public struct VFSQueueItem: Equatable, Sendable {
+    /// Bağlamanın kökünden göreli yol.
+    public let name: String
+    public let id: Int
+    public let size: Int64
+    /// Yüklenmeye uygun olana kadar kalan süre (sn; eksi olabilir).
+    public let expiry: Double
+    /// Başarısız yükleme denemesi sayısı (rclone yeniden dener).
+    public let tries: Int
+    public let uploading: Bool
+
+    public init(name: String, id: Int, size: Int64, expiry: Double, tries: Int, uploading: Bool) {
+        self.name = name
+        self.id = id
+        self.size = size
+        self.expiry = expiry
+        self.tries = tries
+        self.uploading = uploading
+    }
+
+    /// En az bir yükleme denemesi başarısız oldu.
+    public var hasFailed: Bool { tries > 0 }
+}
+
+/// Bağlamanın denetim kanalındaki VFS çağrıları.
+extension RcloneClient {
+    /// Yüklenmeyi bekleyen dosyalar (`vfs/queue`; tek VFS olduğundan `fs` verilmez).
+    public func vfsQueue() async throws -> [VFSQueueItem] {
+        let result = try await call("vfs/queue", timeout: 5)
+        return Self.queueItems(result)
+    }
+
+    static func queueItems(_ result: JSONValue) -> [VFSQueueItem] {
+        (result["queue"]?.array ?? []).compactMap { item in
+            guard let name = item["name"]?.string, let id = item["id"]?.int else { return nil }
+            return VFSQueueItem(name: name, id: id, size: item["size"]?.int64 ?? 0, expiry: item["expiry"]?.double ?? 0,
+                                tries: item["tries"]?.int ?? 0, uploading: item["uploading"]?.bool ?? false)
+        }
+    }
+
+    /// Bekleyen dosyaları hemen yüklemeye alır (`vfs/queue-set-expiry`, çok küçük bir süre: rclone'un önerdiği yol).
+    /// Yüklenmekte olan ya da kuyruktan çıkmış öğeler sessizce atlanır.
+    public func uploadNow(_ items: [VFSQueueItem]) async {
+        for item in items where !item.uploading && item.expiry > 0 {
+            _ = try? await call("vfs/queue-set-expiry", ["id": .number(Double(item.id)), "expiry": .number(-1_000_000_000)], timeout: 5)
+        }
+    }
+
+    /// Son aktarım hatası (`core/stats` → `lastError`), yükleme bildirimlerinde gösterilir.
+    public func lastError() async -> String? {
+        guard let text = try? await call("core/stats", timeout: 5)["lastError"]?.string, !text.isEmpty else { return nil }
+        return text
+    }
+}
+
+/// Bağlama süreci beklenmedik biçimde mi bitti (kullanıcı ya da uygulama kaldırırken bitmesi beklenir).
+final class MountExitIntent: @unchecked Sendable {
+    private let lock = NSLock()
+    private var expected = false
+    var isExpected: Bool {
+        get { lock.withLock { expected } }
+        set { lock.withLock { expected = newValue } }
+    }
+}
+
+/// Bir bağlantının Finder'daki birimi: ayrı bir `rclone nfsmount` süreci (`ChildProcessGuard`'a kayıtlı) ve onun yerel,
+/// parolalı denetim kanalı. rcd ile aynı yapılandırma ve `--password-command` kullanılır; komut satırında gizli bilgi yoktur.
+public actor RcloneMount {
+    /// rclone adı ("bağlantı:").
+    public nonisolated let remote: String
+    public nonisolated let mountPoint: URL
+    /// Bağlama tablosundaki yol (üst klasör çözülmüş).
+    public nonisolated let mountPath: String
+    private let transport: any RPCTransport
+    private var process: EngineProcess?
+    public private(set) var client: RcloneClient?
+    private let intent = MountExitIntent()
+
+    /// Bağlanmanın en uzun süresi (yavaş sunucularda rclone önce oturum açar, kökü okur).
+    public static let defaultReadinessTimeout: TimeInterval = 90
+
+    public init(remote: String, mountPoint: URL, transport: any RPCTransport = LoopbackTransport()) {
+        self.remote = remote
+        self.mountPoint = mountPoint
+        mountPath = MountPaths.canonical(mountPoint)
+        self.transport = transport
+    }
+
+    public var pid: Int32? { process?.pid }
+    public var isRunning: Bool { process?.isRunning == true }
+    public var isMounted: Bool { MountTable.entry(at: mountPath) != nil }
+
+    /// Bağlar ve birim bağlama tablosunda görünene kadar bekler.
+    /// - Parameter onExit: Süreç bitince (son çıktı satırları; bitiş beklenmiyor muydu).
+    public func start(executable: URL, configFile: URL, passwordCommand: String?, options: MountOptions,
+                      timeout: TimeInterval = RcloneMount.defaultReadinessTimeout,
+                      onExit: @escaping @Sendable (_ diagnostic: String, _ unexpected: Bool) -> Void) async throws {
+        guard process == nil else { return }
+        intent.isExpected = false
+        // Önbellekte dosya içerikleri ve yüklenmemiş değişiklikler durur: yalnızca sahibi erişebilir.
+        try PrivateFiles.directory(options.cacheDirectory)
+        let user = "descarcator"
+        let password = Secret.token()
+        var lastDiagnostic = ""
+        for _ in 0..<3 {
+            guard let port = LoopbackPort.free() else { continue }
+            let process = EngineProcess(
+                executableURL: executable,
+                arguments: RcloneMountCommand.arguments(remote: remote, mountPoint: mountPoint, configFile: configFile,
+                                                        passwordCommand: passwordCommand, rcPort: port, options: options),
+                // Denetim parolası ortam değişkeninde: komut satırı her kullanıcıya görünür.
+                environment: EngineProcess.baseEnvironment(extra: ["RCLONE_RC_USER": user, "RCLONE_RC_PASS": password]),
+                workingDirectory: options.cacheDirectory
+            )
+            try process.start()
+            let client = RcloneClient(port: port, user: user, password: password, transport: transport)
+            let deadline = Date().addingTimeInterval(timeout)
+            var ready = false
+            while Date() < deadline {
+                if MountTable.entry(at: mountPath) != nil, (try? await client.version()) != nil {
+                    ready = true
+                    break
+                }
+                guard process.isRunning else { break }
+                try? await Task.sleep(for: .milliseconds(150))
+            }
+            if ready {
+                self.process = process
+                self.client = client
+                let intent = self.intent
+                process.onExit { [weak process] _ in onExit(process?.diagnostic() ?? "", !intent.isExpected) }
+                return
+            }
+            lastDiagnostic = process.diagnostic()
+            // rclone bağladıysa SIGTERM'de kendisi ayırır; ayıramadıysa zorla kaldırılır.
+            await process.terminate(gracePeriod: 5)
+            if MountTable.entry(at: mountPath) != nil { await MountRecovery.forceUnmount(mountPath) }
+            // Denetim kapısını başka bir süreç almış olabilir: yeni bir kapıyla yeniden denenir.
+            guard lastDiagnostic.contains("address already in use") else { break }
+        }
+        throw EngineError.notResponding(lastDiagnostic)
+    }
+
+    /// Birimi kaldırır ve süreci durdurur. Kullanımdaki birim (açık dosyalar) `force` olmadan kaldırılmaz (`.busy`);
+    /// `force` ise rclone'a SIGTERM gönderilir (kendisi zorla ayırır), olmazsa `umount -f` / `diskutil unmount force`.
+    public func unmount(force: Bool) async -> UnmountResult {
+        guard let process else {
+            if MountTable.entry(at: mountPath) != nil { return await MountRecovery.forceUnmount(mountPath) ? .unmounted : .failed("") }
+            return .unmounted
+        }
+        intent.isExpected = true
+        if MountTable.entry(at: mountPath) != nil {
+            let result = await MountRecovery.unmount(mountPath)
+            if result != .unmounted {
+                guard force else {
+                    intent.isExpected = false
+                    return result
+                }
+                await process.terminate(gracePeriod: 10)
+                if MountTable.entry(at: mountPath) != nil { await MountRecovery.forceUnmount(mountPath) }
+            }
+        }
+        // rclone bağlamanın kalktığını görünce kendisi çıkar ("unmount detected").
+        if !(await process.waitUntilExit(timeout: 10)) { await process.terminate(gracePeriod: 5) }
+        if MountTable.entry(at: mountPath) != nil { await MountRecovery.forceUnmount(mountPath) }
+        self.process = nil
+        client = nil
+        return MountTable.entry(at: mountPath) == nil ? .unmounted : .failed(process.diagnostic())
+    }
+
+    /// Bağlama dışarıdan kalktı (Finder'dan çıkarıldı, çekirdek ayırdı) ama süreç sürüyor: süreç durdurulur.
+    public func stopProcess() async {
+        intent.isExpected = true
+        if let process { await process.terminate(gracePeriod: 5) }
+        process = nil
+        client = nil
+    }
+}

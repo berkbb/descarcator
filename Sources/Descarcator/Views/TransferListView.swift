@@ -23,6 +23,14 @@ struct SidebarView: View {
                         Label(OpenSafety.visibleName(remote.name), systemImage: RemoteIcon.systemImage(for: remote.type))
                             .lineLimit(1)
                         Spacer(minLength: 0)
+                        // Finder'da bağlı birim.
+                        if let volume = model.volume(remote.name), volume.isMounted {
+                            Image(systemName: "externaldrive.fill")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .help(settings.t(.volumeMountedHelp, OpenSafety.visibleName(volume.mountPoint.path)))
+                                .accessibilityLabel(settings.t(.volumeMountedHelp, OpenSafety.visibleName(volume.mountPoint.path)))
+                        }
                         // Açık oturum (tarayıcıda açık, aktarımı süren ya da rclone'un önbelleğinde duran bağlantı).
                         if model.openSessions.contains(remote.name) {
                             Circle()
@@ -55,6 +63,15 @@ struct SidebarView: View {
                                 Button(settings.t(.browserDisconnect), systemImage: "eject") { model.requestDisconnect(remote.name) }
                                 Divider()
                             }
+                            // Finder'da bağlama (madde 44).
+                            if model.isMounted(remote.name) {
+                                Button(settings.t(.buttonShowInFinder), systemImage: "folder") { model.showVolume(remote.name) }
+                                Button(settings.t(.volumeUnmount), systemImage: "externaldrive.badge.minus") { model.requestUnmount(remote.name) }
+                            } else {
+                                Button(settings.t(.volumeMount), systemImage: "externaldrive.badge.plus") { model.mount(remote.name) }
+                                    .disabled(!model.canMount(remote.name))
+                            }
+                            Divider()
                             Button(settings.t(.connectionRemove), systemImage: "trash", role: .destructive) {
                                 model.requestRemoveConnection(remote.name)
                             }
@@ -69,6 +86,14 @@ struct SidebarView: View {
                 .foregroundStyle(.secondary)
                 .disabled(model.engineStates[.rclone]?.isRunning != true)
                 .accessibilityIdentifier("descarcator.sidebar.newConnection")
+            }
+            // Finder'da bağlı bağlantılar (madde 44): tıklanınca Finder'da açılır, menüden kaldırılır.
+            if !model.volumes.isEmpty {
+                Section(settings.t(.sidebarVolumes)) {
+                    ForEach(model.volumes) { volume in
+                        VolumeRow(volume: volume, model: model, settings: settings)
+                    }
+                }
             }
             // Sunucudaki dosyaların düzenleme oturumları: tıklanınca düzenleyicide yeniden açılır, menüden bitirilir.
             if !model.editingSessions.isEmpty {

@@ -1,0 +1,353 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import DescarcatorCore
+import Foundation
+
+/// Finder'da bir birim olarak bağlanan bağlantı (madde 44, Mountain Duck'taki gibi).
+struct FinderVolume: Identifiable, Equatable {
+    enum State: Equatable {
+        case mounting
+        case mounted
+        /// Kaldırılmadan önce önbellekteki değişikliklerin yüklenmesi bekleniyor.
+        case waitingForUploads
+        case unmounting
+        /// Bağlanamadı ya da beklenmedik biçimde durdu; açılışta yeniden bağlanacaklar listesinde kalır.
+        case failed(String)
+    }
+
+    /// Bağlantının adı.
+    let name: String
+    var mountPoint: URL
+    var state: State
+    /// Önbellekte sunucuya yüklenmeyi bekleyen dosyalar.
+    var pendingUploads = 0
+    /// Yüklemesi en az bir kez başarısız olan dosyalar (rclone yeniden dener).
+    var failingUploads = 0
+
+    var id: String { name }
+    var isMounted: Bool { state == .mounted || state == .waitingForUploads }
+    var isFailed: Bool { if case .failed = state { true } else { false } }
+}
+
+// MARK: - Finder birimleri (madde 44)
+
+extension AppModel {
+    /// Varsayılan bağlama klasörü: Spotlight `.noindex` klasörlerini dizinlemez (Mountain Duck da böyle yapar); yoksa
+    /// sunucudaki her dosyayı okumak için indirirdi.
+    var defaultMountRoot: URL { supportDirectory.appendingPathComponent("Volumes.noindex", isDirectory: true) }
+    var mountRoot: URL {
+        settings.mountFolderPath.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultMountRoot
+    }
+    /// Varsayılan önbellek: uygulama desteği altında (Caches'i sistem boşaltabilir, yüklenmemiş değişiklikler kaybolurdu).
+    var defaultMountCache: URL { supportDirectory.appendingPathComponent("VolumeCache.noindex", isDirectory: true) }
+    var mountCacheDirectory: URL {
+        settings.mountCachePath.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultMountCache
+    }
+
+    var mountOptions: MountOptions {
+        MountOptions(readOnly: settings.mountReadOnly, cacheDirectory: mountCacheDirectory,
+                     cacheMaxAgeDays: settings.mountCacheMaxAgeDays, cacheMaxSizeGB: settings.mountCacheMaxSizeGB,
+                     browsable: mountsVisibleInFinder, writeBackSeconds: mountWriteBackSeconds)
+    }
+
+    func volume(_ name: String) -> FinderVolume? { volumes.first { $0.name == name } }
+
+    func isMounted(_ name: String) -> Bool { volume(name)?.isMounted == true }
+
+    private func updateVolume(_ name: String, _ change: (inout FinderVolume) -> Void) {
+        guard let index = volumes.firstIndex(where: { $0.name == name }) else { return }
+        change(&volumes[index])
+    }
+
+    /// Bağlanabilir: rclone çalışıyor ve bağlantı bağlı değil (ya da bağlanamamış).
+    func canMount(_ name: String) -> Bool {
+        guard engineStates[.rclone]?.isRunning == true, remotes.contains(where: { $0.name == name }) else { return false }
+        return volume(name).map(\.isFailed) ?? true
+    }
+
+    func mount(_ name: String) {
+        Task { await mountNow(name) }
+    }
+
+    /// Bağlantıyı Finder'da bağlar.
+    /// - Parameter atLaunch: Açılışta yeniden bağlama: başarısız olursa uyarı yerine bildirim, birim listede "bağlanamadı"
+    ///   olarak kalır (Yeniden Bağla ya da Açılışta Bağlama).
+    @discardableResult
+    func mountNow(_ name: String, atLaunch: Bool = false) async -> Bool {
+        guard canMount(name), let executable = engineInfos[.rclone]?.url else { return isMounted(name) }
+        let target: URL
+        do {
+            target = try await prepareMountPoint(for: name)
+        } catch {
+            mountFailed(name, message: settings.engineError(error), atLaunch: atLaunch)
+            return false
+        }
+        if let index = volumes.firstIndex(where: { $0.name == name }) {
+            volumes[index] = FinderVolume(name: name, mountPoint: target, state: .mounting)
+        } else {
+            volumes.append(FinderVolume(name: name, mountPoint: target, state: .mounting))
+        }
+        let service = RcloneMount(remote: name + ":", mountPoint: target)
+        mountServices[name] = service
+        do {
+            try PrivateFiles.directory(mountCacheDirectory)
+            try await service.start(executable: executable, configFile: settings.rcloneConfigURL, passwordCommand: rclonePasswordCommand,
+                                    options: mountOptions) { [weak self] diagnostic, unexpected in
+                Task { @MainActor in self?.mountExited(name, service: service, diagnostic: diagnostic, unexpected: unexpected) }
+            }
+        } catch {
+            if mountServices[name] === service { mountServices[name] = nil }
+            MountRecovery.removeEmptyMountPoint(target)
+            mountFailed(name, message: settings.engineError(error), atLaunch: atLaunch)
+            return false
+        }
+        guard mountServices[name] === service else { return false }
+        updateVolume(name) { $0.state = .mounted }
+        settings.mountedVolumes[name] = service.mountPath
+        notifiedUploadFailures[name] = nil
+        notifyVolume(title: settings.t(.notifyMountedTitle), body: OpenSafety.visibleName(name), name: name)
+        return true
+    }
+
+    private func mountFailed(_ name: String, message: String, atLaunch: Bool) {
+        if atLaunch {
+            if volume(name) == nil { volumes.append(FinderVolume(name: name, mountPoint: mountRoot, state: .failed(message))) }
+            updateVolume(name) { $0.state = .failed(message) }
+            notifyVolume(title: settings.t(.mountFailedTitle, OpenSafety.visibleName(name)), body: message, name: name)
+        } else {
+            volumes.removeAll { $0.name == name && !$0.isMounted }
+            alert = AlertItem(title: settings.t(.mountFailedTitle, OpenSafety.visibleName(name)), message: message)
+        }
+    }
+
+    /// Bağlama klasörü: `<kök>/<bağlantı adı>` (Finder birimi bu adla gösterir). Klasöre dokunmadan önce bağlama tablosuna
+    /// bakılır: orada Descarcator'ın ölü bir bağlaması varsa önce zorla kaldırılır (yoksa `mkdir` askıda kalırdı); dolu
+    /// bir klasör kullanılmaz (rclone boş olmayan klasöre bağlamaz, kullanıcının dosyalarına dokunulmaz), yeni bir ad seçilir.
+    private func prepareMountPoint(for name: String) async throws -> URL {
+        let root = mountRoot
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        var target = root.appendingPathComponent(UniqueName.sanitized(name), isDirectory: true)
+        let entries = MountTable.entries()
+        if let existing = MountTable.entry(at: MountPaths.canonical(target), in: entries) {
+            if !MountTable.ours(in: [existing], roots: [MountPaths.canonicalRoot(root)], points: []).isEmpty {
+                await MountRecovery.forceUnmount(existing.path)
+            }
+            if MountTable.entry(at: existing.path) != nil {
+                target = UniqueName.available(for: UniqueName.sanitized(name), in: root, excluding: Set(entries.map { URL(fileURLWithPath: $0.path).lastPathComponent }))
+            }
+        }
+        var isDirectory: ObjCBool = false
+        if FileManager.default.fileExists(atPath: target.path, isDirectory: &isDirectory) {
+            let contents = (try? FileManager.default.contentsOfDirectory(atPath: target.path)) ?? ["?"]
+            if !isDirectory.boolValue || !contents.isEmpty {
+                target = UniqueName.available(for: UniqueName.sanitized(name), in: root)
+            }
+        }
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        return target
+    }
+
+    /// Birimin süreci bitti. Beklenmiyorsa: bağlama hâlâ tablodaysa rclone öldü ve birim ölü kaldı (Finder askıda kalır):
+    /// zorla kaldırılır ve kullanıcıya söylenir. Bağlama yoksa birim Finder'dan çıkarıldı.
+    func mountExited(_ name: String, service: RcloneMount, diagnostic: String, unexpected: Bool) {
+        guard unexpected, !isTerminating, mountServices[name] === service, let volume = volume(name) else { return }
+        mountServices[name] = nil
+        let pending = volume.pendingUploads
+        Task {
+            let path = service.mountPath
+            let stale = MountTable.entry(at: path) != nil
+            if stale { await MountRecovery.forceUnmount(path) }
+            MountRecovery.removeEmptyMountPoint(volume.mountPoint)
+            if stale {
+                updateVolume(name) { $0.state = .failed(settings.t(.volumeStopped)) }
+                let detail = diagnostic.isEmpty ? "" : "\n" + OpenSafety.visibleName(diagnostic)
+                let message = settings.t(.volumeStoppedMessage) + detail
+                alert = AlertItem(title: settings.t(.volumeStoppedTitle, OpenSafety.visibleName(name)), message: message)
+                notifyVolume(title: settings.t(.volumeStoppedTitle, OpenSafety.visibleName(name)), body: settings.t(.volumeStoppedMessage), name: name)
+            } else {
+                volumeRemoved(name, pending: pending)
+            }
+        }
+    }
+
+    /// Birim kalktı (kullanıcı kaldırdı ya da Finder'dan çıkardı): listeden ve açılışta bağlanacaklardan çıkar.
+    private func volumeRemoved(_ name: String, pending: Int) {
+        if let volume = volume(name) { MountRecovery.removeEmptyMountPoint(volume.mountPoint) }
+        volumes.removeAll { $0.name == name }
+        mountServices[name] = nil
+        notifiedUploadFailures[name] = nil
+        settings.mountedVolumes[name] = nil
+        let body = pending > 0 ? settings.t(.notifyEjectedPending, OpenSafety.visibleName(name), pending) : OpenSafety.visibleName(name)
+        notifyVolume(title: settings.t(.notifyUnmountedTitle), body: body, name: name)
+    }
+
+    /// Yenilemede: bekleyen ve başarısız yüklemeler (`vfs/queue`), dışarıdan kaldırılan birimler.
+    func refreshVolumes() async {
+        for volume in volumes where volume.isMounted {
+            guard let service = mountServices[volume.name] else { continue }
+            if MountTable.entry(at: service.mountPath) == nil {
+                // Birim Finder'dan çıkarıldı ya da çekirdek ayırdı ama süreç sürüyor: süreç durdurulur.
+                guard mountServices[volume.name] === service else { continue }
+                await service.stopProcess()
+                volumeRemoved(volume.name, pending: volume.pendingUploads)
+                continue
+            }
+            guard let client = await service.client, let queue = try? await client.vfsQueue() else { continue }
+            let failing = Set(queue.filter(\.hasFailed).map(\.name))
+            updateVolume(volume.name) {
+                $0.pendingUploads = queue.count
+                $0.failingUploads = failing.count
+            }
+            let known = notifiedUploadFailures[volume.name] ?? []
+            // AppleDouble ("._") dosyaları değil, kullanıcının dosyası adlandırılır.
+            func isAppleDouble(_ name: String) -> Bool { RemotePath.lastComponent(name).hasPrefix("._") }
+            let fresh = failing.subtracting(known).sorted { lhs, rhs in
+                isAppleDouble(lhs) == isAppleDouble(rhs) ? lhs < rhs : !isAppleDouble(lhs)
+            }
+            notifiedUploadFailures[volume.name] = failing
+            if let first = fresh.first {
+                let reason = await client.lastError().map { "\n" + OpenSafety.visibleName($0) } ?? ""
+                notifyVolume(title: settings.t(.notifyUploadFailedTitle, OpenSafety.visibleName(volume.name)),
+                             body: settings.t(.notifyUploadFailedBody, OpenSafety.visibleName(first)) + reason, name: volume.name)
+            }
+        }
+    }
+
+    /// Bağlı birimlerde yüklenmeyi bekleyen dosyalar (taze sorgu). - Parameter flush: Bekleyenler hemen yüklemeye
+    /// alınır (kapatılan dosyanın beş saniyelik bekleme süresi atlanır).
+    func pendingMountUploads(flush: Bool = false, only name: String? = nil) async -> Int {
+        var total = 0
+        var problem: String?
+        for volume in volumes where volume.isMounted && (name == nil || volume.name == name) {
+            guard let client = await mountServices[volume.name]?.client, let queue = try? await client.vfsQueue() else { continue }
+            if flush { await client.uploadNow(queue) }
+            total += queue.count
+            updateVolume(volume.name) { $0.pendingUploads = queue.count }
+            if queue.contains(where: \.hasFailed) { problem = await client.lastError() }
+        }
+        if name == nil {
+            quitPendingUploads = total
+            quitUploadProblem = problem.map(OpenSafety.visibleName)
+        }
+        return total
+    }
+
+    var hasMountedVolumes: Bool { volumes.contains(where: \.isMounted) }
+
+    /// Bekleyen yüklemeler bitene kadar bekler (bekleyenler hemen yüklemeye alınır). - Returns: Hepsi yüklendi mi.
+    func waitForMountUploads(only name: String? = nil, timeout: TimeInterval) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if await pendingMountUploads(flush: true, only: name) == 0 { return true }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+        return await pendingMountUploads(only: name) == 0
+    }
+
+    /// Kaldırmayı ister: yüklenmeyi bekleyen dosya varsa sorulur (yüklemeler bitince ya da şimdi), kullanımdaki birim
+    /// zorla kaldırılmadan önce sorulur. Bağlanamamış birim için "Açılışta Bağlama": listeden çıkarılır.
+    func requestUnmount(_ name: String) {
+        guard let volume = volume(name) else { return }
+        if volume.isFailed {
+            volumes.removeAll { $0.name == name }
+            settings.mountedVolumes[name] = nil
+            return
+        }
+        guard volume.state == .mounted || volume.state == .waitingForUploads else { return }
+        Task {
+            let pending = await pendingMountUploads(only: name)
+            if pending > 0 { askBeforeUnmounting(name, pending: pending) } else { await unmount(name, force: false) }
+        }
+    }
+
+    private func askBeforeUnmounting(_ name: String, pending: Int) {
+        alert = AlertItem(
+            title: settings.t(.unmountPendingTitle, pending), message: settings.t(.unmountPendingMessage, OpenSafety.visibleName(name)),
+            actionTitle: settings.t(.unmountWaitButton), action: { [weak self] in Task { await self?.unmountWhenUploaded(name) } },
+            secondaryTitle: settings.t(.unmountNowButton), secondaryAction: { [weak self] in Task { await self?.unmount(name, force: false) } })
+    }
+
+    /// Yüklemeler bitince kaldırır (birim satırında bekleyen sayı görünür; menüden "Şimdi Kaldır" seçilebilir).
+    func unmountWhenUploaded(_ name: String) async {
+        guard isMounted(name) else { return }
+        updateVolume(name) { $0.state = .waitingForUploads }
+        while volume(name)?.state == .waitingForUploads {
+            if await pendingMountUploads(flush: true, only: name) == 0 { break }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        guard volume(name)?.state == .waitingForUploads else { return }
+        await unmount(name, force: false)
+    }
+
+    /// Birimi kaldırır. Kullanımdaysa (açık dosyalar) ve `force` değilse sorulur.
+    func unmount(_ name: String, force: Bool) async {
+        guard let service = mountServices[name] else {
+            if volume(name) != nil { volumeRemoved(name, pending: 0) }
+            return
+        }
+        let previous = volume(name)?.state ?? .mounted
+        let pending = volume(name)?.pendingUploads ?? 0
+        updateVolume(name) { $0.state = .unmounting }
+        switch await service.unmount(force: force) {
+        case .unmounted:
+            if mountServices[name] === service { volumeRemoved(name, pending: pending) }
+        case .busy:
+            updateVolume(name) { $0.state = previous == .waitingForUploads ? .mounted : previous }
+            alert = AlertItem(
+                title: settings.t(.unmountBusyTitle, OpenSafety.visibleName(name)), message: settings.t(.unmountBusyMessage),
+                actionTitle: settings.t(.unmountForceButton), action: { [weak self] in Task { await self?.unmount(name, force: true) } },
+                isDestructive: true)
+        case .failed(let message):
+            updateVolume(name) { $0.state = .mounted }
+            alert = AlertItem(title: settings.t(.unmountFailedTitle, OpenSafety.visibleName(name)), message: OpenSafety.visibleName(message))
+        }
+    }
+
+    /// Çıkarken: tüm birimler kaldırılır (kullanımda olanlar da; rclone SIGTERM'de kendisi ayırır). Açılışta yeniden
+    /// bağlanmaları için liste korunur.
+    func unmountAllVolumesForQuit() async {
+        let services = mountServices
+        mountServices = [:]
+        await withTaskGroup(of: Void.self) { group in
+            for service in services.values {
+                group.addTask { _ = await service.unmount(force: true) }
+            }
+        }
+        for volume in volumes { MountRecovery.removeEmptyMountPoint(volume.mountPoint) }
+        volumes = []
+    }
+
+    /// Önceki oturumdan kalan ölü birimler (rclone'u ölmüş NFS bağlamaları) zorla kaldırılır; yalnızca Descarcator'ın
+    /// bağlama klasörlerindeki ve kayıtlı bağlama noktalarındaki rclone NFS bağlamaları. Çalışan birimlere dokunulmaz.
+    /// - Returns: Kullanıcıya söylenecek açıklama (kaldırılan ya da kaldırılamayan birim yoksa nil).
+    func recoverStaleMounts() async -> String? {
+        let roots = Array(Set([defaultMountRoot, mountRoot]))
+        let live = Set(mountServices.values.map(\.mountPath))
+        let result = await MountRecovery.recoverStale(roots: roots, points: Array(settings.mountedVolumes.values), keeping: live)
+        for path in result.recovered { MountRecovery.removeEmptyMountPoint(URL(fileURLWithPath: path, isDirectory: true)) }
+        guard !result.recovered.isEmpty || !result.failed.isEmpty else { return nil }
+        let names = { (paths: [String]) in paths.map { OpenSafety.visibleName(URL(fileURLWithPath: $0).lastPathComponent) }.joined(separator: ", ") }
+        var message = result.recovered.isEmpty ? "" : settings.t(.staleRecoveredMessage, names(result.recovered))
+        if !result.failed.isEmpty { message += (message.isEmpty ? "" : "\n\n") + settings.t(.staleFailedMessage, names(result.failed)) }
+        return message
+    }
+
+    /// Ölü birimlerin kaldırıldığını söyler: uyarı yeri boşsa uyarıyla, değilse (ör. şifreleme önerisi) kısa notla.
+    func reportStaleMounts(_ message: String?) {
+        guard let message else { return }
+        if alert == nil {
+            alert = AlertItem(title: settings.t(.staleRecoveredTitle), message: message)
+        } else {
+            showToast(settings.t(.staleRecoveredTitle), systemImage: "externaldrive.badge.exclamationmark")
+        }
+    }
+
+    /// Birimi Finder'da açar.
+    func showVolume(_ name: String) {
+        guard let volume = volume(name), volume.isMounted else { return }
+        NSWorkspace.shared.open(volume.mountPoint)
+    }
+
+    /// Önizleme ve düzen testleri için birimler (süreç yok).
+    func volumesForPreview(_ list: [FinderVolume]) { volumes = list }
+}

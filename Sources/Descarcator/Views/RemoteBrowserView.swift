@@ -322,6 +322,26 @@ struct RemoteBrowserView: View {
             }
             .help(settings.t(.browserDisconnect))
             .accessibilityIdentifier("descarcator.browser.disconnect")
+
+            // Finder'da bağlama ya da kaldırma (madde 44).
+            if model.isMounted(state.remote.name) {
+                Button {
+                    model.requestUnmount(state.remote.name)
+                } label: {
+                    Label(settings.t(.volumeUnmount), systemImage: "externaldrive.badge.minus")
+                }
+                .help(settings.t(.volumeUnmountHelp))
+                .accessibilityIdentifier("descarcator.browser.unmount")
+            } else {
+                Button {
+                    model.mount(state.remote.name)
+                } label: {
+                    Label(settings.t(.volumeMount), systemImage: "externaldrive.badge.plus")
+                }
+                .help(settings.t(.volumeMountHelp))
+                .disabled(!model.canMount(state.remote.name))
+                .accessibilityIdentifier("descarcator.browser.mount")
+            }
         }
         ToolbarItemGroup(placement: .secondaryAction) {
             Button {

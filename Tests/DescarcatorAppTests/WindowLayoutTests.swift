@@ -43,6 +43,16 @@ import Testing
         }
     }
 
+    /// Çıkarken yükleme bekleme penceresi (madde 44): sabit genişlikte, uzun hata metniyle de küçük ekranlara sığar.
+    @Test(arguments: ["tr", "en", "ro"], [560, 640, 760])
+    func quitUploadsPanelFitsSmallScreens(language: String, screenHeight: Int) async {
+        await #expect(processExitsWith: .success) { [language, screenHeight] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            let code = await MainActor.run { WindowLayoutHarness.runQuitPanel(language: language, screenHeight: CGFloat(screenHeight)) }
+            exit(code)
+        }
+    }
+
     /// Uzak tarayıcının sayfaları (önceki sürümler…) küçük ekranlarda da sığar: uzun listeler kendi içinde kaydırılır.
     @Test(arguments: WindowLayoutHarness.Scenario.browserSheets, [560, 640, 760])
     func browserSheetsFitSmallScreens(scenario: WindowLayoutHarness.Scenario, screenHeight: Int) async {
@@ -96,12 +106,14 @@ enum WindowLayoutHarness {
         case renaming
         /// Aynı adlı öğeler sayfası (yükleme, klasör çakışması: dört seçenek, uzun adlar).
         case sameName
+        /// Kenar çubuğunda her durumda Finder birimleri (uzun adlar); araç çubuğunda Bağlamayı Kaldır.
+        case volumesAndRecent
 
         /// Uzak tarayıcının açtığı sayfalar (bağlantı sayfası değil).
         static let browserSheets: [Scenario] = [.versions, .moveTo, .sameName]
 
         var opensSheet: Bool {
-            ![.browserSharedGoogle, .browserSwitchClient, .shareLinkCreated, .editingSessions, .renaming].contains(self)
+            ![.browserSharedGoogle, .browserSwitchClient, .shareLinkCreated, .editingSessions, .renaming, .volumesAndRecent].contains(self)
                 && !Self.browserSheets.contains(self)
         }
     }
@@ -134,6 +146,12 @@ enum WindowLayoutHarness {
         model.nearbyForPreview([NearbyServer(name: "Ev NAS", type: .sftp),
                                 NearbyServer(name: "Çok uzun adlı bir ofis sunucusu (ikinci kat, arşiv odası)", type: .smb)])
         if scenario == .editingSessions { model.editingSessions = sampleEditingSessions(remote: drive) }
+        if scenario == .volumesAndRecent {
+            let others = [RemoteConnection(name: "babadogan2", type: "ftp"),
+                          RemoteConnection(name: "test1-omnedrive with a very long connection name for the sidebar", type: "onedrive")]
+            model.remotesForPreview([drive] + others)
+            model.volumesForPreview(sampleVolumes(mountedName: drive.name, root: support))
+        }
         if scenario == .renaming {
             model.browserSelection = ["Belge 3.pdf"]
             model.renamingEntry = "Belge 3.pdf"
@@ -227,6 +245,60 @@ enum WindowLayoutHarness {
             let name = "\(language)-window-\(scenario.rawValue).png"
             try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent(name))
+        }
+        return 0
+    }
+
+    /// Her durumda birer Finder birimi (süreç yok; yalnızca kenar çubuğu çizilir).
+    static func sampleVolumes(mountedName: String, root: URL) -> [FinderVolume] {
+        let point = { (name: String) in root.appendingPathComponent("Volumes.noindex/\(name)", isDirectory: true) }
+        return [
+            FinderVolume(name: mountedName, mountPoint: point(mountedName), state: .mounted, pendingUploads: 128, failingUploads: 3),
+            FinderVolume(name: "babadogan2", mountPoint: point("babadogan2"), state: .waitingForUploads, pendingUploads: 4),
+            FinderVolume(name: "a mounting connection with a long name", mountPoint: point("m"), state: .mounting),
+            FinderVolume(name: "unmounting", mountPoint: point("u"), state: .unmounting),
+            FinderVolume(name: "test1-omnedrive with a very long connection name for the sidebar", mountPoint: point("o"),
+                         state: .failed("Failed to create file system: couldn't fetch token: a long server message that goes on")),
+        ]
+    }
+
+    /// Çıkış bekleme penceresi uygulamadaki gibi bir panelde: ekran yüksekliğine sığmalı (4) ve düzen istisnasız bitmeli.
+    static func runQuitPanel(language: String, screenHeight: CGFloat) -> Int32 {
+        let suite = "DescarcatorLayout-\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: support)
+        }
+        let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+        settings.language = AppLanguage(rawValue: language) ?? .tr
+        let model = AppModel(settings: settings, supportDirectory: support,
+                             keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")))
+        model.quitPendingUploads = 1_234
+        model.quitUploadProblem = "couldn't upload public_html/wp-content/uploads/2026/10/a-very-long-file-name.jpg: 553 Could not create file: a long server message"
+        _ = NSApplication.shared
+        let host = NSHostingView(rootView: QuitUploadsView(model: model, settings: settings, quitNow: {}, cancel: {}))
+        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
+        panel.contentView = host
+        panel.isReleasedWhenClosed = false
+        panel.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+        panel.orderFrontRegardless()
+        defer { panel.close() }
+        for _ in 0..<3 {
+            panel.layoutIfNeeded()
+            panel.displayIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        }
+        guard panel.frame.width <= QuitUploadsView.width + 1, panel.frame.height <= screenHeight else {
+            FileHandle.standardError.write(Data("panel \(Int(panel.frame.width))x\(Int(panel.frame.height)) > screen \(Int(screenHeight))\n".utf8))
+            return 4
+        }
+        if let directory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"], let view = panel.contentView,
+           let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+            view.cacheDisplay(in: view.bounds, to: rep)
+            try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(language)-quit-uploads.png"))
         }
         return 0
     }

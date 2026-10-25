@@ -12,6 +12,7 @@ struct SettingsView: View {
             Tab(settings.t(.settingsTransfers), systemImage: "arrow.down.circle") { TransferSettings() }
             Tab(settings.t(.settingsTorrents), systemImage: "point.3.connected.trianglepath.dotted") { TorrentSettings() }
             Tab(settings.t(.settingsConnections), systemImage: "server.rack") { ConnectionSettings() }
+            Tab(settings.t(.settingsVolumes), systemImage: "externaldrive.connected.to.line.below") { VolumeSettings() }
             Tab(settings.t(.settingsEngines), systemImage: "cpu") { EngineSettings() }
         }
         .frame(width: 600)
@@ -479,5 +480,83 @@ private struct EngineSettings: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         settings.setCustomEnginePath(url.path, for: kind)
         model.restartEngine(kind)
+    }
+}
+
+/// Finder'da bağlanan birimler (madde 44): bağlama klasörü, salt okunur, bildirimler, önbellek ve
+/// güvenlik notu. Değişiklikler bir sonraki bağlamada geçerli olur.
+struct VolumeSettings: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        Form {
+            Section {
+                folderRow(title: settings.t(.settingsMountFolder), url: model.mountRoot, isCustom: settings.mountFolderPath != nil,
+                          choose: { settings.mountFolderPath = $0?.path })
+                Text(settings.t(.settingsMountFolderNote))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Toggle(settings.t(.settingsMountReadOnly), isOn: $settings.mountReadOnly)
+                Toggle(settings.t(.settingsNotifyVolumes), isOn: $settings.notifyVolumes)
+            }
+            Section(settings.t(.settingsMountCache)) {
+                folderRow(title: settings.t(.settingsMountCacheFolder), url: model.mountCacheDirectory, isCustom: settings.mountCachePath != nil,
+                          choose: { settings.mountCachePath = $0?.path })
+                Stepper(value: $settings.mountCacheMaxAgeDays, in: MountOptions.cacheMaxAgeRange) {
+                    LabeledContent(settings.t(.settingsMountCacheAge), value: settings.t(.settingsMountCacheAgeValue, settings.mountCacheMaxAgeDays))
+                }
+                LabeledContent(settings.t(.settingsMountCacheSize)) {
+                    HStack(spacing: 6) {
+                        TextField(settings.t(.settingsMountCacheSize), value: $settings.mountCacheMaxSizeGB, format: .number.grouping(.never))
+                            .labelsHidden()
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 70)
+                            .onChange(of: settings.mountCacheMaxSizeGB) { _, new in
+                                let range = MountOptions.cacheMaxSizeRange
+                                let clamped = min(max(new, range.lowerBound), range.upperBound)
+                                if clamped != new { settings.mountCacheMaxSizeGB = clamped }
+                            }
+                        Text(settings.mountCacheMaxSizeGB == 0 ? settings.t(.settingsUnlimited)
+                             : settings.t(.settingsMountCacheSizeValue, settings.mountCacheMaxSizeGB))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Text(settings.t(.settingsMountCacheNote))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Label {
+                    Text(settings.t(.settingsMountSecurityNote))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } icon: {
+                    Image(systemName: "lock.shield")
+                        .foregroundStyle(.orange)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder
+    private func folderRow(title: String, url: URL, isCustom: Bool, choose: @escaping (URL?) -> Void) -> some View {
+        LabeledContent(title) {
+            HStack {
+                Text(OpenSafety.visibleName(url.path))
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .help(url.path)
+                Button(settings.t(.buttonChoose)) {
+                    if let chosen = TorrentPanels.chooseFolder(settings: settings, current: url) { choose(chosen) }
+                }
+            }
+        }
+        if isCustom {
+            Button(settings.t(.settingsUseDefault)) { choose(nil) }
+        }
     }
 }
