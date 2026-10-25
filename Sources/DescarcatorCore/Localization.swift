@@ -188,6 +188,12 @@ public enum LKey: String, CaseIterable, Sendable {
     case versionsTitle, versionsEmpty, versionsNote, versionsSourceDescarcator, versionsSourceServer, versionsRestore
     case versionsRestoreTitle, versionsRestoreMessage, versionsRestoreMessageUnkept, versionsRestoreButton
     case versionsRestored, errorRemoteExists, errorRemoteTooLarge, errorRemoteInvalidName
+    // Sunucuda düzenleme
+    case browserEdit, browserEditWith, browserEditWithOther, sidebarEditing, editStateDownloading, editStateEditing
+    case editStateModified, editStateUploading, editStateConflict, editStateFailed, editOpenAgain, editUploadNow
+    case editShowOnServer, editStop, editUploadTitle, editUploadMessage, editUpload, editNotNow, editUploaded
+    case editConflictTitle, editConflictMessage, editConflictReplace, editEndTitle, editEndMessage, editEndUpload
+    case editEndDiscard, editRecoveredTitle, editRecoveredMessage
     // Menü çubuğu
     case menuBarIdle, menuBarMore, menuBarSeeding, menuBarOpen, menuBarQuit
 }

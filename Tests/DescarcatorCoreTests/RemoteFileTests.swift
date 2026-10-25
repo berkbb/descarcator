@@ -82,6 +82,37 @@ import Testing
     }
 }
 
+/// Düzenleme oturumunun değişiklik denetimleri: yerel içerik özeti ve sunucudaki dosyanın hâli.
+@Suite struct RemoteEditingTests {
+    @Test func digestsReadWholeFiles() throws {
+        let workspace = try Workspace("digest")
+        let abc = try workspace.write("abc.txt", Data("abc".utf8))
+        #expect(FileDigest.sha256(of: abc) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        let empty = try workspace.write("empty.txt", Data())
+        #expect(FileDigest.sha256(of: empty) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+        // Bir okumadan büyük dosya da baştan sona özetlenir.
+        let big = try workspace.write("big.bin", pseudoRandomData(count: 3_000_000))
+        let changed = try workspace.write("changed.bin", pseudoRandomData(count: 3_000_000) + Data([1]))
+        #expect(FileDigest.sha256(of: big) != nil && FileDigest.sha256(of: big) != FileDigest.sha256(of: changed))
+        #expect(FileDigest.sha256(of: workspace.url("none.txt")) == nil)
+    }
+
+    @Test func remoteChangesAreSeenFromSizeAndTime() {
+        let time = Date(timeIntervalSince1970: 1_792_900_000)
+        let state = RemoteFileState(size: 13, modified: time)
+        func entry(_ size: Int64?, _ modified: Date?) -> RemoteEntry {
+            RemoteEntry(path: "public_html/index.php", name: "index.php", size: size, modified: modified, isDirectory: false)
+        }
+        #expect(!state.differs(from: entry(13, time)))
+        #expect(!state.differs(from: entry(13, time.addingTimeInterval(0.4))), "saniyenin altı sayılmaz")
+        #expect(state.differs(from: entry(14, time)))
+        #expect(state.differs(from: entry(13, time.addingTimeInterval(2))))
+        #expect(state.differs(from: nil), "silinen dosya")
+        // Zamanı bilinmeyen arka uçlarda yalnızca boyut karşılaştırılır.
+        #expect(!RemoteFileState(size: 13, modified: nil).differs(from: entry(13, time)))
+    }
+}
+
 /// Gerçek rclone ile uzak dosya işlemleri, yerel `rclone serve ftp` üzerinde (FTP'de değişiklik zamanı ayarlanamaz ve özet
 /// yoktur: rclone aynı boyutlu dosyaları aynı sayar).
 @Suite(.serialized, .enabled(if: vendoredEngine(.rclone) != nil))

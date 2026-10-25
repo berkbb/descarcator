@@ -70,6 +70,14 @@ struct SidebarView: View {
                 .disabled(model.engineStates[.rclone]?.isRunning != true)
                 .accessibilityIdentifier("descarcator.sidebar.newConnection")
             }
+            // Sunucudaki dosyaların düzenleme oturumları: tıklanınca düzenleyicide yeniden açılır, menüden bitirilir.
+            if !model.editingSessions.isEmpty {
+                Section(settings.t(.sidebarEditing)) {
+                    ForEach(model.editingSessions) { session in
+                        EditingSessionRow(session: session)
+                    }
+                }
+            }
             // Yerel ağdaki sunucular: kullanıcı açınca taranır (macOS yerel ağ izni), tıklanınca bağlantı sayfası dolu açılır.
             Section(settings.t(.sidebarNearby)) {
                 if !settings.discoverNearbyServers {

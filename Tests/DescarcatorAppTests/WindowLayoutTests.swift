@@ -87,11 +87,15 @@ enum WindowLayoutHarness {
         case shareLinkCreated
         /// Önceki sürümler sayfası, uzun bir listeyle (kaydırılır).
         case versions
+        /// Kenar çubuğunda her durumda düzenleme oturumları (uzun dosya ve bağlantı adları).
+        case editingSessions
 
         /// Uzak tarayıcının açtığı sayfalar (bağlantı sayfası değil).
         static let browserSheets: [Scenario] = [.versions]
 
-        var opensSheet: Bool { ![.browserSharedGoogle, .browserSwitchClient, .shareLinkCreated].contains(self) && !Self.browserSheets.contains(self) }
+        var opensSheet: Bool {
+            ![.browserSharedGoogle, .browserSwitchClient, .shareLinkCreated, .editingSessions].contains(self) && !Self.browserSheets.contains(self)
+        }
     }
 
     /// - Parameter sheetScreenHeight: Verilirse sayfa bu ekran yüksekliğine sığmalıdır.
@@ -121,6 +125,7 @@ enum WindowLayoutHarness {
         settings.discoverNearbyServers = true
         model.nearbyForPreview([NearbyServer(name: "Ev NAS", type: .sftp),
                                 NearbyServer(name: "Çok uzun adlı bir ofis sunucusu (ikinci kat, arşiv odası)", type: .smb)])
+        if scenario == .editingSessions { model.editingSessions = sampleEditingSessions(remote: drive) }
         if scenario == .browserSwitchClient || scenario == .reauthorization {
             model.oauthRegistrations = OAuthRegistrations(clients: [.google: OAuthClient(id: "descarcator-duzen", secret: "")])
         }
@@ -208,6 +213,18 @@ enum WindowLayoutHarness {
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent(name))
         }
         return 0
+    }
+
+    /// Her durumda birer düzenleme oturumu (dosyalar diskte yok; yalnızca kenar çubuğu çizilir).
+    static func sampleEditingSessions(remote: RemoteConnection) -> [EditingSession] {
+        let states: [EditingSession.State] = [.downloading, .editing, .modified, .uploading, .conflict,
+                                              .failed("530 Login incorrect: a long server message that goes on")]
+        return states.enumerated().map { index, state in
+            let folder = URL(fileURLWithPath: "/tmp/descarcator-layout/\(index)", isDirectory: true)
+            let name = index == 2 ? "a-very-long-template-file-name-for-the-theme-header.php" : "index-\(index).php"
+            return EditingSession(id: UUID(), remote: remote, path: "public_html/\(name)", folder: folder,
+                                  file: folder.appendingPathComponent("edit/\(name)"), state: state)
+        }
     }
 
     /// Uzak tarayıcının sayfasını örnek verilerle açar (rclone'a gidilmez).

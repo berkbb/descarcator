@@ -183,6 +183,17 @@ final class AppModel {
     @ObservationIgnored private var offersConfigEncryption = false
     @ObservationIgnored private var pendingEncryptionNotice: URL?
 
+    // MARK: Düzenleme oturumları (madde 28)
+    /// Sunucudaki dosyaların düzenleme oturumları (kenar çubuğunda "Düzenlenen dosyalar").
+    var editingSessions: [EditingSession] = []
+    @ObservationIgnored var editingWatchers: [UUID: FileChangeWatcher] = [:]
+    /// Yükleme sürerken yeniden kaydedilen oturumlar: yükleme bitince yeniden denetlenir.
+    @ObservationIgnored var editingRecheck: Set<UUID> = []
+    /// Kopyayı düzenleyicide açar; ikinci değer seçilen uygulama (nil: varsayılan düzenleyici). Testler uygulama açmaz.
+    @ObservationIgnored var openInEditor: (URL, URL?) -> Void = { EditorApps.open($0, with: $1) }
+    /// Öğeyi Çöp Sepeti'ne taşır (testler kullanıcının Çöp Sepeti'ne dokunmadan değiştirir).
+    @ObservationIgnored var moveToTrash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
+
     // MARK: Sayfalar ve bildirimler
     var addLinksRequest: AddLinksRequest?
     var newConnectionRequest: NewConnectionRequest?
@@ -268,6 +279,8 @@ final class AppModel {
         pendingOpens = []
         open(opens)
         presentConfigEncryptionNotices()
+        // Önceki oturumdan kalan düzenleme kopyaları (yüklenmemiş değişiklikler) Çöp Sepeti'ne taşınır.
+        recoverEditingLeftovers()
     }
 
     /// Motoru (yeniden) başlatır.
@@ -346,6 +359,7 @@ final class AppModel {
         configWatcher?.stop()
         // Yarım kalan oturum açma durdurulur ve bağlantı yapılandırmadan silinir.
         if let remoteSetup { await remoteSetup.cancel() }
+        closeEditingSessions()
         for (id, record) in records where id.engine == .rclone && record.status.isActive {
             if let job = record.rclone?.jobID { try? await rclone.client?.stopJob(job) }
             records[id]?.status = .paused

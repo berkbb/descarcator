@@ -1379,6 +1379,10 @@ struct ViewRenderTests {
         // Kenar çubuğunda açık oturum işareti; araç çubuğunda Bağlantıyı Kes.
         model.sessionsForPreview(["ev-nas"])
         render(ContentView(), model: model, settings: settings, name: "\(code)-browser")
+        // Kenar çubuğunda düzenleme oturumları (her durum).
+        model.editingSessions = WindowLayoutHarness.sampleEditingSessions(remote: RemoteConnection(name: "ev-nas", type: "sftp"))
+        render(ContentView(), model: model, settings: settings, name: "\(code)-browser-editing")
+        model.editingSessions = []
         // Paylaşım bağlantısı sayfası: imzalı (süre seçimi) ve oluşturulmuş bağlantı; herkese açık paylaşım notu.
         let shareFile = RemoteEntry(path: "Belgeler/2026/rapor.pdf", name: "rapor.pdf", size: 1_234_567, modified: nil, isDirectory: false)
         render(ShareLinkSheet(request: ShareLinkRequest(remote: RemoteConnection(name: "s3", type: "s3"), entry: shareFile)),

@@ -53,6 +53,32 @@ struct RemoteBrowserView: View {
                             if entries.count == 1, let entry = entries.first, entry.isDirectory {
                                 Button(settings.t(.browserOpen), systemImage: "folder") { model.navigate(to: entry.path) }
                             }
+                            if entries.count == 1, let entry = entries.first, !entry.isDirectory {
+                                Divider()
+                                Button(settings.t(.browserEdit), systemImage: "pencil") { model.edit(entry) }
+                                    .disabled(model.engineStates[.rclone]?.isRunning != true)
+                                Menu(settings.t(.browserEditWith)) {
+                                    ForEach(EditorApps.applications(forName: entry.name), id: \.self) { application in
+                                        Button {
+                                            model.edit(entry, with: application)
+                                        } label: {
+                                            Label {
+                                                Text(EditorApps.displayName(application))
+                                            } icon: {
+                                                Image(nsImage: EditorApps.icon(application))
+                                            }
+                                        }
+                                    }
+                                    Divider()
+                                    Button(settings.t(.browserEditWithOther)) {
+                                        if let application = EditorApps.chooseOther(prompt: settings.t(.buttonChoose)) {
+                                            model.edit(entry, with: application)
+                                        }
+                                    }
+                                }
+                                .disabled(model.engineStates[.rclone]?.isRunning != true)
+                                Divider()
+                            }
                             if entries.count == 1, let entry = entries.first, model.canShareLink(entry) {
                                 Button(settings.t(.browserShareLink), systemImage: "link") { model.requestShareLink(entry) }
                             }
