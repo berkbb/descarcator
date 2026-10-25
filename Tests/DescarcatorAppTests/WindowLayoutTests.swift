@@ -64,6 +64,20 @@ import Testing
         }
     }
 
+    /// Aktarım satırları, sağdaki düğmeleriyle (Duraklat/Sürdür, Durdur, ✕), her durumda ve uzun adlarla her genişlikte
+    /// hücrelerine sığar; ayrıntılar açıkken (en dar liste) de. Düzen istisnasız biter.
+    /// Ayrıntılar açıkken ~960 noktadan dar pencere, satırlardan bağımsız olarak (boş listede ve karşılama ekranında da)
+    /// AppKit'in düzen döngüsüne girer (yol haritası); bu yüzden o durumda 1000 noktadan geniş pencereler denenir.
+    @Test(arguments: ["tr", "en", "ro"], [false, true])
+    func transferRowButtonsStayInsideAtEveryWidth(language: String, inspector: Bool) async {
+        let widths = inspector ? Self.widths.filter { $0 >= 1000 } : Self.widths
+        await #expect(processExitsWith: .success) { [language, inspector, widths = widths as [Int]] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            let code = await MainActor.run { WindowLayoutHarness.runTransferRows(language: language, inspector: inspector, widths: widths) }
+            exit(code)
+        }
+    }
+
     /// Uzak tarayıcının sayfaları (önceki sürümler…) küçük ekranlarda da sığar: uzun listeler kendi içinde kaydırılır.
     @Test(arguments: WindowLayoutHarness.Scenario.browserSheets, [560, 640, 760])
     func browserSheetsFitSmallScreens(scenario: WindowLayoutHarness.Scenario, screenHeight: Int) async {
@@ -374,6 +388,115 @@ enum WindowLayoutHarness {
         }
         return 0
     }
+
+    /// Ana pencere uygulamadaki gibi (araç çubuğu ve başlık köprülü) ekranın dışında; `body` modeli hazırlar ve pencereyle
+    /// çalışır. - Returns: `body`'nin çıkış kodu (2: ayarlar açılamadı).
+    static func withMainWindow(language: String, prepare: (AppModel, AppSettings) -> Void,
+                               body: (NSWindow, AppModel, AppSettings) -> Int32) -> Int32 {
+        let suite = "DescarcatorLayout-\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: support)
+        }
+        let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+        settings.language = AppLanguage(rawValue: language) ?? .tr
+        let model = AppModel(settings: settings, supportDirectory: support,
+                             keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")))
+        model.engineStates = [.aria2: .running(version: "1.37.0"), .transmission: .running(version: "4.1.4"),
+                              .rclone: .running(version: "v1.75.2")]
+        prepare(model, settings)
+        _ = NSApplication.shared
+        let controller = NSHostingController(rootView: ContentView().environment(model).environment(settings)
+            .frame(minWidth: 860, minHeight: 520))
+        controller.sceneBridgingOptions = [.toolbars, .title]
+        let window = OffscreenWindow(contentViewController: controller)
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+        window.orderFrontRegardless()
+        defer { window.close() }
+        layOut(window, width: 1120)
+        return body(window, model, settings)
+    }
+
+    /// Her durumda bir aktarım (uzun adlar, durdurulan dahil): satır düğmelerinin her biçimi görünür.
+    static func sampleRowTransfers() -> [Transfer] {
+        let long = "Un nume foarte lung pentru o arhivă descărcată de pe un server îndepărtat (copie de rezervă, octombrie 2026).tar.gz"
+        let statuses: [(TransferStatus, EngineKind, TransferDirection)] = [
+            (.downloading, .aria2, .download), (.queued, .rclone, .download), (.seeding, .transmission, .download),
+            (.paused, .aria2, .download), (.uploading, .rclone, .upload), (.failed, .aria2, .download),
+            (.completed, .transmission, .download), (.stopped, .rclone, .download),
+        ]
+        return statuses.enumerated().map { index, item in
+            Transfer(id: TransferID(engine: item.1, native: "r\(index)"), name: index.isMultiple(of: 2) ? long : "dosya-\(index).iso",
+                     status: item.0, direction: item.2, totalBytes: 6_100_000_000, completedBytes: 2_450_000_000,
+                     downloadSpeed: 18_400_000, uploadSpeed: 820_000, etaSeconds: 198, connections: 8, ratio: 1.49,
+                     errorMessage: item.0 == .failed ? "Resource not found: a rather long server message that keeps going" : nil,
+                     addedAt: Date(timeIntervalSince1970: 1_792_800_000 + Double(index)))
+        }
+    }
+
+    /// Penceredeki AppKit tabloları (SwiftUI listeleri `NSTableView` alt sınıflarıdır).
+    static func tables(in view: NSView) -> [NSTableView] {
+        (view as? NSTableView).map { [$0] } ?? view.subviews.flatMap(tables(in:))
+    }
+
+    /// Aktarım listesi: kenar çubuğunun sağındaki tablo (kenar çubuğu en soldadır).
+    static func transferTable(in window: NSWindow) -> NSTableView? {
+        guard let content = window.contentView else { return nil }
+        let candidates = tables(in: content).filter { $0.window != nil && $0.convert($0.bounds, to: nil).minX > 1 }
+        return candidates.max { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+    }
+
+    /// Aktarım satırları her genişlikte: liste pencerenin içinde ve her satır (düğmeleriyle) hücresinin genişliğine sığar.
+    /// SwiftUI düğmeleri AppKit görünümü olmadığı ve ekran dışı pencerede erişilebilirlik ağacı kurulmadığı için satırın
+    /// kendisi hücre genişliğinde ölçülür: sığmayan satır daha geniş bir boyut ister.
+    /// - Returns: 0 başarı; 7 liste bulunamadı; 8 satır hücresine sığmıyor; 9 liste pencerenin dışında.
+    static func runTransferRows(language: String, inspector: Bool, widths: [Int]) -> Int32 {
+        let transfers = sampleRowTransfers()
+        return withMainWindow(language: language) { model, _ in
+            model.injectForPreview(transfers)
+            model.sidebarSelection = .filter(.all)
+            model.selection = [transfers[0].id]
+            model.isInspectorVisible = inspector
+        } body: { window, model, settings in
+            for width in widths {
+                layOut(window, width: width)
+                layOut(window, width: width)
+                guard let table = transferTable(in: window), table.numberOfRows == transfers.count,
+                      let cell = table.view(atColumn: 0, row: 0, makeIfNecessary: false) else {
+                    FileHandle.standardError.write(Data("no transfer list at \(width)\n".utf8))
+                    return 7
+                }
+                let listFrame = table.convert(table.visibleRect, to: nil)
+                guard listFrame.minX >= 0, listFrame.maxX <= window.frame.width + 0.5 else {
+                    FileHandle.standardError.write(Data("list \(listFrame) outside \(window.frame.width) at \(width)\n".utf8))
+                    return 9
+                }
+                let available = cell.frame.width
+                for transfer in transfers {
+                    let row = NSHostingController(rootView: TransferRow(transfer: transfer, model: model, settings: settings))
+                    let size = row.sizeThatFits(in: CGSize(width: available, height: .greatestFiniteMagnitude))
+                    guard size.width <= available + 0.5 else {
+                        FileHandle.standardError.write(Data("row \(transfer.status) needs \(size.width) > \(available) at \(width)\n".utf8))
+                        return 8
+                    }
+                }
+            }
+            if let directory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"], let view = window.contentView,
+               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory)
+                    .appendingPathComponent("\(language)-window-rows\(inspector ? "-inspector" : "").png"))
+            }
+            return 0
+        }
+    }
+
 
     /// Her durumda birer düzenleme oturumu (dosyalar diskte yok; yalnızca kenar çubuğu çizilir).
     static func sampleEditingSessions(remote: RemoteConnection) -> [EditingSession] {

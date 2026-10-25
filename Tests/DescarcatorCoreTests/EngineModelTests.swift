@@ -559,6 +559,20 @@ import Testing
         #expect(records[1].rclone?.backup == nil && records[1].rclone?.replaces == nil && records[1].rclone?.onlyMissing == nil)
     }
 
+    /// Durdurulan (iptal edilen) aktarım "stopped" olarak yazılır ve okunur; daha eski bir sürüm bu değeri tanımaz ve
+    /// duraklatılmış sayar (hiçbir şey kendiliğinden başlamaz).
+    @Test func stoppedStatusRoundTripsAndIsFinished() throws {
+        let workspace = try Workspace("stopped")
+        let store = TransferRecordStore(url: workspace.url("transfers.json"))
+        try store.save([TransferRecord(id: TransferID(engine: .transmission, native: "abc"), name: "t", status: .stopped)])
+        guard case .loaded(let records) = store.load() else { Issue.record("not loaded"); return }
+        #expect(records.map(\.status) == [.stopped])
+        #expect(try String(contentsOf: workspace.url("transfers.json"), encoding: .utf8).contains(#""status" : "stopped""#))
+        #expect(TransferStatus.allCases.filter(\.isFinished) == [.completed, .failed, .stopped])
+        #expect(!TransferStatus.stopped.isActive && !TransferStatus.stopped.isDone)
+        #expect(TransferFilter.allCases.filter { $0.matches(records[0].transfer) } == [.all])
+    }
+
     @Test func corruptFileIsSetAsideNotDeleted() throws {
         let workspace = try Workspace("corrupt")
         let url = try workspace.write("transfers.json", Data("{ not json".utf8))

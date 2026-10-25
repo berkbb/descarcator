@@ -82,6 +82,7 @@
 "statusPaused" = "În pauză";
 "statusCompleted" = "Finalizat";
 "statusFailed" = "Eșuat";
+"statusStopped" = "Oprit";
 "progressOf" = "%1$@ / %2$@";
 "progressRemaining" = "încă %@";
 "progressPeers" = "Parteneri: %ld";
@@ -605,3 +606,17 @@
 "menuBarSeeding" = "Torrente partajate: %ld";
 "menuBarOpen" = "Deschide Descarcator";
 "menuBarQuit" = "Închide Descarcator";
+"rowStop" = "Oprește…";
+"rowStopSeeding" = "Oprește partajarea";
+"rowRemoveAsk" = "Elimină din listă…";
+"stopTitleOne" = "Opriți „%@”?";
+"stopTitleMany" = "Opriți transferurile selectate (%ld)?";
+"stopMessage" = "Transferul este anulat și nu va continua mai târziu. Datele parțiale rămân în dosarul lor dacă nu le mutați în Coș; nimic nu este șters definitiv. La încărcări, fișierele de pe acest Mac nu sunt atinse.";
+"stopMessageRclone" = "rclone păstrează fișierele terminate și renunță la partea neterminată a fișierului pe care îl copia.";
+"stopButton" = "Oprește";
+"stopAndTrashButton" = "Oprește și mută datele parțiale în Coș";
+"removeAskTitleOne" = "Eliminați „%@” din listă?";
+"removeAskTitleMany" = "Eliminați transferurile selectate (%ld) din listă?";
+"removeAskMessage" = "Transferul nu s-a terminat. Elimină îl oprește și îl scoate din listă, iar datele rămân pe loc. Fișierele descărcate și cele parțiale sunt mutate în Coș doar dacă alegeți asta; nimic nu este șters definitiv. La încărcări, fișierele de pe acest Mac nu sunt atinse.";
+"removeAskButton" = "Elimină";
+"removeAskTrashButton" = "Elimină și mută datele în Coș";

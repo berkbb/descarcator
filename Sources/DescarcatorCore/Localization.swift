@@ -95,8 +95,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case engineFailed, engineRestart, engineStoppedUnexpectedly
     // Aktarım durumu
     case statusQueued, statusFetchingMetadata, statusChecking, statusDownloading, statusUploading, statusSeeding
-    case statusPaused, statusCompleted, statusFailed, progressOf, progressRemaining, progressPeers, progressRatio
-    case noteInterrupted, noteMissingInEngine, noteRestartsCurrentFile
+    case statusPaused, statusCompleted, statusFailed, statusStopped, progressOf, progressRemaining, progressPeers
+    case progressRatio, noteInterrupted, noteMissingInEngine, noteRestartsCurrentFile
     // Ayrıntılar
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
@@ -219,4 +219,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case loginItemFailed, loginItemApprovalTitle, settingsReopenLastConnection, historyClear, historyRemove
     // Menü çubuğu
     case menuBarIdle, menuBarMore, menuBarSeeding, menuBarOpen, menuBarQuit
+    // Aktarım listesi
+    case rowStop, rowStopSeeding, rowRemoveAsk, stopTitleOne, stopTitleMany, stopMessage, stopMessageRclone
+    case stopButton, stopAndTrashButton, removeAskTitleOne, removeAskTitleMany, removeAskMessage, removeAskButton
+    case removeAskTrashButton
 }

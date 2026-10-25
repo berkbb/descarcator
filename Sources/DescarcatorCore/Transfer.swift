@@ -74,17 +74,24 @@ public enum TransferStatus: String, Codable, CaseIterable, Sendable {
     case paused
     case completed
     case failed
+    /// Kullanıcı durdurdu (iptal): motor aktarımı bıraktı, sürmez. Yarım veri, kullanıcı Çöp Sepeti'ne taşımadıkça
+    /// yerinde kalır. Kayıt yalnızca uygulamadadır; listeden kaldırılana kadar gösterilir.
+    case stopped
 
     /// Motor üzerinde çalışan (ilerleyen ya da sırasını bekleyen) durum.
     public var isActive: Bool {
         switch self {
         case .queued, .fetchingMetadata, .checking, .downloading, .uploading: true
-        case .seeding, .paused, .completed, .failed: false
+        case .seeding, .paused, .completed, .failed, .stopped: false
         }
     }
 
     /// İndirme kısmı bitmiş durum (torrent gönderiyor olsa da).
     public var isDone: Bool { self == .completed || self == .seeding }
+
+    /// Artık hiçbir iş yapılmayan durum: bitti, hata verdi ya da durduruldu. Duraklatılan (bitmemiş iş) ve gönderilen
+    /// (veri paylaşan) aktarımlar bitmiş sayılmaz. "Listeyi Temizle" ve satırdaki ✕ buna bakar.
+    public var isFinished: Bool { self == .completed || self == .failed || self == .stopped }
 
     /// Bilinmeyen değerler (daha yeni bir sürümün yazdığı kayıtlar) duraklatılmış sayılır: hiçbir şey kendiliğinden başlamaz.
     public init(from decoder: Decoder) throws {

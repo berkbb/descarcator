@@ -42,6 +42,24 @@ struct AlertItem: Identifiable {
     /// İkinci bir seçenek (ör. "Duraklat ve Bağlantıyı Kes").
     var secondaryTitle: String?
     var secondaryAction: (() -> Void)?
+    /// İkinci seçenek veriyi Çöp Sepeti'ne taşır (ör. "Kaldır ve Verileri Çöp Sepeti'ne Taşı"); varsayılan düğme olmaz.
+    var secondaryIsDestructive = false
+}
+
+/// Bir aktarım satırının sağındaki, her zaman görünen düğmeler (`AppModel.rowActions(for:)`).
+struct TransferRowActions: Equatable {
+    enum Toggle: Equatable {
+        case pause
+        case resume
+        case retry
+    }
+
+    /// Duraklat/Sürdür (hatalıysa Yeniden Dene); nil: düğme yok.
+    var toggle: Toggle?
+    /// Göndermeyi Durdur ya da Durdur…; bitmiş aktarımda nil.
+    var stop: AppModel.StopKind?
+    /// ✕ her zaman gösterilir; bitmemiş aktarımda önce sorar.
+    var removeAsks: Bool
 }
 
 /// Bağlantı Ekle sayfası (önceden doldurulabilir: yapıştırma, sürükle-bırak).
@@ -123,6 +141,9 @@ final class AppModel {
     @ObservationIgnored private var records: [TransferID: TransferRecord] = [:]
     @ObservationIgnored private var recordsDirty = false
     @ObservationIgnored private var lastSave = Date.distantPast
+    /// Kullanıcının listeden kaldırdığı aktarımlar: motor bırakırken başlamış bir yenileme eski durumu birleştirip kaydı
+    /// geri getirmez (aria2'de sonra "motorda yok" hatası olurdu). Aynı torrent yeniden eklenince çıkarılır.
+    @ObservationIgnored private var removedTransfers: Set<TransferID> = []
     var selection: Set<TransferID> = []
     var sidebarSelection: SidebarItem = .filter(.all)
     var isInspectorVisible = false
@@ -504,6 +525,9 @@ final class AppModel {
     private func merge(live: [TransferID: Transfer], liveEngines: Set<EngineKind>) {
         let now = Date()
         for (id, transfer) in live {
+            // Durdurulan aktarımı motor bıraktı ya da bırakıyor: bekleme sırasında okunmuş eski durumu kaydı geri
+            // döndürmez (yeniden eklenirse `insertRecord` durumu yeniler).
+            if records[id]?.status == .stopped || removedTransfers.contains(id) { continue }
             var record = records[id] ?? TransferRecord(
                 id: id, name: transfer.name, status: transfer.status, direction: transfer.direction, source: transfer.source,
                 addedAt: transfer.addedAt ?? now, sawIncomplete: id.engine == .aria2
@@ -519,7 +543,8 @@ final class AppModel {
             if record != previous { recordsDirty = true }
             records[id] = record
         }
-        for (id, record) in records where live[id] == nil && liveEngines.contains(id.engine) {
+        // Durdurulan aktarımların kaydı yalnızca uygulamadadır: motorda bulunmamaları beklenir.
+        for (id, record) in records where live[id] == nil && liveEngines.contains(id.engine) && record.status != .stopped {
             switch id.engine {
             case .transmission:
                 // Torrent Transmission'dan kaldırıldı (başka bir istemciyle ya da uygulamadan): kayıt da gider.
@@ -541,7 +566,10 @@ final class AppModel {
     private func rebuildTransfers(live: [TransferID: Transfer] = [:]) {
         var result: [Transfer] = []
         for (id, record) in records {
-            if var transfer = live[id] {
+            if record.status == .stopped {
+                // Motor bu aktarımı artık yürütmüyor; listede kaldırılana kadar kayıttan gösterilir.
+                result.append(record.transfer)
+            } else if var transfer = live[id] {
                 transfer.addedAt = transfer.addedAt ?? record.addedAt
                 transfer.finishedAt = transfer.finishedAt ?? record.finishedAt
                 if transfer.source == nil { transfer.source = record.source }
@@ -793,6 +821,7 @@ final class AppModel {
     }
 
     func insertRecord(_ record: TransferRecord) {
+        removedTransfers.remove(record.id)
         if var existing = records[record.id] {
             existing.status = record.status
             existing.note = nil
@@ -962,31 +991,160 @@ final class AppModel {
         )
     }
 
+    /// Satırdaki ✕: biten (bitti, hatalı, durduruldu) aktarımlar hemen listeden kalkar. Bitmemiş olanlar (etkin,
+    /// sırada, gönderiliyor, duraklatılmış) önce sorulur: "Kaldır" durdurup listeden kaldırır ve veriyi yerinde bırakır;
+    /// "Kaldır ve Verileri Çöp Sepeti'ne Taşı" indirilen ve yarım dosyaları da Çöp Sepeti'ne taşır.
+    func requestRemoveFromList(_ ids: Set<TransferID>) {
+        let chosen = transfers.filter { ids.contains($0.id) }
+        guard !chosen.isEmpty else { return }
+        guard chosen.contains(where: { !$0.status.isFinished }) else {
+            remove(chosen, trashData: false)
+            return
+        }
+        let downloads = chosen.contains { $0.direction == .download }
+        alert = AlertItem(
+            title: chosen.count == 1 ? settings.t(.removeAskTitleOne, OpenSafety.visibleName(chosen[0].name))
+                : settings.t(.removeAskTitleMany, chosen.count),
+            message: settings.t(.removeAskMessage),
+            actionTitle: settings.t(.removeAskButton), action: { [weak self] in self?.remove(chosen, trashData: false) },
+            secondaryTitle: downloads ? settings.t(.removeAskTrashButton) : nil,
+            secondaryAction: downloads ? { [weak self] in self?.remove(chosen, trashData: true) } : nil,
+            secondaryIsDestructive: true
+        )
+    }
+
     private func remove(_ chosen: [Transfer], trashData: Bool) {
+        // Beklerken başlamış bir yenileme eski motor durumunu birleştirip kaydı geri getirmesin.
+        removedTransfers.formUnion(chosen.map(\.id))
         Task {
             var trashProblems = 0
             for transfer in chosen {
-                switch transfer.engine {
-                case .aria2: try? await aria2.client?.remove(transfer.id.native)
-                case .transmission: try? await transmission.client?.remove([transfer.id.native])
-                case .rclone:
-                    let job = records[transfer.id]?.rclone?.jobID
-                    records[transfer.id]?.rclone?.jobID = nil
-                    if let job { await stopRcloneJob(job, for: transfer.id) }
-                    rcloneProgress[transfer.id] = nil
-                }
-                if trashData, transfer.direction == .download, let path = transfer.localPath ?? records[transfer.id]?.localPath.map({ URL(fileURLWithPath: $0) }),
-                   let directory = transfer.directory ?? records[transfer.id]?.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) }) {
-                    do {
-                        try DownloadTrash.moveToTrash(path, engine: transfer.engine, inside: directory)
-                    } catch {
-                        trashProblems += 1
-                    }
-                }
+                await detachFromEngine(transfer)
+                if trashData, !moveDownloadedDataToTrash(transfer) { trashProblems += 1 }
                 records[transfer.id] = nil
                 selection.remove(transfer.id)
             }
             recordsDirty = true
+            saveRecords(force: true)
+            if trashProblems > 0 { showToast(settings.t(.toastTrashFailed, trashProblems), systemImage: "exclamationmark.triangle") }
+            await refresh()
+        }
+    }
+
+    /// Aktarımı motordan bırakır, verilere dokunmaz: aria2 ve Transmission listelerinden kaldırılır (Transmission'a
+    /// her zaman `delete-local-data: false`), rclone işi durdurulur ve bitmesi beklenir.
+    private func detachFromEngine(_ transfer: Transfer) async {
+        switch transfer.engine {
+        case .aria2: try? await aria2.client?.remove(transfer.id.native)
+        case .transmission: try? await transmission.client?.remove([transfer.id.native])
+        case .rclone:
+            let job = records[transfer.id]?.rclone?.jobID
+            records[transfer.id]?.rclone?.jobID = nil
+            if let job { await stopRcloneJob(job, for: transfer.id) }
+            rcloneProgress[transfer.id] = nil
+        }
+    }
+
+    /// İndirmenin kendi öğesini ve motorun yarım dosyalarını Çöp Sepeti'ne taşır (yalnızca indirme klasörünün içinde;
+    /// yüklemelerde bu Mac'teki kaynaklara hiç dokunulmaz). - Returns: false: taşınamadı.
+    private func moveDownloadedDataToTrash(_ transfer: Transfer) -> Bool {
+        guard transfer.direction == .download,
+              let path = transfer.localPath ?? records[transfer.id]?.localPath.map({ URL(fileURLWithPath: $0) }),
+              let directory = transfer.directory ?? records[transfer.id]?.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) })
+        else { return true }
+        do {
+            try DownloadTrash.moveToTrash(path, engine: transfer.engine, inside: directory, trash: moveToTrash)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    // MARK: Durdurma ve satır düğmeleri
+
+    /// "Durdur"un bu aktarım için anlamı.
+    enum StopKind: Equatable {
+        /// Gönderilen torrent durur ve "bitti" olur (Sürdür ile yeniden gönderilir).
+        case stopSeeding
+        /// Etkin ya da sıradaki aktarım, sorulduktan sonra iptal edilir ve "durduruldu" olur.
+        case cancel
+    }
+
+    static func stopKind(_ transfer: Transfer) -> StopKind? {
+        if transfer.status == .seeding { return transfer.engine == .transmission ? .stopSeeding : nil }
+        return transfer.status.isActive ? .cancel : nil
+    }
+
+    /// Satırın sağındaki, her zaman görünen düğmeler.
+    static func rowActions(for transfer: Transfer) -> TransferRowActions {
+        let stop = stopKind(transfer)
+        let toggle: TransferRowActions.Toggle? = if stop == .stopSeeding {
+            // Gönderilen torrentte duraklatmak göndermeyi durdurmakla aynıdır; yalnızca "Göndermeyi Durdur" gösterilir.
+            nil
+        } else if canPause(transfer) {
+            .pause
+        } else if canResume(transfer) {
+            transfer.status == .failed ? .retry : .resume
+        } else {
+            nil
+        }
+        return TransferRowActions(toggle: toggle, stop: stop, removeAsks: !transfer.status.isFinished)
+    }
+
+    /// Satırdaki ya da menüdeki "Durdur": gönderilen torrentler hemen durur ("bitti" olur). Etkin ve sıradaki aktarımlar
+    /// önce sorulur, sonra iptal edilir; yarım veri yerinde kalır ya da kullanıcı seçerse Çöp Sepeti'ne taşınır.
+    func requestStop(_ ids: Set<TransferID>) {
+        let chosen = transfers.filter { ids.contains($0.id) }
+        let seeding = Set(chosen.filter { Self.stopKind($0) == .stopSeeding }.map(\.id))
+        let active = chosen.filter { Self.stopKind($0) == .cancel }
+        guard !active.isEmpty else {
+            if !seeding.isEmpty { pause(seeding) }
+            return
+        }
+        var message = settings.t(.stopMessage)
+        if active.contains(where: { $0.engine == .rclone && $0.direction == .download }) {
+            message += "\n\n" + settings.t(.stopMessageRclone)
+        }
+        let downloads = active.contains { $0.direction == .download }
+        let ids = Set(active.map(\.id))
+        alert = AlertItem(
+            title: active.count == 1 ? settings.t(.stopTitleOne, OpenSafety.visibleName(active[0].name))
+                : settings.t(.stopTitleMany, active.count),
+            message: message,
+            actionTitle: settings.t(.stopButton),
+            action: { [weak self] in
+                if !seeding.isEmpty { self?.pause(seeding) }
+                self?.stop(ids, trashData: false)
+            },
+            secondaryTitle: downloads ? settings.t(.stopAndTrashButton) : nil,
+            secondaryAction: downloads ? { [weak self] in
+                if !seeding.isEmpty { self?.pause(seeding) }
+                self?.stop(ids, trashData: true)
+            } : nil,
+            secondaryIsDestructive: true
+        )
+    }
+
+    /// Etkin ya da sıradaki aktarımları iptal eder: motor bırakır, kayıt "durduruldu" olarak listede kalır (Listeyi
+    /// Temizle ya da ✕ kaldırır). Onaydan sonra hâlâ etkin olanlara uygulanır.
+    private func stop(_ ids: Set<TransferID>, trashData: Bool) {
+        let chosen = transfers.filter { ids.contains($0.id) && Self.stopKind($0) == .cancel }
+        guard !chosen.isEmpty else { return }
+        // Kayıt motor beklenmeden işaretlenir: liste hemen "durduruldu" gösterir, arada gelen yenileme eski durumu yazmaz
+        // (`merge` durdurulan kayıtları atlar), sıradaki rclone aktarımı da başlatılmaz.
+        for transfer in chosen {
+            records[transfer.id]?.status = .stopped
+            records[transfer.id]?.note = nil
+            records[transfer.id]?.errorMessage = nil
+        }
+        recordsDirty = true
+        rebuildTransfers(live: Dictionary(uniqueKeysWithValues: transfers.filter { $0.id.engine != .rclone }.map { ($0.id, $0) }))
+        Task {
+            var trashProblems = 0
+            for transfer in chosen {
+                await detachFromEngine(transfer)
+                if trashData, !moveDownloadedDataToTrash(transfer) { trashProblems += 1 }
+            }
             saveRecords(force: true)
             if trashProblems > 0 { showToast(settings.t(.toastTrashFailed, trashProblems), systemImage: "exclamationmark.triangle") }
             await refresh()

@@ -1595,6 +1595,8 @@ struct ViewRenderTests {
                      source: "https://example.com/missing-file.zip", errorMessage: "Resource not found", addedAt: now.addingTimeInterval(180)),
             Transfer(id: TransferID(engine: .aria2, native: "g3"), name: "setup.pkg", status: .completed, totalBytes: 48_000_000,
                      completedBytes: 48_000_000, directory: downloads, addedAt: now.addingTimeInterval(200), finishedAt: now.addingTimeInterval(260)),
+            Transfer(id: TransferID(engine: .transmission, native: "ghi"), name: "fedora-44.iso", status: .stopped, totalBytes: 2_300_000_000,
+                     completedBytes: 310_000_000, directory: downloads, addedAt: now.addingTimeInterval(230)),
         ]
     }
 }

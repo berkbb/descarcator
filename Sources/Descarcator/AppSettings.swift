@@ -517,6 +517,7 @@ extension TransferStatus {
         case .paused: .statusPaused
         case .completed: .statusCompleted
         case .failed: .statusFailed
+        case .stopped: .statusStopped
         }
     }
 }

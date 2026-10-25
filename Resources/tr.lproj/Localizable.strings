@@ -82,6 +82,7 @@
 "statusPaused" = "Duraklatıldı";
 "statusCompleted" = "Bitti";
 "statusFailed" = "Hata";
+"statusStopped" = "Durduruldu";
 "progressOf" = "%1$@ / %2$@";
 "progressRemaining" = "%@ kaldı";
 "progressPeers" = "Eş: %ld";
@@ -605,3 +606,17 @@
 "menuBarSeeding" = "Gönderilen torrent: %ld";
 "menuBarOpen" = "Descarcator'ı Aç";
 "menuBarQuit" = "Descarcator'dan Çık";
+"rowStop" = "Durdur…";
+"rowStopSeeding" = "Göndermeyi Durdur";
+"rowRemoveAsk" = "Listeden Kaldır…";
+"stopTitleOne" = "“%@” durdurulsun mu?";
+"stopTitleMany" = "Seçilen aktarımlar (%ld) durdurulsun mu?";
+"stopMessage" = "Aktarım iptal edilir ve daha sonra sürmez. Yarım kalan verisi, siz Çöp Sepeti'ne taşımadıkça klasöründe kalır; hiçbir şey kalıcı olarak silinmez. Yüklemelerde bu Mac'teki dosyalara dokunulmaz.";
+"stopMessageRclone" = "rclone bitirdiği dosyaları bırakır; kopyaladığı dosyanın yarım kalan kısmını atar.";
+"stopButton" = "Durdur";
+"stopAndTrashButton" = "Durdur ve Yarım Verileri Çöp Sepeti'ne Taşı";
+"removeAskTitleOne" = "“%@” listeden kaldırılsın mı?";
+"removeAskTitleMany" = "Seçilen aktarımlar (%ld) listeden kaldırılsın mı?";
+"removeAskMessage" = "Aktarım henüz bitmedi. Kaldır, aktarımı durdurup listeden kaldırır; verileri yerinde kalır. İndirilen ve yarım kalan dosyalar yalnızca siz seçerseniz Çöp Sepeti'ne taşınır; hiçbir şey kalıcı olarak silinmez. Yüklemelerde bu Mac'teki dosyalara dokunulmaz.";
+"removeAskButton" = "Kaldır";
+"removeAskTrashButton" = "Kaldır ve Verileri Çöp Sepeti'ne Taşı";

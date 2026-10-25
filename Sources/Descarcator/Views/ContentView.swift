@@ -76,7 +76,7 @@ struct ContentView: View {
             if let actionTitle = alert.actionTitle, let action = alert.action {
                 Button(actionTitle, role: alert.isDestructive ? .destructive : nil, action: action)
                 if let secondaryTitle = alert.secondaryTitle, let secondaryAction = alert.secondaryAction {
-                    Button(secondaryTitle, action: secondaryAction)
+                    Button(secondaryTitle, role: alert.secondaryIsDestructive ? .destructive : nil, action: secondaryAction)
                 }
                 Button(alert.cancelTitle ?? settings.t(.buttonCancel), role: .cancel) { alert.cancelAction?() }
             } else {

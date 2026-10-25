@@ -104,16 +104,17 @@ public enum DownloadTrash {
         guard !name.isEmpty, name != ".", name != ".." else { throw Problem.outsideDirectory }
     }
 
+    /// - Parameter trash: Öğeyi Çöp Sepeti'ne taşır (testler kullanıcının Çöp Sepeti'ne dokunmadan değiştirir).
     /// - Returns: Çöp Sepeti'ne taşınan öğeler.
     @discardableResult
-    public static func moveToTrash(_ item: URL, engine: EngineKind, inside directory: URL) throws -> [URL] {
+    public static func moveToTrash(_ item: URL, engine: EngineKind, inside directory: URL,
+                                   trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) throws -> [URL] {
         try check(item, inside: directory)
         var moved: [URL] = []
         for candidate in candidates(for: item, engine: engine) {
             var info = stat()
             guard lstat(candidate.path, &info) == 0 else { continue }
-            var result: NSURL?
-            try FileManager.default.trashItem(at: candidate, resultingItemURL: &result)
+            try trash(candidate)
             moved.append(candidate)
         }
         return moved

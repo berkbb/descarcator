@@ -82,6 +82,7 @@
 "statusPaused" = "Paused";
 "statusCompleted" = "Completed";
 "statusFailed" = "Failed";
+"statusStopped" = "Stopped";
 "progressOf" = "%1$@ / %2$@";
 "progressRemaining" = "%@ left";
 "progressPeers" = "Peers: %ld";
@@ -605,3 +606,17 @@
 "menuBarSeeding" = "Seeding torrents: %ld";
 "menuBarOpen" = "Open Descarcator";
 "menuBarQuit" = "Quit Descarcator";
+"rowStop" = "Stop…";
+"rowStopSeeding" = "Stop Seeding";
+"rowRemoveAsk" = "Remove from List…";
+"stopTitleOne" = "Stop “%@”?";
+"stopTitleMany" = "Stop the selected transfers (%ld)?";
+"stopMessage" = "The transfer is cancelled and does not continue later. Its partial data stays in its folder unless you move it to the Trash; nothing is deleted permanently. For uploads, the files on this Mac are not touched.";
+"stopMessageRclone" = "rclone keeps the files it has finished and discards the unfinished part of the file it was copying.";
+"stopButton" = "Stop";
+"stopAndTrashButton" = "Stop and Move Partial Data to Trash";
+"removeAskTitleOne" = "Remove “%@” from the list?";
+"removeAskTitleMany" = "Remove the selected transfers (%ld) from the list?";
+"removeAskMessage" = "The transfer is not finished. Remove stops it and takes it off the list, and its data stays where it is. Downloaded and partial files are moved to the Trash only if you choose so; nothing is deleted permanently. For uploads, the files on this Mac are not touched.";
+"removeAskButton" = "Remove";
+"removeAskTrashButton" = "Remove and Move Data to Trash";

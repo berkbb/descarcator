@@ -233,6 +233,9 @@ struct TransferListView: View {
         if AppModel.canPause(transfer) {
             Button(settings.t(.menuPause), systemImage: "pause.fill") { model.pause(ids) }
         }
+        if let stop = AppModel.stopKind(transfer) {
+            Button(settings.t(stop == .stopSeeding ? .rowStopSeeding : .rowStop), systemImage: "stop.fill") { model.requestStop(ids) }
+        }
         Divider()
         Button(settings.t(.menuReveal), systemImage: "folder") { model.reveal(transfer.id) }
         if transfer.source != nil {
@@ -279,18 +282,7 @@ struct TransferRow: View {
                     .lineLimit(2)
                     .monospacedDigit()
             }
-            Button {
-                if AppModel.canPause(transfer) { model.pause([transfer.id]) } else { model.resume([transfer.id]) }
-            } label: {
-                Image(systemName: AppModel.canPause(transfer) ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(.tint)
-            }
-            .buttonStyle(.plain)
-            .disabled(!AppModel.canPause(transfer) && !AppModel.canResume(transfer))
-            .help(settings.t(AppModel.canPause(transfer) ? .menuPause : .menuResume))
-            .accessibilityLabel(settings.t(AppModel.canPause(transfer) ? .menuPause : .menuResume))
-            .accessibilityIdentifier("descarcator.transfer.toggle")
+            TransferRowButtons(transfer: transfer, model: model, settings: settings)
         }
         .padding(.vertical, 6)
         .accessibilityElement(children: .contain)
@@ -308,7 +300,7 @@ struct TransferRow: View {
             ProgressView(value: 1).tint(.green)
         case .failed:
             ProgressView(value: transfer.fraction ?? 0).tint(.red)
-        case .paused, .queued:
+        case .paused, .queued, .stopped:
             ProgressView(value: transfer.fraction ?? 0).tint(.gray)
         case .downloading, .uploading:
             if let fraction = transfer.fraction {
@@ -349,6 +341,82 @@ struct TransferRow: View {
         if let note = transfer.noteKey, transfer.status == .paused { parts.append(settings.note(note)) }
         if transfer.isWarning, let message = transfer.errorMessage { parts.append(OpenSafety.visibleName(message)) }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// Satırın sağındaki, her zaman görünen küçük düğmeler: Duraklat/Sürdür, Durdur (ya da Göndermeyi Durdur) ve ✕.
+/// Her düğmenin sabit bir yeri vardır; gösterilmeyen düğmenin yeri boş kalır, ✕ satırlarda hep aynı hizadadır.
+/// Liste hücresinde ortam nesnesi okunmaz: model ve ayarlar açıkça verilir (bkz. reflexion 20). Düğmeler yalnızca
+/// kendi alanlarındaki tıklamayı alır; satırın geri kalanı seçmeyi ve çift tıklamayla Finder'da göstermeyi korur.
+struct TransferRowButtons: View {
+    let transfer: Transfer
+    let model: AppModel
+    let settings: AppSettings
+
+    /// Bir düğmenin kare alanı (nokta).
+    static let slot: CGFloat = 22
+
+    var body: some View {
+        let actions = AppModel.rowActions(for: transfer)
+        HStack(spacing: 2) {
+            Group {
+                switch actions.toggle {
+                case .pause:
+                    RowIconButton(systemImage: "pause.circle.fill", title: settings.t(.menuPause), prominent: true,
+                                  identifier: "descarcator.transfer.toggle") { model.pause([transfer.id]) }
+                case .resume:
+                    RowIconButton(systemImage: "play.circle.fill", title: settings.t(.menuResume), prominent: true,
+                                  identifier: "descarcator.transfer.toggle") { model.resume([transfer.id]) }
+                case .retry:
+                    RowIconButton(systemImage: "arrow.clockwise.circle.fill", title: settings.t(.menuRetry), prominent: true,
+                                  identifier: "descarcator.transfer.toggle") { model.resume([transfer.id]) }
+                case nil:
+                    Color.clear
+                }
+            }
+            .frame(width: Self.slot, height: Self.slot)
+            Group {
+                switch actions.stop {
+                case .stopSeeding:
+                    RowIconButton(systemImage: "stop.circle", title: settings.t(.rowStopSeeding),
+                                  identifier: "descarcator.transfer.stop") { model.requestStop([transfer.id]) }
+                case .cancel:
+                    RowIconButton(systemImage: "stop.circle", title: settings.t(.rowStop),
+                                  identifier: "descarcator.transfer.stop") { model.requestStop([transfer.id]) }
+                case nil:
+                    Color.clear
+                }
+            }
+            .frame(width: Self.slot, height: Self.slot)
+            RowIconButton(systemImage: "xmark.circle.fill", title: settings.t(actions.removeAsks ? .rowRemoveAsk : .menuRemove),
+                          identifier: "descarcator.transfer.remove") { model.requestRemoveFromList([transfer.id]) }
+                .frame(width: Self.slot, height: Self.slot)
+        }
+    }
+}
+
+/// Yalnızca simgeden oluşan küçük satır düğmesi; adı ipucu ve VoiceOver etiketi olur.
+struct RowIconButton: View {
+    let systemImage: String
+    let title: String
+    var prominent = false
+    let identifier: String
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            action()
+        } label: {
+            Image(systemName: systemImage)
+                .font(.system(size: 17))
+                .foregroundStyle(prominent ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .frame(width: TransferRowButtons.slot, height: TransferRowButtons.slot)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(identifier)
     }
 }
 
@@ -402,7 +470,7 @@ struct StatusBadge: View {
     private var color: Color {
         if isWarning, status != .failed { return .orange }
         switch status {
-        case .queued: return .secondary
+        case .queued, .stopped: return .secondary
         case .fetchingMetadata, .checking, .downloading, .uploading: return .accentColor
         case .seeding: return .teal
         case .paused: return .orange
