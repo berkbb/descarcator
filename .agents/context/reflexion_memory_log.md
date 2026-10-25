@@ -184,3 +184,8 @@
 - **Context:** Hardening ideas for the profiles: only loopback listeners for aria2 and rclone, no signals to other processes.
 - **Root Cause:** `(deny network-bind)` + `(allow network-bind (local ip "localhost:*"))` still let rclone listen on `0.0.0.0`, and `(deny signal (target others))` still allowed `kill -0` of another process; both compile without complaint.
 - **Guardrail:** only rules whose effect was observed on this Mac are shipped (each documented in `EngineSandbox.swift` and the domain wiki); `EngineSandboxKernelTests` checks the generated profile against the kernel, not just its text.
+
+## Episode 38: A Sandbox Restart Racing the Shutdown Orphaned rcd
+- **Context:** After a full `swift test` run two `rclone rcd` processes of app fixtures were still running with launchd as parent.
+- **Root Cause:** a configuration change (`FileChangeWatcher` → `refreshRemotes` → `reconcileSandboxGrants`) restarted rcd while the fixture's cleanup was stopping the engines: the restart's `startEngine` began after `prepareForTermination` had already stopped rclone, so nobody stopped the new process. Two reconciles could also both pass the idle check (each awaits it) and start rcd twice; the services' actors are re-entrant, so the first started process was overwritten.
+- **Guardrail:** `startEngine` does nothing while terminating and stops an engine that finished starting after termination began; `restartForSandbox` claims `sandboxRestarts` atomically (`insert(_:).inserted`) and never runs while terminating; `EngineProcess.replace` stops a process that a concurrent start of the same service replaced. After a test run, `pgrep -fl "<worktree>/Vendor"` must print nothing.

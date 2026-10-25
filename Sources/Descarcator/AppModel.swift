@@ -406,6 +406,9 @@ final class AppModel {
 
     /// Motoru (yeniden) başlatır.
     func startEngine(_ kind: EngineKind) async {
+        // Çıkarken (ya da test temizliğinde) motor başlatılmaz: kum havuzu için süren bir yeniden başlatma, kapanış motoru
+        // durdurduktan sonra yeni bir motor açıp yetim bırakırdı.
+        guard !isTerminating else { return }
         engineStates[kind] = .starting
         do {
             let info = try await EngineLocator.probe(kind, customPath: settings.customEnginePath(kind))
@@ -434,6 +437,11 @@ final class AppModel {
                 try? await rclone.client?.setBandwidth(download: Int64(settings.downloadLimitKB) * 1000,
                                                        upload: Int64(settings.uploadLimitKB) * 1000)
                 watchRcloneConfig()
+            }
+            // Başlarken kapanış başladıysa motor hemen durdurulur (kapanış onu henüz göremiyordu).
+            if isTerminating {
+                await stopEngine(kind)
+                return
             }
             engineStates[kind] = .running(version: version.isEmpty ? info.version : version)
             sandboxFailures[kind] = nil

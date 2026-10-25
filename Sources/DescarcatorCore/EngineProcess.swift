@@ -111,6 +111,14 @@ public final class EngineProcess: @unchecked Sendable {
         startReader(stderrPipe)
     }
 
+    /// Servisin elindeki önceki süreç (aynı anda iki başlatma: aktör beklerken yeniden girildi) durdurulur; beklenmedik
+    /// çıkış bildirilmez. Böylece hiçbir motor yetim kalmaz.
+    static func replace(_ previous: EngineProcess?, with new: EngineProcess) async {
+        guard let previous, previous !== new else { return }
+        previous.onExit { _ in }
+        await previous.terminate(gracePeriod: 2)
+    }
+
     /// Kum havuzu uygulanamadı (profil hatası, iç içe kum havuzu, motor çalıştırılamadı): sandbox-exec'in kendi
     /// iletisi. Yalnızca süreç bittikten sonra anlamlıdır.
     public var sandboxFailure: String? {

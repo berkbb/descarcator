@@ -748,6 +748,8 @@ public actor RcloneService {
                 throw launch != nil ? EngineError.sandboxFailed(message) : EngineError.launchFailed(message)
             }
         }
+        // Bu başlatma beklerken başka bir başlatma bitmiş olabilir (aktör yeniden girişi): öncekini durdur, yetim kalmasın.
+        await EngineProcess.replace(process, with: started.process)
         process = started.process
         client = started.client
         sandbox = launch?.sandbox

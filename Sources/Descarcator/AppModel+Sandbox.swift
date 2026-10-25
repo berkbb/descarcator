@@ -142,6 +142,7 @@ extension AppModel {
     /// Kum havuzu motorun şu an gereken klasörlerini kapsıyor mu; kapsamıyorsa ve motor boştaysa yeniden başlatır, sonra
     /// bekleyen aktarımları başlatır. Her yenilemede çağrılır.
     func reconcileSandboxGrants() async {
+        guard !isTerminating else { return }
         for kind in EngineKind.allCases where engineStates[kind]?.isRunning == true && !sandboxRestarts.contains(kind) {
             guard let active = activeSandboxes[kind] else {
                 await releaseWaitingTransfers(kind)
@@ -186,7 +187,8 @@ extension AppModel {
 
     /// Motoru şu an gereken klasörlerle yeniden başlatır.
     func restartForSandbox(_ kind: EngineKind) async {
-        sandboxRestarts.insert(kind)
+        // Aynı anda tek yeniden başlatma (iki eşzamanlı başlatma birini yetim bırakırdı); çıkarken hiç.
+        guard !isTerminating, sandboxRestarts.insert(kind).inserted else { return }
         defer { sandboxRestarts.remove(kind) }
         await stopEngine(kind)
         await startEngine(kind)

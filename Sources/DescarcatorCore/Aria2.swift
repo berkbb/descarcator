@@ -356,6 +356,8 @@ public actor Aria2Service {
             makeClient: { Aria2Client(port: $0, secret: secret, transport: transport) },
             isReady: { (try? await $0.version()) != nil }
         )
+        // Bu başlatma beklerken başka bir başlatma bitmiş olabilir (aktör yeniden girişi): öncekini durdur, yetim kalmasın.
+        await EngineProcess.replace(process, with: started.process)
         process = started.process
         client = started.client
         sandbox = launch?.sandbox
