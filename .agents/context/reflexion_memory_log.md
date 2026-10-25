@@ -133,7 +133,7 @@
 ## Episode 27: The Details Inspector Below ~960 pt Loops AppKit's Layout
 - **Context:** Laying out the transfer rows with the inspector open at the existing seven widths.
 - **Root Cause:** With the inspector open the split view needs about 954 pt (sidebar, detail and inspector minimums), but the window's minimum stays at the root view's 860 pt. Setting the window to 860–940 pt then throws "more Update Constraints in Window passes than there are views" — also with no transfers (Welcome screen) and with the original rows, so it predates the row buttons. Opening the inspector at 860 pt does not loop.
-- **Guardrail:** roadmap item 55; until then the inspector layout scenario runs at 1000 pt and wider. Measure view minimums with `NSHostingController.sizeThatFits(in:)` at width 1 before blaming a view: the rows, list, status bar and Welcome screen need at most 185 pt.
+- **Guardrail:** roadmap item 58; until then the inspector layout scenario runs at 1000 pt and wider. Measure view minimums with `NSHostingController.sizeThatFits(in:)` at width 1 before blaming a view: the rows, list, status bar and Welcome screen need at most 185 pt.
 
 ## Episode 28: rclone's `job/list` Counts Itself
 - **Context:** Checking that a stopped rclone transfer left no job running.
