@@ -1155,6 +1155,23 @@ final class AppModel {
         remove(transfers.filter { $0.status == .completed }, trashData: false)
     }
 
+    // MARK: Listeyi temizleme
+
+    /// "Listeyi Temizle"nin kaldıracağı aktarımlar: süzgeçteki biten (bitti, hatalı, durduruldu) aktarımlar. Etkin,
+    /// sıradaki, gönderilen ve duraklatılan (bitmemiş iş) aktarımlar kalır.
+    func clearableTransfers(in filter: TransferFilter) -> [Transfer] {
+        transfers.filter { $0.status.isFinished && filter.matches($0) }
+    }
+
+    /// Süzgeçteki biten aktarımları listeden kaldırır ("Tümü"nde hepsini). Yalnızca liste temizlenir: verilere hiç
+    /// dokunulmaz (torrentler Transmission'dan `delete-local-data: false` ile kaldırılır).
+    func clearList(_ filter: TransferFilter) {
+        let chosen = clearableTransfers(in: filter)
+        guard !chosen.isEmpty else { return }
+        remove(chosen, trashData: false)
+        showToast(settings.t(.toastCleared, chosen.count), systemImage: "checkmark.circle")
+    }
+
     func verify(_ id: TransferID) {
         guard id.engine == .transmission else { return }
         Task {

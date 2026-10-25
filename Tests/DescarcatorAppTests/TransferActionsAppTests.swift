@@ -226,6 +226,99 @@ struct TransferActionsAppTests {
         #expect(FileManager.default.fileExists(atPath: partial.path))
     }
 
+    /// Listeyi Temizle: süzgeçteki biten (bitti, hatalı, durduruldu) aktarımları kaldırır; etkin, gönderilen ve
+    /// duraklatılan aktarımlar kalır. Yalnızca liste temizlenir: indirilen ve yarım dosyalar diskte kalır, biten torrent
+    /// Transmission'dan verisi silinmeden kaldırılır.
+    @Test func clearListKeepsUnfinishedWorkAndNeverTouchesData() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let settings = fixture.settings
+        settings.downloadLimitKB = 100
+        settings.uploadLimitKB = 100
+        let model = fixture.model
+        await model.launch()
+        for kind in EngineKind.allCases {
+            try #require(model.engineStates[kind]?.isRunning == true, "\(kind): \(String(describing: model.engineStates[kind]))")
+        }
+        func file(_ name: String) -> Bool { FileManager.default.fileExists(atPath: fixture.downloads.appendingPathComponent(name).path) }
+
+        // aria2: biten, hatalı (sunucuda yok), iniyor, duraklatılmış, durdurulmuş.
+        let www = try Self.folder(fixture, "www", files: ["bitti.bin": 50_000, "iniyor.bin": 20_000_000, "duraklat.bin": 20_000_000,
+                                                          "durdur.bin": 20_000_000])
+        let (_, port) = try await fixture.serve(www)
+        _ = await model.add([try Self.link(port, "bitti.bin")], directory: fixture.downloads)
+        #expect(await waitUntil(model) { Self.status(model, "bitti.bin") == .completed })
+        _ = await model.add([try Self.link(port, "yok.bin")], directory: fixture.downloads)
+        for name in ["durdur.bin", "duraklat.bin", "iniyor.bin"] {
+            _ = await model.add([try Self.link(port, name)], directory: fixture.downloads)
+            #expect(await waitUntil(model) { (model.transfers.first { $0.name == name }?.completedBytes ?? 0) > 0 }, "\(name)")
+            if name == "durdur.bin" {
+                model.requestStop([try Self.id(model, name)])
+                let stop = try #require(model.alert?.action)
+                model.alert = nil
+                stop()
+            } else if name == "duraklat.bin" {
+                model.pause([try Self.id(model, name)])
+            }
+        }
+        // Transmission: gönderilen, göndermesi durdurulmuş (bitti) ve eşi olmadığı için inmeyen torrent.
+        _ = await model.add([try Self.torrent(fixture, "gonder.bin", seeded: true)], directory: fixture.downloads)
+        _ = await model.add([try Self.torrent(fixture, "bitti-torrent.bin", seeded: true)], directory: fixture.downloads)
+        _ = await model.add([try Self.torrent(fixture, "bekle.bin", seeded: false)], directory: fixture.downloads)
+        #expect(await waitUntil(model) { Self.status(model, "bitti-torrent.bin") == .seeding })
+        let finishedTorrent = try Self.id(model, "bitti-torrent.bin")
+        model.requestStop([finishedTorrent])
+        // rclone: biten indirme ve duraklatılmış indirme.
+        let served = try Self.folder(fixture, "server", files: ["uzak-bitti.bin": 30_000, "uzak-duraklat.bin": 12_000_000])
+        try await Self.browse(fixture, served, count: 2)
+        model.download(try #require(model.browser?.entries))
+        #expect(await waitUntil(model) {
+            Self.status(model, "uzak-bitti.bin") == .completed
+                && (model.transfers.first { $0.name == "uzak-duraklat.bin" }?.completedBytes ?? 0) > 0
+        })
+        model.pause([try Self.id(model, "uzak-duraklat.bin")])
+
+        let expected: [String: TransferStatus] = [
+            "bitti.bin": .completed, "yok.bin": .failed, "iniyor.bin": .downloading, "duraklat.bin": .paused, "durdur.bin": .stopped,
+            "gonder.bin": .seeding, "bitti-torrent.bin": .completed, "bekle.bin": .downloading,
+            "uzak-bitti.bin": .completed, "uzak-duraklat.bin": .paused,
+        ]
+        let settled = await waitUntil(model, timeout: 60) { expected.allSatisfy { Self.status(model, $0.key) == $0.value } }
+        try #require(settled, "\(model.transfers.map { "\($0.name) \($0.status)" })")
+
+        // Bitmemiş işin süzgeçlerinde temizlenecek bir şey yoktur.
+        for filter in [TransferFilter.downloading, .seeding, .paused] { #expect(model.clearableTransfers(in: filter).isEmpty, "\(filter)") }
+
+        // Süzgeç: yalnızca hatalılar.
+        model.clearList(.failed)
+        #expect(model.toast?.message == settings.t(.toastCleared, 1))
+        #expect(await waitUntil(model) { Self.status(model, "yok.bin") == nil })
+        #expect(model.transfers.count == expected.count - 1)
+
+        // "Bitti" süzgeci gönderilen torrenti de gösterir; yalnızca bitenler kalkar.
+        #expect(Set(model.clearableTransfers(in: .completed).map(\.name)) == ["bitti.bin", "bitti-torrent.bin", "uzak-bitti.bin"])
+        model.clearList(.completed)
+        #expect(await waitUntil(model) { ["bitti.bin", "bitti-torrent.bin", "uzak-bitti.bin"].allSatisfy { Self.status(model, $0) == nil } })
+        #expect(await Self.engineDropped(model, finishedTorrent), "biten torrent Transmission'dan kaldırılır")
+
+        // Tümü: durdurulan da kalkar; etkin, sıradaki, gönderilen ve duraklatılanlar kalır.
+        #expect(model.clearableTransfers(in: .all).map(\.name) == ["durdur.bin"])
+        model.clearList(.all)
+        #expect(await waitUntil(model) { Self.status(model, "durdur.bin") == nil })
+        for _ in 0..<3 { await model.refresh() }
+        let kept: [String: TransferStatus] = ["iniyor.bin": .downloading, "duraklat.bin": .paused, "gonder.bin": .seeding,
+                                              "bekle.bin": .downloading, "uzak-duraklat.bin": .paused]
+        #expect(Dictionary(uniqueKeysWithValues: model.transfers.map { ($0.name, $0.status) }) == kept)
+        #expect(model.clearableTransfers(in: .all).isEmpty)
+        for name in ["gonder.bin", "iniyor.bin", "bekle.bin"] {
+            let id = try Self.id(model, name)
+            #expect(await Self.engineHas(model, id), "\(name) motorda kalır")
+        }
+
+        // Veriye dokunulmadı: biten dosyalar, torrent verisi ve durdurulan indirmenin yarım dosyası yerinde.
+        for name in ["bitti.bin", "bitti-torrent.bin", "uzak-bitti.bin", "durdur.bin", "gonder.bin"] { #expect(file(name), "\(name)") }
+    }
+
     /// Satırdaki ✕: biten aktarımlar sorulmadan listeden kalkar; bitmemişler (etkin, duraklatılmış, gönderilen) önce
     /// sorulur. "Kaldır" motoru durdurur ve veriyi bırakır; "Kaldır ve Verileri Çöp Sepeti'ne Taşı" yalnızca indirmenin
     /// kendi öğelerini taşır; yüklemelerde Çöp Sepeti seçeneği yoktur ve yerel dosyaya dokunulmaz.

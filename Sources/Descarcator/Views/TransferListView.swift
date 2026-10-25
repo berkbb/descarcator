@@ -217,7 +217,14 @@ struct TransferListView: View {
                 }
                 .listStyle(.inset(alternatesRowBackgrounds: true))
                 .accessibilityIdentifier("descarcator.transfers")
-                .contextMenu(forSelectionType: TransferID.self) { _ in } primaryAction: { ids in
+                // Satırların menüsü satırın kendisindedir; boş alanın menüsü (seçim boş) listeyi temizler.
+                .contextMenu(forSelectionType: TransferID.self) { ids in
+                    if ids.isEmpty {
+                        ClearListButton(model: model, settings: settings)
+                        Button(settings.t(.menuRemoveCompleted), systemImage: "checkmark.circle") { model.removeCompleted() }
+                            .disabled(!model.transfers.contains { $0.status == .completed })
+                    }
+                } primaryAction: { ids in
                     if let id = ids.first { model.reveal(id) }
                 }
             }
@@ -341,6 +348,23 @@ struct TransferRow: View {
         if let note = transfer.noteKey, transfer.status == .paused { parts.append(settings.note(note)) }
         if transfer.isWarning, let message = transfer.errorMessage { parts.append(OpenSafety.visibleName(message)) }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// "Listeyi Temizle": seçili süzgeçteki biten (bitti, hatalı, durduruldu) aktarımları listeden kaldırır; "Tümü"nde adı
+/// "Tümünü Temizle"dir. Araç çubuğundaki Kaldır menüsünde, listenin boş alanının menüsünde ve Aktarımlar menüsünde.
+struct ClearListButton: View {
+    let model: AppModel
+    let settings: AppSettings
+
+    var body: some View {
+        let filter = model.currentFilter
+        let name = settings.t(filter.titleKey)
+        Button(filter == .all ? settings.t(.menuClearAll) : settings.t(.menuClearFilter, name), systemImage: "xmark.bin") {
+            model.clearList(filter)
+        }
+        .help(filter == .all ? settings.t(.menuClearHelp) : settings.t(.menuClearFilterHelp, name))
+        .disabled(model.clearableTransfers(in: filter).isEmpty)
     }
 }
 

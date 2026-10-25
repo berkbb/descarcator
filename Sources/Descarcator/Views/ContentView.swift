@@ -149,6 +149,7 @@ struct ContentView: View {
                 Divider()
                 Button(settings.t(.menuRemoveCompleted), systemImage: "checkmark.circle") { model.removeCompleted() }
                     .disabled(!model.transfers.contains { $0.status == .completed })
+                ClearListButton(model: model, settings: settings)
             } label: {
                 Label(settings.t(.toolbarRemove), systemImage: "trash")
             }

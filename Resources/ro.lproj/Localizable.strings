@@ -29,6 +29,10 @@
 "menuRemove" = "Elimină din listă";
 "menuRemoveAndTrash" = "Elimină și mută datele în Coș…";
 "menuRemoveCompleted" = "Elimină din listă cele finalizate";
+"menuClearAll" = "Curăță tot";
+"menuClearFilter" = "Curăță „%@”";
+"menuClearHelp" = "Elimină din listă transferurile finalizate, eșuate și oprite. Transferurile active, în așteptare, în partajare și cele în pauză rămân: cele în pauză sunt lucru neterminat. Fișierele nu sunt atinse.";
+"menuClearFilterHelp" = "Elimină din listă transferurile finalizate, eșuate și oprite afișate în „%@”. Transferurile active, în așteptare, în partajare și cele în pauză rămân: cele în pauză sunt lucru neterminat. Fișierele nu sunt atinse.";
 "menuInspector" = "Afișează/ascunde detaliile";
 "menuWebsite" = "Site-ul Descarcator";
 "menuEngineWebsite" = "Site-ul %@";
@@ -620,3 +624,4 @@
 "removeAskMessage" = "Transferul nu s-a terminat. Elimină îl oprește și îl scoate din listă, iar datele rămân pe loc. Fișierele descărcate și cele parțiale sunt mutate în Coș doar dacă alegeți asta; nimic nu este șters definitiv. La încărcări, fișierele de pe acest Mac nu sunt atinse.";
 "removeAskButton" = "Elimină";
 "removeAskTrashButton" = "Elimină și mută datele în Coș";
+"toastCleared" = "Transferuri eliminate din listă: %ld";

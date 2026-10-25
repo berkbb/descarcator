@@ -29,6 +29,10 @@
 "menuRemove" = "Remove from List";
 "menuRemoveAndTrash" = "Remove and Move Data to Trash…";
 "menuRemoveCompleted" = "Remove Completed from List";
+"menuClearAll" = "Clear All";
+"menuClearFilter" = "Clear “%@”";
+"menuClearHelp" = "Removes completed, failed and stopped transfers from the list. Active, queued, seeding and paused transfers stay: paused ones are unfinished work. Files are not touched.";
+"menuClearFilterHelp" = "Removes the completed, failed and stopped transfers shown in “%@” from the list. Active, queued, seeding and paused transfers stay: paused ones are unfinished work. Files are not touched.";
 "menuInspector" = "Show/Hide Details";
 "menuWebsite" = "Descarcator Website";
 "menuEngineWebsite" = "%@ Website";
@@ -620,3 +624,4 @@
 "removeAskMessage" = "The transfer is not finished. Remove stops it and takes it off the list, and its data stays where it is. Downloaded and partial files are moved to the Trash only if you choose so; nothing is deleted permanently. For uploads, the files on this Mac are not touched.";
 "removeAskButton" = "Remove";
 "removeAskTrashButton" = "Remove and Move Data to Trash";
+"toastCleared" = "Transfers removed from the list: %ld";

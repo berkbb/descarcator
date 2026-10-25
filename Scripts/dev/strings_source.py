@@ -34,6 +34,10 @@ GROUPS = [
 ("menuRemove", "Listeden Kaldır", "Remove from List", "Elimină din listă"),
 ("menuRemoveAndTrash", "Kaldır ve Verileri Çöp Sepeti'ne Taşı…", "Remove and Move Data to Trash…", "Elimină și mută datele în Coș…"),
 ("menuRemoveCompleted", "Bitenleri Listeden Kaldır", "Remove Completed from List", "Elimină din listă cele finalizate"),
+("menuClearAll", "Tümünü Temizle", "Clear All", "Curăță tot"),
+("menuClearFilter", "“%@” Listesini Temizle", "Clear “%@”", "Curăță „%@”"),
+("menuClearHelp", "Biten, hatalı ve durdurulan aktarımları listeden kaldırır. Etkin, sırada bekleyen, gönderilen ve duraklatılan aktarımlar kalır: duraklatılanlar bitmemiş işlerdir. Dosyalara dokunulmaz.", "Removes completed, failed and stopped transfers from the list. Active, queued, seeding and paused transfers stay: paused ones are unfinished work. Files are not touched.", "Elimină din listă transferurile finalizate, eșuate și oprite. Transferurile active, în așteptare, în partajare și cele în pauză rămân: cele în pauză sunt lucru neterminat. Fișierele nu sunt atinse."),
+("menuClearFilterHelp", "“%@” listesindeki biten, hatalı ve durdurulan aktarımları listeden kaldırır. Etkin, sırada bekleyen, gönderilen ve duraklatılan aktarımlar kalır: duraklatılanlar bitmemiş işlerdir. Dosyalara dokunulmaz.", "Removes the completed, failed and stopped transfers shown in “%@” from the list. Active, queued, seeding and paused transfers stay: paused ones are unfinished work. Files are not touched.", "Elimină din listă transferurile finalizate, eșuate și oprite afișate în „%@”. Transferurile active, în așteptare, în partajare și cele în pauză rămân: cele în pauză sunt lucru neterminat. Fișierele nu sunt atinse."),
 ("menuInspector", "Ayrıntıları Göster/Gizle", "Show/Hide Details", "Afișează/ascunde detaliile"),
 ("menuWebsite", "Descarcator Web Sitesi", "Descarcator Website", "Site-ul Descarcator"),
 ("menuEngineWebsite", "%@ Web Sitesi", "%@ Website", "Site-ul %@"),
@@ -671,6 +675,7 @@ GROUPS = [
 ("removeAskMessage", "Aktarım henüz bitmedi. Kaldır, aktarımı durdurup listeden kaldırır; verileri yerinde kalır. İndirilen ve yarım kalan dosyalar yalnızca siz seçerseniz Çöp Sepeti'ne taşınır; hiçbir şey kalıcı olarak silinmez. Yüklemelerde bu Mac'teki dosyalara dokunulmaz.", "The transfer is not finished. Remove stops it and takes it off the list, and its data stays where it is. Downloaded and partial files are moved to the Trash only if you choose so; nothing is deleted permanently. For uploads, the files on this Mac are not touched.", "Transferul nu s-a terminat. Elimină îl oprește și îl scoate din listă, iar datele rămân pe loc. Fișierele descărcate și cele parțiale sunt mutate în Coș doar dacă alegeți asta; nimic nu este șters definitiv. La încărcări, fișierele de pe acest Mac nu sunt atinse."),
 ("removeAskButton", "Kaldır", "Remove", "Elimină"),
 ("removeAskTrashButton", "Kaldır ve Verileri Çöp Sepeti'ne Taşı", "Remove and Move Data to Trash", "Elimină și mută datele în Coș"),
+("toastCleared", "Listeden kaldırılan aktarım: %ld", "Transfers removed from the list: %ld", "Transferuri eliminate din listă: %ld"),
 ]),
 ]
 

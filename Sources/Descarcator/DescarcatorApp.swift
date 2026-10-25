@@ -221,6 +221,7 @@ struct AppCommands: Commands {
                 .disabled(!selected.contains { $0.direction == .download })
             Button(settings.t(.menuRemoveCompleted)) { model.removeCompleted() }
                 .disabled(!model.transfers.contains { $0.status == .completed })
+            ClearListButton(model: model, settings: settings)
         }
 
         CommandGroup(before: .toolbar) {

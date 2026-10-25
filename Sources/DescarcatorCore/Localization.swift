@@ -79,8 +79,9 @@ public enum LKey: String, CaseIterable, Sendable {
     // Menüler
     case menuAbout, menuAddLinks, menuOpenTorrent, menuNewConnection, menuEditConnection, menuDuplicateConnection
     case menuTransfer, menuResume, menuPause, menuResumeAll, menuPauseAll, menuRetry, menuReveal, menuCopySource
-    case menuRemove, menuRemoveAndTrash, menuRemoveCompleted, menuInspector, menuWebsite, menuEngineWebsite
-    case menuVerify, menuReannounce, panelOpenTorrent
+    case menuRemove, menuRemoveAndTrash, menuRemoveCompleted, menuClearAll, menuClearFilter, menuClearHelp
+    case menuClearFilterHelp, menuInspector, menuWebsite, menuEngineWebsite, menuVerify, menuReannounce
+    case panelOpenTorrent
     // Araç çubuğu
     case toolbarAddLinks, toolbarOpenTorrent, toolbarNewConnection, toolbarResume, toolbarPause, toolbarRemove
     case toolbarInspector, statusBarDownload, statusBarUpload
@@ -222,5 +223,5 @@ public enum LKey: String, CaseIterable, Sendable {
     // Aktarım listesi
     case rowStop, rowStopSeeding, rowRemoveAsk, stopTitleOne, stopTitleMany, stopMessage, stopMessageRclone
     case stopButton, stopAndTrashButton, removeAskTitleOne, removeAskTitleMany, removeAskMessage, removeAskButton
-    case removeAskTrashButton
+    case removeAskTrashButton, toastCleared
 }

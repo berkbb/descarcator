@@ -29,6 +29,10 @@
 "menuRemove" = "Listeden Kaldır";
 "menuRemoveAndTrash" = "Kaldır ve Verileri Çöp Sepeti'ne Taşı…";
 "menuRemoveCompleted" = "Bitenleri Listeden Kaldır";
+"menuClearAll" = "Tümünü Temizle";
+"menuClearFilter" = "“%@” Listesini Temizle";
+"menuClearHelp" = "Biten, hatalı ve durdurulan aktarımları listeden kaldırır. Etkin, sırada bekleyen, gönderilen ve duraklatılan aktarımlar kalır: duraklatılanlar bitmemiş işlerdir. Dosyalara dokunulmaz.";
+"menuClearFilterHelp" = "“%@” listesindeki biten, hatalı ve durdurulan aktarımları listeden kaldırır. Etkin, sırada bekleyen, gönderilen ve duraklatılan aktarımlar kalır: duraklatılanlar bitmemiş işlerdir. Dosyalara dokunulmaz.";
 "menuInspector" = "Ayrıntıları Göster/Gizle";
 "menuWebsite" = "Descarcator Web Sitesi";
 "menuEngineWebsite" = "%@ Web Sitesi";
@@ -620,3 +624,4 @@
 "removeAskMessage" = "Aktarım henüz bitmedi. Kaldır, aktarımı durdurup listeden kaldırır; verileri yerinde kalır. İndirilen ve yarım kalan dosyalar yalnızca siz seçerseniz Çöp Sepeti'ne taşınır; hiçbir şey kalıcı olarak silinmez. Yüklemelerde bu Mac'teki dosyalara dokunulmaz.";
 "removeAskButton" = "Kaldır";
 "removeAskTrashButton" = "Kaldır ve Verileri Çöp Sepeti'ne Taşı";
+"toastCleared" = "Listeden kaldırılan aktarım: %ld";
