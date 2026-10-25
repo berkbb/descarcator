@@ -53,6 +53,17 @@ import Testing
         }
     }
 
+    /// Sabit genişlikli yeni görünümler (Ayarlar › Birimler 600 nk, menü çubuğu penceresi 320 nk; her durumda birimler ve
+    /// son açılanlar, uzun adlar) gerçek bir AppKit penceresinde istisnasız düzenlenir ve genişliklerini aşmaz.
+    @Test(arguments: ["tr", "en", "ro"])
+    func fixedWidthVolumeViewsLayOut(language: String) async {
+        await #expect(processExitsWith: .success) { [language] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            let code = await MainActor.run { WindowLayoutHarness.runFixedWidthViews(language: language) }
+            exit(code)
+        }
+    }
+
     /// Uzak tarayıcının sayfaları (önceki sürümler…) küçük ekranlarda da sığar: uzun listeler kendi içinde kaydırılır.
     @Test(arguments: WindowLayoutHarness.Scenario.browserSheets, [560, 640, 760])
     func browserSheetsFitSmallScreens(scenario: WindowLayoutHarness.Scenario, screenHeight: Int) async {
@@ -266,6 +277,61 @@ enum WindowLayoutHarness {
             FinderVolume(name: "test1-omnedrive with a very long connection name for the sidebar", mountPoint: point("o"),
                          state: .failed("Failed to create file system: couldn't fetch token: a long server message that goes on")),
         ]
+    }
+
+    /// Ayarlar › Birimler ve menü çubuğu penceresi, birimler ve geçmişle. - Returns: 0 başarı; 6 görünüm genişliğini aştı.
+    static func runFixedWidthViews(language: String) -> Int32 {
+        let suite = "DescarcatorLayout-\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: support)
+        }
+        let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+        settings.language = AppLanguage(rawValue: language) ?? .tr
+        settings.mountFolderPath = "/Users/someone/Library/Mobile Documents/a very long folder name for mounted volumes/Volumes.noindex"
+        let model = AppModel(settings: settings, supportDirectory: support,
+                             keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")))
+        model.engineStates = [.aria2: .running(version: "1.37.0"), .transmission: .running(version: "4.1.4"),
+                              .rclone: .running(version: "v1.75.2")]
+        let long = "test1-omnedrive with a very long connection name for the sidebar"
+        model.remotesForPreview([RemoteConnection(name: "tst-google", type: "drive"), RemoteConnection(name: "babadogan2", type: "ftp"),
+                                 RemoteConnection(name: long, type: "onedrive"), RemoteConnection(name: "unmounted", type: "sftp")])
+        model.volumesForPreview(sampleVolumes(mountedName: "tst-google", root: support))
+        var history = ConnectionHistory()
+        history.record(remote: long, path: "Documents/Projects/2026/A folder with a long name that keeps going")
+        history.record(remote: "babadogan2", path: "public_html")
+        settings.connectionHistory = history
+        _ = NSApplication.shared
+        for (view, width) in [(AnyView(VolumeSettings()), 600), (AnyView(MenuBarContent()), 320)] {
+            let controller = NSHostingController(rootView: view.environment(model).environment(settings).frame(width: CGFloat(width)))
+            let window = OffscreenWindow(contentViewController: controller)
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+            window.orderFrontRegardless()
+            for _ in 0..<3 {
+                window.layoutIfNeeded()
+                window.displayIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            }
+            // Görünüm genişliğini aşmaz ve içerik gerçekten düzenlendi (birimler ve geçmiş satırları yüksekliği doldurur).
+            let fits = window.frame.width <= CGFloat(width) + 1 && controller.view.fittingSize.height > 200
+            if let directory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"], let content = window.contentView,
+               let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
+                content.cacheDisplay(in: content.bounds, to: rep)
+                try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory)
+                    .appendingPathComponent("\(language)-fixed-\(width).png"))
+            }
+            window.close()
+            guard fits else {
+                FileHandle.standardError.write(Data("view \(Int(window.frame.width))x\(Int(controller.view.fittingSize.height)) for \(width)\n".utf8))
+                return 6
+            }
+        }
+        return 0
     }
 
     /// Çıkış bekleme penceresi uygulamadaki gibi bir panelde: ekran yüksekliğine sığmalı (4) ve düzen istisnasız bitmeli.
