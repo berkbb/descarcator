@@ -120,6 +120,9 @@ import Testing
         #expect(transfer.localPath?.path == "/tmp/dl/Ubuntu")
         #expect(transfer.addedAt == Date(timeIntervalSince1970: 1_700_000_000))
         #expect(transfer.finishedAt == nil)
+        #expect(transfer.receivedBytes == 0)
+        #expect(TransmissionMapper.transfer(from: torrent(["downloadedEver": 400]))?.receivedBytes == 400)
+        #expect(TransmissionClient.listFields.contains("downloadedEver"))
     }
 
     @Test func mapsStatusCodesAndErrors() {
@@ -610,6 +613,17 @@ import Testing
         transfer.status = .completed
         record.update(from: transfer)
         #expect(record.status == .completed)
+
+        // Diskte tam olan, yeni eklenmiş bir torrent önce doğrulanır: doğrulama eksik veri sayılmaz (karantina yok); eşlerden
+        // alınan bayt ise indirmedir (iki yenileme arasında biten indirme de karantinaya alınır).
+        var seed = TransferRecord(id: TransferID(engine: .transmission, native: "h"), name: "seed", status: .fetchingMetadata)
+        seed.update(from: Transfer(id: seed.id, name: "seed.bin", status: .checking, totalBytes: 10, completedBytes: 4))
+        seed.update(from: Transfer(id: seed.id, name: "seed.bin", status: .seeding, totalBytes: 10, completedBytes: 10))
+        #expect(!seed.sawIncomplete)
+        var fast = TransferRecord(id: TransferID(engine: .transmission, native: "f"), name: "fast", status: .fetchingMetadata)
+        fast.update(from: Transfer(id: fast.id, name: "fast.bin", status: .checking, totalBytes: 10))
+        fast.update(from: Transfer(id: fast.id, name: "fast.bin", status: .seeding, totalBytes: 10, completedBytes: 10, receivedBytes: 10))
+        #expect(fast.sawIncomplete)
     }
 }
 

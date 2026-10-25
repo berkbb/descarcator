@@ -103,7 +103,10 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         completedBytes = transfer.completedBytes
         if transfer.source != nil, source == nil { source = transfer.source }
         errorMessage = transfer.status == .failed ? transfer.errorMessage : nil
-        if !transfer.status.isDone { sawIncomplete = true }
+        // Eksik veri görülen (ya da eşlerden veri alan) indirme bitince karantinaya alınır. Doğrulama (checking) eksik veri
+        // göstermez: diskte tam olan, yeni eklenmiş bir torrent önce doğrulanır ve hemen bakılırsa bu sırada görülür
+        // (reflexion 39); eşlerden gelen her bayt (`receivedBytes`) ise indirmedir, iki yenileme arasında biten indirme de.
+        if (!transfer.status.isDone && transfer.status != .checking) || transfer.receivedBytes > 0 { sawIncomplete = true }
         // Motorun bilmediği notlar korunur: duraklatılınca baştan aktarılacak dosya (duraklatılmışken) ve klasör izni bekleyen
         // aktarım (uygulama izni verip aktarımı başlatana kadar; durdurulmuş bir torrent "bitmiş" de görünebilir).
         if note == .waitingForFolderAccess { return }

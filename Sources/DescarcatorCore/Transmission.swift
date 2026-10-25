@@ -21,7 +21,7 @@ public actor TransmissionClient {
         "hashString", "name", "status", "error", "errorString", "totalSize", "sizeWhenDone", "leftUntilDone",
         "percentDone", "metadataPercentComplete", "rateDownload", "rateUpload", "eta", "uploadedEver", "uploadRatio",
         "peersConnected", "peersSendingToUs", "peersGettingFromUs", "downloadDir", "addedDate", "doneDate",
-        "magnetLink", "queuePosition", "isFinished",
+        "magnetLink", "queuePosition", "isFinished", "downloadedEver",
     ]
     public static let detailFields: [JSONValue] = listFields + ["files", "fileStats"]
 
@@ -185,7 +185,8 @@ public enum TransmissionMapper {
             finishedAt: date(torrent["doneDate"]),
             queuePosition: torrent["queuePosition"]?.int,
             files: files,
-            isWarning: error == 1 || error == 2
+            isWarning: error == 1 || error == 2,
+            receivedBytes: torrent["downloadedEver"]?.int64 ?? 0
         )
     }
 
