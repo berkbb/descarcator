@@ -97,7 +97,7 @@ public enum LKey: String, CaseIterable, Sendable {
     // Aktarım durumu
     case statusQueued, statusFetchingMetadata, statusChecking, statusDownloading, statusUploading, statusSeeding
     case statusPaused, statusCompleted, statusFailed, statusStopped, progressOf, progressRemaining, progressPeers
-    case progressRatio, noteInterrupted, noteMissingInEngine, noteRestartsCurrentFile
+    case progressRatio, noteInterrupted, noteMissingInEngine, noteRestartsCurrentFile, noteWaitingForFolderAccess
     // Ayrıntılar
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
@@ -159,9 +159,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case toastDefaultApp, quitConfirmTitle, quitConfirmMessage, quitConfirmButton, quitConfirmSuppress
     // Hatalar
     case errorTitle, errorAddTitle, errorEngineNotFound, errorEngineLaunch, errorEngineNotResponding
-    case errorEngineUnreachable, errorUnauthorized, errorHTTP, errorInvalidResponse, errorRclonePasswordMissing
-    case errorKeychain, errorRclonePasswordCharacters, errorRcloneEncryption, errorInvalidPath, errorSaveFailed
-    case errorStoreCorrupt
+    case errorSandboxUnavailable, errorSandboxFailed, sandboxFailedTitle, sandboxFailedMessage, sandboxRunWithout
+    case uploadProtectedTitle, uploadProtectedMessage, errorEngineUnreachable, errorUnauthorized, errorHTTP
+    case errorInvalidResponse, errorRclonePasswordMissing, errorKeychain, errorRclonePasswordCharacters
+    case errorRcloneEncryption, errorInvalidPath, errorSaveFailed, errorStoreCorrupt
     // Ayarlar
     case settingsGeneral, settingsTransfers, settingsTorrents, settingsConnections, settingsEngines, settingsLanguage
     case languageSystem, restartWarningTitle, restartMenuBarNotice, settingsAppearance, appearanceSystem
@@ -179,7 +180,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsDiscoverNearby, settingsDiscoverNearbyNote, settingsRcloneEncryptNote, settingsRcloneTerminal
     case settingsRcloneTerminalNote, settingsRcloneCopy, settingsEngineStatus, settingsEnginePath
     case settingsEngineSource, settingsEngineBundled, settingsEngineCustom, settingsEngineChoose
-    case settingsEngineChooseMessage, settingsEngineUseBundled, settingsEnginesNote
+    case settingsEngineChooseMessage, settingsEngineUseBundled, settingsEngineSandbox, settingsEngineSandboxOff
+    case settingsEngineSandboxNote, settingsEnginesNote
     // Hakkında ve lisanslar
     case aboutVersion, aboutPoweredBy, aboutEngineCredit, aboutRepository, aboutCopyright, aboutAppLicense
     case aboutAria2License, aboutTransmissionLicense, aboutRcloneLicense, aboutNotices, licensePublisher, licenseLabel

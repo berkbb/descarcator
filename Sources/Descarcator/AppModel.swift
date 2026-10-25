@@ -148,8 +148,8 @@ final class AppModel {
 
     // MARK: Aktarımlar
     private(set) var transfers: [Transfer] = []
-    @ObservationIgnored private var records: [TransferID: TransferRecord] = [:]
-    @ObservationIgnored private var recordsDirty = false
+    @ObservationIgnored var records: [TransferID: TransferRecord] = [:]
+    @ObservationIgnored var recordsDirty = false
     @ObservationIgnored private var lastSave = Date.distantPast
     /// Kullanıcının listeden kaldırdığı aktarımlar: motor bırakırken başlamış bir yenileme eski durumu birleştirip kaydı
     /// geri getirmez (aria2'de sonra "motorda yok" hatası olurdu). Aynı torrent yeniden eklenince çıkarılır.
@@ -273,6 +273,26 @@ final class AppModel {
     /// Açılışta geri yüklenen klasör; listelenemezse başlangıç klasörüne dönülür.
     @ObservationIgnored var restoringPath: (remote: String, path: String)?
 
+    // MARK: Motor kum havuzu (madde 1)
+    /// Kişisel verileri korunan ev klasörü (testler sahte bir ev klasörü verebilir).
+    @ObservationIgnored var sandboxHome = FileManager.default.homeDirectoryForCurrentUser
+    /// `sandbox-exec` (testler bulunmayan bir yol vererek kum havuzunun başlatılamadığı durumu dener).
+    @ObservationIgnored var sandboxLauncher = EngineSandbox.launcher
+    /// Çalışan motorların kum havuzları (yalnızca kum havuzunda çalışanlar).
+    @ObservationIgnored var activeSandboxes: [EngineKind: EngineSandbox] = [:]
+    /// Bu oturumda istenen, kum havuzunun henüz kapsamadığı indirme klasörleri.
+    @ObservationIgnored var pendingFolderGrants: [EngineKind: Set<String>] = [:]
+    /// Son denenen eksik izinler (kapsanamayan bir yol motoru durmadan yeniden başlatmasın).
+    @ObservationIgnored var sandboxGrantAttempts: [EngineKind: String] = [:]
+    /// Kum havuzu için yeniden başlatılan motorlar.
+    @ObservationIgnored var sandboxRestarts: Set<EngineKind> = []
+    /// rclone yapılandırmasının adını verdiği yerel yollar (`RcloneConfigPaths`).
+    @ObservationIgnored var rcloneConfigPaths: RcloneConfigPaths?
+    /// Parola komutunun okuduğu anahtar zinciri dosyaları.
+    @ObservationIgnored var rcloneKeychainFiles: [URL] = []
+    /// Kum havuzunda başlatılamayan motorlar ve nedenleri (tek bir uyarıda gösterilir).
+    @ObservationIgnored var sandboxFailures: [EngineKind: String] = [:]
+
     // MARK: Sayfalar ve bildirimler
     var addLinksRequest: AddLinksRequest?
     var newConnectionRequest: NewConnectionRequest?
@@ -284,6 +304,8 @@ final class AppModel {
     var restartNoticeVisible = false
 
     @ObservationIgnored private var launched = false
+    /// Açılışta üç motor başlatıldı (kum havuzu hataları ondan sonra tek tek gösterilir).
+    @ObservationIgnored private var launchedEngines = false
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var pendingOpens: [URL] = []
@@ -356,8 +378,15 @@ final class AppModel {
         async let rcloneStarted: Void = startEngine(.rclone)
         async let staleRecovered: String? = recoverStaleMounts()
         let (_, _, _, staleReport) = await (aria2Started, transmissionStarted, rcloneStarted, staleRecovered)
+        launchedEngines = true
+        presentSandboxFailures()
+        if engineStates[.rclone]?.isRunning == true {
+            await refreshRemotes()
+            // rclone yapılandırması kum havuzunun henüz kapsamadığı bir anahtar dosyası ya da yerel klasör adlandırıyorsa
+            // rcd, tarayıcı ve birimler açılmadan önce yeniden başlatılır.
+            await reconcileSandboxGrants()
+        }
         startRefreshing()
-        if engineStates[.rclone]?.isRunning == true { await refreshRemotes() }
         if settings.discoverNearbyServers { startNearbyDiscovery() }
         refreshLoginItemStatus()
         let opens = pendingOpens
@@ -388,22 +417,34 @@ final class AppModel {
             switch kind {
             case .aria2:
                 version = try await aria2.start(executable: info.url, downloadDirectory: settings.downloadDirectory,
-                                                settings: settings.aria2Settings, onExit: onExit)
+                                                settings: settings.aria2Settings, sandbox: sandboxSetup(for: .aria2), onExit: onExit)
+                activeSandboxes[.aria2] = await aria2.sandbox
             case .transmission:
                 version = try await transmission.start(executable: info.url, downloadDirectory: settings.downloadDirectory,
-                                                       settings: settings.transmissionSettings, onExit: onExit)
+                                                       settings: settings.transmissionSettings, sandbox: sandboxSetup(for: .transmission),
+                                                       onExit: onExit)
+                activeSandboxes[.transmission] = await transmission.sandbox
             case .rclone:
                 let passwordCommand = try await prepareRcloneConfig(executable: info.url)
                 rclonePasswordCommand = passwordCommand
+                await prepareRcloneSandbox(passwordCommand: passwordCommand)
                 version = try await rclone.start(executable: info.url, configFile: settings.rcloneConfigURL,
-                                                 passwordCommand: passwordCommand, onExit: onExit)
+                                                 passwordCommand: passwordCommand, sandbox: sandboxSetup(for: .rclone), onExit: onExit)
+                activeSandboxes[.rclone] = await rclone.sandbox
                 try? await rclone.client?.setBandwidth(download: Int64(settings.downloadLimitKB) * 1000,
                                                        upload: Int64(settings.uploadLimitKB) * 1000)
                 watchRcloneConfig()
             }
             engineStates[kind] = .running(version: version.isEmpty ? info.version : version)
+            sandboxFailures[kind] = nil
         } catch {
             engineStates[kind] = .failed(message: settings.engineError(error))
+            // Kum havuzu yüzünden başlamadıysa kullanıcı seçer; kum havuzu hiçbir zaman sessizce kapatılmaz. Açılışta üç
+            // motorun hataları tek uyarıda toplanır.
+            if isSandboxed(kind), Self.isSandboxProblem(error) {
+                sandboxFailures[kind] = settings.engineError(error)
+                if launchedEngines { presentSandboxFailures() }
+            }
         }
     }
 
@@ -420,12 +461,13 @@ final class AppModel {
         }
     }
 
-    private func stopEngine(_ kind: EngineKind) async {
+    func stopEngine(_ kind: EngineKind) async {
         switch kind {
         case .aria2: await aria2.stop()
         case .transmission: await transmission.stop()
         case .rclone: await rclone.stop()
         }
+        activeSandboxes[kind] = nil
         engineStates[kind] = .stopped
     }
 
@@ -522,6 +564,7 @@ final class AppModel {
         }
 
         merge(live: live, liveEngines: liveEngines)
+        await reconcileSandboxGrants()
         await startQueuedRcloneTransfers()
         await updateSessions()
         await refreshVolumes()
@@ -586,6 +629,7 @@ final class AppModel {
                 transfer.finishedAt = transfer.finishedAt ?? record.finishedAt
                 if transfer.source == nil { transfer.source = record.source }
                 if transfer.status == .failed, transfer.noteKey == nil { transfer.noteKey = record.note }
+                if transfer.noteKey == nil, record.note == .waitingForFolderAccess { transfer.noteKey = .waitingForFolderAccess }
                 result.append(transfer)
             } else if id.engine == .rclone, let progress = rcloneProgress[id] {
                 var transfer = record.transfer
@@ -730,7 +774,8 @@ final class AppModel {
     }
 
     private func startQueuedRcloneTransfers() async {
-        guard engineStates[.rclone]?.isRunning == true, let client = await rclone.client else { return }
+        // Kum havuzu için yeniden başlatılırken iş başlatılmaz (durdurulan rcd işi keserdi).
+        guard engineStates[.rclone]?.isRunning == true, !sandboxRestarts.contains(.rclone), let client = await rclone.client else { return }
         let running = records.values.filter { $0.id.engine == .rclone && $0.status.isActive && $0.status != .queued }.count
         var slots = settings.maxActiveDownloads - running
         guard slots > 0 else { return }
@@ -739,6 +784,14 @@ final class AppModel {
             .sorted { $0.addedAt < $1.addedAt }
         for record in queued where slots > 0 {
             guard let spec = record.rclone else { continue }
+            // Kum havuzu klasöre henüz yazdırmıyor: rclone boşalınca yeniden başlatılır (`reconcileSandboxGrants`).
+            if waitsForFolderAccess(record) {
+                if records[record.id]?.note != .waitingForFolderAccess {
+                    records[record.id]?.note = .waitingForFolderAccess
+                    recordsDirty = true
+                }
+                continue
+            }
             // Başlatma çağrısı beklenirken kayıt artık sırada değildir (başka bir geçiş onu yeniden başlatmasın).
             records[record.id]?.status = record.direction == .upload ? .uploading : .downloading
             records[record.id]?.sawIncomplete = true
@@ -787,34 +840,42 @@ final class AppModel {
         var failed: [ClassifiedLink] = []
         var added = 0
         var duplicates = 0
+        // Kum havuzu klasöre henüz izin vermiyorsa (motor meşgul) aktarım duraklatılmış eklenir ve klasör izni bekler.
+        var waits: [EngineKind: Bool] = [:]
+        for kind in Set(links.compactMap { Self.engine(for: $0.kind) }) {
+            waits[kind] = await !prepareFolderAccess(directory, for: kind)
+        }
+        let note: (EngineKind) -> TransferNote? = { waits[$0] == true ? .waitingForFolderAccess : nil }
         for link in links {
             do {
                 switch link.kind {
                 case .web:
                     guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
-                    let gid = try await client.addURIs([link.text], directory: directory)
+                    let gid = try await client.addURIs([link.text], directory: directory, paused: waits[.aria2] == true)
                     insertRecord(TransferRecord(id: TransferID(engine: .aria2, native: gid),
                                                 name: Aria2Mapper.nameFromURI(link.text) ?? link.text, status: .queued,
-                                                source: link.text, directory: directory.path, sawIncomplete: true))
+                                                source: link.text, directory: directory.path, note: note(.aria2), sawIncomplete: true))
                 case .metalinkFile:
                     guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
                     let data = try Self.readSmallFile(URL(fileURLWithPath: link.text))
-                    for gid in try await client.addMetalink(data, directory: directory) {
+                    for gid in try await client.addMetalink(data, directory: directory, paused: waits[.aria2] == true) {
                         insertRecord(TransferRecord(id: TransferID(engine: .aria2, native: gid), name: gid, status: .queued,
-                                                    source: link.text, directory: directory.path, sawIncomplete: true))
+                                                    source: link.text, directory: directory.path, note: note(.aria2), sawIncomplete: true))
                     }
                 case .magnet, .torrentURL, .torrentFile:
                     guard let client = await transmission.client else { throw EngineError.notFound(.transmission) }
+                    let paused = waits[.transmission] == true
                     let result = link.kind == .torrentFile
-                        ? try await client.add(metainfo: try Self.readSmallFile(URL(fileURLWithPath: link.text)), directory: directory)
-                        : try await client.add(link: link.text, directory: directory)
+                        ? try await client.add(metainfo: try Self.readSmallFile(URL(fileURLWithPath: link.text)), directory: directory,
+                                               paused: paused)
+                        : try await client.add(link: link.text, directory: directory, paused: paused)
                     if result.isDuplicate {
                         duplicates += 1
                         continue
                     }
                     insertRecord(TransferRecord(id: TransferID(engine: .transmission, native: result.hash), name: result.name,
                                                 status: .fetchingMetadata, source: link.kind == .torrentFile ? nil : link.text,
-                                                directory: directory.path))
+                                                directory: directory.path, note: note(.transmission)))
                 case .unsupported:
                     failed.append(link)
                     continue
@@ -832,11 +893,20 @@ final class AppModel {
         return failed
     }
 
+    /// Bağlantının motoru (desteklenmeyen bağlantılarda nil).
+    static func engine(for kind: LinkKind) -> EngineKind? {
+        switch kind {
+        case .web, .metalinkFile: .aria2
+        case .magnet, .torrentURL, .torrentFile: .transmission
+        case .unsupported: nil
+        }
+    }
+
     func insertRecord(_ record: TransferRecord) {
         removedTransfers.remove(record.id)
         if var existing = records[record.id] {
             existing.status = record.status
-            existing.note = nil
+            existing.note = record.note
             records[record.id] = existing
         } else {
             records[record.id] = record
@@ -935,10 +1005,11 @@ final class AppModel {
                     case .aria2:
                         if transfer.status == .failed {
                             try await retryAria2(transfer)
-                        } else {
+                        } else if await !mustWaitForFolderAccess(transfer) {
                             try await aria2.client?.unpause(transfer.id.native)
                         }
-                    case .transmission: try await transmission.client?.start([transfer.id.native])
+                    case .transmission:
+                        if await !mustWaitForFolderAccess(transfer) { try await transmission.client?.start([transfer.id.native]) }
                     case .rclone:
                         records[transfer.id]?.status = .queued
                         records[transfer.id]?.errorMessage = nil
@@ -951,6 +1022,16 @@ final class AppModel {
             }
             await refresh()
         }
+    }
+
+    /// Kum havuzu aktarımın klasörüne henüz yazdırmıyor ve motor meşgul: aktarım duraklatılmış kalır, klasör izni bekler
+    /// (motor boşalınca yeniden başlatılır ve aktarım kendiliğinden başlar).
+    private func mustWaitForFolderAccess(_ transfer: Transfer) async -> Bool {
+        guard let record = records[transfer.id], let folder = sandboxFolders(for: record).first else { return false }
+        if await prepareFolderAccess(folder, for: transfer.engine) { return false }
+        records[transfer.id]?.note = .waitingForFolderAccess
+        recordsDirty = true
+        return true
     }
 
     /// Hatalı ya da motorun tanımadığı aria2 indirmesi aynı bağlantıyla yeniden eklenir; yarım dosya (.aria2 denetim
@@ -980,8 +1061,21 @@ final class AppModel {
 
     func resumeAll() {
         Task {
-            try? await aria2.client?.unpauseAll()
-            try? await transmission.client?.start(nil)
+            // Klasör izni bekleyen aktarımlar duraklatılmış kalır (motor onlara henüz yazamaz).
+            let waiting = Set(records.values.filter { $0.note == .waitingForFolderAccess }.map(\.id))
+            if waiting.contains(where: { $0.engine == .aria2 }) {
+                for transfer in transfers where transfer.engine == .aria2 && transfer.status == .paused && !waiting.contains(transfer.id) {
+                    try? await aria2.client?.unpause(transfer.id.native)
+                }
+            } else {
+                try? await aria2.client?.unpauseAll()
+            }
+            if waiting.contains(where: { $0.engine == .transmission }) {
+                let hashes = transfers.filter { $0.engine == .transmission && !waiting.contains($0.id) }.map(\.id.native)
+                if !hashes.isEmpty { try? await transmission.client?.start(hashes) }
+            } else {
+                try? await transmission.client?.start(nil)
+            }
             resume(Set(transfers.filter { $0.engine == .rclone && $0.status == .paused }.map(\.id)))
             await refresh()
         }
@@ -1464,7 +1558,10 @@ final class AppModel {
 
     func refreshRemotes() async {
         guard let client = await rclone.client else { return }
-        if let list = try? await client.remotes() {
+        var pathsChanged = false
+        if let (list, paths) = try? await client.remotesAndPaths(home: FileManager.default.homeDirectoryForCurrentUser) {
+            // Yapılandırma kum havuzunun kapsamadığı bir yerel klasör ya da anahtar dosyası adlandırıyor olabilir.
+            pathsChanged = rcloneConfigPathsChanged(paths)
             // Kurulumu süren yeni bağlantı gizlenir; yeniden oturum açılan bağlantı listede kalır.
             let settingUp = remoteSetup.flatMap { $0.mode == .create ? $0.name : nil }
             let hidden = removingRemotes.union(settingUp.map { [$0] } ?? [])
@@ -1479,6 +1576,8 @@ final class AppModel {
             sidebarSelection = .filter(.all)
             browser = nil
         }
+        // rclone boştaysa kum havuzu hemen genişletilir (bağlantı listesi yenilenip tarayıcı açılmadan önce).
+        if pathsChanged, !sandboxRestarts.contains(.rclone) { await reconcileSandboxGrants() }
     }
 
     /// Bağlantıyı tarayıcıda açar. - Parameter path: Açılacak klasör (geçmiş, son bağlantı); verilmezse tarayıcı bu

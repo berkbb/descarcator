@@ -93,6 +93,7 @@
 "noteInterrupted" = "Uygulama kapanırken sürüyordu; sürdürülebilir.";
 "noteMissingInEngine" = "Motor bu indirmeyi artık tanımıyor; yeniden denenebilir.";
 "noteRestartsCurrentFile" = "Sürdürülünce yarım kalan dosya baştan aktarılır.";
+"noteWaitingForFolderAccess" = "Klasörüne yazma izni bekleniyor: motorun süren aktarımları bitince motor bu klasöre izinle yeniden başlatılır ve aktarım başlar.";
 "detailNoSelection" = "Ayrıntıları görmek için bir aktarım seçin.";
 "detailEngine" = "Motor";
 "detailDirection" = "Yön";
@@ -360,6 +361,13 @@
 "errorEngineNotFound" = "%@ uygulama paketinde bulunamadı. Descarcator'ı yeniden indirin ya da Ayarlar › Motorlar'dan bir dosya seçin.";
 "errorEngineLaunch" = "Motor başlatılamadı: %@";
 "errorEngineNotResponding" = "Motor zamanında yanıt vermedi.";
+"errorSandboxUnavailable" = "Kum havuzu aracı (/usr/bin/sandbox-exec) bulunamadı.";
+"errorSandboxFailed" = "Motor kum havuzunda başlatılamadı: %@";
+"sandboxFailedTitle" = "%@ kum havuzunda başlatılamadı";
+"sandboxFailedMessage" = "Kum havuzu motoru kişisel dosyalarınızdan uzak tutar ve yalnızca kendi klasörlerine yazdırır. Motoru kum havuzu olmadan çalıştırabilirsiniz: o zaman dosyalarınıza Descarcator kadar erişebilir. Kum havuzunu Ayarlar › Motorlar'da yeniden açabilirsiniz.";
+"sandboxRunWithout" = "Kum Havuzu Olmadan Çalıştır";
+"uploadProtectedTitle" = "Korunan klasördeki öğe yüklenmedi";
+"uploadProtectedMessage" = "“%1$@” kişisel veri tutan bir klasörde (%2$@). rclone'un kum havuzu bu klasörleri okumaz. Öğeyi önce başka bir klasöre kopyalayın ya da Ayarlar › Motorlar'da rclone'un kum havuzunu kapatın.";
 "errorEngineUnreachable" = "Motora ulaşılamıyor.";
 "errorUnauthorized" = "Motor isteği reddetti (kimlik doğrulama).";
 "errorHTTP" = "Motor beklenmeyen bir yanıt verdi (HTTP %ld).";
@@ -446,6 +454,9 @@
 "settingsEngineChoose" = "Başka Dosya Seç…";
 "settingsEngineChooseMessage" = "%@ çalıştırılabilir dosyasını seçin";
 "settingsEngineUseBundled" = "Uygulamadakini Kullan";
+"settingsEngineSandbox" = "Kum havuzunda çalıştır";
+"settingsEngineSandboxOff" = "Kum havuzu kapalı: motor dosyalarınıza Descarcator kadar erişebilir.";
+"settingsEngineSandboxNote" = "Kum havuzunda her motor yalnızca kendi klasörlerine ve kendisine verilen indirme klasörlerine yazabilir, kişisel verileri (SSH anahtarları, anahtar zincirleri, tarayıcı profilleri, Mail, Mesajlar) okuyamaz ve başka program başlatamaz. Yeni bir klasöre indirme, motorun süren aktarımları bitince motoru o klasöre izinle yeniden başlatır. rclone'un Finder birimleri rclone'un ayarını izler. Ayar değişince motor yeniden başlatılır.";
 "settingsEnginesNote" = "Motorlar ayrı programlar olarak, yalnızca bu Mac'te (127.0.0.1) parola korumalı bir denetim kanalıyla çalışır. Uygulama kapanınca ya da çökünce durdurulurlar.";
 "aboutVersion" = "Sürüm %1$@ (%2$@)";
 "aboutPoweredBy" = "Uygulamayla gelen motorlar";

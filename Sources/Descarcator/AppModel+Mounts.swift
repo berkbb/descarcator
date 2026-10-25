@@ -93,13 +93,18 @@ extension AppModel {
         do {
             try PrivateFiles.directory(mountCacheDirectory)
             try await service.start(executable: executable, configFile: settings.rcloneConfigURL, passwordCommand: rclonePasswordCommand,
-                                    options: mountOptions) { [weak self] diagnostic, unexpected in
+                                    options: mountOptions, sandbox: mountSandboxSetup()) { [weak self] diagnostic, unexpected in
                 Task { @MainActor in self?.mountExited(name, service: service, diagnostic: diagnostic, unexpected: unexpected) }
             }
         } catch {
             if mountServices[name] === service { mountServices[name] = nil }
             MountRecovery.removeEmptyMountPoint(target)
             mountFailed(name, message: settings.engineError(error), atLaunch: atLaunch)
+            // Birimler rclone'un kum havuzu ayarını izler: kum havuzu yüzünden bağlanamadıysa kullanıcıya sorulur.
+            if !atLaunch, isSandboxed(.rclone), Self.isSandboxProblem(error) {
+                sandboxFailures[.rclone] = settings.engineError(error)
+                presentSandboxFailures()
+            }
             return false
         }
         guard mountServices[name] === service else { return false }

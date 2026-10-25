@@ -267,7 +267,7 @@ import Testing
 
         let service = RcloneService(stateDirectory: workspace.url("state"))
         _ = try await service.start(executable: rclone, configFile: config, passwordCommand: keychain.passwordCommandValue(for: config),
-                                    onExit: { _ in })
+                                    sandbox: testSandbox(workspace, readable: await keychain.keychainFiles()), onExit: { _ in })
         let client = try #require(await service.client)
         #expect(try await client.remotes().map(\.name) == ["eski"])
         try await client.createRemote(name: "yeni", type: "alias", parameters: ["remote": remoteRoot.path])

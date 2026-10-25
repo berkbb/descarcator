@@ -217,6 +217,9 @@ public enum TransferNote: String, Codable, Sendable {
     case missingInEngine
     /// rclone aktarımı duraklatılınca yarım kalan dosya sürdürülürken baştan alınır.
     case restartsCurrentFile
+    /// Motorun kum havuzu klasöre henüz yazdırmıyor: motor süren aktarımlarını bitirince klasöre izinle yeniden başlatılır
+    /// ve aktarım başlar (madde 1).
+    case waitingForFolderAccess
 }
 
 /// Kenar çubuğundaki süzgeçler (Transmission'daki gibi).

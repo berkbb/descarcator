@@ -68,15 +68,23 @@ public actor TransmissionClient {
     }
 
     /// Magnet bağlantısı ya da .torrent adresi ekler (adresi daemon indirir).
-    public func add(link: String, directory: URL) async throws -> Added {
-        try Self.added(try await call("torrent-add", ["filename": .string(link), "download-dir": .string(directory.path)], timeout: 60))
+    /// - Parameter paused: Durdurulmuş eklenir; kum havuzu klasöre henüz izin vermiyorsa.
+    public func add(link: String, directory: URL, paused: Bool = false) async throws -> Added {
+        try Self.added(try await call("torrent-add", Self.addArguments(["filename": .string(link)], directory, paused: paused), timeout: 60))
     }
 
     /// .torrent dosyasının içeriğini ekler.
-    public func add(metainfo: Data, directory: URL) async throws -> Added {
+    public func add(metainfo: Data, directory: URL, paused: Bool = false) async throws -> Added {
         try Self.added(try await call(
-            "torrent-add", ["metainfo": .string(metainfo.base64EncodedString()), "download-dir": .string(directory.path)]
+            "torrent-add", Self.addArguments(["metainfo": .string(metainfo.base64EncodedString())], directory, paused: paused)
         ))
+    }
+
+    static func addArguments(_ source: [String: JSONValue], _ directory: URL, paused: Bool) -> JSONValue {
+        var arguments = source
+        arguments["download-dir"] = .string(directory.path)
+        if paused { arguments["paused"] = true }
+        return .object(arguments)
     }
 
     static func added(_ arguments: JSONValue) throws -> Added {
@@ -293,10 +301,12 @@ public enum TransmissionConfiguration {
 
 /// transmission-daemon sürecini başlatır, yönetir ve kapatır.
 public actor TransmissionService {
-    public let configDirectory: URL
+    public nonisolated let configDirectory: URL
     private let transport: any RPCTransport
     private var process: EngineProcess?
     public private(set) var client: TransmissionClient?
+    /// Çalışan motorun kum havuzu (nil: kum havuzu yok).
+    public private(set) var sandbox: EngineSandbox?
 
     public init(configDirectory: URL, transport: any RPCTransport = LoopbackTransport()) {
         self.configDirectory = configDirectory
@@ -304,12 +314,20 @@ public actor TransmissionService {
     }
 
     public var isRunning: Bool { process?.isRunning == true }
+    public var pid: Int32? { process?.pid }
 
-    public func start(executable: URL, downloadDirectory: URL, settings: TransmissionConfiguration.Settings,
+    /// - Parameter sandbox: Kum havuzu (madde 1): daemon yalnızca yapılandırma klasörüne, indirme klasörüne ve verilen
+    ///   klasörlere yazabilir (`.part` dosyaları torrentin klasöründedir); ağ (eş kapısı, UPnP/NAT-PMP, LPD çoklu yayını)
+    ///   açıktır; izleme klasörü kapalıdır. nil: kum havuzu yok.
+    public func start(executable: URL, downloadDirectory: URL, settings: TransmissionConfiguration.Settings, sandbox setup: SandboxSetup?,
                       onExit: @escaping @Sendable (String) -> Void) async throws -> String {
         await stop()
         try PrivateFiles.directory(configDirectory)
         try FileManager.default.createDirectory(at: downloadDirectory, withIntermediateDirectories: true)
+        let launch = try setup.map {
+            try SandboxLaunch.prepare(name: "transmission", executable: executable, writableFolders: [configDirectory, downloadDirectory],
+                                      temporaryDirectory: configDirectory.appendingPathComponent("tmp", isDirectory: true), setup: $0)
+        }
         let user = "descarcator"
         let password = Secret.token()
         let configDirectory = self.configDirectory
@@ -327,7 +345,7 @@ public actor TransmissionService {
                     executableURL: executable,
                     arguments: ["--foreground", "--config-dir", configDirectory.path, "--log-level=error"],
                     environment: EngineProcess.baseEnvironment(extra: ["TRANSMISSION_HOME": configDirectory.path]),
-                    workingDirectory: configDirectory
+                    workingDirectory: configDirectory, sandbox: launch
                 )
             },
             makeClient: { TransmissionClient(port: $0, user: user, password: password, transport: transport) },
@@ -335,6 +353,7 @@ public actor TransmissionService {
         )
         process = started.process
         client = started.client
+        sandbox = launch?.sandbox
         let watched = started.process
         watched.onExit { [weak watched] _ in onExit(watched?.diagnostic() ?? "") }
         return (try? await started.client.version()) ?? ""
@@ -345,6 +364,7 @@ public actor TransmissionService {
         self.process = nil
         let client = self.client
         self.client = nil
+        sandbox = nil
         process.onExit { _ in }
         if process.isRunning, let client {
             _ = try? await client.closeSession()

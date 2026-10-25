@@ -244,6 +244,9 @@ import Testing
                          writeBackSeconds: writeBack)
         }
 
+        /// Kum havuzu (madde 1): yerel "sunucu" klasörü yazılabilir (gerçek bir sunucunun yerine geçer).
+        var sandbox: SandboxSetup { testSandbox(workspace, writable: [server]) }
+
         /// Test başarısız olsa da: bağlama kaldırılır, süreç durur, kökteki her şey zorla kaldırılır.
         func cleanUp(_ mount: RcloneMount) async {
             _ = await mount.unmount(force: true)
@@ -268,13 +271,52 @@ import Testing
         }
     }
 
+    /// Birim kendi kum havuzunda (madde 1): `mount`/`mount_nfs` çalışır ve yalnızca kendi bağlama noktasında bağlar.
+    /// Aynı profille başka bir noktaya bağlamak "Operation not permitted" ile biter; kişisel veri okunamaz.
+    @Test(.enabled(if: available), .timeLimit(.minutes(3)))
+    func mountRunsInItsSandboxAndMountsOnlyAtItsOwnPoint() async throws {
+        let setup = try Setup("MountSandbox")
+        let mount = setup.mount()
+        defer { await setup.cleanUp(mount) }
+        let rclone = try #require(vendoredEngine(.rclone))
+        try await mount.start(executable: rclone, configFile: setup.config, passwordCommand: nil, options: setup.options(),
+                              sandbox: setup.sandbox, onExit: { _, _ in })
+        let pid = try #require(await mount.pid)
+        #expect(isSandboxed(pid) && processName(pid) == "rclone")
+        #expect(ChildProcessGuard.registeredPIDs.contains(pid))
+        let sandbox = try #require(await mount.sandbox)
+        #expect(sandbox.mountPoints == [EngineSandbox.resolved(mount.mountPoint).path])
+        #expect(sandbox.executables.contains("/sbin/mount_nfs") && !sandbox.executables.contains("/usr/bin/security"))
+        try Data("kum havuzu\n".utf8).write(to: mount.mountPoint.appendingPathComponent("yeni.txt"))
+        #expect(try String(contentsOf: mount.mountPoint.appendingPathComponent("yeni.txt"), encoding: .utf8) == "kum havuzu\n")
+
+        // Aynı profil dosyasıyla başka bir noktaya bağlanamaz.
+        let other = setup.root.appendingPathComponent("baska")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let profile = setup.sandbox.profileURL("mount-yerel")
+        let stray = EngineProcess(executableURL: rclone, arguments: RcloneMountCommand.arguments(
+            remote: "yerel:", mountPoint: other, configFile: setup.config, passwordCommand: nil, rcPort: try #require(LoopbackPort.free()),
+            options: MountOptions(cacheDirectory: setup.cache, browsable: false)
+        ), environment: EngineProcess.baseEnvironment(extra: ["RCLONE_RC_USER": "u", "RCLONE_RC_PASS": Secret.token()]), sandboxProfile: profile)
+        try stray.start()
+        #expect(await stray.waitUntilExit(timeout: 30))
+        #expect(MountTable.entry(at: MountPaths.canonical(other)) == nil)
+        #expect(stray.outputTail.contains("Operation not permitted"), "\(stray.outputTail)")
+        if MountTable.entry(at: MountPaths.canonical(other)) != nil { await MountRecovery.forceUnmount(MountPaths.canonical(other)) }
+
+        // Kişisel veri okunamaz (sahte ev klasörü).
+        try setup.workspace.write("home/.ssh/id_test", Data("gizli".utf8))
+        #expect(!sandbox.allowsReading(setup.workspace.url("home/.ssh/id_test")))
+        #expect(await mount.unmount(force: false) == .unmounted)
+    }
+
     @Test(.enabled(if: available), .timeLimit(.minutes(3)))
     func mountWritesReadsCopiesWithAttributesAndUnmounts() async throws {
         let setup = try Setup("MountLive")
         let mount = setup.mount()
         defer { await setup.cleanUp(mount) }
         try await mount.start(executable: try #require(vendoredEngine(.rclone)), configFile: setup.config, passwordCommand: nil,
-                              options: setup.options(), onExit: { _, _ in })
+                              options: setup.options(), sandbox: setup.sandbox, onExit: { _, _ in })
         let entry = try #require(MountTable.entry(at: mount.mountPath))
         #expect(entry.isLocalNFS && entry.owner == getuid())
         #expect(MountTable.ours(in: MountTable.entries(), roots: [MountPaths.canonicalRoot(setup.root)], points: []).map(\.path) == [entry.path])
@@ -332,7 +374,7 @@ import Testing
         let mount = setup.mount()
         defer { await setup.cleanUp(mount) }
         try await mount.start(executable: try #require(vendoredEngine(.rclone)), configFile: setup.config, passwordCommand: nil,
-                              options: setup.options(readOnly: true), onExit: { _, _ in })
+                              options: setup.options(readOnly: true), sandbox: setup.sandbox, onExit: { _, _ in })
         #expect(try String(contentsOf: mount.mountPoint.appendingPathComponent("oku.txt"), encoding: .utf8) == "salt okunur\n")
         #expect(throws: (any Error).self) { try Data("x".utf8).write(to: mount.mountPoint.appendingPathComponent("yeni.txt")) }
         #expect(!FileManager.default.fileExists(atPath: setup.server.appendingPathComponent("yeni.txt").path))
@@ -348,7 +390,7 @@ import Testing
         let mount = setup.mount()
         defer { await setup.cleanUp(mount) }
         try await mount.start(executable: try #require(vendoredEngine(.rclone)), configFile: setup.config, passwordCommand: nil,
-                              options: setup.options(), onExit: { _, _ in })
+                              options: setup.options(), sandbox: setup.sandbox, onExit: { _, _ in })
         let pid = try #require(await mount.pid)
         let handle = try FileHandle(forReadingFrom: mount.mountPoint.appendingPathComponent("acik.txt"))
         #expect(await mount.unmount(force: false) == .busy)
@@ -370,7 +412,7 @@ import Testing
         defer { await setup.cleanUp(mount) }
         let exited = Counter()
         try await mount.start(executable: try #require(vendoredEngine(.rclone)), configFile: setup.config, passwordCommand: nil,
-                              options: setup.options()) { _, unexpected in if unexpected { exited.increment() } }
+                              options: setup.options(), sandbox: setup.sandbox) { _, unexpected in if unexpected { exited.increment() } }
         let pid = try #require(await mount.pid)
         #expect(kill(pid, SIGKILL) == 0)
         #expect(await eventually(timeout: 10) { kill(pid, 0) != 0 && exited.value == 1 })
@@ -408,7 +450,7 @@ import Testing
         defer { await setup.cleanUp(mount) }
         let executable = try #require(vendoredEngine(.rclone))
         try await mount.start(executable: executable, configFile: setup.config, passwordCommand: nil,
-                              options: setup.options(writeBack: writeBack), onExit: { _, _ in })
+                              options: setup.options(writeBack: writeBack), sandbox: setup.sandbox, onExit: { _, _ in })
         let point = mount.mountPoint
         func write(_ path: String, _ text: String) throws {
             let url = point.appendingPathComponent(path)
@@ -479,7 +521,7 @@ import Testing
         let again = setup.mount()
         defer { await setup.cleanUp(again) }
         try await again.start(executable: executable, configFile: setup.config, passwordCommand: nil,
-                              options: setup.options(writeBack: writeBack), onExit: { _, _ in })
+                              options: setup.options(writeBack: writeBack), sandbox: setup.sandbox, onExit: { _, _ in })
         let againClient = try #require(await again.client)
         #expect(await eventually(timeout: 15) {
             ((try? await againClient.vfsQueue()) ?? []).contains { $0.name == ".DS_Store" && $0.expiry > VolumeUploadFilter.heldThreshold }
@@ -500,7 +542,7 @@ import Testing
         let first = setup.mount()
         defer { await setup.cleanUp(first) }
         try await first.start(executable: try #require(vendoredEngine(.rclone)), configFile: setup.config, passwordCommand: nil,
-                              options: setup.options(writeBack: 600), onExit: { _, _ in })
+                              options: setup.options(writeBack: 600), sandbox: setup.sandbox, onExit: { _, _ in })
         try Data("bekleyen değişiklik\n".utf8).write(to: first.mountPoint.appendingPathComponent("bekleyen.txt"))
         let client = try #require(await first.client)
         let queued = await eventually(timeout: 15) { ((try? await client.vfsQueue()) ?? []).contains { $0.name == "bekleyen.txt" } }
@@ -511,7 +553,7 @@ import Testing
         let second = setup.mount()
         defer { await setup.cleanUp(second) }
         try await second.start(executable: try #require(vendoredEngine(.rclone)), configFile: setup.config, passwordCommand: nil,
-                               options: setup.options(writeBack: 1), onExit: { _, _ in })
+                               options: setup.options(writeBack: 1), sandbox: setup.sandbox, onExit: { _, _ in })
         let arrived = await eventually(timeout: 60) {
             (try? String(contentsOf: setup.server.appendingPathComponent("bekleyen.txt"), encoding: .utf8)) == "bekleyen değişiklik\n"
         }

@@ -85,6 +85,7 @@ final class AppSettings {
         static let lastConnectionPath = "lastConnectionPath"
         static let lastConnectionShown = "lastConnectionShown"
         static let connectionHistory = "connectionHistory"
+        static let unsandboxedEngines = "unsandboxedEngines"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -92,7 +93,7 @@ final class AppSettings {
             customEnginePaths, remoteStartFolders, confirmDisconnect, discoverNearbyServers, keepRemoteVersions,
             mountFolderPath, mountCachePath, mountReadOnly, mountCacheMaxAgeDays, mountCacheMaxSizeGB, remountAtLaunch,
             mountedVolumes, notifyVolumes, mountSkipDotFiles, reopenLastConnection, lastConnection, lastConnectionPath,
-            lastConnectionShown, connectionHistory,
+            lastConnectionShown, connectionHistory, unsandboxedEngines,
         ]
     }
 
@@ -152,6 +153,9 @@ final class AppSettings {
     var rcloneEncryptConfig: Bool? { didSet { defaults.set(rcloneEncryptConfig, forKey: Key.rcloneEncryptConfig) } }
     /// Paketteki motor yerine kullanılacak çalıştırılabilir dosyalar.
     var customEnginePaths: [String: String] { didSet { defaults.set(customEnginePaths, forKey: Key.customEnginePaths) } }
+    /// Kum havuzu kapatılan motorlar (madde 1; `EngineKind.rawValue`). Varsayılan: hepsi kum havuzunda. Finder birimleri
+    /// rclone'un ayarını izler.
+    var unsandboxedEngines: Set<String> { didSet { defaults.set(unsandboxedEngines.sorted(), forKey: Key.unsandboxedEngines) } }
     /// Yerel ağdaki sunucuları Bonjour ile bul (kullanıcı açar; macOS ilk taramada yerel ağ izni ister).
     var discoverNearbyServers: Bool { didSet { defaults.set(discoverNearbyServers, forKey: Key.discoverNearbyServers) } }
     /// Aktarım yokken de bağlantıyı kesmeden önce sor (Cyberduck ve Mountain Duck'taki gibi; varsayılan kapalı).
@@ -228,6 +232,7 @@ final class AppSettings {
         rcloneConfigPath = defaults.string(forKey: Key.rcloneConfigPath)
         rcloneEncryptConfig = defaults.object(forKey: Key.rcloneEncryptConfig) as? Bool
         customEnginePaths = (defaults.dictionary(forKey: Key.customEnginePaths) as? [String: String]) ?? [:]
+        unsandboxedEngines = Set((defaults.stringArray(forKey: Key.unsandboxedEngines) ?? []).filter { EngineKind(rawValue: $0) != nil })
         remoteStartFolders = (defaults.dictionary(forKey: Key.remoteStartFolders) as? [String: String]) ?? [:]
         confirmDisconnect = defaults.object(forKey: Key.confirmDisconnect) as? Bool ?? false
         discoverNearbyServers = defaults.object(forKey: Key.discoverNearbyServers) as? Bool ?? false
@@ -285,6 +290,7 @@ final class AppSettings {
         rcloneConfigPath = nil
         rcloneEncryptConfig = nil
         customEnginePaths = [:]
+        unsandboxedEngines = []
         remoteStartFolders = [:]
         confirmDisconnect = false
         discoverNearbyServers = false
@@ -330,6 +336,13 @@ final class AppSettings {
     }
 
     func customEnginePath(_ kind: EngineKind) -> String? { customEnginePaths[kind.rawValue] }
+
+    /// Motor kum havuzunda mı çalışır (madde 1).
+    func isSandboxed(_ kind: EngineKind) -> Bool { !unsandboxedEngines.contains(kind.rawValue) }
+
+    func setSandboxed(_ sandboxed: Bool, for kind: EngineKind) {
+        if sandboxed { unsandboxedEngines.remove(kind.rawValue) } else { unsandboxedEngines.insert(kind.rawValue) }
+    }
 
     /// Bağlantının başlangıç klasörü ("" kök).
     func startFolder(for remote: String) -> String { RemotePath.normalized(remoteStartFolders[remote] ?? "") }
@@ -405,6 +418,7 @@ final class AppSettings {
         case .interrupted: t(.noteInterrupted)
         case .missingInEngine: t(.noteMissingInEngine)
         case .restartsCurrentFile: t(.noteRestartsCurrentFile)
+        case .waitingForFolderAccess: t(.noteWaitingForFolderAccess)
         }
     }
 
@@ -416,6 +430,8 @@ final class AppSettings {
         case EngineError.notResponding(let message):
             message.isEmpty ? t(.errorEngineNotResponding) : t(.errorEngineNotResponding) + "\n" + OpenSafety.visibleName(message)
         case EngineError.invalidPath: t(.errorInvalidPath)
+        case EngineError.sandboxUnavailable: t(.errorSandboxUnavailable)
+        case EngineError.sandboxFailed(let message): t(.errorSandboxFailed, OpenSafety.visibleName(message))
         case RPCError.unauthorized: t(.errorUnauthorized)
         case RPCError.unreachable: t(.errorEngineUnreachable)
         case RPCError.engine(let message): OpenSafety.visibleName(message)

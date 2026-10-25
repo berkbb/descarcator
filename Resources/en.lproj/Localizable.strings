@@ -93,6 +93,7 @@
 "noteInterrupted" = "Interrupted when the app quit; it can be resumed.";
 "noteMissingInEngine" = "The engine no longer knows this download; you can retry it.";
 "noteRestartsCurrentFile" = "On resume, the unfinished file starts over.";
+"noteWaitingForFolderAccess" = "Waiting for access to its folder: when the engine's running transfers finish, the engine restarts with access to this folder and the transfer starts.";
 "detailNoSelection" = "Select a transfer to see its details.";
 "detailEngine" = "Engine";
 "detailDirection" = "Direction";
@@ -360,6 +361,13 @@
 "errorEngineNotFound" = "%@ was not found in the app bundle. Download Descarcator again or choose a file in Settings › Engines.";
 "errorEngineLaunch" = "The engine could not be started: %@";
 "errorEngineNotResponding" = "The engine did not respond in time.";
+"errorSandboxUnavailable" = "The sandbox tool (/usr/bin/sandbox-exec) was not found.";
+"errorSandboxFailed" = "The engine could not be started in its sandbox: %@";
+"sandboxFailedTitle" = "%@ Could Not Start in Its Sandbox";
+"sandboxFailedMessage" = "The sandbox keeps the engine away from your personal files and lets it write only to its own folders. You can run it without the sandbox: it can then reach your files as much as Descarcator can. You can turn the sandbox back on in Settings › Engines.";
+"sandboxRunWithout" = "Run Without Sandbox";
+"uploadProtectedTitle" = "Item in a Protected Folder Not Uploaded";
+"uploadProtectedMessage" = "“%1$@” is in a folder that holds personal data (%2$@). rclone's sandbox does not read these folders. Copy the item to another folder first, or turn off rclone's sandbox in Settings › Engines.";
 "errorEngineUnreachable" = "The engine cannot be reached.";
 "errorUnauthorized" = "The engine refused the request (authentication).";
 "errorHTTP" = "The engine returned an unexpected response (HTTP %ld).";
@@ -446,6 +454,9 @@
 "settingsEngineChoose" = "Choose Another File…";
 "settingsEngineChooseMessage" = "Choose the %@ executable";
 "settingsEngineUseBundled" = "Use Bundled";
+"settingsEngineSandbox" = "Run in a sandbox";
+"settingsEngineSandboxOff" = "Sandbox off: the engine can reach your files as much as Descarcator can.";
+"settingsEngineSandboxNote" = "In its sandbox, each engine can write only to its own folders and the download folders it is given, cannot read personal data (SSH keys, keychains, browser profiles, Mail, Messages) and cannot start other programs. A download into a new folder restarts the engine with access to that folder once its running transfers finish. rclone's Finder volumes follow rclone's setting. Changing the setting restarts the engine.";
 "settingsEnginesNote" = "The engines run as separate programs with a password-protected control channel on this Mac only (127.0.0.1). They are stopped when the app quits or crashes.";
 "aboutVersion" = "Version %1$@ (%2$@)";
 "aboutPoweredBy" = "Bundled engines";

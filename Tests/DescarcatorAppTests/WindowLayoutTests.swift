@@ -119,6 +119,17 @@ import Testing
         }
     }
 
+    /// Ayarlar › Motorlar (madde 1): kum havuzu anahtarları, kapalı kum havuzu uyarısı ve başlatılamayan motorun hatası
+    /// Ayarlar penceresinin genişliğinde (600 nk) ve çevresindeki genişliklerde istisnasız düzenlenir.
+    @Test(arguments: ["tr", "en", "ro"])
+    func engineSettingsWithSandboxLayOut(language: String) async {
+        await #expect(processExitsWith: .success) { [language] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            let code = await MainActor.run { WindowLayoutHarness.runEngineSettings(language: language, widths: [520, 600, 760]) }
+            exit(code)
+        }
+    }
+
     /// Uzak tarayıcının sayfaları (önceki sürümler…) küçük ekranlarda da sığar: uzun listeler kendi içinde kaydırılır.
     @Test(arguments: WindowLayoutHarness.Scenario.browserSheets, [560, 640, 760])
     func browserSheetsFitSmallScreens(scenario: WindowLayoutHarness.Scenario, screenHeight: Int) async {
@@ -396,6 +407,61 @@ enum WindowLayoutHarness {
             window.close()
             guard fits else {
                 FileHandle.standardError.write(Data("view \(Int(window.frame.width))x\(Int(controller.view.fittingSize.height)) for \(width)\n".utf8))
+                return 6
+            }
+        }
+        return 0
+    }
+
+    /// Ayarlar › Motorlar (madde 1): kum havuzu anahtarları, bir motorda kum havuzu kapalı (turuncu uyarı), bir motor
+    /// kum havuzunda başlatılamamış (uzun hata), uzun motor yolları ve kum havuzu notu; birkaç genişlikte istisnasız
+    /// düzenlenir ve genişliği aşmaz.
+    static func runEngineSettings(language: String, widths: [Int]) -> Int32 {
+        let suite = "DescarcatorLayout-\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: support)
+        }
+        let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+        settings.language = AppLanguage(rawValue: language) ?? .tr
+        settings.setSandboxed(false, for: .transmission)
+        let model = AppModel(settings: settings, supportDirectory: support,
+                             keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")))
+        let long = "/Applications/Descarcator with a very long folder name.app/Contents/MacOS"
+        model.engineInfos = [
+            .aria2: EngineInfo(kind: .aria2, url: URL(fileURLWithPath: long + "/aria2c"), version: "1.37.0", isBundled: true),
+            .transmission: EngineInfo(kind: .transmission, url: URL(fileURLWithPath: long + "/transmission-daemon"), version: "4.1.4",
+                                      isBundled: true),
+            .rclone: EngineInfo(kind: .rclone, url: URL(fileURLWithPath: "/opt/homebrew/bin/rclone"), version: "v1.75.2", isBundled: false),
+        ]
+        let failure = settings.t(.errorSandboxFailed, "sandbox-exec: execvp() of '/opt/homebrew/bin/rclone' failed: Operation not permitted")
+        model.engineStates = [.aria2: .running(version: "1.37.0"), .transmission: .running(version: "4.1.4"), .rclone: .failed(message: failure)]
+        _ = NSApplication.shared
+        for width in widths {
+            let controller = NSHostingController(rootView: EngineSettings().environment(model).environment(settings).frame(width: CGFloat(width)))
+            let window = OffscreenWindow(contentViewController: controller)
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+            window.orderFrontRegardless()
+            for _ in 0..<3 {
+                window.layoutIfNeeded()
+                window.displayIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            }
+            let fits = window.frame.width <= CGFloat(width) + 1 && controller.view.fittingSize.height > 300
+            if let directory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"], let content = window.contentView,
+               let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
+                content.cacheDisplay(in: content.bounds, to: rep)
+                try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory)
+                    .appendingPathComponent("\(language)-engines-\(width).png"))
+            }
+            window.close()
+            guard fits else {
+                FileHandle.standardError.write(Data("engines \(Int(window.frame.width))x\(Int(controller.view.fittingSize.height)) for \(width)\n".utf8))
                 return 6
             }
         }

@@ -115,6 +115,32 @@ public struct RcloneKeychain: Sendable {
         return arguments
     }
 
+    /// Parola komutunun okuduğu anahtar zinciri dosyaları: rclone'un kum havuzu `~/Library/Keychains`'i yasaklar, yalnızca
+    /// bunlara okuma izni verir. `security` öğeyi anahtar zinciri dosyasından kendisi okur (securityd yalnızca şifreyi
+    /// çözer; bu Mac'te denendi): verilen anahtar zinciri, yoksa varsayılan (öğenin yazıldığı) anahtar zinciri ve
+    /// giriş anahtar zinciri.
+    public func keychainFiles(home: URL = FileManager.default.homeDirectoryForCurrentUser) async -> [URL] {
+        var files: [URL] = []
+        if let keychain {
+            files.append(keychain)
+            files.append(URL(fileURLWithPath: keychain.path + "-db"))
+        } else {
+            if let output = try? await OneShot.run(Self.tool, arguments: ["default-keychain", "-d", "user"], timeout: 15),
+               output.exitCode == 0, let path = Self.quotedPath(output.text) {
+                files.append(URL(fileURLWithPath: path))
+            }
+            files.append(home.appendingPathComponent("Library/Keychains/login.keychain-db"))
+        }
+        return files.filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    /// `security default-keychain` çıktısındaki tırnaklı yol.
+    static func quotedPath(_ text: String) -> String? {
+        guard let start = text.firstIndex(of: "\""), let end = text.lastIndex(of: "\""), start < end else { return nil }
+        let path = String(text[text.index(after: start)..<end])
+        return path.hasPrefix("/") ? path : nil
+    }
+
     /// Anahtar zincirinde bu yapılandırmanın parolası var mı (parola okunmaz).
     public func hasPassword(for config: URL) async -> Bool {
         let output = try? await OneShot.run(Self.tool, arguments: lookupArguments(for: config, revealing: false), timeout: 60)

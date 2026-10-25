@@ -164,7 +164,15 @@ extension AppModel {
     /// Yerel öğeleri tarayıcıdaki klasöre yükler. Uzak klasörde aynı adlı öğe varsa ne yapılacağı sorulur.
     func requestUpload(_ urls: [URL]) {
         guard let state = browser else { return }
-        let items = urls.filter(\.isFileURL)
+        var items = urls.filter(\.isFileURL)
+        // Kişisel veri klasörlerindeki öğeleri rclone'un kum havuzu okumaz (madde 1): yükleme yarıda kalmasın, baştan söylenir.
+        let protected = protectedUploads(items)
+        if let first = protected.first {
+            items.removeAll { item in protected.contains { $0.item == item } }
+            alert = AlertItem(title: settings.t(.uploadProtectedTitle),
+                              message: settings.t(.uploadProtectedMessage, OpenSafety.visibleName(first.item.lastPathComponent),
+                                                  OpenSafety.visibleName(first.folder)))
+        }
         guard !items.isEmpty else { return }
         let existing = Dictionary(state.entries.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         let conflicting = items.filter { existing[$0.lastPathComponent] != nil }

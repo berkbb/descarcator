@@ -93,6 +93,7 @@
 "noteInterrupted" = "Întrerupt la închiderea aplicației; poate fi reluat.";
 "noteMissingInEngine" = "Motorul nu mai recunoaște această descărcare; poate fi reîncercată.";
 "noteRestartsCurrentFile" = "La reluare, fișierul neterminat începe de la capăt.";
+"noteWaitingForFolderAccess" = "Se așteaptă accesul la dosarul său: după ce se termină transferurile în curs ale motorului, motorul repornește cu acces la acest dosar și transferul pornește.";
 "detailNoSelection" = "Selectați un transfer pentru a vedea detaliile.";
 "detailEngine" = "Motor";
 "detailDirection" = "Direcție";
@@ -360,6 +361,13 @@
 "errorEngineNotFound" = "%@ nu a fost găsit în pachetul aplicației. Descărcați din nou Descarcator sau alegeți un fișier în Setări › Motoare.";
 "errorEngineLaunch" = "Motorul nu a putut porni: %@";
 "errorEngineNotResponding" = "Motorul nu a răspuns la timp.";
+"errorSandboxUnavailable" = "Instrumentul sandbox (/usr/bin/sandbox-exec) nu a fost găsit.";
+"errorSandboxFailed" = "Motorul nu a putut porni în sandbox: %@";
+"sandboxFailedTitle" = "%@ nu a putut porni în sandbox";
+"sandboxFailedMessage" = "Sandboxul ține motorul departe de fișierele dvs. personale și îl lasă să scrie doar în dosarele proprii. Îl puteți rula fără sandbox: atunci poate accesa fișierele dvs. la fel ca Descarcator. Puteți reactiva sandboxul în Configurări › Motoare.";
+"sandboxRunWithout" = "Rulează fără sandbox";
+"uploadProtectedTitle" = "Elementul dintr-un dosar protejat nu a fost încărcat";
+"uploadProtectedMessage" = "„%1$@” se află într-un dosar cu date personale (%2$@). Sandboxul rclone nu citește aceste dosare. Copiați mai întâi elementul în alt dosar sau dezactivați sandboxul rclone în Configurări › Motoare.";
 "errorEngineUnreachable" = "Motorul nu poate fi contactat.";
 "errorUnauthorized" = "Motorul a refuzat cererea (autentificare).";
 "errorHTTP" = "Motorul a dat un răspuns neașteptat (HTTP %ld).";
@@ -446,6 +454,9 @@
 "settingsEngineChoose" = "Alege alt fișier…";
 "settingsEngineChooseMessage" = "Alegeți executabilul %@";
 "settingsEngineUseBundled" = "Folosește cel inclus";
+"settingsEngineSandbox" = "Rulează în sandbox";
+"settingsEngineSandboxOff" = "Sandbox dezactivat: motorul poate accesa fișierele dvs. la fel ca Descarcator.";
+"settingsEngineSandboxNote" = "În sandbox, fiecare motor poate scrie doar în dosarele proprii și în dosarele de descărcare primite, nu poate citi date personale (chei SSH, portchei, profiluri de browser, Mail, Mesaje) și nu poate porni alte programe. O descărcare într-un dosar nou repornește motorul cu acces la acel dosar după ce se termină transferurile în curs. Volumele Finder ale rclone urmează setarea rclone. Modificarea setării repornește motorul.";
 "settingsEnginesNote" = "Motoarele rulează ca programe separate, cu un canal de control protejat prin parolă doar pe acest Mac (127.0.0.1). Sunt oprite când aplicația se închide sau se blochează.";
 "aboutVersion" = "Versiunea %1$@ (%2$@)";
 "aboutPoweredBy" = "Motoare incluse";

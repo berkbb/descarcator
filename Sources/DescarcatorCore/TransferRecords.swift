@@ -104,6 +104,9 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         if transfer.source != nil, source == nil { source = transfer.source }
         errorMessage = transfer.status == .failed ? transfer.errorMessage : nil
         if !transfer.status.isDone { sawIncomplete = true }
+        // Motorun bilmediği notlar korunur: duraklatılınca baştan aktarılacak dosya (duraklatılmışken) ve klasör izni bekleyen
+        // aktarım (uygulama izni verip aktarımı başlatana kadar; durdurulmuş bir torrent "bitmiş" de görünebilir).
+        if note == .waitingForFolderAccess { return }
         if transfer.status != .paused || note != .restartsCurrentFile { note = transfer.noteKey }
     }
 }

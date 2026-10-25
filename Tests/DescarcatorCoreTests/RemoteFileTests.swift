@@ -176,7 +176,8 @@ struct RemoteFileLiveTests {
                                    environment: EngineProcess.baseEnvironment(extra: ["RCLONE_USER": "deneme", "RCLONE_PASS": "deneme-parola"]))
             try server.start()
             service = RcloneService(stateDirectory: workspace.url("state"))
-            _ = try await service.start(executable: rclone, configFile: workspace.url("config/rclone.conf"), onExit: { _ in })
+            _ = try await service.start(executable: rclone, configFile: workspace.url("config/rclone.conf"),
+                                        sandbox: testSandbox(workspace, writable: [workspace.url("cache")]), onExit: { _ in })
             client = try #require(await service.client)
             try await client.createRemote(name: "ftp", type: "ftp", parameters: ["host": "127.0.0.1", "port": String(port),
                                                                                   "user": "deneme", "pass": "deneme-parola"])

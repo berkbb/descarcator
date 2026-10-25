@@ -43,16 +43,24 @@ public struct Aria2Client: Sendable {
     }
 
     /// Bağlantıları tek bir indirme olarak ekler (aynı dosyanın yansıları). - Returns: GID.
-    public func addURIs(_ uris: [String], directory: URL) async throws -> String {
-        let result = try await call("aria2.addUri", [.array(uris.map(JSONValue.string)), ["dir": .string(directory.path)]])
+    /// - Parameter paused: Duraklatılmış eklenir (aria2 klasöre dokunmaz); kum havuzu klasöre henüz izin vermiyorsa.
+    public func addURIs(_ uris: [String], directory: URL, paused: Bool = false) async throws -> String {
+        let result = try await call("aria2.addUri", [.array(uris.map(JSONValue.string)), Self.options(directory, paused: paused)])
         guard let gid = result.string else { throw RPCError.invalidResponse }
         return gid
     }
 
     /// Metalink dosyasının içeriğini ekler. - Returns: Oluşan indirmelerin GID'leri.
-    public func addMetalink(_ data: Data, directory: URL) async throws -> [String] {
-        let result = try await call("aria2.addMetalink", [.string(data.base64EncodedString()), ["dir": .string(directory.path)]], timeout: 30)
+    public func addMetalink(_ data: Data, directory: URL, paused: Bool = false) async throws -> [String] {
+        let result = try await call("aria2.addMetalink", [.string(data.base64EncodedString()), Self.options(directory, paused: paused)],
+                                    timeout: 30)
         return result.array?.compactMap(\.string) ?? []
+    }
+
+    static func options(_ directory: URL, paused: Bool) -> JSONValue {
+        var options: [String: JSONValue] = ["dir": .string(directory.path)]
+        if paused { options["pause"] = "true" }
+        return .object(options)
     }
 
     public func pause(_ gid: String) async throws { try await call("aria2.forcePause", [.string(gid)]) }
@@ -296,10 +304,12 @@ public enum Aria2Configuration {
 
 /// aria2 sürecini başlatır, yönetir ve kapatır.
 public actor Aria2Service {
-    public let stateDirectory: URL
+    public nonisolated let stateDirectory: URL
     private let transport: any RPCTransport
     private var process: EngineProcess?
     public private(set) var client: Aria2Client?
+    /// Çalışan motorun kum havuzu (nil: kum havuzu yok).
+    public private(set) var sandbox: EngineSandbox?
 
     public init(stateDirectory: URL, transport: any RPCTransport = LoopbackTransport()) {
         self.stateDirectory = stateDirectory
@@ -310,13 +320,21 @@ public actor Aria2Service {
     var configuration: URL { stateDirectory.appendingPathComponent("aria2.conf") }
 
     public var isRunning: Bool { process?.isRunning == true }
+    public var pid: Int32? { process?.pid }
 
-    /// - Parameter onExit: Motor beklenmedik biçimde kapanırsa çağrılır (son çıktı satırlarıyla).
-    public func start(executable: URL, downloadDirectory: URL, settings: Aria2Configuration.Settings,
+    /// - Parameters:
+    ///   - sandbox: Kum havuzu (madde 1): aria2 yalnızca durum klasörüne, indirme klasörüne ve verilen klasörlere
+    ///     yazabilir, kişisel veri klasörlerini okuyamaz, başka program çalıştıramaz. nil: kum havuzu yok.
+    ///   - onExit: Motor beklenmedik biçimde kapanırsa çağrılır (son çıktı satırlarıyla).
+    public func start(executable: URL, downloadDirectory: URL, settings: Aria2Configuration.Settings, sandbox setup: SandboxSetup?,
                       onExit: @escaping @Sendable (String) -> Void) async throws -> String {
         await stop()
         try PrivateFiles.directory(stateDirectory)
         try FileManager.default.createDirectory(at: downloadDirectory, withIntermediateDirectories: true)
+        let launch = try setup.map {
+            try SandboxLaunch.prepare(name: "aria2", executable: executable, writableFolders: [stateDirectory, downloadDirectory],
+                                      temporaryDirectory: stateDirectory.appendingPathComponent("tmp", isDirectory: true), setup: $0)
+        }
         let secret = Secret.token()
         let session = self.session
         let configuration = self.configuration
@@ -332,7 +350,7 @@ public actor Aria2Service {
                 try PrivateFiles.write(Data(text.utf8), to: configuration)
                 return EngineProcess(
                     executableURL: executable, arguments: ["--conf-path=\(configuration.path)"],
-                    environment: EngineProcess.baseEnvironment(), workingDirectory: stateDirectory
+                    environment: EngineProcess.baseEnvironment(), workingDirectory: stateDirectory, sandbox: launch
                 )
             },
             makeClient: { Aria2Client(port: $0, secret: secret, transport: transport) },
@@ -340,6 +358,7 @@ public actor Aria2Service {
         )
         process = started.process
         client = started.client
+        sandbox = launch?.sandbox
         let watched = started.process
         watched.onExit { [weak watched] _ in onExit(watched?.diagnostic() ?? "") }
         return (try? await started.client.version()) ?? ""
@@ -351,6 +370,7 @@ public actor Aria2Service {
         self.process = nil
         let client = self.client
         self.client = nil
+        sandbox = nil
         process.onExit { _ in }
         if process.isRunning, let client {
             _ = try? await client.saveSession()

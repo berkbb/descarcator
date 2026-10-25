@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import Darwin
+import Foundation
+import Testing
+@testable import Descarcator
+@testable import DescarcatorCore
+
+/// Motor kum havuzu (madde 1) uygulama modeliyle: motorlar varsayılan olarak kum havuzunda, yeni klasöre giden aktarım
+/// motor boşalana kadar bekler ve süren aktarım hiç kesilmez, kum havuzu başlatılamazsa kullanıcıya sorulur, korunan
+/// klasörden yükleme baştan reddedilir. `AppModelTests` ile aynı sırada (tek tek) çalışır.
+extension AppModelTests {
+    /// Süreç bir kum havuzunda mı (`sandbox_check`, yalnızca testlerde).
+    static func sandboxed(_ pid: Int32?) -> Bool {
+        typealias Check = @convention(c) (pid_t, UnsafePointer<CChar>?, Int32) -> Int32
+        guard let pid, let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "sandbox_check") else { return false }
+        return unsafeBitCast(symbol, to: Check.self)(pid, nil, 0) == 1
+    }
+
+    static func posixPermissions(_ url: URL) -> Int? {
+        ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.posixPermissions] as? NSNumber)?.intValue
+    }
+
+    static func pids(_ model: AppModel) async -> [EngineKind: Int32] {
+        var result: [EngineKind: Int32] = [:]
+        result[.aria2] = await model.aria2.pid
+        result[.transmission] = await model.transmission.pid
+        result[.rclone] = await model.rclone.pid
+        return result
+    }
+
+    @Test func enginesRunInTheirSandboxesByDefault() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        #expect(EngineKind.allCases.allSatisfy { fixture.settings.isSandboxed($0) })
+        await model.launch()
+        let pids = await Self.pids(model)
+        for kind in EngineKind.allCases {
+            #expect(model.engineStates[kind]?.isRunning == true, "\(kind)")
+            #expect(Self.sandboxed(pids[kind]), "\(kind) kum havuzunda değil")
+            #expect(pids[kind].map { ChildProcessGuard.registeredPIDs.contains($0) } == true)
+            #expect(model.activeSandboxes[kind] != nil)
+        }
+        // Profiller yalnızca sahibin okuyabildiği dosyalarda; motorlar profil klasörünü okuyamaz.
+        for name in ["aria2", "transmission", "rclone"] {
+            #expect(Self.posixPermissions(model.sandboxDirectory.appendingPathComponent("\(name).sb")) == 0o600)
+        }
+        #expect(Self.posixPermissions(model.sandboxDirectory) == 0o700)
+        let aria2 = try #require(model.activeSandboxes[.aria2])
+        let rclone = try #require(model.activeSandboxes[.rclone])
+        #expect(!aria2.allowsReading(model.sandboxDirectory.appendingPathComponent("rclone.sb")))
+        // Her motor yalnızca kendi dosyalarına dokunur: aria2 kayıtları, rclone yapılandırmasını ve Transmission'ın
+        // durumunu okuyamaz; rclone düz metin yapılandırma yedeklerini okuyamaz.
+        #expect(!aria2.allowsReading(model.supportDirectory.appendingPathComponent("transfers.json")))
+        #expect(!aria2.allowsReading(fixture.settings.rcloneConfigURL))
+        #expect(!aria2.allowsReading(model.transmission.configDirectory.appendingPathComponent("settings.json")))
+        #expect(aria2.allowsWriting(into: fixture.downloads) && !aria2.allowsWriting(into: fixture.root))
+        #expect(rclone.allowsWriting(fixture.settings.rcloneConfigURL))
+        #expect(!rclone.allowsReading(model.rclone.stateDirectory.appendingPathComponent("config-backups/rclone.conf")))
+        #expect(rclone.allowsWriting(into: model.editingDirectory) && rclone.allowsWriting(into: model.quickLookDirectory))
+        // Parola komutu için yalnızca security; anahtar zinciri dosyası okunabilir.
+        #expect(rclone.executables.contains("/usr/bin/security"))
+        #expect(model.rcloneKeychainFiles.allSatisfy { rclone.allowsReading($0) })
+    }
+
+    /// aria2 indirirken yeni bir klasöre eklenen bağlantı duraklatılmış eklenir ve klasör izni bekler; süren indirme
+    /// kesilmez. İndirme bitince aria2 o klasöre izinle yeniden başlatılır ve bekleyen indirme kendiliğinden biter.
+    @Test func aria2WaitsForANewFolderWithoutCuttingTheRunningDownload() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        fixture.settings.downloadLimitKB = 700
+        await model.launch()
+        let www = fixture.root.appendingPathComponent("www", isDirectory: true)
+        try FileManager.default.createDirectory(at: www, withIntermediateDirectories: true)
+        try Data(repeating: 3, count: 3_000_000).write(to: www.appendingPathComponent("first.bin"))
+        try Data(repeating: 4, count: 200_000).write(to: www.appendingPathComponent("second.bin"))
+        let (_, port) = try await fixture.serve(www)
+        let firstPID = await model.aria2.pid
+
+        #expect(await model.add([try #require(LinkClassifier.classify("http://127.0.0.1:\(port)/first.bin"))], directory: fixture.downloads).isEmpty)
+        #expect(await waitUntil(model) { model.transfers.contains { $0.name == "first.bin" && $0.status == .downloading } })
+        let other = fixture.root.appendingPathComponent("Diğer İndirmeler", isDirectory: true)
+        #expect(await model.add([try #require(LinkClassifier.classify("http://127.0.0.1:\(port)/second.bin"))], directory: other).isEmpty)
+        let second = try #require(model.transfers.first { $0.name == "second.bin" })
+        #expect(second.status == .paused || second.status == .queued)
+        #expect(model.transfers.first { $0.id == second.id }?.noteKey == .waitingForFolderAccess)
+        #expect(await model.aria2.pid == firstPID, "aria2 indirirken yeniden başlatılmamalı")
+
+        // İlk indirme kesilmeden biter; ardından aria2 yeni klasöre izinle yeniden başlar ve ikinci indirme biter.
+        #expect(await waitUntil(model, timeout: 60) { model.transfers.contains { $0.name == "first.bin" && $0.status == .completed } })
+        #expect(await waitUntil(model, timeout: 60) { model.transfer(second.id)?.status == .completed })
+        #expect(try Data(contentsOf: fixture.downloads.appendingPathComponent("first.bin")).count == 3_000_000)
+        #expect(try Data(contentsOf: other.appendingPathComponent("second.bin")).count == 200_000)
+        #expect(await model.aria2.pid != firstPID)
+        #expect(model.transfer(second.id)?.noteKey == nil)
+        #expect(model.activeSandboxes[.aria2]?.allowsWriting(into: other) == true)
+    }
+
+    /// Transmission'da gönderim sürerken yeni bir klasör: indiren torrent olmadığı için daemon hemen yeniden başlatılır;
+    /// gönderen torrent kaybolmaz ve yeniden gönderir.
+    @Test func transmissionRestartsForANewFolderWhileOnlySeeding() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let first = Data((0..<600_000).map { UInt8(truncatingIfNeeded: $0 &* 7) })
+        try first.write(to: fixture.downloads.appendingPathComponent("first.bin"))
+        let firstTorrent = fixture.root.appendingPathComponent("first.torrent")
+        try makeTorrent(name: "first.bin", data: first).write(to: firstTorrent)
+        #expect(await model.add([try #require(LinkClassifier.classify(firstTorrent.path))], directory: fixture.downloads).isEmpty)
+        #expect(await waitUntil(model) { model.transfers.first?.status == .seeding })
+        let firstPID = await model.transmission.pid
+
+        let other = fixture.root.appendingPathComponent("torrentler", isDirectory: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let second = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 13) })
+        try second.write(to: other.appendingPathComponent("second.bin"))
+        let secondTorrent = fixture.root.appendingPathComponent("second.torrent")
+        try makeTorrent(name: "second.bin", data: second).write(to: secondTorrent)
+        #expect(await model.add([try #require(LinkClassifier.classify(secondTorrent.path))], directory: other).isEmpty)
+        #expect(await model.transmission.pid != firstPID)
+        #expect(await waitUntil(model) { model.transfers.count == 2 && model.transfers.allSatisfy { $0.status == .seeding } })
+        #expect(model.activeSandboxes[.transmission]?.allowsWriting(into: other) == true)
+    }
+
+    /// rclone bir indirmeyi sürdürürken başka bir klasöre indirme bekler; iş bitince rclone yeniden başlatılır ve bekleyen
+    /// indirme başlar. Yerel klasöre giden bağlantının (alias) hedefi yapılandırmadan okunur ve yazılabilir olur.
+    @Test func rcloneWaitsForANewFolderUntilItsJobFinishes() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let server = try await Self.localServer(fixture, files: ["kucuk.txt": "küçük\n"], name: "sunucu")
+        try Data(repeating: 5, count: 4_000_000).write(to: server.appendingPathComponent("buyuk.bin"))
+        // Alias hedefi rclone'a verildi (yapılandırma değişince rcd boştayken yeniden başlatıldı): yükleme yazabilir.
+        #expect(model.rcloneConfigPaths?.targets["sunucu"] == [server.path])
+        #expect(model.activeSandboxes[.rclone]?.allowsWriting(into: server) == true)
+        fixture.settings.downloadLimitKB = 1000
+        fixture.settings.uploadLimitKB = 1000
+        model.applyEngineSettings()
+        model.sidebarSelection = .remote("sunucu")
+        model.selectRemote("sunucu")
+        #expect(await waitUntil(model, timeout: 15) { model.browser?.entries.count == 2 })
+        let entries = try #require(model.browser?.entries)
+        let rclonePID = await model.rclone.pid
+
+        model.download(entries.filter { $0.name == "buyuk.bin" })
+        #expect(await waitUntil(model) { model.transfers.contains { $0.name == "buyuk.bin" && $0.status == .downloading } })
+        let other = fixture.root.appendingPathComponent("başka klasör", isDirectory: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        model.download(entries.filter { $0.name == "kucuk.txt" }, to: other)
+        #expect(await waitUntil(model, timeout: 10) {
+            model.transfers.first { $0.name == "kucuk.txt" }.map { $0.status == .queued && $0.noteKey == .waitingForFolderAccess } == true
+        })
+        #expect(await model.rclone.pid == rclonePID, "rclone iş sürerken yeniden başlatılmamalı")
+
+        #expect(await waitUntil(model, timeout: 60) { model.transfers.contains { $0.name == "buyuk.bin" && $0.status == .completed } })
+        #expect(await waitUntil(model, timeout: 60) { model.transfers.contains { $0.name == "kucuk.txt" && $0.status == .completed } })
+        #expect(try String(contentsOf: other.appendingPathComponent("kucuk.txt"), encoding: .utf8) == "küçük\n")
+        #expect(try Data(contentsOf: fixture.downloads.appendingPathComponent("buyuk.bin")).count == 4_000_000)
+        #expect(await model.rclone.pid != rclonePID)
+    }
+
+    /// `sandbox-exec` yoksa motorlar sessizce kum havuzu olmadan çalıştırılmaz: başlamazlar ve tek bir uyarı kum havuzu
+    /// olmadan çalıştırmayı önerir. Kullanıcı seçince çalışırlar; Ayarlar'dan kum havuzu yeniden açılabilir.
+    @Test func aMissingSandboxIsReportedAndRunningWithoutItIsTheUsersChoice() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        model.sandboxLauncher = fixture.root.appendingPathComponent("no-sandbox-exec")
+        await model.launch()
+        for kind in EngineKind.allCases {
+            #expect(model.engineStates[kind]?.isRunning == false, "\(kind) kum havuzu olmadan çalışmamalı")
+        }
+        let alert = try #require(model.alert)
+        #expect(alert.title == fixture.settings.t(.sandboxFailedTitle, "aria2, Transmission, rclone"))
+        #expect(alert.message.contains(fixture.settings.t(.errorSandboxUnavailable)))
+        #expect(alert.actionTitle == fixture.settings.t(.sandboxRunWithout) && alert.isDestructive)
+
+        let action = try #require(alert.action)
+        action()
+        #expect(await waitUntil(model, timeout: 30) { EngineKind.allCases.allSatisfy { model.engineStates[$0]?.isRunning == true } })
+        #expect(EngineKind.allCases.allSatisfy { !fixture.settings.isSandboxed($0) })
+        let pids = await Self.pids(model)
+        #expect(EngineKind.allCases.allSatisfy { !Self.sandboxed(pids[$0]) && model.activeSandboxes[$0] == nil })
+
+        // Ayarlar › Motorlar: kum havuzu yeniden açılır, motor yeniden başlatılır.
+        model.sandboxLauncher = EngineSandbox.launcher
+        model.setSandboxed(true, for: .aria2)
+        #expect(await waitUntil(model, timeout: 30) { model.activeSandboxes[.aria2] != nil && model.engineStates[.aria2]?.isRunning == true })
+        #expect(Self.sandboxed(await model.aria2.pid))
+    }
+
+    /// Kişisel veri klasöründeki bir öğe yüklenmez (rclone'un kum havuzu okuyamaz): baştan söylenir, öbürleri yüklenir.
+    @Test func uploadsFromProtectedFoldersAreRefusedUpFront() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let home = fixture.root.appendingPathComponent("home", isDirectory: true)
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".ssh"), withIntermediateDirectories: true)
+        let key = home.appendingPathComponent(".ssh/id_test")
+        try Data("gizli".utf8).write(to: key)
+        let notes = fixture.root.appendingPathComponent("notlar.txt")
+        try Data("not".utf8).write(to: notes)
+        model.sandboxHome = home
+        await model.launch()
+        let server = try await Self.localServer(fixture, name: "sunucu")
+        model.sidebarSelection = .remote("sunucu")
+        model.selectRemote("sunucu")
+        #expect(await waitUntil(model, timeout: 15) { model.browser?.entries != nil })
+
+        model.requestUpload([key, notes])
+        let alert = try #require(model.alert)
+        #expect(alert.title == fixture.settings.t(.uploadProtectedTitle))
+        #expect(alert.message.contains("id_test") && alert.message.contains(".ssh"))
+        #expect(await waitUntil(model) { model.transfers.contains { $0.name == "notlar.txt" && $0.status == .completed } })
+        #expect(!model.transfers.contains { $0.name == "id_test" })
+        #expect(FileManager.default.fileExists(atPath: server.appendingPathComponent("notlar.txt").path))
+        #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent("id_test").path))
+    }
+}

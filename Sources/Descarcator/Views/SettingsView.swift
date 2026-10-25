@@ -431,7 +431,8 @@ private struct ConnectionSettings: View {
     }
 }
 
-private struct EngineSettings: View {
+/// Motorlar: durum, yol, kum havuzu (madde 1) ve özel motor dosyası.
+struct EngineSettings: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
 
@@ -439,6 +440,19 @@ private struct EngineSettings: View {
         Form {
             ForEach(EngineKind.allCases) { kind in
                 Section {
+                    Toggle(settings.t(.settingsEngineSandbox), isOn: Binding(
+                        get: { settings.isSandboxed(kind) }, set: { model.setSandboxed($0, for: kind) }
+                    ))
+                    if !settings.isSandboxed(kind) {
+                        Label {
+                            Text(settings.t(.settingsEngineSandboxOff))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } icon: {
+                            Image(systemName: "exclamationmark.shield")
+                                .foregroundStyle(.orange)
+                        }
+                    }
                     LabeledContent(settings.t(.settingsEngineStatus)) {
                         EngineDot(kind: kind, state: model.engineStates[kind] ?? .stopped, settings: settings, showsName: false)
                         Text(statusText(kind)).foregroundStyle(.secondary)
@@ -479,6 +493,14 @@ private struct EngineSettings: View {
                 }
             }
             Section {
+                Label {
+                    Text(settings.t(.settingsEngineSandboxNote))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } icon: {
+                    Image(systemName: "lock.shield")
+                        .foregroundStyle(.secondary)
+                }
                 Text(settings.t(.settingsEnginesNote))
                     .font(.caption)
                     .foregroundStyle(.secondary)

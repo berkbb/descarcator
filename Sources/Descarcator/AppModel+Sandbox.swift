@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import DescarcatorCore
+import Foundation
+
+// MARK: - Motor kum havuzu (madde 1)
+
+/// Her motor `sandbox-exec` altında, uygulamanın ona verdiği klasörlerle çalışır (`EngineSandbox`). Kum havuzu motor
+/// çalışırken genişletilemez: yeni bir indirme klasörü (ya da rclone yapılandırmasında yeni bir anahtar dosyası) motorun
+/// yeniden başlatılmasını gerektirir. Bu yalnızca motor boştayken yapılır, süren aktarımlar hiçbir zaman kesilmez:
+/// - aria2: indiren yok (sıradakiler oturum dosyasıyla korunur);
+/// - Transmission: indiren ya da doğrulanan torrent yok (gönderen torrentler yeniden bağlanır, veri kaybolmaz);
+/// - rclone: yanıtı beklenen çağrı ve süren iş yok (`RcloneService.isIdle`).
+/// O zamana kadar yeni klasöre giden aktarım bekler (aria2 ve Transmission'da duraklatılmış eklenir, rclone'da sırada
+/// kalır) ve "klasör izni bekleniyor" notunu gösterir.
+extension AppModel {
+    /// Profillerin klasörü (0700; profiller 0600). Motorlar burayı okuyamaz ve yazamaz.
+    var sandboxDirectory: URL { supportDirectory.appendingPathComponent("sandbox", isDirectory: true) }
+    /// rclone yapılandırmasından çıkan yollar (bir sonraki açılışta rcd ilk başlatmada bunlarla başlasın diye saklanır).
+    var rcloneConfigPathsFile: URL { sandboxDirectory.appendingPathComponent("rclone-config-paths.json") }
+
+    func isSandboxed(_ kind: EngineKind) -> Bool { settings.isSandboxed(kind) }
+
+    // MARK: Profil girdileri
+
+    /// Durum klasörleri ve uygulamanın dosyaları; her motor yalnızca kendisininkilere dokunur.
+    private var stateFolders: [EngineKind: URL] {
+        [.aria2: aria2.stateDirectory, .transmission: transmission.configDirectory, .rclone: rclone.stateDirectory]
+    }
+
+    /// Bu motorun okuyamayacağı ve yazamayacağı uygulama klasörleri ve dosyaları. `nil`: Finder birimleri.
+    func privateItems(for kind: EngineKind?) -> (folders: [URL], files: [URL]) {
+        var folders = EngineKind.allCases.filter { $0 != kind }.compactMap { stateFolders[$0] }
+        // Düz metin yapılandırma yedekleri rclone'un durum klasöründedir; rclone'un kendisi de okuyamaz.
+        folders.append(rclone.stateDirectory.appendingPathComponent("config-backups", isDirectory: true))
+        folders.append(sandboxDirectory)
+        // Birimlerin önbelleği (sunucudaki dosyaların kopyaları) yalnızca birimlerindir.
+        if kind != nil { folders.append(mountCacheDirectory) }
+        if kind != .rclone { folders += [editingDirectory, quickLookDirectory, stagingDirectory] }
+        // aria2 ve Transmission bağlı Finder birimlerinden (sunucudaki dosyalar) okuyamaz.
+        if kind == .aria2 || kind == .transmission { folders.append(mountRoot) }
+        var files = ["transfers.json", "running-processes.json"].map { supportDirectory.appendingPathComponent($0) }
+        // rclone yapılandırması (şifresizse oturum belirteçleri ve gizlenmiş parolalar) yalnızca rclone'undur.
+        if kind == .aria2 || kind == .transmission { files.append(settings.rcloneConfigURL) }
+        return (folders, files)
+    }
+
+    var stagingDirectory: URL { supportDirectory.appendingPathComponent("staging", isDirectory: true) }
+
+    /// Motorun şu an yazabilmesi gereken klasörler: varsayılan indirme klasörü, aktarımlarının klasörleri, bekleyen yeni
+    /// klasörler; rclone'da ayrıca düzenleme ve Hızlı Bakış klasörleri ve yerel klasörlere giden bağlantıların hedefleri.
+    func requiredWritableFolders(for kind: EngineKind) -> [URL] {
+        var folders = [settings.downloadDirectory]
+        for record in records.values where record.id.engine == kind { folders += sandboxFolders(for: record) }
+        folders += (pendingFolderGrants[kind] ?? []).sorted().map { URL(fileURLWithPath: $0, isDirectory: true) }
+        if kind == .rclone {
+            folders += [editingDirectory, quickLookDirectory]
+            folders += (rcloneConfigPaths?.writable ?? []).map { URL(fileURLWithPath: $0, isDirectory: true) }
+        }
+        return folders
+    }
+
+    /// Bu aktarımın motorunun yazması gereken klasörler (yok: bitmiş indirme ya da sunucuya yükleme).
+    func sandboxFolders(for record: TransferRecord) -> [URL] {
+        let directory = record.directory.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        switch record.id.engine {
+        // Torrentler bittikten sonra da doğrulanabilir, eksik parçaları yeniden indirilebilir.
+        case .transmission: return directory.map { [$0] } ?? []
+        case .aria2: return record.status == .completed ? [] : directory.map { [$0] } ?? []
+        case .rclone:
+            guard record.status != .completed else { return [] }
+            if record.direction == .download { return directory.map { [$0] } ?? [] }
+            // Yerel bir klasöre giden bağlantıya (alias, crypt…) yükleme o klasöre yazar.
+            guard let fs = record.rclone?.dstFs, let colon = fs.firstIndex(of: ":") else { return [] }
+            return (rcloneConfigPaths?.targets[String(fs[..<colon])] ?? []).map { URL(fileURLWithPath: $0, isDirectory: true) }
+        }
+    }
+
+    /// rclone'un okuması gereken, kişisel veri klasörlerindeki öğeler: yapılandırmanın adını verdiği anahtar dosyaları ve
+    /// kimlik bilgisi klasörleri, parola komutunun anahtar zinciri.
+    var rcloneReadableItems: [URL] {
+        (rcloneConfigPaths?.readable ?? []).map { URL(fileURLWithPath: $0) } + (rclonePasswordCommand == nil ? [] : rcloneKeychainFiles)
+    }
+
+    /// Motorun kum havuzu bilgileri; kum havuzu kapalıysa nil.
+    func sandboxSetup(for kind: EngineKind) -> SandboxSetup? {
+        guard isSandboxed(kind) else { return nil }
+        let items = privateItems(for: kind)
+        return SandboxSetup(profileDirectory: sandboxDirectory, home: sandboxHome, privateFolders: items.folders, privateFiles: items.files,
+                            writableFolders: requiredWritableFolders(for: kind), readableItems: kind == .rclone ? rcloneReadableItems : [],
+                            launcher: sandboxLauncher)
+    }
+
+    /// Finder birimlerinin kum havuzu (rclone'un ayarını izler): önbellek ve bağlama noktası `RcloneMount`'ta eklenir.
+    func mountSandboxSetup() -> SandboxSetup? {
+        guard isSandboxed(.rclone) else { return nil }
+        let items = privateItems(for: nil)
+        return SandboxSetup(profileDirectory: sandboxDirectory, home: sandboxHome, privateFolders: items.folders, privateFiles: items.files,
+                            writableFolders: (rcloneConfigPaths?.writable ?? []).map { URL(fileURLWithPath: $0, isDirectory: true) },
+                            readableItems: rcloneReadableItems, launcher: sandboxLauncher)
+    }
+
+    /// rclone başlamadan: önceki açılıştan saklanan yollar (yoksa yeniden başlatma gerekebilir) ve anahtar zinciri.
+    func prepareRcloneSandbox(passwordCommand: String?) async {
+        guard isSandboxed(.rclone) else { return }
+        if rcloneConfigPaths == nil, let data = try? Data(contentsOf: rcloneConfigPathsFile) {
+            rcloneConfigPaths = try? JSONDecoder().decode(RcloneConfigPaths.self, from: data)
+        }
+        rcloneKeychainFiles = passwordCommand == nil ? [] : await keychain.keychainFiles()
+    }
+
+    /// `config/dump`'tan çıkan yollar saklanır (bir sonraki açılışta rcd onlarla başlar). - Returns: Değişti mi.
+    @discardableResult
+    func rcloneConfigPathsChanged(_ paths: RcloneConfigPaths) -> Bool {
+        guard paths != rcloneConfigPaths else { return false }
+        rcloneConfigPaths = paths
+        if let data = try? JSONEncoder().encode(paths), (try? PrivateFiles.directory(sandboxDirectory)) != nil {
+            try? PrivateFiles.write(data, to: rcloneConfigPathsFile)
+        }
+        return true
+    }
+
+    // MARK: Klasör izinleri
+
+    /// Motor bu klasöre şimdi yazabilir mi; değilse ve motor boştaysa onu bu klasöre izinle hemen yeniden başlatır.
+    /// - Returns: false: aktarım beklemeli (motor meşgul; boşalınca `reconcileSandboxGrants` yeniden başlatır).
+    func prepareFolderAccess(_ folder: URL, for kind: EngineKind) async -> Bool {
+        // Kum havuzu için süren bir yeniden başlatma beklenir (motor birkaç saniyede yeniden açılır).
+        for _ in 0..<300 where sandboxRestarts.contains(kind) { try? await Task.sleep(for: .milliseconds(100)) }
+        guard engineStates[kind]?.isRunning == true, let active = activeSandboxes[kind] else { return true }
+        // Seçilen klasör önce uygulama tarafından oluşturulur: kum havuzundaki motor üst klasörlerine yazamaz.
+        if !FileManager.default.fileExists(atPath: folder.path) {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        if active.allowsWriting(into: folder) { return true }
+        pendingFolderGrants[kind, default: []].insert(folder.standardizedFileURL.path)
+        guard !sandboxRestarts.contains(kind), await engineIsIdle(kind) else { return false }
+        await restartForSandbox(kind)
+        return activeSandboxes[kind]?.allowsWriting(into: folder) ?? engineStates[kind]?.isRunning == true
+    }
+
+    /// Kum havuzu motorun şu an gereken klasörlerini kapsıyor mu; kapsamıyorsa ve motor boştaysa yeniden başlatır, sonra
+    /// bekleyen aktarımları başlatır. Her yenilemede çağrılır.
+    func reconcileSandboxGrants() async {
+        for kind in EngineKind.allCases where engineStates[kind]?.isRunning == true && !sandboxRestarts.contains(kind) {
+            guard let active = activeSandboxes[kind] else {
+                await releaseWaitingTransfers(kind)
+                continue
+            }
+            let missing = missingGrants(kind, in: active)
+            guard !missing.isEmpty else {
+                sandboxGrantAttempts[kind] = nil
+                await releaseWaitingTransfers(kind)
+                continue
+            }
+            // Aynı eksikler için bir kez denenir: kapsanamayan bir yol motoru durmadan yeniden başlatmasın.
+            let key = missing.joined(separator: "\n")
+            guard sandboxGrantAttempts[kind] != key, await engineIsIdle(kind) else { continue }
+            sandboxGrantAttempts[kind] = key
+            await restartForSandbox(kind)
+            await releaseWaitingTransfers(kind)
+        }
+    }
+
+    /// Kum havuzunun kapsamadığı gerekli yerler (karşılaştırma anahtarları).
+    func missingGrants(_ kind: EngineKind, in sandbox: EngineSandbox) -> [String] {
+        let folders = Set(requiredWritableFolders(for: kind).map { $0.standardizedFileURL.path })
+        var missing = folders.filter { !sandbox.allowsWriting(into: URL(fileURLWithPath: $0, isDirectory: true)) }.map { "w:" + $0 }
+        if kind == .rclone { missing += rcloneReadableItems.filter { !sandbox.allowsReading($0) }.map { "r:" + $0.path } }
+        return Array(Set(missing)).sorted()
+    }
+
+    /// Motor boşta mı: yeniden başlatma hiçbir aktarımı kesmez.
+    func engineIsIdle(_ kind: EngineKind) async -> Bool {
+        let moving: Set<TransferStatus> = [.downloading, .uploading, .checking, .fetchingMetadata]
+        switch kind {
+        case .aria2, .transmission:
+            return !transfers.contains { $0.engine == kind && moving.contains($0.status) }
+        case .rclone:
+            guard remoteSetup == nil, !records.values.contains(where: { $0.id.engine == .rclone && moving.contains($0.status) }) else {
+                return false
+            }
+            return await rclone.isIdle()
+        }
+    }
+
+    /// Motoru şu an gereken klasörlerle yeniden başlatır.
+    func restartForSandbox(_ kind: EngineKind) async {
+        sandboxRestarts.insert(kind)
+        defer { sandboxRestarts.remove(kind) }
+        await stopEngine(kind)
+        await startEngine(kind)
+        if kind == .rclone, engineStates[.rclone]?.isRunning == true { await refreshRemotes() }
+    }
+
+    /// Klasörüne artık yazılabilen bekleyen aktarımlar başlatılır.
+    func releaseWaitingTransfers(_ kind: EngineKind) async {
+        for (id, record) in records where id.engine == kind && record.note == .waitingForFolderAccess {
+            if waitsForFolderAccess(record) { continue }
+            records[id]?.note = nil
+            recordsDirty = true
+            switch kind {
+            case .aria2: try? await aria2.client?.unpause(id.native)
+            case .transmission: try? await transmission.client?.start([id.native])
+            case .rclone: break // Sıradadır; `startQueuedRcloneTransfers` başlatır.
+            }
+        }
+    }
+
+    /// Bu aktarım klasör izni bekliyor mu (rclone sırası ve sürdürme için).
+    func waitsForFolderAccess(_ record: TransferRecord) -> Bool {
+        guard let active = activeSandboxes[record.id.engine] else { return false }
+        return sandboxFolders(for: record).contains { !active.allowsWriting(into: $0) }
+    }
+
+    // MARK: Kum havuzu başlatılamadı
+
+    /// Motorun başlamamasının kum havuzundan olduğu görülebiliyor mu (bulunamayan araç, uygulanamayan profil, motorun
+    /// "izin verilmedi" hatası, kum havuzundaki parola komutu).
+    static func isSandboxProblem(_ error: Error) -> Bool {
+        switch error {
+        case EngineError.sandboxUnavailable, EngineError.sandboxFailed: return true
+        case EngineError.notResponding(let message), EngineError.launchFailed(let message):
+            let text = message.lowercased()
+            return text.contains("not permitted") || text.contains("password-command") || text.contains("password command")
+        default: return false
+        }
+    }
+
+    /// Kum havuzunda başlatılamayan motorlar için tek uyarı: kum havuzu olmadan çalıştırma seçeneğiyle. Hiçbir motor
+    /// sessizce kum havuzu olmadan çalıştırılmaz.
+    func presentSandboxFailures() {
+        guard !sandboxFailures.isEmpty else { return }
+        let kinds = EngineKind.allCases.filter { sandboxFailures[$0] != nil }
+        let names = kinds.map(\.displayName).joined(separator: ", ")
+        let details = kinds.compactMap { kind in sandboxFailures[kind].map { "\(kind.displayName): \($0)" } }.joined(separator: "\n")
+        alert = AlertItem(
+            title: settings.t(.sandboxFailedTitle, names), message: settings.t(.sandboxFailedMessage) + "\n\n" + details,
+            actionTitle: settings.t(.sandboxRunWithout), action: { [weak self] in self?.runWithoutSandbox(kinds) }, isDestructive: true,
+            cancelAction: { [weak self] in self?.sandboxFailures = [:] }
+        )
+    }
+
+    /// Kullanıcı seçti: bu motorlar kum havuzu olmadan çalışır (Ayarlar › Motorlar'da yeniden açılabilir).
+    func runWithoutSandbox(_ kinds: [EngineKind]) {
+        for kind in kinds {
+            settings.setSandboxed(false, for: kind)
+            sandboxFailures[kind] = nil
+            restartEngine(kind)
+        }
+    }
+
+    /// Ayarlar › Motorlar: kum havuzu açılır ya da kapatılır, motor yeniden başlatılır.
+    func setSandboxed(_ sandboxed: Bool, for kind: EngineKind) {
+        guard settings.isSandboxed(kind) != sandboxed else { return }
+        settings.setSandboxed(sandboxed, for: kind)
+        sandboxGrantAttempts[kind] = nil
+        restartEngine(kind)
+    }
+
+    // MARK: Yüklemeler
+
+    /// Kum havuzundaki rclone'un okuyamayacağı yükleme kaynakları ve onları içeren kişisel veri klasörü.
+    func protectedUploads(_ items: [URL]) -> [(item: URL, folder: String)] {
+        guard isSandboxed(.rclone) else { return [] }
+        return items.compactMap { item in
+            guard let folder = EngineSandbox.protectedItem(containing: item, home: sandboxHome) else { return nil }
+            if activeSandboxes[.rclone]?.allowsReading(item) == true { return nil }
+            return (item, folder)
+        }
+    }
+}

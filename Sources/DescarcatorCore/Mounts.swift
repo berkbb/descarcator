@@ -501,10 +501,19 @@ public actor RcloneMount {
     public var pid: Int32? { process?.pid }
     public var isRunning: Bool { process?.isRunning == true }
     public var isMounted: Bool { MountTable.entry(at: mountPath) != nil }
+    /// Çalışan bağlamanın kum havuzu (nil: kum havuzu yok).
+    public private(set) var sandbox: EngineSandbox?
+
+    /// rclone'un bağlarken ve ayırırken çalıştırdığı araçlar (bu Mac'te denendi: `mount -t nfs` → `mount_nfs`).
+    public static let mountTools = ["/sbin/mount", "/sbin/mount_nfs", "/sbin/umount"].map { URL(fileURLWithPath: $0) }
 
     /// Bağlar ve birim bağlama tablosunda görünene kadar bekler.
-    /// - Parameter onExit: Süreç bitince (son çıktı satırları; bitiş beklenmiyor muydu).
-    public func start(executable: URL, configFile: URL, passwordCommand: String?, options: MountOptions,
+    /// - Parameters:
+    ///   - sandbox: Kum havuzu (madde 1): süreç yalnızca önbelleğe, bağlama noktasına ve yapılandırma dosyasına yazabilir,
+    ///     yalnızca bağlama noktasında bağlayıp ayırabilir ve yalnızca `mountTools` ile (parola komutu varsa)
+    ///     `/usr/bin/security`'yi çalıştırabilir. nil: kum havuzu yok.
+    ///   - onExit: Süreç bitince (son çıktı satırları; bitiş beklenmiyor muydu).
+    public func start(executable: URL, configFile: URL, passwordCommand: String?, options: MountOptions, sandbox setup: SandboxSetup?,
                       timeout: TimeInterval = RcloneMount.defaultReadinessTimeout,
                       onExit: @escaping @Sendable (_ diagnostic: String, _ unexpected: Bool) -> Void) async throws {
         guard process == nil else { return }
@@ -513,6 +522,14 @@ public actor RcloneMount {
         filter.blocksAllDotNames = options.blockAllDotNames
         // Önbellekte dosya içerikleri ve yüklenmemiş değişiklikler durur: yalnızca sahibi erişebilir.
         try PrivateFiles.directory(options.cacheDirectory)
+        let launch = try setup.map {
+            try SandboxLaunch.prepare(
+                name: "mount-" + remote.trimmingCharacters(in: CharacterSet(charactersIn: ":")), executable: executable,
+                helpers: Self.mountTools + (passwordCommand == nil ? [] : [RcloneKeychain.tool]),
+                writableFolders: [options.cacheDirectory, mountPoint], writableFiles: [configFile], mountPoints: [mountPoint],
+                temporaryDirectory: options.cacheDirectory.appendingPathComponent("tmp", isDirectory: true), setup: $0
+            )
+        }
         let user = "descarcator"
         let password = Secret.token()
         var lastDiagnostic = ""
@@ -524,7 +541,7 @@ public actor RcloneMount {
                                                         passwordCommand: passwordCommand, rcPort: port, options: options),
                 // Denetim parolası ortam değişkeninde: komut satırı her kullanıcıya görünür.
                 environment: EngineProcess.baseEnvironment(extra: ["RCLONE_RC_USER": user, "RCLONE_RC_PASS": password]),
-                workingDirectory: options.cacheDirectory
+                workingDirectory: options.cacheDirectory, sandbox: launch
             )
             try process.start()
             let client = RcloneClient(port: port, user: user, password: password, transport: transport)
@@ -543,6 +560,7 @@ public actor RcloneMount {
                 self.process = process
                 self.client = client
                 filterTask = watcher
+                sandbox = launch?.sandbox
                 let intent = self.intent
                 process.onExit { [weak process] _ in onExit(process?.diagnostic() ?? "", !intent.isExpected) }
                 return
@@ -552,6 +570,7 @@ public actor RcloneMount {
             // rclone bağladıysa SIGTERM'de kendisi ayırır; ayıramadıysa zorla kaldırılır.
             await process.terminate(gracePeriod: 5)
             if MountTable.entry(at: mountPath) != nil { await MountRecovery.forceUnmount(mountPath) }
+            if let failure = process.sandboxFailure { throw EngineError.sandboxFailed(failure) }
             // Denetim kapısını başka bir süreç almış olabilir: yeni bir kapıyla yeniden denenir.
             guard lastDiagnostic.contains("address already in use") else { break }
         }
@@ -573,7 +592,12 @@ public actor RcloneMount {
                     intent.isExpected = false
                     return result
                 }
-                await process.terminate(gracePeriod: 10)
+                // Birim uygulamada (kum havuzunun dışında) zorla kaldırılır; rclone "unmount detected" görüp çıkar. Kum
+                // havuzundaki rclone SIGTERM'de kullanımdaki birimi kendisi ayıramaz: `umount` "busy" der, ardından denediği
+                // `/usr/sbin/diskutil` yasaktır (bu Mac'te denendi) ve birim ölü kalırdı. diskutil'e izin verilmez: disk
+                // silebilir.
+                await MountRecovery.forceUnmount(mountPath)
+                if MountTable.entry(at: mountPath) != nil { await process.terminate(gracePeriod: 10) }
                 if MountTable.entry(at: mountPath) != nil { await MountRecovery.forceUnmount(mountPath) }
             }
         }
@@ -584,6 +608,7 @@ public actor RcloneMount {
         client = nil
         filterTask?.cancel()
         filterTask = nil
+        sandbox = nil
         return MountTable.entry(at: mountPath) == nil ? .unmounted : .failed(process.diagnostic())
     }
 
@@ -627,5 +652,6 @@ public actor RcloneMount {
         client = nil
         filterTask?.cancel()
         filterTask = nil
+        sandbox = nil
     }
 }

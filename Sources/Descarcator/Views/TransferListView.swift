@@ -344,7 +344,7 @@ struct TransferRow: View {
         default:
             break
         }
-        if let note = transfer.noteKey, transfer.status == .paused { parts.append(settings.note(note)) }
+        if let note = transfer.noteKey, transfer.status == .paused || transfer.status == .queued { parts.append(settings.note(note)) }
         if transfer.isWarning, let message = transfer.errorMessage { parts.append(OpenSafety.visibleName(message)) }
         return parts.joined(separator: " · ")
     }

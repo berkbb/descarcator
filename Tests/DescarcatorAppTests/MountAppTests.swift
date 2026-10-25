@@ -213,6 +213,7 @@ extension AppModelTests {
         let old = RcloneMount(remote: "eski:", mountPoint: point)
         try await old.start(executable: try #require(vendoredEngine(.rclone)), configFile: config, passwordCommand: nil,
                             options: MountOptions(cacheDirectory: fixture.root.appendingPathComponent("eski-cache"), browsable: false),
+                            sandbox: model.mountSandboxSetup(),
                             onExit: { _, _ in })
         let pid = try #require(await old.pid)
         #expect(kill(pid, SIGKILL) == 0)

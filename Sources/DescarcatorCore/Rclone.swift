@@ -252,9 +252,16 @@ public struct RcloneClient: Sendable {
 
     // MARK: Bağlantılar
 
-    public func remotes() async throws -> [RemoteConnection] {
+    public func remotes() async throws -> [RemoteConnection] { Self.remotes(from: try await call("config/dump")) }
+
+    /// Bağlantılar ve yapılandırmanın adını verdiği yerel yollar (kum havuzu için) tek `config/dump` çağrısıyla.
+    public func remotesAndPaths(home: URL) async throws -> (remotes: [RemoteConnection], paths: RcloneConfigPaths) {
         let dump = try await call("config/dump")
-        return (dump.object ?? [:]).compactMap { name, section in
+        return (Self.remotes(from: dump), RcloneConfigPaths.from(dump: dump, home: home))
+    }
+
+    static func remotes(from dump: JSONValue) -> [RemoteConnection] {
+        (dump.object ?? [:]).compactMap { name, section in
             guard let type = section["type"]?.string else { return nil }
             let own = ["client_id", "service_account_file", "service_account_credentials"].contains { section[$0]?.string?.isEmpty == false }
             return RemoteConnection(name: name, type: type, hasOwnClient: own, clientID: section["client_id"]?.string)
@@ -669,25 +676,47 @@ public enum RcloneConfigLocation {
 
 /// `rclone rcd` sürecini başlatır, yönetir ve kapatır.
 public actor RcloneService {
-    public let stateDirectory: URL
-    private let transport: any RPCTransport
+    public nonisolated let stateDirectory: URL
+    private let transport: CallCounter
     private var process: EngineProcess?
     public private(set) var client: RcloneClient?
+    /// Çalışan motorun kum havuzu (nil: kum havuzu yok).
+    public private(set) var sandbox: EngineSandbox?
 
     public init(stateDirectory: URL, transport: any RPCTransport = LoopbackTransport()) {
         self.stateDirectory = stateDirectory
-        self.transport = transport
+        self.transport = CallCounter(transport)
     }
 
     public var isRunning: Bool { process?.isRunning == true }
+    public var pid: Int32? { process?.pid }
 
-    /// - Parameter passwordCommand: Şifreli yapılandırmanın parolasını yazan komut (`--password-command`, ör.
-    ///   `RcloneKeychain.passwordCommandValue`); parolanın kendisi hiçbir zaman komut satırına konmaz.
-    public func start(executable: URL, configFile: URL, passwordCommand: String? = nil,
+    /// Yanıtı beklenen rc çağrıları (tarayıcı listesi, tarayıcıyla oturum açma, iş durumu…). Kum havuzu yeni bir klasör
+    /// için yeniden başlatılırken hiçbiri kesilmesin diye sayılır.
+    public nonisolated var callsInFlight: Int { transport.count }
+
+    /// - Parameters:
+    ///   - passwordCommand: Şifreli yapılandırmanın parolasını yazan komut (`--password-command`, ör.
+    ///     `RcloneKeychain.passwordCommandValue`); parolanın kendisi hiçbir zaman komut satırına konmaz.
+    ///   - sandbox: Kum havuzu (madde 1): rclone durum klasörüne, yapılandırma dosyasına (ve rclone'un yanına yazdığı
+    ///     geçici ve `.old` dosyalarına) ve verilen klasörlere yazabilir; okuma geniştir (yüklemeler kullanıcının seçtiği
+    ///     öğeleri okur) ama kişisel veri klasörleri yasaktır. Parola komutu için yalnızca `/usr/bin/security` çalışabilir.
+    ///     nil: kum havuzu yok.
+    public func start(executable: URL, configFile: URL, passwordCommand: String? = nil, sandbox setup: SandboxSetup?,
                       onExit: @escaping @Sendable (String) -> Void) async throws -> String {
         await stop()
         try PrivateFiles.directory(stateDirectory)
-        // Yapılandırma dosyası yoksa oluşturulmaz: rclone ilk bağlantı eklenince dosyayı (ve klasörünü) kendisi yazar.
+        // Yapılandırma dosyası yoksa oluşturulmaz: rclone ilk bağlantı eklenince dosyayı kendisi yazar. Kum havuzunda
+        // klasörünü (ör. ~/.config/rclone) oluşturamaz: klasör önceden açılır.
+        if setup != nil, !FileManager.default.fileExists(atPath: configFile.deletingLastPathComponent().path) {
+            try FileManager.default.createDirectory(at: configFile.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+        }
+        let launch = try setup.map {
+            try SandboxLaunch.prepare(name: "rclone", executable: executable, helpers: passwordCommand == nil ? [] : [RcloneKeychain.tool],
+                                      writableFolders: [stateDirectory], writableFiles: [configFile],
+                                      temporaryDirectory: stateDirectory.appendingPathComponent("tmp", isDirectory: true), setup: $0)
+        }
         let user = "descarcator"
         let password = Secret.token()
         let stateDirectory = self.stateDirectory
@@ -700,14 +729,28 @@ public actor RcloneService {
                                               passwordCommand: passwordCommand),
                     // Parola ortam değişkeniyle verilir: komut satırı her kullanıcıya görünür.
                     environment: EngineProcess.baseEnvironment(extra: ["RCLONE_RC_USER": user, "RCLONE_RC_PASS": password]),
-                    workingDirectory: stateDirectory
+                    workingDirectory: stateDirectory, sandbox: launch
                 )
             },
             makeClient: { RcloneClient(port: $0, user: user, password: password, transport: transport) },
             isReady: { (try? await $0.version()) != nil }
         )
+        // rcd şifreli yapılandırmayı ilk kullanımda açar: parola komutu hemen denenir. Açılamazsa (ör. kum havuzu anahtar
+        // zincirini okutmadı: "password command failed: exit status 44") motor başlamış sayılmaz; yoksa bağlantı listesi
+        // sessizce boş kalırdı.
+        if passwordCommand != nil {
+            do {
+                _ = try await started.client.call("config/dump", timeout: 60)
+            } catch {
+                await started.process.terminate(gracePeriod: 2)
+                let message: String
+                if case RPCError.engine(let text) = error { message = text } else { message = String(describing: error) }
+                throw launch != nil ? EngineError.sandboxFailed(message) : EngineError.launchFailed(message)
+            }
+        }
         process = started.process
         client = started.client
+        sandbox = launch?.sandbox
         let watched = started.process
         watched.onExit { [weak watched] _ in onExit(watched?.diagnostic() ?? "") }
         return (try? await started.client.version()) ?? ""
@@ -730,11 +773,50 @@ public actor RcloneService {
         self.process = nil
         let client = self.client
         self.client = nil
+        sandbox = nil
         process.onExit { _ in }
         if process.isRunning, let client {
             _ = try? await client.quit()
             if await process.waitUntilExit(timeout: 5) { return }
         }
         await process.terminate()
+    }
+
+    /// rclone boşta mı: yanıtı beklenen çağrı ve süren iş yok. Kum havuzu yeni bir klasör için yalnızca boştayken
+    /// yeniden başlatılır.
+    public func isIdle() async -> Bool {
+        guard let client, callsInFlight == 0 else { return false }
+        guard let running = try? await client.runningJobs() else { return false }
+        return running.isEmpty && callsInFlight == 0
+    }
+}
+
+extension RcloneClient {
+    /// Süren işler (`job/list` → `runningIds`). Her rc çağrısı bir iş kimliği tükettiğinden `job/list`'in kendi işi
+    /// (en büyük kimlik) sayılmaz.
+    public func runningJobs() async throws -> [Int] {
+        Self.runningJobs(try await call("job/list", timeout: 5))
+    }
+
+    static func runningJobs(_ result: JSONValue) -> [Int] {
+        let own = (result["jobids"]?.array ?? []).compactMap(\.int).max()
+        return (result["runningIds"]?.array ?? []).compactMap(\.int).filter { $0 != own }
+    }
+}
+
+/// Yanıtı beklenen istekleri sayan taşıyıcı (rclone'un yeniden başlatılması süren bir çağrıyı kesmesin).
+final class CallCounter: RPCTransport, @unchecked Sendable {
+    private let base: any RPCTransport
+    private let lock = NSLock()
+    private var inFlight = 0
+
+    init(_ base: any RPCTransport) { self.base = base }
+
+    var count: Int { lock.withLock { inFlight } }
+
+    func post(_ url: URL, headers: [String: String], body: Data, timeout: TimeInterval) async throws -> HTTPResponse {
+        lock.withLock { inFlight += 1 }
+        defer { lock.withLock { inFlight -= 1 } }
+        return try await base.post(url, headers: headers, body: body, timeout: timeout)
     }
 }

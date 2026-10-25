@@ -42,7 +42,7 @@ import Testing
         let service = Aria2Service(stateDirectory: workspace.url("state"))
         let version = try await service.start(
             executable: try #require(vendoredEngine(.aria2)), downloadDirectory: downloads,
-            settings: Aria2Configuration.Settings(), onExit: { _ in }
+            settings: Aria2Configuration.Settings(), sandbox: testSandbox(workspace), onExit: { _ in }
         )
         #expect(version == "1.37.0")
         let client = try #require(await service.client)
@@ -108,7 +108,7 @@ import Testing
                                                           dht: false, pex: false, lpd: false)
         let version = try await service.start(
             executable: try #require(vendoredEngine(.transmission)), downloadDirectory: downloads, settings: settings,
-            onExit: { _ in }
+            sandbox: testSandbox(workspace), onExit: { _ in }
         )
         #expect(version == "4.1.4")
         let client = try #require(await service.client)
@@ -159,7 +159,7 @@ import Testing
         let workspace = try Workspace("rclone-providers")
         let service = RcloneService(stateDirectory: workspace.url("state"))
         _ = try await service.start(executable: try #require(vendoredEngine(.rclone)), configFile: workspace.url("rclone.conf"),
-                                    onExit: { _ in })
+                                    sandbox: testSandbox(workspace), onExit: { _ in })
         let client = try #require(await service.client)
         let raw = try await client.call("config/providers", timeout: 60)
         let s3 = try #require(raw["providers"]?.array?.first { $0["Name"]?.string == "s3" })
@@ -187,7 +187,7 @@ import Testing
         let workspace = try Workspace("rclone-options")
         let service = RcloneService(stateDirectory: workspace.url("state"))
         _ = try await service.start(executable: try #require(vendoredEngine(.rclone)), configFile: workspace.url("rclone.conf"),
-                                    onExit: { _ in })
+                                    sandbox: testSandbox(workspace), onExit: { _ in })
         let client = try #require(await service.client)
         let raw = try await client.call("config/providers", timeout: 60)
         var options: [String: Set<String>] = [:]
@@ -217,7 +217,8 @@ import Testing
         let config = workspace.url("config/rclone.conf")
 
         let service = RcloneService(stateDirectory: workspace.url("state"))
-        let version = try await service.start(executable: try #require(vendoredEngine(.rclone)), configFile: config, onExit: { _ in })
+        let version = try await service.start(executable: try #require(vendoredEngine(.rclone)), configFile: config,
+                                              sandbox: testSandbox(workspace, writable: [remoteRoot, downloads]), onExit: { _ in })
         #expect(version == "v1.75.2")
         let client = try #require(await service.client)
 
