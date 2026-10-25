@@ -28,6 +28,20 @@ import Testing
             exit(code)
         }
     }
+
+    /// Bağlantı sayfası küçük ekranlarda ekrana sığar: form uzunsa kendi içinde kaydırılır, düğmeler görünür kalır.
+    /// En uzun formlar (S3 varsayılanları açık, Keystone 3, iCloud, SharePoint) 13 inçlik ekranlara yakın yüksekliklerde.
+    @Test(arguments: [WindowLayoutHarness.Scenario.firstPageS3UploadDefaults, .firstPageKeystone3, .firstPageICloud,
+                      .firstPageSharePoint, .editSignInConnection], [560, 640, 760])
+    func connectionSheetFitsSmallScreens(scenario: WindowLayoutHarness.Scenario, screenHeight: Int) async {
+        await #expect(processExitsWith: .success) { [scenario, screenHeight] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            let code = await MainActor.run {
+                WindowLayoutHarness.run(language: "tr", scenario: scenario, widths: [860, 1120], sheetScreenHeight: CGFloat(screenHeight))
+            }
+            exit(code)
+        }
+    }
 }
 
 /// Ekranın dışında kalan pencere: AppKit ekrana çekmez.
@@ -63,8 +77,9 @@ enum WindowLayoutHarness {
         var opensSheet: Bool { ![.browserSharedGoogle, .browserSwitchClient, .shareLinkCreated].contains(self) }
     }
 
-    /// - Returns: Çıkış kodu (0 başarı; 3 sayfa açılmadı).
-    static func run(language: String, scenario: Scenario, widths: [Int]) -> Int32 {
+    /// - Parameter sheetScreenHeight: Verilirse sayfa bu ekran yüksekliğine sığmalıdır.
+    /// - Returns: Çıkış kodu (0 başarı; 3 sayfa açılmadı; 4 sayfa ekran yüksekliğini aştı).
+    static func run(language: String, scenario: Scenario, widths: [Int], sheetScreenHeight: CGFloat? = nil) -> Int32 {
         let suite = "DescarcatorLayout-\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
         let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
@@ -96,6 +111,7 @@ enum WindowLayoutHarness {
         _ = NSApplication.shared
         // Uygulamadaki `Window` sahnesi gibi: en küçük boyut, araç çubuğu ve başlık pencereye taşınır.
         let controller = NSHostingController(rootView: ContentView().environment(model).environment(settings)
+            .environment(\.sheetScreenHeight, sheetScreenHeight)
             .frame(minWidth: 860, minHeight: 520))
         controller.sceneBridgingOptions = [.toolbars, .title]
         let window = OffscreenWindow(contentViewController: controller)
@@ -157,6 +173,10 @@ enum WindowLayoutHarness {
             guard window.attachedSheet != nil else { return 3 }
         }
         for width in widths { layOut(window, width: width) }
+        if let limit = sheetScreenHeight, let sheet = window.attachedSheet, sheet.frame.height > limit {
+            FileHandle.standardError.write(Data("sheet \(Int(sheet.frame.height)) > screen \(Int(limit))\n".utf8))
+            return 4
+        }
 
         if let directory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"],
            let view = window.attachedSheet?.contentView ?? window.contentView,

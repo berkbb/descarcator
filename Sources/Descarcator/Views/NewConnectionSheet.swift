@@ -3,6 +3,11 @@ import AppKit
 import DescarcatorCore
 import SwiftUI
 
+extension EnvironmentValues {
+    /// Sayfaların sığması gereken ekran yüksekliği; nil ise ana ekranın kullanılabilir yüksekliği (testler küçük ekran verir).
+    @Entry var sheetScreenHeight: CGFloat? = nil
+}
+
 /// Yeni Bağlantı sayfası. Tür menüsü Cyberduck'taki gibi bölümlenmiş bağlantı profillerinden oluşur (dosya aktarımı,
 /// nesne depolama ve S3 uyumlu sağlayıcılar alt menüsü, bulut sürücüler). Sunucular rclone yapılandırmasına eklenir;
 /// Google Drive, OneDrive, SharePoint, Dropbox, Box ve pCloud için tarayıcıda oturum açılır (`RemoteSetup`).
@@ -11,6 +16,7 @@ struct NewConnectionSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.sheetScreenHeight) private var screenHeight
     @State private var draft: ConnectionDraft
     @State private var isSaving = false
     @State private var error: String?
@@ -214,10 +220,24 @@ struct NewConnectionSheet: View {
         return editsSettings ? problems : problems.filter { $0 == .invalidName || $0 == .nameInUse }
     }
 
+    /// Formun en fazla yüksekliği: sayfa ekranın kullanılabilir yüksekliğini aşmasın (başlık, notlar, hata satırı ve
+    /// düğmeler için pay bırakılır). Yükseklik satır sayısından ve ekrandan hesaplanır, içerikten ölçülmez: düzen geri
+    /// beslemesi olmaz.
+    private var formHeightLimit: CGFloat {
+        let visible = screenHeight ?? NSScreen.main?.visibleFrame.height ?? 800
+        return max(220, visible - Self.formChromeHeight)
+    }
+
+    /// Sayfada formun dışında kalan bölümler için ayrılan yükseklik (başlık, en uzun notlar, düğmeler, boşluklar).
+    static let formChromeHeight: CGFloat = 390
+
     @ViewBuilder
     private var form: some View {
         let problems = self.problems
         let clientFields: Set<ConnectionField> = [.clientID, .clientSecret]
+        let naturalHeight = max(170, CGFloat(formRows) * 38 + 30)
+        // Sığarsa form kaydırılmaz ve satırlarına göre uzar; sığmazsa sınırda durur ve kaydırılır.
+        let fits = naturalHeight <= formHeightLimit
         Form {
             typeMenu
             TextField(settings.t(.connectionName), text: $draft.name, prompt: Text(settings.t(.connectionNamePrompt)))
@@ -260,10 +280,13 @@ struct NewConnectionSheet: View {
             }
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
-        .frame(minHeight: max(170, CGFloat(formRows) * 38 + 30))
+        .scrollDisabled(fits)
+        .frame(minHeight: fits ? naturalHeight : formHeightLimit, maxHeight: fits ? nil : formHeightLimit)
 
+        // Notlar sarılmış yüksekliklerini bildirir: form sınırlanınca kısaltılmazlar, form kaydırılır. Sayfanın
+        // genişliği sabit olduğundan (560) bu yükseklik genişliğe geri beslenemez (bkz. GoogleClientGuide).
         notes
+            .fixedSize(horizontal: false, vertical: true)
 
         if let error {
             Text(error)
