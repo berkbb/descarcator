@@ -459,7 +459,7 @@
 "licenseEngineSubtitle" = "The engine bundled with the app";
 "licenseNoticesSubtitle" = "Components bundled with or derived into the app";
 "settingsKeepVersions" = "Keep previous versions when replacing files on servers";
-"settingsKeepVersionsNote" = "The previous version is moved, with the date in its name, into the hidden “.descarcator-versions” folder next to the file. On web hosting, that folder may also be reachable from the web.";
+"settingsKeepVersionsNote" = "The previous version is moved, with the date in its name, into the hidden “.descarcator-versions” folder next to the file. On web hosting, that folder may be reachable from the web: old PHP files stay runnable and other files stay downloadable. Keep this off for websites.";
 "uploadReplaceKeptNote" = "The previous versions of the replaced items are kept in the “.descarcator-versions” folder on the server.";
 "uploadReplaceLostNote" = "Previous versions are not kept (Settings › Connections).";
 "browserVersions" = "Previous Versions…";

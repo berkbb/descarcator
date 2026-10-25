@@ -69,6 +69,9 @@ extension AppModelTests {
     @Test func replacedFilesKeepTheirPreviousVersions() async throws {
         let fixture = try Fixture()
         defer { await fixture.cleanUp() }
+        // Sürüm saklama varsayılan olarak kapalıdır (web barındırmada klasör web'den erişilebilir); bu test açar.
+        #expect(!fixture.settings.keepRemoteVersions)
+        fixture.settings.keepRemoteVersions = true
         let model = fixture.model
         await model.launch()
         let (served, remote) = try await Self.hosting(fixture, files: ["public_html/index.php": "<?php echo 1;"])
@@ -141,6 +144,7 @@ extension AppModelTests {
     @Test func editingUploadsSavesAfterOneConfirmation() async throws {
         let fixture = try Fixture()
         defer { await fixture.cleanUp() }
+        fixture.settings.keepRemoteVersions = true
         let model = fixture.model
         var opened: [(file: URL, application: URL?)] = []
         model.openInEditor = { opened.append(($0, $1)) }
@@ -246,6 +250,7 @@ extension AppModelTests {
     @Test func remoteItemsAreRenamedMovedDuplicatedAndDraggedOut() async throws {
         let fixture = try Fixture()
         defer { await fixture.cleanUp() }
+        fixture.settings.keepRemoteVersions = true
         let model = fixture.model
         model.openInEditor = { _, _ in }
         await model.launch()
@@ -490,6 +495,7 @@ extension AppModelTests {
     @Test func sameNameChoicesAreAppliedPerTransfer() async throws {
         let fixture = try Fixture()
         defer { await fixture.cleanUp() }
+        fixture.settings.keepRemoteVersions = true
         let model = fixture.model
         let trash = FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
         model.moveToTrash = { try trash.move($0) }

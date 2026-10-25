@@ -459,7 +459,7 @@
 "licenseEngineSubtitle" = "Motorul inclus în aplicație";
 "licenseNoticesSubtitle" = "Componente incluse în aplicație sau din care derivă";
 "settingsKeepVersions" = "Păstrează versiunile anterioare la înlocuirea fișierelor de pe servere";
-"settingsKeepVersionsNote" = "Versiunea anterioară este mutată, cu data în nume, în dosarul ascuns „.descarcator-versions” de lângă fișier. Pe găzduirea web, acest dosar poate fi accesibil și de pe web.";
+"settingsKeepVersionsNote" = "Versiunea anterioară este mutată, cu data în nume, în dosarul ascuns „.descarcator-versions” de lângă fișier. Pe găzduirea web, acest dosar poate fi accesibil de pe web: fișierele PHP vechi rămân executabile, iar celelalte fișiere rămân descărcabile. Păstrați opțiunea dezactivată pentru site-uri web.";
 "uploadReplaceKeptNote" = "Versiunile anterioare ale elementelor înlocuite sunt păstrate în dosarul „.descarcator-versions” de pe server.";
 "uploadReplaceLostNote" = "Versiunile anterioare nu sunt păstrate (Configurări › Conexiuni).";
 "browserVersions" = "Versiuni anterioare…";

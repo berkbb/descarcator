@@ -15,7 +15,7 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 - Previous versions of server files, like Cyberduck's and Mountain Duck's versioning.
   - When a transfer, an edit, a rename or a restore replaces a server file, the old file is first moved (on the server) into the hidden `.descarcator-versions` folder next to it, named with the date in rclone's version format (`index-v2026-10-25-091007-000.php`). It uses rclone's `BackupDir` and a dated `Suffix`, passed only to that call with `_config`.
   - **Previous Versions…** in the browser lists these versions and, for S3 and B2, the versions the server keeps (rclone's `versions` option through `remote,versions=true:`). A version can be downloaded or restored; restoring keeps the current file as a previous version too.
-  - **Settings › Connections › Keep previous versions when replacing files on servers** (on by default). The settings note says that on web hosting the folder may be reachable from the web.
+  - **Settings › Connections › Keep previous versions when replacing files on servers** (off by default, like Cyberduck's version tracking, because on web hosting the versions folder may be reachable from the web). The settings note says that on web hosting the folder may be reachable from the web.
 - Rename, move and duplicate on the server (rclone `movefile`, `copyfile`, `sync/move`, `sync/copy`).
   - **Rename** in place: press Enter (or use the menu), the name without its extension is selected, Enter or clicking elsewhere renames, Esc cancels.
   - **Move To…** opens a folder picker on the same connection. **Duplicate** creates "name copy.ext" next to the item.

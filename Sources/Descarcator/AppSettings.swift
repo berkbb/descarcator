@@ -140,7 +140,8 @@ final class AppSettings {
     /// Aktarım yokken de bağlantıyı kesmeden önce sor (Cyberduck ve Mountain Duck'taki gibi; varsayılan kapalı).
     var confirmDisconnect: Bool { didSet { defaults.set(confirmDisconnect, forKey: Key.confirmDisconnect) } }
     /// Sunucudaki bir dosyanın üzerine yazılırken (yükleme, düzenleme, sürüm geri yükleme) önceki sürüm
-    /// ".descarcator-versions" klasöründe saklansın (Cyberduck ve Mountain Duck'taki sürüm saklama gibi; varsayılan açık).
+    /// ".descarcator-versions" klasöründe saklansın (Cyberduck ve Mountain Duck'taki sürüm saklama gibi; varsayılan kapalı:
+    /// web barındırmada bu klasör web'den erişilebilir olabilir, eski PHP dosyaları çalıştırılabilir kalır).
     var keepRemoteVersions: Bool { didSet { defaults.set(keepRemoteVersions, forKey: Key.keepRemoteVersions) } }
     /// Bağlantı adına göre tarayıcının açılışta gösterdiği klasör (rclone yapılandırmasına yazılmaz).
     var remoteStartFolders: [String: String] { didSet { defaults.set(remoteStartFolders, forKey: Key.remoteStartFolders) } }
@@ -175,7 +176,7 @@ final class AppSettings {
         remoteStartFolders = (defaults.dictionary(forKey: Key.remoteStartFolders) as? [String: String]) ?? [:]
         confirmDisconnect = defaults.object(forKey: Key.confirmDisconnect) as? Bool ?? false
         discoverNearbyServers = defaults.object(forKey: Key.discoverNearbyServers) as? Bool ?? false
-        keepRemoteVersions = defaults.object(forKey: Key.keepRemoteVersions) as? Bool ?? true
+        keepRemoteVersions = defaults.object(forKey: Key.keepRemoteVersions) as? Bool ?? false
     }
 
     static var systemDownloadsDirectory: URL {
@@ -212,7 +213,7 @@ final class AppSettings {
         remoteStartFolders = [:]
         confirmDisconnect = false
         discoverNearbyServers = false
-        keepRemoteVersions = true
+        keepRemoteVersions = false
         // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.
         // "AppleLanguages" en sonda silinir: dil atanırken yeniden yazılıyordu.
         Key.all.forEach(defaults.removeObject(forKey:))
