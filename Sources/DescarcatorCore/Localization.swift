@@ -103,6 +103,12 @@ public enum LKey: String, CaseIterable, Sendable {
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
     case detailPeerCounts, detailLocation, detailSource, detailAdded, detailFinished, detailError, detailNote
     case detailFiles, detailMoreFiles, detailRiskyFile, detailDeceptiveName
+    // Torrent ayrıntıları
+    case inspectorTabs, inspectorTabInfo, inspectorTabFiles, inspectorTabPeers, inspectorTabTrackers, filesSelectAll
+    case filesSelectedSummary, filesWaitingForMetadata, filesNone, fileDownloadToggle, fileLastWanted, filePriority
+    case filePriorityHelp, priorityHigh, priorityNormal, priorityLow, peersNone, peersSummary, peerHas, peerEncrypted
+    case peerIncoming, peerUTP, peerFlags, trackersNone, trackerTier, trackerBackup, trackerAnnouncing
+    case trackerNotAnnounced, trackerSucceeded, trackerFailed, trackerLastAnnounce, trackerNextAnnounce
     // Bağlantı ekleme
     case addLinksTitle, addLinksSubtitle, addLinksDestination, addLinksAdd, addLinksUnsupported, linkMagnet
     case linkTorrentURL, linkTorrentFile, linkMetalink, linkWeb, linkUnsupported

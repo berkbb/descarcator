@@ -130,6 +130,19 @@ import Testing
         }
     }
 
+    /// Ayrıntılar'ın torrent sekmeleri (madde 4): Bilgi, Dosyalar (seçim ve öncelik), Eşler ve İzleyiciler, uzun dosya
+    /// adları, IPv6 eşleri ve uzun izleyici hatalarıyla her pencere genişliğinde istisnasız düzenlenir; içerik en dar
+    /// denetçi genişliğine (270 nk) ve o anki denetçi genişliğine sığar.
+    @Test(arguments: ["tr", "en", "ro"], InspectorTab.allCases)
+    func torrentInspectorTabsFitTheNarrowestDetails(language: String, tab: InspectorTab) async {
+        let widths = Self.widths
+        await #expect(processExitsWith: .success) { [language, tab, widths = widths as [Int]] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            let code = await MainActor.run { WindowLayoutHarness.runInspectorTab(language: language, tab: tab, widths: widths) }
+            exit(code)
+        }
+    }
+
     /// Uzak tarayıcının sayfaları (önceki sürümler…) küçük ekranlarda da sığar: uzun listeler kendi içinde kaydırılır.
     @Test(arguments: WindowLayoutHarness.Scenario.browserSheets, [560, 640, 760])
     func browserSheetsFitSmallScreens(scenario: WindowLayoutHarness.Scenario, screenHeight: Int) async {
@@ -828,6 +841,91 @@ enum WindowLayoutHarness {
             }
             layOut(window, width: narrowest)
             snapshot(window, name: "\(language)-window-inspector-\(scenario.rawValue)")
+            return 0
+        }
+    }
+
+    /// Uzun adlı, çok dosyalı bir torrent; her öncelik ve seçim, IPv4/IPv6 eşleri, izleyicinin her durumu.
+    static func sampleTorrentDetail() -> TorrentDetail {
+        let long = "Un nume foarte lung pentru un dosar din torrent/subdosar cu un nume și mai lung/fișier de test numărul"
+        let files = (0..<24).map { index in
+            TransferFile(path: index.isMultiple(of: 3) ? "\(long) \(index).mkv" : "Disc \(index)/track-\(index).flac",
+                         length: 1_400_000_000 + Int64(index), completed: Int64(index) * 50_000_000, isWanted: index % 4 != 1,
+                         priority: [TorrentPriority.high, .normal, .low][index % 3])
+        }
+        let peers = [
+            TorrentPeer(address: "2001:db8:85a3:0000:0000:8a2e:0370:7334", port: 51_413, clientName: "qBittorrent 5.1.2 with a long name",
+                        progress: 0.4567, downloadSpeed: 12_345_678, uploadSpeed: 987_654, flags: "TDEI", isEncrypted: true,
+                        isIncoming: true, isUTP: true),
+            TorrentPeer(address: "192.168.100.200", port: 6_881, clientName: "Transmission 4.1.4", progress: 1, downloadSpeed: 3_000_000,
+                        flags: "D", isEncrypted: false),
+        ]
+        let date = Date(timeIntervalSince1970: 1_792_957_737)
+        let trackers = [
+            TorrentTracker(id: 0, tier: 0, announce: "https://tracker.a-very-long-tracker-host-name.example.org:443/announce?passkey=x",
+                           host: "tracker.a-very-long-tracker-host-name.example.org:443", state: .waiting, hasAnnounced: true,
+                           lastAnnounceSucceeded: false,
+                           lastAnnounceResult: "Could not connect to tracker: a long error message from the network layer that keeps going",
+                           lastAnnounceTime: date, nextAnnounceTime: date.addingTimeInterval(1_800)),
+            TorrentTracker(id: 1, tier: 1, announce: "udp://open.example.net:1337/announce", host: "open.example.net:1337", state: .waiting,
+                           hasAnnounced: true, lastAnnounceSucceeded: true, lastAnnounceTime: date, nextAnnounceTime: date,
+                           seeders: 1_234, leechers: 56_789, lastAnnouncePeerCount: 50, isBackup: true),
+            TorrentTracker(id: 2, tier: 2, announce: "http://127.0.0.1:9/announce", host: "127.0.0.1:9", state: .active),
+            TorrentTracker(id: 3, tier: 2, announce: "http://127.0.0.1:10/announce", host: "127.0.0.1:10", state: .inactive),
+        ]
+        return TorrentDetail(files: files, peers: peers, trackers: trackers)
+    }
+
+    /// Torrent ayrıntılarının bir sekmesi açık; her genişlikte denetçi görünür ve içerik denetçiye sığar.
+    /// - Returns: 0 başarı; 15, 16, 18 (`inspectorShown`); 20 içerik denetçiden geniş.
+    static func runInspectorTab(language: String, tab: InspectorTab, widths: [Int]) -> Int32 {
+        let long = "Un nume foarte lung pentru o arhivă descărcată de pe un server îndepărtat (copie de rezervă, octombrie 2026)"
+        let transfer = Transfer(id: TransferID(engine: .transmission, native: "detail"), name: long, status: .downloading,
+                                totalBytes: 33_600_000_000, completedBytes: 12_000_000_000, uploadedBytes: 3_000_000_000,
+                                downloadSpeed: 18_400_000, uploadSpeed: 820_000, etaSeconds: 7_198, connections: 48, seeders: 12,
+                                leechers: 30, ratio: 0.25, directory: URL(fileURLWithPath: "/Users/someone/Downloads/Torrents"),
+                                source: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=" + long,
+                                addedAt: Date(timeIntervalSince1970: 1_792_800_000), isWarning: true)
+        let detail = sampleTorrentDetail()
+        return withMainWindow(language: language) { model, _ in
+            model.injectForPreview([transfer])
+            model.sidebarSelection = .filter(.all)
+            model.selection = [transfer.id]
+            model.torrentDetailForPreview(transfer.id, detail)
+            model.inspectorTab = tab
+            model.isInspectorVisible = true
+        } body: { window, model, settings in
+            @MainActor func contentFits(_ width: CGFloat, at windowWidth: Int) -> Bool {
+                let host = NSHostingController(rootView: TransferDetailContent(transfer: transfer).environment(model).environment(settings))
+                let size = host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
+                guard size.width <= width + 0.5 else {
+                    FileHandle.standardError.write(Data("\(tab) content needs \(size.width) > \(width) at \(windowWidth)\n".utf8))
+                    return false
+                }
+                return true
+            }
+            guard contentFits(MainWindowLayout.inspector.min, at: 0) else { return 20 }
+            for width in widths {
+                layOut(window, width: width)
+                layOut(window, width: width)
+                if let code = inspectorShown(window, width: width) { return code }
+                guard let content = window.contentView, let inspector = splitViews(in: content).last?.arrangedSubviews.last,
+                      contentFits(inspector.frame.width, at: width) else { return 20 }
+            }
+            layOut(window, width: Int(MainWindowLayout.minWidth))
+            snapshot(window, name: "\(language)-window-inspector-tab-\(tab.rawValue)")
+            // Ekran dışı pencerede denetçinin açılış animasyonu bitmez ve içeriği çizilmez; içerik ayrıca en dar genişlikte
+            // çizilir (yalnızca DESCARCATOR_SNAPSHOT_DIR verilince).
+            if ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"] != nil {
+                let host = NSHostingController(rootView: TransferDetailContent(transfer: transfer).environment(model).environment(settings)
+                    .frame(width: MainWindowLayout.inspector.min).background(Color(nsColor: .windowBackgroundColor)))
+                let panel = OffscreenWindow(contentViewController: host)
+                panel.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+                panel.orderFrontRegardless()
+                settle(panel)
+                snapshot(panel, name: "\(language)-inspector-content-\(tab.rawValue)")
+                panel.close()
+            }
             return 0
         }
     }

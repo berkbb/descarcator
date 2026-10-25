@@ -23,7 +23,8 @@ public actor TransmissionClient {
         "peersConnected", "peersSendingToUs", "peersGettingFromUs", "downloadDir", "addedDate", "doneDate",
         "magnetLink", "queuePosition", "isFinished", "downloadedEver",
     ]
-    public static let detailFields: [JSONValue] = listFields + ["files", "fileStats"]
+    /// Ayrıntılar: dosyalar ve seçimleri, eşler, izleyiciler.
+    public static let detailFields: [JSONValue] = listFields + ["files", "fileStats", "peers", "trackerStats"]
 
     @discardableResult
     public func call(_ method: String, _ arguments: JSONValue = [:], timeout: TimeInterval = 15) async throws -> JSONValue {
@@ -116,6 +117,28 @@ public actor TransmissionClient {
 
     public func setSession(_ values: [String: JSONValue]) async throws { try await call("session-set", .object(values)) }
 
+    /// Torrentlerin kendi ayarları (`torrent-set`): dosya seçimi, öncelikler, hız ve gönderim sınırları. Boş değer listesi
+    /// gönderilmez (hiçbir şey değişmez).
+    public func set(_ hashes: [String], _ values: [String: JSONValue]) async throws {
+        guard !values.isEmpty, !hashes.isEmpty else { return }
+        var arguments = values
+        arguments["ids"] = .array(hashes.map(JSONValue.string))
+        try await call("torrent-set", .object(arguments))
+    }
+
+    /// Dosyaları seçer ya da seçimini kaldırır (dosya sırası, 0'dan). Boş dizi Transmission'da "bütün dosyalar"
+    /// demektir; bu yüzden boş liste hiç gönderilmez.
+    public func setFiles(_ hash: String, indices: [Int], wanted: Bool) async throws {
+        guard !indices.isEmpty else { return }
+        try await set([hash], [wanted ? "files-wanted" : "files-unwanted": TorrentFileChoice.indices(indices)])
+    }
+
+    /// Dosyaların indirme önceliği.
+    public func setPriority(_ hash: String, indices: [Int], priority: TorrentPriority) async throws {
+        guard !indices.isEmpty else { return }
+        try await set([hash], [priority.rpcKey: TorrentFileChoice.indices(indices)])
+    }
+
     /// Daemon'u düzgünce kapatır (durum dosyalarını yazar).
     public func closeSession() async throws { try await call("session-close") }
 
@@ -160,7 +183,8 @@ public enum TransmissionMapper {
                 path: file["name"]?.string ?? "",
                 length: file["length"]?.int64 ?? 0,
                 completed: file["bytesCompleted"]?.int64 ?? 0,
-                isWanted: torrent["fileStats"]?.array?[safe: index]?["wanted"]?.bool ?? true
+                isWanted: torrent["fileStats"]?.array?[safe: index]?["wanted"]?.bool ?? true,
+                priority: (torrent["fileStats"]?.array?[safe: index]?["priority"]?.int).flatMap(TorrentPriority.init(rawValue:)) ?? .normal
             )
         }
         return Transfer(

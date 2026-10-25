@@ -111,6 +111,38 @@ enum TorrentFixture {
         return Insecure.SHA1.hash(data: info).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Çok dosyalı, izleyicisiz bir .torrent (dosyalar verilen sırayla, yollar "/" ile ayrılır) ve bilgi özeti.
+    static func makeMultiFile(name: String, files: [(path: String, data: Data)], pieceLength: Int = 16 << 10,
+                              trackers: [String] = []) -> (torrent: Data, hash: String) {
+        let blob = files.reduce(into: Data()) { $0 += $1.data }
+        var pieces = Data()
+        var offset = 0
+        while offset < blob.count {
+            let end = min(offset + pieceLength, blob.count)
+            pieces.append(contentsOf: Insecure.SHA1.hash(data: blob[offset..<end]))
+            offset = end
+        }
+        var list = Data("l".utf8)
+        for file in files {
+            list += Data("d".utf8) + string("length") + integer(file.data.count) + string("path") + Data("l".utf8)
+            for component in file.path.split(separator: "/") { list += string(String(component)) }
+            list += Data("ee".utf8)
+        }
+        list += Data("e".utf8)
+        var info = Data("d".utf8)
+        info += string("files") + list
+        info += string("name") + string(name)
+        info += string("piece length") + integer(pieceLength)
+        info += string("pieces") + bytes(pieces)
+        info += Data("e".utf8)
+        var torrent = Data("d".utf8)
+        if let first = trackers.first { torrent += string("announce") + string(first) }
+        torrent += string("created by") + string("DescarcatorTests")
+        torrent += string("info") + info
+        torrent += Data("e".utf8)
+        return (torrent, Insecure.SHA1.hash(data: info).map { String(format: "%02x", $0) }.joined())
+    }
+
     private static func string(_ text: String) -> Data { bytes(Data(text.utf8)) }
     private static func bytes(_ data: Data) -> Data { Data("\(data.count):".utf8) + data }
     private static func integer(_ value: Int) -> Data { Data("i\(value)e".utf8) }
@@ -208,4 +240,30 @@ final class Counter: @unchecked Sendable {
 
 func posixPermissions(_ url: URL) -> Int? {
     ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.posixPermissions] as? NSNumber)?.intValue
+}
+
+/// Yerel eşler (ağa çıkmadan): Transmission eş adresi olarak 127.0.0.1'i yalnızca gelen bağlantılardan, yerel ağ
+/// duyurusundan (LPD, çoklu yayın) ve torrentin `.resume` dosyasından kabul eder (`tr_socket_address::is_valid_for_peers`,
+/// 4.1.4). İzleyici, DHT ve PEX kapalıyken alan daemon gönderenin adresini kendi `resume/<özet>.resume` dosyasından öğrenir
+/// (`peers2`: `socket_address` = 4 bayt IPv4 + 2 bayt kapı). Dosya torrent eklenmeden önce yazılır; daemon onu torrenti
+/// eklerken okur. Eşler yalnızca 127.0.0.1'de dinler (`bind-address-ipv4`), güvenlik duvarı sorusu çıkmaz.
+enum LocalPeers {
+    /// Daemon'un eş kapısını yalnızca loopback'e bağlayan ayarlar (servis bu anahtarları korur).
+    static func bindToLoopback(configDirectory: URL) throws {
+        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+        let settings: JSONValue = ["bind-address-ipv4": "127.0.0.1", "bind-address-ipv6": "::1"]
+        try settings.data().write(to: configDirectory.appendingPathComponent("settings.json"))
+    }
+
+    /// Alan daemon'a gönderenin adresini verir.
+    static func introduce(peerPort: Int, hash: String, configDirectory: URL) throws {
+        let folder = configDirectory.appendingPathComponent("resume", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let address = Data([127, 0, 0, 1, UInt8(peerPort >> 8), UInt8(peerPort & 0xFF)])
+        var resume = Data("d6:peers2ld".utf8)
+        resume += Data("5:flagsi0e".utf8)
+        resume += Data("14:socket_address6:".utf8) + address
+        resume += Data("eee".utf8)
+        try resume.write(to: folder.appendingPathComponent("\(hash).resume"))
+    }
 }

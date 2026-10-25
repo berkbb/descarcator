@@ -161,7 +161,11 @@ final class AppModel {
     private(set) var totalDownloadSpeed: Int64 = 0
     private(set) var totalUploadSpeed: Int64 = 0
     /// Seçili tek torrentin dosya listesi (ayrıntı penceresi için ayrıca istenir).
-    private(set) var detailFiles: [TransferID: [TransferFile]] = [:]
+    var detailFiles: [TransferID: [TransferFile]] = [:]
+    /// Seçili tek torrentin ayrıntıları (dosyalar ve seçimleri, eşler, izleyiciler); Ayrıntılar açıkken her yenilemede okunur.
+    var torrentDetails: [TransferID: TorrentDetail] = [:]
+    /// Ayrıntılar'da seçili sekme (torrentlerde Bilgi, Dosyalar, Eşler, İzleyiciler).
+    var inspectorTab: InspectorTab = .info
 
     // MARK: Uzak bağlantılar
     private(set) var remotes: [RemoteConnection] = []
@@ -562,10 +566,7 @@ final class AppModel {
                 liveEngines.insert(.transmission)
                 for transfer in torrents.compactMap(TransmissionMapper.transfer) { live[transfer.id] = transfer }
             }
-            if let id = singleSelectedTorrent, let detail = try? await client.torrents(fields: TransmissionClient.detailFields, hashes: [id.native]),
-               let files = detail.compactMap(TransmissionMapper.transfer).first?.files {
-                detailFiles = [id: files]
-            }
+            if let id = singleSelectedTorrent { await refreshTorrentDetail(id, client: client) }
         }
         if engineStates[.rclone]?.isRunning == true, let client = await rclone.client {
             liveEngines.insert(.rclone)

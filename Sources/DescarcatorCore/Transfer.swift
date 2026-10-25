@@ -117,12 +117,15 @@ public struct TransferFile: Hashable, Sendable {
     public var length: Int64
     public var completed: Int64
     public var isWanted: Bool
+    /// Torrent dosyalarında indirme önceliği (öbür motorlarda normal).
+    public var priority: TorrentPriority
 
-    public init(path: String, length: Int64, completed: Int64, isWanted: Bool = true) {
+    public init(path: String, length: Int64, completed: Int64, isWanted: Bool = true, priority: TorrentPriority = .normal) {
         self.path = path
         self.length = length
         self.completed = completed
         self.isWanted = isWanted
+        self.priority = priority
     }
 
     public var fraction: Double { length > 0 ? min(1, max(0, Double(completed) / Double(length))) : (isWanted ? 0 : 1) }
