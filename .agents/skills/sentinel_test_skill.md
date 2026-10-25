@@ -20,7 +20,7 @@ Validates `DescarcatorCore` and `Descarcator` across unit tests (fake RPC transp
 ```bash
 swift test
 ```
-- **Expected Result:** all suites pass: `LocalizationTests` (free functions), `HardcodedTextGuardTests`, `Aria2MappingTests`, `TransmissionMappingTests`, `RcloneModelTests`, `ConnectionDraftTests`, `LinkClassifierTests`, `TransferRecordTests`, `HelperTests`, `LiveEngineTests`, `AppModelTests`, `ViewRenderTests`.
+- **Expected Result:** all suites pass: `LocalizationTests` (free functions), `HardcodedTextGuardTests`, `Aria2MappingTests`, `TransmissionMappingTests`, `RcloneModelTests`, `ConnectionDraftTests`, `LinkClassifierTests`, `TransferRecordTests`, `HelperTests`, `LiveEngineTests`, `RemoteVersionTests`, `RemoteEditingTests`, `RemoteAddressTests`, `RemoteFileLiveTests`, `AppModelTests` (including `RemoteFileAppTests.swift`), `WindowLayoutTests`, `ViewRenderTests`.
 - **Real Engine Requirement:** live and app suites use `Vendor/<engine>/<binary>` (or `DESCARCATOR_ARIA2`, `DESCARCATOR_TRANSMISSION`, `DESCARCATOR_RCLONE` for core tests). If one is missing, run its build script so no suite is skipped. Tests never leave the Mac: HTTP comes from a local `rclone serve http`, torrents are trackerless with DHT/PEX/LPD off.
 
 ### Step 3: Inspect the UI (after view changes)

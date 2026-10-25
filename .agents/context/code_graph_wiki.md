@@ -19,6 +19,10 @@
 | `Aria2.swift` | `Aria2Client`, `Aria2Mapper`, `Aria2Configuration`, `Aria2Service` | aria2 JSON-RPC, status mapping, conf file, lifecycle |
 | `Transmission.swift` | `TransmissionClient`, `TransmissionMapper`, `TransmissionConfiguration`, `TransmissionService` | Transmission RPC with session handshake, mapping, settings.json, lifecycle |
 | `Rclone.swift` | `RemoteEntry`, `RemoteConnection`, `RemotePath`, `RcloneConfigStep`, `DriveChoices`, `RcloneClient`, `RcloneSpec`, `UniqueName`, `RcloneConfigLocation`, `RcloneService` | rclone rc API, step-by-step config (`beginRemoteSetup`, `beginReauthorization`, `continueRemoteSetup`, `oauthURL`, `stopOAuth`), sections (`section`, `replaceRemote`, `saveRemote`, `unset`, `obscure`, `dropCachedBackend`), OneDrive drive choices, remote listing, transfer specs, free names, config location, lifecycle (`--password-command`) |
+| `RemoteFiles.swift` | `RemoteFileError`, `RcloneClient.stat`, `runJob`, `move`, `copy`, `createEmptyFile`, `download`, `replace`, `files(job:)`, `UniqueName.free`, `copyName`, `isValidRemoteName` | `operations/stat`, async jobs awaited by polling, server-side move/copy only onto a free name, empty files from a private staging folder, size-limited downloads (`MaxTransfer`), confirmed replacements (`IgnoreTimes` + backup), per-file progress of folder jobs |
+| `RemoteVersions.swift` | `RemoteBackup`, `RemoteVersion`, `RemoteVersions`, `RcloneClient.versions`, `restore` | `.descarcator-versions` backups (`BackupDir` + dated `Suffix` via `_config`), rclone version names, S3/B2 server versions (`remote,versions=true:`) |
+| `RemoteEditing.swift` | `FileDigest`, `RemoteFileState` | SHA-256 of an edited copy; server size and modification time to detect changes made by others |
+| `RemoteAddress.swift` | `RemoteAddress`, `RcloneClient.address` | Item addresses from host, port and user only (sftp, ftp/ftps, smb, WebDAV/HTTP url, S3), rclone paths |
 | `ShareLinks.swift` | `ShareLinkExpiry`, `RemoteShareLink`, `RcloneClient.features`, `RcloneClient.publicLink` | `operations/fsinfo` features, `operations/publiclink`, expiry read from signed links |
 | `Bonjour.swift` | `BonjourServiceType`, `NearbyServer`, `ResolvedServer`, `BonjourResolver`, `BonjourBrowser` | Local network discovery (`NWBrowser`), `DNSServiceResolve`, prefilled connection drafts |
 | `RcloneConfig.swift` | `RcloneConfigState`, `RcloneConfigError`, `RcloneConfigFile`, `RcloneKeychain`, `RcloneConfigVault`, `FileChangeWatcher` | Config encryption state and backups, Keychain password through `/usr/bin/security`, `rclone config encryption set/remove`, file and folder watching |
@@ -38,10 +42,15 @@
 | :--- | :--- | :--- |
 | `DescarcatorApp.swift` | `DescarcatorApp`, `AppDelegate`, `NotificationPresenter`, `AppCommands`, `TorrentPanels` | Scenes, open-file/URL handling, quit flow, menus |
 | `AppModel.swift` | `AppModel`, `EngineState`, `SidebarItem`, `RemoteBrowserState`, `AppLinks`, `AppInfo` | Engines, refresh loop, records merge, actions, remote browser |
+| `AppModel+Editing.swift` | `EditingSession`, `EditorApps`, `AppModel.edit`, `startEditing`, `editedFileChanged`, `uploadEditingSession`, `requestEndEditing`, `endEditing`, `closeEditingSessions`, `recoverEditingLeftovers` | Editing sessions (item 28): private 0700 copies, file watching, one confirmation per session, conflict check, Trash for unsaved copies |
+| `AppModel+Versions.swift` | `VersionsRequest`, `AppModel.backup(forItem:)`, `versions(for:)`, `restore`, `download(_:for:)` | Previous versions (item 47) |
+| `AppModel+RemoteFiles.swift` | `MoveRequest`, `AppModel.beginRename`, `rename`, `performRename`, `retargetEditingSessions`, `requestMove`, `move`, `duplicate`, `downloadPromised`, `makeFile`, `quickLook`, `endQuickLook`, `quickLookClosed`, `copyAddress`, `copyRclonePath` | Rename, move, duplicate, drag-out downloads, new file, Quick Look cache, addresses (items 7, 43, 35, 42) |
+| `AppModel+SameName.swift` | `SameNameChoice`, `SameNameRequest`, `AppModel.download(_:to:openWhenDone:)`, `download(_:as:openWhenDone:)`, `requestUpload`, `resolveSameName`, `openAfterDownload`, `DownloadPanels` | Same-name choice per transfer (item 39), Download To/As and Open after download (item 38) |
+| `RemoteDragOut.swift` | `RemoteDragOut`, `RemoteFilePromise` | Finder drag-out: a local mouse-down monitor on selected rows of the browser table (found by its column titles) starts an `NSFilePromiseProvider` drag |
 | `RemoteSetup.swift` | `RemoteSetup` | Browser sign-in for OAuth services: rclone config steps (including `ConfigError` jumps), browser opening, cancel, timeout, root listing before a remote is kept, cleanup of half-made remotes |
 | `AppSettings.swift` | `AppSettings`, `AppAppearance` | Preferences, engine settings, formatting |
 | `StatusItems.swift` | `MenuBarContent`, `MenuBarLabel`, `DockProgress` | Menu bar and Dock |
-| `Views/*.swift` | `ContentView`, `SidebarView` (connections with session markers, On This Network), `TransferListView`, `TransferRow`, `TransferDetailView`, `AddLinksSheet`, `RemoteBrowserView` (Disconnect, Sign In Again notice, Share Link), `NewConnectionSheet` (new, edit, duplicate, upload defaults, OneDrive drives), `ShareLinkSheet`, `WelcomeView`, `SettingsView`, `AboutView`, `LicenseViewerSheet` | UI |
+| `Views/*.swift` | `ContentView`, `SidebarView` (connections with session markers, On This Network), `TransferListView`, `TransferRow`, `TransferDetailView`, `AddLinksSheet`, `RemoteBrowserView` (Disconnect, Sign In Again notice, Share Link, Edit, inline `RenameField`, Space for Quick Look), `EditingSessionRow`, `PreviousVersionsSheet`, `MoveToSheet`, `SameNameSheet`, `NewConnectionSheet` (new, edit, duplicate, upload defaults, OneDrive drives), `ShareLinkSheet`, `WelcomeView`, `SettingsView`, `AboutView`, `LicenseViewerSheet` | UI |
 
 ## 2. Impact Map
 
@@ -49,6 +58,8 @@
 | :--- | :--- |
 | New user-facing string | `Scripts/dev/strings_source.py` (all three languages) → run `generate_strings.py`; `LocalizationTests` |
 | New engine option / RPC method | `domain_wiki.md` §3, `EngineModelTests` (fake transport), `LiveEngineTests` |
+| Writes that replace a server file | Pass `IgnoreTimes` and `backup(forItem:)`; never let rclone overwrite through `movefile` (same-size targets on FTP delete the source); `RemoteFileLiveTests` |
+| New view inside a `Table` cell | Pass the model explicitly: `@Environment(AppModel.self)` is not available in table cells (crash) |
 | `TransferRecord` fields | Defaults in `init(from:)`, `TransferRecordTests.decodesOldAndUnknownValues`, `skills/snapshot_audit_skill.md` |
 | Engine version bump | `Vendor/<engine>/SOURCE.txt` via the build script, `THIRD_PARTY_NOTICES.md`, `LiveEngineTests` version expectations, README |
 | New bundled file | `Scripts/build_app.sh`, `Scripts/verify_bundle.sh`, `LicenseDocument` |

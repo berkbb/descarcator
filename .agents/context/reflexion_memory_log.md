@@ -85,3 +85,18 @@
 - **Root Cause:** `fscache/clear` empties the whole backend cache and shuts the backends down. A copy running on another FTP remote then failed with "object not found".
 - **Guardrail:** Drop only the remote's own entries through a config write: `config/unset` of a key that never exists (`dropCachedBackend`). Probes and `disconnectClosesOnlyThatRemotesConnections` count the server-side connections with `lsof`.
 - **Also learned:** global backend flags such as `--ftp-idle-timeout` on `rcd` make rclone cache backends under a canonical name with a config suffix, and the per-remote drop then misses them (tried as an idle-timeout backstop; the first disconnect stopped closing anything). Keep backend defaults off the `rcd` command line.
+
+## Episode 18: rclone Treats Same-Size Files as Identical on FTP
+- **Context:** Probing rename and replace for the editing work order against `rclone serve ftp`.
+- **Root Cause:** FTP reports no hashes and its modification times cannot be set (`Precision` 100 years), so rclone's equality check uses size alone. `operations/movefile` from `new.php` onto an existing same-size `old.php` deleted `new.php` and left `old.php` unchanged; `operations/copyfile` skipped a same-size edited file, so a confirmed upload replacing such a file did nothing.
+- **Guardrail:** Confirmed replacements send `_config: {"IgnoreTimes": true}`; moves and copies go only to a free name (`operations/stat` first, `RemoteFileError.exists`); a confirmed rename onto a file first moves that file into `.descarcator-versions`. `RemoteFileLiveTests` and `remoteItemsAreRenamedMovedDuplicatedAndDraggedOut` reproduce both cases.
+
+## Episode 19: `FileHandle.read(upToCount:)` Returns nil at the End of a File
+- **Context:** Saves in the editing session test never triggered an upload.
+- **Root Cause:** The digest loop treated `nil` from `read(upToCount:)` as an error, but it means end of file, so every digest was nil and every change looked "unreadable".
+- **Guardrail:** `FileDigest.sha256` loops `while let chunk = try handle.read(upToCount:), !chunk.isEmpty` and fails only on a thrown error; `RemoteEditingTests.digestsReadWholeFiles` checks known SHA-256 values.
+
+## Episode 20: SwiftUI Table Cells Do Not Inherit the Observable Model
+- **Context:** The inline rename field (a view with `@Environment(AppModel.self)`) crashed the window with "No Observable object of type AppModel found" as soon as it appeared in a `Table` cell; only the new `WindowLayoutTests` scenario caught it.
+- **Root Cause:** On macOS 26 a SwiftUI `Table` is an `NSOutlineView` subclass whose cells are hosted separately; environment objects set on the window's root view do not reach views created inside the cells.
+- **Guardrail:** Views inside table cells get the model as a parameter (`RenameField(entry:model:)`). The AppKit table has no accessibility identifier from SwiftUI either, so `RemoteDragOut` finds it by its column titles; `WindowLayoutTests` fails (exit 5) if it cannot.

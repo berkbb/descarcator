@@ -12,7 +12,7 @@
 Dependency groups in priority order, decided with the user on 2026-10-24. Inside a group, an arrow means the item on the left comes first. Item numbers are stable IDs; the sections below keep the topic order.
 
 1. **Cloud accounts and the connection sheet (High):** 54 (code shipped; waiting for the user's registrations).
-2. **Editing files on servers (High):** 28 + 47 → 7 → 43, 42; 35 after 28; 38 with 39.
+2. **Editing files on servers (High):** 47 (code shipped; hands-on check of S3 and B2 server versions left). Items 28, 7, 43, 42, 35, 38 and 39 shipped on 2026-10-25.
 3. **Finder mount (High):** 44 → 45 → 41, 52; 46 after 11.
 4. **Security (High):** 1 after 44.
 5. **Distribution (High):** 10 and 12 → 11 → 9; 11 also unblocks 46 and 8.
@@ -40,7 +40,6 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 5. ⬜ **[Medium] Create torrents** from files and folders (needs `transmission-create` or an in-app bencoder).
     - **Depends on:** adding `transmission-create` to `Scripts/build-transmission.sh`, with its license notices and the engine source archive
 6. ⬜ **[Low] Shortcuts and Siri actions** ("Add Link", "Pause All", "Resume All") like the sibling apps, and a Finder service "Download with Descarcator" for selected `.torrent` files.
-7. ⬜ **[Medium] Remote rename, move, duplicate and drag-out** in the remote browser (`operations/movefile`, `operations/copyfile`); download progress per folder item. Raised from Low on 2026-10-24: renaming files on hosting servers is a basic Cyberduck task for the user.
 8. ⬜ **[Low] Browser integration** for `http(s)` links (a Safari extension that hands links to the app).
     - **Depends on:** 11 (a Safari extension needs a properly signed app)
 
@@ -82,26 +81,17 @@ Features of the Transmission app that Descarcator lacks today (audited 2026-10-2
 
 ### Remote Browser Features (Cyberduck parity)
 
-Features of Cyberduck that the remote browser lacks today (audited 2026-10-24 against the code and the user's Cyberduck screenshots; the app uses only `operations/list`, `copyfile`, `deletefile`, `mkdir`, `purge` and `sync/copy`). Not possible through rclone: changing permissions or owners, sending server commands or opening an SSH terminal, creating or expanding archives on the server, Cryptomator vaults and DRACOON. rclone's own `crypt` remotes already work.
+Features of Cyberduck that the remote browser lacks today (audited 2026-10-24 against the code and the user's Cyberduck screenshots; editing, versions, rename, move, duplicate, drag-out, new file, copy address, Quick Look, Download To/As and the same-name choice shipped on 2026-10-25). Not possible through rclone: changing permissions or owners, sending server commands or opening an SSH terminal, creating or expanding archives on the server, Cryptomator vaults and DRACOON. rclone's own `crypt` remotes already work.
 
-28. ⬜ **[High] Edit with an external editor:** download to a private temporary folder, open with the chosen app, and upload on save after a one-time confirmation per editing session (never a silent overwrite, redline 7). Raised from Medium on 2026-10-24: editing files on hosting servers is a main Cyberduck use for the user.
-    - **Depends on:** 47 (build them together) · **Unblocks:** 35 (temporary download helper)
 29. ⬜ **[Medium] Search and filter in the current remote folder** and a "Show Hidden Files" toggle; the toolbar search box filters only the transfer list today.
 30. ⬜ **[Medium] Info panel for remote items:** size, modification time, MIME type and checksums (`operations/stat` with hashes); permission and owner editing is not available through rclone, so show them read-only where the backend reports them.
 31. ⬜ **[Medium] Folder sync and compare** between a local folder and a remote folder, in two modes. One-way: a dry-run comparison first, then a copy of what is missing or newer with `sync/copy`; never `sync/sync`. Two-way (decided with the user on 2026-10-24, like Mountain Duck's sync but for a chosen folder pair): rclone `bisync` over rc (`sync/bisync`), where nothing is ever deleted or overwritten for good — files deleted or replaced on either side move into dated backup folders with `--backup-dir1` (local; the app moves them to the Trash only when the user asks) and `--backup-dir2` (on the same remote, a server-side move), so redline 6 holds. Safeguards: the first run is a `--resync` baseline shown as a `--dry-run` first; `--check-access` marker files stop a sync against an empty or wrong path; `--max-delete` caps how much one run may remove; conflicts keep both versions (`--conflict-resolve none` with `--conflict-loser num` and a clear `--conflict-suffix`), matching Mountain Duck's "rename existing"; `--resilient` and `--recover` let an interrupted run continue; `--max-lock` clears a stale lock. Runs on demand ("Sync Now") or on an interval, each run shown in the transfer list with a summary of copied, backed-up and conflicting files.
-    - **Depends on:** 40 (transfer filter) and 47 (previous versions on overwrite)
+    - **Depends on:** 40 (transfer filter); 47 (previous versions on overwrite) shipped
 34. ⬜ **[Low] Back/forward history** in the remote browser (today only Up and the path bar), with ⌘[ and ⌘].
-35. ⬜ **[Low] Quick Look preview** of remote files: size-limited download to a quarantined temporary cache, shown with `QLPreviewPanel`.
-    - **Depends on:** 28
 37. ⬜ **[Low] Multiple browser windows or tabs** so two remotes can be open side by side; today the app has a single main window.
-38. ⬜ **[Low] "Download To…" and "Download As…":** choose the folder or the name for a single download, with an optional "open after download".
-    - **Unblocks:** 39 (build them together)
-39. ⬜ **[Low] Same-name choice per transfer:** rename (today's default), resume, skip, or overwrite after an explicit confirmation (never silent, redline 7).
 40. ⬜ **[Low] Transfer filter:** skip files matching patterns such as `.DS_Store`, `._*` and `.git` in folder uploads and downloads (rclone filter options on the copy job).
 41. ⬜ **[Low] Reopen the last connections at launch** ("save workspace").
     - **Depends on:** 45 (restoring state at launch)
-42. ⬜ **[Low] Copy a remote item's address** (`sftp://…`, `https://…`) to the clipboard.
-43. ⬜ **[Low] Create an empty file** on the server.
 
 ### Finder Mount (Mountain Duck parity)
 
@@ -118,8 +108,9 @@ Verified on 2026-10-24: the bundled rclone mounts a remote as a Finder volume wi
 
 Settings seen in the user's screenshots of the three apps (2026-10-24) that Descarcator has no equivalent for yet; every option named below exists in the bundled aria2 1.37.0 and rclone v1.75.2.
 
-47. ⬜ **[High] Previous versions on overwrite:** when an upload replaces a remote file (items 28 and 39), keep the old copy with rclone's `--backup-dir` or a dated `--suffix` instead of losing it, and list and restore older versions where the backend keeps them (`--s3-versions`, `--s3-version-at`, `--b2-versions`). Matches Cyberduck's and Mountain Duck's "track versions" option. Raised from Medium on 2026-10-24: it is the safety net for item 28.
-    - **Unblocks:** 28 and 31
+47. 🟡 **[High] Previous versions on overwrite:** matches Cyberduck's and Mountain Duck's "track versions" option.
+    - **Done:** every replacing write (confirmed uploads, editing sessions, rename onto a file, restore) moves the old file into `.descarcator-versions` next to it with rclone's version name (`BackupDir` + dated `Suffix` through `_config`); **Previous Versions…** lists and restores them, plus S3 and B2 server versions through `remote,versions=true:`; a Settings switch (on by default).
+    - **Left:** a hands-on check of server versions against a real versioned S3 bucket and B2 (the local `rclone serve s3` has no `ListObjectVersions`, so only the listing format is tested); browsing a folder as it was at a date (`version_at`) is not offered.
 48. ⬜ **[Medium] System proxy:** read the macOS proxy settings and apply them to every engine (aria2 `all-proxy`, rclone and transmission-daemon through the lowercase `https_proxy`/`http_proxy` environment variables, which both Go and libcurl honor), with an on/off switch; proxy passwords never go on a command line (invariant 4).
 49. ⬜ **[Low] Timeouts and retries:** connection timeout, retry count and retry delay in Settings, applied to aria2 (`connect-timeout`, `timeout`, `max-tries`, `retry-wait`) and rclone (`--contimeout`, `--timeout`, `--retries`, `--retries-sleep`, `--low-level-retries`).
 51. ⬜ **[Low] Debug log:** a Settings switch for verbose engine logging (aria2 `log-level`, transmission-daemon `message-level`, rclone `--log-level DEBUG` with `--log-file`) into the app's own log folder, with "Show in Finder"; off by default, size-limited, and scrubbed so secrets never reach a log (redline 5).
