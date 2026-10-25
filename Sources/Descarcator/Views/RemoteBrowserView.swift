@@ -9,6 +9,7 @@ struct RemoteBrowserView: View {
     @Environment(AppSettings.self) private var settings
     @State private var sortOrder = [KeyPathComparator(\RemoteEntry.name, comparator: .localizedStandard)]
     @State private var newFolderName = ""
+    @State private var newFileName = ""
     @State private var dragOut = RemoteDragOut()
 
     var body: some View {
@@ -98,6 +99,10 @@ struct RemoteBrowserView: View {
                             }
                             Divider()
                             Button(settings.t(.browserDelete), systemImage: "trash", role: .destructive) { model.requestDeleteRemote(entries) }
+                        } else {
+                            // Boş alanda: geçerli klasörde yeni klasör ya da boş dosya.
+                            Button(settings.t(.browserNewFolder), systemImage: "folder.badge.plus") { model.newFolderPrompt = true }
+                            Button(settings.t(.browserNewFile), systemImage: "doc.badge.plus") { model.newFilePrompt = true }
                         }
                     } primaryAction: { ids in
                         if let entry = state.entries.first(where: { ids.contains($0.id) }) { model.open(entry) }
@@ -140,6 +145,15 @@ struct RemoteBrowserView: View {
                     if !name.isEmpty { model.makeFolder(named: name) }
                 }
                 Button(settings.t(.buttonCancel), role: .cancel) { newFolderName = "" }
+            }
+            .alert(settings.t(.browserNewFileTitle), isPresented: $model.newFilePrompt) {
+                TextField(settings.t(.browserNewFilePlaceholder), text: $newFileName)
+                Button(settings.t(.browserNewFolderCreate)) {
+                    let name = newFileName
+                    newFileName = ""
+                    if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { Task { await model.makeFile(named: name) } }
+                }
+                Button(settings.t(.buttonCancel), role: .cancel) { newFileName = "" }
             }
         } else if let name = model.disconnectedRemote, model.selectedRemoteName == name {
             ContentUnavailableView {
@@ -292,6 +306,14 @@ struct RemoteBrowserView: View {
                 Label(settings.t(.browserNewFolder), systemImage: "folder.badge.plus")
             }
             .help(settings.t(.browserNewFolder))
+
+            Button {
+                model.newFilePrompt = true
+            } label: {
+                Label(settings.t(.browserNewFile), systemImage: "doc.badge.plus")
+            }
+            .help(settings.t(.browserNewFile))
+            .disabled(model.engineStates[.rclone]?.isRunning != true)
 
             Button(role: .destructive) {
                 model.requestDeleteRemote(selected)

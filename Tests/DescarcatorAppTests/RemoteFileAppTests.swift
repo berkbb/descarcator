@@ -358,4 +358,26 @@ extension AppModelTests {
         model.applyEngineSettings()
         #expect(await waitUntil(model, timeout: 60) { model.transfer(folderID)?.status == .completed })
     }
+
+    /// Madde 43: boş dosya oluşturulur ve seçilir; aynı adlı öğe varsa ya da ad geçersizse oluşturulmaz.
+    @Test func emptyFilesAreCreatedButNeverReplaceAnItem() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let (served, remote) = try await Self.hosting(fixture, files: ["public_html/index.php": "<?php echo 1;"])
+        #expect(await Self.browse(model, remote, path: "public_html") { model.browser?.entries.count == 1 })
+        await model.makeFile(named: " yeni.html ")
+        #expect(model.alert == nil)
+        #expect(FileManager.default.fileExists(atPath: served.appendingPathComponent("public_html/yeni.html").path))
+        #expect(Self.text(served.appendingPathComponent("public_html/yeni.html")) == "")
+        #expect(model.browser?.entries.map(\.name).sorted() == ["index.php", "yeni.html"] && model.browserSelection == ["public_html/yeni.html"])
+        await model.makeFile(named: "index.php")
+        #expect(model.alert?.message == fixture.settings.engineError(RemoteFileError.exists("index.php")))
+        #expect(Self.text(served.appendingPathComponent("public_html/index.php")) == "<?php echo 1;")
+        model.alert = nil
+        await model.makeFile(named: "alt/dosya.txt")
+        #expect(model.alert?.message == fixture.settings.engineError(RemoteFileError.invalidName))
+        #expect(Self.contents(model.supportDirectory.appendingPathComponent("staging")).isEmpty)
+    }
 }

@@ -136,6 +136,9 @@
 "browserNewFolderTitle" = "Yeni Klasör Oluştur";
 "browserNewFolderPlaceholder" = "Klasör adı";
 "browserNewFolderCreate" = "Oluştur";
+"browserNewFile" = "Yeni Dosya";
+"browserNewFileTitle" = "Yeni Boş Dosya Oluştur";
+"browserNewFilePlaceholder" = "Dosya adı";
 "browserDelete" = "Sil…";
 "browserOpen" = "Aç";
 "browserUp" = "Üst Klasör";

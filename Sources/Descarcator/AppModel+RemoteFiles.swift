@@ -100,6 +100,30 @@ extension AppModel {
         }
     }
 
+    // MARK: Boş dosya (madde 43)
+
+    /// Geçerli klasörde boş bir dosya oluşturur. Aynı adlı öğe varsa oluşturulmaz (üzerine yazılmaz).
+    func makeFile(named name: String) async {
+        guard let state = browser else { return }
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard UniqueName.isValidRemoteName(clean) else {
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(RemoteFileError.invalidName))
+            return
+        }
+        let path = RemotePath.join(state.path, clean)
+        do {
+            guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
+            if state.entries.contains(where: { $0.name == clean }) { throw RemoteFileError.exists(clean) }
+            try await client.createEmptyFile(state.remote, path: path,
+                                             staging: supportDirectory.appendingPathComponent("staging", isDirectory: true))
+            touchSession(state.remote.name)
+            await reloadBrowser()
+            if browser?.remote.name == state.remote.name { browserSelection = [path] }
+        } catch {
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+        }
+    }
+
     // MARK: Taşıma
 
     func requestMove(_ entries: [RemoteEntry]) {

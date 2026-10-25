@@ -202,6 +202,7 @@ final class AppModel {
     var addLinksRequest: AddLinksRequest?
     var newConnectionRequest: NewConnectionRequest?
     var newFolderPrompt = false
+    var newFilePrompt = false
     var alert: AlertItem?
     var toast: Toast?
     var isDropTargeted = false

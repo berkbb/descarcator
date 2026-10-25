@@ -136,6 +136,9 @@
 "browserNewFolderTitle" = "Creează un dosar nou";
 "browserNewFolderPlaceholder" = "Numele dosarului";
 "browserNewFolderCreate" = "Creează";
+"browserNewFile" = "Fișier nou";
+"browserNewFileTitle" = "Creează un fișier gol nou";
+"browserNewFilePlaceholder" = "Numele fișierului";
 "browserDelete" = "Șterge…";
 "browserOpen" = "Deschide";
 "browserUp" = "Dosarul părinte";

@@ -136,6 +136,9 @@
 "browserNewFolderTitle" = "Create New Folder";
 "browserNewFolderPlaceholder" = "Folder name";
 "browserNewFolderCreate" = "Create";
+"browserNewFile" = "New File";
+"browserNewFileTitle" = "Create New Empty File";
+"browserNewFilePlaceholder" = "File name";
 "browserDelete" = "Delete…";
 "browserOpen" = "Open";
 "browserUp" = "Enclosing Folder";
