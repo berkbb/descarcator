@@ -124,6 +124,8 @@ struct RemoteBrowserView: View {
                             Button(settings.t(.browserNewFile), systemImage: "doc.badge.plus") { model.newFilePrompt = true }
                         }
                     } primaryAction: { ids in
+                        // Enter yeniden adlandırmayı başlattıysa (ya da ad değiştiriliyorsa) açılmaz.
+                        guard model.renamingEntry == nil else { return }
                         if let entry = state.entries.first(where: { ids.contains($0.id) }) { model.open(entry) }
                     }
                     .accessibilityIdentifier(RemoteDragOut.tableIdentifier)
