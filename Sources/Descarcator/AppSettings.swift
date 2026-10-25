@@ -83,6 +83,7 @@ final class AppSettings {
         static let lastConnection = "lastConnection"
         static let lastConnectionPath = "lastConnectionPath"
         static let lastConnectionShown = "lastConnectionShown"
+        static let connectionHistory = "connectionHistory"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -90,6 +91,7 @@ final class AppSettings {
             customEnginePaths, remoteStartFolders, confirmDisconnect, discoverNearbyServers, keepRemoteVersions,
             mountFolderPath, mountCachePath, mountReadOnly, mountCacheMaxAgeDays, mountCacheMaxSizeGB, remountAtLaunch,
             mountedVolumes, notifyVolumes, reopenLastConnection, lastConnection, lastConnectionPath, lastConnectionShown,
+            connectionHistory,
         ]
     }
 
@@ -180,7 +182,7 @@ final class AppSettings {
     /// Birim bağlanınca, kaldırılınca ya da önbellekten yükleme başarısız olunca bildirim.
     var notifyVolumes: Bool { didSet { defaults.set(notifyVolumes, forKey: Key.notifyVolumes) } }
 
-    // MARK: Çalışma alanı (madde 41)
+    // MARK: Çalışma alanı ve geçmiş (madde 41, 52)
 
     /// Açılışta son bağlantı ve klasör yeniden açılır (Cyberduck'taki "çalışma alanını kaydet").
     var reopenLastConnection: Bool { didSet { defaults.set(reopenLastConnection, forKey: Key.reopenLastConnection) } }
@@ -189,6 +191,10 @@ final class AppSettings {
     var lastConnectionPath: String? { didSet { defaults.set(lastConnectionPath, forKey: Key.lastConnectionPath) } }
     /// Çıkarken kenar çubuğunda bağlantı seçiliydi (tarayıcı gösteriliyordu).
     var lastConnectionShown: Bool { didSet { defaults.set(lastConnectionShown, forKey: Key.lastConnectionShown) } }
+    /// Son açılan bağlantılar ve klasörler.
+    var connectionHistory: ConnectionHistory {
+        didSet { defaults.set(connectionHistory.propertyList, forKey: Key.connectionHistory) }
+    }
 
     init(defaults: UserDefaults = .standard, bundle: Bundle = .main) {
         self.defaults = defaults
@@ -235,6 +241,7 @@ final class AppSettings {
         lastConnection = defaults.string(forKey: Key.lastConnection)
         lastConnectionPath = defaults.string(forKey: Key.lastConnectionPath)
         lastConnectionShown = defaults.object(forKey: Key.lastConnectionShown) as? Bool ?? false
+        connectionHistory = ConnectionHistory(propertyList: defaults.array(forKey: Key.connectionHistory))
     }
 
     /// Önbellek varsayılanları: 30 günde açılmayan dosyalar çıkarılır, en çok 10 GB.
@@ -284,6 +291,7 @@ final class AppSettings {
         remountAtLaunch = true
         notifyVolumes = true
         reopenLastConnection = true
+        connectionHistory = ConnectionHistory()
         // Bağlı birimlerin listesi (`mountedVolumes`) ve son bağlantı silinmez: birimler hâlâ bağlı olabilir; liste
         // kaldırılınca ve çıkışta güncellenir.
         // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.

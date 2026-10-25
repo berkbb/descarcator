@@ -1524,8 +1524,12 @@ struct ViewRenderTests {
         model.loginItemStatus = .requiresApproval
         render(SettingsView(), model: model, settings: settings, size: NSSize(width: 640, height: 720), name: "\(code)-settings")
         render(VolumeSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 900), name: "\(code)-settings-volumes")
-        // Finder birimleri: kenar çubuğu, araç çubuğunda Bağlamayı Kaldır, menü çubuğu ve çıkış penceresi.
+        // Finder birimleri ve son açılanlar: kenar çubuğu, araç çubuğunda Bağlamayı Kaldır, menü çubuğu ve çıkış penceresi.
         model.volumesForPreview(WindowLayoutHarness.sampleVolumes(mountedName: "ev-nas", root: fixture.root))
+        var history = ConnectionHistory()
+        history.record(remote: "Drive", path: "Belgeler/Projeler/2026")
+        history.record(remote: "ev-nas", path: "")
+        settings.connectionHistory = history
         model.browser = RemoteBrowserState(remote: RemoteConnection(name: "ev-nas", type: "sftp"), path: "", entries: [])
         model.sidebarSelection = .remote("ev-nas")
         render(ContentView(), model: model, settings: settings, name: "\(code)-browser-volumes")
@@ -1535,6 +1539,7 @@ struct ViewRenderTests {
         render(QuitUploadsView(model: model, settings: settings, quitNow: {}, cancel: {}), model: model, settings: settings,
                size: NSSize(width: QuitUploadsView.width, height: 300), name: "\(code)-quit-uploads")
         model.volumesForPreview([])
+        settings.connectionHistory = ConnectionHistory()
         render(AboutView(), model: model, settings: settings, size: NSSize(width: 600, height: 560), name: "\(code)-about")
         render(MenuBarContent(), model: model, settings: settings, size: NSSize(width: 320, height: 360), name: "\(code)-menubar")
         for document in LicenseDocument.allCases {

@@ -278,6 +278,8 @@ final class AppModel {
     }
 
     func presentMainWindow() {
+        // Uygulama nesnesi yoksa (model testleri) gösterilecek pencere de yoktur.
+        guard NSApp != nil else { return }
         NSApp.activate()
         if let window = NSApp.windows.first(where: { $0.identifier?.rawValue == WindowID.main && $0.canBecomeMain }) {
             window.makeKeyAndOrderFront(nil)
@@ -1261,7 +1263,7 @@ final class AppModel {
         }
     }
 
-    /// Bağlantıyı tarayıcıda açar. - Parameter path: Açılacak klasör (son bağlantı); verilmezse tarayıcı bu
+    /// Bağlantıyı tarayıcıda açar. - Parameter path: Açılacak klasör (geçmiş, son bağlantı); verilmezse tarayıcı bu
     /// bağlantıda zaten açıksa olduğu yerde kalır, değilse başlangıç klasöründe açılır.
     func selectRemote(_ name: String, path: String? = nil) {
         guard let remote = remotes.first(where: { $0.name == name }) else { return }
@@ -1273,6 +1275,16 @@ final class AppModel {
             browserSelection = []
             renamingEntry = nil
             Task { await reloadBrowser() }
+        }
+    }
+
+    /// Bağlantıyı bu klasörde açar ve (`show` ise) kenar çubuğunda seçer (geçmiş ve açılışta son bağlantı).
+    func openRemote(_ name: String, path: String, show: Bool = true) {
+        guard remotes.contains(where: { $0.name == name }) else { return }
+        selectRemote(name, path: path)
+        if show {
+            presentMainWindow()
+            sidebarSelection = .remote(name)
         }
     }
 
@@ -1310,7 +1322,7 @@ final class AppModel {
                 return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
             }
             browser?.error = nil
-            // Çalışma alanı (madde 41): açılan klasör hatırlanır.
+            // Çalışma alanı (madde 41) ve geçmiş (madde 52): açılan klasör hatırlanır.
             restoringPath = nil
             browserOpened(state.remote.name, path: state.path)
         } catch {
@@ -1514,6 +1526,7 @@ final class AppModel {
         }
         saveRecords(force: true)
         rebuildTransfers()
+        settings.connectionHistory.rename(old, to: new)
         if settings.lastConnection == old { settings.lastConnection = new }
     }
 
@@ -1837,6 +1850,7 @@ final class AppModel {
                 Task {
                     try? await self?.rclone.client?.deleteRemote(name)
                     self?.settings.setStartFolder(nil, for: name)
+                    self?.settings.connectionHistory.removeRemote(name)
                     if self?.settings.lastConnection == name { self?.settings.lastConnection = nil }
                     await self?.refreshRemotes()
                 }

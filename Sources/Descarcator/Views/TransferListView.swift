@@ -95,6 +95,15 @@ struct SidebarView: View {
                     }
                 }
             }
+            // Son açılan bağlantılar ve klasörler (madde 52).
+            let recent = model.recentConnections.prefix(5)
+            if !recent.isEmpty {
+                Section(settings.t(.sidebarRecent)) {
+                    ForEach(recent) { entry in
+                        HistoryRow(entry: entry, model: model, settings: settings)
+                    }
+                }
+            }
             // Sunucudaki dosyaların düzenleme oturumları: tıklanınca düzenleyicide yeniden açılır, menüden bitirilir.
             if !model.editingSessions.isEmpty {
                 Section(settings.t(.sidebarEditing)) {

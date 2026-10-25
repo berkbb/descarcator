@@ -2,13 +2,14 @@
 import DescarcatorCore
 import Foundation
 
-// MARK: - Çalışma alanı (madde 41)
+// MARK: - Çalışma alanı ve geçmiş (madde 41, 52)
 
 extension AppModel {
-    /// Tarayıcıda bir klasör listelendi: son bağlantı güncellenir.
+    /// Tarayıcıda bir klasör listelendi: son bağlantı ve geçmiş güncellenir.
     func browserOpened(_ remote: String, path: String) {
         if settings.lastConnection != remote { settings.lastConnection = remote }
         if settings.lastConnectionPath != path { settings.lastConnectionPath = path }
+        settings.connectionHistory.record(remote: remote, path: path)
     }
 
     /// Kenar çubuğunda seçim değişti: açılışta tarayıcının mı aktarımların mı gösterileceği.
@@ -25,5 +26,22 @@ extension AppModel {
         restoringPath = (name, path)
         selectRemote(name, path: path)
         if settings.lastConnectionShown { sidebarSelection = .remote(name) }
+    }
+
+    /// Geçmişteki, hâlâ var olan bağlantıların girişleri (en yenisi başta).
+    var recentConnections: [ConnectionHistory.Entry] {
+        settings.connectionHistory.entries.filter { entry in remotes.contains { $0.name == entry.remote } }
+    }
+
+    func openHistoryEntry(_ entry: ConnectionHistory.Entry) {
+        openRemote(entry.remote, path: entry.path)
+    }
+
+    func removeHistoryEntry(_ entry: ConnectionHistory.Entry) {
+        settings.connectionHistory.remove(entry.id)
+    }
+
+    func clearHistory() {
+        settings.connectionHistory = ConnectionHistory()
     }
 }

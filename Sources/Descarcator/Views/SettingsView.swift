@@ -404,6 +404,8 @@ private struct ConnectionSettings: View {
                     .disabled(model.engineStates[.rclone]?.isRunning != true)
                 Toggle(settings.t(.settingsConfirmDisconnect), isOn: $settings.confirmDisconnect)
                 Toggle(settings.t(.settingsReopenLastConnection), isOn: $settings.reopenLastConnection)
+                Button(settings.t(.historyClear)) { model.clearHistory() }
+                    .disabled(settings.connectionHistory.entries.isEmpty)
                 LabeledContent {
                     Toggle(settings.t(.settingsDiscoverNearby), isOn: $settings.discoverNearbyServers)
                         .labelsHidden()

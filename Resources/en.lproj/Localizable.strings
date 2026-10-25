@@ -535,6 +535,7 @@
 "sameNameConfirmTitle" = "Replace the items with the same name (%ld)?";
 "toastSkipped" = "Items skipped: %ld";
 "sidebarVolumes" = "Mounted in Finder";
+"sidebarRecent" = "Recent";
 "volumeMount" = "Mount in Finder";
 "volumeMountHelp" = "Mount this connection as a volume in Finder";
 "volumeUnmount" = "Unmount";
@@ -594,6 +595,8 @@
 "loginItemFailed" = "Start at login could not be changed.";
 "loginItemApprovalTitle" = "Approval needed";
 "settingsReopenLastConnection" = "Reopen the last connection and folder at launch";
+"historyClear" = "Clear History";
+"historyRemove" = "Remove from History";
 "menuBarIdle" = "No active transfers";
 "menuBarMore" = "…and %ld more";
 "menuBarSeeding" = "Seeding torrents: %ld";

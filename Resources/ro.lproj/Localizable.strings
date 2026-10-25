@@ -535,6 +535,7 @@
 "sameNameConfirmTitle" = "Înlocuiți elementele cu același nume (%ld)?";
 "toastSkipped" = "Elemente omise: %ld";
 "sidebarVolumes" = "Montate în Finder";
+"sidebarRecent" = "Deschise recent";
 "volumeMount" = "Montează în Finder";
 "volumeMountHelp" = "Montează această conexiune ca volum în Finder";
 "volumeUnmount" = "Demontează";
@@ -594,6 +595,8 @@
 "loginItemFailed" = "Pornirea la autentificare nu a putut fi modificată.";
 "loginItemApprovalTitle" = "Este necesară aprobarea";
 "settingsReopenLastConnection" = "Redeschide la pornire ultima conexiune și ultimul dosar";
+"historyClear" = "Șterge istoricul";
+"historyRemove" = "Elimină din istoric";
 "menuBarIdle" = "Niciun transfer activ";
 "menuBarMore" = "…și încă %ld";
 "menuBarSeeding" = "Torrente partajate: %ld";

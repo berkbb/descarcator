@@ -203,20 +203,20 @@ public enum LKey: String, CaseIterable, Sendable {
     case sameNameDownloadSubtitle, sameNameUploadSubtitle, sameNameMore, sameNameKeepBoth, sameNameSkip
     case sameNameResume, sameNameReplaceLocal, sameNameReplaceRemote, sameNameReplaceRemoteUnkept, sameNameContinue
     case sameNameReplaceButton, sameNameConfirmTitle, toastSkipped
-    // Finder birimleri, oturum açınca başlatma ve son bağlantı
-    case sidebarVolumes, volumeMount, volumeMountHelp, volumeUnmount, volumeUnmountHelp, volumeMountedHelp
-    case volumeMounting, volumeUnmounting, volumeWaiting, volumePendingHelp, volumeFailingHelp, volumeMountAgain
-    case volumeForget, mountFailedTitle, unmountPendingTitle, unmountPendingMessage, unmountWaitButton
-    case unmountNowButton, unmountBusyTitle, unmountBusyMessage, unmountForceButton, unmountFailedTitle
-    case volumeStoppedTitle, volumeStoppedMessage, volumeStopped, staleRecoveredTitle, staleRecoveredMessage
-    case staleFailedMessage, connectionMounted, notifyMountedTitle, notifyUnmountedTitle, notifyEjectedPending
-    case notifyUploadFailedTitle, notifyUploadFailedBody, quitUploadsTitle, quitUploadsMessage, quitUploadsNote
-    case quitUploadsQuitNow, settingsVolumes, settingsMountFolder, settingsUseDefault, settingsMountFolderNote
-    case settingsMountReadOnly, settingsRemountAtLaunch, settingsNotifyVolumes, settingsMountCache
-    case settingsMountCacheFolder, settingsMountCacheAge, settingsMountCacheAgeValue, settingsMountCacheSize
-    case settingsMountCacheSizeValue, settingsMountCacheNote, settingsMountSecurityNote, settingsStartAtLogin
-    case settingsStartAtLoginNote, loginItemRequiresApproval, loginItemOpenSettings, loginItemFailed
-    case loginItemApprovalTitle, settingsReopenLastConnection
+    // Finder birimleri, oturum açınca başlatma ve geçmiş
+    case sidebarVolumes, sidebarRecent, volumeMount, volumeMountHelp, volumeUnmount, volumeUnmountHelp
+    case volumeMountedHelp, volumeMounting, volumeUnmounting, volumeWaiting, volumePendingHelp, volumeFailingHelp
+    case volumeMountAgain, volumeForget, mountFailedTitle, unmountPendingTitle, unmountPendingMessage
+    case unmountWaitButton, unmountNowButton, unmountBusyTitle, unmountBusyMessage, unmountForceButton
+    case unmountFailedTitle, volumeStoppedTitle, volumeStoppedMessage, volumeStopped, staleRecoveredTitle
+    case staleRecoveredMessage, staleFailedMessage, connectionMounted, notifyMountedTitle, notifyUnmountedTitle
+    case notifyEjectedPending, notifyUploadFailedTitle, notifyUploadFailedBody, quitUploadsTitle, quitUploadsMessage
+    case quitUploadsNote, quitUploadsQuitNow, settingsVolumes, settingsMountFolder, settingsUseDefault
+    case settingsMountFolderNote, settingsMountReadOnly, settingsRemountAtLaunch, settingsNotifyVolumes
+    case settingsMountCache, settingsMountCacheFolder, settingsMountCacheAge, settingsMountCacheAgeValue
+    case settingsMountCacheSize, settingsMountCacheSizeValue, settingsMountCacheNote, settingsMountSecurityNote
+    case settingsStartAtLogin, settingsStartAtLoginNote, loginItemRequiresApproval, loginItemOpenSettings
+    case loginItemFailed, loginItemApprovalTitle, settingsReopenLastConnection, historyClear, historyRemove
     // Menü çubuğu
     case menuBarIdle, menuBarMore, menuBarSeeding, menuBarOpen, menuBarQuit
 }

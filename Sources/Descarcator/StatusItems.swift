@@ -54,6 +54,7 @@ struct MenuBarContent: View {
             Button(settings.t(.menuAddLinks), systemImage: "link.badge.plus") { model.beginAddLinks() }
                 .buttonStyle(.borderless)
             volumeSection
+            recentSection
             Divider()
             HStack {
                 Button(settings.t(.menuBarOpen)) { model.presentMainWindow() }
@@ -126,6 +127,36 @@ struct MenuBarContent: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
+            }
+        }
+    }
+
+    /// Son açılan bağlantılar ve klasörler (madde 52).
+    @ViewBuilder
+    private var recentSection: some View {
+        let recent = model.recentConnections.prefix(5)
+        if !recent.isEmpty {
+            Divider()
+            HStack {
+                Text(settings.t(.sidebarRecent))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button(settings.t(.historyClear)) { model.clearHistory() }
+                    .buttonStyle(.borderless)
+                    .font(.caption)
+            }
+            ForEach(recent) { entry in
+                Button {
+                    model.openHistoryEntry(entry)
+                } label: {
+                    Label(HistoryRow.title(entry), systemImage: "clock")
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .buttonStyle(.borderless)
+                .help(OpenSafety.visibleName(entry.remote + ":" + entry.path))
+                .disabled(model.engineStates[.rclone]?.isRunning != true)
             }
         }
     }

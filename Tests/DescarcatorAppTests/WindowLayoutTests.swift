@@ -106,7 +106,7 @@ enum WindowLayoutHarness {
         case renaming
         /// Aynı adlı öğeler sayfası (yükleme, klasör çakışması: dört seçenek, uzun adlar).
         case sameName
-        /// Kenar çubuğunda her durumda Finder birimleri (uzun adlar); araç çubuğunda Bağlamayı Kaldır.
+        /// Kenar çubuğunda her durumda Finder birimleri ve son açılanlar (uzun adlar); araç çubuğunda Bağlamayı Kaldır.
         case volumesAndRecent
 
         /// Uzak tarayıcının açtığı sayfalar (bağlantı sayfası değil).
@@ -151,6 +151,12 @@ enum WindowLayoutHarness {
                           RemoteConnection(name: "test1-omnedrive with a very long connection name for the sidebar", type: "onedrive")]
             model.remotesForPreview([drive] + others)
             model.volumesForPreview(sampleVolumes(mountedName: drive.name, root: support))
+            var history = ConnectionHistory()
+            for (remote, path) in [(others[1].name, "Documents/Projects/2026/A folder with a long name that keeps going"),
+                                   ("babadogan2", "public_html/wp-content/themes/descarcator"), (drive.name, "")] {
+                history.record(remote: remote, path: path)
+            }
+            settings.connectionHistory = history
         }
         if scenario == .renaming {
             model.browserSelection = ["Belge 3.pdf"]

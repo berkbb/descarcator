@@ -535,6 +535,7 @@
 "sameNameConfirmTitle" = "Aynı adlı öğeler (%ld) değiştirilsin mi?";
 "toastSkipped" = "Atlanan öğe: %ld";
 "sidebarVolumes" = "Finder'da bağlı";
+"sidebarRecent" = "Son açılanlar";
 "volumeMount" = "Finder'da Bağla";
 "volumeMountHelp" = "Bu bağlantıyı Finder'da bir birim olarak bağla";
 "volumeUnmount" = "Bağlamayı Kaldır";
@@ -594,6 +595,8 @@
 "loginItemFailed" = "Oturum açınca başlatma değiştirilemedi.";
 "loginItemApprovalTitle" = "Onayınız gerekiyor";
 "settingsReopenLastConnection" = "Açılışta son bağlantıyı ve klasörü yeniden aç";
+"historyClear" = "Geçmişi Temizle";
+"historyRemove" = "Geçmişten Kaldır";
 "menuBarIdle" = "Etkin aktarım yok";
 "menuBarMore" = "…ve %ld aktarım daha";
 "menuBarSeeding" = "Gönderilen torrent: %ld";
