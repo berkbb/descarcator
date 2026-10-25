@@ -139,6 +139,10 @@
 "browserNewFile" = "Fișier nou";
 "browserNewFileTitle" = "Creează un fișier gol nou";
 "browserNewFilePlaceholder" = "Numele fișierului";
+"browserCopyAddress" = "Copiază adresa";
+"browserCopyRclonePath" = "Copiază calea rclone";
+"toastAddressCopied" = "Adresa a fost copiată în clipboard.";
+"errorNoAddress" = "Setările acestei conexiuni nu au o adresă de server.";
 "browserDelete" = "Șterge…";
 "browserOpen" = "Deschide";
 "browserUp" = "Dosarul părinte";

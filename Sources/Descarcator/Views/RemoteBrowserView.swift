@@ -91,6 +91,14 @@ struct RemoteBrowserView: View {
                             Button(settings.t(.browserMoveTo), systemImage: "folder") { model.requestMove(entries) }
                             Button(settings.t(.browserDuplicate), systemImage: "plus.square.on.square") { model.duplicate(entries) }
                             Divider()
+                            if entries.count == 1, let entry = entries.first {
+                                if RemoteAddress.hasURL(type: state.remote.type) {
+                                    Button(settings.t(.browserCopyAddress), systemImage: "doc.on.clipboard") {
+                                        Task { await model.copyAddress(entry) }
+                                    }
+                                }
+                                Button(settings.t(.browserCopyRclonePath), systemImage: "terminal") { model.copyRclonePath(entry) }
+                            }
                             if entries.count == 1, let entry = entries.first, model.canShareLink(entry) {
                                 Button(settings.t(.browserShareLink), systemImage: "link") { model.requestShareLink(entry) }
                             }

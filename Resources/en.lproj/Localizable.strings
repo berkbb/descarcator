@@ -139,6 +139,10 @@
 "browserNewFile" = "New File";
 "browserNewFileTitle" = "Create New Empty File";
 "browserNewFilePlaceholder" = "File name";
+"browserCopyAddress" = "Copy Address";
+"browserCopyRclonePath" = "Copy rclone Path";
+"toastAddressCopied" = "The address was copied to the clipboard.";
+"errorNoAddress" = "This connection's settings have no server address.";
 "browserDelete" = "Delete…";
 "browserOpen" = "Open";
 "browserUp" = "Enclosing Folder";

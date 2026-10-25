@@ -110,14 +110,15 @@ public enum LKey: String, CaseIterable, Sendable {
     // Uzak dosyalar
     case browserName, browserSize, browserModified, browserDownload, browserUpload, browserUploadHelp
     case browserNewFolder, browserNewFolderTitle, browserNewFolderPlaceholder, browserNewFolderCreate, browserNewFile
-    case browserNewFileTitle, browserNewFilePlaceholder, browserDelete, browserOpen, browserUp, browserReload
-    case browserEmpty, browserErrorTitle, browserNoConnection, browserNoConnectionHint, browserSharedGoogleClient
-    case browserDisconnect, browserDisconnectedTitle, browserDisconnectedMessage, browserConnect, sessionOpen
-    case disconnectConfirmTitle, disconnectConfirmMessage, disconnectTransfersTitle, disconnectTransfersMessage
-    case disconnectKeepTransfers, disconnectStopTransfers, browserSharedClientSwitch, browserShareLink, shareLinkTitle
-    case shareLinkSignedNote, shareLinkPublicNote, shareLinkExpiry, shareLinkHour, shareLinkDay, shareLinkWeek
-    case shareLinkCreate, shareLinkCopy, shareLinkCopied, shareLinkExpires, shareLinkNoExpiry, deleteRemoteTitle
-    case deleteRemoteMessage, deleteRemoteButton, uploadReplaceTitle, uploadReplaceButton, toastUploadAdded
+    case browserNewFileTitle, browserNewFilePlaceholder, browserCopyAddress, browserCopyRclonePath, toastAddressCopied
+    case errorNoAddress, browserDelete, browserOpen, browserUp, browserReload, browserEmpty, browserErrorTitle
+    case browserNoConnection, browserNoConnectionHint, browserSharedGoogleClient, browserDisconnect
+    case browserDisconnectedTitle, browserDisconnectedMessage, browserConnect, sessionOpen, disconnectConfirmTitle
+    case disconnectConfirmMessage, disconnectTransfersTitle, disconnectTransfersMessage, disconnectKeepTransfers
+    case disconnectStopTransfers, browserSharedClientSwitch, browserShareLink, shareLinkTitle, shareLinkSignedNote
+    case shareLinkPublicNote, shareLinkExpiry, shareLinkHour, shareLinkDay, shareLinkWeek, shareLinkCreate
+    case shareLinkCopy, shareLinkCopied, shareLinkExpires, shareLinkNoExpiry, deleteRemoteTitle, deleteRemoteMessage
+    case deleteRemoteButton, uploadReplaceTitle, uploadReplaceButton, toastUploadAdded
     // Bağlantılar
     case connectionTitle, connectionSubtitle, connectionKind, connectionName, connectionNamePrompt
     case connectionStorageNote, connectionOAuthNote, connectionHelp, connectionSave, connectionEditTitle

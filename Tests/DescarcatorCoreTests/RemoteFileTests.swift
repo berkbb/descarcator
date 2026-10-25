@@ -82,6 +82,44 @@ import Testing
     }
 }
 
+/// Uzak öğelerin adresleri: bağlantı bölümünden, parolasız.
+@Suite struct RemoteAddressTests {
+    @Test func addressesNameTheServerButNeverTheSecrets() {
+        let secrets = ["pass": "OBSCUREDSECRET", "key_file_pass": "OBSCUREDKEY", "secret_access_key": "S3SECRET", "token": "TOKENVALUE"]
+        func url(_ type: String, _ values: [String: String], _ path: String) -> String? {
+            RemoteAddress.url(type: type, section: values.merging(secrets) { $1 }.merging(["type": type]) { $1 }, path: path)?.absoluteString
+        }
+        #expect(url("sftp", ["host": "example.org", "user": "berk", "port": "22"], "public_html/index.php")
+                == "sftp://berk@example.org/~/public_html/index.php")
+        #expect(url("sftp", ["host": "example.org", "user": "berk", "port": "2222"], "Belgeler/yıl 2026/rapor.pdf")
+                == "sftp://berk@example.org:2222/~/Belgeler/y%C4%B1l%202026/rapor.pdf")
+        #expect(url("ftp", ["host": "ftp.example.org", "user": "babadogan2"], "public_html/index.php")
+                == "ftp://babadogan2@ftp.example.org/public_html/index.php")
+        #expect(url("ftp", ["host": "ftp.example.org", "user": "u", "explicit_tls": "true", "port": "2121"], "a.txt")
+                == "ftps://u@ftp.example.org:2121/a.txt")
+        #expect(url("ftp", ["host": "ftp.example.org", "tls": "true"], "") == "ftps://ftp.example.org/")
+        #expect(url("smb", ["host": "nas.local", "user": "berk"], "Paylaşım/belge.docx") == "smb://berk@nas.local/Payla%C5%9F%C4%B1m/belge.docx")
+        #expect(url("sftp", ["host": "::1", "user": "berk"], "a") == "sftp://berk@[::1]/~/a")
+        // Adresteki kullanıcı adı, parola ve sorgu atılır.
+        #expect(url("webdav", ["url": "https://user:password@dav.example.org/remote.php/dav/files/berk?token=x#y"], "Belgeler/a b.txt")
+                == "https://dav.example.org/remote.php/dav/files/berk/Belgeler/a%20b.txt")
+        #expect(url("http", ["url": "https://mirror.example.org/pub/"], "iso/x.iso") == "https://mirror.example.org/pub/iso/x.iso")
+        #expect(url("s3", ["provider": "AWS", "region": "eu-west-1"], "kova/dir/rapor.txt") == "https://kova.s3.eu-west-1.amazonaws.com/dir/rapor.txt")
+        #expect(url("s3", ["provider": "AWS"], "kova/rapor.txt") == "https://kova.s3.amazonaws.com/rapor.txt")
+        #expect(url("s3", ["provider": "Minio", "endpoint": "minio.local:9000"], "kova/rapor.txt") == "https://minio.local:9000/kova/rapor.txt")
+        #expect(url("s3", ["provider": "Rclone", "endpoint": "http://127.0.0.1:8080"], "kova/a.txt") == "http://127.0.0.1:8080/kova/a.txt")
+        // Adres biçimi olmayan türler ve sunucusu olmayan bölümler.
+        #expect(url("drive", [:], "a.txt") == nil && url("sftp", [:], "a.txt") == nil && url("s3", ["provider": "Minio"], "kova/a") == nil)
+        #expect(!RemoteAddress.hasURL(type: "onedrive") && RemoteAddress.hasURL(type: "sftp"))
+        #expect(RemoteAddress.rclonePath(of: "/public_html//index.php", on: RemoteConnection(name: "babadogan2", type: "ftp"))
+                == "babadogan2:public_html/index.php")
+        for type in ["sftp", "ftp", "smb", "webdav", "s3"] {
+            let text = url(type, ["host": "h", "url": "https://h/", "endpoint": "h"], "a") ?? ""
+            #expect(!text.isEmpty && !secrets.values.contains { text.contains($0) }, "\(type)")
+        }
+    }
+}
+
 /// Düzenleme oturumunun değişiklik denetimleri: yerel içerik özeti ve sunucudaki dosyanın hâli.
 @Suite struct RemoteEditingTests {
     @Test func digestsReadWholeFiles() throws {

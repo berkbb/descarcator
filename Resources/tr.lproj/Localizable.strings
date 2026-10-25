@@ -139,6 +139,10 @@
 "browserNewFile" = "Yeni Dosya";
 "browserNewFileTitle" = "Yeni Boş Dosya Oluştur";
 "browserNewFilePlaceholder" = "Dosya adı";
+"browserCopyAddress" = "Adresi Kopyala";
+"browserCopyRclonePath" = "rclone Yolunu Kopyala";
+"toastAddressCopied" = "Adres panoya kopyalandı.";
+"errorNoAddress" = "Bu bağlantının ayarlarında sunucu adresi yok.";
 "browserDelete" = "Sil…";
 "browserOpen" = "Aç";
 "browserUp" = "Üst Klasör";

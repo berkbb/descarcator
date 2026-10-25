@@ -124,6 +124,31 @@ extension AppModel {
         }
     }
 
+    // MARK: Adres (madde 42)
+
+    /// Öğenin adresini (`sftp://…`, `https://…`; parola olmadan) panoya kopyalar.
+    func copyAddress(_ entry: RemoteEntry) async {
+        guard let remote = browser?.remote else { return }
+        do {
+            guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
+            guard let url = try await client.address(of: entry.path, on: remote) else {
+                alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.errorNoAddress))
+                return
+            }
+            copyText(url.absoluteString)
+            showToast(settings.t(.toastAddressCopied), systemImage: "doc.on.clipboard")
+        } catch {
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+        }
+    }
+
+    /// Öğenin rclone yolunu ("ad:yol") panoya kopyalar.
+    func copyRclonePath(_ entry: RemoteEntry) {
+        guard let remote = browser?.remote else { return }
+        copyText(RemoteAddress.rclonePath(of: entry.path, on: remote))
+        showToast(settings.t(.toastAddressCopied), systemImage: "doc.on.clipboard")
+    }
+
     // MARK: Taşıma
 
     func requestMove(_ entries: [RemoteEntry]) {

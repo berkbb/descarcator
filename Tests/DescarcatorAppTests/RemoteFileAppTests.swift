@@ -380,4 +380,26 @@ extension AppModelTests {
         #expect(model.alert?.message == fixture.settings.engineError(RemoteFileError.invalidName))
         #expect(Self.contents(model.supportDirectory.appendingPathComponent("staging")).isEmpty)
     }
+
+    /// Madde 42: gerçek rclone bölümünden (gizlenmiş parolayla) adres; parola hiçbir zaman panoya gitmez. rclone yolu her
+    /// bağlantıda kopyalanır.
+    @Test func addressesAreCopiedWithoutPasswords() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        var copied: [String] = []
+        model.copyText = { copied.append($0) }
+        await model.launch()
+        let (_, remote) = try await Self.hosting(fixture, files: ["public_html/yıl 2026/index.php": "<?php echo 1;"])
+        #expect(await Self.browse(model, remote, path: "public_html/yıl 2026") { model.browser?.entries.count == 1 })
+        let entry = try #require(model.browser?.entries.first)
+        let client = try #require(await model.rclone.client)
+        let section = try await client.section(remote)
+        let port = try #require(section["port"])
+        await model.copyAddress(entry)
+        model.copyRclonePath(entry)
+        #expect(copied == ["ftp://deneme@127.0.0.1:\(port)/public_html/y%C4%B1l%202026/index.php", "barindirma:public_html/yıl 2026/index.php"])
+        #expect(!copied.contains { $0.contains("deneme-parola") || $0.contains(section["pass"] ?? "-") })
+        #expect(model.alert == nil && model.toast != nil)
+    }
 }
