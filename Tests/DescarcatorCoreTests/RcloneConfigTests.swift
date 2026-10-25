@@ -124,6 +124,20 @@ import Testing
         #expect(DriveChoices.type(of: .init(value: "b!y", help: " (personal)")) == "personal")
         #expect(DriveChoices.name(of: .init(value: "z", help: "Ad (soyad) (business)")) == "Ad (soyad)")
         #expect(DriveChoices.type(of: .init(value: "z", help: "Yalnızca ad")) == nil)
+
+        // Gerçek kişisel hesap biçimi (değerler uydurma): adsız drive'ların adı, kimliğinden farklı bir GUID'dir ve
+        // rclone'un varsayılanı listedeki ilk (adsız) drive olabilir. Hesabın kendi OneDrive'ı seçilmeli.
+        let guidNamed = DriveChoices(step([
+            ("b!Zx81kQp_4mTr7VwLnc2oYdHs0aJe5UbG9fKi3yWtXq6PlRvN", "11111111-AAAA-4BBB-8CCC-DDDDDDDDDDDD (personal)"),
+            ("0123456789abcdef", "OneDrive (personal)"),
+            ("b!Qm2tLw9_xR4kVa7NcEy1oPd3HsG6bJf8iUqZ0lTnKgWv5rY", "22222222-eeee-4fff-9aaa-bbbbbbbbbbbb (personal)"),
+            ("b!Hd5sYq1_nW8pRt3LxVk6oMa2CjE9gZf4bUiN7lQwPyTr0vK", "fedcba9876543210 (personal)"),
+        ], default: "b!Zx81kQp_4mTr7VwLnc2oYdHs0aJe5UbG9fKi3yWtXq6PlRvN"))
+        #expect(guidNamed.named.map(\.value) == ["0123456789abcdef"])
+        #expect(guidNamed.unnamed.count == 3)
+        #expect(guidNamed.preferred == "0123456789abcdef")
+        #expect(DriveChoices.looksLikeIdentifier("OneDrive") == false)
+        #expect(DriveChoices.looksLikeIdentifier("Belgeler 2026") == false)
     }
 
     /// Paylaşılan Google istemci kimliğini kullanan Drive bağlantıları `config/dump`'tan tanınır.

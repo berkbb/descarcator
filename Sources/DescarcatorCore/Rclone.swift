@@ -204,10 +204,18 @@ public struct DriveChoices: Equatable, Sendable {
         return (name, type.isEmpty ? nil : type)
     }
 
-    /// Drive'ın gösterilecek adı; adsızsa (açıklama boş, yalnızca tür ya da kimliğin kendisi) nil.
+    /// Drive'ın gösterilecek adı; adsızsa (açıklama boş, yalnızca tür ya da bir kimlik) nil.
     public static func name(of choice: RcloneConfigStep.Choice) -> String? {
         let name = parts(choice).name
-        return name.isEmpty || name == choice.value ? nil : name
+        return name.isEmpty || name.caseInsensitiveCompare(choice.value) == .orderedSame || looksLikeIdentifier(name) ? nil : name
+    }
+
+    /// Kişisel hesaplarda adsız drive'ların adı, drive kimliğinden farklı bir GUID olarak gelir
+    /// ("AEEE102E-… (personal)", değer "b!…"); bunlar da kimlik sayılır.
+    static func looksLikeIdentifier(_ name: String) -> Bool {
+        let hex = "[0-9A-Fa-f]"
+        let patterns = ["^\(hex){8}-\(hex){4}-\(hex){4}-\(hex){4}-\(hex){12}$", "^\(hex){16,}$", "^b![A-Za-z0-9_-]{8,}$"]
+        return patterns.contains { name.range(of: $0, options: .regularExpression) != nil }
     }
 
     public static func type(of choice: RcloneConfigStep.Choice) -> String? { parts(choice).type }
