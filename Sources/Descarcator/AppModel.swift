@@ -260,7 +260,7 @@ final class AppModel {
     @ObservationIgnored var rclonePasswordCommand: String?
     /// Testler birimleri Finder'dan gizler (`-o nobrowse`): Finder test birimlerine dokunmaz.
     @ObservationIgnored var mountsVisibleInFinder = true
-    /// Testler önbellekten yüklemeyi geciktirir (bekleyen yükleme); nil rclone'un varsayılanı.
+    /// Testler önbellekten yüklemenin yazma gecikmesini değiştirir; nil `MountOptions.defaultWriteBackSeconds` (10 sn).
     @ObservationIgnored var mountWriteBackSeconds: Int?
     /// Birim bildirimleri (başlık, metin) gönderilmeden önce buraya da verilir: testler hangi bildirimin çıktığını görür.
     @ObservationIgnored var volumeNotificationObserver: ((_ title: String, _ body: String) -> Void)?

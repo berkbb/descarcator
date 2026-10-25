@@ -79,6 +79,7 @@ final class AppSettings {
         static let remountAtLaunch = "remountAtLaunch"
         static let mountedVolumes = "mountedVolumes"
         static let notifyVolumes = "notifyVolumes"
+        static let mountSkipDotFiles = "mountSkipDotFiles"
         static let reopenLastConnection = "reopenLastConnection"
         static let lastConnection = "lastConnection"
         static let lastConnectionPath = "lastConnectionPath"
@@ -90,8 +91,8 @@ final class AppSettings {
             seedRatioLimit, peerPort, portForwarding, dht, pex, lpd, encryption, rcloneConfigPath, rcloneEncryptConfig,
             customEnginePaths, remoteStartFolders, confirmDisconnect, discoverNearbyServers, keepRemoteVersions,
             mountFolderPath, mountCachePath, mountReadOnly, mountCacheMaxAgeDays, mountCacheMaxSizeGB, remountAtLaunch,
-            mountedVolumes, notifyVolumes, reopenLastConnection, lastConnection, lastConnectionPath, lastConnectionShown,
-            connectionHistory,
+            mountedVolumes, notifyVolumes, mountSkipDotFiles, reopenLastConnection, lastConnection, lastConnectionPath,
+            lastConnectionShown, connectionHistory,
         ]
     }
 
@@ -181,6 +182,10 @@ final class AppSettings {
     var mountedVolumes: [String: String] { didSet { defaults.set(mountedVolumes, forKey: Key.mountedVolumes) } }
     /// Birim bağlanınca, kaldırılınca ya da önbellekten yükleme başarısız olunca bildirim.
     var notifyVolumes: Bool { didSet { defaults.set(notifyVolumes, forKey: Key.notifyVolumes) } }
+    /// Birimlerden adı "." ile başlayan hiçbir dosya yüklenmez (`.htaccess` de). Kapalıyken yalnızca macOS'in ve
+    /// uygulamaların kendileri için yazdığı adlar yüklenmez (`VolumeUploadFilter`). Varsayılan kapalı: web sunucularında
+    /// `.htaccess`, `.well-known/`, `.user.ini` ve `.env` gerekir.
+    var mountSkipDotFiles: Bool { didSet { defaults.set(mountSkipDotFiles, forKey: Key.mountSkipDotFiles) } }
 
     // MARK: Çalışma alanı ve geçmiş (madde 41, 52)
 
@@ -237,6 +242,7 @@ final class AppSettings {
         remountAtLaunch = defaults.object(forKey: Key.remountAtLaunch) as? Bool ?? true
         mountedVolumes = (defaults.dictionary(forKey: Key.mountedVolumes) as? [String: String]) ?? [:]
         notifyVolumes = defaults.object(forKey: Key.notifyVolumes) as? Bool ?? true
+        mountSkipDotFiles = defaults.object(forKey: Key.mountSkipDotFiles) as? Bool ?? false
         reopenLastConnection = defaults.object(forKey: Key.reopenLastConnection) as? Bool ?? true
         lastConnection = defaults.string(forKey: Key.lastConnection)
         lastConnectionPath = defaults.string(forKey: Key.lastConnectionPath)
@@ -290,6 +296,7 @@ final class AppSettings {
         mountCacheMaxSizeGB = Self.defaultCacheMaxSizeGB
         remountAtLaunch = true
         notifyVolumes = true
+        mountSkipDotFiles = false
         reopenLastConnection = true
         connectionHistory = ConnectionHistory()
         // Bağlı birimlerin listesi (`mountedVolumes`) ve son bağlantı silinmez: birimler hâlâ bağlı olabilir; liste

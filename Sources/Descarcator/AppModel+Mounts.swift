@@ -47,7 +47,8 @@ extension AppModel {
     var mountOptions: MountOptions {
         MountOptions(readOnly: settings.mountReadOnly, cacheDirectory: mountCacheDirectory,
                      cacheMaxAgeDays: settings.mountCacheMaxAgeDays, cacheMaxSizeGB: settings.mountCacheMaxSizeGB,
-                     browsable: mountsVisibleInFinder, writeBackSeconds: mountWriteBackSeconds)
+                     browsable: mountsVisibleInFinder, writeBackSeconds: mountWriteBackSeconds,
+                     blockAllDotNames: settings.mountSkipDotFiles)
     }
 
     func volume(_ name: String) -> FinderVolume? { volumes.first { $0.name == name } }
@@ -192,7 +193,10 @@ extension AppModel {
                 volumeRemoved(volume.name, pending: volume.pendingUploads)
                 continue
             }
-            guard let client = await service.client, let queue = try? await client.vfsQueue() else { continue }
+            // Yüklenmeyecek adlar (`._`, `.DS_Store`, `~$`…; ayar açıksa "." ile başlayan her ad) kuyrukta alıkonur ve
+            // sayılmaz.
+            await service.setBlocksAllDotNames(settings.mountSkipDotFiles)
+            guard let queue = try? await service.uploads() else { continue }
             // Yalnızca art arda başarısız olan yüklemeler: süren ilk deneme (rclone'da `tries` 1) ve kaydedilirken
             // iptal edilip yeniden sıraya konan yükleme hata değildir (reflexion 30).
             let failing = Set(failingUploads(in: queue, writeBack: await service.writeBack).map(\.name))
@@ -201,11 +205,7 @@ extension AppModel {
                 $0.failingUploads = failing.count
             }
             let known = notifiedUploadFailures[volume.name] ?? []
-            // AppleDouble ("._") dosyaları değil, kullanıcının dosyası adlandırılır.
-            func isAppleDouble(_ name: String) -> Bool { RemotePath.lastComponent(name).hasPrefix("._") }
-            let fresh = failing.subtracting(known).sorted { lhs, rhs in
-                isAppleDouble(lhs) == isAppleDouble(rhs) ? lhs < rhs : !isAppleDouble(lhs)
-            }
+            let fresh = failing.subtracting(known).sorted()
             notifiedUploadFailures[volume.name] = failing
             if let first = fresh.first {
                 let reason = await service.uploadError(for: first).map { "\n" + OpenSafety.visibleName($0) } ?? ""
@@ -215,23 +215,22 @@ extension AppModel {
         }
     }
 
-    /// Kullanıcıya söylenecek yüklemeler: art arda başarısız olanlar (`VFSQueueItem.isFailing`); kullanıcının dosyaları
-    /// AppleDouble ("._") dosyalarından önce gelir.
+    /// Kullanıcıya söylenecek yüklemeler: art arda başarısız olanlar (`VFSQueueItem.isFailing`), ada göre. AppleDouble
+    /// ("._") ve diğer alıkonan adlar kuyruktan önce çıkarılır (`RcloneMount.uploads`): hata hep kullanıcının dosyasını
+    /// adlandırır.
     func failingUploads(in queue: [VFSQueueItem], writeBack: Double) -> [VFSQueueItem] {
-        func isAppleDouble(_ item: VFSQueueItem) -> Bool { RemotePath.lastComponent(item.name).hasPrefix("._") }
-        return queue.filter { $0.isFailing(writeBack: writeBack) }.sorted { lhs, rhs in
-            isAppleDouble(lhs) == isAppleDouble(rhs) ? lhs.name < rhs.name : !isAppleDouble(lhs)
-        }
+        queue.filter { $0.isFailing(writeBack: writeBack) }.sorted { $0.name < $1.name }
     }
 
     /// Bağlı birimlerde yüklenmeyi bekleyen dosyalar (taze sorgu). - Parameter flush: Bekleyenler hemen yüklemeye
-    /// alınır (kapatılan dosyanın beş saniyelik bekleme süresi atlanır).
+    /// alınır (kapatılan dosyanın yazma gecikmesi beklenmez). Yüklenmeyecek adlar sayılmaz ve alıkonmuş kalır.
     func pendingMountUploads(flush: Bool = false, only name: String? = nil) async -> Int {
         var total = 0
         var problem: String?
         for volume in volumes where volume.isMounted && (name == nil || volume.name == name) {
             guard let service = mountServices[volume.name], let client = await service.client,
-                  let queue = try? await client.vfsQueue() else { continue }
+                  let queue = try? await service.uploads() else { continue }
+            // Yalnızca yüklenecekler öne alınır: alıkonan adlar alıkonmuş kalır.
             if flush { await client.uploadNow(queue) }
             total += queue.count
             updateVolume(volume.name) { $0.pendingUploads = queue.count }
@@ -373,6 +372,13 @@ extension AppModel {
     func showVolume(_ name: String) {
         guard let volume = volume(name), volume.isMounted else { return }
         NSWorkspace.shared.open(volume.mountPoint)
+    }
+
+    /// "." ile başlayan adları engelleme ayarı bağlı birimlere hemen uygulanır (Ayarlar › Birimler'deki anahtar
+    /// değişince; yenileme de her seferinde uygular). Beklemeden uygulanmazsa yenilemeye kadar yazılan bir ".env"
+    /// kısa yazma gecikmesinde yüklenebilirdi.
+    func applyVolumeUploadFilter() async {
+        for service in mountServices.values { await service.setBlocksAllDotNames(settings.mountSkipDotFiles) }
     }
 
     /// Önizleme ve düzen testleri için birimler (süreç yok).

@@ -335,19 +335,72 @@ extension AppModelTests {
             if let item, item.tries >= 4, !item.uploading { break }
             try? await Task.sleep(for: .milliseconds(100))
         }
-        // macOS dosyanın özniteliklerini (ör. com.apple.provenance) "._not.txt"e yazar; o da reddedilir ama ayrı sayılır.
+        // macOS dosyanın özniteliklerini (ör. com.apple.provenance) "._not.txt"e yazar: o hiç yüklenmez, sayılmaz.
         let fileBody = model.settings.t(.notifyUploadFailedBody, "not.txt") + "\n"
-        let notified = notifications.filter { $0.title == title && $0.body.hasPrefix(fileBody) }
+        let notified = notifications.filter { $0.title == title }
         #expect(notified.count == 1, "\(notifications)")
         #expect((triesWhenNotified ?? 0) >= VFSQueueItem.reportedFailureAttempts, "\(String(describing: triesWhenNotified))")
         let body = try #require(notified.first?.body)
+        #expect(body.hasPrefix(fileBody), "\(body)")
         #expect(body.contains("Read only file system"), "\(body)")
-        #expect((model.volume(remote)?.failingUploads ?? 0) >= 1)
-        #expect(await model.pendingMountUploads() >= 1)
+        #expect(model.volume(remote)?.failingUploads == 1)
+        #expect(await model.pendingMountUploads() == 1)
         #expect(model.quitUploadProblem?.hasPrefix(fileBody) == true, "\(model.quitUploadProblem ?? "")")
         #expect(model.quitUploadProblem?.contains("not.txt") == true && model.quitUploadProblem?.contains("Read only file system") == true,
                 "\(model.quitUploadProblem ?? "")")
         await model.unmount(remote, force: true)
         #expect(model.volume(remote) == nil)
+    }
+
+    /// Birimden yüklenmeyen adlar uygulamada (kullanıcının kararı): "._" ve ".DS_Store" sunucuya ulaşmaz, bekleyen
+    /// sayısına girmez, kaldırmayı ve çıkışı bekletmez; ".htaccess" yüklenir. Ayarlar › Birimler'deki "." anahtarı açıkken
+    /// ".env" alıkonur, kapanınca yüklenir.
+    @Test func metadataNamesStayOffTheServerAndDotFilesFollowTheSetting() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        #expect(!model.settings.mountSkipDotFiles)
+        model.mountWriteBackSeconds = 2
+        await model.launch()
+        let server = try await Self.localServer(fixture)
+        #expect(await model.mountNow("yerel"))
+        let point = try #require(model.volume("yerel")?.mountPoint)
+        let client = try #require(await model.mountServices["yerel"]?.client)
+        try Data("not\n".utf8).write(to: point.appendingPathComponent("not.txt"))
+        try Data("Options -Indexes\n".utf8).write(to: point.appendingPathComponent(".htaccess"))
+        try Data("görünüm".utf8).write(to: point.appendingPathComponent(".DS_Store"))
+        // Finder'ın AppleDouble'ı: öznitelik yazmak "._not.txt"i oluşturur.
+        #expect(setxattr(point.appendingPathComponent("not.txt").path, "com.apple.metadata:_kMDItemUserTags", "x", 1, 0, 0) == 0)
+        #expect(await waitUntil(model, timeout: 15) {
+            Self.text(server.appendingPathComponent("not.txt")) == "not\n" && Self.text(server.appendingPathComponent(".htaccess")) != nil
+        })
+        // Yalnızca yüklenecekler beklenir: alıkonan adlar çıkışı ve kaldırmayı bekletmez.
+        #expect(await model.waitForMountUploads(timeout: 30))
+        #expect(model.volume("yerel")?.pendingUploads == 0)
+        let queue = try await client.vfsQueue()
+        #expect(queue.contains { $0.name == "._not.txt" } && queue.contains { $0.name == ".DS_Store" }, "\(queue)")
+        try await Task.sleep(for: .seconds(5))
+        await model.refresh()
+        #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent("._not.txt").path))
+        #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent(".DS_Store").path))
+        #expect(model.volume("yerel")?.pendingUploads == 0 && model.volume("yerel")?.failingUploads == 0)
+
+        // "." ile başlayan her ad: açıkken alıkonur, kapanınca yüklenir. Ayarlar'daki anahtar ayarı birimlere hemen
+        // uygular (yenileme tek seferde çalışır: arka plandaki yenileme sürerken `refresh()` hiçbir şey yapmadan döner).
+        model.settings.mountSkipDotFiles = true
+        await model.applyVolumeUploadFilter()
+        try Data("GIZLI=1\n".utf8).write(to: point.appendingPathComponent(".env"))
+        #expect(await model.waitForMountUploads(timeout: 30))
+        try await Task.sleep(for: .seconds(5))
+        await model.refresh()
+        #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent(".env").path))
+        model.settings.mountSkipDotFiles = false
+        await model.applyVolumeUploadFilter()
+        #expect(await waitUntil(model, timeout: 30) { Self.text(server.appendingPathComponent(".env")) == "GIZLI=1\n" })
+
+        // Bekleyen yükleme yok: kaldırma sormadan yapılır.
+        model.requestUnmount("yerel")
+        #expect(await waitUntil(model, timeout: 30) { model.volume("yerel") == nil })
+        #expect(model.alert == nil)
     }
 }

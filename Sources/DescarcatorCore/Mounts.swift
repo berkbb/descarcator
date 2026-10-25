@@ -15,22 +15,27 @@ public struct MountOptions: Equatable, Sendable {
     public var cacheMaxSizeGB: Int
     /// Finder'da (kenar çubuğu, masaüstü) görünür. Testler kapatır (`-o nobrowse`): Finder test birimlerine dokunmaz.
     public var browsable: Bool
-    /// Kapatılan dosyanın yüklenmeden önce beklediği süre (sn). nil: rclone'un varsayılanı (5 sn). Testler bekleyen bir
+    /// Kapatılan dosyanın yüklenmeden önce beklediği süre (sn). nil: `defaultWriteBackSeconds`. Testler bekleyen bir
     /// yüklemeyi tutmak için uzatır.
     public var writeBackSeconds: Int?
-    /// rclone'un `--vfs-write-back` varsayılanı (sn).
-    public static let rcloneDefaultWriteBack = 5
+    /// Adı "." ile başlayan her dosya yüklenmez (`.htaccess` de); kapalıyken yalnızca `VolumeUploadFilter`'ın her zaman
+    /// engellediği adlar.
+    public var blockAllDotNames: Bool
+    /// `--vfs-write-back` (sn; rclone'un varsayılanı 5 sn): yüklenmeyecek adların (`VolumeUploadFilter`) yüklemesi
+    /// başlamadan alıkonması için pay bırakır.
+    public static let defaultWriteBackSeconds = 10
     /// Yükleme kuyruğundaki bekleme süreleri bu gecikmeye göre yorumlanır (`VFSQueueItem.failedAttempts`).
-    public var effectiveWriteBackSeconds: Int { max(0, writeBackSeconds ?? Self.rcloneDefaultWriteBack) }
+    public var effectiveWriteBackSeconds: Int { max(0, writeBackSeconds ?? Self.defaultWriteBackSeconds) }
 
     public init(readOnly: Bool = false, cacheDirectory: URL, cacheMaxAgeDays: Int = 30, cacheMaxSizeGB: Int = 10,
-                browsable: Bool = true, writeBackSeconds: Int? = nil) {
+                browsable: Bool = true, writeBackSeconds: Int? = nil, blockAllDotNames: Bool = false) {
         self.readOnly = readOnly
         self.cacheDirectory = cacheDirectory
         self.cacheMaxAgeDays = cacheMaxAgeDays
         self.cacheMaxSizeGB = cacheMaxSizeGB
         self.browsable = browsable
         self.writeBackSeconds = writeBackSeconds
+        self.blockAllDotNames = blockAllDotNames
     }
 
     public static let cacheMaxAgeRange = 1...365
@@ -43,8 +48,8 @@ public struct MountOptions: Equatable, Sendable {
 ///   olmadan genişletilmiş öznitelik yazmak (AppleDouble `._` dosyası kilit ister) "Operation not permitted" ile biter ve
 ///   karantina ya da başka öznitelikleri olan bir dosyayı Finder'la ya da `cp` ile kopyalamak boş bir dosya bırakır.
 /// - `--noappledouble`, `--noapplexattr` ve `--volname` yalnızca FUSE bağlamalarında işler: nfsmount'ta `._` ve
-///   `.DS_Store` dosyaları yine sunucuya yüklenir, birimin Finder'daki adı bağlama klasörünün adıdır. Bu yüzden verilmez;
-///   klasör bağlantının adını taşır.
+///   `.DS_Store` dosyaları yine yazılır (`--exclude` de yazmayı durdurmaz), birimin Finder'daki adı bağlama klasörünün
+///   adıdır. Bu yüzden verilmez; klasör bağlantının adını taşır, yüklenmeyecek adları `RcloneMount` kuyrukta alıkoyar.
 /// - Unicode normalleştirme ve büyük/küçük harf için rclone'un macOS varsayılanları kalır (`--vfs-case-insensitive`).
 /// - `-o soft` ve `-o deadtimeout` verilmez: yavaş ama çalışan bir sunucuda (25 kB/sn ile denendi) çekirdek canlı
 ///   bağlamayı 45 sn sonra ayırdı ve okuma "Device not configured" ile bitti. Ölü bağlamaları uygulama kendisi ayırır
@@ -68,7 +73,7 @@ public enum RcloneMountCommand {
         if options.cacheMaxSizeGB > 0 {
             arguments += ["--vfs-cache-max-size", "\(min(options.cacheMaxSizeGB, MountOptions.cacheMaxSizeRange.upperBound))G"]
         }
-        if let writeBack = options.writeBackSeconds { arguments += ["--vfs-write-back", "\(max(0, writeBack))s"] }
+        arguments += ["--vfs-write-back", "\(options.effectiveWriteBackSeconds)s"]
         if options.readOnly { arguments += ["--read-only", "-o", "rdonly"] }
         if !options.browsable { arguments += ["-o", "nobrowse"] }
         if let passwordCommand { arguments += ["--password-command", passwordCommand] }
@@ -354,8 +359,68 @@ public enum MountUploadLog {
     }
 }
 
+/// Finder birimlerinden sunucuya hiç yüklenmeyen adlar: tek kaynak (kullanıcının kararı, 2026-10-25).
+///
+/// nfsmount'ta macOS bunları yazmaktan vazgeçirilemez (`--noappledouble`, `--noapplexattr`, `--exclude` yalnızca FUSE'ta
+/// ya da hiç işlemez; `-o noappledouble` bağlamaya geçmez). Bu yüzden `RcloneMount` onları yükleme kuyruğunda alıkoyar:
+/// yalnızca bu Mac'in yazdığı ve henüz kuyrukta bekleyen öğeler. Hiçbir şey silinmez: dosya bu Mac'teki önbellekte (ve
+/// birimde) kalır, sunucuda zaten bulunan kopya değişmez.
+public enum VolumeUploadFilter {
+    /// macOS'in birimlere kendisi için yazdığı üst veri (büyük/küçük harf fark etmez).
+    public static let macOSMetadataNames: Set<String> = [
+        ".DS_Store", ".Spotlight-V100", ".Trashes", ".fseventsd", ".TemporaryItems", ".apdisk", ".VolumeIcon.icns",
+        ".DocumentRevisions-V100", ".com.apple.timemachine.donotpresent",
+    ]
+    private static let lowercasedMetadataNames = Set(macOSMetadataNames.map { $0.lowercased() })
+
+    /// Tek bir ad (klasör ya da dosya) engellenir mi: her "._" adı (AppleDouble), macOS üst verisi, "$" ya da "~$" ile
+    /// başlayan kilit ve gölge kopyalar (Office'in "~$Belge.docx" sahip dosyası, Windows'un "$RECYCLE.BIN"'i);
+    /// `allDotNames` açıksa "." ile başlayan her ad.
+    public static func blocksName(_ name: String, allDotNames: Bool) -> Bool {
+        if name.hasPrefix("._") || name.hasPrefix("$") || name.hasPrefix("~$") { return true }
+        if allDotNames, name.hasPrefix(".") { return true }
+        return lowercasedMetadataNames.contains(name.lowercased())
+    }
+
+    /// Bağlamanın kökünden göreli yol engellenir mi: herhangi bir derinlikteki engelli ad (ör. ".Trashes" klasörünün
+    /// içindeki her şey).
+    public static func blocks(_ path: String, allDotNames: Bool) -> Bool {
+        path.split(separator: "/").contains { blocksName(String($0), allDotNames: allDotNames) }
+    }
+
+    /// Alıkonan öğenin kuyruktaki süresi (sn, yaklaşık 10 yıl; rclone uzun ertelemeyi böyle önerir).
+    public static let holdSeconds: Double = 315_360_000
+    /// Bundan uzun kalan süre Descarcator'ın alıkoymasıdır (yazma gecikmesi hiçbir zaman bu kadar olmaz).
+    public static let heldThreshold: Double = 30 * 86_400
+}
+
 /// Bağlamanın denetim kanalındaki VFS çağrıları.
 extension RcloneClient {
+    /// Yüklenmeyecek adları (`VolumeUploadFilter`) alıkoyar ve yüklenecekleri döndürür. Engelli bir öğenin süresi
+    /// `holdSeconds`'a uzatılır (rclone onu her yeniden yazılışta yazma gecikmesine geri alır; her yoklamada yeniden
+    /// uzatılır). Alıkonmuşken adı izinli bir ada dönen öğe (TextEdit'in geçici kaydı yerine taşınınca) ya da ayar
+    /// kapanınca serbest kalan öğe yazma gecikmesiyle yüklenir. Yüklenmekte olan öğeye dokunulmaz (rclone yüklemeyi
+    /// sürdürür).
+    public func holdBlockedUploads(_ queue: [VFSQueueItem], allDotNames: Bool, writeBack: Double) async -> [VFSQueueItem] {
+        var uploads: [VFSQueueItem] = []
+        for item in queue {
+            let blocked = VolumeUploadFilter.blocks(item.name, allDotNames: allDotNames)
+            if !blocked { uploads.append(item) }
+            guard !item.uploading else { continue }
+            let held = item.expiry > VolumeUploadFilter.heldThreshold
+            if blocked, !held {
+                _ = try? await setExpiry(item, VolumeUploadFilter.holdSeconds)
+            } else if !blocked, held {
+                _ = try? await setExpiry(item, max(0, writeBack))
+            }
+        }
+        return uploads
+    }
+
+    private func setExpiry(_ item: VFSQueueItem, _ seconds: Double) async throws {
+        _ = try await call("vfs/queue-set-expiry", ["id": .number(Double(item.id)), "expiry": .number(seconds)], timeout: 5)
+    }
+
     /// Yüklenmeyi bekleyen dosyalar (`vfs/queue`; tek VFS olduğundan `fs` verilmez).
     public func vfsQueue() async throws -> [VFSQueueItem] {
         let result = try await call("vfs/queue", timeout: 5)
@@ -372,9 +437,10 @@ extension RcloneClient {
     }
 
     /// Bekleyen dosyaları hemen yüklemeye alır (`vfs/queue-set-expiry`, çok küçük bir süre: rclone'un önerdiği yol).
-    /// Yüklenmekte olan ya da kuyruktan çıkmış öğeler sessizce atlanır.
+    /// Yüklenmekte olan ya da kuyruktan çıkmış öğeler sessizce atlanır; alıkonan öğeler (`VolumeUploadFilter`) alıkonmuş
+    /// kalır.
     public func uploadNow(_ items: [VFSQueueItem]) async {
-        for item in items where !item.uploading && item.expiry > 0 {
+        for item in items where !item.uploading && item.expiry > 0 && item.expiry < VolumeUploadFilter.heldThreshold {
             _ = try? await call("vfs/queue-set-expiry", ["id": .number(Double(item.id)), "expiry": .number(-1_000_000_000)], timeout: 5)
         }
     }
@@ -391,6 +457,16 @@ final class MountExitIntent: @unchecked Sendable {
     }
 }
 
+/// Bağlamanın ad süzgeci ayarı (ayar değişince yoklayan görev hemen görür).
+final class MountUploadFilterState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var allDotNames = false
+    var blocksAllDotNames: Bool {
+        get { lock.withLock { allDotNames } }
+        set { lock.withLock { allDotNames = newValue } }
+    }
+}
+
 /// Bir bağlantının Finder'daki birimi: ayrı bir `rclone nfsmount` süreci (`ChildProcessGuard`'a kayıtlı) ve onun yerel,
 /// parolalı denetim kanalı. rcd ile aynı yapılandırma ve `--password-command` kullanılır; komut satırında gizli bilgi yoktur.
 public actor RcloneMount {
@@ -404,10 +480,16 @@ public actor RcloneMount {
     public private(set) var client: RcloneClient?
     private let intent = MountExitIntent()
     /// Bağlamanın yazma gecikmesi (sn): yükleme kuyruğundaki bekleme süreleri buna göre yorumlanır.
-    public private(set) var writeBack = Double(MountOptions.rcloneDefaultWriteBack)
+    public private(set) var writeBack = Double(MountOptions.defaultWriteBackSeconds)
+    private let filter = MountUploadFilterState()
+    /// Yüklenmeyecek adları kuyrukta alıkoyan yoklama (süreç başlar başlamaz; önceki oturumdan önbellekte kalan öğeleri
+    /// rclone açılışta yeniden sıraya koyar).
+    private var filterTask: Task<Void, Never>?
 
     /// Bağlanmanın en uzun süresi (yavaş sunucularda rclone önce oturum açar, kökü okur).
     public static let defaultReadinessTimeout: TimeInterval = 90
+    /// Kuyruk yoklama aralığı: yazma gecikmesinden (10 sn) çok kısa.
+    public static let filterInterval: Duration = .milliseconds(500)
 
     public init(remote: String, mountPoint: URL, transport: any RPCTransport = LoopbackTransport()) {
         self.remote = remote
@@ -428,6 +510,7 @@ public actor RcloneMount {
         guard process == nil else { return }
         intent.isExpected = false
         writeBack = Double(options.effectiveWriteBackSeconds)
+        filter.blocksAllDotNames = options.blockAllDotNames
         // Önbellekte dosya içerikleri ve yüklenmemiş değişiklikler durur: yalnızca sahibi erişebilir.
         try PrivateFiles.directory(options.cacheDirectory)
         let user = "descarcator"
@@ -445,6 +528,7 @@ public actor RcloneMount {
             )
             try process.start()
             let client = RcloneClient(port: port, user: user, password: password, transport: transport)
+            let watcher = Self.holdBlockedUploads(client: client, process: process, filter: filter, writeBack: writeBack)
             let deadline = Date().addingTimeInterval(timeout)
             var ready = false
             while Date() < deadline {
@@ -458,10 +542,12 @@ public actor RcloneMount {
             if ready {
                 self.process = process
                 self.client = client
+                filterTask = watcher
                 let intent = self.intent
                 process.onExit { [weak process] _ in onExit(process?.diagnostic() ?? "", !intent.isExpected) }
                 return
             }
+            watcher.cancel()
             lastDiagnostic = process.diagnostic()
             // rclone bağladıysa SIGTERM'de kendisi ayırır; ayıramadıysa zorla kaldırılır.
             await process.terminate(gracePeriod: 5)
@@ -496,6 +582,8 @@ public actor RcloneMount {
         if MountTable.entry(at: mountPath) != nil { await MountRecovery.forceUnmount(mountPath) }
         self.process = nil
         client = nil
+        filterTask?.cancel()
+        filterTask = nil
         return MountTable.entry(at: mountPath) == nil ? .unmounted : .failed(process.diagnostic())
     }
 
@@ -505,11 +593,39 @@ public actor RcloneMount {
         return MountUploadLog.lastError(for: name, in: process.outputTail)
     }
 
+    /// "." ile başlayan her adı engelleme ayarı (Ayarlar › Birimler); hemen geçerli olur.
+    public func setBlocksAllDotNames(_ value: Bool) {
+        filter.blocksAllDotNames = value
+    }
+
+    /// Sunucuya yüklenecek bekleyen dosyalar: kuyruk okunur, yüklenmeyecek adlar alıkonur ve listeden çıkarılır
+    /// (bekleyen sayısına, hatalara ve çıkıştaki beklemeye girmezler).
+    public func uploads() async throws -> [VFSQueueItem] {
+        guard let client else { return [] }
+        let queue = try await client.vfsQueue()
+        return await client.holdBlockedUploads(queue, allDotNames: filter.blocksAllDotNames, writeBack: writeBack)
+    }
+
+    private static func holdBlockedUploads(client: RcloneClient, process: EngineProcess, filter: MountUploadFilterState,
+                                           writeBack: Double) -> Task<Void, Never> {
+        Task.detached {
+            while !Task.isCancelled, process.isRunning {
+                // Denetim kanalı ya da VFS henüz hazır değilse hata döner: bir sonraki yoklamada yeniden denenir.
+                if let queue = try? await client.vfsQueue() {
+                    _ = await client.holdBlockedUploads(queue, allDotNames: filter.blocksAllDotNames, writeBack: writeBack)
+                }
+                try? await Task.sleep(for: filterInterval)
+            }
+        }
+    }
+
     /// Bağlama dışarıdan kalktı (Finder'dan çıkarıldı, çekirdek ayırdı) ama süreç sürüyor: süreç durdurulur.
     public func stopProcess() async {
         intent.isExpected = true
         if let process { await process.terminate(gracePeriod: 5) }
         process = nil
         client = nil
+        filterTask?.cancel()
+        filterTask = nil
     }
 }

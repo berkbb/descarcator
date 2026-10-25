@@ -318,6 +318,8 @@ enum WindowLayoutHarness {
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
         settings.language = AppLanguage(rawValue: language) ?? .tr
         settings.mountFolderPath = "/Users/someone/Library/Mobile Documents/a very long folder name for mounted volumes/Volumes.noindex"
+        // "." ile başlayan adları engelleme açık: uyarı notu da sığmalı.
+        settings.mountSkipDotFiles = true
         let model = AppModel(settings: settings, supportDirectory: support,
                              keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")))
         model.engineStates = [.aria2: .running(version: "1.37.0"), .transmission: .running(version: "4.1.4"),

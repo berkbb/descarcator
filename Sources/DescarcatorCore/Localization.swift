@@ -216,8 +216,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsMountFolderNote, settingsMountReadOnly, settingsRemountAtLaunch, settingsNotifyVolumes
     case settingsMountCache, settingsMountCacheFolder, settingsMountCacheAge, settingsMountCacheAgeValue
     case settingsMountCacheSize, settingsMountCacheSizeValue, settingsMountCacheNote, settingsMountSecurityNote
-    case settingsStartAtLogin, settingsStartAtLoginNote, loginItemRequiresApproval, loginItemOpenSettings
-    case loginItemFailed, loginItemApprovalTitle, settingsReopenLastConnection, historyClear, historyRemove
+    case settingsMountSkipDotFiles, settingsMountMetadataNote, settingsMountSkipDotFilesNote, settingsStartAtLogin
+    case settingsStartAtLoginNote, loginItemRequiresApproval, loginItemOpenSettings, loginItemFailed
+    case loginItemApprovalTitle, settingsReopenLastConnection, historyClear, historyRemove
     // Menü çubuğu
     case menuBarIdle, menuBarMore, menuBarSeeding, menuBarOpen, menuBarQuit
     // Aktarım listesi

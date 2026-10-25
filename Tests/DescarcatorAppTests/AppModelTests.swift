@@ -1558,7 +1558,11 @@ struct ViewRenderTests {
         // Oturum açınca başlatma macOS onayını bekliyor: Giriş Öğeleri düğmesi gösterilir.
         model.loginItemStatus = .requiresApproval
         render(SettingsView(), model: model, settings: settings, size: NSSize(width: 640, height: 720), name: "\(code)-settings")
-        render(VolumeSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 900), name: "\(code)-settings-volumes")
+        render(VolumeSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 1000), name: "\(code)-settings-volumes")
+        // "." ile başlayan adları engelleme açık: .htaccess uyarısı.
+        settings.mountSkipDotFiles = true
+        render(VolumeSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 1000), name: "\(code)-settings-volumes-dotfiles")
+        settings.mountSkipDotFiles = false
         // Finder birimleri ve son açılanlar: kenar çubuğu, araç çubuğunda Bağlamayı Kaldır, menü çubuğu ve çıkış penceresi.
         model.volumesForPreview(WindowLayoutHarness.sampleVolumes(mountedName: "ev-nas", root: fixture.root))
         var history = ConnectionHistory()

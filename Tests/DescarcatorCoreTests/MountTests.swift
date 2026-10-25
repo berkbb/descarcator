@@ -50,7 +50,9 @@ import Testing
                                                  passwordCommand: nil, rcPort: 1, options: readOnly)
         #expect(other.contains("--read-only") && other.contains("rdonly") && other.contains("nobrowse"))
         #expect(!other.contains("--vfs-cache-max-size") && !other.contains("--password-command"))
-        #expect(other.contains("60s"))
+        #expect(other[other.firstIndex(of: "--vfs-write-back")! + 1] == "60s")
+        // Yazma gecikmesi hep verilir (10 sn): yüklenmeyecek adlar yükleme başlamadan alıkonur.
+        #expect(value("--vfs-write-back") == "10s")
         // Gün sınırın altına inmez.
         #expect(other[other.firstIndex(of: "--vfs-cache-max-age")! + 1] == "24h")
     }
@@ -111,6 +113,34 @@ import Testing
         // `delay` alanı olmayan yanıt hiçbir şeyi hata saymaz.
         let old = try item(#"{"name": "a", "id": 3, "size": 1, "expiry": 5, "tries": 3, "uploading": false}"#)
         #expect(old.failedAttempts(writeBack: 5) == 0)
+    }
+
+    /// Birimlerden yüklenmeyen adlar (kullanıcının kararı): her derinlikte; engelli klasörün içindeki her şey.
+    @Test func uploadFilterBlocksMetadataAndLockNamesOnly() {
+        let blocked = [
+            "._test.rtf", "Belgeler/._not.txt", "._", ".DS_Store", "Belgeler/.DS_Store", "Belgeler/.ds_store",
+            ".Spotlight-V100/Store-V2/x", ".Trashes/501/silinen.txt", ".fseventsd/0000001", ".TemporaryItems/folders.501/taslak.rtf",
+            ".apdisk", ".VolumeIcon.icns", ".DocumentRevisions-V100/PerUID/x", ".com.apple.timemachine.donotpresent",
+            "~$Belge.docx", "Raporlar/~$Sunum.pptx", "$RECYCLE.BIN/S-1-5/desktop.ini", "$x", "a/._b/c.txt",
+        ]
+        for path in blocked {
+            #expect(VolumeUploadFilter.blocks(path, allDotNames: false), "\(path)")
+            #expect(VolumeUploadFilter.blocks(path, allDotNames: true), "\(path)")
+        }
+        // Web sunucularının dosyaları varsayılan olarak yüklenir; "." ile başlayan her ad yalnızca ayar açıkken engellenir.
+        let dotNames = [".htaccess", "public_html/.htaccess", ".well-known/acme-challenge/belirteç", ".user.ini", ".env", ".git/config"]
+        for path in dotNames {
+            #expect(!VolumeUploadFilter.blocks(path, allDotNames: false), "\(path)")
+            #expect(VolumeUploadFilter.blocks(path, allDotNames: true), "\(path)")
+        }
+        let allowed = [
+            "test.rtf", "(A Document Being Saved By TextEdit)/test.rtf", "Belge~$.docx", "a$b.txt", "fiyat $5.txt", "Klasör/not.txt",
+            "_x.txt", "DS_Store",
+        ]
+        for path in allowed {
+            #expect(!VolumeUploadFilter.blocks(path, allDotNames: false), "\(path)")
+            #expect(!VolumeUploadFilter.blocks(path, allDotNames: true), "\(path)")
+        }
     }
 
     /// Bildirimdeki neden, dosyanın kendi son başarısız denemesinden okunur (`core/stats` → `lastError` tektir ve
@@ -279,8 +309,9 @@ import Testing
         let copy = try await OneShot.run(URL(fileURLWithPath: "/bin/cp"), arguments: [source.path, mount.mountPoint.appendingPathComponent("kopya.txt").path],
                                          timeout: 30)
         #expect(copy.exitCode == 0, "\(copy.text)")
+        // Yüklenecekler (kopyanın "._kopya.txt"i alıkonur, sayılmaz).
         let uploaded = await eventually(timeout: 60) {
-            let queue = (try? await client.vfsQueue()) ?? [VFSQueueItem(name: "?", id: 0, size: 0, expiry: 0, tries: 0, uploading: true)]
+            let queue = (try? await mount.uploads()) ?? [VFSQueueItem(name: "?", id: 0, size: 0, expiry: 0, tries: 0, uploading: true)]
             await client.uploadNow(queue)
             return queue.isEmpty
         }
@@ -354,6 +385,111 @@ import Testing
         // Boş bağlama klasörü silinir (içinde bir şey olsaydı dokunulmazdı).
         MountRecovery.removeEmptyMountPoint(mount.mountPoint)
         #expect(!FileManager.default.fileExists(atPath: mount.mountPoint.path))
+    }
+
+    /// Birimden yüklenmeyen adlar (kullanıcının kararı, 2026-10-25): macOS'in ve uygulamaların kendileri için yazdığı
+    /// dosyalar ("._", ".DS_Store", ".TemporaryItems", "~$", "$") yerel sunucuya hiç ulaşmaz; sıradan dosyalar ve
+    /// ".htaccess" ulaşır. Alıkonan dosyalar birimde ve önbellekte kalır, yeniden bağlamada da yüklenmez; sunucuda zaten
+    /// olan bir "._" dosyası macOS onu birimde yeniden yazsa da değişmez ve silinmez; alıkonan geçici dosya izinli bir
+    /// ada taşınınca yüklenir; "." ile başlayan her adı engelleme ayarı hemen geçerli olur ve kapanınca dosya yüklenir.
+    @Test(.enabled(if: available), .timeLimit(.minutes(4)))
+    func metadataNamesNeverReachTheServer() async throws {
+        let setup = try Setup("MountFilter")
+        // Başka bir Mac'ten sunucuya gelmiş dosya ve geçerli AppleDouble'ı.
+        try Data("eski\n".utf8).write(to: setup.server.appendingPathComponent("eski.txt"))
+        let packed = try setup.workspace.write("eski-yerel.txt", Data("eski\n".utf8))
+        #expect(setxattr(packed.path, "com.apple.metadata:kMDItemComment", "ilk", 3, 0, 0) == 0)
+        let oldAppleDouble = setup.server.appendingPathComponent("._eski.txt")
+        #expect(copyfile(packed.path, oldAppleDouble.path, nil, copyfile_flags_t(COPYFILE_PACK)) == 0)
+        let oldAppleDoubleData = try Data(contentsOf: oldAppleDouble)
+
+        let writeBack = 2
+        let mount = setup.mount()
+        defer { await setup.cleanUp(mount) }
+        let executable = try #require(vendoredEngine(.rclone))
+        try await mount.start(executable: executable, configFile: setup.config, passwordCommand: nil,
+                              options: setup.options(writeBack: writeBack), onExit: { _, _ in })
+        let point = mount.mountPoint
+        func write(_ path: String, _ text: String) throws {
+            let url = point.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: url)
+        }
+        func onServer(_ path: String) -> Bool { FileManager.default.fileExists(atPath: setup.server.appendingPathComponent(path).path) }
+
+        // Karantinalı dosyanın kopyası "._karantinali.txt"i de yazar (Finder'ın ve TextEdit'in kopyaları gibi).
+        let source = try setup.workspace.write("karantinali.txt", Data("öznitelikli\n".utf8))
+        _ = try await OneShot.run(URL(fileURLWithPath: "/usr/bin/xattr"), arguments: ["-w", "com.apple.quarantine", "0081;00000000;Test;", source.path],
+                                  timeout: 15)
+        let copy = try await OneShot.run(URL(fileURLWithPath: "/bin/cp"), arguments: [source.path, point.appendingPathComponent("karantinali.txt").path],
+                                         timeout: 30)
+        #expect(copy.exitCode == 0, "\(copy.text)")
+        try write("not.txt", "not\n")
+        try write(".htaccess", "Options -Indexes\n")
+        try write(".DS_Store", "görünüm")
+        try write("Belgeler/.DS_Store", "görünüm")
+        try write("Belgeler/~$Belge.docx", "kilit")
+        try write("$RECYCLE.BIN/desktop.ini", "geri dönüşüm")
+        try write(".TemporaryItems/taslak.rtf", "taslak\n")
+        // Sunucudaki dosyanın özniteliği değişir: macOS birimdeki "._eski.txt"i yeniden yazar.
+        let comment = try await OneShot.run(URL(fileURLWithPath: "/usr/bin/xattr"),
+                                            arguments: ["-w", "com.apple.metadata:kMDItemComment", "yeni yorum", point.appendingPathComponent("eski.txt").path],
+                                            timeout: 15)
+        #expect(comment.exitCode == 0, "\(comment.text)")
+        let blocked = ["._karantinali.txt", ".DS_Store", "Belgeler/.DS_Store", "Belgeler/~$Belge.docx", "$RECYCLE.BIN/desktop.ini",
+                       ".TemporaryItems/taslak.rtf"]
+
+        let client = try #require(await mount.client)
+        let uploaded = await eventually(timeout: 60) {
+            let uploads = (try? await mount.uploads()) ?? [VFSQueueItem(name: "?", id: 0, size: 0, expiry: 0, tries: 0, uploading: true)]
+            return uploads.isEmpty && onServer("not.txt") && onServer(".htaccess") && onServer("karantinali.txt")
+        }
+        #expect(uploaded)
+        // Alıkonanlar kuyrukta uzun süreyle bekler: yazma gecikmesinin iki katı beklendikten sonra da sunucuda yoklar.
+        let held = try await client.vfsQueue()
+        for name in blocked + ["._eski.txt"] {
+            #expect(held.contains { $0.name == name && $0.expiry > VolumeUploadFilter.heldThreshold }, "\(name): \(held)")
+        }
+        try await Task.sleep(for: .seconds(writeBack * 2 + 1))
+        for name in blocked { #expect(!onServer(name), "\(name)") }
+        #expect(try Data(contentsOf: oldAppleDouble) == oldAppleDoubleData)
+        // Bu Mac'te kalırlar: birimde görünür, uygulamalar okuyabilir.
+        #expect(FileManager.default.fileExists(atPath: point.appendingPathComponent("Belgeler/~$Belge.docx").path))
+        #expect(try String(contentsOf: point.appendingPathComponent(".DS_Store"), encoding: .utf8) == "görünüm")
+        #expect((try? await mount.uploads())?.isEmpty == true)
+
+        // Alıkonan geçici dosya izinli bir ada taşınır (güvenli kayıt): yüklenir.
+        try FileManager.default.moveItem(at: point.appendingPathComponent(".TemporaryItems/taslak.rtf"), to: point.appendingPathComponent("taslak.rtf"))
+        #expect(await eventually(timeout: 30) {
+            (try? String(contentsOf: setup.server.appendingPathComponent("taslak.rtf"), encoding: .utf8)) == "taslak\n"
+        })
+
+        // "." ile başlayan her ad: açıkken ".env" alıkonur, kapanınca yüklenir.
+        await mount.setBlocksAllDotNames(true)
+        try write(".env", "GIZLI=1\n")
+        #expect(await eventually(timeout: 15) { (try? await client.vfsQueue())?.contains { $0.name == ".env" } == true })
+        try await Task.sleep(for: .seconds(writeBack * 2 + 1))
+        #expect(!onServer(".env"))
+        #expect((try? await mount.uploads())?.contains { $0.name == ".env" } == false)
+        await mount.setBlocksAllDotNames(false)
+        #expect(await eventually(timeout: 30) { onServer(".env") })
+
+        // Yeniden bağlama: rclone önbellekte kalanları yeniden sıraya koyar, birim onları yine alıkoyar.
+        #expect(await mount.unmount(force: false) == .unmounted)
+        let again = setup.mount()
+        defer { await setup.cleanUp(again) }
+        try await again.start(executable: executable, configFile: setup.config, passwordCommand: nil,
+                              options: setup.options(writeBack: writeBack), onExit: { _, _ in })
+        let againClient = try #require(await again.client)
+        #expect(await eventually(timeout: 15) {
+            ((try? await againClient.vfsQueue()) ?? []).contains { $0.name == ".DS_Store" && $0.expiry > VolumeUploadFilter.heldThreshold }
+        })
+        try await Task.sleep(for: .seconds(writeBack * 2 + 1))
+        for name in blocked where name != ".TemporaryItems/taslak.rtf" { #expect(!onServer(name), "\(name)") }
+        #expect(try Data(contentsOf: oldAppleDouble) == oldAppleDoubleData)
+        // Engelli klasörlerde sunucuya hiçbir dosya ulaşmadı (klasörün kendisini rclone hemen oluşturur).
+        let recycled = (try? FileManager.default.contentsOfDirectory(atPath: setup.server.appendingPathComponent("$RECYCLE.BIN").path)) ?? []
+        #expect(recycled.isEmpty, "\(recycled)")
     }
 
     /// Bekleyen bir yüklemeyle SIGTERM (çıkışta "Şimdi Çık"): rclone hemen ayırır, değişiklik önbellekte kalır ve bir

@@ -79,7 +79,7 @@ stateDiagram-v2
     mounting --> [*]: failed (alert, folder removed)
     mounting --> failed: failed at launch (stays listed)
     mounted --> waitingForUploads: Unmount When Uploaded
-    waitingForUploads --> unmounting: vfs/queue empty
+    waitingForUploads --> unmounting: no uploads left (held names excluded)
     mounted --> unmounting: unmount (no pending uploads, or Unmount Now)
     unmounting --> mounted: busy (ask: Force Unmount)
     unmounting --> [*]: unmounted (removed from mountedVolumes)
@@ -97,5 +97,5 @@ stateDiagram-v2
 3. rclone: `job/status` + `core/stats` for each active record (skipped if the record changed while awaiting).
 4. `merge`: update/create records, completion handling (quarantine, notification), drop removed torrents, flag missing aria2 downloads.
 5. Start queued rclone records up to `maxActiveDownloads`.
-6. Finder volumes: `vfs/queue` of each mounted volume (pending uploads; a file counts as failing after 3 consecutive failed attempts read from `delay`, never from `tries`; one notification per newly failing file, with its own error from the volume's output); a volume whose mount vanished while its process runs is stopped and forgotten.
+6. Finder volumes: `vfs/queue` of each mounted volume through `RcloneMount.uploads()` (names in `VolumeUploadFilter` are held and left out; each mount also holds them itself every 0.5 s; pending uploads; a file counts as failing after 3 consecutive failed attempts read from `delay`, never from `tries`; one notification per newly failing file, with its own error from the volume's output); a volume whose mount vanished while its process runs is stopped and forgotten.
 7. Save records (≤ every 5 s), update sleep assertion, Dock and menu bar.

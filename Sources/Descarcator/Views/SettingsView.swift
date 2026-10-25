@@ -528,6 +528,18 @@ struct VolumeSettings: View {
                 Toggle(settings.t(.settingsRemountAtLaunch), isOn: $settings.remountAtLaunch)
                 Toggle(settings.t(.settingsNotifyVolumes), isOn: $settings.notifyVolumes)
             }
+            Section {
+                Text(settings.t(.settingsMountMetadataNote))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Toggle(settings.t(.settingsMountSkipDotFiles), isOn: $settings.mountSkipDotFiles)
+                    .onChange(of: settings.mountSkipDotFiles) { Task { await model.applyVolumeUploadFilter() } }
+                if settings.mountSkipDotFiles {
+                    Text(settings.t(.settingsMountSkipDotFilesNote))
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+            }
             Section(settings.t(.settingsMountCache)) {
                 folderRow(title: settings.t(.settingsMountCacheFolder), url: model.mountCacheDirectory, isCustom: settings.mountCachePath != nil,
                           choose: { settings.mountCachePath = $0?.path })
