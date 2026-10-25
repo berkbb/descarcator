@@ -118,7 +118,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case disconnectStopTransfers, browserSharedClientSwitch, browserShareLink, shareLinkTitle, shareLinkSignedNote
     case shareLinkPublicNote, shareLinkExpiry, shareLinkHour, shareLinkDay, shareLinkWeek, shareLinkCreate
     case shareLinkCopy, shareLinkCopied, shareLinkExpires, shareLinkNoExpiry, deleteRemoteTitle, deleteRemoteMessage
-    case deleteRemoteButton, uploadReplaceTitle, uploadReplaceButton, toastUploadAdded
+    case deleteRemoteButton, uploadReplaceButton, toastUploadAdded
     // Bağlantılar
     case connectionTitle, connectionSubtitle, connectionKind, connectionName, connectionNamePrompt
     case connectionStorageNote, connectionOAuthNote, connectionHelp, connectionSave, connectionEditTitle
@@ -198,6 +198,11 @@ public enum LKey: String, CaseIterable, Sendable {
     // Sunucuda taşıma
     case browserRename, browserMoveTo, browserDuplicate, copyWord, renameReplaceTitle, moveTitle, moveItems, moveHere
     case moveNoFolders, toastMoved, toastDuplicated
+    // Aynı ad ve indirme yeri
+    case browserDownloadTo, browserDownloadAs, openAfterDownload, openAfterRisky, sameNameTitle
+    case sameNameDownloadSubtitle, sameNameUploadSubtitle, sameNameMore, sameNameKeepBoth, sameNameSkip
+    case sameNameResume, sameNameReplaceLocal, sameNameReplaceRemote, sameNameReplaceRemoteUnkept, sameNameContinue
+    case sameNameReplaceButton, sameNameConfirmTitle, toastSkipped
     // Menü çubuğu
     case menuBarIdle, menuBarMore, menuBarSeeding, menuBarOpen, menuBarQuit
 }

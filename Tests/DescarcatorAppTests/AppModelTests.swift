@@ -473,8 +473,11 @@ struct AppModelTests {
         #expect(await waitUntil(model) { model.transfers.contains { $0.engine == .rclone && $0.status == .completed } })
         #expect(try String(contentsOf: fixture.downloads.appendingPathComponent("not.txt"), encoding: .utf8) == "merhaba")
 
-        // Aynı dosya ikinci kez indirilince üzerine yazılmaz.
+        // Aynı dosya ikinci kez indirilince sorulur; varsayılan "ikisini de tut" üzerine yazmaz.
         model.download(try #require(model.browser?.entries))
+        let sameName = try #require(model.sameNameRequest)
+        #expect(sameName.direction == .download && sameName.conflicts == ["not.txt"] && !sameName.foldersConflict)
+        model.resolveSameName(sameName, choice: .keepBoth)
         #expect(await waitUntil(model) { model.transfers.filter { $0.status == .completed }.count == 2 })
         #expect(FileManager.default.fileExists(atPath: fixture.downloads.appendingPathComponent("not 2.txt").path))
 
@@ -489,8 +492,8 @@ struct AppModelTests {
 
         // Aynı adlı öğe yüklenirken önce sorulur.
         model.requestUpload([local])
-        #expect(model.alert?.isDestructive == true)
-        model.alert = nil
+        #expect(model.sameNameRequest?.direction == .upload && model.sameNameRequest?.conflicts == ["yeni.md"])
+        model.sameNameRequest = nil
 
         // Silme onay ister; onaylanınca silinir.
         let archive = try #require(model.browser?.entries.first { $0.name == "Arşiv" })
@@ -1076,6 +1079,8 @@ struct AppModelTests {
         #expect(await browse("ftp"))
         throttle(400)
         model.download([try #require(model.browser?.entries.first { $0.name == "buyuk.bin" })])
+        // İlk indirme bitti: aynı ad sorulur, ikisi de tutulur.
+        model.resolveSameName(try #require(model.sameNameRequest), choice: .keepBoth)
         #expect(await waitUntil(model) { model.transfers.contains { $0.name == "buyuk.bin" && $0.id != kept && $0.status == .downloading } })
         let stopped = try #require(model.transfers.first { $0.name == "buyuk.bin" && $0.id != kept }?.id)
         #expect(open(otherServer, otherPort) >= 1, "başka bağlantının oturumu açık kalır")
@@ -1411,6 +1416,13 @@ struct ViewRenderTests {
         render(MoveToSheet(request: MoveRequest(remote: RemoteConnection(name: "ev-nas", type: "sftp"), entries: [shareFile],
                                                 startPath: "Belgeler", preview: moveFolders)),
                model: model, settings: settings, size: NSSize(width: 520, height: 460), name: "\(code)-move")
+        // Aynı adlı öğeler: indirme (klasör çakışması yok, üç seçenek) ve yükleme (dört seçenek).
+        render(SameNameSheet(request: SameNameRequest(direction: .download, remote: RemoteConnection(name: "ev-nas", type: "sftp"),
+                                                      conflicts: ["rapor.pdf"], foldersConflict: false)),
+               model: model, settings: settings, size: NSSize(width: 520, height: 360), name: "\(code)-samename-download")
+        render(SameNameSheet(request: SameNameRequest(direction: .upload, remote: RemoteConnection(name: "ev-nas", type: "sftp"),
+                                                      conflicts: (1...8).map { "dosya \($0).txt" }, foldersConflict: true)),
+               model: model, settings: settings, size: NSSize(width: 520, height: 520), name: "\(code)-samename-upload")
         // Bağlantısı kesilen bağlantı: "Bağlantı kesildi" ve Bağlan düğmesi.
         let browsing = model.browser
         model.browser = nil

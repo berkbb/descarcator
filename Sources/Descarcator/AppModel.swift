@@ -163,6 +163,10 @@ final class AppModel {
     var renamingEntry: RemoteEntry.ID?
     /// "Taşı…" sayfası.
     var moveRequest: MoveRequest?
+    /// Aynı adlı öğeler için seçim sayfası (indirme ya da yükleme).
+    var sameNameRequest: SameNameRequest?
+    /// İndirilen dosyayı açar ("İndirince aç"; testler uygulama açmadan kaydeder).
+    @ObservationIgnored var openDownloaded: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// Hızlı Bakış'ta gösterilen önbellek dosyası (panel kapanınca nil olur, önbellek silinir).
     var quickLookURL: URL?
     /// Hızlı Bakış için indirilen öğe.
@@ -519,8 +523,11 @@ final class AppModel {
         if record.direction == .download, record.sawIncomplete, !record.quarantined,
            let path = transfer.localPath ?? record.localPath.map({ URL(fileURLWithPath: $0) }) {
             let origin = record.source
-            Task.detached(priority: .utility) {
+            let opens = record.openWhenDone
+            // "İndirince aç": dosya ancak karantinaya alındıktan sonra açılır.
+            Task.detached(priority: .utility) { [weak self] in
                 DownloadQuarantine.apply(to: path, agent: "Descarcator", origin: origin)
+                if opens { await self?.openAfterDownload(path) }
             }
             record.quarantined = true
         }
@@ -1269,25 +1276,6 @@ final class AppModel {
         browser?.isLoading = false
     }
 
-    /// Uzak öğeleri indirme klasörüne indirir (aynı adlı öğe varsa yeni ad verilir; üzerine yazılmaz).
-    func download(_ entries: [RemoteEntry]) {
-        guard let remote = browser?.remote, !entries.isEmpty else { return }
-        let directory = settings.downloadDirectory
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        var reserved = Set<String>()
-        for entry in entries {
-            let (spec, target) = RcloneSpec.download(entry, from: remote, to: directory, excluding: reserved)
-            reserved.insert(target.lastPathComponent)
-            insertRecord(TransferRecord(
-                id: TransferID(engine: .rclone, native: UUID().uuidString), name: entry.name, status: .queued,
-                direction: .download, source: remote.fs + entry.path, directory: directory.path, localPath: target.path,
-                totalBytes: entry.size, sawIncomplete: true, rclone: spec
-            ))
-        }
-        showToast(settings.t(.toastAdded, entries.count), systemImage: "arrow.down.circle.fill")
-        Task { await refresh() }
-    }
-
     func chooseUpload() {
         guard browser != nil else { return }
         let panel = NSOpenPanel()
@@ -1297,49 +1285,6 @@ final class AppModel {
         panel.prompt = settings.t(.browserUpload)
         guard panel.runModal() == .OK else { return }
         requestUpload(panel.urls)
-    }
-
-    /// Uzak klasörde aynı adlı öğe varsa önce sorulur (yükleme üzerine yazar).
-    func requestUpload(_ urls: [URL]) {
-        guard let state = browser else { return }
-        let items = urls.filter(\.isFileURL)
-        guard !items.isEmpty else { return }
-        let existing = Set(state.entries.map(\.name))
-        let conflicts = items.filter { existing.contains($0.lastPathComponent) }
-        if conflicts.isEmpty {
-            upload(items, to: state.remote, folder: state.path)
-        } else {
-            let replaced = Set(conflicts.map(\.lastPathComponent))
-            alert = AlertItem(
-                title: settings.t(.uploadReplaceTitle, conflicts.count),
-                message: conflicts.prefix(5).map { OpenSafety.visibleName($0.lastPathComponent) }.joined(separator: "\n") + "\n\n"
-                    + settings.t(settings.keepRemoteVersions ? .uploadReplaceKeptNote : .uploadReplaceLostNote),
-                actionTitle: settings.t(.uploadReplaceButton),
-                action: { [weak self] in self?.upload(items, to: state.remote, folder: state.path, replacing: replaced) },
-                isDestructive: true
-            )
-        }
-    }
-
-    /// - Parameter replacing: Kullanıcının üzerine yazılmasını onayladığı adlar: aynı boyutlu hedef de yazılır, önceki
-    ///   sürüm (Ayarlar'da kapatılmadıysa) ".descarcator-versions" klasöründe saklanır.
-    private func upload(_ items: [URL], to remote: RemoteConnection, folder: String, replacing: Set<String> = []) {
-        for item in items {
-            let isDirectory = (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-            let size = isDirectory ? nil : (try? item.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
-            var spec = RcloneSpec.upload(item, isDirectory: isDirectory, to: remote, folder: folder)
-            if replacing.contains(item.lastPathComponent) {
-                spec.replaces = true
-                spec.backup = backup(forItem: item.lastPathComponent, isDirectory: isDirectory, in: folder, on: remote)
-            }
-            insertRecord(TransferRecord(
-                id: TransferID(engine: .rclone, native: UUID().uuidString), name: item.lastPathComponent, status: .queued,
-                direction: .upload, source: item.path, directory: item.deletingLastPathComponent().path, localPath: item.path,
-                totalBytes: size, sawIncomplete: true, rclone: spec
-            ))
-        }
-        showToast(settings.t(.toastUploadAdded, items.count), systemImage: "arrow.up.circle.fill")
-        Task { await refresh() }
     }
 
     func makeFolder(named name: String) {

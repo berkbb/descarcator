@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import DescarcatorCore
+import Foundation
+import UniformTypeIdentifiers
+
+/// Aynı adlı öğe varken aktarımın ne yapacağı (madde 39).
+enum SameNameChoice: String, CaseIterable, Identifiable {
+    /// İkisini de tut: gelen öğe Finder'daki gibi yeni adla ("ad 2") kaydedilir (önceki varsayılan).
+    case keepBoth
+    /// Aynı adlı öğeler aktarılmaz.
+    case skip
+    /// Klasörlerde yalnızca eksik dosyalar aktarılır, var olan dosyalara dokunulmaz (rclone `IgnoreExisting`).
+    case resume
+    /// Yerine koyar, yalnızca açık onaydan sonra: yerel öğe önce Çöp Sepeti'ne taşınır; uzak öğenin önceki sürümü saklanır.
+    case replace
+
+    var id: String { rawValue }
+}
+
+/// Aynı adlı öğeler için seçim sayfası.
+struct SameNameRequest: Identifiable {
+    enum Direction: Equatable {
+        case download
+        case upload
+    }
+
+    let id = UUID()
+    let direction: Direction
+    let remote: RemoteConnection
+    /// İndirmede uzak öğeler.
+    var entries: [RemoteEntry] = []
+    /// İndirme klasörü.
+    var directory: URL?
+    var openWhenDone = false
+    /// Yüklemede yerel öğeler, uzak klasör ve oradaki öğeler.
+    var items: [URL] = []
+    var folder = ""
+    var existing: [RemoteEntry] = []
+    /// Aynı adlı öğeler.
+    let conflicts: [String]
+    /// Aynı adlı öğelerden biri iki tarafta da klasör: "Sürdür" anlamlıdır.
+    let foldersConflict: Bool
+}
+
+/// İndirme ve yüklemelerde aynı adlı öğeler (madde 39), "Şuraya İndir…", "Farklı İndir…" ve "İndirince aç" (madde 38).
+extension AppModel {
+    /// Yerel ad kullanılıyor (kırık sembolik bağlantılar da).
+    static func localItemExists(_ url: URL) -> Bool {
+        FileManager.default.fileExists(atPath: url.path) || (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) != nil
+    }
+
+    static func isLocalDirectory(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+    }
+
+    // MARK: İndirme
+
+    /// Uzak öğeleri indirme klasörüne (ya da seçilen klasöre) indirir. Aynı adlı öğe varsa ne yapılacağı sorulur.
+    func download(_ entries: [RemoteEntry], to directory: URL? = nil, openWhenDone: Bool = false) {
+        guard let remote = browser?.remote, !entries.isEmpty else { return }
+        let directory = directory ?? settings.downloadDirectory
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let conflicting = entries.filter { Self.localItemExists(directory.appendingPathComponent(UniqueName.sanitized($0.name))) }
+        guard !conflicting.isEmpty else {
+            startDownloads(entries, from: remote, to: directory, choice: .keepBoth, openWhenDone: openWhenDone)
+            return
+        }
+        sameNameRequest = SameNameRequest(
+            direction: .download, remote: remote, entries: entries, directory: directory, openWhenDone: openWhenDone,
+            conflicts: conflicting.map(\.name),
+            foldersConflict: conflicting.contains { $0.isDirectory && Self.isLocalDirectory(directory.appendingPathComponent(UniqueName.sanitized($0.name))) })
+    }
+
+    /// Seçimi uygular. Yerine koyma yalnızca kullanıcı ayrıca onayladıktan sonra yapılır (`replaceConfirmed`).
+    func resolveSameName(_ request: SameNameRequest, choice: SameNameChoice, replaceConfirmed: Bool = false) {
+        if sameNameRequest?.id == request.id { sameNameRequest = nil }
+        guard choice != .replace || replaceConfirmed else { return }
+        switch request.direction {
+        case .download:
+            guard let directory = request.directory else { return }
+            startDownloads(request.entries, from: request.remote, to: directory, choice: choice, openWhenDone: request.openWhenDone)
+        case .upload:
+            startUploads(request.items, to: request.remote, folder: request.folder, existing: request.existing, choice: choice)
+        }
+    }
+
+    private func startDownloads(_ entries: [RemoteEntry], from remote: RemoteConnection, to directory: URL, choice: SameNameChoice,
+                                openWhenDone: Bool) {
+        var reserved = Set<String>()
+        var added = 0
+        var skipped = 0
+        var trashFailures = 0
+        for entry in entries {
+            let existing = directory.appendingPathComponent(UniqueName.sanitized(entry.name))
+            var spec: RcloneSpec
+            var target: URL
+            if !Self.localItemExists(existing) || choice == .keepBoth {
+                (spec, target) = RcloneSpec.download(entry, from: remote, to: directory, excluding: reserved)
+            } else if choice == .resume, entry.isDirectory, Self.isLocalDirectory(existing) {
+                target = existing
+                spec = RcloneSpec.into(existing, entry: entry, from: remote)
+                spec.onlyMissing = true
+            } else if choice == .replace {
+                do {
+                    try moveToTrash(existing)
+                } catch {
+                    trashFailures += 1
+                    continue
+                }
+                target = existing
+                spec = RcloneSpec.into(existing, entry: entry, from: remote)
+            } else {
+                skipped += 1
+                continue
+            }
+            reserved.insert(target.lastPathComponent)
+            insertRecord(TransferRecord(
+                id: TransferID(engine: .rclone, native: UUID().uuidString), name: entry.name, status: .queued,
+                direction: .download, source: remote.fs + entry.path, directory: directory.path, localPath: target.path,
+                totalBytes: entry.isDirectory ? nil : entry.size, sawIncomplete: true, rclone: spec, openWhenDone: openWhenDone
+            ))
+            added += 1
+        }
+        reportStarted(added: added, skipped: skipped, trashFailures: trashFailures, upload: false)
+    }
+
+    /// "Farklı İndir…": tek öğe tam bu yola indirilir. Kayıt panelinde "Değiştir" onaylandıysa var olan öğe önce Çöp
+    /// Sepeti'ne taşınır (hiçbir şey kalıcı olarak silinmez).
+    func download(_ entry: RemoteEntry, as target: URL, openWhenDone: Bool) {
+        guard let remote = browser?.remote else { return }
+        let directory = target.deletingLastPathComponent()
+        if Self.localItemExists(target) {
+            do {
+                try moveToTrash(target)
+            } catch {
+                alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.toastTrashFailed, 1))
+                return
+            }
+        }
+        insertRecord(TransferRecord(
+            id: TransferID(engine: .rclone, native: UUID().uuidString), name: target.lastPathComponent, status: .queued,
+            direction: .download, source: remote.fs + entry.path, directory: directory.path, localPath: target.path,
+            totalBytes: entry.isDirectory ? nil : entry.size, sawIncomplete: true, rclone: RcloneSpec.into(target, entry: entry, from: remote),
+            openWhenDone: openWhenDone
+        ))
+        reportStarted(added: 1, skipped: 0, trashFailures: 0, upload: false)
+    }
+
+    /// İndirme bitti ve karantinaya alındı: dosya varsayılan uygulamasıyla, klasör Finder'da açılır. Kod çalıştırabilen
+    /// ya da adı uzantısını gizleyen öğeler açılmaz, Finder'da gösterilir.
+    func openAfterDownload(_ path: URL) {
+        guard FileManager.default.fileExists(atPath: path.path) else { return }
+        if OpenSafety.executableKind(of: path) != nil || OpenSafety.hasDeceptiveCharacters(path.lastPathComponent) {
+            showToast(settings.t(.openAfterRisky, OpenSafety.visibleName(path.lastPathComponent)), systemImage: "exclamationmark.shield",
+                      reveal: path)
+            return
+        }
+        openDownloaded(path)
+    }
+
+    // MARK: Yükleme
+
+    /// Yerel öğeleri tarayıcıdaki klasöre yükler. Uzak klasörde aynı adlı öğe varsa ne yapılacağı sorulur.
+    func requestUpload(_ urls: [URL]) {
+        guard let state = browser else { return }
+        let items = urls.filter(\.isFileURL)
+        guard !items.isEmpty else { return }
+        let existing = Dictionary(state.entries.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        let conflicting = items.filter { existing[$0.lastPathComponent] != nil }
+        guard !conflicting.isEmpty else {
+            startUploads(items, to: state.remote, folder: state.path, existing: state.entries, choice: .keepBoth)
+            return
+        }
+        sameNameRequest = SameNameRequest(
+            direction: .upload, remote: state.remote, items: items, folder: state.path, existing: state.entries,
+            conflicts: conflicting.map(\.lastPathComponent),
+            foldersConflict: conflicting.contains { Self.isLocalDirectory($0) && existing[$0.lastPathComponent]?.isDirectory == true })
+    }
+
+    private func startUploads(_ items: [URL], to remote: RemoteConnection, folder: String, existing: [RemoteEntry], choice: SameNameChoice) {
+        let byName = Dictionary(existing.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        var taken = Set(byName.keys)
+        var added = 0
+        var skipped = 0
+        for item in items {
+            let isDirectory = Self.isLocalDirectory(item)
+            let size = isDirectory ? nil : (try? item.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
+            let name = item.lastPathComponent
+            var spec = RcloneSpec.upload(item, isDirectory: isDirectory, to: remote, folder: folder)
+            if let current = byName[name] {
+                switch choice {
+                case .keepBoth:
+                    let free = UniqueName.free(name, taken: taken)
+                    taken.insert(free)
+                    spec = RcloneSpec.upload(item, isDirectory: isDirectory, to: remote, folder: folder, name: free)
+                case .skip:
+                    skipped += 1
+                    continue
+                case .resume:
+                    guard isDirectory, current.isDirectory else {
+                        skipped += 1
+                        continue
+                    }
+                    spec.onlyMissing = true
+                case .replace:
+                    // Bir klasör dosyanın (ya da dosya klasörün) yerine konmaz.
+                    guard isDirectory == current.isDirectory else {
+                        skipped += 1
+                        continue
+                    }
+                    spec.replaces = true
+                    spec.backup = backup(forItem: name, isDirectory: isDirectory, in: folder, on: remote)
+                }
+            } else {
+                taken.insert(name)
+            }
+            insertRecord(TransferRecord(
+                id: TransferID(engine: .rclone, native: UUID().uuidString), name: spec.dstRemote ?? RemotePath.lastComponent(spec.dstFs),
+                status: .queued, direction: .upload, source: item.path, directory: item.deletingLastPathComponent().path,
+                localPath: item.path, totalBytes: size, sawIncomplete: true, rclone: spec
+            ))
+            added += 1
+        }
+        reportStarted(added: added, skipped: skipped, trashFailures: 0, upload: true)
+    }
+
+    private func reportStarted(added: Int, skipped: Int, trashFailures: Int, upload: Bool) {
+        if trashFailures > 0 {
+            showToast(settings.t(.toastTrashFailed, trashFailures), systemImage: "exclamationmark.triangle")
+        } else if added > 0 {
+            showToast(settings.t(upload ? .toastUploadAdded : .toastAdded, added),
+                      systemImage: upload ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
+        } else if skipped > 0 {
+            showToast(settings.t(.toastSkipped, skipped), systemImage: "forward")
+        }
+        if added > 0 { Task { await refresh() } }
+    }
+}
+
+/// "Şuraya İndir…" ve "Farklı İndir…" panelleri, "İndirince aç" seçeneğiyle.
+enum DownloadPanels {
+    private static func openOption(_ settings: AppSettings) -> NSButton {
+        let button = NSButton(checkboxWithTitle: settings.t(.openAfterDownload), target: nil, action: nil)
+        button.state = .off
+        return button
+    }
+
+    static func chooseFolder(for entries: [RemoteEntry], model: AppModel) {
+        let settings = model.settings
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = settings.downloadDirectory
+        panel.prompt = settings.t(.browserDownload)
+        let option = openOption(settings)
+        panel.accessoryView = option
+        panel.isAccessoryViewDisclosed = true
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        model.download(entries, to: folder, openWhenDone: option.state == .on)
+    }
+
+    static func chooseName(for entry: RemoteEntry, model: AppModel) {
+        let settings = model.settings
+        let panel = NSSavePanel()
+        panel.directoryURL = settings.downloadDirectory
+        panel.nameFieldStringValue = UniqueName.sanitized(entry.name)
+        panel.canCreateDirectories = true
+        panel.prompt = settings.t(.browserDownload)
+        if !entry.isDirectory, let type = UTType(filenameExtension: (entry.name as NSString).pathExtension) {
+            panel.allowedContentTypes = [type]
+            panel.allowsOtherFileTypes = true
+        }
+        let option = openOption(settings)
+        panel.accessoryView = option
+        // Panel aynı adlı öğe için kendisi "Değiştir?" diye sorar; onaylanırsa var olan öğe Çöp Sepeti'ne taşınır.
+        guard panel.runModal() == .OK, let target = panel.url else { return }
+        model.download(entry, as: target, openWhenDone: option.state == .on)
+    }
+}

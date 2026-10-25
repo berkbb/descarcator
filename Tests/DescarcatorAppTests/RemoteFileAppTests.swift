@@ -78,11 +78,13 @@ extension AppModelTests {
         try Data("<?php echo 2;".utf8).write(to: local)
 
         model.requestUpload([local])
-        let alert = try #require(model.alert)
-        #expect(alert.isDestructive && alert.message.contains(".descarcator-versions"))
-        let replace = try #require(alert.action)
-        model.alert = nil
-        replace()
+        let sameName = try #require(model.sameNameRequest)
+        #expect(sameName.direction == .upload && sameName.conflicts == ["index.php"])
+        // Onaysız "yerine koy" hiçbir şey yapmaz.
+        model.resolveSameName(sameName, choice: .replace)
+        #expect(model.sameNameRequest == nil && model.transfers.isEmpty)
+        model.requestUpload([local])
+        model.resolveSameName(try #require(model.sameNameRequest), choice: .replace, replaceConfirmed: true)
         #expect(await waitUntil(model) { model.transfers.contains { $0.direction == .upload && $0.status == .completed } })
         #expect(Self.text(served.appendingPathComponent("public_html/index.php")) == "<?php echo 2;")
         let versionsFolder = served.appendingPathComponent("public_html/.descarcator-versions")
@@ -104,11 +106,7 @@ extension AppModelTests {
         // Ayar kapalıyken üzerine yazılır ama sürüm saklanmaz (uyarı bunu söyler).
         fixture.settings.keepRemoteVersions = false
         model.requestUpload([local])
-        let unkept = try #require(model.alert)
-        #expect(unkept.message.contains(fixture.settings.t(.uploadReplaceLostNote)))
-        let replaceAgain = try #require(unkept.action)
-        model.alert = nil
-        replaceAgain()
+        model.resolveSameName(try #require(model.sameNameRequest), choice: .replace, replaceConfirmed: true)
         #expect(await waitUntil(model) { model.transfers.filter { $0.direction == .upload && $0.status == .completed }.count == 2 })
         #expect(Self.text(served.appendingPathComponent("public_html/index.php")) == "<?php echo 2;")
         #expect(try FileManager.default.contentsOfDirectory(atPath: versionsFolder.path).count == 2)
@@ -127,9 +125,7 @@ extension AppModelTests {
         let report = fixture.root.appendingPathComponent("yerel/rapor.txt")
         try Data("iki".utf8).write(to: report)
         model.requestUpload([report])
-        let s3Replace = try #require(model.alert?.action)
-        model.alert = nil
-        s3Replace()
+        model.resolveSameName(try #require(model.sameNameRequest), choice: .replace, replaceConfirmed: true)
         #expect(await waitUntil(model) { model.transfers.filter { $0.direction == .upload && $0.status == .completed }.count == 3 })
         #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.contains { $0.name == "rapor.txt" } == true })
         model.requestVersions(try #require(model.browser?.entries.first { $0.name == "rapor.txt" }))
@@ -444,6 +440,135 @@ extension AppModelTests {
         model.quickLook(entry)
         #expect(model.alert?.message == fixture.settings.engineError(RemoteFileError.tooLarge(5)))
         #expect(model.quickLookLoading == nil && Self.contents(model.quickLookDirectory).isEmpty)
+    }
+
+    /// Madde 38: "Şuraya İndir…" ve "Farklı İndir…" (var olan öğe önce Çöp Sepeti'ne), "İndirince aç" yalnızca karantinadan
+    /// sonra ve kod çalıştırabilen dosyada açmadan Finder'da gösterme.
+    @Test func downloadsGoToTheChosenFolderOrNameAndOpenAfterQuarantine() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        var opened: [(url: URL, quarantined: Bool)] = []
+        model.openDownloaded = { opened.append(($0, DownloadQuarantine.value(of: $0) != nil)) }
+        let trash = FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
+        model.moveToTrash = { try trash.move($0) }
+        await model.launch()
+        let (_, remote) = try await Self.hosting(fixture, files: ["public_html/index.php": "<?php echo 1;", "public_html/kur.command": "#!/bin/sh\n",
+                                                                  "public_html/notlar.txt": "metin"])
+        #expect(await Self.browse(model, remote, path: "public_html") { model.browser?.entries.count == 3 })
+        let index = try #require(model.browser?.entries.first { $0.name == "index.php" })
+        let notes = try #require(model.browser?.entries.first { $0.name == "notlar.txt" })
+        let script = try #require(model.browser?.entries.first { $0.name == "kur.command" })
+        let chosen = fixture.root.appendingPathComponent("secilen", isDirectory: true)
+
+        model.download([notes], to: chosen, openWhenDone: true)
+        #expect(await waitUntil(model) { model.transfers.filter { $0.status == .completed }.count == 1 })
+        #expect(await waitUntil(model, timeout: 5) { opened.count == 1 })
+        #expect(opened.first?.url == chosen.appendingPathComponent("notlar.txt") && opened.first?.quarantined == true)
+
+        let named = chosen.appendingPathComponent("ana sayfa.php")
+        model.download(index, as: named, openWhenDone: false)
+        #expect(await waitUntil(model) { model.transfers.filter { $0.status == .completed }.count == 2 })
+        #expect(Self.text(named) == "<?php echo 1;" && trash.items.isEmpty)
+        // Kayıt panelinde "Değiştir" onaylanmıştır: var olan öğe Çöp Sepeti'ne taşınır, sonra indirilir.
+        try Data("yerel".utf8).write(to: named)
+        model.download(index, as: named, openWhenDone: false)
+        #expect(trash.items == [named])
+        #expect(await waitUntil(model) { model.transfers.filter { $0.status == .completed }.count == 3 })
+        #expect(Self.text(named) == "<?php echo 1;")
+
+        // Kod çalıştırabilen dosyalar (betikler, PHP de) açılmaz; Finder'da gösterilir.
+        model.download([script], to: chosen, openWhenDone: true)
+        #expect(await waitUntil(model) { model.transfers.filter { $0.status == .completed }.count == 4 })
+        #expect(await waitUntil(model, timeout: 5) { model.toast?.revealURL == chosen.appendingPathComponent("kur.command") })
+        #expect(opened.count == 1)
+    }
+
+    /// Madde 39: aynı adlı öğe varken indirmede ve yüklemede seçim: atla, sürdür (klasörde yalnızca eksik dosyalar; var olan
+    /// dosyalara dokunulmaz), ikisini de tut, yerine koy (yalnızca onaydan sonra; yerel öğe Çöp Sepeti'ne, uzak öğenin önceki
+    /// sürümü saklanır; FTP'de aynı boyutlu dosya da yazılır).
+    @Test func sameNameChoicesAreAppliedPerTransfer() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let trash = FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
+        model.moveToTrash = { try trash.move($0) }
+        await model.launch()
+        let (served, remote) = try await Self.hosting(fixture, files: [
+            "public_html/index.php": "<?php echo 1;", "public_html/assets/a.css": "a", "public_html/assets/b.css": "b",
+        ])
+        let html = served.appendingPathComponent("public_html")
+        #expect(await Self.browse(model, remote, path: "public_html") { model.browser?.entries.count == 2 })
+        func entries() throws -> [RemoteEntry] {
+            [try #require(model.browser?.entries.first { $0.name == "assets" }), try #require(model.browser?.entries.first { $0.name == "index.php" })]
+        }
+        func completed(_ direction: TransferDirection) -> Int { model.transfers.filter { $0.direction == direction && $0.status == .completed }.count }
+        let local = fixture.downloads
+
+        // İlk indirme: soru yok.
+        model.download(try entries())
+        #expect(model.sameNameRequest == nil)
+        #expect(await waitUntil(model) { completed(.download) == 2 })
+        try Data("yerel a".utf8).write(to: local.appendingPathComponent("assets/a.css"))
+        try FileManager.default.removeItem(at: local.appendingPathComponent("assets/b.css"))
+
+        model.download(try entries())
+        var request = try #require(model.sameNameRequest)
+        #expect(request.conflicts == ["assets", "index.php"] && request.foldersConflict)
+        model.resolveSameName(request, choice: .skip)
+        #expect(model.sameNameRequest == nil && model.transfers.count == 2)
+
+        // Sürdür: klasörde yalnızca eksik dosya gelir, değiştirilen yerel dosya korunur; dosya atlanır.
+        model.download(try entries())
+        model.resolveSameName(try #require(model.sameNameRequest), choice: .resume)
+        #expect(await waitUntil(model) { completed(.download) == 3 })
+        #expect(Self.text(local.appendingPathComponent("assets/b.css")) == "b" && Self.text(local.appendingPathComponent("assets/a.css")) == "yerel a")
+        #expect(Self.contents(local) == ["assets", "index.php"])
+
+        // Yerine koy: onaysız hiçbir şey olmaz; onaylanınca var olanlar Çöp Sepeti'ne taşınır ve yeniden indirilir.
+        model.download(try entries())
+        request = try #require(model.sameNameRequest)
+        model.resolveSameName(request, choice: .replace)
+        #expect(trash.items.isEmpty && model.transfers.count == 3)
+        model.download(try entries())
+        model.resolveSameName(try #require(model.sameNameRequest), choice: .replace, replaceConfirmed: true)
+        #expect(trash.items.map(\.lastPathComponent) == ["assets", "index.php"])
+        #expect(await waitUntil(model) { completed(.download) == 5 })
+        #expect(Self.text(local.appendingPathComponent("assets/a.css")) == "a" && Self.text(local.appendingPathComponent("index.php")) == "<?php echo 1;")
+
+        // Yükleme: aynı boyutlu index.php ve klasör.
+        let site = fixture.root.appendingPathComponent("site", isDirectory: true)
+        try FileManager.default.createDirectory(at: site.appendingPathComponent("assets"), withIntermediateDirectories: true)
+        try Data("<?php echo 9;".utf8).write(to: site.appendingPathComponent("index.php"))
+        try Data("yeni a".utf8).write(to: site.appendingPathComponent("assets/a.css"))
+        try Data("c".utf8).write(to: site.appendingPathComponent("assets/c.css"))
+        let uploads = [site.appendingPathComponent("index.php"), site.appendingPathComponent("assets")]
+
+        model.requestUpload(uploads)
+        request = try #require(model.sameNameRequest)
+        #expect(request.direction == .upload && request.conflicts == ["index.php", "assets"] && request.foldersConflict)
+        model.resolveSameName(request, choice: .keepBoth)
+        #expect(await waitUntil(model) { completed(.upload) == 2 })
+        #expect(Self.text(html.appendingPathComponent("index 2.php")) == "<?php echo 9;" && Self.text(html.appendingPathComponent("assets 2/c.css")) == "c")
+        #expect(Self.text(html.appendingPathComponent("index.php")) == "<?php echo 1;")
+
+        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.contains { $0.name == "assets 2" } == true })
+        model.requestUpload(uploads)
+        model.resolveSameName(try #require(model.sameNameRequest), choice: .resume)
+        #expect(await waitUntil(model) { completed(.upload) == 3 })
+        #expect(Self.text(html.appendingPathComponent("assets/c.css")) == "c" && Self.text(html.appendingPathComponent("assets/a.css")) == "a")
+        #expect(Self.text(html.appendingPathComponent("index.php")) == "<?php echo 1;")
+
+        model.requestUpload(uploads)
+        model.resolveSameName(try #require(model.sameNameRequest), choice: .replace, replaceConfirmed: true)
+        #expect(await waitUntil(model) { completed(.upload) == 5 })
+        #expect(Self.text(html.appendingPathComponent("index.php")) == "<?php echo 9;", "aynı boyutlu dosya da yazılır")
+        #expect(Self.text(html.appendingPathComponent("assets/a.css")) == "yeni a")
+        let versions = html.appendingPathComponent(".descarcator-versions")
+        let keptFile = try #require(Self.contents(versions).first { $0.hasPrefix("index-v") })
+        #expect(Self.text(versions.appendingPathComponent(keptFile)) == "<?php echo 1;")
+        let keptCSS = try #require(Self.contents(versions.appendingPathComponent("assets")).first { $0.hasPrefix("a-v") })
+        #expect(Self.text(versions.appendingPathComponent("assets/\(keptCSS)")) == "a")
     }
 }
 

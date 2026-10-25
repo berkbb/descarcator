@@ -27,12 +27,14 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     /// Aktarım bitmemiş hâlde görüldü (zaten diskte olan bir torrentin verisi "indirilmiş" sayılmaz, işaretlenmez).
     public var sawIncomplete: Bool
     public var rclone: RcloneSpec?
+    /// İndirme bitince (karantinadan sonra) açılır ("İndirince aç").
+    public var openWhenDone: Bool
 
     public init(id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,
                 source: String? = nil, directory: String? = nil, localPath: String? = nil, totalBytes: Int64? = nil,
                 completedBytes: Int64 = 0, addedAt: Date = Date(), finishedAt: Date? = nil, errorMessage: String? = nil,
                 note: TransferNote? = nil, quarantined: Bool = false, notified: Bool = false, sawIncomplete: Bool = false,
-                rclone: RcloneSpec? = nil) {
+                rclone: RcloneSpec? = nil, openWhenDone: Bool = false) {
         self.id = id
         self.name = name
         self.status = status
@@ -50,11 +52,12 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         self.notified = notified
         self.sawIncomplete = sawIncomplete
         self.rclone = rclone
+        self.openWhenDone = openWhenDone
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, status, direction, source, directory, localPath, totalBytes, completedBytes, addedAt, finishedAt
-        case errorMessage, note, quarantined, notified, sawIncomplete, rclone
+        case errorMessage, note, quarantined, notified, sawIncomplete, rclone, openWhenDone
     }
 
     /// Eksik ya da bilinmeyen alanlar varsayılanlarla okunur (geriye dönük uyumluluk).
@@ -77,6 +80,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         notified = (try? container.decodeIfPresent(Bool.self, forKey: .notified)) ?? false
         sawIncomplete = (try? container.decodeIfPresent(Bool.self, forKey: .sawIncomplete)) ?? false
         rclone = try? container.decodeIfPresent(RcloneSpec.self, forKey: .rclone)
+        openWhenDone = (try? container.decodeIfPresent(Bool.self, forKey: .openWhenDone)) ?? false
     }
 
     /// Kaydın gösterilecek aktarımı (motor bu aktarımı bildirmediğinde).

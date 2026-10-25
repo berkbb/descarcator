@@ -554,6 +554,9 @@ import Testing
         #expect(records.count == 2)
         #expect(records[0].status == .paused && records[0].name == "g1" && records[0].completedBytes == 0 && !records[0].quarantined)
         #expect(records[1].direction == .download && records[1].rclone?.srcFs == "a:")
+        // Daha yeni alanlar (İndirince aç, üzerine yazma ve sürüm seçenekleri) yoksa varsayılanlarla okunur.
+        #expect(!records[0].openWhenDone && !records[1].openWhenDone)
+        #expect(records[1].rclone?.backup == nil && records[1].rclone?.replaces == nil && records[1].rclone?.onlyMissing == nil)
     }
 
     @Test func corruptFileIsSetAsideNotDeleted() throws {
@@ -570,9 +573,16 @@ import Testing
         let store = TransferRecordStore(url: workspace.url("state/transfers.json"))
         let record = TransferRecord(id: TransferID(engine: .transmission, native: "h"), name: "n", status: .seeding,
                                     addedAt: Date(timeIntervalSince1970: 1_000), quarantined: true)
-        try store.save([record])
+        let upload = TransferRecord(
+            id: TransferID(engine: .rclone, native: "r"), name: "index.php", status: .queued, direction: .upload,
+            addedAt: Date(timeIntervalSince1970: 2_000),
+            rclone: RcloneSpec(srcFs: "/tmp", srcRemote: "index.php", dstFs: "site:www", dstRemote: "index.php", isDirectory: false,
+                               backup: RemoteBackup(directory: "site:www/.descarcator-versions", suffix: "-v2026-10-25-091007-000"),
+                               replaces: true),
+            openWhenDone: true)
+        try store.save([record, upload])
         guard case .loaded(let loaded) = store.load() else { Issue.record("not loaded"); return }
-        #expect(loaded == [record])
+        #expect(loaded == [record, upload])
         let permissions = try FileManager.default.attributesOfItem(atPath: workspace.url("state/transfers.json").path)[.posixPermissions] as? NSNumber
         #expect(permissions?.intValue == 0o600)
     }

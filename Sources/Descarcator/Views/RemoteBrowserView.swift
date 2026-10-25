@@ -57,6 +57,14 @@ struct RemoteBrowserView: View {
                         let entries = state.entries.filter { ids.contains($0.id) }
                         if !entries.isEmpty {
                             Button(settings.t(.browserDownload), systemImage: "arrow.down.circle") { model.download(entries) }
+                            Button(settings.t(.browserDownloadTo), systemImage: "folder.badge.arrow.down") {
+                                DownloadPanels.chooseFolder(for: entries, model: model)
+                            }
+                            if entries.count == 1, let entry = entries.first {
+                                Button(settings.t(.browserDownloadAs), systemImage: "square.and.arrow.down") {
+                                    DownloadPanels.chooseName(for: entry, model: model)
+                                }
+                            }
                             if entries.count == 1, let entry = entries.first, entry.isDirectory {
                                 Button(settings.t(.browserOpen), systemImage: "folder") { model.navigate(to: entry.path) }
                             }
@@ -161,6 +169,7 @@ struct RemoteBrowserView: View {
             .sheet(item: $model.shareLinkRequest) { ShareLinkSheet(request: $0) }
             .sheet(item: $model.versionsRequest) { PreviousVersionsSheet(request: $0) }
             .sheet(item: $model.moveRequest) { MoveToSheet(request: $0) }
+            .sheet(item: $model.sameNameRequest) { SameNameSheet(request: $0) }
             // QLPreviewPanel; panel kapanınca bağlantı nil olur ve önbellek silinir.
             .quickLookPreview($model.quickLookURL)
             .onChange(of: model.quickLookURL) { closed, url in

@@ -94,9 +94,11 @@ enum WindowLayoutHarness {
         case moveTo
         /// Tarayıcıda bir öğenin adı yerinde değiştiriliyor (metin alanı tablo hücresinde).
         case renaming
+        /// Aynı adlı öğeler sayfası (yükleme, klasör çakışması: dört seçenek, uzun adlar).
+        case sameName
 
         /// Uzak tarayıcının açtığı sayfalar (bağlantı sayfası değil).
-        static let browserSheets: [Scenario] = [.versions, .moveTo]
+        static let browserSheets: [Scenario] = [.versions, .moveTo, .sameName]
 
         var opensSheet: Bool {
             ![.browserSharedGoogle, .browserSwitchClient, .shareLinkCreated, .editingSessions, .renaming].contains(self)
@@ -257,6 +259,9 @@ enum WindowLayoutHarness {
             let folders = (0..<20).map { RemoteEntry(path: "Klasör \($0)", name: "Klasör \($0) with a fairly long folder name", size: nil,
                                                      modified: nil, isDirectory: true) }
             model.moveRequest = MoveRequest(remote: remote, entries: [file, file], startPath: "public_html/assets/images/2026", preview: folders)
+        case .sameName:
+            let names = (0..<10).map { "a rather long theme template file name number \($0).php" }
+            model.sameNameRequest = SameNameRequest(direction: .upload, remote: remote, folder: "public_html", conflicts: names, foldersConflict: true)
         default:
             break
         }
