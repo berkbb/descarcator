@@ -153,7 +153,10 @@ final class TemporaryKeychain: @unchecked Sendable {
     init(in directory: URL) throws {
         url = directory.appendingPathComponent("test-\(UUID().uuidString).keychain")
         try Self.security("create-keychain -p \(Secret.token()) \"\(url.path)\"\nset-keychain-settings \"\(url.path)\"\n")
-        guard FileManager.default.fileExists(atPath: url.path) else { throw CocoaError(.fileNoSuchFile) }
+        // "…/Library/Keychains/" içinde security dosyaya "-db" ekler (giriş anahtar zincirinin deseni).
+        guard FileManager.default.fileExists(atPath: url.path) || FileManager.default.fileExists(atPath: url.path + "-db") else {
+            throw CocoaError(.fileNoSuchFile)
+        }
     }
 
     func delete() { try? Self.security("delete-keychain \"\(url.path)\"\n") }
@@ -171,6 +174,28 @@ final class TemporaryKeychain: @unchecked Sendable {
         try pipe.fileHandleForWriting.close()
         process.waitUntilExit()
     }
+}
+
+/// Testlerin kum havuzu (madde 1): kişisel verileri korunan ev klasörü çalışma alanındaki sahte bir klasördür (gerçek
+/// `~/.ssh` ya da anahtar zincirlerine hiç dokunulmaz); profiller çalışma alanına yazılır.
+func testSandbox(_ workspace: Workspace, writable: [URL] = [], readable: [URL] = [], privateFolders: [URL] = [],
+                 launcher: URL = EngineSandbox.launcher) -> SandboxSetup {
+    SandboxSetup(profileDirectory: workspace.url("sandbox-profiles"), home: workspace.url("home"), privateFolders: privateFolders,
+                 writableFolders: writable, readableItems: readable, launcher: launcher)
+}
+
+/// Süreç bir kum havuzunda mı (`sandbox_check(pid, NULL, 0)`; yalnızca testlerde kullanılan özel bir libSystem işlevi).
+func isSandboxed(_ pid: pid_t) -> Bool {
+    typealias Check = @convention(c) (pid_t, UnsafePointer<CChar>?, Int32) -> Int32
+    guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "sandbox_check") else { return false }
+    return unsafeBitCast(symbol, to: Check.self)(pid, nil, 0) == 1
+}
+
+/// Sürecin çalıştırdığı programın adı (`proc_name`): sandbox-exec motoru yerinde çalıştırdıysa motorun adıdır.
+func processName(_ pid: pid_t) -> String {
+    var buffer = [CChar](repeating: 0, count: 256)
+    let length = proc_name(pid, &buffer, UInt32(buffer.count))
+    return length > 0 ? String(decoding: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self) : ""
 }
 
 /// İş parçacıkları arasında paylaşılan sayaç.

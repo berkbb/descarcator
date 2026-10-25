@@ -1,0 +1,507 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Darwin
+import Foundation
+
+/// Motorların kum havuzu (madde 1): her motor `/usr/bin/sandbox-exec` altında, kendisi için üretilen bir profille çalışır.
+///
+/// Yaklaşım Copiator'ın rsync kum havuzundan (`CopiatorCore/Sandbox.swift`, GPL-3.0-or-later, aynı yazar) uyarlandı:
+/// her şeye izin veren bir temelin üzerine yazma yasağı, yalnızca verilen klasörlere yazma izni, kişisel veri
+/// klasörlerine okuma yasağı, yasaktan SONRA gelen istisnalar (SBPL'de son eşleşen kural kazanır) ve yalnızca motorun
+/// kendisini çalıştırmaya izin veren `process-exec` kuralı. Farklar: motorların ağa ihtiyacı vardır (ağ açıktır); profil
+/// komut satırına değil, yalnızca sahibinin okuyabildiği bir dosyaya yazılır (`sandbox-exec -f`); yollar `-D`
+/// parametreleri yerine kaçışlı dizgelerle verilir.
+///
+/// Bu Mac'te (macOS 27, 2026-10-25) denendi:
+/// - `sandbox-exec` motoru yerinde çalıştırır (`execvp`): PID motorundur; `ChildProcessGuard` gerçek motoru izler ve
+///   SIGTERM motorun kendisine gider. Profil uygulanamazsa "sandbox-exec: …" yazıp 65 (profil) ya da 71 (exec) ile çıkar.
+/// - Çekirdek gerçek yolu denetler: büyük/küçük harf farkı, "..", sembolik bağlantı, sabit bağlantı, taşıma ve kopyalama
+///   yasağı aşamaz. Unicode NFC ve NFD yazımları aynı yol sayılır. Dizgelerde `\"`, `\\` ve `\xHH` çalışır.
+/// - `/usr/bin/security find-generic-password` anahtar zinciri dosyasını kendisi okur ve `com.apple.SecurityServer`
+///   (securityd) ister: klasörü yasaklanınca bulamaz (çıkış 44), yalnızca o dosyaya okuma izni yeter; yazma gerekmez.
+/// - `rclone nfsmount`, `/sbin/mount` ve `/sbin/mount_nfs`'i çalıştırır; `file-mount` yasaklanınca bağlayamaz,
+///   `file-mount`/`file-unmount` yalnızca bağlama noktasında izinliyken bağlar ve ayırır.
+/// - Kum havuzundaki bir süreç launchd'ye iş ekleyemez (`launchctl submit` başarısız); pano (`com.apple.pasteboard.1`)
+///   yasaklanınca okunamaz. `network-bind` adres süzgeci 0.0.0.0'ı engellemedi; bu yüzden kullanılmaz.
+public struct EngineSandbox: Sendable, Equatable {
+    /// Bir yol kuralı.
+    public enum Rule: Sendable, Hashable {
+        /// Klasör ve içindeki her şey.
+        case subpath(String)
+        /// Yalnızca bu yol.
+        case literal(String)
+        /// Bu yol ve onunla başlayan kardeş adlar ("rclone.conf", "rclone.conf.old", rclone'un "rclone.conf123" geçici
+        /// dosyası).
+        case prefix(String)
+        /// Ev klasörünün hemen altındaki gizli öğeler (".zshrc", ".config", ".ssh"…).
+        case hiddenItems(in: String)
+
+        public var path: String {
+            switch self {
+            case .subpath(let path), .literal(let path), .prefix(let path), .hiddenItems(let path): path
+            }
+        }
+
+        /// Kural bu yolu kapsıyor mu (çekirdeğin karşılaştırmasıyla aynı: Unicode biçimi fark etmez).
+        public func matches(_ path: String) -> Bool {
+            let target = EngineSandbox.key(path)
+            let own = EngineSandbox.key(self.path)
+            switch self {
+            case .subpath: return own == "/" || target == own || target.hasPrefix(own + "/")
+            case .literal: return target == own
+            case .prefix: return target.hasPrefix(own)
+            case .hiddenItems: return target.hasPrefix(own + "/.")
+            }
+        }
+
+        /// SBPL süzgeci.
+        var filter: String {
+            switch self {
+            case .subpath(let path): "(subpath \(EngineSandbox.quoted(path)))"
+            case .literal(let path): "(literal \(EngineSandbox.quoted(path)))"
+            case .prefix(let path): "(prefix \(EngineSandbox.quoted(path)))"
+            case .hiddenItems(let home): "(regex \(EngineSandbox.quoted("^" + EngineSandbox.regexEscaped(home) + "/\\.")))"
+            }
+        }
+    }
+
+    public static let launcher = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
+
+    /// Çalıştırılabilen programlar (motor ve gerekirse yardımcıları; gerçek yollar).
+    public var executables: [String]
+    /// Yazılabilen yerler.
+    public var writable: [Rule]
+    /// Yazılabilir bir klasörün içinde olsalar da yazılamayan yerler: program başlatan ya da ayar tutan konumlar
+    /// (`~/Library`, ev klasöründeki gizli dosyalar, uygulama klasörleri).
+    public var protectedFromWriting: [Rule]
+    /// Okunamayan ve yazılamayan yerler: kişisel veriler ve uygulamanın bu motora ait olmayan dosyaları.
+    public var denied: [Rule]
+    /// Yasaklı ya da korunan bir yerin içinde kalan, motora verilmiş yerler (yeniden izinli; yasaktan sonra gelir).
+    public var reallowed: [Rule]
+    /// Yasaklı bir yerin içinde kalan, motorun okuması gereken öğeler (rclone yapılandırmasının adını verdiği SSH
+    /// anahtarı, parola komutunun anahtar zinciri).
+    public var readable: [Rule]
+    /// `rclone nfsmount`: bağlanabilen ve ayrılabilen noktalar.
+    public var mountPoints: [String]
+
+    public static var isAvailable: Bool { FileManager.default.isExecutableFile(atPath: launcher.path) }
+
+    public init(executables: [String], writable: [Rule], protectedFromWriting: [Rule], denied: [Rule], reallowed: [Rule],
+                readable: [Rule], mountPoints: [String]) {
+        self.executables = executables
+        self.writable = writable
+        self.protectedFromWriting = protectedFromWriting
+        self.denied = denied
+        self.reallowed = reallowed
+        self.readable = readable
+        self.mountPoints = mountPoints
+    }
+
+    // MARK: Kurallar
+
+    /// Kimlik bilgisi ve kişisel veri taşıyan klasörler. Sabit liste eksiksiz olamaz; en yaygın gizli konumlar.
+    public static func personalDataFolders(home: URL) -> [String] {
+        [
+            // Kimlik bilgileri ve erişim belirteçleri
+            ".ssh", ".gnupg", ".aws", ".azure", ".oci", ".kube", ".docker", ".password-store", ".terraform.d", ".gem",
+            ".cargo", ".m2", ".gradle", ".config/gcloud", ".config/gh", ".config/hub", ".config/op", ".config/Code",
+            "Library/Application Support/Code",
+            // Sistem ve iletişim verileri
+            "Library/Keychains", "Library/Cookies", "Library/HTTPStorages", "Library/Mail", "Library/Messages",
+            "Library/Safari", "Library/Accounts", "Library/Calendars", "Library/IdentityServices",
+            "Library/Application Support/AddressBook", "Library/Application Support/CallHistoryDB",
+            "Library/Application Support/MobileSync",
+            // Uygulama kapları (kum havuzlu uygulamaların verileri, çerezleri, parola yöneticileri)
+            "Library/Containers", "Library/Group Containers",
+            // Tarayıcı profilleri (çerezler, kayıtlı parolalar, oturumlar)
+            "Library/Application Support/Google", "Library/Application Support/Chromium", "Library/Application Support/Firefox",
+            "Library/Application Support/BraveSoftware", "Library/Application Support/Microsoft Edge",
+            "Library/Application Support/Microsoft Edge Beta", "Library/Application Support/Microsoft Edge Dev",
+            "Library/Application Support/Microsoft Edge Canary", "Library/Application Support/Arc",
+            "Library/Application Support/Vivaldi", "Library/Application Support/com.operasoftware.Opera",
+            "Library/Application Support/com.operasoftware.OperaGX", "Library/Application Support/Orion",
+            "Library/Application Support/zen", "Library/Application Support/Yandex",
+            // Sohbet uygulamaları ve parola yöneticileri (oturum belirteçleri, ileti veritabanları)
+            "Library/Application Support/Signal", "Library/Application Support/Slack", "Library/Application Support/discord",
+            "Library/Application Support/Telegram Desktop", "Library/Application Support/1Password",
+            "Library/Application Support/Bitwarden",
+        ].map { home.appendingPathComponent($0).path }
+    }
+
+    /// Kimlik bilgisi taşıyan dosyalar (ve onlarla başlayan kardeşleri, ör. ".zsh_history.LOCK").
+    public static func personalDataFiles(home: URL) -> [String] {
+        [
+            ".netrc", ".npmrc", ".pypirc", ".git-credentials", ".pgpass", ".my.cnf", ".s3cfg", ".boto", ".vault-token",
+            // Kabuk ve yorumlayıcı geçmişi (komut satırına yazılmış parolalar, belirteçler)
+            ".zsh_history", ".bash_history", ".python_history", ".node_repl_history", ".psql_history", ".mysql_history",
+            ".sqlite_history",
+        ].map { home.appendingPathComponent($0).path }
+    }
+
+    /// Hiçbir motorun yazamayacağı yerler: yazılabilir bir klasör bunları içerse de (ör. indirme klasörü olarak ev
+    /// klasörü seçildi). Buralara yazabilen bir motor oturum açılışında program başlatabilir (LaunchAgents, `.zshrc`),
+    /// uygulamanın ayarlarını değiştirebilir (`~/Library/Preferences`: özel motor yolu) ya da kullanıcının çalıştırdığı
+    /// programları değiştirebilirdi (uygulama klasörleri, Homebrew'un `/opt/homebrew`'u, `/usr/local`).
+    public static func protectedFromWriting(home: URL) -> [Rule] { protectedFromWriting(home: home, mounts: localNFSMounts()) }
+
+    static func protectedFromWriting(home: URL, mounts: [String]) -> [Rule] {
+        [
+            .subpath(resolved(home.appendingPathComponent("Library"), avoiding: mounts).path),
+            .hiddenItems(in: resolved(home, avoiding: mounts).path),
+            .subpath(resolved(home.appendingPathComponent("Applications"), avoiding: mounts).path), .subpath("/Applications"),
+            .subpath("/opt"), .subpath("/usr/local"),
+        ]
+    }
+
+    /// Kişisel veri kuralları (klasörler ve dosyalar).
+    static func personalData(home: URL, mounts: [String]) -> [Rule] {
+        personalDataFolders(home: home).map { Rule.subpath(resolved(URL(fileURLWithPath: $0), avoiding: mounts).path) }
+            + personalDataFiles(home: home).map { Rule.prefix(resolved(URL(fileURLWithPath: $0), avoiding: mounts).path) }
+    }
+
+    /// Bir motorun profili.
+    /// - Parameters:
+    ///   - executable: Motor; yalnızca o (ve `helpers`) çalıştırılabilir.
+    ///   - writableFolders: Motorun kendi klasörleri (durum, önbellek, bağlama noktası); `setup.writableFolders` eklenir.
+    ///   - writableFiles: Motorun yazdığı tek dosyalar ve onlardan türeyen adlar (rclone yapılandırması).
+    ///   - mountPoints: `rclone nfsmount`'un bağlayabileceği noktalar.
+    public static func make(executable: URL, helpers: [URL] = [], writableFolders: [URL], writableFiles: [URL] = [],
+                            mountPoints: [URL] = [], setup: SandboxSetup) -> EngineSandbox {
+        let mounts = localNFSMounts()
+        func real(_ url: URL) -> String { resolved(url, avoiding: mounts).path }
+        let denied = unique(personalData(home: setup.home, mounts: mounts)
+                            + setup.privateFolders.map { .subpath(real($0)) } + setup.privateFiles.map { .prefix(real($0)) })
+        let writable = unique((writableFolders + setup.writableFolders).map { Rule.subpath(real($0)) }
+                              + writableFiles.map { Rule.prefix(real($0)) })
+        let protected = protectedFromWriting(home: setup.home, mounts: mounts)
+        // Yasaklı ya da korunan bir yerin İÇİNDEKİ verilen yerler yeniden izinlidir; verilen yer yasaklı yeri İÇERİYORSA
+        // (ör. indirme klasörü ev klasörü) yasak sürer.
+        let reallowed = writable.filter { rule in (denied + protected).contains { $0.covers(rule) } }
+        // İstisnalar yalnızca yasaklı yerlerin içindekiler için gerekir.
+        let readable = unique(setup.readableItems.map { resolved($0, avoiding: mounts) }.compactMap { url -> Rule? in
+            let rule: Rule = isDirectory(url) ? .subpath(url.path) : .literal(url.path)
+            return denied.contains { $0.covers(rule) } ? rule : nil
+        })
+        return EngineSandbox(
+            executables: unique(([executable] + helpers).map(real)),
+            writable: writable, protectedFromWriting: protected, denied: denied, reallowed: reallowed,
+            readable: readable, mountPoints: unique(mountPoints.map(real))
+        )
+    }
+
+    // MARK: Profil metni
+
+    /// SBPL profili. Gizli bilgi içermez: yalnızca yollar.
+    public var profileText: String {
+        func rule(_ action: String, _ rules: [Rule]) -> String? {
+            rules.isEmpty ? nil : "(\(action)\n" + rules.map { "    " + $0.filter }.joined(separator: "\n") + ")"
+        }
+        let lines: [String?] = [
+            "(version 1)",
+            ";; Descarcator engine sandbox (generated; see EngineSandbox.swift). Last matching rule wins.",
+            "(allow default)",
+            ";; 1. Writes only into the folders this engine was given.",
+            "(deny file-write*)",
+            rule("allow file-write*", [.subpath("/dev")] + writable),
+            ";; 2. Places that start programs or hold settings stay read-only, even inside a writable folder.",
+            rule("deny file-write*", protectedFromWriting),
+            ";; 3. Personal data and the app's other files: no reading, no writing.",
+            rule("deny file-read* file-write*", denied),
+            ";; 4. Folders this engine was given inside 2 or 3.",
+            rule("allow file-read* file-write*", reallowed),
+            ";; 5. Single items inside 3 this engine must read.",
+            rule("allow file-read*", readable),
+            ";; 6. No other programs.",
+            "(deny process-exec*)",
+            rule("allow process-exec", executables.map { .literal($0) }),
+            ";; 7. No mounts, except rclone nfsmount at its own mount point.",
+            "(deny file-mount file-unmount)",
+            rule("allow file-mount file-unmount", mountPoints.map { .subpath($0) }),
+            ";; 8. No way to open documents or apps, send Apple events, add launchd jobs or read the clipboard.",
+            "(deny lsopen)",
+            "(deny appleevent-send)",
+            "(deny job-creation)",
+            "(deny mach-lookup",
+            "    (global-name \"com.apple.coreservices.launchservicesd\")",
+            "    (global-name \"com.apple.coreservices.appleevents\")",
+            "    (global-name \"com.apple.pasteboard.1\"))",
+        ]
+        return lines.compactMap { $0 }.joined(separator: "\n") + "\n"
+    }
+
+    /// Profili yalnızca sahibin okuyabildiği bir dosyaya yazar (klasör 0700, dosya 0600).
+    public func write(to url: URL) throws {
+        try PrivateFiles.directory(url.deletingLastPathComponent())
+        try PrivateFiles.write(Data(profileText.utf8), to: url)
+    }
+
+    // MARK: Değerlendirme
+
+    /// Motor bu yola yazabilir mi (profilin kurallarıyla aynı sırada; son eşleşen kazanır).
+    public func allowsWriting(_ url: URL) -> Bool { decision(for: Self.resolved(url).path, writing: true) }
+
+    /// Motor bu yolu okuyabilir mi.
+    public func allowsReading(_ url: URL) -> Bool { decision(for: Self.resolved(url).path, writing: false) }
+
+    /// Motor bu klasörün içine yazabilir mi (klasörün kendisi ve içindeki yeni öğeler).
+    public func allowsWriting(into folder: URL) -> Bool {
+        let path = Self.resolved(folder).path
+        return decision(for: path, writing: true) && decision(for: path + "/descarcator-sandbox-probe", writing: true)
+    }
+
+    func decision(for path: String, writing: Bool) -> Bool {
+        var allowed = true
+        if writing {
+            allowed = Rule.subpath("/dev").matches(path) || writable.contains { $0.matches(path) }
+            if protectedFromWriting.contains(where: { $0.matches(path) }) { allowed = false }
+        }
+        if denied.contains(where: { $0.matches(path) }) { allowed = false }
+        if reallowed.contains(where: { $0.matches(path) }) { allowed = true }
+        if !writing, readable.contains(where: { $0.matches(path) }) { allowed = true }
+        return allowed
+    }
+
+    /// Kişisel veri klasörlerinden (ya da dosyalarından) hangisi bu öğeyi içeriyor; motorun kum havuzu onu okutmaz.
+    /// Kullanıcının seçtiği bir yükleme kaynağı için sorulur.
+    public static func protectedItem(containing url: URL, home: URL) -> String? {
+        let mounts = localNFSMounts()
+        let path = resolved(url, avoiding: mounts).path
+        return personalData(home: home, mounts: mounts).first { $0.matches(path) }?.path
+    }
+
+    // MARK: Yardımcılar
+
+    /// SBPL dizgesi: `\` ve `"` kaçışlı, denetim karakterleri `\xHH`; Unicode harfler UTF-8 olarak kalır (çekirdek
+    /// NFC ve NFD yazımlarını aynı sayar).
+    static func quoted(_ text: String) -> String {
+        var bytes: [UInt8] = [UInt8(ascii: "\"")]
+        for byte in text.utf8 {
+            switch byte {
+            case UInt8(ascii: "\\"): bytes += Array("\\\\".utf8)
+            case UInt8(ascii: "\""): bytes += Array("\\\"".utf8)
+            case 0x00..<0x20, 0x7F: bytes += Array(String(format: "\\x%02x", byte).utf8)
+            default: bytes.append(byte)
+            }
+        }
+        bytes.append(UInt8(ascii: "\""))
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    /// Düzenli ifadede özel anlamı olan karakterler kaçışlanır.
+    static func regexEscaped(_ text: String) -> String {
+        var result = ""
+        for character in text {
+            if "\\^$.|?*+()[]{}".contains(character) { result.append("\\") }
+            result.append(character)
+        }
+        return result
+    }
+
+    /// Karşılaştırma anahtarı: Unicode ayrışık biçim, sondaki "/" yok.
+    static func key(_ path: String) -> String {
+        var trimmed = path
+        while trimmed.count > 1, trimmed.hasSuffix("/") { trimmed.removeLast() }
+        return trimmed.decomposedStringWithCanonicalMapping
+    }
+
+    /// Çekirdeğin denetlediği gerçek yol: sembolik bağlantılar çözülür (/tmp → /private/tmp), büyük/küçük harf diskteki
+    /// gibi olur. Henüz var olmayan yollarda var olan en yakın üst klasör çözülür. `URL.resolvingSymlinksInPath()` baştaki
+    /// "/private" kısmını sildiği için `realpath(3)` kullanılır. Descarcator'ın NFS birimlerinin içine hiç inilmez: ölü
+    /// bir bağlamada `realpath` askıda kalırdı (bkz. `MountPaths`).
+    public static func resolved(_ url: URL) -> URL { resolved(url, avoiding: localNFSMounts()) }
+
+    /// Descarcator'ın NFS birimleri (rclone'un yerel sunucusundan bağlananlar); yalnızca bağlama tablosundan okunur.
+    static func localNFSMounts() -> [String] { MountTable.entries().filter(\.isLocalNFS).map { key($0.path) } }
+
+    static func resolved(_ url: URL, avoiding mounts: [String]) -> URL {
+        let standardized = url.standardizedFileURL
+        let path = standardized.path
+        if mounts.contains(where: { key(path) == $0 || key(path).hasPrefix($0 + "/") }) { return standardized }
+        var existing = standardized
+        var suffix: [String] = []
+        while !FileManager.default.fileExists(atPath: existing.path), existing.pathComponents.count > 1 {
+            suffix.insert(existing.lastPathComponent, at: 0)
+            existing = existing.deletingLastPathComponent()
+        }
+        var result = existing
+        if let real = realpath(existing.path, nil) {
+            result = URL(fileURLWithPath: String(cString: real))
+            free(real)
+        }
+        for component in suffix { result.appendPathComponent(component) }
+        return result
+    }
+
+    static func isDirectory(_ url: URL) -> Bool {
+        var info = stat()
+        return stat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
+    }
+
+    static func unique(_ rules: [Rule]) -> [Rule] {
+        var seen = Set<Rule>()
+        return rules.filter { seen.insert($0).inserted }
+    }
+
+    static func unique(_ paths: [String]) -> [String] {
+        var seen = Set<String>()
+        return paths.filter { seen.insert($0).inserted }
+    }
+}
+
+extension EngineSandbox.Rule {
+    /// Bu kural öbür kuralın kapsadığı her yolu kapsıyor mu (öbürü bunun içinde mi).
+    func covers(_ other: EngineSandbox.Rule) -> Bool {
+        switch other {
+        case .subpath(let path), .literal(let path), .prefix(let path): matches(path)
+        case .hiddenItems: false
+        }
+    }
+}
+
+/// rclone yapılandırmasının adını verdiği yerel yollar: kum havuzu yalnızca bunlara (ve yasaklı klasörlerin içindeyse
+/// yalnızca bu öğelere) izin verir. Yoksa yaygın kurulumlar bozulurdu: anahtarı `~/.ssh`'ta olan SFTP bağlantıları,
+/// `env_auth` ile `~/.aws`, `~/.config/gcloud` ya da `~/.azure` kimlik bilgilerini okuyan S3, GCS ve Azure
+/// bağlantıları, yerel bir klasöre giden alias ve crypt bağlantıları.
+public struct RcloneConfigPaths: Codable, Equatable, Sendable {
+    /// Yerel klasörlere giden bağlantıların hedefleri, bağlantı adına göre (`remote`, `upstreams`: alias, crypt, union…):
+    /// rclone oraya yükler, oradan yeniden adlandırır ve siler.
+    public var targets: [String: [String]]
+    /// Okunan dosya ve klasörler (SFTP anahtarları, hizmet hesabı dosyaları, `env_auth` kimlik bilgisi klasörleri).
+    public var readable: [String]
+
+    public init(targets: [String: [String]] = [:], readable: [String] = []) {
+        self.targets = targets
+        self.readable = readable
+    }
+
+    /// Bütün yerel hedefler.
+    public var writable: [String] { EngineSandbox.unique(targets.keys.sorted().flatMap { targets[$0] ?? [] }) }
+
+    /// `config/dump` çıktısından. Yalnızca yol biçimindeki değerler okunur; parolalar ve belirteçler tutulmaz.
+    public static func from(dump: JSONValue, home: URL) -> RcloneConfigPaths {
+        var targets: [String: [String]] = [:]
+        var readable: [String] = []
+        for (name, section) in (dump.object ?? [:]).sorted(by: { $0.key < $1.key }) {
+            guard let values = section.object else { continue }
+            for (key, value) in values.sorted(by: { $0.key < $1.key }) {
+                guard let text = value.string else { continue }
+                if key == "remote" || key == "upstreams" {
+                    let paths = text.split(whereSeparator: \.isWhitespace).compactMap { localPath(upstream: String($0), home: home) }
+                    if !paths.isEmpty { targets[name, default: []] += paths }
+                } else if let path = localPath(text, home: home) {
+                    readable.append(path)
+                }
+            }
+            // Ortamdan kimlik bilgisi (`env_auth`): SDK'ların varsayılan kimlik bilgisi klasörleri.
+            let type = values["type"]?.string ?? ""
+            if values["env_auth"]?.string == "true" {
+                switch type {
+                case "s3": readable.append(home.appendingPathComponent(".aws").path)
+                case "google cloud storage", "drive": readable.append(home.appendingPathComponent(".config/gcloud").path)
+                case "azureblob", "azurefiles": readable.append(home.appendingPathComponent(".azure").path)
+                default: break
+                }
+            }
+            // Oracle Object Storage kimlik bilgilerini `config_file` (varsayılan ~/.oci/config) ve yanındaki anahtardan okur.
+            if type == "oracleobjectstorage" { readable.append(home.appendingPathComponent(".oci").path) }
+        }
+        return RcloneConfigPaths(targets: targets, readable: EngineSandbox.unique(readable))
+    }
+
+    /// "~/x", "$HOME/x", "${HOME}/x" ve mutlak yollar; kökün kendisi hiçbir zaman (bir alias'ın "/" hedefi bütün diske
+    /// yazma izni olurdu).
+    static func localPath(_ text: String, home: URL) -> String? {
+        var value = text.trimmingCharacters(in: .whitespaces)
+        for prefix in ["~/", "$HOME/", "${HOME}/"] where value.hasPrefix(prefix) {
+            value = home.path + "/" + value.dropFirst(prefix.count)
+        }
+        guard value.hasPrefix("/"), value.count > 1, !value.contains("\n") else { return nil }
+        return URL(fileURLWithPath: value).standardizedFileURL.path
+    }
+
+    /// union ve combine üyeleri: "/yol", "/yol:ro", "ad=/yol".
+    static func localPath(upstream: String, home: URL) -> String? {
+        var value = upstream
+        if let equals = value.firstIndex(of: "="), !value.hasPrefix("/") { value = String(value[value.index(after: equals)...]) }
+        for suffix in [":ro", ":nc", ":writeback"] where value.hasSuffix(suffix) { value = String(value.dropLast(suffix.count)) }
+        return localPath(value, home: home)
+    }
+}
+
+/// Bir motorun kum havuzunda başlatılması: profil yazıldı, geçici klasör hazır.
+public struct SandboxLaunch: Sendable {
+    public let sandbox: EngineSandbox
+    /// Yalnızca sahibin okuyabildiği profil dosyası (`sandbox-exec -f`).
+    public let profile: URL
+    public let launcher: URL
+    /// Motorun kendi geçici klasörü (`TMPDIR`): kullanıcının paylaşılan geçici klasörüne (başka uygulamaların
+    /// dosyalarına) yazamaz.
+    public let temporaryDirectory: URL
+
+    /// Profili üretip yazar.
+    /// - Parameters:
+    ///   - name: Profil dosyasının adı ("aria2", "rclone", "mount-<bağlantı>").
+    ///   - writableFolders: Motorun kendi klasörleri; geçici klasör eklenir.
+    public static func prepare(name: String, executable: URL, helpers: [URL] = [], writableFolders: [URL], writableFiles: [URL] = [],
+                               mountPoints: [URL] = [], temporaryDirectory: URL, setup: SandboxSetup) throws -> SandboxLaunch {
+        try PrivateFiles.directory(temporaryDirectory)
+        let sandbox = EngineSandbox.make(executable: executable, helpers: helpers, writableFolders: writableFolders + [temporaryDirectory],
+                                         writableFiles: writableFiles, mountPoints: mountPoints, setup: setup)
+        let profile = setup.profileURL(name)
+        try sandbox.write(to: profile)
+        return SandboxLaunch(sandbox: sandbox, profile: profile, launcher: setup.launcher, temporaryDirectory: temporaryDirectory)
+    }
+
+    /// Motorun ortamı: geçici klasör kendi klasörüdür.
+    public func environment(_ base: [String: String]) -> [String: String] {
+        var environment = base
+        environment["TMPDIR"] = temporaryDirectory.path + "/"
+        return environment
+    }
+}
+
+extension EngineProcess {
+    /// Kum havuzunda (verildiyse) başlatılacak motor süreci.
+    convenience init(executableURL: URL, arguments: [String], environment: [String: String], workingDirectory: URL?,
+                     sandbox launch: SandboxLaunch?) {
+        self.init(executableURL: executableURL, arguments: arguments, environment: launch?.environment(environment) ?? environment,
+                  workingDirectory: workingDirectory, sandboxProfile: launch?.profile,
+                  sandboxLauncher: launch?.launcher ?? EngineSandbox.launcher)
+    }
+}
+
+/// Uygulamanın bir motora verdiği kum havuzu bilgileri; motora özgü klasörler (durum, yapılandırma, bağlama noktası)
+/// servis tarafından eklenir.
+public struct SandboxSetup: Sendable, Equatable {
+    /// Profillerin yazıldığı klasör (0700; profiller 0600).
+    public var profileDirectory: URL
+    /// Kişisel verileri korunan ev klasörü (testler sahte bir ev klasörü verir).
+    public var home: URL
+    /// Uygulamanın bu motora ait olmayan klasörleri (öbür motorların durumu, düz metin yapılandırma yedekleri…).
+    public var privateFolders: [URL]
+    /// Uygulamanın bu motora ait olmayan dosyaları (kayıtlar; aria2 ve Transmission için rclone yapılandırması).
+    public var privateFiles: [URL]
+    /// Motorun yazabileceği klasörler (indirme klasörleri, düzenleme ve Hızlı Bakış klasörleri, yerel rclone hedefleri).
+    public var writableFolders: [URL]
+    /// Yasaklı yerlerin içinde motorun okuması gereken öğeler (rclone yapılandırmasındaki anahtar dosyaları, anahtar
+    /// zinciri).
+    public var readableItems: [URL]
+    /// `sandbox-exec` (testler bulunmayan bir yol verebilir).
+    public var launcher: URL
+
+    public init(profileDirectory: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser, privateFolders: [URL] = [],
+                privateFiles: [URL] = [], writableFolders: [URL] = [], readableItems: [URL] = [],
+                launcher: URL = EngineSandbox.launcher) {
+        self.profileDirectory = profileDirectory
+        self.home = home
+        self.privateFolders = privateFolders
+        self.privateFiles = privateFiles
+        self.writableFolders = writableFolders
+        self.readableItems = readableItems
+        self.launcher = launcher
+    }
+
+    /// Profilin yazıldığı dosya.
+    public func profileURL(_ name: String) -> URL {
+        profileDirectory.appendingPathComponent(UniqueName.sanitized(name) + ".sb")
+    }
+}

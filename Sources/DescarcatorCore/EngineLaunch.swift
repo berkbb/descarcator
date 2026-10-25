@@ -37,6 +37,8 @@ enum EngineLaunch {
             }
             lastDiagnostic = process.diagnostic()
             await process.terminate(gracePeriod: 2)
+            // Kum havuzu uygulanamadıysa yeni bir kapı denemek işe yaramaz.
+            if let failure = process.sandboxFailure { throw EngineError.sandboxFailed(failure) }
             try Task.checkCancellation()
         }
         throw EngineError.notResponding(lastDiagnostic)

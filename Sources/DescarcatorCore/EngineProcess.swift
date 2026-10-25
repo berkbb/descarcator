@@ -13,6 +13,10 @@ public final class EngineProcess: @unchecked Sendable {
     public let executableURL: URL
     public let arguments: [String]
     public let environment: [String: String]
+    /// Doluysa motor bu profille `sandbox-exec -f <profil> <motor> <argümanlar>` olarak başlatılır. sandbox-exec motoru
+    /// yerinde çalıştırır (`execvp`): PID motorundur, `ChildProcessGuard` gerçek motoru izler.
+    public let sandboxProfile: URL?
+    public let sandboxLauncher: URL
 
     private let process = Process()
     private let stdoutPipe = Pipe()
@@ -28,12 +32,20 @@ public final class EngineProcess: @unchecked Sendable {
     /// SIGTERM'den sonra beklenen en uzun süre; motor kapanmazsa SIGKILL gönderilir.
     public static let terminateGracePeriod: TimeInterval = 8
 
-    public init(executableURL: URL, arguments: [String], environment: [String: String], workingDirectory: URL? = nil) {
+    public init(executableURL: URL, arguments: [String], environment: [String: String], workingDirectory: URL? = nil,
+                sandboxProfile: URL? = nil, sandboxLauncher: URL = EngineSandbox.launcher) {
         self.executableURL = executableURL
         self.arguments = arguments
         self.environment = environment
-        process.executableURL = executableURL
-        process.arguments = arguments
+        self.sandboxProfile = sandboxProfile
+        self.sandboxLauncher = sandboxLauncher
+        if let sandboxProfile {
+            process.executableURL = sandboxLauncher
+            process.arguments = ["-f", sandboxProfile.path, executableURL.path] + arguments
+        } else {
+            process.executableURL = executableURL
+            process.arguments = arguments
+        }
         process.environment = environment
         if let workingDirectory { process.currentDirectoryURL = workingDirectory }
         process.standardInput = FileHandle.nullDevice
@@ -72,6 +84,9 @@ public final class EngineProcess: @unchecked Sendable {
     }
 
     public func start() throws {
+        if sandboxProfile != nil, !FileManager.default.isExecutableFile(atPath: sandboxLauncher.path) {
+            throw EngineError.sandboxUnavailable
+        }
         process.terminationHandler = { [weak self] finished in
             ChildProcessGuard.unregister(finished.processIdentifier)
             guard let self else { return }
@@ -94,6 +109,14 @@ public final class EngineProcess: @unchecked Sendable {
         if !process.isRunning { ChildProcessGuard.unregister(pid) }
         startReader(stdoutPipe)
         startReader(stderrPipe)
+    }
+
+    /// Kum havuzu uygulanamadı (profil hatası, iç içe kum havuzu, motor çalıştırılamadı): sandbox-exec'in kendi
+    /// iletisi. Yalnızca süreç bittikten sonra anlamlıdır.
+    public var sandboxFailure: String? {
+        guard sandboxProfile != nil, !process.isRunning else { return nil }
+        let lines = outputTail.split(whereSeparator: \.isNewline).map(String.init).filter { $0.hasPrefix("sandbox-exec:") }
+        return lines.isEmpty ? nil : lines.suffix(3).joined(separator: "\n")
     }
 
     /// Son çıktı (tanı için); görünmez karakterler gösterilirken `OpenSafety.visibleName` ile görünür yapılır.
@@ -163,6 +186,10 @@ public enum EngineError: Error, Equatable, Sendable {
     /// Motor başladı ama RPC zamanında yanıt vermedi ya da hemen kapandı; çıktısının son satırları.
     case notResponding(String)
     case invalidPath(String)
+    /// `/usr/bin/sandbox-exec` bulunamadı.
+    case sandboxUnavailable
+    /// Motor kum havuzunda başlatılamadı (sandbox-exec'in iletisi).
+    case sandboxFailed(String)
 }
 
 /// Yalnızca 127.0.0.1'de boş bir TCP kapısı bulur. Kapı hemen bırakılır; motor kapıyı açamazsa başlatıcı yenisini dener.
