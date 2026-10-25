@@ -3,7 +3,7 @@
 - **Source:** Project UI & Localization Governance (`Descarcator`)
 - **Version:** 1.1.0
 - **Last Review Date:** 2026-10-25
-- **Change Summary:** Initial Descarcator UI rules: 1:1 trilingual localization generated from one source, hardcoded string ban, list-row environment safety, accessibility identifiers, restart warning, honest engine status. 2026-10-25: transfer row buttons and empty states (identifiers, explicit model in rows, filter-specific empty states).
+- **Change Summary:** Initial Descarcator UI rules: 1:1 trilingual localization generated from one source, hardcoded string ban, list-row environment safety, accessibility identifiers, restart warning, honest engine status. 2026-10-25: transfer row buttons and empty states (identifiers, explicit model in rows, filter-specific empty states). 2026-10-25: main window column limits with the Details inspector open (§6).
 
 ---
 
@@ -41,3 +41,4 @@
 ## 6. Split-View Column Size Stability
 
 - Content placed directly in a `NavigationSplitView` column, inspector or `.safeAreaInset` must not have a minimum height that depends on its width: use `.lineLimit(1)` with the full text in `.help` (the sidebar's engine warnings and the status bar follow this).
+- With an `.inspector` in the detail column, SwiftUI asks AppKit for 2 × sidebar + content + the inspector's current width (the sidebar is counted twice). The detail content therefore reports only `MainWindowLayout.contentMinWidth` (40 pt; below about 20 pt the transfer list's table kept its old width after large window changes), and the column limits keep 2 × sidebar max + 40 + inspector max ≤ the window minimum (850 ≤ 860 pt) with 290 pt left for the content. Never widen a column limit, change the reported content minimum or lower the window minimum without keeping that sum; `WindowLayoutTests.columnLimitsLeaveRoomForTheContent` and `inspectorNeverLoopsTheWindowLayout` check it.

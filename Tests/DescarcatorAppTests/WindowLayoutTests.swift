@@ -65,15 +65,43 @@ import Testing
     }
 
     /// Aktarım satırları, sağdaki düğmeleriyle (Duraklat/Sürdür, Durdur, ✕), her durumda ve uzun adlarla her genişlikte
-    /// hücrelerine sığar; ayrıntılar açıkken (en dar liste) de. Düzen istisnasız biter.
-    /// Ayrıntılar açıkken ~960 noktadan dar pencere, satırlardan bağımsız olarak (boş listede ve karşılama ekranında da)
-    /// AppKit'in düzen döngüsüne girer (yol haritası); bu yüzden o durumda 1000 noktadan geniş pencereler denenir.
+    /// hücrelerine sığar; ayrıntılar açıkken (en dar liste) de, 860 noktalık en dar pencerede dahil. Düzen istisnasız biter.
     @Test(arguments: ["tr", "en", "ro"], [false, true])
     func transferRowButtonsStayInsideAtEveryWidth(language: String, inspector: Bool) async {
-        let widths = inspector ? Self.widths.filter { $0 >= 1000 } : Self.widths
+        let widths = Self.widths
         await #expect(processExitsWith: .success) { [language, inspector, widths = widths as [Int]] in
             DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
             let code = await MainActor.run { WindowLayoutHarness.runTransferRows(language: language, inspector: inspector, widths: widths) }
+            exit(code)
+        }
+    }
+
+    /// Ayrıntılar açıkken ana pencere hiçbir yoldan AppKit'in "more Update Constraints in Window passes" döngüsüne
+    /// girmez (yol haritası maddesi 58): ayrıntılar 860 noktalık pencerede açılınca, uygulama ayrıntılar açıkken
+    /// kaydedilmiş 860 noktalık bir çerçeveyle başlayınca (`setFrame` en küçük boyutu uygulamaz) ve kenar çubuğu ile
+    /// ayrıntılar en geniş hâllerine sürüklenip pencere daraltılınca. Her genişlikte ayrıntılar görünür, sütunlar üst
+    /// sınırlarını aşmaz ve satırlar hücrelerine sığar. Düzeltmeden önce SwiftUI ayrıntı sütunu için
+    /// 2 × kenar çubuğu + içerik + ayrıntılar (230 + 230 + 182,5 + 320 = 962,5 nk) istiyordu ve bu üç durum da çöküyordu.
+    @Test(arguments: ["tr", "en", "ro"], WindowLayoutHarness.InspectorScenario.allCases)
+    func inspectorNeverLoopsTheWindowLayout(language: String, scenario: WindowLayoutHarness.InspectorScenario) async {
+        let widths = Self.widths
+        await #expect(processExitsWith: .success) { [language, scenario, widths = widths as [Int]] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            let code = await MainActor.run { WindowLayoutHarness.runInspector(language: language, scenario: scenario, widths: widths) }
+            exit(code)
+        }
+    }
+
+    /// Sütun üst sınırları, ayrıntılar açıkken AppKit'in istediği genişliği (2 × kenar çubuğu + içeriğin bildirdiği 40 nk
+    /// + ayrıntılar) pencerenin en küçük genişliğinin altında tutar ve en dar hâlde içeriğe kalan alan aktarım
+    /// tarafındaki her görünümün (karşılama ekranı, boş hâller, durum çubuğu, satırlar) en küçük genişliğinden büyüktür.
+    @Test(arguments: ["tr", "en", "ro"])
+    func columnLimitsLeaveRoomForTheContent(language: String) async {
+        let (required, minWidth) = await MainActor.run { (MainWindowLayout.widestColumnsRequirement, MainWindowLayout.minWidth) }
+        #expect(required <= minWidth)
+        await #expect(processExitsWith: .success) { [language] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            let code = await MainActor.run { WindowLayoutHarness.runContentMinimums(language: language) }
             exit(code)
         }
     }
@@ -156,6 +184,17 @@ enum WindowLayoutHarness {
         }
     }
 
+    /// Ayrıntıların (denetçi) dar pencereye geldiği yollar.
+    enum InspectorScenario: String, CaseIterable, Sendable, Codable {
+        /// Pencere 860 noktayken ayrıntılar açılır (⌘I).
+        case openedInNarrowWindow
+        /// Uygulama, ayrıntılar açıkken kaydedilmiş 860 noktalık bir çerçeveyle açılır: çerçeve, pencere gösterilmeden
+        /// ve ilk düzenden önce verilir (durum geri yüklemesi gibi; `setFrame` en küçük boyutu uygulamaz).
+        case restoredNarrowWindow
+        /// Kenar çubuğu ve ayrıntılar geniş pencerede sürüklenerek en geniş hâllerine getirilir, sonra pencere daralır.
+        case widestColumns
+    }
+
     /// - Parameter sheetScreenHeight: Verilirse sayfa bu ekran yüksekliğine sığmalıdır.
     /// - Returns: Çıkış kodu (0 başarı; 3 sayfa açılmadı; 4 sayfa ekran yüksekliğini aştı; 5 tarayıcı tablosu bulunamadı).
     static func run(language: String, scenario: Scenario, widths: [Int], sheetScreenHeight: CGFloat? = nil) -> Int32 {
@@ -208,7 +247,7 @@ enum WindowLayoutHarness {
         // Uygulamadaki `Window` sahnesi gibi: en küçük boyut, araç çubuğu ve başlık pencereye taşınır.
         let controller = NSHostingController(rootView: ContentView().environment(model).environment(settings)
             .environment(\.sheetScreenHeight, sheetScreenHeight)
-            .frame(minWidth: 860, minHeight: 520))
+            .frame(minWidth: MainWindowLayout.minWidth, minHeight: MainWindowLayout.minHeight))
         controller.sceneBridgingOptions = [.toolbars, .title]
         let window = OffscreenWindow(contentViewController: controller)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -405,8 +444,10 @@ enum WindowLayoutHarness {
     }
 
     /// Ana pencere uygulamadaki gibi (araç çubuğu ve başlık köprülü) ekranın dışında; `body` modeli hazırlar ve pencereyle
-    /// çalışır. - Returns: `body`'nin çıkış kodu (2: ayarlar açılamadı).
-    static func withMainWindow(language: String, prepare: (AppModel, AppSettings) -> Void,
+    /// çalışır. `restoredWidth` verilirse pencere, durum geri yüklemesindeki gibi gösterilmeden ve ilk düzenden önce bu
+    /// genişlikte bir çerçeve alır (yoksa önce 1120 noktada düzenlenir).
+    /// - Returns: `body`'nin çıkış kodu (2: ayarlar açılamadı).
+    static func withMainWindow(language: String, restoredWidth: Int? = nil, prepare: (AppModel, AppSettings) -> Void,
                                body: (NSWindow, AppModel, AppSettings) -> Int32) -> Int32 {
         let suite = "DescarcatorLayout-\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
@@ -424,16 +465,22 @@ enum WindowLayoutHarness {
         prepare(model, settings)
         _ = NSApplication.shared
         let controller = NSHostingController(rootView: ContentView().environment(model).environment(settings)
-            .frame(minWidth: 860, minHeight: 520))
+            .frame(minWidth: MainWindowLayout.minWidth, minHeight: MainWindowLayout.minHeight))
         controller.sceneBridgingOptions = [.toolbars, .title]
         let window = OffscreenWindow(contentViewController: controller)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
-        window.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
-        window.orderFrontRegardless()
+        if let restoredWidth {
+            window.setFrame(NSRect(x: -30_000, y: -30_000, width: CGFloat(restoredWidth), height: 700), display: false)
+            window.orderFrontRegardless()
+            settle(window)
+        } else {
+            window.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+            window.orderFrontRegardless()
+            layOut(window, width: 1120)
+        }
         defer { window.close() }
-        layOut(window, width: 1120)
         return body(window, model, settings)
     }
 
@@ -562,7 +609,7 @@ enum WindowLayoutHarness {
     /// Aktarım satırları her genişlikte: liste pencerenin içinde ve her satır (düğmeleriyle) hücresinin genişliğine sığar.
     /// SwiftUI düğmeleri AppKit görünümü olmadığı ve ekran dışı pencerede erişilebilirlik ağacı kurulmadığı için satırın
     /// kendisi hücre genişliğinde ölçülür: sığmayan satır daha geniş bir boyut ister.
-    /// - Returns: 0 başarı; 7 liste bulunamadı; 8 satır hücresine sığmıyor; 9 liste pencerenin dışında.
+    /// - Returns: 0 başarı; 7, 8, 9 (`transferRowsFit`).
     static func runTransferRows(language: String, inspector: Bool, widths: [Int]) -> Int32 {
         let transfers = sampleRowTransfers()
         return withMainWindow(language: language) { model, _ in
@@ -574,35 +621,189 @@ enum WindowLayoutHarness {
             for width in widths {
                 layOut(window, width: width)
                 layOut(window, width: width)
-                guard let table = transferTable(in: window), table.numberOfRows == transfers.count,
-                      let cell = table.view(atColumn: 0, row: 0, makeIfNecessary: false) else {
-                    FileHandle.standardError.write(Data("no transfer list at \(width)\n".utf8))
-                    return 7
-                }
-                let listFrame = table.convert(table.visibleRect, to: nil)
-                guard listFrame.minX >= 0, listFrame.maxX <= window.frame.width + 0.5 else {
-                    FileHandle.standardError.write(Data("list \(listFrame) outside \(window.frame.width) at \(width)\n".utf8))
+                if let code = transferRowsFit(window, transfers: transfers, model: model, settings: settings, width: width) { return code }
+            }
+            snapshot(window, name: "\(language)-window-rows\(inspector ? "-inspector" : "")")
+            return 0
+        }
+    }
+
+    /// Liste pencerenin içinde, satırlar listenin görünen alanında ve her satır (düğmeleriyle) hücresinin genişliğine sığar.
+    /// - Returns: nil başarı; 7 liste bulunamadı; 8 satır hücresine sığmıyor; 9 liste pencerenin ya da satır listenin
+    ///   görünen alanının dışında.
+    static func transferRowsFit(_ window: NSWindow, transfers: [Transfer], model: AppModel, settings: AppSettings,
+                                width: Int) -> Int32? {
+        guard let table = transferTable(in: window), table.numberOfRows == transfers.count,
+              let cell = table.view(atColumn: 0, row: 0, makeIfNecessary: false) else {
+            FileHandle.standardError.write(Data("no transfer list at \(width)\n".utf8))
+            return 7
+        }
+        let listFrame = table.convert(table.visibleRect, to: nil)
+        guard listFrame.minX >= 0, listFrame.maxX <= window.frame.width + 0.5 else {
+            FileHandle.standardError.write(Data("list \(listFrame) outside \(window.frame.width) at \(width)\n".utf8))
+            return 9
+        }
+        // Kaydırma görünümü kenar çubuğunun (ve ayrıntıların) altına uzanır; satırlar iç boşlukların arasında, görünen
+        // alanda kalır. Tablo genişliğini pencere değiştikten sonra bir iki geçişte günceller, bu yüzden kısa süre beklenir.
+        if let scroll = table.enclosingScrollView, let firstRow = table.rowView(atRow: 0, makeIfNecessary: false) {
+            let insets = scroll.contentInsets
+            var rowFrame = NSRect.zero, visible = NSRect.zero
+            for attempt in 0..<8 {
+                let scrollFrame = scroll.convert(scroll.bounds, to: nil)
+                visible = NSRect(x: scrollFrame.minX + insets.left, y: scrollFrame.minY,
+                                 width: scrollFrame.width - insets.left - insets.right, height: scrollFrame.height)
+                rowFrame = firstRow.convert(firstRow.bounds, to: nil)
+                if rowFrame.minX >= visible.minX - 0.5, rowFrame.maxX <= visible.maxX + 0.5 { break }
+                if attempt == 7 {
+                    FileHandle.standardError.write(Data("row \(rowFrame) outside the visible list \(visible) at \(width)\n".utf8))
                     return 9
                 }
-                let available = cell.frame.width
-                for transfer in transfers {
-                    let row = NSHostingController(rootView: TransferRow(transfer: transfer, model: model, settings: settings))
-                    let size = row.sizeThatFits(in: CGSize(width: available, height: .greatestFiniteMagnitude))
-                    guard size.width <= available + 0.5 else {
-                        FileHandle.standardError.write(Data("row \(transfer.status) needs \(size.width) > \(available) at \(width)\n".utf8))
-                        return 8
-                    }
-                }
+                settle(window)
             }
-            if let directory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"], let view = window.contentView,
-               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-                view.cacheDisplay(in: view.bounds, to: rep)
-                try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory)
-                    .appendingPathComponent("\(language)-window-rows\(inspector ? "-inspector" : "").png"))
+        }
+        let available = cell.frame.width
+        for transfer in transfers {
+            let row = NSHostingController(rootView: TransferRow(transfer: transfer, model: model, settings: settings))
+            let size = row.sizeThatFits(in: CGSize(width: available, height: .greatestFiniteMagnitude))
+            guard size.width <= available + 0.5 else {
+                FileHandle.standardError.write(Data("row \(transfer.status) needs \(size.width) > \(available) at \(width)\n".utf8))
+                return 8
+            }
+        }
+        return nil
+    }
+
+    /// Penceredeki AppKit bölme görünümleri, iç içe sırayla: önce `NavigationSplitView`'unki (kenar çubuğu ve ayrıntı
+    /// sütunu), sonra ayrıntı sütunundaki içerik ve ayrıntılar (denetçi).
+    static func splitViews(in view: NSView) -> [NSSplitView] {
+        ((view as? NSSplitView).map { [$0] } ?? []) + view.subviews.flatMap(splitViews(in:))
+    }
+
+    /// Ayrıntılar açık ve görünür, kenar çubuğu ile ayrıntılar üst sınırlarını aşmıyor.
+    /// - Returns: nil başarı; 15 ayrıntılar görünmüyor; 16 bir sütun üst sınırını aştı; 18 satır ayrıntıların ya da kenar
+    ///   çubuğunun altında.
+    static func inspectorShown(_ window: NSWindow, width: Int) -> Int32? {
+        guard let content = window.contentView else { return 15 }
+        let splits = splitViews(in: content)
+        guard splits.count >= 2, let sidebar = splits[0].arrangedSubviews.first,
+              let inspector = splits[splits.count - 1].arrangedSubviews.last else {
+            FileHandle.standardError.write(Data("no inspector split view at \(width)\n".utf8))
+            return 15
+        }
+        let inspectorFrame = inspector.convert(inspector.bounds, to: nil)
+        guard !inspector.isHidden, inspectorFrame.width >= MainWindowLayout.inspector.min - 0.5,
+              inspectorFrame.maxX <= window.frame.width + 0.5 else {
+            FileHandle.standardError.write(Data("inspector \(inspectorFrame) hidden \(inspector.isHidden) at \(width)\n".utf8))
+            return 15
+        }
+        guard sidebar.frame.width <= MainWindowLayout.sidebar.max + 0.5, inspectorFrame.width <= MainWindowLayout.inspector.max + 0.5 else {
+            FileHandle.standardError.write(Data("sidebar \(sidebar.frame.width) inspector \(inspectorFrame.width) at \(width)\n".utf8))
+            return 16
+        }
+        // Liste ayrıntıların altına uzanır ama satırlar kaydırma görünümünün iç boşluklarıyla kenar çubuğu ile ayrıntılar
+        // arasında kalır (düğmeler ayrıntıların altında kalmaz). Tablo satır çerçevelerini pencere daraldıktan biraz sonra
+        // günceller (ekran dışında bir iki geçiş sürer); bu yüzden kısa bir süre beklenir.
+        guard let table = transferTable(in: window), table.numberOfRows > 0 else { return nil }
+        var rowFrame = NSRect.zero
+        for _ in 0..<8 {
+            guard let row = table.rowView(atRow: 0, makeIfNecessary: false) else { return nil }
+            rowFrame = row.convert(row.bounds, to: nil)
+            if rowFrame.minX >= sidebar.frame.width - 0.5, rowFrame.maxX <= inspectorFrame.minX + 0.5 { return nil }
+            settle(window)
+        }
+        FileHandle.standardError.write(Data("row \(rowFrame) under sidebar or inspector \(inspectorFrame) at \(width)\n".utf8))
+        return 18
+    }
+
+    /// Ayrıntılar açıkken pencere dar genişliklere gelir (bkz. `InspectorScenario`); her genişlikte düzen istisnasız
+    /// biter, ayrıntılar görünür ve satırlar hücrelerine sığar.
+    /// - Returns: 0 başarı; 7, 8, 9 (`transferRowsFit`); 15, 16, 18 (`inspectorShown`); 19 geri yüklenen pencere 860 nk değil.
+    static func runInspector(language: String, scenario: InspectorScenario, widths: [Int]) -> Int32 {
+        let transfers = sampleRowTransfers()
+        let narrowest = Int(MainWindowLayout.minWidth)
+        return withMainWindow(language: language, restoredWidth: scenario == .restoredNarrowWindow ? narrowest : nil) { model, _ in
+            model.injectForPreview(transfers)
+            model.sidebarSelection = .filter(.all)
+            model.selection = [transfers[0].id]
+            model.isInspectorVisible = scenario != .openedInNarrowWindow
+        } body: { window, model, settings in
+            switch scenario {
+            case .openedInNarrowWindow:
+                layOut(window, width: narrowest)
+                // Animasyonsuz: ekranın dışındaki pencerede açılış animasyonu ilerlemez; son düzen aynıdır.
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { model.toggleInspector() }
+                settle(window)
+            case .restoredNarrowWindow:
+                // İlk düzen 860 noktada, ayrıntılar açıkken oldu; pencere genişletilmeden denetlenir.
+                guard Int(window.frame.width) == narrowest else {
+                    FileHandle.standardError.write(Data("restored window is \(window.frame.width) wide\n".utf8))
+                    return 19
+                }
+                if let code = inspectorShown(window, width: narrowest) { return code }
+                if let code = transferRowsFit(window, transfers: transfers, model: model, settings: settings, width: narrowest) {
+                    return code
+                }
+            case .widestColumns:
+                layOut(window, width: 1800)
+                guard let content = window.contentView, case let splits = splitViews(in: content), splits.count >= 2 else { return 15 }
+                // Ayırıcılar sınırların ötesine çekilir: kenar çubuğu en sağa, ayrıntılarınki en sola.
+                splits[0].setPosition(10_000, ofDividerAt: 0)
+                settle(window)
+                splits[splits.count - 1].setPosition(0, ofDividerAt: 0)
+                settle(window)
+            }
+            for width in widths {
+                layOut(window, width: width)
+                layOut(window, width: width)
+                if let code = inspectorShown(window, width: width) { return code }
+                if let code = transferRowsFit(window, transfers: transfers, model: model, settings: settings, width: width) { return code }
+            }
+            layOut(window, width: narrowest)
+            snapshot(window, name: "\(language)-window-inspector-\(scenario.rawValue)")
+            return 0
+        }
+    }
+
+    /// Aktarım tarafındaki görünümlerin en küçük genişliği, sütunlar en genişken içeriğe kalan alana sığar
+    /// (`MainWindowLayout.narrowestContentWidth`). - Returns: 0 başarı; 2 ayarlar açılamadı; 17 görünüm sığmıyor.
+    static func runContentMinimums(language: String) -> Int32 {
+        let transfers = sampleRowTransfers()
+        return withMainWindow(language: language) { model, _ in
+            model.injectForPreview(transfers)
+        } body: { _, model, settings in
+            let room = MainWindowLayout.narrowestContentWidth
+            var views: [(String, AnyView)] = [
+                ("welcome", AnyView(WelcomeView())), ("status bar", AnyView(StatusBar())), ("list", AnyView(TransferListView())),
+                ("search", AnyView(TransferEmptyStateView(state: .search(query: "a search that matches nothing", filter: .all),
+                                                          model: model, settings: settings))),
+            ]
+            for filter in TransferFilter.allCases where filter != .all {
+                views.append(("empty \(filter)", AnyView(TransferEmptyStateView(state: .filter(filter), model: model, settings: settings))))
+            }
+            for transfer in transfers {
+                views.append(("row \(transfer.status)", AnyView(TransferRow(transfer: transfer, model: model, settings: settings))))
+            }
+            for (name, view) in views {
+                let host = NSHostingController(rootView: view.environment(model).environment(settings))
+                let minimum = host.sizeThatFits(in: CGSize(width: 1, height: 10_000)).width
+                guard minimum <= room else {
+                    FileHandle.standardError.write(Data("\(name) needs \(minimum) > \(room)\n".utf8))
+                    return 17
+                }
             }
             return 0
         }
+    }
+
+    /// DESCARCATOR_SNAPSHOT_DIR verilirse pencerenin son düzeni PNG olarak yazılır.
+    static func snapshot(_ window: NSWindow, name: String) {
+        guard let directory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"], let view = window.contentView,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
     }
 
 

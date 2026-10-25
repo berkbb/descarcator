@@ -11,7 +11,8 @@ struct ContentView: View {
         @Bindable var model = model
         NavigationSplitView {
             SidebarView()
-                .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
+                .navigationSplitViewColumnWidth(min: MainWindowLayout.sidebar.min, ideal: MainWindowLayout.sidebar.ideal,
+                                                max: MainWindowLayout.sidebar.max)
         } detail: {
             ZStack {
                 switch model.sidebarSelection {
@@ -30,11 +31,15 @@ struct ContentView: View {
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: model.transferListEmptyState == .welcome)
             .safeAreaInset(edge: .bottom, spacing: 0) { StatusBar() }
+            // İçerik AppKit'e kendi en küçük genişliğini değil `MainWindowLayout.contentMinWidth`'i bildirir: pencerenin
+            // en küçük genişliği ve sütun üst sınırları içeriğe her zaman yer bırakır.
+            .frame(minWidth: MainWindowLayout.contentMinWidth, maxWidth: .infinity)
             // Ayrıntılar aktarımlara aittir; uzak dosya tarayıcısında gösterilmez.
             .inspector(isPresented: Binding(get: { model.isInspectorVisible && !model.isBrowsingRemote },
                                             set: { model.isInspectorVisible = $0 })) {
                 TransferDetailView()
-                    .inspectorColumnWidth(min: 270, ideal: 320, max: 460)
+                    .inspectorColumnWidth(min: MainWindowLayout.inspector.min, ideal: MainWindowLayout.inspector.ideal,
+                                          max: MainWindowLayout.inspector.max)
             }
         }
         .navigationTitle(settings.t(.appName))
@@ -169,6 +174,34 @@ struct ContentView: View {
             .help(settings.t(.menuInspector))
         }
     }
+}
+
+/// Ana pencerenin ve sütunlarının genişlik sınırları (tek kaynak: pencere sahnesi, `ContentView` ve düzen testleri).
+///
+/// macOS 26'da ayrıntı sütunu kenar çubuğunun, içerik de ayrıntılar (denetçi) sütununun altına uzanır; ayrıntılar
+/// açıkken SwiftUI ayrıntı sütunu için AppKit'ten 2 × kenar çubuğu + içerik + ayrıntılar genişliğini ister: kenar
+/// çubuğu iki kez sayılır (içeriğin güvenli alanında ve sütunun kendi güvenli alanında), ayrıntıların en küçüğü değil o
+/// anki genişliği eklenir. Ölçüm: 2 × 230 + 182,5 + 320 = 962,5 nk (sütunlar en genişken 1282,5); pencerenin en küçüğü
+/// 860 nk kaldığı için dar pencere, dar bir kayıtlı çerçeve ya da genişletilen bir sütun AppKit'i "more Update
+/// Constraints in Window passes than there are views" istisnasına sokuyordu.
+///
+/// Çözüm: içerik AppKit'e `contentMinWidth` bildirir ve sütun üst sınırları `widestColumnsRequirement`'ı `minWidth`'in
+/// altında tutar; böylece kısıtlar her pencere genişliğinde (durum geri yüklemesi ve `setFrame` en küçük boyutu
+/// uygulamasa da) karşılanır. İçeriğe en dar hâlde `narrowestContentWidth` (290 nk) kalır; içeriğin kendi en küçüğü
+/// ~185 nk (karşılama ekranı). `contentMinWidth` 0 olamaz: ~20 noktanın altında, pencere tek seferde birkaç yüz nokta
+/// daralınca listenin tablosu eski genişliğinde kalıyordu (satırlar ayrıntıların altına taşıyordu); 40 nk listenin
+/// kendi en küçük genişliğidir.
+enum MainWindowLayout {
+    static let minWidth: CGFloat = 860
+    static let minHeight: CGFloat = 520
+    static let sidebar: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (200, 230, 240)
+    static let inspector: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (270, 320, 330)
+    static let contentMinWidth: CGFloat = 40
+
+    /// Ayrıntılar açık ve sütunlar en genişken AppKit'in istediği genişlik (2 × 240 + 40 + 330 = 850 ≤ `minWidth`).
+    static var widestColumnsRequirement: CGFloat { 2 * sidebar.max + contentMinWidth + inspector.max }
+    /// Sütunlar en genişken en dar pencerede içeriğe kalan alan (860 − 240 − 330 = 290 nk).
+    static var narrowestContentWidth: CGFloat { minWidth - sidebar.max - inspector.max }
 }
 
 /// Pencerenin altındaki şerit: toplam indirme ve gönderme hızı (Transmission'daki gibi).

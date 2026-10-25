@@ -15,7 +15,7 @@ struct DescarcatorApp: App {
             ContentView()
                 .environment(model)
                 .environment(settings)
-                .frame(minWidth: 860, minHeight: 520)
+                .frame(minWidth: MainWindowLayout.minWidth, minHeight: MainWindowLayout.minHeight)
                 .task { await model.launch() }
         }
         .defaultSize(width: 1120, height: 700)

@@ -23,7 +23,6 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 10. **Logs and statistics (Low):** 51 → 25.
 11. **Transfer list and torrent files (Low):** 21 → 26; 19 + 27; 24.
 12. **Independent (Low):** 6.
-13. **Main window layout (High, found 2026-10-25):** 58.
 
 ---
 
@@ -41,7 +40,6 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 5. ⬜ **[Medium] Create torrents** from files and folders (needs `transmission-create` or an in-app bencoder).
     - **Depends on:** adding `transmission-create` to `Scripts/build-transmission.sh`, with its license notices and the engine source archive
 6. ⬜ **[Low] Shortcuts and Siri actions** ("Add Link", "Pause All", "Resume All") like the sibling apps, and a Finder service "Download with Descarcator" for selected `.torrent` files.
-58. ⬜ **[High] Window minimum width with the Details inspector open:** with the inspector open the split view needs about 954 pt, but the window's minimum stays 860 pt (`.frame(minWidth: 860)` on the root view). Setting the window to 860–940 pt in that state throws AppKit's "more Update Constraints in Window passes than there are views" in `WindowLayoutTests`' offscreen window, with any list content (reflexion episode 27). Check by hand whether narrowing the real window with Details open crashes, then raise the minimum width while the inspector is shown (or let the sidebar collapse) and extend `transferRowButtonsStayInsideAtEveryWidth` to the narrow widths.
 8. ⬜ **[Low] Browser integration** for `http(s)` links (a Safari extension that hands links to the app).
     - **Depends on:** 11 (a Safari extension needs a properly signed app)
 
