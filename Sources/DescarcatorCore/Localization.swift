@@ -87,7 +87,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case toolbarInspector, statusBarDownload, statusBarUpload
     // Kenar çubuğu
     case sidebarTransfers, sidebarConnections, filterAll, filterDownloading, filterSeeding, filterPaused
-    case filterCompleted, filterFailed, emptyFilter, sidebarNearby, nearbyFind, nearbySearching, nearbyNoneFound
+    case filterCompleted, filterFailed, sidebarNearby, nearbyFind, nearbySearching, nearbyNoneFound
     case nearbyListeningHelp, nearbyStop, nearbyHelp, nearbyResolveFailed
     // Karşılama
     case welcomeTitle, welcomeSubtitle, welcomeDropHint
@@ -223,5 +223,8 @@ public enum LKey: String, CaseIterable, Sendable {
     // Aktarım listesi
     case rowStop, rowStopSeeding, rowRemoveAsk, stopTitleOne, stopTitleMany, stopMessage, stopMessageRclone
     case stopButton, stopAndTrashButton, removeAskTitleOne, removeAskTitleMany, removeAskMessage, removeAskButton
-    case removeAskTrashButton, toastCleared
+    case removeAskTrashButton, toastCleared, emptyAllTitle, emptyAllMessage, emptyActiveTitle, emptyActiveMessage
+    case emptySeedingTitle, emptySeedingMessage, emptyPausedTitle, emptyPausedMessage, emptyCompletedTitle
+    case emptyCompletedMessage, emptyFailedTitle, emptyFailedMessage, emptySearchTitle, emptySearchMessage
+    case emptyShowAll, emptyClearSearch
 }

@@ -1393,6 +1393,10 @@ struct ViewRenderTests {
         model.engineStates = [.aria2: .running(version: "1.37.0"), .transmission: .running(version: "4.1.4"),
                               .rclone: .failed(message: settings.t(.engineStoppedUnexpectedly))]
         render(ContentView(), model: model, settings: settings, name: "\(code)-welcome")
+        // Hiç aktarım yokken başka bir süzgeç kendi boş hâlini gösterir (karşılama ekranı yalnızca "Tümü"nde).
+        model.sidebarSelection = .filter(.paused)
+        render(ContentView(), model: model, settings: settings, name: "\(code)-empty-paused")
+        model.sidebarSelection = .filter(.all)
         // "Bu ağda": tarama açık, bulunan sunucular (bundan sonraki ana pencere çizimlerinde de görünür).
         settings.discoverNearbyServers = true
         model.nearbyForPreview([NearbyServer(name: "Ev NAS", type: .smb), NearbyServer(name: "Yazıcı (FTP)", type: .ftp),
@@ -1404,6 +1408,10 @@ struct ViewRenderTests {
         model.isInspectorVisible = true
         render(ContentView(), model: model, settings: settings, name: "\(code)-transfers")
         render(ContentView(), model: model, settings: settings, name: "\(code)-transfers-dark", appearance: .darkAqua)
+        // Eşleşmeyen arama: "… için sonuç yok" ve Aramayı Temizle.
+        model.searchText = "fedora 45 beta"
+        render(ContentView(), model: model, settings: settings, name: "\(code)-empty-search")
+        model.searchText = ""
 
         model.browser = RemoteBrowserState(remote: RemoteConnection(name: "ev-nas", type: "sftp"), path: "Belgeler/2026", entries: [
             RemoteEntry(path: "Belgeler/2026/Faturalar", name: "Faturalar", size: nil, modified: Date(timeIntervalSince1970: 1_790_000_000), isDirectory: true),

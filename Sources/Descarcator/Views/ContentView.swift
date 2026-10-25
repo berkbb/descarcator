@@ -18,7 +18,8 @@ struct ContentView: View {
                 case .remote:
                     RemoteBrowserView()
                 case .filter:
-                    if model.transfers.isEmpty {
+                    // Karşılama ekranı yalnızca "Tümü"nde: başka bir süzgeç seçilince onun boş hâli gösterilir.
+                    if model.transferListEmptyState == .welcome {
                         WelcomeView()
                             .transition(.opacity)
                     } else {
@@ -27,7 +28,7 @@ struct ContentView: View {
                     }
                 }
             }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: model.transfers.isEmpty)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: model.transferListEmptyState == .welcome)
             .safeAreaInset(edge: .bottom, spacing: 0) { StatusBar() }
             // Ayrıntılar aktarımlara aittir; uzak dosya tarayıcısında gösterilmez.
             .inspector(isPresented: Binding(get: { model.isInspectorVisible && !model.isBrowsingRemote },

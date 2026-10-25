@@ -56,7 +56,6 @@
 "filterPaused" = "Paused";
 "filterCompleted" = "Completed";
 "filterFailed" = "Failed";
-"emptyFilter" = "No transfers here.";
 "sidebarNearby" = "On This Network";
 "nearbyFind" = "Find Servers on This Network";
 "nearbySearching" = "Searching…";
@@ -625,3 +624,19 @@
 "removeAskButton" = "Remove";
 "removeAskTrashButton" = "Remove and Move Data to Trash";
 "toastCleared" = "Transfers removed from the list: %ld";
+"emptyAllTitle" = "No transfers";
+"emptyAllMessage" = "Add links, open a torrent or connect to a server to start.";
+"emptyActiveTitle" = "No active transfers";
+"emptyActiveMessage" = "Downloads and uploads that are running or waiting in the queue appear here.";
+"emptySeedingTitle" = "No seeding torrents";
+"emptySeedingMessage" = "Torrents that share their finished data with others appear here.";
+"emptyPausedTitle" = "No paused transfers";
+"emptyPausedMessage" = "Transfers you pause wait here until you resume them.";
+"emptyCompletedTitle" = "No completed transfers";
+"emptyCompletedMessage" = "Finished downloads and uploads appear here.";
+"emptyFailedTitle" = "No failed transfers";
+"emptyFailedMessage" = "Transfers that stop with an error appear here, where you can retry them.";
+"emptySearchTitle" = "No results for “%@”";
+"emptySearchMessage" = "No transfers in “%@” match this search.";
+"emptyShowAll" = "Show All Transfers";
+"emptyClearSearch" = "Clear Search";

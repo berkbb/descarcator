@@ -534,6 +534,29 @@ extension TransferFilter {
         }
     }
 
+    /// Süzgeçte aktarım yokken gösterilen başlık ("Duraklatılan aktarım yok") ve açıklama.
+    var emptyTitleKey: LKey {
+        switch self {
+        case .all: .emptyAllTitle
+        case .downloading: .emptyActiveTitle
+        case .seeding: .emptySeedingTitle
+        case .paused: .emptyPausedTitle
+        case .completed: .emptyCompletedTitle
+        case .failed: .emptyFailedTitle
+        }
+    }
+
+    var emptyMessageKey: LKey {
+        switch self {
+        case .all: .emptyAllMessage
+        case .downloading: .emptyActiveMessage
+        case .seeding: .emptySeedingMessage
+        case .paused: .emptyPausedMessage
+        case .completed: .emptyCompletedMessage
+        case .failed: .emptyFailedMessage
+        }
+    }
+
     var systemImage: String {
         switch self {
         case .all: "tray.full"

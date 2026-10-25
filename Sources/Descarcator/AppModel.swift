@@ -62,6 +62,16 @@ struct TransferRowActions: Equatable {
     var removeAsks: Bool
 }
 
+/// Aktarım listesinin boş hâli (`AppModel.transferListEmptyState`).
+enum TransferListEmptyState: Equatable {
+    /// Hiç aktarım yok ve "Tümü" seçili: karşılama ekranı.
+    case welcome
+    /// Seçili süzgeçte aktarım yok ("Duraklatılan aktarım yok").
+    case filter(TransferFilter)
+    /// Süzgeçte aktarım var ama arama hiçbiriyle eşleşmedi.
+    case search(query: String, filter: TransferFilter)
+}
+
 /// Bağlantı Ekle sayfası (önceden doldurulabilir: yapıştırma, sürükle-bırak).
 struct AddLinksRequest: Identifiable {
     let id = UUID()
@@ -1228,6 +1238,17 @@ final class AppModel {
         guard case .filter(let filter) = sidebarSelection else { return [] }
         let query = searchText.trimmingCharacters(in: .whitespaces)
         return transfers.filter { filter.matches($0) && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) }
+    }
+
+    /// Aktarım listesinin yerine gösterilen boş hâl; nil: liste gösterilir. Karşılama ekranı yalnızca hiç aktarım yokken
+    /// "Tümü"nde çıkar: önceden her süzgeçte çıktığı için süzgeçe tıklamak hiçbir şeyi değiştirmiyor gibiydi.
+    var transferListEmptyState: TransferListEmptyState? {
+        guard case .filter(let filter) = sidebarSelection else { return nil }
+        if transfers.isEmpty, filter == .all { return .welcome }
+        guard visibleTransfers.isEmpty else { return nil }
+        let query = searchText.trimmingCharacters(in: .whitespaces)
+        if !query.isEmpty, transfers.contains(where: filter.matches) { return .search(query: query, filter: filter) }
+        return .filter(filter)
     }
 
     // MARK: - Oturumlar ve bağlantıyı kesme (Cyberduck'taki Disconnect, ⌘Y)

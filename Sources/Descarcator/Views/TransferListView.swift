@@ -204,9 +204,8 @@ struct TransferListView: View {
         @Bindable var model = model
         let transfers = model.visibleTransfers
         Group {
-            if transfers.isEmpty {
-                ContentUnavailableView(settings.t(model.currentFilter.titleKey), systemImage: model.currentFilter.systemImage,
-                                       description: Text(settings.t(.emptyFilter)))
+            if let empty = model.transferListEmptyState {
+                TransferEmptyStateView(state: empty, model: model, settings: settings)
             } else {
                 List(selection: $model.selection) {
                     ForEach(transfers) { transfer in
@@ -348,6 +347,53 @@ struct TransferRow: View {
         if let note = transfer.noteKey, transfer.status == .paused { parts.append(settings.note(note)) }
         if transfer.isWarning, let message = transfer.errorMessage { parts.append(OpenSafety.visibleName(message)) }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// Seçili süzgeçte aktarım yokken ya da arama hiçbiriyle eşleşmezken: simge, süzgece özgü başlık ve açıklama, gerekirse
+/// "Tüm Aktarımları Göster" ya da "Aramayı Temizle".
+struct TransferEmptyStateView: View {
+    let state: TransferListEmptyState
+    let model: AppModel
+    let settings: AppSettings
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(title, systemImage: systemImage)
+        } description: {
+            Text(message)
+        } actions: {
+            if case .search = state {
+                Button(settings.t(.emptyClearSearch)) { model.searchText = "" }
+            } else if model.currentFilter != .all, !model.transfers.isEmpty {
+                Button(settings.t(.emptyShowAll)) { model.sidebarSelection = .filter(.all) }
+            }
+        }
+        .accessibilityIdentifier("descarcator.transfers.empty")
+    }
+
+    private var title: String {
+        switch state {
+        case .welcome: settings.t(.emptyAllTitle)
+        case .filter(let filter): settings.t(filter.emptyTitleKey)
+        case .search(let query, _): settings.t(.emptySearchTitle, OpenSafety.visibleName(query))
+        }
+    }
+
+    private var message: String {
+        switch state {
+        case .welcome: settings.t(.emptyAllMessage)
+        case .filter(let filter): settings.t(filter.emptyMessageKey)
+        case .search(_, let filter): settings.t(.emptySearchMessage, settings.t(filter.titleKey))
+        }
+    }
+
+    private var systemImage: String {
+        switch state {
+        case .welcome: TransferFilter.all.systemImage
+        case .filter(let filter): filter.systemImage
+        case .search: "magnifyingglass"
+        }
     }
 }
 

@@ -56,7 +56,6 @@
 "filterPaused" = "Duraklatıldı";
 "filterCompleted" = "Bitti";
 "filterFailed" = "Hatalı";
-"emptyFilter" = "Bu listede aktarım yok.";
 "sidebarNearby" = "Bu ağda";
 "nearbyFind" = "Ağdaki Sunucuları Bul";
 "nearbySearching" = "Aranıyor…";
@@ -625,3 +624,19 @@
 "removeAskButton" = "Kaldır";
 "removeAskTrashButton" = "Kaldır ve Verileri Çöp Sepeti'ne Taşı";
 "toastCleared" = "Listeden kaldırılan aktarım: %ld";
+"emptyAllTitle" = "Aktarım yok";
+"emptyAllMessage" = "Başlamak için bağlantı ekleyin, bir torrent açın ya da bir sunucuya bağlanın.";
+"emptyActiveTitle" = "Etkin aktarım yok";
+"emptyActiveMessage" = "Süren ve sırada bekleyen indirmeler ve yüklemeler burada görünür.";
+"emptySeedingTitle" = "Gönderilen torrent yok";
+"emptySeedingMessage" = "Bitmiş verisini başkalarıyla paylaşan torrentler burada görünür.";
+"emptyPausedTitle" = "Duraklatılan aktarım yok";
+"emptyPausedMessage" = "Duraklattığınız aktarımlar, siz sürdürene kadar burada bekler.";
+"emptyCompletedTitle" = "Biten aktarım yok";
+"emptyCompletedMessage" = "Biten indirmeler ve yüklemeler burada görünür.";
+"emptyFailedTitle" = "Hatalı aktarım yok";
+"emptyFailedMessage" = "Hatayla duran aktarımlar burada görünür; buradan yeniden deneyebilirsiniz.";
+"emptySearchTitle" = "“%@” için sonuç yok";
+"emptySearchMessage" = "“%@” listesinde bu aramayla eşleşen aktarım yok.";
+"emptyShowAll" = "Tüm Aktarımları Göster";
+"emptyClearSearch" = "Aramayı Temizle";

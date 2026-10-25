@@ -56,7 +56,6 @@
 "filterPaused" = "În pauză";
 "filterCompleted" = "Finalizate";
 "filterFailed" = "Eșuate";
-"emptyFilter" = "Niciun transfer aici.";
 "sidebarNearby" = "În această rețea";
 "nearbyFind" = "Găsește servere în această rețea";
 "nearbySearching" = "Se caută…";
@@ -625,3 +624,19 @@
 "removeAskButton" = "Elimină";
 "removeAskTrashButton" = "Elimină și mută datele în Coș";
 "toastCleared" = "Transferuri eliminate din listă: %ld";
+"emptyAllTitle" = "Niciun transfer";
+"emptyAllMessage" = "Adăugați linkuri, deschideți un torrent sau conectați-vă la un server pentru a începe.";
+"emptyActiveTitle" = "Niciun transfer în curs";
+"emptyActiveMessage" = "Descărcările și încărcările în curs sau în așteptare apar aici.";
+"emptySeedingTitle" = "Niciun torrent în partajare";
+"emptySeedingMessage" = "Torrentele care își partajează datele finalizate cu alții apar aici.";
+"emptyPausedTitle" = "Niciun transfer în pauză";
+"emptyPausedMessage" = "Transferurile pe care le întrerupeți așteaptă aici până le reluați.";
+"emptyCompletedTitle" = "Niciun transfer finalizat";
+"emptyCompletedMessage" = "Descărcările și încărcările finalizate apar aici.";
+"emptyFailedTitle" = "Niciun transfer eșuat";
+"emptyFailedMessage" = "Transferurile oprite de o eroare apar aici, de unde le puteți reîncerca.";
+"emptySearchTitle" = "Niciun rezultat pentru „%@”";
+"emptySearchMessage" = "Niciun transfer din „%@” nu corespunde acestei căutări.";
+"emptyShowAll" = "Afișează toate transferurile";
+"emptyClearSearch" = "Șterge căutarea";

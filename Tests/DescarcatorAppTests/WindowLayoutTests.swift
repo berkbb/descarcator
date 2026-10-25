@@ -78,6 +78,19 @@ import Testing
         }
     }
 
+    /// Kenar çubuğunda bir süzgece tıklamak (fare olaylarıyla) seçimi ve vurguyu değiştirir; ayrıntı alanında o süzgecin
+    /// içeriği ya da kendi boş hâli görünür, hiç aktarım yokken de (önceden her süzgeçte karşılama ekranı kalıyordu ve
+    /// tıklamak hiçbir şeyi değiştirmiyor gibiydi). Boş hâller ve eşleşmeyen arama her genişlikte istisnasız düzenlenir.
+    @Test(arguments: ["tr", "en", "ro"])
+    func sidebarFiltersChangeTheContentWhenClicked(language: String) async {
+        let widths = Self.widths
+        await #expect(processExitsWith: .success) { [language, widths = widths as [Int]] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 90) { _exit(97) }
+            let code = await MainActor.run { WindowLayoutHarness.runFilterClicks(language: language, widths: widths) }
+            exit(code)
+        }
+    }
+
     /// Uzak tarayıcının sayfaları (önceki sürümler…) küçük ekranlarda da sığar: uzun listeler kendi içinde kaydırılır.
     @Test(arguments: WindowLayoutHarness.Scenario.browserSheets, [560, 640, 760])
     func browserSheetsFitSmallScreens(scenario: WindowLayoutHarness.Scenario, screenHeight: Int) async {
@@ -449,6 +462,99 @@ enum WindowLayoutHarness {
         guard let content = window.contentView else { return nil }
         let candidates = tables(in: content).filter { $0.window != nil && $0.convert($0.bounds, to: nil).minX > 1 }
         return candidates.max { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+    }
+
+    /// Kenar çubuğu: en soldaki tablo.
+    static func sidebarTable(in window: NSWindow) -> NSTableView? {
+        guard let content = window.contentView else { return nil }
+        return tables(in: content).filter { $0.window != nil }.min { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+    }
+
+    /// Satıra tıklamanın tabloda yaptığı seçim değişikliği: `selectRowIndexes` tablonun temsilcisine tıklamadaki gibi
+    /// bildirilir ve SwiftUI seçim bağını günceller. Sentezlenmiş fare olayları kullanılmaz: test süreci etkin uygulama
+    /// olmadığından pencere anahtar olamaz ve ilk tıklama yalnızca pencereyi öne almaya harcanır.
+    static func click(_ table: NSTableView, row: Int) {
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+    }
+
+    private static func settle(_ window: NSWindow) {
+        for _ in 0..<3 {
+            window.layoutIfNeeded()
+            window.displayIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.12))
+        }
+    }
+
+    /// Kenar çubuğunun sağındaki alanın (ayrıntı) çizimi.
+    static func detailImage(_ window: NSWindow, sidebar: NSTableView) -> Data? {
+        guard let content = window.contentView else { return nil }
+        let edge = content.convert(sidebar.convert(sidebar.bounds, to: nil), from: nil).maxX + 1
+        let rect = NSRect(x: edge, y: 0, width: content.bounds.width - edge, height: content.bounds.height)
+        guard let rep = content.bitmapImageRepForCachingDisplay(in: rect) else { return nil }
+        content.cacheDisplay(in: rect, to: rep)
+        return rep.representation(using: .png, properties: [:])
+    }
+
+    /// Süzgeçlere tıklama, vurgu, içerik ve boş hâller.
+    /// - Returns: 0 başarı; 10 kenar çubuğu bulunamadı; 11 tıklama süzgeci seçmedi; 12 vurgu seçimi izlemedi;
+    ///   13 ayrıntı alanı değişmedi; 14 beklenmeyen boş hâl.
+    static func runFilterClicks(language: String, widths: [Int]) -> Int32 {
+        withMainWindow(language: language) { model, _ in
+            model.injectForPreview([])
+            model.sidebarSelection = .filter(.all)
+        } body: { window, model, _ in
+            settle(window)
+            guard let sidebar = sidebarTable(in: window), sidebar.selectedRow >= 0 else { return 10 }
+            let allRow = sidebar.selectedRow
+            func fail(_ code: Int32, _ message: String) -> Int32 {
+                FileHandle.standardError.write(Data("\(message)\n".utf8))
+                return code
+            }
+            // Hiç aktarım yok: her tıklama süzgeci seçer, vurgu izler, ayrıntı alanı değişir.
+            var previous = detailImage(window, sidebar: sidebar)
+            for (index, filter) in TransferFilter.allCases.enumerated().dropFirst() + [(0, .all)] {
+                click(sidebar, row: allRow + index)
+                settle(window)
+                guard model.sidebarSelection == .filter(filter) else {
+                    return fail(11, "click on \(filter) selected \(model.sidebarSelection)")
+                }
+                guard sidebar.selectedRow == allRow + index else { return fail(12, "highlight \(sidebar.selectedRow) for \(filter)") }
+                guard model.transferListEmptyState == (filter == .all ? .welcome : .filter(filter)) else {
+                    return fail(14, "\(filter): \(String(describing: model.transferListEmptyState))")
+                }
+                let image = detailImage(window, sidebar: sidebar)
+                guard image != nil, image != previous else { return fail(13, "detail did not change for \(filter)") }
+                previous = image
+            }
+            // Seçim koddan değişince (ör. "Tüm Aktarımları Göster") vurgu da izler.
+            model.injectForPreview([Transfer(id: TransferID(engine: .aria2, native: "p"), name: "paused.iso", status: .paused)])
+            for (index, filter) in TransferFilter.allCases.enumerated().reversed() {
+                model.sidebarSelection = .filter(filter)
+                settle(window)
+                guard sidebar.selectedRow == allRow + index else { return fail(12, "highlight \(sidebar.selectedRow) for set \(filter)") }
+                let expected: TransferListEmptyState? = [.all, .paused].contains(filter) ? nil : .filter(filter)
+                guard model.transferListEmptyState == expected else { return fail(14, "\(filter) with a paused transfer") }
+                for width in widths { layOut(window, width: width) }
+                layOut(window, width: 1120)
+            }
+            // Eşleşmeyen arama.
+            model.sidebarSelection = .filter(.paused)
+            settle(window)
+            let list = detailImage(window, sidebar: sidebar)
+            model.searchText = "a search that matches nothing in the list at all"
+            settle(window)
+            guard model.transferListEmptyState == .search(query: model.searchText, filter: .paused) else { return fail(14, "search") }
+            guard detailImage(window, sidebar: sidebar) != list else { return fail(13, "search result did not change") }
+            for width in widths { layOut(window, width: width) }
+            if let directory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"], let view = window.contentView,
+               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory)
+                    .appendingPathComponent("\(language)-window-empty-search.png"))
+            }
+            return 0
+        }
     }
 
     /// Aktarım satırları her genişlikte: liste pencerenin içinde ve her satır (düğmeleriyle) hücresinin genişliğine sığar.

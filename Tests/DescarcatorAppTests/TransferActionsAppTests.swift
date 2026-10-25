@@ -30,6 +30,82 @@ import Testing
     }
 }
 
+/// Süzgeçlerin boş hâlleri (motor gerekmez; aktarımlar modele doğrudan verilir).
+@Suite @MainActor struct TransferEmptyStateTests {
+    private func makeModel(_ language: String = "tr") throws -> (AppModel, AppSettings, () -> Void) {
+        let suite = "DescarcatorEmpty-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+        settings.language = AppLanguage(rawValue: language) ?? .tr
+        let model = AppModel(settings: settings, supportDirectory: support,
+                             keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")))
+        return (model, settings, {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: support)
+        })
+    }
+
+    private func transfer(_ name: String, _ status: TransferStatus) -> Transfer {
+        Transfer(id: TransferID(engine: .aria2, native: name), name: name, status: status)
+    }
+
+    /// Hiç aktarım yokken karşılama ekranı yalnızca "Tümü"ndedir; diğer süzgeçler kendi boş hâllerini gösterir
+    /// (önceden her süzgeçte karşılama ekranı çıkıyordu, tıklamak hiçbir şeyi değiştirmiyordu).
+    @Test func everyFilterShowsItsOwnEmptyState() throws {
+        let (model, _, cleanUp) = try makeModel()
+        defer { cleanUp() }
+        for filter in TransferFilter.allCases {
+            model.sidebarSelection = .filter(filter)
+            #expect(model.transferListEmptyState == (filter == .all ? .welcome : .filter(filter)), "\(filter)")
+        }
+        // Yalnızca duraklatılmış bir aktarım: "Duraklatıldı" ve "Tümü" listeyi, diğerleri kendi boş hâlini gösterir.
+        model.injectForPreview([transfer("a.iso", .paused)])
+        for filter in TransferFilter.allCases {
+            model.sidebarSelection = .filter(filter)
+            #expect(model.transferListEmptyState == ([.all, .paused].contains(filter) ? nil : .filter(filter)), "\(filter)")
+        }
+        // Durdurulan aktarım yalnızca "Tümü"nde.
+        model.injectForPreview([transfer("b.iso", .stopped)])
+        model.sidebarSelection = .filter(.all)
+        #expect(model.transferListEmptyState == nil)
+        model.sidebarSelection = .filter(.failed)
+        #expect(model.transferListEmptyState == .filter(.failed))
+        // Uzak tarayıcıda boş hâl yoktur.
+        model.sidebarSelection = .remote("sunucu")
+        #expect(model.transferListEmptyState == nil)
+    }
+
+    /// Eşleşmeyen arama bunu söyler; süzgeçte hiç aktarım yoksa süzgecin boş hâli gösterilir; boşluklar arama sayılmaz.
+    @Test func searchesWithoutMatchesSaySo() throws {
+        let (model, _, cleanUp) = try makeModel()
+        defer { cleanUp() }
+        model.injectForPreview([transfer("ubuntu.iso", .paused), transfer("debian.iso", .completed)])
+        model.sidebarSelection = .filter(.paused)
+        model.searchText = "  ubu "
+        #expect(model.transferListEmptyState == nil && model.visibleTransfers.map(\.name) == ["ubuntu.iso"])
+        model.searchText = "fedora"
+        #expect(model.transferListEmptyState == .search(query: "fedora", filter: .paused))
+        model.sidebarSelection = .filter(.all)
+        #expect(model.transferListEmptyState == .search(query: "fedora", filter: .all))
+        model.sidebarSelection = .filter(.failed)
+        #expect(model.transferListEmptyState == .filter(.failed))
+        model.searchText = "   "
+        #expect(model.transferListEmptyState == .filter(.failed))
+    }
+
+    /// Her süzgecin boş hâli kendi başlığını ve açıklamasını taşır (her dilde ayrı metinler).
+    @Test(arguments: ["tr", "en", "ro"])
+    func emptyStateTextsAreFilterSpecific(language: String) throws {
+        let (_, settings, cleanUp) = try makeModel(language)
+        defer { cleanUp() }
+        let titles = TransferFilter.allCases.map { settings.t($0.emptyTitleKey) }
+        let messages = TransferFilter.allCases.map { settings.t($0.emptyMessageKey) }
+        #expect(Set(titles).count == TransferFilter.allCases.count && Set(messages).count == TransferFilter.allCases.count)
+        #expect(!titles.contains { $0.hasPrefix("empty") }, "anahtar değil metin")
+    }
+}
+
 /// Aktarım listesinin işleri, gerçek motorlarla ve yalnızca bu Mac'te: HTTP yerel `rclone serve http`'den, torrentler
 /// izleyicisiz (eş yok), sunucu bağlantısı yerel bir klasörü gösteren alias. Çöp Sepeti yerine testin klasörü kullanılır.
 @Suite(.serialized, .enabled(if: allEnginesAvailable))
