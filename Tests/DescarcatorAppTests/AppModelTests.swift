@@ -459,7 +459,11 @@ struct AppModelTests {
         let torrentFile = fixture.root.appendingPathComponent("seed.torrent")
         try makeTorrent(name: "seed.bin", data: payload).write(to: torrentFile)
 
+        // Finder'dan açılan .torrent önce ekleme penceresine gelir (madde 23); "Ekle" ile eklenir.
         model.open([torrentFile])
+        #expect(model.addTorrentRequest?.items.map(\.displayName) == ["seed.bin"])
+        await model.addCurrentPendingTorrent()
+        #expect(model.addTorrentRequest == nil)
         let seeding = await waitUntil(model) { model.transfers.first?.status == .seeding }
         #expect(seeding)
         let id = try #require(model.transfers.first?.id)

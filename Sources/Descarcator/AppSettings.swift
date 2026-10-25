@@ -86,6 +86,8 @@ final class AppSettings {
         static let lastConnectionShown = "lastConnectionShown"
         static let connectionHistory = "connectionHistory"
         static let unsandboxedEngines = "unsandboxedEngines"
+        static let startAddedTorrents = "startAddedTorrents"
+        static let showAddTorrentWindow = "showAddTorrentWindow"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -93,7 +95,7 @@ final class AppSettings {
             customEnginePaths, remoteStartFolders, confirmDisconnect, discoverNearbyServers, keepRemoteVersions,
             mountFolderPath, mountCachePath, mountReadOnly, mountCacheMaxAgeDays, mountCacheMaxSizeGB, remountAtLaunch,
             mountedVolumes, notifyVolumes, mountSkipDotFiles, reopenLastConnection, lastConnection, lastConnectionPath,
-            lastConnectionShown, connectionHistory, unsandboxedEngines,
+            lastConnectionShown, connectionHistory, unsandboxedEngines, startAddedTorrents, showAddTorrentWindow,
         ]
     }
 
@@ -138,6 +140,10 @@ final class AppSettings {
     var downloadLimitKB: Int { didSet { defaults.set(downloadLimitKB, forKey: Key.downloadLimitKB) } }
     var uploadLimitKB: Int { didSet { defaults.set(uploadLimitKB, forKey: Key.uploadLimitKB) } }
     /// Torrent gönderimi bu orana ulaşınca durur.
+    /// Eklenen torrentler hemen başlar (Transmission'ın start-added-torrents'i; ekleme penceresinde varsayılan).
+    var startAddedTorrents: Bool { didSet { defaults.set(startAddedTorrents, forKey: Key.startAddedTorrents) } }
+    /// .torrent dosyaları ve magnet bağlantıları açılınca ekleme penceresi gösterilir (klasör, dosyalar, başlatma).
+    var showAddTorrentWindow: Bool { didSet { defaults.set(showAddTorrentWindow, forKey: Key.showAddTorrentWindow) } }
     var seedRatioEnabled: Bool { didSet { defaults.set(seedRatioEnabled, forKey: Key.seedRatioEnabled) } }
     var seedRatioLimit: Double { didSet { defaults.set(seedRatioLimit, forKey: Key.seedRatioLimit) } }
     var peerPort: Int { didSet { defaults.set(peerPort, forKey: Key.peerPort) } }
@@ -221,6 +227,8 @@ final class AppSettings {
         connectionsPerServer = Self.clamp(defaults.object(forKey: Key.connectionsPerServer) as? Int ?? 8, Self.connectionsRange)
         downloadLimitKB = Self.clamp(defaults.object(forKey: Key.downloadLimitKB) as? Int ?? 0, Self.speedLimitRange)
         uploadLimitKB = Self.clamp(defaults.object(forKey: Key.uploadLimitKB) as? Int ?? 0, Self.speedLimitRange)
+        startAddedTorrents = defaults.object(forKey: Key.startAddedTorrents) as? Bool ?? true
+        showAddTorrentWindow = defaults.object(forKey: Key.showAddTorrentWindow) as? Bool ?? true
         seedRatioEnabled = defaults.object(forKey: Key.seedRatioEnabled) as? Bool ?? false
         seedRatioLimit = min(max(defaults.object(forKey: Key.seedRatioLimit) as? Double ?? 2, 0.1), 100)
         peerPort = Self.clamp(defaults.object(forKey: Key.peerPort) as? Int ?? 51413, Self.peerPortRange)
@@ -279,6 +287,8 @@ final class AppSettings {
         connectionsPerServer = 8
         downloadLimitKB = 0
         uploadLimitKB = 0
+        startAddedTorrents = true
+        showAddTorrentWindow = true
         seedRatioEnabled = false
         seedRatioLimit = 2
         peerPort = 51413
@@ -327,7 +337,8 @@ final class AppSettings {
         TransmissionConfiguration.Settings(
             downloadQueueSize: maxActiveDownloads, downloadLimit: Int64(downloadLimitKB) * 1000,
             uploadLimit: Int64(uploadLimitKB) * 1000, seedRatioLimit: seedRatioEnabled ? seedRatioLimit : nil,
-            peerPort: peerPort, portForwarding: portForwarding, dht: dht, pex: pex, lpd: lpd, encryption: encryption
+            peerPort: peerPort, portForwarding: portForwarding, dht: dht, pex: pex, lpd: lpd, encryption: encryption,
+            startAddedTorrents: startAddedTorrents
         )
     }
 

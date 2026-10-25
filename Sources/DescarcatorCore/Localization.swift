@@ -113,6 +113,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case inspectorTabOptions, torrentOptionsSpeed, torrentLimitDownload, torrentLimitUpload, torrentHonorsGlobal
     case torrentBandwidthPriority, torrentOptionsSeeding, torrentSeedRatio, torrentSeedIdle, seedLimitGlobal
     case seedLimitCustom, seedLimitUnlimited, torrentIdleMinutes, torrentOptionsNote, torrentOptionsUnavailable
+    // Torrent ekleme penceresi
+    case addTorrentTitle, addTorrentQueue, addTorrentFilesSummary, addTorrentSelected, addTorrentDeselectAll
+    case addTorrentNoFiles, addTorrentMagnetNote, addTorrentPrivate, addTorrentStartNow, addTorrentAdd, addTorrentSkip
+    case settingsAddingTorrents, settingsStartAdded, settingsShowAddWindow, settingsShowAddWindowNote
     // Bağlantı ekleme
     case addLinksTitle, addLinksSubtitle, addLinksDestination, addLinksAdd, addLinksUnsupported, linkMagnet
     case linkTorrentURL, linkTorrentFile, linkMetalink, linkWeb, linkUnsupported

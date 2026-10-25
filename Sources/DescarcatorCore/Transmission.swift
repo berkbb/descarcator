@@ -84,7 +84,8 @@ public actor TransmissionClient {
     static func addArguments(_ source: [String: JSONValue], _ directory: URL, paused: Bool) -> JSONValue {
         var arguments = source
         arguments["download-dir"] = .string(directory.path)
-        if paused { arguments["paused"] = true }
+        // Her zaman açıkça gönderilir: daemon'un `start-added-torrents` ayarına bırakılmaz.
+        arguments["paused"] = .bool(paused)
         return .object(arguments)
     }
 
@@ -247,10 +248,12 @@ public enum TransmissionConfiguration {
         public var pex: Bool
         public var lpd: Bool
         public var encryption: Encryption
+        /// Eklenen torrentler hemen başlar (madde 23). Uygulama her eklemede durumu açıkça gönderir; ayar daemon'a da yazılır.
+        public var startAddedTorrents: Bool
 
         public init(downloadQueueSize: Int = 5, downloadLimit: Int64 = 0, uploadLimit: Int64 = 0, seedRatioLimit: Double? = nil,
                     peerPort: Int = 51413, portForwarding: Bool = true, dht: Bool = true, pex: Bool = true, lpd: Bool = true,
-                    encryption: Encryption = .preferred) {
+                    encryption: Encryption = .preferred, startAddedTorrents: Bool = true) {
             self.downloadQueueSize = downloadQueueSize
             self.downloadLimit = downloadLimit
             self.uploadLimit = uploadLimit
@@ -261,6 +264,7 @@ public enum TransmissionConfiguration {
             self.pex = pex
             self.lpd = lpd
             self.encryption = encryption
+            self.startAddedTorrents = startAddedTorrents
         }
 
         /// Çalışırken değiştirilebilen değerler (settings.json ile aynı adlar). Hız sınırları KB/sn'dir (1000 bayt).
@@ -282,6 +286,7 @@ public enum TransmissionConfiguration {
                 "pex-enabled": .bool(pex),
                 "lpd-enabled": .bool(lpd),
                 "encryption": .string(["tolerated", "preferred", "required"][encryption.rawValue]),
+                "start-added-torrents": .bool(startAddedTorrents),
             ]
         }
     }
@@ -306,7 +311,6 @@ public enum TransmissionConfiguration {
             // Yarım dosyalar indirme klasöründe ".part" uzantısıyla durur; başka bir klasöre (ör. ~/Downloads) yazılmaz.
             "incomplete-dir-enabled": false,
             "rename-partial-files": true,
-            "start-added-torrents": true,
             "trash-original-torrent-files": false,
             "watch-dir-enabled": false,
             "script-torrent-added-enabled": false,
@@ -407,5 +411,5 @@ public actor TransmissionService {
 }
 
 extension Array {
-    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+    public subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

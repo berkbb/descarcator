@@ -195,6 +195,13 @@ private struct TorrentSettings: View {
     var body: some View {
         @Bindable var settings = settings
         Form {
+            Section(settings.t(.settingsAddingTorrents)) {
+                Toggle(settings.t(.settingsStartAdded), isOn: $settings.startAddedTorrents)
+                Toggle(isOn: $settings.showAddTorrentWindow) {
+                    Text(settings.t(.settingsShowAddWindow))
+                    Text(settings.t(.settingsShowAddWindowNote))
+                }
+            }
             Section {
                 Toggle(settings.t(.settingsSeedRatio), isOn: $settings.seedRatioEnabled)
                 if settings.seedRatioEnabled {
@@ -228,6 +235,7 @@ private struct TorrentSettings: View {
         }
         .formStyle(.grouped)
         .onChange(of: settings.seedRatioEnabled) { model.applyEngineSettings() }
+        .onChange(of: settings.startAddedTorrents) { model.applyEngineSettings() }
         .onChange(of: settings.seedRatioLimit) { model.applyEngineSettings() }
         .onChange(of: settings.peerPort) { _, port in
             let clamped = min(max(port, AppSettings.peerPortRange.lowerBound), AppSettings.peerPortRange.upperBound)

@@ -559,6 +559,7 @@ import Testing
         #expect(records[1].direction == .download && records[1].rclone?.srcFs == "a:")
         // Daha yeni alanlar (İndirince aç, üzerine yazma ve sürüm seçenekleri) yoksa varsayılanlarla okunur.
         #expect(!records[0].openWhenDone && !records[1].openWhenDone)
+        #expect(!records[0].staysPausedAfterFolderAccess && !records[1].staysPausedAfterFolderAccess)
         #expect(records[1].rclone?.backup == nil && records[1].rclone?.replaces == nil && records[1].rclone?.onlyMissing == nil)
     }
 

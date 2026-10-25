@@ -201,6 +201,11 @@ extension AppModel {
             if waitsForFolderAccess(record) { continue }
             records[id]?.note = nil
             recordsDirty = true
+            // Ekleme penceresinde "Hemen başlat" kapalıydı: izin geldi, torrent duraklatılmış kalır.
+            if record.staysPausedAfterFolderAccess {
+                records[id]?.staysPausedAfterFolderAccess = false
+                continue
+            }
             switch kind {
             case .aria2: try? await aria2.client?.unpause(id.native)
             case .transmission: try? await transmission.client?.start([id.native])

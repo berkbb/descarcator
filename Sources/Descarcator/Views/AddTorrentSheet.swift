@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import DescarcatorCore
+import SwiftUI
+
+/// Torrent ekleme penceresi (madde 23): sıradaki her .torrent dosyası ve magnet bağlantısı için hedef klasör, dosya seçimi
+/// ve öncelikleri (yalnızca .torrent dosyalarında; magnetin dosya listesi eklendikten sonra gelir) ve "Hemen başlat".
+/// Sabit genişlikli bir sayfadır; dosya listesi ekran yüksekliğine göre sınırlanır ve kendi içinde kaydırılır.
+struct AddTorrentSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.sheetScreenHeight) private var screenHeight
+    @State private var isAdding = false
+
+    static let width: CGFloat = 620
+    /// Sayfada dosya listesinin dışında kalan bölümler için ayrılan yükseklik (başlık, klasör, seçenekler, düğmeler,
+    /// boşluklar, pencere çerçevesi).
+    static let chromeHeight: CGFloat = 330
+    static let listHeight: CGFloat = 300
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let item = model.currentPendingTorrent {
+                header(item)
+                destination(item)
+                if item.isMagnet {
+                    Text(settings.t(.addTorrentMagnetNote))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(6)
+                } else {
+                    files(item)
+                }
+                Toggle(settings.t(.addTorrentStartNow), isOn: Binding(
+                    get: { item.startNow },
+                    set: { value in model.updateCurrentPendingTorrent { $0.startNow = value } }
+                ))
+                .accessibilityIdentifier("descarcator.addTorrent.startNow")
+                buttons(item)
+            }
+        }
+        .padding(20)
+        .frame(width: Self.width)
+    }
+
+    private func header(_ item: PendingTorrent) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: item.isMagnet ? "link" : "doc.badge.plus")
+                .font(.title2)
+                .foregroundStyle(.tint)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(settings.t(.addTorrentTitle)).font(.headline)
+                    Spacer()
+                    if let count = model.addTorrentRequest?.items.count, count > 1 {
+                        Text(settings.t(.addTorrentQueue, 1, count))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Text(OpenSafety.visibleName(item.displayName))
+                    .font(.callout)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(OpenSafety.visibleName(item.displayName))
+                if case .file(_, _, let info) = item.source {
+                    Text(settings.t(.addTorrentFilesSummary, info.files.count, settings.bytes(info.totalSize))
+                         + (info.isPrivate ? "  " + settings.t(.addTorrentPrivate) : ""))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+        }
+    }
+
+    private func destination(_ item: PendingTorrent) -> some View {
+        HStack {
+            Text(settings.t(.addLinksDestination))
+                .foregroundStyle(.secondary)
+            Text(OpenSafety.visibleName(item.destination.path))
+                .lineLimit(1)
+                .truncationMode(.head)
+                .help(item.destination.path)
+            Spacer()
+            Button(settings.t(.buttonChoose)) {
+                if let chosen = TorrentPanels.chooseFolder(settings: settings, current: item.destination) {
+                    model.updateCurrentPendingTorrent { $0.destination = chosen }
+                }
+            }
+            .accessibilityIdentifier("descarcator.addTorrent.chooseFolder")
+        }
+        .font(.callout)
+    }
+
+    private func files(_ item: PendingTorrent) -> some View {
+        let height = min(Self.listHeight, SheetHeight.limit(screenHeight: screenHeight, chrome: Self.chromeHeight))
+        let chosen = item.wanted.filter { $0 }.count
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(settings.t(.addTorrentSelected, chosen, settings.bytes(item.selectedSize)))
+                    .font(.caption)
+                    .foregroundStyle(chosen == 0 ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    .lineLimit(1)
+                Spacer()
+                Button(settings.t(.filesSelectAll)) { model.updateCurrentPendingTorrent { $0.wanted = $0.wanted.map { _ in true } } }
+                    .disabled(chosen == item.wanted.count)
+                    .accessibilityIdentifier("descarcator.addTorrent.selectAll")
+                Button(settings.t(.addTorrentDeselectAll)) { model.updateCurrentPendingTorrent { $0.wanted = $0.wanted.map { _ in false } } }
+                    .disabled(chosen == 0)
+                    .accessibilityIdentifier("descarcator.addTorrent.deselectAll")
+            }
+            .controlSize(.small)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(item.files.enumerated()), id: \.offset) { index, file in
+                        fileRow(file, index: index, item: item)
+                    }
+                }
+                .padding(.vertical, 6)
+                .padding(.horizontal, 8)
+            }
+            .frame(height: height)
+            .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+        }
+    }
+
+    private func fileRow(_ file: TorrentMetainfo.File, index: Int, item: PendingTorrent) -> some View {
+        let wanted = item.wanted[safe: index] ?? true
+        let priority = item.priorities[safe: index] ?? .normal
+        return HStack(spacing: 8) {
+            Toggle(settings.t(.fileDownloadToggle), isOn: Binding(
+                get: { wanted },
+                set: { value in model.updateCurrentPendingTorrent { if $0.wanted.indices.contains(index) { $0.wanted[index] = value } } }
+            ))
+            .toggleStyle(.checkbox)
+            .labelsHidden()
+            .accessibilityIdentifier("descarcator.addTorrent.file")
+            Text(OpenSafety.visibleName(file.path))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .foregroundStyle(wanted ? .primary : .tertiary)
+                .help(OpenSafety.visibleName(file.path))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(settings.bytes(file.length))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .lineLimit(1)
+            Picker(settings.t(.filePriority), selection: Binding(
+                get: { priority },
+                set: { value in model.updateCurrentPendingTorrent { if $0.priorities.indices.contains(index) { $0.priorities[index] = value } } }
+            )) {
+                ForEach(TorrentPriority.menuOrder, id: \.self) { Text(settings.t($0.titleKey)).tag($0) }
+            }
+            .labelsHidden()
+            .frame(width: 110)
+            .help(settings.t(.filePriorityHelp, settings.t(priority.titleKey)))
+        }
+        .font(.callout)
+    }
+
+    private func buttons(_ item: PendingTorrent) -> some View {
+        HStack {
+            if !item.canAdd {
+                Label(settings.t(.addTorrentNoFiles), systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+            }
+            if isAdding { ProgressView().controlSize(.small) }
+            Spacer()
+            Button(settings.t(.buttonCancel), role: .cancel) { model.cancelAddTorrents() }
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("descarcator.addTorrent.cancel")
+            if (model.addTorrentRequest?.items.count ?? 0) > 1 {
+                Button(settings.t(.addTorrentSkip)) { model.skipCurrentPendingTorrent() }
+                    .accessibilityIdentifier("descarcator.addTorrent.skip")
+            }
+            Button(settings.t(.addTorrentAdd)) {
+                isAdding = true
+                Task {
+                    await model.addCurrentPendingTorrent()
+                    isAdding = false
+                }
+            }
+            .keyboardShortcut(.defaultAction)
+            .buttonStyle(.glassProminent)
+            .disabled(!item.canAdd || isAdding || model.engineStates[.transmission]?.isRunning != true)
+            .accessibilityIdentifier("descarcator.addTorrent.add")
+        }
+    }
+}

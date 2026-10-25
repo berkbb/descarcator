@@ -36,7 +36,8 @@ func makeMultiFileTorrent(name: String, files: [(path: String, data: Data)], pie
 @Suite(.serialized, .enabled(if: allEnginesAvailable))
 @MainActor
 struct TorrentAppTests {
-    static let first = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 13) })
+    /// Parça sınırında biter (18 × 16 KiB): ikinci dosyayla parça paylaşmaz, yalnızca ilk dosya diskteyken tamdır.
+    static let first = Data((0..<294_912).map { UInt8(truncatingIfNeeded: $0 &* 13) })
     static let second = Data((0..<40_000).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ 3) })
 
     /// Diskte verisi olan iki dosyalı torrent: Ayrıntılar açıkken dosyalar okunur, bir dosyanın seçimi kaldırılır ve
@@ -94,5 +95,107 @@ struct TorrentAppTests {
         let stored = TransmissionMapper.detail(from: try #require(try await client.torrents(fields: TransmissionClient.detailFields,
                                                                                              hashes: [hash]).first))
         #expect(stored.options == options)
+    }
+
+    /// Ekleme penceresi (madde 23): Finder'dan açılan .torrent pencerede gösterilir; kum havuzunun dışındaki yeni bir
+    /// klasör seçilir (Transmission boşta: izinle hemen yeniden başlatılır), bir dosyanın seçimi kaldırılır, öbürünün
+    /// önceliği yükseltilir. Torrent duraklatılmış eklenir, seçim yazılır, sonra başlar ve diskteki seçili dosyayı gönderir.
+    @Test func addWindowAddsPausedChoosesFilesThenStarts() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let elsewhere = fixture.root.appendingPathComponent("Başka klasör", isDirectory: true)
+        let (torrent, hash) = makeMultiFileTorrent(name: "seçmeli", files: [("a.bin", Self.first), ("b.bin", Self.second)])
+        try FileManager.default.createDirectory(at: elsewhere.appendingPathComponent("seçmeli"), withIntermediateDirectories: true)
+        try Self.first.write(to: elsewhere.appendingPathComponent("seçmeli/a.bin"))
+        let file = fixture.root.appendingPathComponent("seçmeli.torrent")
+        try torrent.write(to: file)
+        let daemonBefore = await model.transmission.pid
+
+        model.open([file])
+        let item = try #require(model.currentPendingTorrent)
+        #expect(item.files.map(\.path) == ["seçmeli/a.bin", "seçmeli/b.bin"] && item.startNow && item.destination == fixture.downloads)
+        #expect(model.transfers.isEmpty, "pencere onaylanmadan hiçbir şey eklenmez")
+        model.updateCurrentPendingTorrent {
+            $0.destination = elsewhere
+            $0.wanted[1] = false
+            $0.priorities[0] = .high
+        }
+        await model.addCurrentPendingTorrent()
+        #expect(model.addTorrentRequest == nil)
+        let id = TransferID(engine: .transmission, native: hash)
+        #expect(await model.transmission.pid != daemonBefore, "klasör izni için yeniden başlatıldı")
+        #expect(await waitUntil(model) { model.transfer(id)?.status == .seeding })
+        #expect(model.transfer(id)?.directory?.path == elsewhere.path)
+        let client = try #require(await model.transmission.client)
+        let detail = TransmissionMapper.detail(from: try #require(try await client.torrents(fields: TransmissionClient.detailFields,
+                                                                                             hashes: [hash]).first))
+        #expect(detail.files.map(\.isWanted) == [true, false] && detail.files.map(\.priority) == [.high, .normal])
+        #expect(!FileManager.default.fileExists(atPath: elsewhere.appendingPathComponent("seçmeli/b.bin").path))
+        // Diskte zaten olan veri indirilmedi: karantinaya alınmaz.
+        #expect(DownloadQuarantine.value(of: elsewhere.appendingPathComponent("seçmeli/a.bin")) == nil)
+    }
+
+    /// Transmission meşgulken (eşsiz bir magnet bilgi bekliyor) yeni klasöre eklenen torrentler duraklatılmış bekler ve
+    /// "klasör izni bekleniyor" der. Motor boşalınca izinle yeniden başlatılır: "Hemen başlat" seçili olan başlar, seçili
+    /// olmayan duraklatılmış kalır. Ayarlar'da "hemen başlat" kapalıysa Bağlantı Ekle'den gelen torrent de duraklatılmış eklenir.
+    @Test func addWindowCooperatesWithTheSandboxGrantFlow() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        // Eşi olmayan magnet: başlatılınca bilgi bekler (motor meşgul sayılır). Ağa çıkılmaz: izleyici yok, DHT/PEX/LPD kapalı.
+        let busyHash = "0123456789abcdef0123456789abcdef01234567"
+        let magnet = "magnet:?xt=urn:btih:\(busyHash)&dn=Bekleyen"
+        model.open([try #require(URL(string: magnet))])
+        let pending = try #require(model.currentPendingTorrent)
+        #expect(pending.isMagnet && pending.displayName == "Bekleyen" && pending.files.isEmpty)
+        await model.addCurrentPendingTorrent()
+        let busy = TransferID(engine: .transmission, native: busyHash)
+        #expect(await waitUntil(model) { model.transfer(busy)?.status == .fetchingMetadata })
+        #expect(model.transfer(busy)?.source == magnet)
+
+        let folder = fixture.root.appendingPathComponent("Yeni klasör", isDirectory: true)
+        let (held, heldHash) = makeMultiFileTorrent(name: "bekletilen", files: [("x.bin", Self.second)])
+        let (started, startedHash) = makeMultiFileTorrent(name: "başlayan", files: [("y.bin", Self.second)])
+        let heldFile = fixture.root.appendingPathComponent("bekletilen.torrent")
+        let startedFile = fixture.root.appendingPathComponent("başlayan.torrent")
+        try held.write(to: heldFile)
+        try started.write(to: startedFile)
+        model.open([heldFile, startedFile])
+        #expect(model.addTorrentRequest?.items.count == 2)
+        model.updateCurrentPendingTorrent {
+            $0.destination = folder
+            $0.startNow = false
+        }
+        await model.addCurrentPendingTorrent()
+        model.updateCurrentPendingTorrent { $0.destination = folder }
+        await model.addCurrentPendingTorrent()
+        #expect(model.addTorrentRequest == nil)
+        let heldID = TransferID(engine: .transmission, native: heldHash)
+        let startedID = TransferID(engine: .transmission, native: startedHash)
+        #expect(model.records[heldID]?.note == .waitingForFolderAccess && model.records[heldID]?.staysPausedAfterFolderAccess == true)
+        #expect(model.records[startedID]?.note == .waitingForFolderAccess && model.records[startedID]?.staysPausedAfterFolderAccess == false)
+        #expect(await waitUntil(model) { model.transfer(heldID)?.status == .paused && model.transfer(startedID)?.status == .paused })
+
+        // Motor boşalır: izinle yeniden başlatılır; yalnızca "Hemen başlat" seçili olan başlar.
+        model.requestRemove([busy], trashData: false)
+        let released = await waitUntil(model) {
+            model.records[heldID]?.note == nil && model.records[startedID]?.note == nil
+                && model.transfer(startedID).map { $0.status != .paused } == true
+        }
+        #expect(released)
+        #expect(model.transfer(heldID)?.status == .paused, "hemen başlatılmayan torrent duraklatılmış kalır")
+        #expect(model.records[heldID]?.staysPausedAfterFolderAccess == false)
+
+        // "Eklenen torrentleri hemen başlat" kapalı: Bağlantı Ekle'den gelen torrent duraklatılmış eklenir.
+        fixture.settings.startAddedTorrents = false
+        let (plain, plainHash) = makeMultiFileTorrent(name: "düz", files: [("z.bin", Self.second)])
+        let plainFile = fixture.root.appendingPathComponent("düz.torrent")
+        try plain.write(to: plainFile)
+        _ = await model.add([try #require(LinkClassifier.classify(plainFile.path))], directory: fixture.downloads)
+        let plainID = TransferID(engine: .transmission, native: plainHash)
+        #expect(await waitUntil(model) { model.transfer(plainID)?.status == .paused })
     }
 }

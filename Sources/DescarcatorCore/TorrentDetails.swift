@@ -239,6 +239,20 @@ public enum TorrentFileChoice {
     }
 
     static func indices(_ values: [Int]) -> JSONValue { .array(values.map { .number(Double($0)) }) }
+
+    /// Eklemeden önce .torrent dosyasından okunan listedeki seçimi daemon'un listesine taşır. Transmission dosyaları aynı
+    /// sırayla listeler; sayılar tutmazsa yola göre eşlenir, eşlenemeyen dosya seçili ve normal öncelikli kalır.
+    /// - Returns: Daemon sırasıyla seçim ve öncelikler.
+    public static func mapped(paths: [String], wanted: [Bool], priorities: [TorrentPriority], onto daemon: [String])
+        -> (wanted: [Bool], priorities: [TorrentPriority]) {
+        if paths.count == daemon.count {
+            return (daemon.indices.map { wanted[safe: $0] ?? true }, daemon.indices.map { priorities[safe: $0] ?? .normal })
+        }
+        var byPath: [String: Int] = [:]
+        for (index, path) in paths.enumerated() where byPath[path] == nil { byPath[path] = index }
+        return (daemon.map { byPath[$0].flatMap { wanted[safe: $0] } ?? true },
+                daemon.map { byPath[$0].flatMap { priorities[safe: $0] } ?? .normal })
+    }
 }
 
 extension TransmissionMapper {

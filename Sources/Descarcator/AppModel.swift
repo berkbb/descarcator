@@ -305,6 +305,8 @@ final class AppModel {
 
     // MARK: Sayfalar ve bildirimler
     var addLinksRequest: AddLinksRequest?
+    /// Torrent ekleme penceresi (madde 23): sıradaki .torrent dosyaları ve magnet bağlantıları.
+    var addTorrentRequest: AddTorrentRequest?
     var newConnectionRequest: NewConnectionRequest?
     var newFolderPrompt = false
     var newFilePrompt = false
@@ -687,7 +689,7 @@ final class AppModel {
         notify(title: settings.t(.notifyFailedTitle), body: OpenSafety.visibleName(record.name), id: record.id)
     }
 
-    private func saveRecords(force: Bool = false) {
+    func saveRecords(force: Bool = false) {
         guard recordsDirty || force else { return }
         // İlerleme her saniye değişir; dosya en çok 5 saniyede bir yazılır (durum değişimleri de bu aralıkta kalır).
         guard force || Date().timeIntervalSince(lastSave) >= 5 else { return }
@@ -879,7 +881,9 @@ final class AppModel {
                     }
                 case .magnet, .torrentURL, .torrentFile:
                     guard let client = await transmission.client else { throw EngineError.notFound(.transmission) }
-                    let paused = waits[.transmission] == true
+                    // "Eklenen torrentleri hemen başlat" kapalıysa duraklatılmış eklenir (klasör izni gelince de öyle kalır).
+                    let starts = settings.startAddedTorrents
+                    let paused = waits[.transmission] == true || !starts
                     let result = link.kind == .torrentFile
                         ? try await client.add(metainfo: try Self.readSmallFile(URL(fileURLWithPath: link.text)), directory: directory,
                                                paused: paused)
@@ -890,7 +894,8 @@ final class AppModel {
                     }
                     insertRecord(TransferRecord(id: TransferID(engine: .transmission, native: result.hash), name: result.name,
                                                 status: .fetchingMetadata, source: link.kind == .torrentFile ? nil : link.text,
-                                                directory: directory.path, note: note(.transmission)))
+                                                directory: directory.path, note: note(.transmission),
+                                                staysPausedAfterFolderAccess: waits[.transmission] == true && !starts))
                 case .unsupported:
                     failed.append(link)
                     continue
@@ -922,6 +927,7 @@ final class AppModel {
         if var existing = records[record.id] {
             existing.status = record.status
             existing.note = record.note
+            existing.staysPausedAfterFolderAccess = record.staysPausedAfterFolderAccess
             records[record.id] = existing
         } else {
             records[record.id] = record
@@ -957,6 +963,12 @@ final class AppModel {
         }
         guard !links.isEmpty || !other.isEmpty else { return }
         presentMainWindow()
+        // .torrent dosyaları ve magnet bağlantıları önce ekleme penceresinde gösterilir (klasör, dosyalar, başlatma).
+        if settings.showAddTorrentWindow {
+            let torrents = links.filter { $0.kind == .torrentFile || $0.kind == .magnet }
+            links.removeAll { $0.kind == .torrentFile || $0.kind == .magnet }
+            links += beginAddTorrents(torrents)
+        }
         let directory = settings.downloadDirectory
         if !links.isEmpty { Task { await add(links, directory: directory) } }
         if !other.isEmpty { addLinksRequest = AddLinksRequest(text: other.joined(separator: "\n"), directory: directory) }
@@ -1024,6 +1036,8 @@ final class AppModel {
                             try await aria2.client?.unpause(transfer.id.native)
                         }
                     case .transmission:
+                        // Elle sürdürülen torrent klasör izni gelince başlar.
+                        records[transfer.id]?.staysPausedAfterFolderAccess = false
                         if await !mustWaitForFolderAccess(transfer) { try await transmission.client?.start([transfer.id.native]) }
                     case .rclone:
                         records[transfer.id]?.status = .queued

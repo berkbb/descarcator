@@ -76,6 +76,60 @@ enum TransmissionFixtures {
         #expect(TorrentOptions.limitWhenEnabling(1) == 100 && TorrentOptions.limitWhenEnabling(250) == 250)
     }
 
+    /// .torrent dosyası eklemeden önce okunur: ad, dosyalar (Transmission'daki gibi "ad/yol"), boyut ve bilgi özeti.
+    @Test func parsesTorrentFilesBeforeAdding() throws {
+        let single = pseudoRandomData(count: 50_000, seed: 3)
+        let singleTorrent = TorrentFixture.make(name: "tek.iso", data: single)
+        let one = try TorrentMetainfo.parse(singleTorrent)
+        #expect(one.name == "tek.iso" && one.files == [.init(path: "tek.iso", length: 50_000)])
+        #expect(one.infoHash == TorrentFixture.infoHash(of: singleTorrent, name: "tek.iso", data: single))
+        #expect(!one.isPrivate)
+
+        let (multi, hash) = TorrentFixture.makeMultiFile(name: "albüm", files: [("1.flac", Data(count: 10)), ("Disk 2/2.flac", Data(count: 20))],
+                                                         trackers: ["http://127.0.0.1:9/announce"])
+        let many = try TorrentMetainfo.parse(multi)
+        #expect(many.files.map(\.path) == ["albüm/1.flac", "albüm/Disk 2/2.flac"])
+        #expect(many.totalSize == 30 && many.infoHash == hash)
+
+        // Yalnızca v2: dosya ağacı (sıralı anahtarlar); tek dosyada yol yalnızca ad.
+        let v2 = try TorrentMetainfo.parse(Data("d4:infod9:file treed1:ad1:cd0:d6:lengthi7eeee1:bd0:d6:lengthi5eeee12:meta versioni2e4:name1:t7:privatei1eee".utf8))
+        #expect(v2.files.map(\.path) == ["t/a/c", "t/b"] && v2.files.map(\.length) == [7, 5])
+        #expect(v2.infoHash == nil && v2.isPrivate)
+
+        // Bozuk, bilgisiz ve aşırı iç içe dosyalar reddedilir; yığın taşmaz.
+        #expect(throws: TorrentMetainfo.ParseError.self) { try TorrentMetainfo.parse(Data("d4:infod4:name".utf8)) }
+        #expect(throws: TorrentMetainfo.ParseError.noInfo) { try TorrentMetainfo.parse(Data("d3:fooi1ee".utf8)) }
+        #expect(throws: TorrentMetainfo.ParseError.self) { try TorrentMetainfo.parse(Data("d4:info99999999:xe".utf8)) }
+        let deep = Data("d4:info".utf8) + Data(repeating: UInt8(ascii: "l"), count: 10_000) + Data(repeating: UInt8(ascii: "e"), count: 10_001)
+        #expect(throws: TorrentMetainfo.ParseError.tooDeep) { try TorrentMetainfo.parse(deep) }
+
+        let magnet = MagnetInfo("magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01&dn=Bir%20ad&tr=udp://x")
+        #expect(magnet.name == "Bir ad" && magnet.infoHash == "abcdef0123456789abcdef0123456789abcdef01")
+        #expect(MagnetInfo("magnet:?xt=urn:btih:abc").name == nil)
+    }
+
+    /// Penceredeki seçim daemon'un listesine sırayla, sayılar tutmazsa yola göre taşınır.
+    @Test func mapsTheChoiceOntoTheDaemonList() {
+        let same = TorrentFileChoice.mapped(paths: ["t/a", "t/b"], wanted: [false, true], priorities: [.high, .low], onto: ["t/a", "t/b_"])
+        #expect(same.wanted == [false, true] && same.priorities == [.high, .low])
+        let other = TorrentFileChoice.mapped(paths: ["t/a", "t/b", "t/c"], wanted: [true, false, true], priorities: [.normal, .low, .high],
+                                             onto: ["t/c", "t/b"])
+        #expect(other.wanted == [true, false] && other.priorities == [.high, .low])
+    }
+
+    /// "Eklenen torrentleri hemen başlat" daemon'a yazılır; `torrent-add` duraklatmayı her zaman açıkça gönderir.
+    @Test func startAddedTorrentsIsASettingAndAddAlwaysSendsPaused() {
+        let off = TransmissionConfiguration.Settings(startAddedTorrents: false)
+        #expect(off.sessionValues["start-added-torrents"] == false)
+        let file = TransmissionConfiguration.settings(existing: ["start-added-torrents": true], port: 1, user: "u", password: "p",
+                                                      downloadDirectory: URL(fileURLWithPath: "/tmp"), settings: off)
+        #expect(file["start-added-torrents"] == false)
+        #expect(TransmissionConfiguration.Settings().sessionValues["start-added-torrents"] == true)
+        let directory = URL(fileURLWithPath: "/tmp")
+        #expect(TransmissionClient.addArguments(["filename": "x"], directory, paused: false)["paused"] == false)
+        #expect(TransmissionClient.addArguments(["filename": "x"], directory, paused: true)["paused"] == true)
+    }
+
     /// Boş bir `files-wanted` / `files-unwanted` dizisi Transmission'da "bütün dosyalar" demektir: hiç gönderilmez.
     @Test func fileChoiceNeverSendsEmptyLists() {
         let all = TorrentFileChoice.arguments(wanted: [true, true, true])
