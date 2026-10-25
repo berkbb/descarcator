@@ -36,6 +36,20 @@ public struct RemoteBackup: Codable, Equatable, Sendable {
         return formatter.string(from: date)
     }
 
+    /// Önceki sürümün adı: "index.php" + "-v…" → "index-v….php" (rclone `SuffixKeepExtension` gibi son uzantı korunur;
+    /// uzantısız ve noktayla başlayan adlarda sona eklenir).
+    public static func versionName(of name: String, suffix: String) -> String {
+        let ext = (name as NSString).pathExtension
+        guard !ext.isEmpty, !(name.hasPrefix(".") && !name.dropFirst().contains(".")) else { return name + suffix }
+        return (name as NSString).deletingPathExtension + suffix + "." + ext
+    }
+
+    /// Bu yedeğin `folder` klasöründeki dosya için tam yolu (bağlantı adı olmadan): "public_html/.descarcator-versions/index-v….php".
+    public func path(forFileNamed name: String, on remote: RemoteConnection) -> String {
+        RemotePath.join(directory.hasPrefix(remote.fs) ? String(directory.dropFirst(remote.fs.count)) : directory,
+                        Self.versionName(of: name, suffix: suffix))
+    }
+
     /// Çağrının `_config` değerleri.
     public var config: [String: JSONValue] {
         ["BackupDir": .string(directory), "Suffix": .string(suffix), "SuffixKeepExtension": true]

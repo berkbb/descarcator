@@ -67,7 +67,7 @@ struct TransferDetailView: View {
                     .controlSize(.small)
 
                     let files = model.detailFiles[transfer.id] ?? transfer.files
-                    if files.count > 1 || transfer.engine == .transmission && !files.isEmpty {
+                    if files.count > 1 || transfer.engine != .aria2 && !files.isEmpty {
                         Divider()
                         Text(settings.t(.detailFiles, files.count)).font(.headline)
                         LazyVStack(alignment: .leading, spacing: 6) {

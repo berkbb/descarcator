@@ -159,6 +159,10 @@ final class AppModel {
     var shareLinkRequest: ShareLinkRequest?
     /// Önceki sürümler sayfası.
     var versionsRequest: VersionsRequest?
+    /// Tarayıcıda adı yerinde değiştirilen öğe (Enter, Cyberduck'taki gibi).
+    var renamingEntry: RemoteEntry.ID?
+    /// "Taşı…" sayfası.
+    var moveRequest: MoveRequest?
     /// Panoya metin yazar (testler kullanıcının panosuna dokunmadan değiştirir).
     @ObservationIgnored var copyText: (String) -> Void = { text in
         NSPasteboard.general.clearContents()
@@ -416,6 +420,11 @@ final class AppModel {
         if engineStates[.rclone]?.isRunning == true, let client = await rclone.client {
             liveEngines.insert(.rclone)
             await refreshRcloneJobs(client)
+            // Ayrıntılarda gösterilen klasör aktarımının dosyaları (biten ve süren).
+            if let id = singleSelectedRcloneFolder, records[id]?.rclone?.isDirectory == true, let job = records[id]?.rclone?.jobID,
+               let files = try? await client.files(job: job), !files.isEmpty {
+                detailFiles = [id: files]
+            }
         }
 
         merge(live: live, liveEngines: liveEngines)
@@ -1201,6 +1210,7 @@ final class AppModel {
         if browser?.remote.name != remote.name {
             browser = RemoteBrowserState(remote: remote, path: settings.startFolder(for: name))
             browserSelection = []
+            renamingEntry = nil
             Task { await reloadBrowser() }
         }
     }
@@ -1212,6 +1222,7 @@ final class AppModel {
         state.error = nil
         browser = state
         browserSelection = []
+        renamingEntry = nil
         Task { await reloadBrowser() }
     }
 

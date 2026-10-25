@@ -498,6 +498,17 @@
 "editEndDiscard" = "Discard Changes";
 "editRecoveredTitle" = "Edited copies were moved to the Trash";
 "editRecoveredMessage" = "Copies left from the last session that may not have been uploaded: %@";
+"browserRename" = "Rename";
+"browserMoveTo" = "Move To…";
+"browserDuplicate" = "Duplicate";
+"copyWord" = "copy";
+"renameReplaceTitle" = "A file named “%@” already exists. Replace it?";
+"moveTitle" = "Move To Folder";
+"moveItems" = "Selected items: %ld";
+"moveHere" = "Move Here";
+"moveNoFolders" = "This folder has no subfolders.";
+"toastMoved" = "Items moved: %ld";
+"toastDuplicated" = "Items duplicated: %ld";
 "menuBarIdle" = "No active transfers";
 "menuBarMore" = "…and %ld more";
 "menuBarSeeding" = "Seeding torrents: %ld";

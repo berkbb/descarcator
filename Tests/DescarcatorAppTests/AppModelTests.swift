@@ -1406,6 +1406,11 @@ struct ViewRenderTests {
                model: model, settings: settings, size: NSSize(width: 520, height: 360), name: "\(code)-versions")
         render(PreviousVersionsSheet(request: VersionsRequest(remote: RemoteConnection(name: "ev-nas", type: "sftp"), entry: shareFile, preview: [])),
                model: model, settings: settings, size: NSSize(width: 520, height: 260), name: "\(code)-versions-empty")
+        // Taşı…: klasör listesi ve yol.
+        let moveFolders = ["Arşiv", "Faturalar", "Görseller"].map { RemoteEntry(path: "Belgeler/\($0)", name: $0, size: nil, modified: nil, isDirectory: true) }
+        render(MoveToSheet(request: MoveRequest(remote: RemoteConnection(name: "ev-nas", type: "sftp"), entries: [shareFile],
+                                                startPath: "Belgeler", preview: moveFolders)),
+               model: model, settings: settings, size: NSSize(width: 520, height: 460), name: "\(code)-move")
         // Bağlantısı kesilen bağlantı: "Bağlantı kesildi" ve Bağlan düğmesi.
         let browsing = model.browser
         model.browser = nil

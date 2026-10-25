@@ -243,4 +243,119 @@ extension AppModelTests {
         #expect(reopened.model.alert?.title == fixture.settings.t(.editRecoveredTitle))
         #expect(Self.contents(reopened.model.editingDirectory).isEmpty)
     }
+
+    /// Madde 7: yeniden adlandırma (aynı adlı dosya sorulur, eskisi sürüm olarak saklanır; klasör ve geçersiz ad reddedilir),
+    /// düzenleme oturumunun yolu güncellenir, "Taşı…" (çakışan öğe taşınmaz), çoğaltma, Finder'a sürükleme sözü (normal
+    /// indirme, yeni ad, karantina) ve klasör indirmesinin dosya dosya ilerlemesi.
+    @Test func remoteItemsAreRenamedMovedDuplicatedAndDraggedOut() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        model.openInEditor = { _, _ in }
+        await model.launch()
+        let (served, remote) = try await Self.hosting(fixture, files: [
+            "public_html/index.php": "<?php echo 1;", "public_html/eski.php": "<?php echo 2;", "public_html/css/site.css": "body{}",
+            "public_html/js/app.js": "x", "arsiv/index.php": "eski arşiv",
+        ])
+        let html = served.appendingPathComponent("public_html")
+        #expect(await Self.browse(model, remote, path: "public_html") { model.browser?.entries.count == 4 })
+        func entry(_ name: String) throws -> RemoteEntry { try #require(model.browser?.entries.first { $0.name == name }) }
+        func reloaded(_ names: Set<String>) async -> Bool {
+            await waitUntil(model, timeout: 15) { Set(model.browser?.entries.map(\.name) ?? []) == names }
+        }
+
+        // Düzenlenen dosyanın adı değişince oturum yeni yolu kullanır.
+        model.edit(try entry("index.php"))
+        #expect(await waitUntil(model, timeout: 20) { model.editingSessions.first?.state == .editing })
+        model.beginRename(try entry("index.php"))
+        #expect(model.renamingEntry == "public_html/index.php" && model.browserSelection == ["public_html/index.php"])
+        model.rename(try entry("index.php"), to: "  ana.php  ")
+        #expect(model.renamingEntry == nil)
+        #expect(await reloaded(["ana.php", "eski.php", "css", "js"]))
+        #expect(Self.text(html.appendingPathComponent("ana.php")) == "<?php echo 1;")
+        #expect(model.editingSessions.first?.path == "public_html/ana.php")
+        model.endEditing(try #require(model.editingSessions.first?.id), trashCopy: false)
+
+        // Aynı boyutlu dosyanın adına: önce sorulur; onaydan önce iki dosya da kalır; sonra eskisi sürüm olarak saklanır.
+        model.rename(try entry("ana.php"), to: "eski.php")
+        let replace = try #require(model.alert)
+        #expect(replace.isDestructive && Self.text(html.appendingPathComponent("eski.php")) == "<?php echo 2;")
+        let confirm = try #require(replace.action)
+        model.alert = nil
+        confirm()
+        #expect(await reloaded(["eski.php", "css", "js", ".descarcator-versions"]))
+        #expect(Self.text(html.appendingPathComponent("eski.php")) == "<?php echo 1;")
+        let kept = Self.contents(html.appendingPathComponent(".descarcator-versions"))
+        #expect(kept.count == 1 && kept[0].hasPrefix("eski-v") && kept[0].hasSuffix(".php"))
+        #expect(Self.text(html.appendingPathComponent(".descarcator-versions/\(kept[0])")) == "<?php echo 2;")
+        // Klasörün üzerine ve geçersiz adla yeniden adlandırılmaz.
+        model.rename(try entry("css"), to: "js")
+        #expect(model.alert?.message == fixture.settings.engineError(RemoteFileError.exists("js")))
+        model.alert = nil
+        model.rename(try entry("css"), to: "a/b")
+        #expect(model.alert?.message == fixture.settings.engineError(RemoteFileError.invalidName))
+        model.alert = nil
+        model.rename(try entry("css"), to: "stil")
+        #expect(await reloaded(["eski.php", "stil", "js", ".descarcator-versions"]))
+        #expect(Self.text(html.appendingPathComponent("stil/site.css")) == "body{}")
+
+        // Taşı…: klasörler listelenir; çakışan öğe taşınmaz, diğeri taşınır.
+        try Data("x".utf8).write(to: served.appendingPathComponent("arsiv/app.js"))
+        model.requestMove([try entry("eski.php"), try entry("js")])
+        let move = try #require(model.moveRequest)
+        #expect(try await model.folders(in: "", for: move).map(\.name) == ["arsiv", "public_html"])
+        let js = try entry("js")
+        #expect(AppModel.canMove(js, to: "arsiv") && !AppModel.canMove(js, to: "public_html") && !AppModel.canMove(js, to: "public_html/js/alt"))
+        let failures = await model.move(move, to: "arsiv")
+        #expect(failures.isEmpty)
+        #expect(Self.text(served.appendingPathComponent("arsiv/eski.php")) == "<?php echo 1;")
+        #expect(Self.text(served.appendingPathComponent("arsiv/js/app.js")) == "x")
+        try Data("y".utf8).write(to: html.appendingPathComponent("index.php"))
+        #expect(await Self.browse(model, remote, path: "public_html") { model.browser?.entries.contains { $0.name == "index.php" } == true })
+        model.requestMove([try entry("index.php")])
+        let conflicting = try #require(model.moveRequest)
+        let refused = await model.move(conflicting, to: "arsiv")
+        #expect(refused.count == 1 && Self.text(served.appendingPathComponent("arsiv/index.php")) == "eski arşiv")
+        #expect(Self.text(html.appendingPathComponent("index.php")) == "y")
+
+        // Çoğaltma: "ad kopya.uzantı", klasörler içindekilerle.
+        model.duplicate([try entry("index.php"), try entry("stil")])
+        #expect(await reloaded(["index.php", "index kopya.php", "stil", "stil kopya", ".descarcator-versions"]))
+        #expect(Self.text(html.appendingPathComponent("index kopya.php")) == "y")
+        #expect(Self.text(html.appendingPathComponent("stil kopya/site.css")) == "body{}")
+
+        // Finder'a sürükleme sözü: bırakılan klasöre normal indirme (aynı ad varsa yeni ad), bitince karantina.
+        let drop = fixture.root.appendingPathComponent("finder", isDirectory: true)
+        try FileManager.default.createDirectory(at: drop, withIntermediateDirectories: true)
+        try Data("yerel".utf8).write(to: drop.appendingPathComponent("index.php"))
+        let dragOut = RemoteDragOut()
+        dragOut.install(model: model)
+        defer { dragOut.uninstall() }
+        let promise = RemoteFilePromise(entry: try entry("index.php"), remote: try #require(model.browser?.remote),
+                                        fileType: "public.php-script", delegate: dragOut)
+        #expect(dragOut.filePromiseProvider(promise, fileNameForType: "public.php-script") == "index.php")
+        var completed: [Bool] = []
+        dragOut.filePromiseProvider(promise, writePromiseTo: drop.appendingPathComponent("index.php")) { completed.append($0 == nil) }
+        #expect(completed == [true])
+        #expect(await waitUntil(model) { model.transfers.contains { $0.name == "index 2.php" && $0.status == .completed } })
+        #expect(Self.text(drop.appendingPathComponent("index 2.php")) == "y" && Self.text(drop.appendingPathComponent("index.php")) == "yerel")
+        #expect(await waitUntil(model, timeout: 5) { DownloadQuarantine.value(of: drop.appendingPathComponent("index 2.php")) != nil })
+
+        // Klasör indirmesinin dosyaları ayrıntılarda tek tek görünür.
+        let big = served.appendingPathComponent("buyuk", isDirectory: true)
+        try FileManager.default.createDirectory(at: big, withIntermediateDirectories: true)
+        for index in 0..<3 { try Data(repeating: UInt8(index), count: 1_500_000).write(to: big.appendingPathComponent("parca\(index).bin")) }
+        fixture.settings.downloadLimitKB = 600
+        model.applyEngineSettings()
+        #expect(await Self.browse(model, remote, path: "") { model.browser?.entries.contains { $0.name == "buyuk" } == true })
+        model.download([try entry("buyuk")])
+        #expect(await waitUntil(model) { model.transfers.contains { $0.name == "buyuk" && $0.status == .downloading } })
+        let folderID = try #require(model.transfers.first { $0.name == "buyuk" }?.id)
+        model.selection = [folderID]
+        model.isInspectorVisible = true
+        #expect(await waitUntil(model, timeout: 20) { (model.detailFiles[folderID] ?? []).contains { $0.path.hasPrefix("parca") } })
+        fixture.settings.downloadLimitKB = 0
+        model.applyEngineSettings()
+        #expect(await waitUntil(model, timeout: 60) { model.transfer(folderID)?.status == .completed })
+    }
 }

@@ -21,8 +21,8 @@ struct EditingSession: Identifiable, Equatable {
 
     let id: UUID
     let remote: RemoteConnection
-    /// Uzak yol ("public_html/index.php").
-    let path: String
+    /// Uzak yol ("public_html/index.php"); dosya ya da klasörü tarayıcıda taşınınca güncellenir.
+    var path: String
     /// Oturumun klasörü (`<destek>/editing/<kimlik>`, 0700).
     let folder: URL
     /// Düzenleyicide açılan kopya (`<klasör>/edit/<ad>`).

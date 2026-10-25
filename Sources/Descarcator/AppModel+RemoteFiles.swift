@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import DescarcatorCore
+import Foundation
+
+/// "Taşı…" sayfası: seçilen öğeler ve hedef klasör seçimi.
+struct MoveRequest: Identifiable {
+    let id = UUID()
+    let remote: RemoteConnection
+    let entries: [RemoteEntry]
+    /// Sayfanın açıldığı klasör.
+    let startPath: String
+    /// Ekran dışı çizim ve düzen testleri: klasör listesi rclone'a gidilmeden verilir.
+    var preview: [RemoteEntry]?
+}
+
+/// Uzak öğelerde yeniden adlandırma, taşıma ve çoğaltma (madde 7). İşlemler sunucuda yapılır (rclone `movefile`,
+/// `copyfile`, `sync/move`, `sync/copy`); hiçbir ad sormadan üzerine yazılmaz.
+extension AppModel {
+    /// Tarayıcıda seçili öğeler (listedeki sırayla).
+    var selectedBrowserEntries: [RemoteEntry] {
+        browser?.entries.filter { browserSelection.contains($0.id) } ?? []
+    }
+
+    // MARK: Yeniden adlandırma
+
+    func beginRename(_ entry: RemoteEntry) {
+        guard browser?.entries.contains(where: { $0.id == entry.id }) == true else { return }
+        browserSelection = [entry.id]
+        renamingEntry = entry.id
+    }
+
+    /// Öğeyi yeniden adlandırır (Enter ya da odak kaybı). Aynı adlı dosya varsa önce sorulur; yerine yazılırsa eski dosya
+    /// (ayar açıksa) önceki sürüm olarak saklanır. Aynı adlı klasörün ya da dosya-klasör çakışmasının üzerine yazılmaz.
+    func rename(_ entry: RemoteEntry, to newName: String) {
+        renamingEntry = nil
+        guard let state = browser else { return }
+        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard name != entry.name else { return }
+        guard UniqueName.isValidRemoteName(name) else {
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(RemoteFileError.invalidName))
+            return
+        }
+        let folder = RemotePath.parent(entry.path)
+        let destination = RemotePath.join(folder, name)
+        if let existing = state.entries.first(where: { $0.name == name }) {
+            guard !existing.isDirectory, !entry.isDirectory else {
+                alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(RemoteFileError.exists(name)))
+                return
+            }
+            alert = AlertItem(
+                title: settings.t(.renameReplaceTitle, OpenSafety.visibleName(name)),
+                message: settings.t(settings.keepRemoteVersions ? .uploadReplaceKeptNote : .uploadReplaceLostNote),
+                actionTitle: settings.t(.uploadReplaceButton),
+                action: { [weak self] in Task { await self?.performRename(entry, to: destination, in: state.remote, replacing: existing) } },
+                isDestructive: true
+            )
+            return
+        }
+        Task { await performRename(entry, to: destination, in: state.remote, replacing: nil) }
+    }
+
+    /// - Parameter replacing: Kullanıcının yerine yazılmasını onayladığı dosya: önce önceki sürüm olarak saklanır (ayar
+    ///   kapalıysa silinir), sonra ad boşalınca taşınır. rclone'un kendi üzerine yazmasına bırakılmaz: aynı boyutlu hedefi
+    ///   (FTP) aynı dosya sayıp kaynağı silerdi.
+    func performRename(_ entry: RemoteEntry, to destination: String, in remote: RemoteConnection, replacing existing: RemoteEntry?) async {
+        do {
+            guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
+            if let existing {
+                let folder = RemotePath.parent(existing.path)
+                if let backup = backup(forItem: existing.name, isDirectory: false, in: folder, on: remote) {
+                    try await client.move(remote, from: existing.path, to: backup.path(forFileNamed: existing.name, on: remote),
+                                          isDirectory: false)
+                } else {
+                    try await client.deleteFile(remote, path: existing.path)
+                }
+            }
+            try await client.move(remote, from: entry.path, to: destination, isDirectory: entry.isDirectory)
+            touchSession(remote.name)
+            retargetEditingSessions(on: remote.name, from: entry.path, to: destination)
+            await reloadBrowser()
+            browserSelection = [RemotePath.normalized(destination)]
+        } catch {
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+            await reloadBrowser()
+        }
+    }
+
+    /// Taşınan ya da adı değişen dosyanın (ya da klasörün içindekilerin) düzenleme oturumları yeni yolu kullanır.
+    func retargetEditingSessions(on remote: String, from old: String, to new: String) {
+        let old = RemotePath.normalized(old)
+        let new = RemotePath.normalized(new)
+        for index in editingSessions.indices where editingSessions[index].remote.name == remote {
+            let path = editingSessions[index].path
+            if path == old {
+                editingSessions[index].path = new
+            } else if path.hasPrefix(old + "/") {
+                editingSessions[index].path = new + path.dropFirst(old.count)
+            }
+        }
+    }
+
+    // MARK: Taşıma
+
+    func requestMove(_ entries: [RemoteEntry]) {
+        guard let state = browser, !entries.isEmpty else { return }
+        moveRequest = MoveRequest(remote: state.remote, entries: entries, startPath: state.path)
+    }
+
+    /// Hedef seçiminde gösterilecek klasörler.
+    func folders(in path: String, for request: MoveRequest) async throws -> [RemoteEntry] {
+        if let preview = request.preview { return preview }
+        guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
+        return try await client.list(request.remote, path: path).filter(\.isDirectory)
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Öğe bu klasöre taşınabilir: zaten orada değil ve klasör kendisinin içinde değil.
+    static func canMove(_ entry: RemoteEntry, to folder: String) -> Bool {
+        let folder = RemotePath.normalized(folder)
+        let path = RemotePath.normalized(entry.path)
+        return RemotePath.parent(path) != folder && folder != path && !folder.hasPrefix(path + "/")
+    }
+
+    /// Öğeleri klasöre taşır. Hedefte aynı adlı öğe varsa o öğe taşınmaz (üzerine yazılmaz), hatası gösterilir.
+    /// - Returns: Taşınamayan öğelerin hataları.
+    @discardableResult
+    func move(_ request: MoveRequest, to folder: String) async -> [String] {
+        var failures: [String] = []
+        var moved = 0
+        guard let client = await rclone.client else { return [settings.t(.errorEngineUnreachable)] }
+        for entry in request.entries where Self.canMove(entry, to: folder) {
+            let destination = RemotePath.join(folder, entry.name)
+            do {
+                try await client.move(request.remote, from: entry.path, to: destination, isDirectory: entry.isDirectory)
+                retargetEditingSessions(on: request.remote.name, from: entry.path, to: destination)
+                moved += 1
+            } catch {
+                failures.append(OpenSafety.visibleName(entry.name) + ": " + settings.engineError(error))
+            }
+        }
+        touchSession(request.remote.name)
+        if moved > 0 { showToast(settings.t(.toastMoved, moved), systemImage: "folder") }
+        if browser?.remote.name == request.remote.name {
+            browserSelection = []
+            await reloadBrowser()
+        }
+        return failures
+    }
+
+    // MARK: Çoğaltma
+
+    /// Öğelerin kopyasını aynı klasörde "ad kopya.uzantı" adıyla oluşturur (sunucuda kopyalayabilen arka uçlarda sunucuda).
+    func duplicate(_ entries: [RemoteEntry]) {
+        guard let state = browser, !entries.isEmpty else { return }
+        Task {
+            guard let client = await rclone.client else { return }
+            var taken = Set(state.entries.map(\.name))
+            var failures: [String] = []
+            var copies: [String] = []
+            for entry in entries {
+                let name = UniqueName.copyName(of: entry.name, word: settings.t(.copyWord), taken: taken)
+                taken.insert(name)
+                let destination = RemotePath.join(RemotePath.parent(entry.path), name)
+                do {
+                    try await client.copy(state.remote, from: entry.path, to: destination, isDirectory: entry.isDirectory)
+                    copies.append(destination)
+                } catch {
+                    failures.append(OpenSafety.visibleName(entry.name) + ": " + settings.engineError(error))
+                }
+            }
+            touchSession(state.remote.name)
+            if !copies.isEmpty { showToast(settings.t(.toastDuplicated, copies.count), systemImage: "plus.square.on.square") }
+            await reloadBrowser()
+            if browser?.remote.name == state.remote.name { browserSelection = Set(copies) }
+            if !failures.isEmpty { alert = AlertItem(title: settings.t(.errorTitle), message: failures.joined(separator: "\n")) }
+        }
+    }
+
+    // MARK: Finder'a sürükleme (dosya sözleri)
+
+    /// Finder'a bırakılan öğe: Finder'ın verdiği klasöre normal bir aktarım olarak indirilir (aynı adlı öğe varsa yeni ad,
+    /// bitince karantina).
+    func downloadPromised(_ entry: RemoteEntry, from remote: RemoteConnection, to destination: URL) {
+        let directory = destination.deletingLastPathComponent()
+        let (spec, target) = RcloneSpec.download(entry, from: remote, to: directory, name: destination.lastPathComponent)
+        insertRecord(TransferRecord(
+            id: TransferID(engine: .rclone, native: UUID().uuidString), name: target.lastPathComponent, status: .queued,
+            direction: .download, source: remote.fs + entry.path, directory: directory.path, localPath: target.path,
+            totalBytes: entry.size, sawIncomplete: true, rclone: spec
+        ))
+        Task { await refresh() }
+    }
+
+    // MARK: Klasör aktarımlarının dosyaları
+
+    /// Ayrıntılarda gösterilen tek rclone klasör aktarımı.
+    var singleSelectedRcloneFolder: TransferID? {
+        guard isInspectorVisible, selection.count == 1, let id = selection.first, id.engine == .rclone else { return nil }
+        return transfer(id) != nil ? id : nil
+    }
+}

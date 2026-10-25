@@ -194,6 +194,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case editShowOnServer, editStop, editUploadTitle, editUploadMessage, editUpload, editNotNow, editUploaded
     case editConflictTitle, editConflictMessage, editConflictReplace, editEndTitle, editEndMessage, editEndUpload
     case editEndDiscard, editRecoveredTitle, editRecoveredMessage
+    // Sunucuda taşıma
+    case browserRename, browserMoveTo, browserDuplicate, copyWord, renameReplaceTitle, moveTitle, moveItems, moveHere
+    case moveNoFolders, toastMoved, toastDuplicated
     // Menü çubuğu
     case menuBarIdle, menuBarMore, menuBarSeeding, menuBarOpen, menuBarQuit
 }

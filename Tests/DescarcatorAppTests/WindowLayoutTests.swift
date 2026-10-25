@@ -63,6 +63,7 @@ final class OffscreenWindow: NSWindow {
 
 @MainActor
 enum WindowLayoutHarness {
+
     enum Scenario: String, CaseIterable, Sendable, Codable {
         /// Uzak tarayıcı, rclone'un paylaşılan Google istemcisini kullanan Drive bağlantısı (uyarı şeridi).
         case browserSharedGoogle
@@ -89,17 +90,22 @@ enum WindowLayoutHarness {
         case versions
         /// Kenar çubuğunda her durumda düzenleme oturumları (uzun dosya ve bağlantı adları).
         case editingSessions
+        /// "Taşı…" sayfası, uzun bir klasör listesiyle.
+        case moveTo
+        /// Tarayıcıda bir öğenin adı yerinde değiştiriliyor (metin alanı tablo hücresinde).
+        case renaming
 
         /// Uzak tarayıcının açtığı sayfalar (bağlantı sayfası değil).
-        static let browserSheets: [Scenario] = [.versions]
+        static let browserSheets: [Scenario] = [.versions, .moveTo]
 
         var opensSheet: Bool {
-            ![.browserSharedGoogle, .browserSwitchClient, .shareLinkCreated, .editingSessions].contains(self) && !Self.browserSheets.contains(self)
+            ![.browserSharedGoogle, .browserSwitchClient, .shareLinkCreated, .editingSessions, .renaming].contains(self)
+                && !Self.browserSheets.contains(self)
         }
     }
 
     /// - Parameter sheetScreenHeight: Verilirse sayfa bu ekran yüksekliğine sığmalıdır.
-    /// - Returns: Çıkış kodu (0 başarı; 3 sayfa açılmadı; 4 sayfa ekran yüksekliğini aştı).
+    /// - Returns: Çıkış kodu (0 başarı; 3 sayfa açılmadı; 4 sayfa ekran yüksekliğini aştı; 5 tarayıcı tablosu bulunamadı).
     static func run(language: String, scenario: Scenario, widths: [Int], sheetScreenHeight: CGFloat? = nil) -> Int32 {
         let suite = "DescarcatorLayout-\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
@@ -126,6 +132,10 @@ enum WindowLayoutHarness {
         model.nearbyForPreview([NearbyServer(name: "Ev NAS", type: .sftp),
                                 NearbyServer(name: "Çok uzun adlı bir ofis sunucusu (ikinci kat, arşiv odası)", type: .smb)])
         if scenario == .editingSessions { model.editingSessions = sampleEditingSessions(remote: drive) }
+        if scenario == .renaming {
+            model.browserSelection = ["Belge 3.pdf"]
+            model.renamingEntry = "Belge 3.pdf"
+        }
         if scenario == .browserSwitchClient || scenario == .reauthorization {
             model.oauthRegistrations = OAuthRegistrations(clients: [.google: OAuthClient(id: "descarcator-duzen", secret: "")])
         }
@@ -144,6 +154,10 @@ enum WindowLayoutHarness {
         window.orderFrontRegardless()
         defer { window.close() }
         layOut(window, width: 1120)
+        // Finder'a sürükleme, tarayıcının AppKit tablosunu erişilebilirlik kimliğinden bulur.
+        if scenario == .browserSharedGoogle, let content = window.contentView, RemoteDragOut.browserTable(in: content, columnTitles: RemoteDragOut.columnTitles(settings)) == nil {
+            return 5
+        }
 
         if scenario == .shareLinkCreated {
             let file = RemoteEntry(path: "Belge 1.pdf", name: "Belge 1.pdf", size: 1_000_000, modified: nil, isDirectory: false)
@@ -239,6 +253,10 @@ enum WindowLayoutHarness {
                               date: start.addingTimeInterval(Double(-index) * 3_600), source: index.isMultiple(of: 3) ? .server : .descarcator)
             }
             model.versionsRequest = VersionsRequest(remote: remote, entry: file, preview: versions)
+        case .moveTo:
+            let folders = (0..<20).map { RemoteEntry(path: "Klasör \($0)", name: "Klasör \($0) with a fairly long folder name", size: nil,
+                                                     modified: nil, isDirectory: true) }
+            model.moveRequest = MoveRequest(remote: remote, entries: [file, file], startPath: "public_html/assets/images/2026", preview: folders)
         default:
             break
         }

@@ -498,6 +498,17 @@
 "editEndDiscard" = "Renunță la modificări";
 "editRecoveredTitle" = "Copiile editate au fost mutate în Coș";
 "editRecoveredMessage" = "Copii rămase din sesiunea anterioară, care poate nu au fost încărcate: %@";
+"browserRename" = "Redenumește";
+"browserMoveTo" = "Mută în…";
+"browserDuplicate" = "Duplică";
+"copyWord" = "copie";
+"renameReplaceTitle" = "Există deja un fișier numit „%@”. Îl înlocuiți?";
+"moveTitle" = "Mută în dosar";
+"moveItems" = "Elemente selectate: %ld";
+"moveHere" = "Mută aici";
+"moveNoFolders" = "Acest dosar nu are subdosare.";
+"toastMoved" = "Elemente mutate: %ld";
+"toastDuplicated" = "Elemente duplicate: %ld";
 "menuBarIdle" = "Niciun transfer activ";
 "menuBarMore" = "…și încă %ld";
 "menuBarSeeding" = "Torrente partajate: %ld";

@@ -9,6 +9,7 @@ struct RemoteBrowserView: View {
     @Environment(AppSettings.self) private var settings
     @State private var sortOrder = [KeyPathComparator(\RemoteEntry.name, comparator: .localizedStandard)]
     @State private var newFolderName = ""
+    @State private var dragOut = RemoteDragOut()
 
     var body: some View {
         @Bindable var model = model
@@ -27,7 +28,11 @@ struct RemoteBrowserView: View {
                     Table(sorted(state.entries), selection: $model.browserSelection, sortOrder: $sortOrder) {
                         TableColumn(settings.t(.browserName), value: \.name, comparator: .localizedStandard) { entry in
                             Label {
-                                Text(OpenSafety.visibleName(entry.name)).lineLimit(1)
+                                if model.renamingEntry == entry.id {
+                                    RenameField(entry: entry, model: model)
+                                } else {
+                                    Text(OpenSafety.visibleName(entry.name)).lineLimit(1)
+                                }
                             } icon: {
                                 Image(nsImage: icon(for: entry))
                                     .resizable()
@@ -79,6 +84,12 @@ struct RemoteBrowserView: View {
                                 .disabled(model.engineStates[.rclone]?.isRunning != true)
                                 Divider()
                             }
+                            if entries.count == 1, let entry = entries.first {
+                                Button(settings.t(.browserRename), systemImage: "pencil.and.list.clipboard") { model.beginRename(entry) }
+                            }
+                            Button(settings.t(.browserMoveTo), systemImage: "folder") { model.requestMove(entries) }
+                            Button(settings.t(.browserDuplicate), systemImage: "plus.square.on.square") { model.duplicate(entries) }
+                            Divider()
                             if entries.count == 1, let entry = entries.first, model.canShareLink(entry) {
                                 Button(settings.t(.browserShareLink), systemImage: "link") { model.requestShareLink(entry) }
                             }
@@ -91,7 +102,16 @@ struct RemoteBrowserView: View {
                     } primaryAction: { ids in
                         if let entry = state.entries.first(where: { ids.contains($0.id) }) { model.open(entry) }
                     }
-                    .accessibilityIdentifier("descarcator.browser")
+                    .accessibilityIdentifier(RemoteDragOut.tableIdentifier)
+                    // Enter: seçili öğenin adı yerinde değiştirilir (Cyberduck ve Finder'daki gibi).
+                    .onKeyPress(.return) {
+                        guard model.renamingEntry == nil, model.browserSelection.count == 1,
+                              let entry = model.selectedBrowserEntries.first else { return .ignored }
+                        model.beginRename(entry)
+                        return .handled
+                    }
+                    .onAppear { dragOut.install(model: model) }
+                    .onDisappear { dragOut.uninstall() }
 
                     if state.isLoading && state.entries.isEmpty {
                         ProgressView()
@@ -111,6 +131,7 @@ struct RemoteBrowserView: View {
             .toolbar { browserToolbar(state) }
             .sheet(item: $model.shareLinkRequest) { ShareLinkSheet(request: $0) }
             .sheet(item: $model.versionsRequest) { PreviousVersionsSheet(request: $0) }
+            .sheet(item: $model.moveRequest) { MoveToSheet(request: $0) }
             .alert(settings.t(.browserNewFolderTitle), isPresented: $model.newFolderPrompt) {
                 TextField(settings.t(.browserNewFolderPlaceholder), text: $newFolderName)
                 Button(settings.t(.browserNewFolderCreate)) {
@@ -280,6 +301,51 @@ struct RemoteBrowserView: View {
             .help(settings.t(.browserDelete))
             .disabled(selected.isEmpty)
         }
+    }
+}
+
+/// Tarayıcıda yerinde ad değiştirme alanı (Finder'daki gibi uzantısız ad seçili gelir). Enter ya da odağın başka yere
+/// geçmesi adı değiştirir, Esc vazgeçer.
+struct RenameField: View {
+    let entry: RemoteEntry
+    /// Model açıkça verilir: tablo hücreleri ayrı barındırıldığından ortamdaki model hücrenin alt görünümlerine ulaşmaz.
+    let model: AppModel
+    @State private var text: String
+    @State private var selection: TextSelection?
+    @State private var finished = false
+    @FocusState private var focused: Bool
+
+    init(entry: RemoteEntry, model: AppModel) {
+        self.entry = entry
+        self.model = model
+        _text = State(initialValue: entry.name)
+    }
+
+    var body: some View {
+        TextField("", text: $text, selection: $selection)
+            .textFieldStyle(.plain)
+            .focused($focused)
+            .onAppear {
+                focused = true
+                let stem = entry.isDirectory ? entry.name : (entry.name as NSString).deletingPathExtension
+                let end = text.index(text.startIndex, offsetBy: min(stem.isEmpty ? text.count : stem.count, text.count))
+                selection = TextSelection(range: text.startIndex..<end)
+            }
+            .onSubmit { commit() }
+            .onExitCommand {
+                finished = true
+                model.renamingEntry = nil
+            }
+            .onChange(of: focused) { _, isFocused in
+                if !isFocused { commit() }
+            }
+            .accessibilityIdentifier("descarcator.browser.rename")
+    }
+
+    private func commit() {
+        guard !finished else { return }
+        finished = true
+        model.rename(entry, to: text)
     }
 }
 
