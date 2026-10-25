@@ -166,6 +166,7 @@ GROUPS = [
 ("browserCopyRclonePath", "rclone Yolunu Kopyala", "Copy rclone Path", "Copiază calea rclone"),
 ("toastAddressCopied", "Adres panoya kopyalandı.", "The address was copied to the clipboard.", "Adresa a fost copiată în clipboard."),
 ("errorNoAddress", "Bu bağlantının ayarlarında sunucu adresi yok.", "This connection's settings have no server address.", "Setările acestei conexiuni nu au o adresă de server."),
+("browserQuickLook", "Hızlı Bakış", "Quick Look", "Privire rapidă"),
 ("browserDelete", "Sil…", "Delete…", "Șterge…"),
 ("browserOpen", "Aç", "Open", "Deschide"),
 ("browserUp", "Üst Klasör", "Enclosing Folder", "Dosarul părinte"),

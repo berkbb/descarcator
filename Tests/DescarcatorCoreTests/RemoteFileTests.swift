@@ -285,4 +285,24 @@ struct RemoteFileLiveTests {
             #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.workspace.url("staging").path).isEmpty)
         }
     }
+
+    /// Hızlı Bakış indirmesi sınırda durur (`MaxTransfer`, boyutu bilinmese de); yarım dosya kalmaz.
+    @Test func downloadsStopAtTheSizeLimit() async throws {
+        try await FTPFixture.run { fixture in
+            try fixture.workspace.write("served/buyuk.bin", pseudoRandomData(count: 2_000_000))
+            let target = fixture.workspace.url("cache/buyuk.bin")
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            await #expect(throws: RPCError.self) {
+                try await fixture.client.download(fixture.remote, path: "buyuk.bin", to: target, maxBytes: 100_000)
+            }
+            #expect(try FileManager.default.contentsOfDirectory(atPath: target.deletingLastPathComponent().path).isEmpty)
+            try await fixture.client.download(fixture.remote, path: "buyuk.bin", to: target, maxBytes: 3_000_000)
+            #expect(try Data(contentsOf: target) == pseudoRandomData(count: 2_000_000))
+            // Var olan yerel dosyanın üzerine indirilmez.
+            await #expect(throws: RemoteFileError.exists("buyuk.bin")) {
+                try await fixture.client.download(fixture.remote, path: "buyuk.bin", to: target)
+            }
+        }
+    }
 }
+

@@ -143,6 +143,7 @@
 "browserCopyRclonePath" = "Copiază calea rclone";
 "toastAddressCopied" = "Adresa a fost copiată în clipboard.";
 "errorNoAddress" = "Setările acestei conexiuni nu au o adresă de server.";
+"browserQuickLook" = "Privire rapidă";
 "browserDelete" = "Șterge…";
 "browserOpen" = "Deschide";
 "browserUp" = "Dosarul părinte";

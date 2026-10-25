@@ -402,4 +402,48 @@ extension AppModelTests {
         #expect(!copied.contains { $0.contains("deneme-parola") || $0.contains(section["pass"] ?? "-") })
         #expect(model.alert == nil && model.toast != nil)
     }
+
+    /// Madde 35: Hızlı Bakış dosyayı 0700 önbelleğe karantinayla indirir; panel kapanınca önbellek silinir; sınırdan büyük
+    /// dosya indirilmez; önceki oturumdan kalan önbellek açılışta silinir.
+    @Test func quickLookUsesAQuarantinedCacheThatIsRemoved() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let leftover = model.quickLookDirectory.appendingPathComponent("eski/onceki.pdf")
+        try FileManager.default.createDirectory(at: leftover.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: leftover)
+        await model.launch()
+        #expect(!FileManager.default.fileExists(atPath: leftover.path))
+        let (_, remote) = try await Self.hosting(fixture, files: ["public_html/index.php": "<?php echo 1;", "public_html/logo.svg": "<svg/>"])
+        #expect(await Self.browse(model, remote, path: "public_html") { model.browser?.entries.count == 2 })
+        let entry = try #require(model.browser?.entries.first { $0.name == "index.php" })
+
+        model.quickLook(entry)
+        #expect(await waitUntil(model, timeout: 15) { model.quickLookURL != nil && model.quickLookLoading == nil })
+        let shown = try #require(model.quickLookURL)
+        #expect(Self.text(shown) == "<?php echo 1;" && DownloadQuarantine.value(of: shown) != nil)
+        #expect(shown.path.hasPrefix(model.quickLookDirectory.path + "/"))
+        #expect(Self.permissions(model.quickLookDirectory) == 0o700 && Self.permissions(shown.deletingLastPathComponent()) == 0o700)
+        // Panel kapanır (görünüm bağlantıyı nil yapar ve kapanışı bildirir).
+        model.quickLookURL = nil
+        model.quickLookClosed(shown)
+        #expect(!FileManager.default.fileExists(atPath: shown.deletingLastPathComponent().path))
+
+        // Başka bir dosyaya geçmek öncekinin önbelleğini siler.
+        model.quickLook(entry)
+        #expect(await waitUntil(model, timeout: 15) { model.quickLookURL != nil })
+        let first = try #require(model.quickLookURL)
+        model.quickLook(try #require(model.browser?.entries.first { $0.name == "logo.svg" }))
+        #expect(await waitUntil(model, timeout: 15) { model.quickLookURL?.lastPathComponent == "logo.svg" })
+        #expect(!FileManager.default.fileExists(atPath: first.path))
+        model.endQuickLook()
+        #expect(Self.contents(model.quickLookDirectory).isEmpty && model.quickLookURL == nil)
+
+        // Sınırdan büyük dosya indirilmez.
+        model.quickLookLimit = 5
+        model.quickLook(entry)
+        #expect(model.alert?.message == fixture.settings.engineError(RemoteFileError.tooLarge(5)))
+        #expect(model.quickLookLoading == nil && Self.contents(model.quickLookDirectory).isEmpty)
+    }
 }
+

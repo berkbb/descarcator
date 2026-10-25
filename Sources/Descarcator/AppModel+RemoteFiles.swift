@@ -124,6 +124,65 @@ extension AppModel {
         }
     }
 
+    // MARK: Hızlı Bakış (madde 35)
+
+    /// Hızlı Bakış önbelleği (`<destek>/quicklook`, 0700).
+    var quickLookDirectory: URL { supportDirectory.appendingPathComponent("quicklook", isDirectory: true) }
+
+    /// Dosyayı boyut sınırıyla uygulamanın önbelleğine indirir (karantinayla) ve Hızlı Bakış'ta gösterir. Boyutu
+    /// bilinmeyen dosyalar da sınırı aşamaz (rclone `MaxTransfer`).
+    func quickLook(_ entry: RemoteEntry) {
+        guard let remote = browser?.remote, !entry.isDirectory else { return }
+        endQuickLook()
+        if let size = entry.size, size > quickLookLimit {
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(RemoteFileError.tooLarge(quickLookLimit)))
+            return
+        }
+        quickLookLoading = entry.id
+        let limit = quickLookLimit
+        let folder = quickLookDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        quickLookFolder = folder
+        quickLookTask = Task {
+            do {
+                guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
+                try PrivateFiles.directory(quickLookDirectory)
+                try PrivateFiles.directory(folder)
+                let file = folder.appendingPathComponent(UniqueName.sanitized(entry.name))
+                try await client.download(remote, path: entry.path, to: file, maxBytes: limit)
+                try Task.checkCancellation()
+                DownloadQuarantine.apply(to: file, agent: "Descarcator", origin: nil)
+                touchSession(remote.name)
+                guard quickLookFolder == folder else { throw CancellationError() }
+                quickLookLoading = nil
+                quickLookURL = file
+            } catch {
+                try? FileManager.default.removeItem(at: folder)
+                guard !(error is CancellationError), quickLookFolder == folder else { return }
+                quickLookFolder = nil
+                quickLookLoading = nil
+                alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+            }
+        }
+    }
+
+    /// Hızlı Bakış kapandı (ya da iptal edildi): süren indirme durur, önbellek silinir.
+    func endQuickLook() {
+        quickLookTask?.cancel()
+        quickLookTask = nil
+        quickLookLoading = nil
+        if quickLookURL != nil { quickLookURL = nil }
+        if let folder = quickLookFolder { try? FileManager.default.removeItem(at: folder) }
+        quickLookFolder = nil
+    }
+
+    /// Panel kapandı: gösterilen dosyanın önbellek klasörü silinir (bu arada başlayan başka bir Hızlı Bakış'a dokunulmaz).
+    func quickLookClosed(_ file: URL) {
+        let folder = file.deletingLastPathComponent()
+        guard folder.deletingLastPathComponent().standardizedFileURL == quickLookDirectory.standardizedFileURL else { return }
+        try? FileManager.default.removeItem(at: folder)
+        if quickLookFolder == folder { quickLookFolder = nil }
+    }
+
     // MARK: Adres (madde 42)
 
     /// Öğenin adresini (`sftp://…`, `https://…`; parola olmadan) panoya kopyalar.

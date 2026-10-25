@@ -163,6 +163,14 @@ final class AppModel {
     var renamingEntry: RemoteEntry.ID?
     /// "Taşı…" sayfası.
     var moveRequest: MoveRequest?
+    /// Hızlı Bakış'ta gösterilen önbellek dosyası (panel kapanınca nil olur, önbellek silinir).
+    var quickLookURL: URL?
+    /// Hızlı Bakış için indirilen öğe.
+    var quickLookLoading: RemoteEntry.ID?
+    @ObservationIgnored var quickLookFolder: URL?
+    @ObservationIgnored var quickLookTask: Task<Void, Never>?
+    /// Hızlı Bakış'ın indirdiği en büyük dosya (testler küçültür).
+    @ObservationIgnored var quickLookLimit: Int64 = 100 << 20
     /// Panoya metin yazar (testler kullanıcının panosuna dokunmadan değiştirir).
     @ObservationIgnored var copyText: (String) -> Void = { text in
         NSPasteboard.general.clearContents()
@@ -284,8 +292,10 @@ final class AppModel {
         pendingOpens = []
         open(opens)
         presentConfigEncryptionNotices()
-        // Önceki oturumdan kalan düzenleme kopyaları (yüklenmemiş değişiklikler) Çöp Sepeti'ne taşınır.
+        // Önceki oturumdan kalan düzenleme kopyaları (yüklenmemiş değişiklikler) Çöp Sepeti'ne taşınır; Hızlı Bakış
+        // önbelleği (yalnızca uygulamanın indirdiği kopyalar) silinir.
         recoverEditingLeftovers()
+        try? FileManager.default.removeItem(at: quickLookDirectory)
     }
 
     /// Motoru (yeniden) başlatır.
@@ -365,6 +375,7 @@ final class AppModel {
         // Yarım kalan oturum açma durdurulur ve bağlantı yapılandırmadan silinir.
         if let remoteSetup { await remoteSetup.cancel() }
         closeEditingSessions()
+        endQuickLook()
         for (id, record) in records where id.engine == .rclone && record.status.isActive {
             if let job = record.rclone?.jobID { try? await rclone.client?.stopJob(job) }
             records[id]?.status = .paused

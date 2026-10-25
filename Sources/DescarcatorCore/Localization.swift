@@ -111,8 +111,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case browserName, browserSize, browserModified, browserDownload, browserUpload, browserUploadHelp
     case browserNewFolder, browserNewFolderTitle, browserNewFolderPlaceholder, browserNewFolderCreate, browserNewFile
     case browserNewFileTitle, browserNewFilePlaceholder, browserCopyAddress, browserCopyRclonePath, toastAddressCopied
-    case errorNoAddress, browserDelete, browserOpen, browserUp, browserReload, browserEmpty, browserErrorTitle
-    case browserNoConnection, browserNoConnectionHint, browserSharedGoogleClient, browserDisconnect
+    case errorNoAddress, browserQuickLook, browserDelete, browserOpen, browserUp, browserReload, browserEmpty
+    case browserErrorTitle, browserNoConnection, browserNoConnectionHint, browserSharedGoogleClient, browserDisconnect
     case browserDisconnectedTitle, browserDisconnectedMessage, browserConnect, sessionOpen, disconnectConfirmTitle
     case disconnectConfirmMessage, disconnectTransfersTitle, disconnectTransfersMessage, disconnectKeepTransfers
     case disconnectStopTransfers, browserSharedClientSwitch, browserShareLink, shareLinkTitle, shareLinkSignedNote

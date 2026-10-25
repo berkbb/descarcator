@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import AppKit
 import DescarcatorCore
+import QuickLook
 import SwiftUI
 
 /// Uzak dosya tarayıcısı (Cyberduck'taki gibi): klasörlerde gezinme, indirme, yükleme, klasör oluşturma ve silme.
@@ -60,6 +61,8 @@ struct RemoteBrowserView: View {
                                 Button(settings.t(.browserOpen), systemImage: "folder") { model.navigate(to: entry.path) }
                             }
                             if entries.count == 1, let entry = entries.first, !entry.isDirectory {
+                                Button(settings.t(.browserQuickLook), systemImage: "eye") { model.quickLook(entry) }
+                                    .disabled(model.engineStates[.rclone]?.isRunning != true)
                                 Divider()
                                 Button(settings.t(.browserEdit), systemImage: "pencil") { model.edit(entry) }
                                     .disabled(model.engineStates[.rclone]?.isRunning != true)
@@ -123,6 +126,19 @@ struct RemoteBrowserView: View {
                         model.beginRename(entry)
                         return .handled
                     }
+                    // Boşluk: Finder'daki gibi Hızlı Bakış (yeniden basınca kapanır).
+                    .onKeyPress(.space) {
+                        guard model.renamingEntry == nil else { return .ignored }
+                        if model.quickLookURL != nil || model.quickLookLoading != nil {
+                            model.endQuickLook()
+                            return .handled
+                        }
+                        guard model.browserSelection.count == 1, let entry = model.selectedBrowserEntries.first, !entry.isDirectory else {
+                            return .ignored
+                        }
+                        model.quickLook(entry)
+                        return .handled
+                    }
                     .onAppear { dragOut.install(model: model) }
                     .onDisappear { dragOut.uninstall() }
 
@@ -145,6 +161,11 @@ struct RemoteBrowserView: View {
             .sheet(item: $model.shareLinkRequest) { ShareLinkSheet(request: $0) }
             .sheet(item: $model.versionsRequest) { PreviousVersionsSheet(request: $0) }
             .sheet(item: $model.moveRequest) { MoveToSheet(request: $0) }
+            // QLPreviewPanel; panel kapanınca bağlantı nil olur ve önbellek silinir.
+            .quickLookPreview($model.quickLookURL)
+            .onChange(of: model.quickLookURL) { closed, url in
+                if url == nil, let closed { model.quickLookClosed(closed) }
+            }
             .alert(settings.t(.browserNewFolderTitle), isPresented: $model.newFolderPrompt) {
                 TextField(settings.t(.browserNewFolderPlaceholder), text: $newFolderName)
                 Button(settings.t(.browserNewFolderCreate)) {
@@ -213,7 +234,7 @@ struct RemoteBrowserView: View {
                     }
                     .buttonStyle(.borderless)
                 }
-                if state.isLoading {
+                if state.isLoading || model.quickLookLoading != nil {
                     ProgressView().controlSize(.small).padding(.leading, 6)
                 }
             }

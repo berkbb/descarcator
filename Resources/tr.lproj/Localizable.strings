@@ -143,6 +143,7 @@
 "browserCopyRclonePath" = "rclone Yolunu Kopyala";
 "toastAddressCopied" = "Adres panoya kopyalandı.";
 "errorNoAddress" = "Bu bağlantının ayarlarında sunucu adresi yok.";
+"browserQuickLook" = "Hızlı Bakış";
 "browserDelete" = "Sil…";
 "browserOpen" = "Aç";
 "browserUp" = "Üst Klasör";

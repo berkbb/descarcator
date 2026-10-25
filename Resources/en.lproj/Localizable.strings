@@ -143,6 +143,7 @@
 "browserCopyRclonePath" = "Copy rclone Path";
 "toastAddressCopied" = "The address was copied to the clipboard.";
 "errorNoAddress" = "This connection's settings have no server address.";
+"browserQuickLook" = "Quick Look";
 "browserDelete" = "Delete…";
 "browserOpen" = "Open";
 "browserUp" = "Enclosing Folder";
