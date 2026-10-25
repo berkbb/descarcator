@@ -224,6 +224,12 @@ final class AppModel {
     static var nearbyQuietInterval: Duration = .seconds(6)
     /// Bonjour adresini çözer (testler yerel ağa çıkmadan değiştirir).
     @ObservationIgnored var resolveNearby: (NearbyServer) async throws -> ResolvedServer = { try await BonjourResolver.resolve($0) }
+    /// Tarayıcıdaki klasörü listeler (testler sırası karışan listelemeleri taklit eder).
+    @ObservationIgnored var listFolder: (RcloneClient, RemoteConnection, String) async throws -> [RemoteEntry] = { client, remote, path in
+        try await client.list(remote, path: path)
+    }
+    /// Son başlayan tarayıcı listelemesinin sırası (`reloadBrowser`).
+    @ObservationIgnored private var browserListing = 0
     /// Bağlantısı kesilip tarayıcıda seçili kalan bağlantı ("Bağlantı kesildi" ve Bağlan düğmesi gösterilir).
     private(set) var disconnectedRemote: String?
     @ObservationIgnored private var sessionUse: [String: Date] = [:]
@@ -1628,20 +1634,29 @@ final class AppModel {
         if entry.isDirectory { navigate(to: entry.path) } else { download([entry]) }
     }
 
+    /// Tarayıcıdaki klasörü yeniden listeler. Listelemeler üst üste binebilir (yeniden adlandırma, yükleme bitişi, Yenile):
+    /// yalnızca en son başlayan listeleme tarayıcıya yazılır. Önce başlayıp sonra biten eski bir liste (ör. değişiklikten
+    /// önce başlamış olan) yenisinin üzerine yazmaz ve yükleniyor göstergesini yenisi sürerken kapatmaz.
     func reloadBrowser() async {
-        guard var state = browser, let client = await rclone.client else {
+        // Durum rclone beklendikten sonra okunur: bu arada açılan başka bir klasör eski durumla geri alınmaz.
+        guard let client = await rclone.client else {
             if browser != nil { browser?.error = settings.t(.errorEngineUnreachable) }
             return
         }
-        state.isLoading = true
-        browser = state
+        guard let state = browser else { return }
+        browserListing += 1
+        let listing = browserListing
+        browser?.isLoading = true
+        func isCurrent() -> Bool {
+            listing == browserListing && browser?.remote.name == state.remote.name && browser?.path == state.path
+        }
         do {
-            let entries = try await client.list(state.remote, path: state.path)
+            let entries = try await listFolder(client, state.remote, state.path)
             touchSession(state.remote.name)
             if remoteFeatures[state.remote.name] == nil, let features = try? await client.features(state.remote) {
                 remoteFeatures[state.remote.name] = features
             }
-            guard browser?.remote.name == state.remote.name, browser?.path == state.path else { return }
+            guard isCurrent() else { return }
             browser?.entries = entries.sorted { lhs, rhs in
                 if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
                 return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
@@ -1651,7 +1666,7 @@ final class AppModel {
             restoringPath = nil
             browserOpened(state.remote.name, path: state.path)
         } catch {
-            guard browser?.remote.name == state.remote.name, browser?.path == state.path else { return }
+            guard isCurrent() else { return }
             // Açılışta geri yüklenen klasör artık yoksa (silindi, taşındı) başlangıç klasörüne dönülür.
             if let restoring = restoringPath, restoring.remote == state.remote.name, restoring.path == state.path {
                 restoringPath = nil

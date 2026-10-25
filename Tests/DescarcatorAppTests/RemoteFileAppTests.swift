@@ -368,6 +368,71 @@ extension AppModelTests {
         #expect(await waitUntil(model, timeout: 60) { model.transfer(folderID)?.status == .completed })
     }
 
+    /// Tarayıcı listelemeleri sırayla değil, testin istediği anda yanıtlanır (`AppModel.listFolder`).
+    @MainActor
+    final class HeldListings {
+        private var waiting: [Int: CheckedContinuation<[RemoteEntry], Never>] = [:]
+        private(set) var calls = 0
+
+        func next() async -> [RemoteEntry] {
+            calls += 1
+            let call = calls
+            return await withCheckedContinuation { waiting[call] = $0 }
+        }
+
+        /// `call`. listeleme bu klasörlerle biter.
+        func answer(_ call: Int, with names: [String]) {
+            waiting.removeValue(forKey: call)?.resume(returning: names.map {
+                RemoteEntry(path: "public_html/\($0)", name: $0, size: nil, modified: nil, isDirectory: true)
+            })
+        }
+
+        /// En az `count` listeleme başlayana kadar bekler.
+        func started(_ count: Int) async -> Bool {
+            let deadline = Date().addingTimeInterval(10)
+            while calls < count, Date() < deadline { try? await Task.sleep(for: .milliseconds(10)) }
+            return calls >= count
+        }
+    }
+
+    /// Üst üste binen listelemelerde en son başlayan kazanır: bir değişiklikten önce başlayıp ondan sonraki listelemeden
+    /// sonra biten eski liste, yeni durumun (yeniden adlandırılan klasörün) üzerine yazmaz; yükleniyor göstergesini de
+    /// yenisi sürerken kapatmaz.
+    @Test func olderBrowserListingsNeverReplaceNewerOnes() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let listings = HeldListings()
+        model.listFolder = { _, _, _ in await listings.next() }
+        model.browser = RemoteBrowserState(remote: RemoteConnection(name: "barindirma", type: "ftp"), path: "public_html")
+        func names() -> [String] { model.browser?.entries.map(\.name) ?? [] }
+
+        // Eski listeleme ("css" daha yeniden adlandırılmamışken) yeni listelemeden ("stil") sonra biter.
+        let older = Task { await model.reloadBrowser() }
+        #expect(await listings.started(1))
+        let newer = Task { await model.reloadBrowser() }
+        #expect(await listings.started(2))
+        listings.answer(2, with: ["stil"])
+        await newer.value
+        #expect(names() == ["stil"] && model.browser?.isLoading == false)
+        listings.answer(1, with: ["css"])
+        await older.value
+        #expect(names() == ["stil"] && model.browser?.isLoading == false)
+
+        // Eski listeleme önce biterse yazılmaz ve gösterge yeni listeleme bitene kadar sürer.
+        let first = Task { await model.reloadBrowser() }
+        #expect(await listings.started(3))
+        let second = Task { await model.reloadBrowser() }
+        #expect(await listings.started(4))
+        listings.answer(3, with: ["css"])
+        await first.value
+        #expect(names() == ["stil"] && model.browser?.isLoading == true)
+        listings.answer(4, with: ["stil", "yeni"])
+        await second.value
+        #expect(names() == ["stil", "yeni"] && model.browser?.isLoading == false && model.browser?.error == nil)
+    }
+
     /// Madde 43: boş dosya oluşturulur ve seçilir; aynı adlı öğe varsa ya da ad geçersizse oluşturulmaz.
     @Test func emptyFilesAreCreatedButNeverReplaceAnItem() async throws {
         let fixture = try Fixture()
