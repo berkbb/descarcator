@@ -66,6 +66,7 @@ struct ContentView: View {
         .sheet(item: $model.newConnectionRequest) { NewConnectionSheet(request: $0) }
         .onChange(of: model.sidebarSelection) { _, selection in
             if case .remote(let name) = selection { model.selectRemote(name) }
+            model.sidebarSelectionChanged()
         }
         .alert(
             model.alert?.title ?? "",

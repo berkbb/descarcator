@@ -593,6 +593,7 @@
 "loginItemOpenSettings" = "Open Login Items Settings";
 "loginItemFailed" = "Start at login could not be changed.";
 "loginItemApprovalTitle" = "Approval needed";
+"settingsReopenLastConnection" = "Reopen the last connection and folder at launch";
 "menuBarIdle" = "No active transfers";
 "menuBarMore" = "…and %ld more";
 "menuBarSeeding" = "Seeding torrents: %ld";

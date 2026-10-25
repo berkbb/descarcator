@@ -232,6 +232,8 @@ final class AppModel {
     /// Oturum açınca başlatma (`SMAppService.mainApp`; testler sahtesini verir) ve gerçek durumu.
     @ObservationIgnored var loginItem: any LoginItemControl = MainAppLoginItem()
     var loginItemStatus: SMAppService.Status = .notRegistered
+    /// Açılışta geri yüklenen klasör; listelenemezse başlangıç klasörüne dönülür.
+    @ObservationIgnored var restoringPath: (remote: String, path: String)?
 
     // MARK: Sayfalar ve bildirimler
     var addLinksRequest: AddLinksRequest?
@@ -323,6 +325,8 @@ final class AppModel {
         open(opens)
         presentConfigEncryptionNotices()
         reportStaleMounts(staleReport)
+        // Son bağlantı ve klasör (madde 41); açılan dosya ya da bağlantı sayfası varsa o öndedir.
+        if opens.isEmpty { restoreWorkspace() }
         // Önceki oturumdan kalan düzenleme kopyaları (yüklenmemiş değişiklikler) Çöp Sepeti'ne taşınır; Hızlı Bakış
         // önbelleği (yalnızca uygulamanın indirdiği kopyalar) silinir.
         recoverEditingLeftovers()
@@ -418,6 +422,7 @@ final class AppModel {
         }
         saveRecords(force: true)
         sleep.release()
+        settings.lastConnectionShown = isBrowsingRemote
         // Finder birimleri kaldırılır (bekleyen yüklemeler çıkış penceresinde beklendi ya da kullanıcı "Şimdi Çık" dedi:
         // önbellekte kalırlar ve bir sonraki bağlamada yüklenir). Liste korunur: açılışta yeniden bağlanırlar.
         async let volumesUnmounted: Void = unmountAllVolumesForQuit()
@@ -1256,12 +1261,15 @@ final class AppModel {
         }
     }
 
-    func selectRemote(_ name: String) {
+    /// Bağlantıyı tarayıcıda açar. - Parameter path: Açılacak klasör (son bağlantı); verilmezse tarayıcı bu
+    /// bağlantıda zaten açıksa olduğu yerde kalır, değilse başlangıç klasöründe açılır.
+    func selectRemote(_ name: String, path: String? = nil) {
         guard let remote = remotes.first(where: { $0.name == name }) else { return }
         disconnectedRemote = nil
         pendingDisconnects.remove(name)
-        if browser?.remote.name != remote.name {
-            browser = RemoteBrowserState(remote: remote, path: settings.startFolder(for: name))
+        let folder = path.map(RemotePath.normalized)
+        if browser?.remote.name != remote.name || (folder != nil && folder != browser?.path) {
+            browser = RemoteBrowserState(remote: remote, path: folder ?? settings.startFolder(for: name))
             browserSelection = []
             renamingEntry = nil
             Task { await reloadBrowser() }
@@ -1302,8 +1310,21 @@ final class AppModel {
                 return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
             }
             browser?.error = nil
+            // Çalışma alanı (madde 41): açılan klasör hatırlanır.
+            restoringPath = nil
+            browserOpened(state.remote.name, path: state.path)
         } catch {
             guard browser?.remote.name == state.remote.name, browser?.path == state.path else { return }
+            // Açılışta geri yüklenen klasör artık yoksa (silindi, taşındı) başlangıç klasörüne dönülür.
+            if let restoring = restoringPath, restoring.remote == state.remote.name, restoring.path == state.path {
+                restoringPath = nil
+                let start = settings.startFolder(for: state.remote.name)
+                if start != state.path {
+                    browser?.isLoading = false
+                    navigate(to: start)
+                    return
+                }
+            }
             browser?.entries = []
             browser?.error = settings.engineError(error)
         }
@@ -1493,6 +1514,7 @@ final class AppModel {
         }
         saveRecords(force: true)
         rebuildTransfers()
+        if settings.lastConnection == old { settings.lastConnection = new }
     }
 
     /// S3 ve Google Cloud Storage önerilerini rclone'dan bir kez okur (rclone çalışmıyorsa sonra yeniden denenir).
@@ -1815,6 +1837,7 @@ final class AppModel {
                 Task {
                     try? await self?.rclone.client?.deleteRemote(name)
                     self?.settings.setStartFolder(nil, for: name)
+                    if self?.settings.lastConnection == name { self?.settings.lastConnection = nil }
                     await self?.refreshRemotes()
                 }
             },

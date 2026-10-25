@@ -79,13 +79,17 @@ final class AppSettings {
         static let remountAtLaunch = "remountAtLaunch"
         static let mountedVolumes = "mountedVolumes"
         static let notifyVolumes = "notifyVolumes"
+        static let reopenLastConnection = "reopenLastConnection"
+        static let lastConnection = "lastConnection"
+        static let lastConnectionPath = "lastConnectionPath"
+        static let lastConnectionShown = "lastConnectionShown"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
             seedRatioLimit, peerPort, portForwarding, dht, pex, lpd, encryption, rcloneConfigPath, rcloneEncryptConfig,
             customEnginePaths, remoteStartFolders, confirmDisconnect, discoverNearbyServers, keepRemoteVersions,
             mountFolderPath, mountCachePath, mountReadOnly, mountCacheMaxAgeDays, mountCacheMaxSizeGB, remountAtLaunch,
-            mountedVolumes, notifyVolumes,
+            mountedVolumes, notifyVolumes, reopenLastConnection, lastConnection, lastConnectionPath, lastConnectionShown,
         ]
     }
 
@@ -176,6 +180,16 @@ final class AppSettings {
     /// Birim bağlanınca, kaldırılınca ya da önbellekten yükleme başarısız olunca bildirim.
     var notifyVolumes: Bool { didSet { defaults.set(notifyVolumes, forKey: Key.notifyVolumes) } }
 
+    // MARK: Çalışma alanı (madde 41)
+
+    /// Açılışta son bağlantı ve klasör yeniden açılır (Cyberduck'taki "çalışma alanını kaydet").
+    var reopenLastConnection: Bool { didSet { defaults.set(reopenLastConnection, forKey: Key.reopenLastConnection) } }
+    /// Tarayıcıda en son açık olan bağlantı ve klasör.
+    var lastConnection: String? { didSet { defaults.set(lastConnection, forKey: Key.lastConnection) } }
+    var lastConnectionPath: String? { didSet { defaults.set(lastConnectionPath, forKey: Key.lastConnectionPath) } }
+    /// Çıkarken kenar çubuğunda bağlantı seçiliydi (tarayıcı gösteriliyordu).
+    var lastConnectionShown: Bool { didSet { defaults.set(lastConnectionShown, forKey: Key.lastConnectionShown) } }
+
     init(defaults: UserDefaults = .standard, bundle: Bundle = .main) {
         self.defaults = defaults
         strings = StringTable(bundle: bundle)
@@ -217,6 +231,10 @@ final class AppSettings {
         remountAtLaunch = defaults.object(forKey: Key.remountAtLaunch) as? Bool ?? true
         mountedVolumes = (defaults.dictionary(forKey: Key.mountedVolumes) as? [String: String]) ?? [:]
         notifyVolumes = defaults.object(forKey: Key.notifyVolumes) as? Bool ?? true
+        reopenLastConnection = defaults.object(forKey: Key.reopenLastConnection) as? Bool ?? true
+        lastConnection = defaults.string(forKey: Key.lastConnection)
+        lastConnectionPath = defaults.string(forKey: Key.lastConnectionPath)
+        lastConnectionShown = defaults.object(forKey: Key.lastConnectionShown) as? Bool ?? false
     }
 
     /// Önbellek varsayılanları: 30 günde açılmayan dosyalar çıkarılır, en çok 10 GB.
@@ -265,11 +283,12 @@ final class AppSettings {
         mountCacheMaxSizeGB = Self.defaultCacheMaxSizeGB
         remountAtLaunch = true
         notifyVolumes = true
-        // Bağlı birimlerin listesi (`mountedVolumes`) silinmez: birimler hâlâ bağlı olabilir; liste
+        reopenLastConnection = true
+        // Bağlı birimlerin listesi (`mountedVolumes`) ve son bağlantı silinmez: birimler hâlâ bağlı olabilir; liste
         // kaldırılınca ve çıkışta güncellenir.
         // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.
         // "AppleLanguages" en sonda silinir: dil atanırken yeniden yazılıyordu.
-        Key.all.filter { $0 != Key.mountedVolumes }
+        Key.all.filter { ![Key.mountedVolumes, Key.lastConnection, Key.lastConnectionPath, Key.lastConnectionShown].contains($0) }
             .forEach(defaults.removeObject(forKey:))
         defaults.removeObject(forKey: "AppleLanguages")
     }

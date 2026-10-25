@@ -203,7 +203,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case sameNameDownloadSubtitle, sameNameUploadSubtitle, sameNameMore, sameNameKeepBoth, sameNameSkip
     case sameNameResume, sameNameReplaceLocal, sameNameReplaceRemote, sameNameReplaceRemoteUnkept, sameNameContinue
     case sameNameReplaceButton, sameNameConfirmTitle, toastSkipped
-    // Finder birimleri ve oturum açınca başlatma
+    // Finder birimleri, oturum açınca başlatma ve son bağlantı
     case sidebarVolumes, volumeMount, volumeMountHelp, volumeUnmount, volumeUnmountHelp, volumeMountedHelp
     case volumeMounting, volumeUnmounting, volumeWaiting, volumePendingHelp, volumeFailingHelp, volumeMountAgain
     case volumeForget, mountFailedTitle, unmountPendingTitle, unmountPendingMessage, unmountWaitButton
@@ -216,7 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsMountCacheFolder, settingsMountCacheAge, settingsMountCacheAgeValue, settingsMountCacheSize
     case settingsMountCacheSizeValue, settingsMountCacheNote, settingsMountSecurityNote, settingsStartAtLogin
     case settingsStartAtLoginNote, loginItemRequiresApproval, loginItemOpenSettings, loginItemFailed
-    case loginItemApprovalTitle
+    case loginItemApprovalTitle, settingsReopenLastConnection
     // Menü çubuğu
     case menuBarIdle, menuBarMore, menuBarSeeding, menuBarOpen, menuBarQuit
 }

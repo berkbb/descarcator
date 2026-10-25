@@ -593,6 +593,7 @@
 "loginItemOpenSettings" = "Deschide Elemente de autentificare";
 "loginItemFailed" = "Pornirea la autentificare nu a putut fi modificată.";
 "loginItemApprovalTitle" = "Este necesară aprobarea";
+"settingsReopenLastConnection" = "Redeschide la pornire ultima conexiune și ultimul dosar";
 "menuBarIdle" = "Niciun transfer activ";
 "menuBarMore" = "…și încă %ld";
 "menuBarSeeding" = "Torrente partajate: %ld";

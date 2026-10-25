@@ -580,7 +580,7 @@ GROUPS = [
 ("sameNameConfirmTitle", "Aynı adlı öğeler (%ld) değiştirilsin mi?", "Replace the items with the same name (%ld)?", "Înlocuiți elementele cu același nume (%ld)?"),
 ("toastSkipped", "Atlanan öğe: %ld", "Items skipped: %ld", "Elemente omise: %ld"),
 ]),
-("Finder birimleri ve oturum açınca başlatma", [
+("Finder birimleri, oturum açınca başlatma ve son bağlantı", [
 ("sidebarVolumes", "Finder'da bağlı", "Mounted in Finder", "Montate în Finder"),
 ("volumeMount", "Finder'da Bağla", "Mount in Finder", "Montează în Finder"),
 ("volumeMountHelp", "Bu bağlantıyı Finder'da bir birim olarak bağla", "Mount this connection as a volume in Finder", "Montează această conexiune ca volum în Finder"),
@@ -640,6 +640,7 @@ GROUPS = [
 ("loginItemOpenSettings", "Giriş Öğeleri Ayarlarını Aç", "Open Login Items Settings", "Deschide Elemente de autentificare"),
 ("loginItemFailed", "Oturum açınca başlatma değiştirilemedi.", "Start at login could not be changed.", "Pornirea la autentificare nu a putut fi modificată."),
 ("loginItemApprovalTitle", "Onayınız gerekiyor", "Approval needed", "Este necesară aprobarea"),
+("settingsReopenLastConnection", "Açılışta son bağlantıyı ve klasörü yeniden aç", "Reopen the last connection and folder at launch", "Redeschide la pornire ultima conexiune și ultimul dosar"),
 ]),
 ("Menü çubuğu", [
 ("menuBarIdle", "Etkin aktarım yok", "No active transfers", "Niciun transfer activ"),
