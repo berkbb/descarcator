@@ -40,7 +40,24 @@ ditto "$APP" "$STAGING/Descarcator.app"
 ln -s /Applications "$STAGING/Applications"
 cp "$ROOT/LICENSE" "$STAGING/LICENSE.txt"
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$STAGING/THIRD_PARTY_NOTICES.txt"
-hdiutil create -quiet -volname "Descarcator $VERSION" -srcfolder "$STAGING" -fs HFS+ -format UDZO "$DIST/$NAME.dmg"
+# hdiutil ara sıra açıklamasız başarısız olur (-quiet hatayı da gizliyordu): çıktısı saklanır, hata yazılır ve
+# birkaç kez yeniden denenir.
+DMG_LOG="$STAGING.hdiutil.log"
+for attempt in 1 2 3; do
+  rm -f "$DIST/$NAME.dmg"
+  if hdiutil create -volname "Descarcator $VERSION" -srcfolder "$STAGING" -fs HFS+ -format UDZO "$DIST/$NAME.dmg" >"$DMG_LOG" 2>&1; then
+    break
+  fi
+  echo "▸ hdiutil başarısız oldu (deneme $attempt/3):" >&2
+  grep -v 'deprecated' "$DMG_LOG" | tail -5 >&2
+  if [ "$attempt" = 3 ]; then
+    rm -f "$DMG_LOG"
+    echo "✘ .dmg oluşturulamadı." >&2
+    exit 1
+  fi
+  sleep $((attempt * 5))
+done
+rm -f "$DMG_LOG"
 
 echo "▸ Motor kaynak paketi hazırlanıyor…"
 "$ROOT/Scripts/package-engine-sources.sh" "$DIST"
