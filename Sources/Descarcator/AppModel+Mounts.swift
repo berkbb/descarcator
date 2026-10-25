@@ -193,7 +193,9 @@ extension AppModel {
                 continue
             }
             guard let client = await service.client, let queue = try? await client.vfsQueue() else { continue }
-            let failing = Set(queue.filter(\.hasFailed).map(\.name))
+            // Yalnızca art arda başarısız olan yüklemeler: süren ilk deneme (rclone'da `tries` 1) ve kaydedilirken
+            // iptal edilip yeniden sıraya konan yükleme hata değildir (reflexion 30).
+            let failing = Set(failingUploads(in: queue, writeBack: await service.writeBack).map(\.name))
             updateVolume(volume.name) {
                 $0.pendingUploads = queue.count
                 $0.failingUploads = failing.count
@@ -206,10 +208,19 @@ extension AppModel {
             }
             notifiedUploadFailures[volume.name] = failing
             if let first = fresh.first {
-                let reason = await client.lastError().map { "\n" + OpenSafety.visibleName($0) } ?? ""
+                let reason = await service.uploadError(for: first).map { "\n" + OpenSafety.visibleName($0) } ?? ""
                 notifyVolume(title: settings.t(.notifyUploadFailedTitle, OpenSafety.visibleName(volume.name)),
                              body: settings.t(.notifyUploadFailedBody, OpenSafety.visibleName(first)) + reason, name: volume.name)
             }
+        }
+    }
+
+    /// Kullanıcıya söylenecek yüklemeler: art arda başarısız olanlar (`VFSQueueItem.isFailing`); kullanıcının dosyaları
+    /// AppleDouble ("._") dosyalarından önce gelir.
+    func failingUploads(in queue: [VFSQueueItem], writeBack: Double) -> [VFSQueueItem] {
+        func isAppleDouble(_ item: VFSQueueItem) -> Bool { RemotePath.lastComponent(item.name).hasPrefix("._") }
+        return queue.filter { $0.isFailing(writeBack: writeBack) }.sorted { lhs, rhs in
+            isAppleDouble(lhs) == isAppleDouble(rhs) ? lhs.name < rhs.name : !isAppleDouble(lhs)
         }
     }
 
@@ -219,15 +230,19 @@ extension AppModel {
         var total = 0
         var problem: String?
         for volume in volumes where volume.isMounted && (name == nil || volume.name == name) {
-            guard let client = await mountServices[volume.name]?.client, let queue = try? await client.vfsQueue() else { continue }
+            guard let service = mountServices[volume.name], let client = await service.client,
+                  let queue = try? await client.vfsQueue() else { continue }
             if flush { await client.uploadNow(queue) }
             total += queue.count
             updateVolume(volume.name) { $0.pendingUploads = queue.count }
-            if queue.contains(where: \.hasFailed) { problem = await client.lastError() }
+            if let failing = failingUploads(in: queue, writeBack: await service.writeBack).first {
+                let reason = await service.uploadError(for: failing.name).map { "\n" + OpenSafety.visibleName($0) } ?? ""
+                problem = settings.t(.notifyUploadFailedBody, OpenSafety.visibleName(failing.name)) + reason
+            }
         }
         if name == nil {
             quitPendingUploads = total
-            quitUploadProblem = problem.map(OpenSafety.visibleName)
+            quitUploadProblem = problem
         }
         return total
     }

@@ -96,8 +96,11 @@ final class Fixture {
 
     /// Yerel FTP sunucusu (`rclone serve ftp`, yalnızca 127.0.0.1). Kullanıcı verilmezse rclone'un varsayılanı geçerlidir:
     /// yalnızca "anonymous" kullanıcısı, her parolayla. - Returns: Sunucu süreci ve kapısı.
+    /// - Parameter extra: Sunucuya verilen ek seçenekler (ör. yavaş sunucu için `--bwlimit`, yazmayı reddeden sunucu için
+    ///   `--read-only`).
     @discardableResult
-    func serveFTP(_ directory: URL, user: String? = nil, password: String? = nil) async throws -> (process: EngineProcess, port: UInt16) {
+    func serveFTP(_ directory: URL, user: String? = nil, password: String? = nil,
+                  extra: [String] = []) async throws -> (process: EngineProcess, port: UInt16) {
         let port = try #require(LoopbackPort.free())
         // Kullanıcı ve parola, uygulamadaki gibi komut satırına değil ortam değişkenlerine (rclone'un RCLONE_<SEÇENEK>) yazılır.
         var environment: [String: String] = [:]
@@ -106,7 +109,7 @@ final class Fixture {
         let process = EngineProcess(executableURL: try #require(vendoredEngine(.rclone)),
                                     // Test diskte değiştirdiği dosyaları hemen görsün (VFS klasör önbelleği yok).
                                     arguments: ["serve", "ftp", directory.path, "--addr", "127.0.0.1:\(port)", "--config", "/dev/null",
-                                                "--dir-cache-time", "0s"],
+                                                "--dir-cache-time", "0s"] + extra,
                                     environment: EngineProcess.baseEnvironment(extra: environment))
         try process.start()
         helpers.append(process)

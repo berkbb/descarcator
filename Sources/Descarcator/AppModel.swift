@@ -262,6 +262,8 @@ final class AppModel {
     @ObservationIgnored var mountsVisibleInFinder = true
     /// Testler önbellekten yüklemeyi geciktirir (bekleyen yükleme); nil rclone'un varsayılanı.
     @ObservationIgnored var mountWriteBackSeconds: Int?
+    /// Birim bildirimleri (başlık, metin) gönderilmeden önce buraya da verilir: testler hangi bildirimin çıktığını görür.
+    @ObservationIgnored var volumeNotificationObserver: ((_ title: String, _ body: String) -> Void)?
     /// Çıkarken yüklenmeyi bekleyen dosyalar ve son yükleme hatası (bekleme penceresinde gösterilir).
     var quitPendingUploads = 0
     var quitUploadProblem: String?
@@ -2095,6 +2097,7 @@ final class AppModel {
     /// Finder birimlerinin bildirimleri (bağlandı, kaldırıldı, yükleme başarısız; Ayarlar › Birimler).
     func notifyVolume(title: String, body: String, name: String) {
         guard settings.notifyVolumes else { return }
+        volumeNotificationObserver?(title, body)
         postNotification(title: title, body: body, userInfo: ["volume": name])
     }
 

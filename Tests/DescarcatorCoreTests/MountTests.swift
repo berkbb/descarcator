@@ -64,10 +64,86 @@ import Testing
         """#
         let items = RcloneClient.queueItems(try JSONValue.decode(Data(body.utf8)))
         #expect(items.count == 3)
-        #expect(items[0] == VFSQueueItem(name: "locked/._fail.txt", id: 4, size: 4096, expiry: 114.954627167, tries: 1, uploading: false))
-        #expect(items[0].hasFailed && !items[1].hasFailed)
+        #expect(items[0] == VFSQueueItem(name: "locked/._fail.txt", id: 4, size: 4096, expiry: 114.954627167, tries: 1, uploading: false,
+                                         delay: 120))
+        // Bu kuyruğun yazma gecikmesi 60 sn: ilk öğe bir kez başarısız oldu (bekleme ikiye katlandı), henüz bildirilmez.
+        #expect(items[0].failedAttempts(writeBack: 60) == 1 && !items[0].isFailing(writeBack: 60))
+        #expect(items[1].failedAttempts(writeBack: 60) == 0 && items[2].failedAttempts(writeBack: 60) == 0)
         #expect(items[1].uploading && items[2].expiry > 0)
         #expect(RcloneClient.queueItems(try JSONValue.decode(Data(#"{"queue": []}"#.utf8))).isEmpty)
+    }
+
+    /// Yalnızca art arda başarısız denemeler hata sayılır (reflexion 30). rclone `tries`'ı denemenin başında artırır:
+    /// OneDrive'a yüklenmekte olan "test.rtf" `tries: 1` ile görünüyordu ve "yüklenemedi" diye bildirildi; oysa yükleme
+    /// birkaç saniye sonra başarıyla bitti. Öğeler rclone v1.75.2'nin gerçek `vfs/queue` çıktısından.
+    @Test func onlyRepeatedFailedAttemptsAreReported() throws {
+        func item(_ json: String) throws -> VFSQueueItem {
+            try #require(RcloneClient.queueItems(try JSONValue.decode(Data(("{\"queue\": [" + json + "]}").utf8))).first)
+        }
+        // İlk deneme sürüyor (yükleme ilerliyor).
+        let running = try item(#"{"name": "test.rtf", "id": 1, "size": 391, "expiry": -0.3, "tries": 1, "delay": 5, "uploading": true}"#)
+        #expect(running.failedAttempts(writeBack: 5) == 0 && !running.isFailing(writeBack: 5))
+        // Yükleme sürerken adı değişti ya da yeniden kaydedildi: rclone "upload canceled" ile yeniden sıraya koydu.
+        let canceled = try item(#"{"name": "b.bin", "id": 7, "size": 12000000, "expiry": 4.7, "tries": 1, "delay": 5, "uploading": false}"#)
+        #expect(canceled.failedAttempts(writeBack: 5) == 0)
+        // İkinci deneme sürüyor (ilki iptal edilmişti).
+        let retrying = try item(#"{"name": "b.bin", "id": 7, "size": 12000000, "expiry": -0.0, "tries": 2, "delay": 5, "uploading": true}"#)
+        #expect(retrying.failedAttempts(writeBack: 5) == 0)
+        // Yazmayı reddeden sunucu (yazma gecikmesi 1 sn): bekleme 2, 4, 8, 16 sn.
+        let delays: [(tries: Int, delay: Int, failures: Int)] = [(1, 2, 1), (2, 4, 2), (3, 8, 3), (4, 16, 4)]
+        for (tries, delay, failures) in delays {
+            let failed = try item(#"{"name": "._big.bin", "id": 2, "size": 4096, "expiry": 1.8, "tries": "#
+                                  + String(tries) + #", "delay": "# + String(delay) + #", "uploading": false}"#)
+            #expect(failed.failedAttempts(writeBack: 1) == failures, "\(tries) \(delay)")
+            #expect(failed.isFailing(writeBack: 1) == (failures >= VFSQueueItem.reportedFailureAttempts))
+        }
+        // Üç başarısızlıktan sonra dördüncü deneme sürüyor: bekleme deneme bitene kadar değişmez, hata sürer.
+        let againRunning = try item(#"{"name": "a", "id": 3, "size": 1, "expiry": -0.1, "tries": 4, "delay": 8, "uploading": true}"#)
+        #expect(againRunning.failedAttempts(writeBack: 1) == 3 && againRunning.isFailing(writeBack: 1))
+        // Bekleme 5 dakikada durur: o zaman en az o kadar deneme başarısız olmuştur.
+        let capped = VFSQueueItem(name: "a", id: 3, size: 1, expiry: 200, tries: 9, uploading: false, delay: 300)
+        #expect(capped.failedAttempts(writeBack: 10) == 5 && capped.isFailing(writeBack: 10))
+        // Yazma gecikmesi sınırdan uzun (testler 600 sn verir): sınırdaki bekleme en az bir başarısızlıktır.
+        #expect(capped.failedAttempts(writeBack: 600) == 1)
+        // Hatadan sonra dosya yeniden kaydedildi: bekleme yazma gecikmesine döndü, yeni bir başarısızlığa kadar hata yok.
+        let saved = VFSQueueItem(name: "a", id: 3, size: 1, expiry: 5, tries: 4, uploading: false, delay: 5)
+        #expect(saved.failedAttempts(writeBack: 5) == 0)
+        // `delay` alanı olmayan yanıt hiçbir şeyi hata saymaz.
+        let old = try item(#"{"name": "a", "id": 3, "size": 1, "expiry": 5, "tries": 3, "uploading": false}"#)
+        #expect(old.failedAttempts(writeBack: 5) == 0)
+    }
+
+    /// Bildirimdeki neden, dosyanın kendi son başarısız denemesinden okunur (`core/stats` → `lastError` tektir ve
+    /// iptal edilen bir yüklemenin "context canceled"ı orada kalır). Çıktı rclone v1.75.2'nin gerçek günlüğünden.
+    @Test func uploadErrorsAreReadFromTheMountOutputPerFile() {
+        let lines = [
+            "2026/10/25 14:30:30 NOTICE: a.bin.2de33d34.partial: Removing partially written file on error: context canceled",
+            "2026/10/25 14:30:30 ERROR : a.bin: Failed to copy: context canceled",
+            "2026/10/25 14:36:27 ERROR : ._big.bin: Failed to copy: update stor: 1 error occurred:",
+            "\t* 450 \"error during transfer: Read only file system\"",
+            "",
+            "2026/10/25 14:36:27 ERROR : ._big.bin: vfs cache: failed to upload try #2, will retry in 4s: vfs cache: failed to transfer "
+                + "file from cache to remote: update stor: 1 error occurred:",
+            "\t* 450 \"error during transfer: Read only file system\"",
+            "",
+            "2026/10/25 14:36:41 ERROR : Belgeler/not 1.txt: vfs cache: failed to upload try #4, will retry in 16s: couldn't connect: "
+                + "dial tcp 127.0.0.1:1: connect: connection refused",
+            "2026/10/25 14:36:42 ERROR : ._big.bin: vfs cache: failed to upload try #3, will retry in 8s: vfs cache: failed to transfer "
+                + "file from cache to remote: quota exceeded",
+            "2026/10/25 14:36:43 NOTICE: Serving remote control on http://127.0.0.1:51832/",
+        ]
+        let output = lines.joined(separator: "\n")
+        #expect(MountUploadLog.lastError(for: "._big.bin", in: output) == "quota exceeded")
+        #expect(MountUploadLog.lastError(for: "Belgeler/not 1.txt", in: output)
+                == "couldn't connect: dial tcp 127.0.0.1:1: connect: connection refused")
+        // Aynı adla biten başka dosyalar ve iptal edilen yüklemeler karışmaz.
+        #expect(MountUploadLog.lastError(for: "big.bin", in: output) == nil)
+        #expect(MountUploadLog.lastError(for: "not 1.txt", in: output) == nil)
+        #expect(MountUploadLog.lastError(for: "a.bin", in: output) == nil)
+        // Birkaç satıra yayılan hata tek satırda birleşir.
+        let multiline = lines.prefix(8).joined(separator: "\n")
+        #expect(MountUploadLog.lastError(for: "._big.bin", in: multiline)
+                == "update stor: 1 error occurred: * 450 \"error during transfer: Read only file system\"")
     }
 
     /// Yalnızca Descarcator'ın bağlamaları: rclone'un yerel NFS sunucusu, bu kullanıcı, bağlama klasörü ya da kayıtlı yol.

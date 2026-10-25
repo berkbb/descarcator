@@ -246,4 +246,108 @@ extension AppModelTests {
         await model.unmount(remote, force: false)
         #expect(model.volume(remote) == nil)
     }
+
+    /// Süren ya da yeniden başlayan yükleme hata değildir (reflexion 30). OneDrive'a TextEdit'le kaydedilen "test.rtf"
+    /// yüklenirken "yüklenemedi" diye bildirildi, yükleme ise birkaç saniye sonra başarıyla bitti: rclone `tries`'ı
+    /// denemenin başında artırır ve yükleme sürerken kaydedilen ya da adı değişen dosyanın yüklemesini iptal edip
+    /// yeniden sıraya koyar. OneDrive gibi yavaş yüklemede (birimin kendi denetim kanalından `core/bwlimit`) yükleme
+    /// sürerken ve dosyanın adı yükleme sırasında değişince birim hiçbir dosyayı başarısız saymaz, bildirim göstermez;
+    /// dosya yeni adıyla sunucuya ulaşır.
+    @Test func runningAndRestartedUploadsAreNotReportedAsFailed() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        // Yazma sürerken yükleme başlamasın: yükleme aşağıda `uploadNow` ile başlatılır.
+        model.mountWriteBackSeconds = 30
+        var notifications: [String] = []
+        model.volumeNotificationObserver = { title, _ in notifications.append(title) }
+        await model.launch()
+        let (served, remote) = try await Self.hosting(fixture)
+        #expect(await model.mountNow(remote))
+        let point = try #require(model.volume(remote)?.mountPoint)
+        let client = try #require(await model.mountServices[remote]?.client)
+        let payload = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        try payload.write(to: point.appendingPathComponent("rapor.bin"))
+        // Yüklemeler yavaşlar (yaklaşık 5 sn); yalnızca bu birimin süreci etkilenir.
+        _ = try await client.call("core/bwlimit", ["rate": "64K"])
+
+        var sawRunningAttempt = false
+        var sawCanceledAttempt = false
+        var renamed = false
+        var mostFailing = 0
+        var uploaded = false
+        let deadline = Date().addingTimeInterval(120)
+        while Date() < deadline, !uploaded {
+            let queue = (try? await client.vfsQueue()) ?? []
+            if queue.contains(where: { $0.uploading && $0.tries >= 1 }) { sawRunningAttempt = true }
+            if queue.contains(where: { $0.name == "rapor-son.bin" && !$0.uploading && $0.tries >= 1 }) { sawCanceledAttempt = true }
+            if !renamed, queue.contains(where: { $0.name == "rapor.bin" && $0.uploading }) {
+                // Yükleme sürerken ad değişir (TextEdit'in güvenli kaydı da yüklenen dosyayı değiştirir): rclone iptal eder.
+                try? await Task.sleep(for: .milliseconds(500))
+                try FileManager.default.moveItem(at: point.appendingPathComponent("rapor.bin"), to: point.appendingPathComponent("rapor-son.bin"))
+                renamed = true
+            }
+            await model.refreshVolumes()
+            mostFailing = max(mostFailing, model.volume(remote)?.failingUploads ?? 0)
+            // Bekleyenler yazma gecikmesini beklemeden yüklenir (iptal edilen deneme de).
+            await client.uploadNow(queue.filter { ["rapor.bin", "rapor-son.bin"].contains($0.name) })
+            uploaded = renamed && !queue.contains { $0.name == "rapor-son.bin" }
+                && (try? Data(contentsOf: served.appendingPathComponent("rapor-son.bin")))?.count == payload.count
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(uploaded)
+        #expect(sawRunningAttempt && sawCanceledAttempt, "running \(sawRunningAttempt) canceled \(sawCanceledAttempt)")
+        #expect(mostFailing == 0)
+        #expect(!notifications.contains(model.settings.t(.notifyUploadFailedTitle, remote)), "\(notifications)")
+        #expect(try Data(contentsOf: served.appendingPathComponent("rapor-son.bin")) == payload)
+        #expect(!FileManager.default.fileExists(atPath: served.appendingPathComponent("rapor.bin").path))
+        await model.unmount(remote, force: false)
+        #expect(model.volume(remote) == nil)
+    }
+
+    /// Kalıcı hata yine söylenir ve dosyayı adlandırır: yazmayı reddeden sunucuda (`--read-only`) bildirim üçüncü
+    /// başarısız denemeden sonra gelir (önce değil), bir kez gelir ve nedeni o dosyanın hatasıdır; kenar çubuğu ve
+    /// çıkış penceresi de dosyayı gösterir.
+    @Test func repeatedUploadFailuresAreReportedOnceNamingTheFile() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        model.mountWriteBackSeconds = 1
+        var notifications: [(title: String, body: String)] = []
+        model.volumeNotificationObserver = { notifications.append(($0, $1)) }
+        await model.launch()
+        let (_, remote) = try await Self.hosting(fixture, serverOptions: ["--read-only"])
+        #expect(await model.mountNow(remote))
+        let point = try #require(model.volume(remote)?.mountPoint)
+        let client = try #require(await model.mountServices[remote]?.client)
+        try Data("reddedilecek\n".utf8).write(to: point.appendingPathComponent("not.txt"))
+
+        let title = model.settings.t(.notifyUploadFailedTitle, remote)
+        var triesWhenNotified: Int?
+        var lastTries = 0
+        let deadline = Date().addingTimeInterval(90)
+        // Dördüncü deneme de başarısız olana kadar izlenir: bildirim yinelenmemeli.
+        while Date() < deadline {
+            let item = ((try? await client.vfsQueue()) ?? []).first { $0.name == "not.txt" }
+            lastTries = item?.tries ?? lastTries
+            await model.refreshVolumes()
+            if triesWhenNotified == nil, notifications.contains(where: { $0.title == title }) { triesWhenNotified = lastTries }
+            if let item, item.tries >= 4, !item.uploading { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        // macOS dosyanın özniteliklerini (ör. com.apple.provenance) "._not.txt"e yazar; o da reddedilir ama ayrı sayılır.
+        let fileBody = model.settings.t(.notifyUploadFailedBody, "not.txt") + "\n"
+        let notified = notifications.filter { $0.title == title && $0.body.hasPrefix(fileBody) }
+        #expect(notified.count == 1, "\(notifications)")
+        #expect((triesWhenNotified ?? 0) >= VFSQueueItem.reportedFailureAttempts, "\(String(describing: triesWhenNotified))")
+        let body = try #require(notified.first?.body)
+        #expect(body.contains("Read only file system"), "\(body)")
+        #expect((model.volume(remote)?.failingUploads ?? 0) >= 1)
+        #expect(await model.pendingMountUploads() >= 1)
+        #expect(model.quitUploadProblem?.hasPrefix(fileBody) == true, "\(model.quitUploadProblem ?? "")")
+        #expect(model.quitUploadProblem?.contains("not.txt") == true && model.quitUploadProblem?.contains("Read only file system") == true,
+                "\(model.quitUploadProblem ?? "")")
+        await model.unmount(remote, force: true)
+        #expect(model.volume(remote) == nil)
+    }
 }

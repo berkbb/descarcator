@@ -10,7 +10,8 @@ import Testing
 extension AppModelTests {
     /// Yerel bir FTP sunucusu ve ona bağlı "barindirma" bağlantısı (web barındırma gibi: public_html).
     @MainActor
-    static func hosting(_ fixture: Fixture, files: [String: String] = [:]) async throws -> (served: URL, remote: String) {
+    static func hosting(_ fixture: Fixture, files: [String: String] = [:],
+                        serverOptions: [String] = []) async throws -> (served: URL, remote: String) {
         let served = fixture.root.appendingPathComponent("hosting", isDirectory: true)
         for (path, text) in files {
             let url = served.appendingPathComponent(path)
@@ -18,7 +19,7 @@ extension AppModelTests {
             try Data(text.utf8).write(to: url)
         }
         try FileManager.default.createDirectory(at: served.appendingPathComponent("public_html"), withIntermediateDirectories: true)
-        let (_, port) = try await fixture.serveFTP(served, user: "deneme", password: "deneme-parola")
+        let (_, port) = try await fixture.serveFTP(served, user: "deneme", password: "deneme-parola", extra: serverOptions)
         try await fixture.model.saveConnection(ConnectionDraft(name: "barindirma", profile: .ftp, values: [
             .host: "127.0.0.1", .port: String(port), .user: "deneme", .password: "deneme-parola",
         ]), mode: .new)

@@ -18,6 +18,10 @@ public struct MountOptions: Equatable, Sendable {
     /// Kapatılan dosyanın yüklenmeden önce beklediği süre (sn). nil: rclone'un varsayılanı (5 sn). Testler bekleyen bir
     /// yüklemeyi tutmak için uzatır.
     public var writeBackSeconds: Int?
+    /// rclone'un `--vfs-write-back` varsayılanı (sn).
+    public static let rcloneDefaultWriteBack = 5
+    /// Yükleme kuyruğundaki bekleme süreleri bu gecikmeye göre yorumlanır (`VFSQueueItem.failedAttempts`).
+    public var effectiveWriteBackSeconds: Int { max(0, writeBackSeconds ?? Self.rcloneDefaultWriteBack) }
 
     public init(readOnly: Bool = false, cacheDirectory: URL, cacheMaxAgeDays: Int = 30, cacheMaxSizeGB: Int = 10,
                 browsable: Bool = true, writeBackSeconds: Int? = nil) {
@@ -246,6 +250,14 @@ public enum MountRecovery {
 }
 
 /// Önbellekten yüklenmeyi bekleyen bir dosya (`vfs/queue`).
+///
+/// rclone v1.75.2'nin yazma kuyruğu (`vfs/vfscache/writeback`) kaynağından ve denemelerden (2026-10-25):
+/// - `tries` her denemenin **başında** artar: ilk yüklemesi süren dosyada 1'dir; iptal edilen denemeler de sayılır
+///   (yükleme sürerken dosya yeniden kaydedilir ya da adı değişirse rclone yüklemeyi "upload canceled" ile keser ve
+///   yeniden sıraya koyar; TextEdit gibi uygulamaların güvenli kaydı bunu yapar). `tries > 0` bu yüzden hata değildir.
+/// - `delay` yazma gecikmesiyle başlar, her başarısız denemede ikiye katlanır (en çok 5 dk), iptalde yazma gecikmesine
+///   döner. Art arda başarısız deneme sayısı yalnızca buradan çıkarılabilir.
+/// - rclone yeniden denemeyi hiç bırakmaz; ağdaki kısa bir aksaklık bir sonraki denemede geçer.
 public struct VFSQueueItem: Equatable, Sendable {
     /// Bağlamanın kökünden göreli yol.
     public let name: String
@@ -253,21 +265,93 @@ public struct VFSQueueItem: Equatable, Sendable {
     public let size: Int64
     /// Yüklenmeye uygun olana kadar kalan süre (sn; eksi olabilir).
     public let expiry: Double
-    /// Başarısız yükleme denemesi sayısı (rclone yeniden dener).
+    /// Başlatılan yükleme denemeleri (süren ve iptal edilenler dahil).
     public let tries: Int
     public let uploading: Bool
+    /// Bir sonraki denemeden önceki bekleme (sn).
+    public let delay: Double
 
-    public init(name: String, id: Int, size: Int64, expiry: Double, tries: Int, uploading: Bool) {
+    public init(name: String, id: Int, size: Int64, expiry: Double, tries: Int, uploading: Bool, delay: Double = 0) {
         self.name = name
         self.id = id
         self.size = size
         self.expiry = expiry
         self.tries = tries
         self.uploading = uploading
+        self.delay = delay
     }
 
-    /// En az bir yükleme denemesi başarısız oldu.
-    public var hasFailed: Bool { tries > 0 }
+    /// rclone'un iki deneme arasındaki en uzun beklemesi (`maxUploadDelay`).
+    public static let maxRetryDelay: Double = 300
+    /// Bu kadar art arda başarısız denemeden sonra hata kalıcı sayılır ve kullanıcıya söylenir (yazma gecikmesi
+    /// 5 sn iken yaklaşık 35 sn sonra). Tek bir başarısız deneme çoğu zaman geçicidir (ağ, 429, kısa kesinti).
+    public static let reportedFailureAttempts = 3
+
+    /// Son denemelerden kaçı art arda başarısız oldu. Süren deneme ve iptal edilen denemeler sayılmaz; `delay` deneme
+    /// bitene kadar değişmediği için süren bir yeniden deneme önceki başarısızlıkları korur (bildirim yinelenmez).
+    /// - Parameter writeBack: Bağlamanın yazma gecikmesi (sn); `delay` buna göre yorumlanır.
+    public func failedAttempts(writeBack: Double) -> Int {
+        guard tries > 0, writeBack > 0 else { return 0 }
+        let tolerance = 0.5
+        // Yeni ya da iptal edilmiş: bekleme yazma gecikmesinde.
+        if abs(delay - writeBack) < tolerance { return 0 }
+        var failures = 0
+        var expected = writeBack
+        while failures < tries {
+            failures += 1
+            expected = min(expected * 2, Self.maxRetryDelay)
+            // Sınıra ulaşan bekleme en az bu kadar başarısız deneme demektir.
+            if delay <= expected + tolerance || expected >= Self.maxRetryDelay { break }
+        }
+        return delay > writeBack || delay >= Self.maxRetryDelay - tolerance ? failures : 0
+    }
+
+    /// Yükleme art arda başarısız oluyor: kullanıcıya söylenir (bildirim, kenar çubuğu, çıkış penceresi).
+    public func isFailing(writeBack: Double) -> Bool {
+        failedAttempts(writeBack: writeBack) >= Self.reportedFailureAttempts
+    }
+}
+
+/// Bağlama sürecinin çıktısından dosyaya özgü yükleme hatası. rclone her başarısız denemeyi ERROR düzeyinde yazar
+/// (`NOTICE` günlüğünde de görünür); hata metni birkaç satıra yayılabilir (FTP: "1 error occurred:" ve "* 450 …").
+/// `core/stats`'ın `lastError`'ı kullanılmaz: bütün aktarımlar için tektir ve kalıcıdır (iptal edilen bir yüklemenin
+/// "context canceled"ı, yükleme sonra başarılı olsa da orada kalır).
+public enum MountUploadLog {
+    /// `name` için son "failed to upload" satırındaki hata (yoksa nil).
+    public static func lastError(for name: String, in output: String) -> String? {
+        let marker = " : \(name): vfs cache: failed to upload try #"
+        let lines = output.components(separatedBy: "\n")
+        var result: String?
+        var index = 0
+        while index < lines.count {
+            let line = lines[index]
+            index += 1
+            guard let markerRange = line.range(of: marker) else { continue }
+            var text = String(line[markerRange.upperBound...])
+            // "#3, will retry in 20s: <hata>"
+            if let retry = text.range(of: ", will retry in "), let colon = text.range(of: ": ", range: retry.upperBound..<text.endIndex) {
+                text = String(text[colon.upperBound...])
+            }
+            // Sonraki satırlar yeni bir günlük kaydı başlayana kadar aynı hatanın parçasıdır.
+            while index < lines.count, !isLogRecord(lines[index]) {
+                let continuation = lines[index].trimmingCharacters(in: .whitespaces)
+                if !continuation.isEmpty { text += " " + continuation }
+                index += 1
+            }
+            let prefix = "vfs cache: failed to transfer file from cache to remote: "
+            if text.hasPrefix(prefix) { text.removeFirst(prefix.count) }
+            text = text.trimmingCharacters(in: .whitespaces)
+            if !text.isEmpty { result = text }
+        }
+        return result
+    }
+
+    /// "2026/10/25 14:16:16 ERROR : …" ile başlayan satır yeni bir kayıttır.
+    static func isLogRecord(_ line: String) -> Bool {
+        let bytes = Array(line.utf8.prefix(11))
+        guard bytes.count == 11, bytes[4] == UInt8(ascii: "/"), bytes[7] == UInt8(ascii: "/"), bytes[10] == UInt8(ascii: " ") else { return false }
+        return bytes[0..<4].allSatisfy { (48...57).contains($0) }
+    }
 }
 
 /// Bağlamanın denetim kanalındaki VFS çağrıları.
@@ -282,7 +366,8 @@ extension RcloneClient {
         (result["queue"]?.array ?? []).compactMap { item in
             guard let name = item["name"]?.string, let id = item["id"]?.int else { return nil }
             return VFSQueueItem(name: name, id: id, size: item["size"]?.int64 ?? 0, expiry: item["expiry"]?.double ?? 0,
-                                tries: item["tries"]?.int ?? 0, uploading: item["uploading"]?.bool ?? false)
+                                tries: item["tries"]?.int ?? 0, uploading: item["uploading"]?.bool ?? false,
+                                delay: item["delay"]?.double ?? 0)
         }
     }
 
@@ -294,11 +379,6 @@ extension RcloneClient {
         }
     }
 
-    /// Son aktarım hatası (`core/stats` → `lastError`), yükleme bildirimlerinde gösterilir.
-    public func lastError() async -> String? {
-        guard let text = try? await call("core/stats", timeout: 5)["lastError"]?.string, !text.isEmpty else { return nil }
-        return text
-    }
 }
 
 /// Bağlama süreci beklenmedik biçimde mi bitti (kullanıcı ya da uygulama kaldırırken bitmesi beklenir).
@@ -323,6 +403,8 @@ public actor RcloneMount {
     private var process: EngineProcess?
     public private(set) var client: RcloneClient?
     private let intent = MountExitIntent()
+    /// Bağlamanın yazma gecikmesi (sn): yükleme kuyruğundaki bekleme süreleri buna göre yorumlanır.
+    public private(set) var writeBack = Double(MountOptions.rcloneDefaultWriteBack)
 
     /// Bağlanmanın en uzun süresi (yavaş sunucularda rclone önce oturum açar, kökü okur).
     public static let defaultReadinessTimeout: TimeInterval = 90
@@ -345,6 +427,7 @@ public actor RcloneMount {
                       onExit: @escaping @Sendable (_ diagnostic: String, _ unexpected: Bool) -> Void) async throws {
         guard process == nil else { return }
         intent.isExpected = false
+        writeBack = Double(options.effectiveWriteBackSeconds)
         // Önbellekte dosya içerikleri ve yüklenmemiş değişiklikler durur: yalnızca sahibi erişebilir.
         try PrivateFiles.directory(options.cacheDirectory)
         let user = "descarcator"
@@ -414,6 +497,12 @@ public actor RcloneMount {
         self.process = nil
         client = nil
         return MountTable.entry(at: mountPath) == nil ? .unmounted : .failed(process.diagnostic())
+    }
+
+    /// Dosyanın son başarısız yükleme denemesinin hatası (süreç çıktısından; yoksa nil).
+    public func uploadError(for name: String) -> String? {
+        guard let process else { return nil }
+        return MountUploadLog.lastError(for: name, in: process.outputTail)
     }
 
     /// Bağlama dışarıdan kalktı (Finder'dan çıkarıldı, çekirdek ayırdı) ama süreç sürüyor: süreç durdurulur.
