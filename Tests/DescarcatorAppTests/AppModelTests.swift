@@ -1389,6 +1389,19 @@ struct ViewRenderTests {
                model: model, settings: settings, size: NSSize(width: 520, height: 420), name: "\(code)-sharelink-created")
         render(ShareLinkSheet(request: ShareLinkRequest(remote: RemoteConnection(name: "Drive", type: "drive"), entry: shareFile)),
                model: model, settings: settings, size: NSSize(width: 520, height: 300), name: "\(code)-sharelink-public")
+        // Önceki sürümler: Descarcator'ın sakladıkları ve sunucunun tuttukları; boş liste.
+        let versionDate = Date(timeIntervalSince1970: 1_792_900_000)
+        let sampleVersions = [
+            RemoteVersion(fs: "ev-nas:", path: "Belgeler/2026/.descarcator-versions/rapor-v2026-10-25-091007-000.pdf", size: 1_200_000,
+                          date: versionDate, source: .descarcator),
+            RemoteVersion(fs: "ev-nas,versions=true:", path: "Belgeler/2026/rapor-v2026-10-24-101500-000.pdf", size: 1_100_000,
+                          date: versionDate.addingTimeInterval(-80_000), source: .server),
+        ]
+        render(PreviousVersionsSheet(request: VersionsRequest(remote: RemoteConnection(name: "ev-nas", type: "sftp"), entry: shareFile,
+                                                              preview: sampleVersions)),
+               model: model, settings: settings, size: NSSize(width: 520, height: 360), name: "\(code)-versions")
+        render(PreviousVersionsSheet(request: VersionsRequest(remote: RemoteConnection(name: "ev-nas", type: "sftp"), entry: shareFile, preview: [])),
+               model: model, settings: settings, size: NSSize(width: 520, height: 260), name: "\(code)-versions-empty")
         // Bağlantısı kesilen bağlantı: "Bağlantı kesildi" ve Bağlan düğmesi.
         let browsing = model.browser
         model.browser = nil

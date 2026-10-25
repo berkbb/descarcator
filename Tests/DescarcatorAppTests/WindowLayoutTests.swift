@@ -42,6 +42,18 @@ import Testing
             exit(code)
         }
     }
+
+    /// Uzak tarayıcının sayfaları (önceki sürümler…) küçük ekranlarda da sığar: uzun listeler kendi içinde kaydırılır.
+    @Test(arguments: WindowLayoutHarness.Scenario.browserSheets, [560, 640, 760])
+    func browserSheetsFitSmallScreens(scenario: WindowLayoutHarness.Scenario, screenHeight: Int) async {
+        await #expect(processExitsWith: .success) { [scenario, screenHeight] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            let code = await MainActor.run {
+                WindowLayoutHarness.run(language: "ro", scenario: scenario, widths: [860, 1120], sheetScreenHeight: CGFloat(screenHeight))
+            }
+            exit(code)
+        }
+    }
 }
 
 /// Ekranın dışında kalan pencere: AppKit ekrana çekmez.
@@ -73,8 +85,13 @@ enum WindowLayoutHarness {
         case firstPageS3UploadDefaults
         /// Paylaşım bağlantısı sayfası, bağlantı oluşturulmuş (uzun imzalı adres, not, bitiş zamanı).
         case shareLinkCreated
+        /// Önceki sürümler sayfası, uzun bir listeyle (kaydırılır).
+        case versions
 
-        var opensSheet: Bool { ![.browserSharedGoogle, .browserSwitchClient, .shareLinkCreated].contains(self) }
+        /// Uzak tarayıcının açtığı sayfalar (bağlantı sayfası değil).
+        static let browserSheets: [Scenario] = [.versions]
+
+        var opensSheet: Bool { ![.browserSharedGoogle, .browserSwitchClient, .shareLinkCreated].contains(self) && !Self.browserSheets.contains(self) }
     }
 
     /// - Parameter sheetScreenHeight: Verilirse sayfa bu ekran yüksekliğine sığmalıdır.
@@ -128,6 +145,10 @@ enum WindowLayoutHarness {
             let url = URL(string: "https://kova.s3.eu-west-1.amazonaws.com/Belge%201.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEXAMPLE%2F20261024%2Feu-west-1%2Fs3%2Faws4_request&X-Amz-Date=20261024T182457Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")!
             model.shareLinkRequest = ShareLinkRequest(remote: RemoteConnection(name: "s3", type: "s3"), entry: file,
                                                       preview: RemoteShareLink(url: url, expires: Date(timeIntervalSince1970: 1_792_900_000)))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            guard window.attachedSheet != nil else { return 3 }
+        } else if Scenario.browserSheets.contains(scenario) {
+            presentBrowserSheet(scenario, model: model, remote: drive)
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
             guard window.attachedSheet != nil else { return 3 }
         } else if scenario.opensSheet {
@@ -187,6 +208,23 @@ enum WindowLayoutHarness {
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent(name))
         }
         return 0
+    }
+
+    /// Uzak tarayıcının sayfasını örnek verilerle açar (rclone'a gidilmez).
+    static func presentBrowserSheet(_ scenario: Scenario, model: AppModel, remote: RemoteConnection) {
+        let file = RemoteEntry(path: "public_html/index.php", name: "index.php", size: 4_096, modified: nil, isDirectory: false)
+        switch scenario {
+        case .versions:
+            let start = Date(timeIntervalSince1970: 1_792_900_000)
+            let versions = (0..<14).map { index in
+                RemoteVersion(fs: index.isMultiple(of: 3) ? "\(remote.name),versions=true:" : remote.fs,
+                              path: "public_html/.descarcator-versions/index-v\(index).php", size: Int64(4_000 + index),
+                              date: start.addingTimeInterval(Double(-index) * 3_600), source: index.isMultiple(of: 3) ? .server : .descarcator)
+            }
+            model.versionsRequest = VersionsRequest(remote: remote, entry: file, preview: versions)
+        default:
+            break
+        }
     }
 
     /// Pencereyi (ve bağlı sayfayı) bu genişliğe getirir ve AppKit'in düzen ve çizim geçişlerini çalıştırır.

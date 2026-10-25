@@ -183,6 +183,11 @@ public enum LKey: String, CaseIterable, Sendable {
     case aboutAria2License, aboutTransmissionLicense, aboutRcloneLicense, aboutNotices, licensePublisher, licenseLabel
     case licenseReadOnly, licenseCopyText, licenseCopied, licenseAppSubtitle, licenseEngineSubtitle
     case licenseNoticesSubtitle
+    // Önceki sürümler
+    case settingsKeepVersions, settingsKeepVersionsNote, uploadReplaceKeptNote, uploadReplaceLostNote, browserVersions
+    case versionsTitle, versionsEmpty, versionsNote, versionsSourceDescarcator, versionsSourceServer, versionsRestore
+    case versionsRestoreTitle, versionsRestoreMessage, versionsRestoreMessageUnkept, versionsRestoreButton
+    case versionsRestored, errorRemoteExists, errorRemoteTooLarge, errorRemoteInvalidName
     // Menü çubuğu
     case menuBarIdle, menuBarMore, menuBarSeeding, menuBarOpen, menuBarQuit
 }

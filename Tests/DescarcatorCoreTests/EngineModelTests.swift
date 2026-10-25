@@ -239,7 +239,7 @@ import Testing
         let folderSpec = RcloneSpec.download(folder, from: remote, to: workspace.root).spec
         #expect(folderSpec.srcFs == "nas:work/Photos" && folderSpec.dstFs == workspace.root.appendingPathComponent("Photos").path)
         let upload = RcloneSpec.upload(workspace.url("report.pdf"), isDirectory: false, to: remote, folder: "in/box")
-        #expect(upload == RcloneSpec(srcFs: workspace.root.path, srcRemote: "report.pdf", dstFs: "nas:", dstRemote: "in/box/report.pdf", isDirectory: false))
+        #expect(upload == RcloneSpec(srcFs: workspace.root.path, srcRemote: "report.pdf", dstFs: "nas:in/box", dstRemote: "report.pdf", isDirectory: false))
     }
 
     @Test func uniqueNamesAreFinderStyleAndSanitized() throws {

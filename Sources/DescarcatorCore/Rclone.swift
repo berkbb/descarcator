@@ -470,21 +470,25 @@ public struct RcloneClient: Sendable {
 
     // MARK: Aktarımlar
 
-    /// Tek dosya kopyalar (arka planda). - Returns: İş kimliği.
-    public func copyFile(srcFs: String, srcRemote: String, dstFs: String, dstRemote: String) async throws -> Int {
-        let result = try await call("operations/copyfile", [
+    /// Tek dosya kopyalar (arka planda). - Parameter config: Yalnızca bu çağrıya uygulanan rclone ayarları (`_config`,
+    /// ör. `BackupDir`, `IgnoreTimes`). - Returns: İş kimliği.
+    public func copyFile(srcFs: String, srcRemote: String, dstFs: String, dstRemote: String,
+                         config: [String: JSONValue] = [:]) async throws -> Int {
+        var parameters: [String: JSONValue] = [
             "srcFs": .string(srcFs), "srcRemote": .string(srcRemote), "dstFs": .string(dstFs), "dstRemote": .string(dstRemote),
             "_async": true,
-        ])
+        ]
+        if !config.isEmpty { parameters["_config"] = .object(config) }
+        let result = try await call("operations/copyfile", .object(parameters))
         guard let id = result["jobid"]?.int else { throw RPCError.invalidResponse }
         return id
     }
 
     /// Klasörü kopyalar (hedefte fazla dosyaları silmez). - Returns: İş kimliği.
-    public func copyDirectory(srcFs: String, dstFs: String) async throws -> Int {
-        let result = try await call("sync/copy", [
-            "srcFs": .string(srcFs), "dstFs": .string(dstFs), "createEmptySrcDirs": true, "_async": true,
-        ])
+    public func copyDirectory(srcFs: String, dstFs: String, config: [String: JSONValue] = [:]) async throws -> Int {
+        var parameters: [String: JSONValue] = ["srcFs": .string(srcFs), "dstFs": .string(dstFs), "createEmptySrcDirs": true, "_async": true]
+        if !config.isEmpty { parameters["_config"] = .object(config) }
+        let result = try await call("sync/copy", .object(parameters))
         guard let id = result["jobid"]?.int else { throw RPCError.invalidResponse }
         return id
     }
@@ -545,42 +549,73 @@ public struct RcloneSpec: Codable, Equatable, Sendable {
     public var isDirectory: Bool
     /// Çalışan rclone işi (motor yeniden başlayınca geçersizdir).
     public var jobID: Int?
+    /// Aynı adlı öğenin üzerine yazılırken (kullanıcı onayladı) eski sürümün saklanacağı yer.
+    public var backup: RemoteBackup?
+    /// Bilerek üzerine yazılır: aynı boyutlu hedef de aktarılır (rclone `IgnoreTimes`; FTP'de aynı boyutlu dosya yoksa
+    /// "aynı" sayılıp atlanırdı).
+    public var replaces: Bool?
+    /// Sürdürme: hedefte olan dosyalara dokunulmaz, yalnızca eksikler aktarılır (rclone `IgnoreExisting`).
+    public var onlyMissing: Bool?
 
-    public init(srcFs: String, srcRemote: String?, dstFs: String, dstRemote: String?, isDirectory: Bool, jobID: Int? = nil) {
+    public init(srcFs: String, srcRemote: String?, dstFs: String, dstRemote: String?, isDirectory: Bool, jobID: Int? = nil,
+                backup: RemoteBackup? = nil, replaces: Bool? = nil, onlyMissing: Bool? = nil) {
         self.srcFs = srcFs
         self.srcRemote = srcRemote
         self.dstFs = dstFs
         self.dstRemote = dstRemote
         self.isDirectory = isDirectory
         self.jobID = jobID
+        self.backup = backup
+        self.replaces = replaces
+        self.onlyMissing = onlyMissing
     }
 
     /// Uzak bir öğeyi yerel bir klasöre indirme. Hedefte aynı adlı öğe varsa yeni bir ad seçilir (üzerine yazılmaz).
     /// - Parameter excluding: Aynı eklemede başka öğelere ayrılmış adlar (henüz diskte değiller).
+    /// - Parameter name: İstenen yerel ad (Farklı İndir); verilmezse uzak ad.
     public static func download(_ entry: RemoteEntry, from remote: RemoteConnection, to directory: URL,
-                                excluding: Set<String> = []) -> (spec: RcloneSpec, target: URL) {
-        let target = UniqueName.available(for: entry.name, in: directory, excluding: excluding)
-        if entry.isDirectory {
-            return (RcloneSpec(srcFs: remote.fs + entry.path, srcRemote: nil, dstFs: target.path, dstRemote: nil, isDirectory: true), target)
-        }
-        return (RcloneSpec(srcFs: remote.fs, srcRemote: entry.path, dstFs: directory.path, dstRemote: target.lastPathComponent,
-                           isDirectory: false), target)
+                                excluding: Set<String> = [], name: String? = nil) -> (spec: RcloneSpec, target: URL) {
+        let target = UniqueName.available(for: name ?? entry.name, in: directory, excluding: excluding)
+        return (into(target, entry: entry, from: remote), target)
     }
 
-    /// Yerel bir öğeyi uzak klasöre yükleme.
-    public static func upload(_ item: URL, isDirectory: Bool, to remote: RemoteConnection, folder: String) -> RcloneSpec {
-        let destination = RemotePath.join(folder, item.lastPathComponent)
+    /// Uzak öğeyi tam bu yerel yola indirme (çağıran yolun boş olduğunu ya da sürdürüldüğünü bilir).
+    public static func into(_ target: URL, entry: RemoteEntry, from remote: RemoteConnection) -> RcloneSpec {
+        if entry.isDirectory {
+            return RcloneSpec(srcFs: remote.fs + entry.path, srcRemote: nil, dstFs: target.path, dstRemote: nil, isDirectory: true)
+        }
+        return RcloneSpec(srcFs: remote.fs, srcRemote: entry.path, dstFs: target.deletingLastPathComponent().path,
+                          dstRemote: target.lastPathComponent, isDirectory: false)
+    }
+
+    /// Yerel bir öğeyi uzak klasöre yükleme. Dosyalarda hedef "fs" klasörün kendisidir (`ad:klasör` + dosya adı): rclone
+    /// önceki sürümü yedek klasörüne bu köke göre yoluyla taşır.
+    /// - Parameter name: Uzaktaki ad (aynı adlı öğe varken "ikisini de tut"); verilmezse yerel ad.
+    public static func upload(_ item: URL, isDirectory: Bool, to remote: RemoteConnection, folder: String,
+                              name: String? = nil) -> RcloneSpec {
+        let name = name ?? item.lastPathComponent
         if isDirectory {
-            return RcloneSpec(srcFs: item.path, srcRemote: nil, dstFs: remote.fs + destination, dstRemote: nil, isDirectory: true)
+            return RcloneSpec(srcFs: item.path, srcRemote: nil, dstFs: remote.fs + RemotePath.join(folder, name), dstRemote: nil,
+                              isDirectory: true)
         }
         return RcloneSpec(srcFs: item.deletingLastPathComponent().path, srcRemote: item.lastPathComponent,
-                          dstFs: remote.fs, dstRemote: destination, isDirectory: false)
+                          dstFs: remote.fs + RemotePath.normalized(folder), dstRemote: name, isDirectory: false)
+    }
+
+    /// Bu işe özgü rclone ayarları (`_config`).
+    public var config: [String: JSONValue] {
+        var config: [String: JSONValue] = [:]
+        if replaces == true { config["IgnoreTimes"] = true }
+        if onlyMissing == true { config["IgnoreExisting"] = true }
+        backup?.config.forEach { config[$0.key] = $0.value }
+        return config
     }
 
     /// İşi rclone'da başlatır. - Returns: İş kimliği.
     public func start(with client: RcloneClient) async throws -> Int {
-        if isDirectory { return try await client.copyDirectory(srcFs: srcFs, dstFs: dstFs) }
-        return try await client.copyFile(srcFs: srcFs, srcRemote: srcRemote ?? "", dstFs: dstFs, dstRemote: dstRemote ?? "")
+        if isDirectory { return try await client.copyDirectory(srcFs: srcFs, dstFs: dstFs, config: config) }
+        return try await client.copyFile(srcFs: srcFs, srcRemote: srcRemote ?? "", dstFs: dstFs, dstRemote: dstRemote ?? "",
+                                         config: config)
     }
 }
 

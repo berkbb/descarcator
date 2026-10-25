@@ -70,11 +70,12 @@ final class AppSettings {
         static let remoteStartFolders = "remoteStartFolders"
         static let confirmDisconnect = "confirmDisconnect"
         static let discoverNearbyServers = "discoverNearbyServers"
+        static let keepRemoteVersions = "keepRemoteVersions"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
             seedRatioLimit, peerPort, portForwarding, dht, pex, lpd, encryption, rcloneConfigPath, rcloneEncryptConfig,
-            customEnginePaths, remoteStartFolders, confirmDisconnect, discoverNearbyServers,
+            customEnginePaths, remoteStartFolders, confirmDisconnect, discoverNearbyServers, keepRemoteVersions,
         ]
     }
 
@@ -138,6 +139,9 @@ final class AppSettings {
     var discoverNearbyServers: Bool { didSet { defaults.set(discoverNearbyServers, forKey: Key.discoverNearbyServers) } }
     /// Aktarım yokken de bağlantıyı kesmeden önce sor (Cyberduck ve Mountain Duck'taki gibi; varsayılan kapalı).
     var confirmDisconnect: Bool { didSet { defaults.set(confirmDisconnect, forKey: Key.confirmDisconnect) } }
+    /// Sunucudaki bir dosyanın üzerine yazılırken (yükleme, düzenleme, sürüm geri yükleme) önceki sürüm
+    /// ".descarcator-versions" klasöründe saklansın (Cyberduck ve Mountain Duck'taki sürüm saklama gibi; varsayılan açık).
+    var keepRemoteVersions: Bool { didSet { defaults.set(keepRemoteVersions, forKey: Key.keepRemoteVersions) } }
     /// Bağlantı adına göre tarayıcının açılışta gösterdiği klasör (rclone yapılandırmasına yazılmaz).
     var remoteStartFolders: [String: String] { didSet { defaults.set(remoteStartFolders, forKey: Key.remoteStartFolders) } }
 
@@ -171,6 +175,7 @@ final class AppSettings {
         remoteStartFolders = (defaults.dictionary(forKey: Key.remoteStartFolders) as? [String: String]) ?? [:]
         confirmDisconnect = defaults.object(forKey: Key.confirmDisconnect) as? Bool ?? false
         discoverNearbyServers = defaults.object(forKey: Key.discoverNearbyServers) as? Bool ?? false
+        keepRemoteVersions = defaults.object(forKey: Key.keepRemoteVersions) as? Bool ?? true
     }
 
     static var systemDownloadsDirectory: URL {
@@ -207,6 +212,7 @@ final class AppSettings {
         remoteStartFolders = [:]
         confirmDisconnect = false
         discoverNearbyServers = false
+        keepRemoteVersions = true
         // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.
         // "AppleLanguages" en sonda silinir: dil atanırken yeniden yazılıyordu.
         Key.all.forEach(defaults.removeObject(forKey:))
@@ -330,6 +336,9 @@ final class AppSettings {
         case RcloneConfigError.keychainFailed: t(.errorKeychain)
         case RcloneConfigError.unsupportedPassword: t(.errorRclonePasswordCharacters)
         case ConnectionChangeError.transfersActive: t(.connectionRenameBusy)
+        case RemoteFileError.exists(let name): t(.errorRemoteExists, OpenSafety.visibleName(name))
+        case RemoteFileError.tooLarge(let limit): t(.errorRemoteTooLarge, bytes(limit))
+        case RemoteFileError.invalidName: t(.errorRemoteInvalidName)
         case RcloneConfigError.encryptionFailed(let message):
             message.isEmpty ? t(.errorRcloneEncryption) : t(.errorRcloneEncryption) + "\n" + OpenSafety.visibleName(message)
         default: OpenSafety.visibleName(error.localizedDescription)

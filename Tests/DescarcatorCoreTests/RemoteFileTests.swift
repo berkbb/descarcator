@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+import Testing
+@testable import DescarcatorCore
+
+/// Önceki sürümlerin adları ve yerleri, rclone `_config` değerleri, uzak adlar (motor gerekmez).
+@Suite struct RemoteVersionTests {
+    @Test func backupsUseRclonesVersionNamesInTheItemsFolder() throws {
+        let remote = RemoteConnection(name: "babadogan2", type: "ftp")
+        let date = try #require(ISO8601DateFormatter().date(from: "2026-10-25T09:10:07Z")).addingTimeInterval(0.042)
+        #expect(RemoteBackup.suffix(for: date) == "-v2026-10-25-091007-042")
+        let file = RemoteBackup.item(named: "index.php", isDirectory: false, in: "public_html", on: remote, at: date)
+        #expect(file.directory == "babadogan2:public_html/.descarcator-versions")
+        #expect(file.config == ["BackupDir": "babadogan2:public_html/.descarcator-versions", "Suffix": "-v2026-10-25-091007-042",
+                                "SuffixKeepExtension": true])
+        // Klasörlerde rclone yolları klasörün içinden verir: yedek klasörüne klasörün adı eklenir.
+        let folder = RemoteBackup.item(named: "css", isDirectory: true, in: "public_html", on: remote, at: date)
+        #expect(folder.directory == "babadogan2:public_html/.descarcator-versions/css")
+        #expect(RemoteBackup.item(named: "a.txt", isDirectory: false, in: "", on: remote, at: date).directory == "babadogan2:.descarcator-versions")
+    }
+
+    @Test func versionDatesAreReadFromNames() throws {
+        let expected = try #require(ISO8601DateFormatter().date(from: "2023-07-17T16:10:32Z"))
+        // rclone'un S3 belgelerindeki biçim ve Descarcator'ın yedekleri.
+        #expect(RemoteVersions.date(of: "file-v2023-07-17-161032-000.txt", versionOf: "file.txt") == expected)
+        #expect(RemoteVersions.date(of: "index-v2023-07-17-161032-250.php", versionOf: "index.php") == expected.addingTimeInterval(0.25))
+        // Uzantı rclone'a göre farklı bölünebilir; uzantısız adlar.
+        #expect(RemoteVersions.date(of: "arsiv.tar-v2023-07-17-161032-000.gz", versionOf: "arsiv.tar.gz") == expected)
+        #expect(RemoteVersions.date(of: "arsiv-v2023-07-17-161032-000.tar.gz", versionOf: "arsiv.tar.gz") == expected)
+        #expect(RemoteVersions.date(of: "Makefile-v2023-07-17-161032-000", versionOf: "Makefile") == expected)
+        // Başka bir dosyanın sürümü, sürüm olmayan adlar ve geçersiz tarihler.
+        #expect(RemoteVersions.date(of: "file-v2023-07-17-161032-000.txt", versionOf: "other.txt") == nil)
+        #expect(RemoteVersions.date(of: "file.txt", versionOf: "file.txt") == nil)
+        #expect(RemoteVersions.date(of: "file-v2023-13-40-161032-000.txt", versionOf: "file.txt") == nil)
+        #expect(RemoteVersions.date(of: "-v2023-07-17-161032-000.txt", versionOf: ".txt") == nil)
+    }
+
+    /// Gerçek `operations/list` yanıtı biçiminde (rclone v1.75.2, `versions=true` ile S3): şimdiki dosya ve iki sürüm.
+    @Test func serverVersionsAreParsedFromAListing() throws {
+        let listing = try JSONValue.decode(Data(#"""
+        {"list":[
+          {"Path":"kova/dir/rapor.txt","Name":"rapor.txt","Size":3,"MimeType":"text/plain; charset=utf-8","ModTime":"2026-10-25T07:05:00Z","IsDir":false},
+          {"Path":"kova/dir/rapor-v2026-10-24-101500-000.txt","Name":"rapor-v2026-10-24-101500-000.txt","Size":5,"MimeType":"text/plain; charset=utf-8","ModTime":"2026-10-24T10:15:00Z","IsDir":false},
+          {"Path":"kova/dir/rapor-v2026-10-25-070000-000.txt","Name":"rapor-v2026-10-25-070000-000.txt","Size":4,"MimeType":"text/plain; charset=utf-8","ModTime":"2026-10-25T07:00:00Z","IsDir":false},
+          {"Path":"kova/dir/not-v2026-10-25-070000-000.txt","Name":"not-v2026-10-25-070000-000.txt","Size":1,"MimeType":"text/plain; charset=utf-8","ModTime":"2026-10-25T07:00:00Z","IsDir":false}
+        ]}
+        """#.utf8))
+        let entries = (listing["list"]?.array ?? []).compactMap(RcloneClient.entry)
+        let remote = RemoteConnection(name: "s3", type: "s3")
+        let versions = RemoteVersions.versions(in: entries, of: "rapor.txt", fs: RemoteVersions.versionsFs(of: remote), source: .server)
+        #expect(versions.map(\.path) == ["kova/dir/rapor-v2026-10-25-070000-000.txt", "kova/dir/rapor-v2026-10-24-101500-000.txt"])
+        #expect(versions.map(\.size) == [4, 5])
+        #expect(versions.allSatisfy { $0.fs == "s3,versions=true:" && $0.source == .server })
+        #expect(RemoteVersions.serverKeepsVersions(type: "s3") && RemoteVersions.serverKeepsVersions(type: "b2"))
+        #expect(!RemoteVersions.serverKeepsVersions(type: "ftp"))
+    }
+
+    @Test func transferSpecsCarryTheirRcloneOptions() throws {
+        let remote = RemoteConnection(name: "nas", type: "sftp")
+        var spec = RcloneSpec.upload(URL(fileURLWithPath: "/tmp/a/index.php"), isDirectory: false, to: remote, folder: "www")
+        #expect(spec.dstFs == "nas:www" && spec.dstRemote == "index.php" && spec.config.isEmpty)
+        spec.replaces = true
+        spec.backup = RemoteBackup(directory: "nas:www/.descarcator-versions", suffix: "-v2026-10-25-091007-000")
+        #expect(spec.config == ["IgnoreTimes": true, "BackupDir": "nas:www/.descarcator-versions", "Suffix": "-v2026-10-25-091007-000",
+                                "SuffixKeepExtension": true])
+        let folder = RcloneSpec(srcFs: "/tmp/site", srcRemote: nil, dstFs: "nas:www/site", dstRemote: nil, isDirectory: true, onlyMissing: true)
+        #expect(folder.config == ["IgnoreExisting": true])
+        // Eski kayıtlar (yeni alanlar yok) okunur.
+        let old = try JSONDecoder().decode(RcloneSpec.self, from: Data(#"{"srcFs":"/tmp","srcRemote":"a","dstFs":"nas:","dstRemote":"a","isDirectory":false}"#.utf8))
+        #expect(old.backup == nil && old.replaces == nil && old.onlyMissing == nil && old.config.isEmpty)
+        let renamed = RcloneSpec.upload(URL(fileURLWithPath: "/tmp/a/index.php"), isDirectory: false, to: remote, folder: "", name: "index 2.php")
+        #expect(renamed.dstFs == "nas:" && renamed.dstRemote == "index 2.php")
+    }
+
+    @Test func remoteNamesAreFreeAndValid() {
+        #expect(UniqueName.free("index.php", taken: ["index.php", "index 2.php"]) == "index 3.php")
+        #expect(UniqueName.free("css", taken: []) == "css")
+        #expect(UniqueName.copyName(of: "index.php", word: "kopya", taken: []) == "index kopya.php")
+        #expect(UniqueName.copyName(of: "css", word: "copy", taken: ["css copy"]) == "css copy 2")
+        #expect(UniqueName.isValidRemoteName("yeni.php"))
+        for bad in ["", "  ", ".", "..", "a/b"] { #expect(!UniqueName.isValidRemoteName(bad), "\(bad)") }
+    }
+}
+
+/// Gerçek rclone ile uzak dosya işlemleri, yerel `rclone serve ftp` üzerinde (FTP'de değişiklik zamanı ayarlanamaz ve özet
+/// yoktur: rclone aynı boyutlu dosyaları aynı sayar).
+@Suite(.serialized, .enabled(if: vendoredEngine(.rclone) != nil))
+struct RemoteFileLiveTests {
+    /// Yerel FTP sunucusu ve ona bağlı bir rclone rcd.
+    final class FTPFixture: @unchecked Sendable {
+        let workspace: Workspace
+        let served: URL
+        let service: RcloneService
+        let server: EngineProcess
+        let client: RcloneClient
+        let remote = RemoteConnection(name: "ftp", type: "ftp")
+
+        init() async throws {
+            workspace = try Workspace("remote-files")
+            served = try workspace.mkdir("served")
+            let rclone = try #require(vendoredEngine(.rclone))
+            let port = try #require(LoopbackPort.free())
+            // Kullanıcı ve deneme parolası komut satırına değil ortama yazılır.
+            server = EngineProcess(executableURL: rclone,
+                                   arguments: ["serve", "ftp", served.path, "--addr", "127.0.0.1:\(port)", "--config", "/dev/null",
+                                               "--dir-cache-time", "0s"],
+                                   environment: EngineProcess.baseEnvironment(extra: ["RCLONE_USER": "deneme", "RCLONE_PASS": "deneme-parola"]))
+            try server.start()
+            service = RcloneService(stateDirectory: workspace.url("state"))
+            _ = try await service.start(executable: rclone, configFile: workspace.url("config/rclone.conf"), onExit: { _ in })
+            client = try #require(await service.client)
+            try await client.createRemote(name: "ftp", type: "ftp", parameters: ["host": "127.0.0.1", "port": String(port),
+                                                                                  "user": "deneme", "pass": "deneme-parola"])
+            let client = self.client
+            let remote = self.remote
+            let ready = await eventually(timeout: 15) { (try? await client.list(remote, path: "")) != nil }
+            #expect(ready, "FTP sunucusu açılmadı: \(server.diagnostic())")
+        }
+
+        func stop() async {
+            await service.stop()
+            await server.terminate(gracePeriod: 2)
+        }
+
+        func text(_ path: String) -> String? { try? String(contentsOf: served.appendingPathComponent(path), encoding: .utf8) }
+
+        /// Sunucu ve rcd, test yarıda kalsa da durdurulur.
+        static func run(_ body: (FTPFixture) async throws -> Void) async throws {
+            let fixture = try await FTPFixture()
+            do {
+                try await body(fixture)
+            } catch {
+                await fixture.stop()
+                throw error
+            }
+            await fixture.stop()
+        }
+    }
+
+    @Test func replacingKeepsThePreviousVersionEvenWhenSizesMatch() async throws {
+        try await FTPFixture.run { fixture in
+            let client = fixture.client
+            try fixture.workspace.write("served/public_html/index.php", Data("<?php echo 1;".utf8))
+            let local = try fixture.workspace.write("local/index.php", Data("<?php echo 2;".utf8))
+
+            // Belgelenen rclone davranışı: aynı boyutlu dosya, bilerek üzerine yazılmazsa "aynı" sayılıp atlanır.
+            let plain = RcloneSpec.upload(local, isDirectory: false, to: fixture.remote, folder: "public_html")
+            let job = try await plain.start(with: client)
+            #expect(await eventually { (try? await client.jobStatus(job))?.finished == true })
+            #expect(fixture.text("public_html/index.php") == "<?php echo 1;")
+
+            let date = Date(timeIntervalSince1970: 1_792_900_000)
+            let backup = RemoteBackup.item(named: "index.php", isDirectory: false, in: "public_html", on: fixture.remote, at: date)
+            try await client.replace(fixture.remote, path: "public_html/index.php", with: local, backup: backup)
+            #expect(fixture.text("public_html/index.php") == "<?php echo 2;")
+            #expect(fixture.text("public_html/.descarcator-versions/index\(RemoteBackup.suffix(for: date)).php") == "<?php echo 1;")
+
+            // Sürümler listelenir; en eskisi geri yüklenince şimdiki dosya da sürüm olarak saklanır.
+            try fixture.workspace.write("local/index.php", Data("<?php echo 3;".utf8))
+            try await client.replace(fixture.remote, path: "public_html/index.php", with: local,
+                                     backup: RemoteBackup.item(named: "index.php", isDirectory: false, in: "public_html", on: fixture.remote,
+                                                               at: date.addingTimeInterval(60)))
+            let versions = try await client.versions(of: "public_html/index.php", on: fixture.remote)
+            #expect(versions.count == 2 && versions.allSatisfy { $0.source == .descarcator && $0.fs == "ftp:" })
+            #expect(versions.first?.date == date.addingTimeInterval(60))
+            let oldest = try #require(versions.last)
+            try await client.restore(oldest, to: "public_html/index.php", on: fixture.remote,
+                                     backup: RemoteBackup.item(named: "index.php", isDirectory: false, in: "public_html", on: fixture.remote,
+                                                               at: date.addingTimeInterval(120)))
+            #expect(fixture.text("public_html/index.php") == "<?php echo 1;")
+            let after = try await client.versions(of: "public_html/index.php", on: fixture.remote)
+            #expect(after.count == 3)
+            #expect(fixture.text("public_html/.descarcator-versions/index\(RemoteBackup.suffix(for: date.addingTimeInterval(120))).php") == "<?php echo 3;")
+            // Sürümü olmayan dosya ve sürüm klasörü olmayan klasör.
+            try fixture.workspace.write("served/other/a.txt", Data("a".utf8))
+            #expect(try await client.versions(of: "other/a.txt", on: fixture.remote).isEmpty)
+        }
+    }
+
+    @Test func movesAndCopiesNeverReplaceAnExistingName() async throws {
+        try await FTPFixture.run { fixture in
+            let client = fixture.client
+            let remote = fixture.remote
+            try fixture.workspace.write("served/www/new.php", Data("NEW".utf8))
+            try fixture.workspace.write("served/www/old.php", Data("OLD".utf8))
+            try fixture.workspace.write("served/www/css/site.css", Data("body{}".utf8))
+
+            #expect(try await client.stat(remote, path: "www/new.php")?.size == 3)
+            #expect(try await client.stat(remote, path: "www/none.php") == nil)
+            // Aynı boyutlu hedefe taşımak rclone'da kaynağı silerdi; reddedilir ve iki dosya da kalır.
+            await #expect(throws: RemoteFileError.exists("old.php")) {
+                try await client.move(remote, from: "www/new.php", to: "www/old.php", isDirectory: false)
+            }
+            #expect(fixture.text("www/new.php") == "NEW" && fixture.text("www/old.php") == "OLD")
+
+            try await client.move(remote, from: "www/new.php", to: "www/home.php", isDirectory: false)
+            #expect(fixture.text("www/home.php") == "NEW" && fixture.text("www/new.php") == nil)
+            try await client.move(remote, from: "www/css", to: "www/styles", isDirectory: true)
+            #expect(fixture.text("www/styles/site.css") == "body{}")
+            #expect(!FileManager.default.fileExists(atPath: fixture.served.appendingPathComponent("www/css").path))
+            try await client.move(remote, from: "www/home.php", to: "archive/home.php", isDirectory: false)
+            #expect(fixture.text("archive/home.php") == "NEW")
+
+            try await client.copy(remote, from: "www/old.php", to: "www/old kopya.php", isDirectory: false)
+            try await client.copy(remote, from: "www/styles", to: "www/styles kopya", isDirectory: true)
+            #expect(fixture.text("www/old kopya.php") == "OLD" && fixture.text("www/styles kopya/site.css") == "body{}")
+            await #expect(throws: RemoteFileError.exists("styles")) {
+                try await client.copy(remote, from: "www/styles kopya", to: "www/styles", isDirectory: true)
+            }
+
+            try await client.createEmptyFile(remote, path: "www/yeni.html", staging: fixture.workspace.url("staging"))
+            #expect(fixture.text("www/yeni.html") == "")
+            await #expect(throws: RemoteFileError.exists("yeni.html")) {
+                try await client.createEmptyFile(remote, path: "www/yeni.html", staging: fixture.workspace.url("staging"))
+            }
+            #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.workspace.url("staging").path).isEmpty)
+        }
+    }
+}

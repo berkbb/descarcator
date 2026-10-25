@@ -390,6 +390,14 @@ private struct ConnectionSettings: View {
                 .onChange(of: settings.discoverNearbyServers) { _, enabled in
                     if enabled { model.startNearbyDiscovery() } else { model.stopNearbyDiscovery() }
                 }
+                LabeledContent {
+                    Toggle(settings.t(.settingsKeepVersions), isOn: $settings.keepRemoteVersions)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                } label: {
+                    Text(settings.t(.settingsKeepVersions))
+                    Text(settings.t(.settingsKeepVersionsNote))
+                }
             }
         }
         .formStyle(.grouped)

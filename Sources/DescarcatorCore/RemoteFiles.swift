@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+
+/// Uzak öğelerdeki işlemlerin hataları.
+public enum RemoteFileError: Error, Equatable, Sendable {
+    /// Hedefte aynı adlı öğe var (üzerine yazılmaz).
+    case exists(String)
+    /// Öğe izin verilen boyuttan büyük (Hızlı Bakış).
+    case tooLarge(Int64)
+    /// Ad boş, "." ya da ".." veya "/" içeriyor.
+    case invalidName
+}
+
+/// Uzak dosya işlemleri: tek öğenin bilgisi, sunucuda yeniden adlandırma, taşıma ve kopyalama, boş dosya, tek dosyanın
+/// indirilmesi ve üzerine yazılarak yüklenmesi.
+///
+/// rclone, değişiklik zamanı ve özeti olmayan arka uçlarda (FTP) aynı boyutlu iki dosyayı aynı sayar: `operations/copyfile`
+/// böyle bir hedefi atlar (düzenlenen dosya yüklenmez), `operations/movefile` ise kaynağı siler (denendi, rclone
+/// v1.75.2 ve `rclone serve ftp`). Bu yüzden taşıma ve kopyalama yalnızca boş bir ada yapılır; bilerek üzerine yazan
+/// yüklemeler `IgnoreTimes` ile gönderilir.
+extension RcloneClient {
+    /// Öğenin bilgisi (`operations/stat`); yoksa nil.
+    public func stat(_ remote: RemoteConnection, path: String) async throws -> RemoteEntry? {
+        let result = try await call("operations/stat", ["fs": .string(remote.fs), "remote": .string(RemotePath.normalized(path))],
+                                    timeout: 120)
+        guard let item = result["item"], item.object != nil else { return nil }
+        return Self.entry(item)
+    }
+
+    /// İşi arka planda başlatır (`_async`) ve bitene kadar bekler: uzun kopyalar HTTP zaman aşımına takılmaz. Görev iptal
+    /// edilirse iş durdurulur.
+    /// - Returns: İş kimliği.
+    @discardableResult
+    public func runJob(_ path: String, _ parameters: [String: JSONValue], poll: Duration = .milliseconds(150)) async throws -> Int {
+        var parameters = parameters
+        parameters["_async"] = true
+        guard let id = try await call(path, .object(parameters))["jobid"]?.int else { throw RPCError.invalidResponse }
+        do {
+            while true {
+                let status = try await jobStatus(id)
+                if status.finished {
+                    if status.success { return id }
+                    throw RPCError.engine(status.error ?? "")
+                }
+                try await Task.sleep(for: poll)
+            }
+        } catch is CancellationError {
+            try? await stopJob(id)
+            throw CancellationError()
+        }
+    }
+
+    /// Hedef adın boş olduğunu denetler. Büyük-küçük harfe duyarsız sunucularda yalnızca harfleri değişen ad (aynı öğe)
+    /// kabul edilir.
+    func requireFree(_ remote: RemoteConnection, _ path: String, except source: String? = nil) async throws {
+        guard let existing = try await stat(remote, path: path) else { return }
+        if let source, RemotePath.normalized(existing.path) == RemotePath.normalized(source) { return }
+        throw RemoteFileError.exists(RemotePath.lastComponent(path))
+    }
+
+    /// Öğeyi aynı bağlantıda taşır ya da adını değiştirir (dosyada `operations/movefile`, klasörde `sync/move`; destekleyen
+    /// arka uçlarda sunucuda). Hedef boş olmalıdır.
+    public func move(_ remote: RemoteConnection, from source: String, to destination: String, isDirectory: Bool) async throws {
+        let source = RemotePath.normalized(source)
+        let destination = RemotePath.normalized(destination)
+        guard !source.isEmpty, !destination.isEmpty, source != destination else { throw RemoteFileError.invalidName }
+        try await requireFree(remote, destination, except: source)
+        if isDirectory {
+            try await runJob("sync/move", ["srcFs": .string(remote.fs + source), "dstFs": .string(remote.fs + destination),
+                                           "createEmptySrcDirs": true, "deleteEmptySrcDirs": true])
+        } else {
+            try await runJob("operations/movefile", [
+                "srcFs": .string(remote.fs), "srcRemote": .string(source), "dstFs": .string(remote.fs), "dstRemote": .string(destination),
+            ])
+        }
+    }
+
+    /// Öğeyi aynı bağlantıda kopyalar (dosyada `operations/copyfile`, klasörde `sync/copy`; sunucuda kopyalayabilen arka
+    /// uçlarda sunucuda, diğerlerinde indirip yükleyerek). Hedef boş olmalıdır.
+    public func copy(_ remote: RemoteConnection, from source: String, to destination: String, isDirectory: Bool) async throws {
+        let source = RemotePath.normalized(source)
+        let destination = RemotePath.normalized(destination)
+        guard !source.isEmpty, !destination.isEmpty, source != destination else { throw RemoteFileError.invalidName }
+        try await requireFree(remote, destination)
+        if isDirectory {
+            try await runJob("sync/copy", ["srcFs": .string(remote.fs + source), "dstFs": .string(remote.fs + destination),
+                                           "createEmptySrcDirs": true])
+        } else {
+            try await runJob("operations/copyfile", [
+                "srcFs": .string(remote.fs), "srcRemote": .string(source), "dstFs": .string(remote.fs), "dstRemote": .string(destination),
+            ])
+        }
+    }
+
+    /// Boş dosya oluşturur: `staging` klasöründeki 0 baytlık dosya yüklenir. Hedef boş olmalıdır.
+    public func createEmptyFile(_ remote: RemoteConnection, path: String, staging: URL) async throws {
+        let path = RemotePath.normalized(path)
+        let name = RemotePath.lastComponent(path)
+        guard !name.isEmpty else { throw RemoteFileError.invalidName }
+        try await requireFree(remote, path)
+        try PrivateFiles.directory(staging)
+        let empty = staging.appendingPathComponent(UUID().uuidString)
+        guard FileManager.default.createFile(atPath: empty.path, contents: Data(), attributes: [.posixPermissions: 0o600]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        defer { try? FileManager.default.removeItem(at: empty) }
+        try await runJob("operations/copyfile", [
+            "srcFs": .string(staging.path), "srcRemote": .string(empty.lastPathComponent),
+            "dstFs": .string(remote.fs + RemotePath.parent(path)), "dstRemote": .string(name),
+        ])
+    }
+
+    /// Tek uzak dosyayı yerel bir dosyaya indirir (yerel hedef yoksa). `maxBytes` verilirse rclone o kadar veriden sonra
+    /// durur (`MaxTransfer`); boyutu bilinmeyen dosyalar da sınırı aşamaz.
+    public func download(_ remote: RemoteConnection, path: String, to file: URL, maxBytes: Int64? = nil) async throws {
+        guard !FileManager.default.fileExists(atPath: file.path) else { throw RemoteFileError.exists(file.lastPathComponent) }
+        var parameters: [String: JSONValue] = [
+            "srcFs": .string(remote.fs), "srcRemote": .string(RemotePath.normalized(path)),
+            "dstFs": .string(file.deletingLastPathComponent().path), "dstRemote": .string(file.lastPathComponent),
+        ]
+        if let maxBytes { parameters["_config"] = ["MaxTransfer": .number(Double(maxBytes))] }
+        try await runJob("operations/copyfile", parameters)
+    }
+
+    /// Yerel dosyayı uzak dosyanın üzerine yükler (kullanıcı bunu açıkça istedi ya da onayladı). Boyutlar aynı olsa da
+    /// yüklenir (`IgnoreTimes`); `backup` verilirse eski dosya önceki sürüm olarak saklanır.
+    public func replace(_ remote: RemoteConnection, path: String, with file: URL, backup: RemoteBackup?) async throws {
+        let path = RemotePath.normalized(path)
+        var config: [String: JSONValue] = ["IgnoreTimes": true]
+        backup?.config.forEach { config[$0.key] = $0.value }
+        try await runJob("operations/copyfile", [
+            "srcFs": .string(file.deletingLastPathComponent().path), "srcRemote": .string(file.lastPathComponent),
+            "dstFs": .string(remote.fs + RemotePath.parent(path)), "dstRemote": .string(RemotePath.lastComponent(path)),
+            "_config": .object(config),
+        ])
+    }
+
+    /// Çalışan bir klasör aktarımının dosyaları: biten (`core/transferred`) ve süren (`core/stats` → `transferring`)
+    /// dosyalar, klasöre göre yollarıyla.
+    public func files(job id: Int) async throws -> [TransferFile] {
+        let group = JSONValue.object(["group": .string("job/\(id)")])
+        async let finished = call("core/transferred", group)
+        async let running = call("core/stats", group)
+        var files: [String: TransferFile] = [:]
+        var order: [String] = []
+        func add(_ item: JSONValue, done: Bool) {
+            guard let name = item["name"]?.string, !name.isEmpty else { return }
+            let size = max(0, item["size"]?.int64 ?? 0)
+            var completed = max(0, item["bytes"]?.int64 ?? 0)
+            // Sunucuda kopyalanan dosyalarda "bytes" 0 kalır; hatasız biten dosya tamamlanmıştır.
+            if done, (item["error"]?.string ?? "").isEmpty { completed = size }
+            if files[name] == nil { order.append(name) }
+            files[name] = TransferFile(path: name, length: size, completed: min(completed, size), isWanted: true)
+        }
+        let done = try await finished
+        let current = try await running
+        for item in done["transferred"]?.array ?? [] where item["what"]?.string != "checking" { add(item, done: true) }
+        for item in current["transferring"]?.array ?? [] { add(item, done: false) }
+        return order.compactMap { files[$0] }
+    }
+}
+
+extension UniqueName {
+    /// Alınmış adlar arasında boş ad: "rapor.pdf" alınmışsa "rapor 2.pdf" (Finder'daki gibi).
+    public static func free(_ name: String, taken: Set<String>) -> String {
+        let safe = sanitized(name)
+        if !taken.contains(safe) { return safe }
+        let ext = (safe as NSString).pathExtension
+        let stem = ext.isEmpty || safe.hasPrefix(".") && !safe.dropFirst().contains(".") ? safe : (safe as NSString).deletingPathExtension
+        let suffix = stem == safe ? "" : "." + ext
+        for number in 2...10_000 {
+            let candidate = "\(stem) \(number)\(suffix)"
+            if !taken.contains(candidate) { return candidate }
+        }
+        return "\(stem) \(UUID().uuidString)\(suffix)"
+    }
+
+    /// Kopya adı: "rapor.pdf" → "rapor kopya.pdf" (kopya sözcüğü dile göre verilir), alınmışsa "rapor kopya 2.pdf".
+    public static func copyName(of name: String, word: String, taken: Set<String>) -> String {
+        let ext = (name as NSString).pathExtension
+        let stem = ext.isEmpty || name.hasPrefix(".") && !name.dropFirst().contains(".") ? name : (name as NSString).deletingPathExtension
+        let suffix = stem == name ? "" : "." + ext
+        return free("\(stem) \(word)\(suffix)", taken: taken)
+    }
+
+    /// Kullanıcının yazdığı tek bileşenlik uzak ad geçerli mi ("/" yok, boş değil, "." ya da ".." değil).
+    public static func isValidRemoteName(_ name: String) -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !trimmed.isEmpty && trimmed != "." && trimmed != ".." && !trimmed.contains("/") && trimmed.count <= 255
+    }
+}

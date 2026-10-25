@@ -157,6 +157,8 @@ final class AppModel {
     /// Bağlantıların rclone özellikleri (`operations/fsinfo`; ör. `PublicLink`), tarayıcıda açılınca bir kez okunur.
     private(set) var remoteFeatures: [String: Set<String>] = [:]
     var shareLinkRequest: ShareLinkRequest?
+    /// Önceki sürümler sayfası.
+    var versionsRequest: VersionsRequest?
     /// Panoya metin yazar (testler kullanıcının panosuna dokunmadan değiştirir).
     @ObservationIgnored var copyText: (String) -> Void = { text in
         NSPasteboard.general.clearContents()
@@ -702,7 +704,7 @@ final class AppModel {
         return failed
     }
 
-    private func insertRecord(_ record: TransferRecord) {
+    func insertRecord(_ record: TransferRecord) {
         if var existing = records[record.id] {
             existing.status = record.status
             existing.note = nil
@@ -970,7 +972,7 @@ final class AppModel {
     /// rclone önbellekteki arka ucu bu kadar süre kullanılmayınca kendisi bırakır (`--fs-cache-expire-duration`, 5 dk).
     static let sessionLifetime: TimeInterval = 300
 
-    private func touchSession(_ name: String) {
+    func touchSession(_ name: String) {
         sessionUse[name] = Date()
         if !openSessions.contains(name) { openSessions.insert(name) }
     }
@@ -1270,24 +1272,33 @@ final class AppModel {
         if conflicts.isEmpty {
             upload(items, to: state.remote, folder: state.path)
         } else {
+            let replaced = Set(conflicts.map(\.lastPathComponent))
             alert = AlertItem(
                 title: settings.t(.uploadReplaceTitle, conflicts.count),
-                message: conflicts.prefix(5).map { OpenSafety.visibleName($0.lastPathComponent) }.joined(separator: "\n"),
+                message: conflicts.prefix(5).map { OpenSafety.visibleName($0.lastPathComponent) }.joined(separator: "\n") + "\n\n"
+                    + settings.t(settings.keepRemoteVersions ? .uploadReplaceKeptNote : .uploadReplaceLostNote),
                 actionTitle: settings.t(.uploadReplaceButton),
-                action: { [weak self] in self?.upload(items, to: state.remote, folder: state.path) },
+                action: { [weak self] in self?.upload(items, to: state.remote, folder: state.path, replacing: replaced) },
                 isDestructive: true
             )
         }
     }
 
-    private func upload(_ items: [URL], to remote: RemoteConnection, folder: String) {
+    /// - Parameter replacing: Kullanıcının üzerine yazılmasını onayladığı adlar: aynı boyutlu hedef de yazılır, önceki
+    ///   sürüm (Ayarlar'da kapatılmadıysa) ".descarcator-versions" klasöründe saklanır.
+    private func upload(_ items: [URL], to remote: RemoteConnection, folder: String, replacing: Set<String> = []) {
         for item in items {
             let isDirectory = (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
             let size = isDirectory ? nil : (try? item.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
+            var spec = RcloneSpec.upload(item, isDirectory: isDirectory, to: remote, folder: folder)
+            if replacing.contains(item.lastPathComponent) {
+                spec.replaces = true
+                spec.backup = backup(forItem: item.lastPathComponent, isDirectory: isDirectory, in: folder, on: remote)
+            }
             insertRecord(TransferRecord(
                 id: TransferID(engine: .rclone, native: UUID().uuidString), name: item.lastPathComponent, status: .queued,
                 direction: .upload, source: item.path, directory: item.deletingLastPathComponent().path, localPath: item.path,
-                totalBytes: size, sawIncomplete: true, rclone: RcloneSpec.upload(item, isDirectory: isDirectory, to: remote, folder: folder)
+                totalBytes: size, sawIncomplete: true, rclone: spec
             ))
         }
         showToast(settings.t(.toastUploadAdded, items.count), systemImage: "arrow.up.circle.fill")
