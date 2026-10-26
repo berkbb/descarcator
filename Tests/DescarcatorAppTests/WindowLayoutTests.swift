@@ -712,7 +712,8 @@ enum WindowLayoutHarness {
     /// çalışır. `restoredWidth` verilirse pencere, durum geri yüklemesindeki gibi gösterilmeden ve ilk düzenden önce bu
     /// genişlikte bir çerçeve alır (yoksa önce 1120 noktada düzenlenir).
     /// - Returns: `body`'nin çıkış kodu (2: ayarlar açılamadı).
-    static func withMainWindow(language: String, restoredWidth: Int? = nil, prepare: (AppModel, AppSettings) -> Void,
+    static func withMainWindow(language: String, restoredWidth: Int? = nil, sheetScreenHeight: CGFloat? = nil,
+                               prepare: (AppModel, AppSettings) -> Void,
                                body: (NSWindow, AppModel, AppSettings) -> Int32) -> Int32 {
         let suite = "DescarcatorLayout-\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
@@ -730,6 +731,7 @@ enum WindowLayoutHarness {
         prepare(model, settings)
         _ = NSApplication.shared
         let controller = NSHostingController(rootView: ContentView().environment(model).environment(settings)
+            .environment(\.sheetScreenHeight, sheetScreenHeight)
             .frame(minWidth: MainWindowLayout.minWidth, minHeight: MainWindowLayout.minHeight))
         controller.sceneBridgingOptions = [.toolbars, .title]
         let window = OffscreenWindow(contentViewController: controller)

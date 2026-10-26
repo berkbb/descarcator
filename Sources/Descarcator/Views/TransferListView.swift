@@ -87,6 +87,14 @@ struct SidebarView: View {
                 .disabled(model.engineStates[.rclone]?.isRunning != true)
                 .accessibilityIdentifier("descarcator.sidebar.newConnection")
             }
+            // Klasör eşitleme çiftleri (madde 31): tıklanınca sayfası açılır, menüden eşitlenir.
+            if !model.syncPairs.isEmpty {
+                Section(settings.t(.sidebarSync)) {
+                    ForEach(model.syncPairs) { pair in
+                        SyncPairRow(pair: pair, model: model, settings: settings)
+                    }
+                }
+            }
             // Finder'da bağlı bağlantılar (madde 44): tıklanınca Finder'da açılır, menüden kaldırılır.
             if !model.volumes.isEmpty {
                 Section(settings.t(.sidebarVolumes)) {
@@ -381,6 +389,8 @@ struct TransferRow: View {
             parts.append(settings.note(note))
         }
         if transfer.isWarning, let message = transfer.errorMessage { parts.append(OpenSafety.visibleName(message)) }
+        // Klasör eşitlemesinin özeti (madde 31): kopyalanan, yedeğe taşınan, çakışan.
+        if let summary = transfer.syncSummary, transfer.status == .completed { parts.append(model.summaryText(summary)) }
         return parts.joined(separator: " · ")
     }
 }

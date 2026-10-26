@@ -278,4 +278,18 @@ public enum LKey: String, CaseIterable, Sendable {
     case infoChecksumsDownloadNote, infoComputing, infoNoChecksums, infoItemMissing
     // Aktarım süzgeci
     case settingsSkippedFiles, settingsSkipEnabled, settingsSkipNote, settingsSkipInvalid, settingsSkipReset
+    // Klasör eşitleme
+    case sidebarSync, syncNew, syncNow, syncCompare, syncEdit, syncShowLocal, syncShowBackups, syncTrashBackups
+    case syncRemove, syncRunNameUpload, syncRunNameDownload, syncRunNameTwoWay, syncStatusNeedsCompare
+    case syncStatusRunning, syncStatusLast, syncStatusFailed, syncStatusNever, syncSubtitle, syncLocalFolder
+    case syncNoLocalFolder, syncRemoteFolder, syncConnection, syncMode, syncModeUpload, syncModeDownload
+    case syncModeTwoWay, syncModeUploadNote, syncModeDownloadNote, syncModeTwoWayNote, syncWebNote, syncInterval
+    case syncIntervalManual, syncIntervalMinutes, syncIntervalHours, syncIntervalDay, syncMaxDelete, syncCompareHint
+    case syncBaselineNote, syncComparing, syncPlanEmpty, syncPlanCopyToRemote, syncPlanCopyToLocal
+    case syncPlanReplaceRemote, syncPlanReplaceLocal, syncPlanRemoveRemote, syncPlanRemoveLocal, syncPlanConflict
+    case syncPlanTruncated, syncSave, syncStartBaseline, syncErrorNoLocal, syncErrorFolderNotAllowed
+    case syncErrorNoConnection, syncErrorPathTooLong, syncErrorEngineBusy, syncErrorTooManyDeletes
+    case syncErrorMarkerMissing, syncErrorNeedsBaseline, syncErrorLocked, syncErrorRunning, syncRemoveTitle
+    case syncRemoveMessage, syncRemoveButton, syncTrashTitle, syncTrashMessage, syncTrashButton, syncNoBackups
+    case syncSummaryFormat, notifySyncedTitle
 }

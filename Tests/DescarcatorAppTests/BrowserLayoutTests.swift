@@ -42,7 +42,103 @@ extension WindowLayoutTests {
     }
 }
 
+extension WindowLayoutTests {
+    /// Klasör eşitleme sayfası (madde 31): her yön, uzun bir karşılaştırma listesi, uzun hata ve karşılaştırılıyor hâli;
+    /// kenar çubuğunda her durumda eşitleme çiftleri. Her dilde küçük ekran yüksekliklerinde ve birkaç pencere genişliğinde
+    /// istisnasız düzenlenir, ekrana sığar ve sabit genişliğini aşmaz. Her dil tek alt süreçte (reflexion episode 45).
+    @Test(arguments: ["tr", "en", "ro"])
+    func syncSheetFitsSmallScreens(language: String) async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
+        await #expect(processExitsWith: .success) { [language] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            let code = await MainActor.run {
+                WindowLayoutHarness.firstFailure([560, 640, 760].flatMap { height in
+                    WindowLayoutHarness.SyncSheetCase.allCases.map { state in
+                        ("\(height) \(state)", {
+                            WindowLayoutHarness.runSyncSheet(language: language, state: state, screenHeight: CGFloat(height),
+                                                             widths: [860, 1120])
+                        })
+                    }
+                })
+            }
+            exit(code)
+        }
+    }
+}
+
 extension WindowLayoutHarness {
+    enum SyncSheetCase: String, CaseIterable, Sendable {
+        /// Yeni iki yönlü çift (taban çizgisi notu), uzun bir karşılaştırma listesiyle.
+        case twoWayPlan
+        /// Mac'ten sunucuya, uzun bir hata.
+        case uploadFailed
+        /// Sunucudan Mac'e, karşılaştırılıyor.
+        case downloadComparing
+    }
+
+    /// Eşitleme sayfası açık ana pencere. - Returns: 0 başarı; 3 sayfa açılmadı; 4 sayfa ekrandan yüksek; 6 sayfa sabit
+    /// genişliğinden geniş.
+    static func runSyncSheet(language: String, state: SyncSheetCase, screenHeight: CGFloat, widths: [Int]) -> Int32 {
+        let remote = RemoteConnection(name: "a server connection with a rather long name", type: "sftp")
+        let long = "/Users/someone/Library/Mobile Documents/com~apple~CloudDocs/Projects/A very long project folder name that keeps going"
+        return withMainWindow(language: language, sheetScreenHeight: screenHeight) { model, _ in
+            model.remotesForPreview([remote])
+            let modes: [SyncMode] = [.upload, .download, .twoWay]
+            model.syncPairs = modes.enumerated().map { index, mode in
+                var pair = SyncPair(localPath: long + " \(index)", remote: remote.name, remotePath: "public_html/wp-content/uploads/2026", mode: mode)
+                pair.confirmed = index != 2
+                pair.lastRun = Date(timeIntervalSince1970: 1_792_950_000)
+                pair.lastSummary = SyncSummary(copied: 1_234, backedUp: 56, conflicts: 7)
+                if index == 1 { pair.lastError = "a long error message from rclone that explains why the sync stopped and what to do" }
+                return pair
+            }
+            model.sidebarSelection = .filter(.all)
+        } body: { window, model, settings in
+            var draft = SyncPair(localPath: long, remote: remote.name, remotePath: "public_html/wp-content/themes/a theme with a long name",
+                                 mode: state == .twoWayPlan ? .twoWay : state == .uploadFailed ? .upload : .download, intervalMinutes: 360)
+            draft.maxDeletePercent = 50
+            var request = SyncPairRequest(draft: draft, isNew: state == .twoWayPlan)
+            switch state {
+            case .twoWayPlan:
+                let actions = SyncPlan.Action.allCases
+                let items = (0..<300).map { index in
+                    SyncPlan.Item(action: actions[index % actions.count],
+                                  path: "wp-content/uploads/2026/10/a rather long file name for the comparison list \(index).jpg")
+                }
+                request.plan = .done(SyncPlan(items: items))
+                request.comparedDraft = draft
+            case .uploadFailed:
+                request.plan = .failed(settings.t(.syncErrorTooManyDeletes, 50) + "\n" + String(repeating: "ERROR : a long rclone line ", count: 8))
+            case .downloadComparing:
+                request.plan = .comparing
+            }
+            model.syncPairRequest = request
+            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            guard let sheet = window.attachedSheet else { return 3 }
+            for width in widths { layOut(window, width: width) }
+            guard sheet.frame.height <= screenHeight else {
+                FileHandle.standardError.write(Data("sync sheet \(Int(sheet.frame.height)) > screen \(Int(screenHeight))\n".utf8))
+                return 4
+            }
+            let host = NSHostingController(rootView: SyncPairSheet().environment(model).environment(settings)
+                .environment(\.sheetScreenHeight, screenHeight))
+            let size = host.sizeThatFits(in: CGSize(width: SyncPairSheet.width, height: .greatestFiniteMagnitude))
+            guard sheet.frame.width <= SyncPairSheet.width + 1, size.width <= SyncPairSheet.width + 0.5 else {
+                FileHandle.standardError.write(Data("sync sheet \(sheet.frame.width), content \(size.width)\n".utf8))
+                return 6
+            }
+            snapshot(window, name: "\(language)-sync-sheet-\(state.rawValue)-\(Int(screenHeight))")
+            if let directory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"], let view = sheet.contentView,
+               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory)
+                    .appendingPathComponent("\(language)-sync-sheet-only-\(state.rawValue)-\(Int(screenHeight)).png"))
+            }
+            return 0
+        }
+    }
+
     /// Ayarlar › Aktarımlar, atlanan dosyalar bölümüyle (uzun desenler, iki geçersiz satır). - Returns: 0 başarı; 2 ayarlar;
     /// 6 genişliği aştı.
     static func runTransferSettings(language: String, widths: [Int]) -> Int32 {

@@ -80,6 +80,7 @@ struct ContentView: View {
         .sheet(item: $model.addTorrentRequest) { _ in AddTorrentSheet() }
         .sheet(item: $model.createTorrentRequest) { _ in CreateTorrentSheet() }
         .sheet(item: $model.newConnectionRequest) { NewConnectionSheet(request: $0) }
+        .sheet(item: Binding(get: { model.syncPairRequest }, set: { if $0 == nil { model.closeSyncPairSheet() } })) { _ in SyncPairSheet() }
         .onChange(of: model.sidebarSelection) { _, selection in
             if case .remote(let name) = selection { model.selectRemote(name) }
             model.sidebarSelectionChanged()

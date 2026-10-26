@@ -71,6 +71,10 @@ struct RemoteBrowserView: View {
                             }
                             if entries.count == 1, let entry = entries.first, entry.isDirectory {
                                 Button(settings.t(.browserOpen), systemImage: "folder") { model.navigate(to: entry.path) }
+                                // Klasör eşitleme (madde 31).
+                                Button(settings.t(.syncNew), systemImage: "arrow.triangle.2.circlepath") {
+                                    model.beginSyncPair(remote: state.remote.name, path: entry.path)
+                                }
                             }
                             if entries.count == 1, let entry = entries.first, !entry.isDirectory {
                                 Button(settings.t(.browserQuickLook), systemImage: "eye") { model.quickLook(entry) }
@@ -425,6 +429,16 @@ struct RemoteBrowserView: View {
             }
             .help(settings.t(.browserNewFile))
             .disabled(model.engineStates[.rclone]?.isRunning != true)
+
+            // Geçerli klasörü yerel bir klasörle eşitle (madde 31).
+            Button {
+                model.beginSyncPair(remote: state.remote.name, path: state.path)
+            } label: {
+                Label(settings.t(.syncNew), systemImage: "arrow.triangle.2.circlepath")
+            }
+            .help(settings.t(.syncNew))
+            .disabled(model.engineStates[.rclone]?.isRunning != true)
+            .accessibilityIdentifier("descarcator.browser.sync")
 
             Button(role: .destructive) {
                 model.requestDeleteRemote(selected)

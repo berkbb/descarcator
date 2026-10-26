@@ -171,6 +171,8 @@ public struct Transfer: Identifiable, Equatable, Sendable {
     public var receivedBytes: Int64
     /// Torrent gönderim sınırına (oran ya da boşta kalma) ulaştı ve Transmission onu durdurdu (`isFinished`, madde 16).
     public var seedLimitReached: Bool
+    /// Klasör eşitlemesi çalışmasının özeti (madde 31).
+    public var syncSummary: SyncSummary?
 
     public init(
         id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,
@@ -179,7 +181,8 @@ public struct Transfer: Identifiable, Equatable, Sendable {
         connections: Int? = nil, seeders: Int? = nil, leechers: Int? = nil, ratio: Double? = nil,
         directory: URL? = nil, localPath: URL? = nil, source: String? = nil, errorMessage: String? = nil,
         noteKey: TransferNote? = nil, addedAt: Date? = nil, finishedAt: Date? = nil, queuePosition: Int? = nil,
-        files: [TransferFile] = [], isWarning: Bool = false, receivedBytes: Int64 = 0, seedLimitReached: Bool = false
+        files: [TransferFile] = [], isWarning: Bool = false, receivedBytes: Int64 = 0, seedLimitReached: Bool = false,
+        syncSummary: SyncSummary? = nil
     ) {
         self.id = id
         self.name = name
@@ -207,6 +210,7 @@ public struct Transfer: Identifiable, Equatable, Sendable {
         self.isWarning = isWarning
         self.receivedBytes = receivedBytes
         self.seedLimitReached = seedLimitReached
+        self.syncSummary = syncSummary
     }
 
     public var engine: EngineKind { id.engine }

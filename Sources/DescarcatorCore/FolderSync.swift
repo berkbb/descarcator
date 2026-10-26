@@ -1,0 +1,569 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+
+// MARK: - Klasör eşitleme (madde 31)
+//
+// Yerel bir klasörle uzak bir klasör arasında eşitleme, iki biçimde:
+// - Tek yönlü (Mac → sunucu ya da sunucu → Mac): `sync/copy` ile yalnızca eksik ya da daha yeni dosyalar kopyalanır
+//   (`UpdateOlder`); hedefte değiştirilen dosyanın önceki hâli tarihli bir yedek klasörüne taşınır (`BackupDir`). Hiçbir
+//   şey silinmez; `sync/sync` hiç kullanılmaz.
+// - İki yönlü: `sync/bisync`. Bir tarafta silinen ya da değiştirilen dosya öbür tarafta silinmez veya üzerine yazılmaz:
+//   tarihli yedek klasörlerine taşınır (`backupDir1` yerelde uygulamanın klasöründe, `backupDir2` aynı sunucuda eşitlenen
+//   klasörün içinde, süzgeçle eşitlemenin dışında). İlk çalışma bir taban çizgisidir (`resync`) ve önce deneme olarak
+//   (`dryRun`) gösterilir; işaret dosyaları (`checkAccess`) boş ya da yanlış bir klasörle eşitlemeyi durdurur; `maxDelete`
+//   bir çalışmanın silebileceği oranı sınırlar; çakışmalarda iki sürüm de kalır (`conflictResolve none`,
+//   `conflictLoser num`, `conflictSuffix`); `resilient`, `recover` ve `maxLock` yarıda kalan bir çalışmanın sürmesini ve
+//   bayat bir kilidin temizlenmesini sağlar.
+//
+// rclone v1.75.2'nin `sync/bisync` rc çağrısı `maxDelete`'i yüzde olarak alır ve verilmezse 0 sayar (her silme durdurur):
+// değer her zaman gönderilir. `force`, `filtersFile`, `checkSync`, `noCleanup` ve `createEmptySrcDirs` gönderilmez.
+
+/// Eşitlemenin yönü.
+public enum SyncMode: String, Codable, CaseIterable, Identifiable, Sendable {
+    /// Mac → sunucu (tek yönlü, `sync/copy`).
+    case upload
+    /// Sunucu → Mac (tek yönlü, `sync/copy`).
+    case download
+    /// İki yönlü (`sync/bisync`).
+    case twoWay
+
+    public var id: String { rawValue }
+
+    /// Bilinmeyen değer (daha yeni bir sürümün kaydı) iki yönlü sayılır ve yeniden karşılaştırılmadan çalışmaz.
+    public init(from decoder: Decoder) throws {
+        self = SyncMode(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .twoWay
+    }
+}
+
+/// Bir eşitleme çalışmasının özeti: kopyalanan, yedeğe taşınan (silinen ya da değiştirilen) ve çakışan dosyalar.
+public struct SyncSummary: Codable, Equatable, Sendable {
+    public var copied: Int
+    public var backedUp: Int
+    public var conflicts: Int
+
+    public init(copied: Int = 0, backedUp: Int = 0, conflicts: Int = 0) {
+        self.copied = copied
+        self.backedUp = backedUp
+        self.conflicts = conflicts
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        copied = max(0, (try? container.decodeIfPresent(Int.self, forKey: .copied)) ?? 0)
+        backedUp = max(0, (try? container.decodeIfPresent(Int.self, forKey: .backedUp)) ?? 0)
+        conflicts = max(0, (try? container.decodeIfPresent(Int.self, forKey: .conflicts)) ?? 0)
+    }
+}
+
+/// Bir klasör çifti (`<destek>/sync-pairs.json`). Eksik ya da bilinmeyen alanlar varsayılanlarla okunur; eski anahtarlar
+/// hiçbir zaman silinmez.
+public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
+    public var id: UUID
+    /// Yerel klasörün yolu.
+    public var localPath: String
+    /// rclone bağlantısının adı.
+    public var remote: String
+    /// Bağlantının kökünden göreli uzak klasör ("" kök).
+    public var remotePath: String
+    public var mode: SyncMode
+    /// Kendiliğinden çalışma aralığı (dakika); nil: yalnızca "Şimdi Eşitle".
+    public var intervalMinutes: Int?
+    /// İki yönlü eşitlemede bir çalışmanın bir tarafta silebileceği en büyük oran (%; `maxDelete`).
+    public var maxDeletePercent: Int
+    /// İki yönlü: taban çizgisi (`resync`) başarıyla kuruldu.
+    public var hasBaseline: Bool
+    /// Kullanıcı bir karşılaştırmayı gördü ve eşitlemeyi başlattı (kendiliğinden çalışmalar ancak bundan sonra).
+    public var confirmed: Bool
+    public var createdAt: Date
+    public var lastRun: Date?
+    public var lastSummary: SyncSummary?
+    public var lastError: String?
+
+    public init(id: UUID = UUID(), localPath: String, remote: String, remotePath: String, mode: SyncMode, intervalMinutes: Int? = nil,
+                maxDeletePercent: Int = FolderSync.defaultMaxDeletePercent, hasBaseline: Bool = false, confirmed: Bool = false,
+                createdAt: Date = Date(), lastRun: Date? = nil, lastSummary: SyncSummary? = nil, lastError: String? = nil) {
+        self.id = id
+        self.localPath = localPath
+        self.remote = remote
+        self.remotePath = RemotePath.normalized(remotePath)
+        self.mode = mode
+        self.intervalMinutes = intervalMinutes
+        self.maxDeletePercent = FolderSync.clampedMaxDelete(maxDeletePercent)
+        self.hasBaseline = hasBaseline
+        self.confirmed = confirmed
+        self.createdAt = createdAt
+        self.lastRun = lastRun
+        self.lastSummary = lastSummary
+        self.lastError = lastError
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, localPath, remote, remotePath, mode, intervalMinutes, maxDeletePercent, hasBaseline, confirmed, createdAt, lastRun
+        case lastSummary, lastError
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        localPath = try container.decode(String.self, forKey: .localPath)
+        remote = try container.decode(String.self, forKey: .remote)
+        remotePath = RemotePath.normalized((try? container.decodeIfPresent(String.self, forKey: .remotePath)) ?? "")
+        let decodedMode = try? container.decodeIfPresent(String.self, forKey: .mode)
+        mode = decodedMode.flatMap(SyncMode.init(rawValue:)) ?? .twoWay
+        intervalMinutes = (try? container.decodeIfPresent(Int.self, forKey: .intervalMinutes)).flatMap { $0 > 0 ? $0 : nil }
+        maxDeletePercent = FolderSync.clampedMaxDelete((try? container.decodeIfPresent(Int.self, forKey: .maxDeletePercent))
+            ?? FolderSync.defaultMaxDeletePercent)
+        // Bilinmeyen yön: yeniden karşılaştırılana kadar çalışmaz.
+        let known = decodedMode.flatMap(SyncMode.init(rawValue:)) != nil
+        hasBaseline = known && ((try? container.decodeIfPresent(Bool.self, forKey: .hasBaseline)) ?? false)
+        confirmed = known && ((try? container.decodeIfPresent(Bool.self, forKey: .confirmed)) ?? false)
+        createdAt = (try? container.decodeIfPresent(Date.self, forKey: .createdAt)) ?? Date(timeIntervalSince1970: 0)
+        lastRun = try? container.decodeIfPresent(Date.self, forKey: .lastRun)
+        lastSummary = try? container.decodeIfPresent(SyncSummary.self, forKey: .lastSummary)
+        lastError = try? container.decodeIfPresent(String.self, forKey: .lastError)
+    }
+
+    public var localURL: URL { URL(fileURLWithPath: localPath, isDirectory: true) }
+    /// rclone yolu ("bağlantı:klasör").
+    public var remoteFs: String { remote + ":" + remotePath }
+    /// İki yönlü eşitlemenin taban çizgisi yok: sıradaki çalışma `resync` olur ve önce denemesi gösterilmelidir.
+    public var needsBaseline: Bool { mode == .twoWay && !hasBaseline }
+    /// Kendiliğinden ve doğrudan ("Şimdi Eşitle") çalışabilir: karşılaştırma görüldü ve taban çizgisi kuruldu.
+    public var isReady: Bool { confirmed && !needsBaseline }
+
+    /// Aralık doldu mu (yalnızca hazır çiftlerde; son çalışma yoksa hemen).
+    public func isDue(now: Date = Date()) -> Bool {
+        guard isReady, let minutes = intervalMinutes else { return false }
+        guard let lastRun else { return true }
+        return now.timeIntervalSince(lastRun) >= Double(minutes) * 60
+    }
+}
+
+/// Çiftlerin JSON dosyası. Bozuk dosya silinmez: yanına ".corrupt-<zaman>" adıyla taşınır.
+public struct SyncPairStore: Sendable {
+    public let url: URL
+    public static let currentVersion = 1
+
+    struct Envelope: Codable {
+        var version: Int
+        var pairs: [SyncPair]
+    }
+
+    public init(url: URL) { self.url = url }
+
+    public func load() -> [SyncPair] {
+        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return [] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        if let envelope = try? decoder.decode(Envelope.self, from: data) {
+            var seen = Set<UUID>()
+            return envelope.pairs.filter { seen.insert($0.id).inserted }
+        }
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        try? FileManager.default.moveItem(at: url, to: url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).corrupt-\(stamp)"))
+        return []
+    }
+
+    public func save(_ pairs: [SyncPair]) throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try PrivateFiles.directory(url.deletingLastPathComponent())
+        try PrivateFiles.write(try encoder.encode(Envelope(version: Self.currentVersion, pairs: pairs)), to: url)
+    }
+}
+
+/// Bir eşitleme çalışmasının rclone tanımı (`RcloneSpec.sync`; kayıtta saklanır, sürdürmede yeniden başlatılır).
+public struct SyncRun: Codable, Equatable, Sendable {
+    public var pairID: UUID
+    public var mode: SyncMode
+    /// Yerel klasör.
+    public var localPath: String
+    /// İki yönlü eşitlemede `path1`: yerel klasörü gösteren kısa bir sembolik bağ (rclone çalışma dosyalarını iki yolun
+    /// adından adlandırır; uzun yollar 255 baytlık dosya adı sınırını aşar).
+    public var linkPath: String?
+    /// "bağlantı:klasör".
+    public var remoteFs: String
+    /// Yerel yedek klasörü (`<destek>/SyncBackups/<çift>/<zaman>`).
+    public var localBackup: String
+    /// Sunucudaki yedek klasörü ("bağlantı:klasör/.descarcator-sync-backups/<zaman>").
+    public var remoteBackup: String
+    /// bisync'in liste ve kilit dosyalarının klasörü (rclone'un kendi klasöründe).
+    public var workdir: String
+    public var maxDeletePercent: Int
+    /// Taban çizgisi çalışması (`resync`).
+    public var resync: Bool
+    /// Yeniden denenen taban çizgisinde ilk denemenin kopyaladığı dosyalar (özete eklenir).
+    public var carriedCopies: Int?
+    /// rclone v1.75.2'de eşit içerikli ama zamanları farklı dosyalar ilk taban çizgisini "out of sync" ile bitirir (zamanlar
+    /// düzeltilmiş olur); o zaman bir kez yeniden denenir.
+    public var retried: Bool
+
+    public init(pairID: UUID, mode: SyncMode, localPath: String, linkPath: String?, remoteFs: String, localBackup: String,
+                remoteBackup: String, workdir: String, maxDeletePercent: Int, resync: Bool, retried: Bool = false) {
+        self.pairID = pairID
+        self.mode = mode
+        self.localPath = localPath
+        self.linkPath = linkPath
+        self.remoteFs = remoteFs
+        self.localBackup = localBackup
+        self.remoteBackup = remoteBackup
+        self.workdir = workdir
+        self.maxDeletePercent = maxDeletePercent
+        self.resync = resync
+        self.retried = retried
+    }
+
+    /// Çiftin bu ana ait çalışması. - Parameter backups: `<destek>/SyncBackups`. - Parameter links: kısa bağların klasörü.
+    public static func make(_ pair: SyncPair, backups: URL, links: URL, workdir: URL, date: Date = Date()) -> SyncRun {
+        let stamp = FolderSync.stamp(date)
+        let backupFolder = RemotePath.join(pair.remotePath, FolderSync.backupFolderName + "/" + stamp)
+        return SyncRun(
+            pairID: pair.id, mode: pair.mode, localPath: pair.localPath,
+            linkPath: pair.mode == .twoWay ? FolderSync.linkURL(for: pair.id, in: links).path : nil,
+            remoteFs: pair.remoteFs,
+            localBackup: backups.appendingPathComponent(pair.id.uuidString, isDirectory: true).appendingPathComponent(stamp, isDirectory: true).path,
+            remoteBackup: pair.remote + ":" + backupFolder, workdir: workdir.path, maxDeletePercent: pair.maxDeletePercent,
+            resync: pair.needsBaseline)
+    }
+
+    /// rc çağrısı ve parametreleri. Uzaktaki yedek klasörü her yönde eşitlemenin dışında tutulur (`_filter`); hedef
+    /// klasörün içindeki yedek klasörüne rclone ancak süzgeçle izin verir.
+    public func call(dryRun: Bool, exclusions: [String]) -> (path: String, parameters: [String: JSONValue]) {
+        let filter = TransferExclusions.filter(exclusions, extraRules: ["/" + FolderSync.backupFolderName + "/**"]) ?? [:]
+        switch mode {
+        case .twoWay:
+            var parameters: [String: JSONValue] = [
+                "path1": .string(linkPath ?? localPath), "path2": .string(remoteFs), "workdir": .string(workdir),
+                "backupDir1": .string(localBackup), "backupDir2": .string(remoteBackup),
+                "checkAccess": true, "checkFilename": .string(FolderSync.markerName),
+                "maxDelete": .number(Double(maxDeletePercent)),
+                "conflictResolve": "none", "conflictLoser": "num", "conflictSuffix": .string(FolderSync.conflictSuffix),
+                "resilient": true, "recover": true, "maxLock": .string(FolderSync.maxLock),
+                "_config": ["SuffixKeepExtension": true], "_filter": filter,
+            ]
+            if resync { parameters["resync"] = true }
+            if dryRun { parameters["dryRun"] = true }
+            return ("sync/bisync", parameters)
+        case .upload, .download:
+            var config: [String: JSONValue] = [
+                "UpdateOlder": true, "SuffixKeepExtension": true,
+                "BackupDir": .string(mode == .upload ? remoteBackup : localBackup),
+            ]
+            if dryRun { config["DryRun"] = true }
+            return ("sync/copy", [
+                "srcFs": .string(mode == .upload ? localPath : remoteFs), "dstFs": .string(mode == .upload ? remoteFs : localPath),
+                "createEmptySrcDirs": true, "_config": .object(config), "_filter": filter,
+            ])
+        }
+    }
+
+    /// Çalışmayı arka planda başlatır. - Returns: İş kimliği.
+    public func start(with client: RcloneClient, exclusions: [String]) async throws -> Int {
+        var (path, parameters) = call(dryRun: false, exclusions: exclusions)
+        parameters["_async"] = true
+        guard let id = try await client.call(path, .object(parameters), timeout: 60)["jobid"]?.int else { throw RPCError.invalidResponse }
+        return id
+    }
+}
+
+/// Bir karşılaştırmanın (deneme çalışması) sonucu: hangi dosyaya ne olacağı.
+public struct SyncPlan: Equatable, Sendable {
+    public enum Action: String, CaseIterable, Sendable {
+        case copyToRemote
+        case copyToLocal
+        /// Sunucudaki dosya değişecek: önceki hâli sunucudaki yedek klasörüne taşınır.
+        case replaceRemote
+        case replaceLocal
+        /// Bir tarafta silinen dosya öbür tarafta da kaldırılacak: yedek klasörüne taşınır.
+        case removeRemote
+        case removeLocal
+        /// İki tarafta da değişti: iki sürüm de kalır.
+        case conflict
+    }
+
+    public struct Item: Equatable, Hashable, Sendable {
+        public let action: Action
+        public let path: String
+    }
+
+    /// Gösterilen öğeler (`itemLimit` ile sınırlı).
+    public var items: [Item]
+    /// Her eylemin sayısı (bütün öğeler).
+    public var counts: [Action: Int]
+
+    public static let itemLimit = 1000
+
+    public init(items: [Item] = [], counts: [Action: Int]? = nil) {
+        self.items = Array(items.prefix(Self.itemLimit))
+        self.counts = counts ?? Dictionary(grouping: items, by: \.action).mapValues(\.count)
+    }
+
+    public var total: Int { counts.values.reduce(0, +) }
+    public var isEmpty: Bool { total == 0 }
+    /// Listede gösterilmeyen öğeler var.
+    public var isTruncated: Bool { items.count < total }
+
+    public func count(_ action: Action) -> Int { counts[action] ?? 0 }
+
+    /// İki yönlü denemenin günlüğünden (`sync/bisync` `output`, NOTICE düzeyi). rclone deneme modunda her dosya için
+    /// "<ad>: Skipped copy|move|move into backup dir as --dry-run is set" yazar; yön, önündeki "Resync is copying files to"
+    /// ya da "Do queued copies to" başlığından gelir. Çakışmalar "New or changed in both paths" satırlarıdır.
+    public static func bisync(output: String) -> SyncPlan {
+        var items: [Item] = []
+        var towardLocal: Bool?
+        for raw in output.split(whereSeparator: \.isNewline) {
+            let line = FolderSync.message(of: String(raw))
+            if line.contains("Resync is copying files to") || line.contains("Do queued copies to") {
+                // "- Path2 … to - Path1": hedef yerel (Path1).
+                towardLocal = line.trimmingCharacters(in: .whitespaces).hasSuffix("Path1")
+                continue
+            }
+            if line.contains("New or changed in both paths") {
+                items.append(Item(action: .conflict, path: FolderSync.trailingPath(line)))
+                continue
+            }
+            guard let towardLocal, let range = line.range(of: ": Skipped ") else { continue }
+            let path = String(line[..<range.lowerBound])
+            let rest = line[range.upperBound...]
+            if rest.hasPrefix("copy as --dry-run") {
+                items.append(Item(action: towardLocal ? .copyToLocal : .copyToRemote, path: path))
+            } else if rest.hasPrefix("move into backup dir as --dry-run") {
+                items.append(Item(action: towardLocal ? .removeLocal : .removeRemote, path: path))
+            } else if rest.hasPrefix("move as --dry-run") {
+                items.append(Item(action: towardLocal ? .replaceLocal : .replaceRemote, path: path))
+            }
+        }
+        // Bir dosyanın değişmesi önce yedeğe taşıma, sonra kopyalamadır: ikisi bir "değişecek" öğesi sayılır.
+        let replaced = Set(items.filter { $0.action == .replaceLocal || $0.action == .replaceRemote }.map { "\($0.action == .replaceLocal)|\($0.path)" })
+        items.removeAll { item in
+            (item.action == .copyToLocal && replaced.contains("true|\(item.path)")) || (item.action == .copyToRemote && replaced.contains("false|\(item.path)"))
+        }
+        return SyncPlan(items: items)
+    }
+
+    /// Tek yönlü denemenin `core/transferred` listesinden ve sayılarından: "transferring" kopyalanacak, aynı adlı "moving"
+    /// ise önce yedeğe taşınacak (değişecek) dosyadır. rclone listede en çok 100 öğe tutar; sayılar `core/stats`'tan gelir.
+    public static func oneWay(mode: SyncMode, transferred: [JSONValue], stats: RcloneClient.Stats) -> SyncPlan {
+        let towardRemote = mode == .upload
+        var moved = Set<String>()
+        var copied: [String] = []
+        for item in transferred {
+            guard let name = item["name"]?.string, !name.isEmpty else { continue }
+            switch item["what"]?.string {
+            case "moving": moved.insert(name)
+            case "transferring": copied.append(name)
+            default: break
+            }
+        }
+        let items = copied.map { name in
+            Item(action: moved.contains(name) ? (towardRemote ? .replaceRemote : .replaceLocal) : (towardRemote ? .copyToRemote : .copyToLocal),
+                 path: name)
+        }
+        let replacing = max(stats.renames, items.filter { $0.action == .replaceRemote || $0.action == .replaceLocal }.count)
+        let copying = max(0, max(stats.transfers, items.count) - replacing)
+        let counts: [Action: Int] = towardRemote ? [.copyToRemote: copying, .replaceRemote: replacing] : [.copyToLocal: copying, .replaceLocal: replacing]
+        return SyncPlan(items: items, counts: counts.filter { $0.value > 0 })
+    }
+}
+
+/// Eşitlemenin sabitleri ve rclone çıktısının okunması.
+public enum FolderSync {
+    /// Sunucudaki yedeklerin klasörü (eşitlenen klasörün kökünde, süzgeçle eşitlemenin dışında).
+    public static let backupFolderName = ".descarcator-sync-backups"
+    /// İki yönlü eşitlemenin işaret dosyası (`checkAccess`): iki tarafta da bulunmalıdır.
+    public static let markerName = ".descarcator-sync"
+    /// Çakışan iki sürümün ad ekleri ("rapor.local-conflict1.pdf", "rapor.remote-conflict1.pdf").
+    public static let conflictSuffix = "local-conflict,remote-conflict"
+    /// Bu süreden eski kilit bayat sayılır (rclone'un en küçüğü 2 dk); çalışan bisync kilidini yeniler.
+    public static let maxLock = "2m"
+    public static let defaultMaxDeletePercent = 50
+    public static let maxDeleteRange = 1...100
+    /// Kendiliğinden çalışma aralıkları (dakika).
+    public static let intervalChoices = [15, 60, 360, 1440]
+    /// rclone'un iki yolun adından ürettiği çalışma dosyası adının sınırı (dosya sistemi: 255 bayt).
+    public static let maxSessionNameLength = 255
+
+    static func clampedMaxDelete(_ value: Int) -> Int { min(max(value, maxDeleteRange.lowerBound), maxDeleteRange.upperBound) }
+
+    /// İşaret dosyasının içeriği (kullanıcı ne olduğunu görsün diye).
+    public static let markerContents = Data("""
+    Descarcator folder sync marker.
+    Two-way sync stops when this file is missing on either side, so an empty or wrong folder is never synced.
+
+    """.utf8)
+
+    /// Yedek klasörünün adı: yerel saatle "2026-10-26 17.33.00.123" (":" Finder'da "/" görünür; milisaniyeler, art arda iki
+    /// çalışma ayrı klasörlere yazsın diye).
+    public static func stamp(_ date: Date, timeZone: TimeZone = .current) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss.SSS"
+        return formatter.string(from: date)
+    }
+
+    /// Çiftin kısa bağı (`<bağlar>/<kimliğin ilk 8 karakteri>`).
+    public static func linkURL(for id: UUID, in links: URL) -> URL {
+        links.appendingPathComponent(String(id.uuidString.prefix(8)).lowercased())
+    }
+
+    /// rclone'un çalışma dosyası adının uzunluğu için üst sınır tahmini: iki yolun "_" ile birleşmiş hâli, "..", bağlantı
+    /// adındaki olası ek ("{abcde}") ve en uzun uzantı (".path1.lst-dry-new"). Sınırı aşan iki yönlü çift kurulmaz.
+    public static func sessionNameLength(path1: String, path2: String) -> Int {
+        "local{abcde}:".count + path1.utf8.count + 2 + path2.utf8.count + "{abcde}".count + ".path1.lst-dry-new".count
+    }
+
+    /// Günlük satırının iletisi: ANSI renk kodları ve "2026/10/26 17:31:00 NOTICE: " öneki çıkarılır.
+    static func message(of line: String) -> String {
+        let plain = stripANSI(line)
+        for level in ["NOTICE: ", "ERROR : ", "INFO  : ", "DEBUG : "] {
+            if let range = plain.range(of: level) { return String(plain[range.upperBound...]) }
+        }
+        return plain
+    }
+
+    static func stripANSI(_ text: String) -> String {
+        text.replacingOccurrences(of: "\u{1B}\\[[0-9;]*m", with: "", options: .regularExpression)
+    }
+
+    /// "- WARNING  New or changed in both paths  - sub/same.txt" → "sub/same.txt".
+    static func trailingPath(_ line: String) -> String {
+        guard let range = line.range(of: " - ", options: .backwards) else { return line }
+        return String(line[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Çakışan dosyaların sayısı (`output`'taki "New or changed in both paths" satırları).
+    public static func conflicts(in output: String) -> Int {
+        output.split(whereSeparator: \.isNewline).filter { stripANSI(String($0)).contains("New or changed in both paths") }.count
+    }
+
+    /// Günlüğün hata satırları (renksiz, öneksiz; en çok son `limit` satır).
+    public static func errorLines(in output: String, limit: Int = 4) -> [String] {
+        output.split(whereSeparator: \.isNewline).map(String.init).filter { stripANSI($0).contains("ERROR : ") }
+            .map(message(of:)).suffix(limit).map { $0 }
+    }
+
+    /// Başarısız çalışmanın nedeni (rclone v1.75.2'nin iletileri).
+    public enum Failure: Equatable, Sendable {
+        /// `maxDelete` aşıldı ("Safety abort: too many deletes"); hiçbir şey değişmedi.
+        case tooManyDeletes
+        /// İşaret dosyası bir tarafta yok ("check file check failed", "Access test failed").
+        case markerMissing
+        /// Taban çizgisi yeniden kurulmalı ("Must run --resync to recover", önceki listeler yok).
+        case needsBaseline
+        /// Başka bir çalışmanın kilidi var ("prior lock file found").
+        case locked
+        /// Taban çizgisi kuruldu ama son karşılaştırma zamanları farklı buldu (bkz. `SyncRun.retried`).
+        case outOfSyncAfterResync
+    }
+
+    public static func failure(error: String?, output: String) -> Failure? {
+        let text = stripANSI((error ?? "") + "\n" + output)
+        if text.contains("too many deletes") { return .tooManyDeletes }
+        if text.contains("check file check failed") || text.contains("Access test failed") { return .markerMissing }
+        if text.contains("prior lock file found") { return .locked }
+        if text.contains("path1 and path2 are out of sync") { return .outOfSyncAfterResync }
+        if text.contains("Must run --resync") || text.contains("cannot find prior Path1 or Path2 listings") { return .needsBaseline }
+        return nil
+    }
+}
+
+extension RcloneClient {
+    /// bisync'in çalışma dosyası adının gerçek uzunluğu: rclone adı iki yolun çözülmüş hâlinden (`operations/fsinfo`
+    /// `Name` ve `Root`; bir `alias` bağlantısı gösterdiği yerel klasörün yolunu verir) ve en uzun uzantıdan kurar.
+    public func sessionNameLength(path1: String, path2: String) async throws -> Int {
+        var length = 2 + ".path1.lst-dry-new".count
+        for path in [path1, path2] {
+            let info = try await call("operations/fsinfo", ["fs": .string(path)], timeout: 60)
+            length += (info["Name"]?.string ?? "").utf8.count + 1 + (info["Root"]?.string ?? path).utf8.count
+        }
+        return length
+    }
+
+    /// Karşılaştırma: çalışmanın deneme hâli (hiçbir şey değişmez). İki yönlüde `sync/bisync` `dryRun` (taban çizgisi
+    /// yoksa `resync` ile), tek yönlüde `sync/copy` `DryRun`. Görev iptal edilirse iş durur.
+    public func previewSync(_ run: SyncRun, exclusions: [String]) async throws -> SyncPlan {
+        let (path, parameters) = run.call(dryRun: true, exclusions: exclusions)
+        let (id, status) = try await runJobStatus(path, parameters, poll: .milliseconds(200))
+        let output = status.output?["output"]?.string ?? ""
+        guard status.success else { throw SyncRunError(message: status.error ?? "", output: output) }
+        if run.mode == .twoWay { return SyncPlan.bisync(output: output) }
+        let transferred = try await call("core/transferred", ["group": .string("job/\(id)")])["transferred"]?.array ?? []
+        return SyncPlan.oneWay(mode: run.mode, transferred: transferred, stats: try await stats(job: id))
+    }
+
+    /// Bitmiş bir çalışmanın özeti. Yedeğe taşınan dosyalar yedek klasörlerinden sayılır (yerel klasör uygulama sayar);
+    /// iki yönlüde her çakışma iki ad değişikliğidir ve rclone onları aktarım sayar.
+    public func summary(of run: SyncRun, output: String, stats: Stats, localBackupFiles: Int) async -> SyncSummary {
+        let conflicts = run.mode == .twoWay ? FolderSync.conflicts(in: output) : 0
+        var remoteBackupFiles = 0
+        if run.mode != .download, let colon = run.remoteBackup.firstIndex(of: ":") {
+            let fs = String(run.remoteBackup[...colon])
+            let path = String(run.remoteBackup[run.remoteBackup.index(after: colon)...])
+            if let result = try? await call("operations/list", ["fs": .string(fs), "remote": .string(path),
+                                                                 "opt": ["recurse": true, "filesOnly": true]], timeout: 120) {
+                remoteBackupFiles = result["list"]?.array?.count ?? 0
+            }
+        }
+        let backedUp = localBackupFiles + remoteBackupFiles
+        let copied = run.mode == .twoWay ? stats.transfers - 2 * conflicts : stats.transfers - stats.deletes
+        return SyncSummary(copied: max(0, copied) + (run.carriedCopies ?? 0), backedUp: backedUp, conflicts: conflicts)
+    }
+}
+
+/// Eşitleme denemesi ya da çalışması başarısız oldu; `message` rclone'un hatası, `output` günlüğü.
+public struct SyncRunError: Error, Equatable, Sendable {
+    public let message: String
+    public let output: String
+
+    public init(message: String, output: String) {
+        self.message = message
+        self.output = output
+    }
+
+    public var failure: FolderSync.Failure? { FolderSync.failure(error: message, output: output) }
+}
+
+/// Yerel klasörün dosyaları (göreli yol → boyut, değişiklik zamanı, inode). Eşitleme bir klasöre dosya yazmadan önce
+/// alınır; çalışma bitince yeni ya da değişen dosyalar sunucudan gelmiştir ve karantinaya alınır (anayasa 7). Sembolik
+/// bağlar izlenmez.
+public struct LocalFolderSnapshot: Equatable, Sendable {
+    public struct Stamp: Equatable, Sendable {
+        public let size: Int64
+        public let modified: Int64
+        public let inode: UInt64
+    }
+
+    public let root: URL
+    public let files: [String: Stamp]
+    /// Bu kadar dosyadan sonra okunmaz (karantina da aynı sınırı kullanır).
+    public static let maxFiles = DownloadQuarantine.maxItems
+
+    public init(root: URL, files: [String: Stamp]) {
+        self.root = root
+        self.files = files
+    }
+
+    public static func take(_ root: URL) -> LocalFolderSnapshot {
+        var files: [String: Stamp] = [:]
+        let base = root.standardizedFileURL.path
+        guard let enumerator = FileManager.default.enumerator(atPath: base) else { return LocalFolderSnapshot(root: root, files: [:]) }
+        while let relative = enumerator.nextObject() as? String, files.count < maxFiles {
+            var info = stat()
+            guard lstat(base + "/" + relative, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { continue }
+            let modified = Int64(info.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(info.st_mtimespec.tv_nsec)
+            files[relative] = Stamp(size: Int64(info.st_size), modified: modified, inode: UInt64(info.st_ino))
+        }
+        return LocalFolderSnapshot(root: root, files: files)
+    }
+
+    /// Bu andan sonra yeni ya da değişmiş dosyalar. Yalnızca adı ya da yeri değişen dosya (aynı inode, boyut ve zaman;
+    /// ör. çakışmada yerel kopyanın yeni adı) yeni sayılmaz.
+    public func changedFiles(in later: LocalFolderSnapshot) -> [URL] {
+        let known = Set(files.values.map { "\($0.inode):\($0.size):\($0.modified)" })
+        return later.files.compactMap { path, stamp in
+            files[path] == stamp || known.contains("\(stamp.inode):\(stamp.size):\(stamp.modified)") ? nil : root.appendingPathComponent(path)
+        }.sorted { $0.path < $1.path }
+    }
+}

@@ -38,7 +38,7 @@ extension AppModel {
         folders.append(torrentCreationDirectory)
         // Birimlerin önbelleği (sunucudaki dosyaların kopyaları) yalnızca birimlerindir.
         if kind != nil { folders.append(mountCacheDirectory) }
-        if kind != .rclone { folders += [editingDirectory, quickLookDirectory, stagingDirectory] }
+        if kind != .rclone { folders += [editingDirectory, quickLookDirectory, stagingDirectory, syncBackupsDirectory] }
         // aria2 ve Transmission bağlı Finder birimlerinden (sunucudaki dosyalar) okuyamaz.
         if kind == .aria2 || kind == .transmission { folders.append(mountRoot) }
         var files = ["transfers.json", "running-processes.json"].map { supportDirectory.appendingPathComponent($0) }
@@ -59,6 +59,9 @@ extension AppModel {
         folders += (pendingFolderGrants[kind] ?? []).sorted().map { URL(fileURLWithPath: $0, isDirectory: true) }
         if kind == .rclone {
             folders += [editingDirectory, quickLookDirectory]
+            // Klasör eşitleme (madde 31): çiftlerin yerel klasörleri ve Mac'teki yedekler.
+            folders.append(syncBackupsDirectory)
+            folders += syncPairs.map(\.localURL)
             folders += (rcloneConfigPaths?.writable ?? []).map { URL(fileURLWithPath: $0, isDirectory: true) }
         }
         return folders
@@ -75,6 +78,10 @@ extension AppModel {
         case .aria2: return record.status == .completed ? [] : directory.map { [$0] } ?? []
         case .rclone:
             guard record.status != .completed else { return [] }
+            // Eşitleme her yönde yerel klasöre (iki yönlü, indirme) ya da yedeklere yazar.
+            if let run = record.rclone?.sync {
+                return [URL(fileURLWithPath: run.localPath, isDirectory: true), syncBackupsDirectory]
+            }
             if record.direction == .download { return directory.map { [$0] } ?? [] }
             // Yerel bir klasöre giden bağlantıya (alias, crypt…) yükleme o klasöre yazar.
             guard let fs = record.rclone?.dstFs, let colon = fs.firstIndex(of: ":") else { return [] }

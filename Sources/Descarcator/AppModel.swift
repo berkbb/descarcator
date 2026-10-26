@@ -205,6 +205,21 @@ final class AppModel {
     /// Bağlantıların özet desteği (`operations/fsinfo`), bilgi paneli açılınca bir kez okunur.
     var remoteHashSupport: [String: RemoteHashSupport] = [:]
     @ObservationIgnored var remoteChecksumTask: Task<Void, Never>?
+
+    // MARK: Klasör eşitleme (madde 31)
+    /// Yerel ve uzak klasör çiftleri (`<destek>/sync-pairs.json`).
+    var syncPairs: [SyncPair] = []
+    /// Eşitleme sayfası (yeni çift ya da düzenleme, karşılaştırma sonucu).
+    var syncPairRequest: SyncPairRequest?
+    /// Süren karşılaştırma (sayfa kapanınca durdurulur).
+    @ObservationIgnored var syncCompareTask: Task<Void, Never>?
+    /// Çalışma başlamadan önce yerel klasörün dosyaları: bitince yeni ya da değişen dosyalar (sunucudan gelenler)
+    /// karantinaya alınır (anayasa 7).
+    @ObservationIgnored var syncSnapshots: [TransferID: LocalFolderSnapshot] = [:]
+    /// Kendiliğinden çalışmanın son denemesi: hazırlanamayan çift (ör. rclone klasör izni için meşgul) her yenilemede
+    /// değil, `syncRetryInterval` sonra yeniden denenir.
+    @ObservationIgnored var syncAttempts: [UUID: Date] = [:]
+    static let syncRetryInterval: TimeInterval = 60
     /// rclone'un S3 sağlayıcıları için önerdiği uç noktalar ve bölgeler (Yeni Bağlantı sayfası açılınca bir kez okunur).
     private(set) var s3Hints: [String: S3ProviderHints] = [:]
     /// Google Cloud Storage'ın yükleme varsayılanları için rclone önerileri (seçenek adına göre).
@@ -424,6 +439,8 @@ final class AppModel {
             records[id]?.rclone?.jobID = nil
         }
         rebuildTransfers()
+        // Klasör eşitleme çiftleri (madde 31): yerel klasörleri rclone'un kum havuzuna ilk başlatmada girer.
+        syncPairs = syncPairStore.load()
         // Bekleyen torrentlerin kullanmadığı hazırlık klasörleri (motor başlamadan).
         removeUnusedStagingFolders()
 
@@ -637,6 +654,7 @@ final class AppModel {
         moveFinishedFromIncompleteFolder(live: live)
         await reconcileSandboxGrants()
         updateBlocklistIfDue()
+        await scheduleDueSyncRuns()
         await startQueuedRcloneTransfers()
         await updateSessions()
         await refreshVolumes()
@@ -768,7 +786,7 @@ final class AppModel {
         }
     }
 
-    private func notifyFailure(_ record: TransferRecord) {
+    func notifyFailure(_ record: TransferRecord) {
         notify(title: settings.t(.notifyFailedTitle), body: OpenSafety.visibleName(record.name), id: record.id)
     }
 
@@ -835,6 +853,12 @@ final class AppModel {
             if status.finished {
                 rcloneProgress[id] = nil
                 records[id]?.rclone?.jobID = nil
+                // Klasör eşitlemesinin çalışması (madde 31): özet, çiftin durumu, karantina.
+                if let run = record.rclone?.sync {
+                    await finishSyncRun(id, run: run, status: status, stats: stats, client: client)
+                    recordsDirty = true
+                    continue
+                }
                 if status.success {
                     records[id]?.status = .completed
                     records[id]?.note = nil
@@ -2355,7 +2379,7 @@ final class AppModel {
         }
     }
 
-    private func notify(title: String, body: String, id: TransferID) {
+    func notify(title: String, body: String, id: TransferID) {
         guard settings.notifyOnFinish else { return }
         postNotification(title: title, body: body, userInfo: ["transfer": id.description])
     }

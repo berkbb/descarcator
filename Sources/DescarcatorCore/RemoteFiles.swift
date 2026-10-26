@@ -101,13 +101,19 @@ extension RcloneClient {
 
     /// Boş dosya oluşturur: `staging` klasöründeki 0 baytlık dosya yüklenir. Hedef boş olmalıdır.
     public func createEmptyFile(_ remote: RemoteConnection, path: String, staging: URL) async throws {
+        try await createFile(remote, path: path, contents: Data(), staging: staging)
+    }
+
+    /// Küçük bir dosya oluşturur (ör. eşitlemenin işaret dosyası): içerik `staging` klasöründe yazılıp yüklenir. Hedef
+    /// boş olmalıdır.
+    public func createFile(_ remote: RemoteConnection, path: String, contents: Data, staging: URL) async throws {
         let path = RemotePath.normalized(path)
         let name = RemotePath.lastComponent(path)
         guard !name.isEmpty else { throw RemoteFileError.invalidName }
         try await requireFree(remote, path)
         try PrivateFiles.directory(staging)
         let empty = staging.appendingPathComponent(UUID().uuidString)
-        guard FileManager.default.createFile(atPath: empty.path, contents: Data(), attributes: [.posixPermissions: 0o600]) else {
+        guard FileManager.default.createFile(atPath: empty.path, contents: contents, attributes: [.posixPermissions: 0o600]) else {
             throw CocoaError(.fileWriteUnknown)
         }
         defer { try? FileManager.default.removeItem(at: empty) }

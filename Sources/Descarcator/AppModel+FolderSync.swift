@@ -1,0 +1,446 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import DescarcatorCore
+import Foundation
+
+/// Eşitleme sayfası (madde 31): yeni ya da düzenlenen çift ve karşılaştırmanın sonucu.
+struct SyncPairRequest: Identifiable {
+    enum PlanState: Equatable {
+        case none
+        case comparing
+        case done(SyncPlan)
+        case failed(String)
+    }
+
+    let id = UUID()
+    var draft: SyncPair
+    let isNew: Bool
+    var plan: PlanState = .none
+    /// Karşılaştırmanın yapıldığı taslak: yollar ya da yön değişince "Eşitle" yeniden karşılaştırma ister.
+    var comparedDraft: SyncPair?
+
+    /// Taslak karşılaştırıldığı gibi mi (eşitlemeyi değiştiren alanlar aynı).
+    var isCompared: Bool {
+        guard case .done = plan, let compared = comparedDraft else { return false }
+        return compared.localPath == draft.localPath && compared.remote == draft.remote && compared.remotePath == draft.remotePath
+            && compared.mode == draft.mode && compared.maxDeletePercent == draft.maxDeletePercent
+    }
+}
+
+/// Klasör eşitleme (madde 31). Tek yönlü çalışmalar `sync/copy` (yalnızca eksik ya da daha yeni dosyalar, değişen
+/// dosyanın öncekisi yedeğe), iki yönlü çalışmalar `sync/bisync` (silinen ve değişen dosyalar iki tarafta da yedeğe,
+/// çakışmalarda iki sürüm). Her çalışma aktarım listesinde bir rclone aktarımıdır (sıra, duraklatma, kesilince sürdürme);
+/// kendiliğinden çalışmalar ancak kullanıcı bir karşılaştırmayı görüp eşitlemeyi başlattıktan sonra başlar.
+extension AppModel {
+    /// Mac'teki yedekler (`<destek>/SyncBackups/<çift>/<zaman>`); rclone'un kum havuzunda yazılabilir.
+    var syncBackupsDirectory: URL { supportDirectory.appendingPathComponent("SyncBackups", isDirectory: true) }
+    /// İki yönlü eşitlemenin kısa bağları (rclone'un kendi klasöründe: rclone okuyabilir, öbür motorlar okuyamaz).
+    var syncLinksDirectory: URL { rclone.stateDirectory.appendingPathComponent("sync-links", isDirectory: true) }
+    /// bisync'in liste ve kilit dosyaları.
+    var syncWorkDirectory: URL { rclone.stateDirectory.appendingPathComponent("bisync", isDirectory: true) }
+    var syncPairStore: SyncPairStore { SyncPairStore(url: supportDirectory.appendingPathComponent("sync-pairs.json")) }
+
+    func saveSyncPairs() {
+        do {
+            try syncPairStore.save(syncPairs)
+        } catch {
+            showToast(settings.t(.errorSaveFailed), systemImage: "exclamationmark.triangle")
+        }
+    }
+
+    func syncPair(_ id: UUID) -> SyncPair? { syncPairs.first { $0.id == id } }
+
+    private func updatePair(_ id: UUID, _ change: (inout SyncPair) -> Void) {
+        guard let index = syncPairs.firstIndex(where: { $0.id == id }) else { return }
+        change(&syncPairs[index])
+        saveSyncPairs()
+    }
+
+    // MARK: Sayfa
+
+    /// Tarayıcıdaki klasör için yeni çift (yerel klasör kullanıcı seçer).
+    func beginSyncPair(remote: String, path: String) {
+        presentMainWindow()
+        let mode: SyncMode = .upload
+        syncPairRequest = SyncPairRequest(draft: SyncPair(localPath: "", remote: remote, remotePath: path, mode: mode), isNew: true)
+    }
+
+    func beginEditSyncPair(_ id: UUID, compare: Bool = false) {
+        guard let pair = syncPair(id) else { return }
+        presentMainWindow()
+        syncPairRequest = SyncPairRequest(draft: pair, isNew: false)
+        if compare { compareSyncDraft() }
+    }
+
+    func updateSyncDraft(_ change: (inout SyncPair) -> Void) {
+        guard var request = syncPairRequest else { return }
+        change(&request.draft)
+        request.draft.remotePath = RemotePath.normalized(request.draft.remotePath)
+        if !request.isCompared, case .done = request.plan { request.plan = .none }
+        if case .failed = request.plan { request.plan = .none }
+        syncPairRequest = request
+    }
+
+    func closeSyncPairSheet() {
+        syncCompareTask?.cancel()
+        syncCompareTask = nil
+        syncPairRequest = nil
+    }
+
+    /// Taslağın sorunu (kaydedilemez ya da karşılaştırılamaz); nil: sorun yok.
+    func syncDraftProblem(_ draft: SyncPair) -> String? {
+        let local = draft.localPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard local.hasPrefix("/") else { return settings.t(.syncErrorNoLocal) }
+        let canonical = MountPaths.canonical(URL(fileURLWithPath: local, isDirectory: true))
+        let home = MountPaths.canonical(FileManager.default.homeDirectoryForCurrentUser)
+        let support = MountPaths.canonical(supportDirectory)
+        if ["/", "/Volumes", "/Users", home].contains(canonical) || canonical == support || canonical.hasPrefix(support + "/")
+            || support.hasPrefix(canonical + "/") {
+            return settings.t(.syncErrorFolderNotAllowed)
+        }
+        guard remotes.contains(where: { $0.name == draft.remote }) else { return settings.t(.syncErrorNoConnection) }
+        if draft.mode == .twoWay,
+           FolderSync.sessionNameLength(path1: FolderSync.linkURL(for: draft.id, in: syncLinksDirectory).path, path2: draft.remoteFs)
+            > FolderSync.maxSessionNameLength {
+            return settings.t(.syncErrorPathTooLong)
+        }
+        return nil
+    }
+
+    /// Karşılaştırma (deneme çalışması): yerel klasör hazırlanır ve rclone'a açılır, iki yönlüde işaret dosyaları konur
+    /// (yoksa; hiçbir dosyanın üzerine yazılmaz), sonra rclone denemeyi yapar. Hiçbir eşitleme yapılmaz.
+    func compareSyncDraft() {
+        guard var request = syncPairRequest else { return }
+        if let problem = syncDraftProblem(request.draft) {
+            request.plan = .failed(problem)
+            syncPairRequest = request
+            return
+        }
+        let draft = request.draft
+        request.plan = .comparing
+        syncPairRequest = request
+        syncCompareTask?.cancel()
+        syncCompareTask = Task { [weak self] in
+            guard let self else { return }
+            let result: SyncPairRequest.PlanState
+            do {
+                // Klasör izni rclone'u yeniden başlatabilir: istemci hazırlıktan sonra alınır.
+                try await self.prepareSyncFolders(draft)
+                guard let client = await self.rclone.client else { throw EngineError.notFound(.rclone) }
+                let run = SyncRun.make(draft, backups: self.syncBackupsDirectory, links: self.syncLinksDirectory, workdir: self.syncWorkDirectory)
+                result = .done(try await client.previewSync(run, exclusions: self.settings.activeTransferExclusions))
+                self.touchSession(draft.remote)
+            } catch is CancellationError {
+                return
+            } catch {
+                result = .failed(self.syncErrorMessage(error, pair: draft))
+            }
+            guard !Task.isCancelled, self.syncPairRequest?.draft.id == draft.id else { return }
+            self.syncPairRequest?.plan = result
+            if case .done = result { self.syncPairRequest?.comparedDraft = draft }
+        }
+    }
+
+    /// Sayfadaki çift kaydedilir; `runNow` ise (karşılaştırma görüldü) eşitleme başlar. Yollar ya da yön değiştiyse çift
+    /// yeniden karşılaştırılmayı bekler (iki yönlüde yeni taban çizgisi).
+    func saveSyncDraft(runNow: Bool) {
+        guard let request = syncPairRequest, syncDraftProblem(request.draft) == nil else { return }
+        var pair = request.draft
+        if let old = syncPair(pair.id), old.localPath != pair.localPath || old.remote != pair.remote || old.remotePath != pair.remotePath
+            || old.mode != pair.mode {
+            pair.hasBaseline = false
+            pair.confirmed = false
+        }
+        if runNow {
+            guard request.isCompared else { return }
+            pair.confirmed = true
+        }
+        if let index = syncPairs.firstIndex(where: { $0.id == pair.id }) { syncPairs[index] = pair } else { syncPairs.append(pair) }
+        saveSyncPairs()
+        closeSyncPairSheet()
+        if runNow { Task { await enqueueSyncRun(pair.id) } }
+    }
+
+    // MARK: Çalışmalar
+
+    /// Çiftin bitmemiş (sırada, süren ya da duraklatılmış) çalışması.
+    func activeSyncRun(_ pairID: UUID) -> TransferID? {
+        records.first { $0.value.rclone?.sync?.pairID == pairID && !$0.value.status.isFinished }?.key
+    }
+
+    /// "Şimdi Eşitle": hazır çift hemen sıraya girer; karşılaştırılmamış çiftte önce karşılaştırma gösterilir.
+    func syncNow(_ id: UUID) {
+        guard let pair = syncPair(id) else { return }
+        guard activeSyncRun(id) == nil else {
+            showToast(settings.t(.syncErrorRunning), systemImage: "arrow.triangle.2.circlepath")
+            return
+        }
+        guard pair.isReady else {
+            beginEditSyncPair(id, compare: true)
+            return
+        }
+        Task { await enqueueSyncRun(id) }
+    }
+
+    /// Çalışmayı aktarım listesine ekler (sırayla başlar). Yerel klasör hazırlanır ve sunucudan dosya gelecekse önce
+    /// klasörün hâli kaydedilir (bitince gelen dosyalar karantinaya alınır).
+    func enqueueSyncRun(_ id: UUID) async {
+        guard let pair = syncPair(id), activeSyncRun(id) == nil, engineStates[.rclone]?.isRunning == true else { return }
+        do {
+            try await prepareSyncFolders(pair)
+        } catch {
+            updatePair(id) { $0.lastError = syncErrorMessage(error, pair: pair) }
+            return
+        }
+        guard activeSyncRun(id) == nil else { return }
+        let run = SyncRun.make(pair, backups: syncBackupsDirectory, links: syncLinksDirectory, workdir: syncWorkDirectory)
+        let recordID = TransferID(engine: .rclone, native: UUID().uuidString)
+        if pair.mode != .upload {
+            let root = pair.localURL
+            syncSnapshots[recordID] = await Task.detached(priority: .utility) { LocalFolderSnapshot.take(root) }.value
+        }
+        updatePair(id) { $0.lastRun = Date() }
+        let towardLocal = pair.mode == .download
+        insertRecord(TransferRecord(
+            id: recordID, name: syncRunName(pair), status: .queued, direction: towardLocal ? .download : .upload,
+            source: pair.remoteFs, directory: pair.localPath,
+            rclone: RcloneSpec(srcFs: towardLocal ? pair.remoteFs : pair.localPath, srcRemote: nil,
+                               dstFs: towardLocal ? pair.localPath : pair.remoteFs, dstRemote: nil, isDirectory: true, sync: run)
+        ))
+        saveRecords(force: true)
+        await refresh()
+    }
+
+    /// Aralığı dolan hazır çiftler sıraya girer (her yenilemede).
+    func scheduleDueSyncRuns() async {
+        guard engineStates[.rclone]?.isRunning == true, !isTerminating else { return }
+        let now = Date()
+        for pair in syncPairs where pair.isDue(now: now) && activeSyncRun(pair.id) == nil {
+            if let attempt = syncAttempts[pair.id], now.timeIntervalSince(attempt) < Self.syncRetryInterval { continue }
+            syncAttempts[pair.id] = now
+            await enqueueSyncRun(pair.id)
+        }
+    }
+
+    /// Çalışma bitti: özet, çiftin durumu, sunucudan gelen dosyaların karantinası, bildirim. İlk taban çizgisi rclone
+    /// v1.75.2'nin zaman karşılaştırması yüzünden "out of sync" ile biterse bir kez yeniden çalışır.
+    func finishSyncRun(_ id: TransferID, run: SyncRun, status: RcloneClient.JobStatus, stats: RcloneClient.Stats?, client: RcloneClient) async {
+        let output = status.output?["output"]?.string ?? ""
+        let failure = status.success ? nil : FolderSync.failure(error: status.error, output: output)
+        if failure == .outOfSyncAfterResync, run.resync, !run.retried {
+            records[id]?.rclone?.sync?.retried = true
+            records[id]?.rclone?.sync?.carriedCopies = stats?.transfers
+            records[id]?.status = .queued
+            return
+        }
+        quarantineSyncedFiles(id, run: run)
+        guard let record = records[id] else { return }
+        if status.success {
+            let localFiles = await Task.detached(priority: .utility) { Self.fileCount(URL(fileURLWithPath: run.localBackup)) }.value
+            let summary: SyncSummary
+            if let stats {
+                summary = await client.summary(of: run, output: output, stats: stats, localBackupFiles: localFiles)
+            } else {
+                summary = SyncSummary(backedUp: localFiles, conflicts: FolderSync.conflicts(in: output))
+            }
+            records[id]?.status = .completed
+            records[id]?.note = nil
+            records[id]?.errorMessage = nil
+            records[id]?.finishedAt = Date()
+            records[id]?.syncSummary = summary
+            if let total = records[id]?.totalBytes { records[id]?.completedBytes = total }
+            updatePair(run.pairID) { pair in
+                pair.confirmed = true
+                if run.resync { pair.hasBaseline = true }
+                pair.lastSummary = summary
+                pair.lastError = nil
+            }
+            notify(title: settings.t(.notifySyncedTitle), body: OpenSafety.visibleName(record.name) + "\n" + summaryText(summary), id: id)
+        } else {
+            let message = syncErrorMessage(SyncRunError(message: status.error ?? "", output: output), pair: syncPair(run.pairID))
+            records[id]?.status = .failed
+            records[id]?.errorMessage = message
+            updatePair(run.pairID) { pair in
+                pair.lastError = message
+                // rclone bu durumlarda yeni bir taban çizgisi ister; işaret dosyası eksikse kullanıcı klasörleri yeniden karşılaştırmalı.
+                if [.needsBaseline, .outOfSyncAfterResync, .markerMissing].contains(failure) { pair.hasBaseline = false }
+            }
+            if let updated = records[id] { notifyFailure(updated) }
+        }
+    }
+
+    /// Çalışmadan önce kaydedilen klasör hâliyle karşılaştırılır: yeni ya da değişen yerel dosyalar sunucudan gelmiştir.
+    private func quarantineSyncedFiles(_ id: TransferID, run: SyncRun) {
+        guard let before = syncSnapshots.removeValue(forKey: id) else { return }
+        let origin = run.remoteFs
+        Task.detached(priority: .utility) {
+            let after = LocalFolderSnapshot.take(before.root)
+            for file in before.changedFiles(in: after) where file.lastPathComponent != FolderSync.markerName {
+                _ = DownloadQuarantine.apply(to: file, agent: "Descarcator", origin: origin)
+            }
+        }
+    }
+
+    nonisolated static func fileCount(_ folder: URL) -> Int {
+        guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey]) else { return 0 }
+        var count = 0
+        for case let url as URL in enumerator where (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
+            count += 1
+        }
+        return count
+    }
+
+    // MARK: Hazırlık
+
+    /// Yerel klasör (yoksa oluşturulur) ve yedek klasörü rclone'a açılır; iki yönlüde kısa bağ, taban çizgisi kurulurken
+    /// işaret dosyaları. İşaret dosyası yalnızca yoksa yazılır (yerelde `withoutOverwriting`, sunucuda önce `operations/stat`).
+    func prepareSyncFolders(_ pair: SyncPair) async throws {
+        let local = pair.localURL
+        try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: syncBackupsDirectory, withIntermediateDirectories: true)
+        guard await prepareFolderAccess(local, for: .rclone), await prepareFolderAccess(syncBackupsDirectory, for: .rclone) else {
+            throw SyncPrepareError.engineBusy
+        }
+        guard pair.mode == .twoWay else { return }
+        try FileManager.default.createDirectory(at: syncLinksDirectory, withIntermediateDirectories: true)
+        let link = FolderSync.linkURL(for: pair.id, in: syncLinksDirectory)
+        let target = MountPaths.canonical(local)
+        if let existing = try? FileManager.default.destinationOfSymbolicLink(atPath: link.path) {
+            if existing != target {
+                // Uygulamanın kendi bağı: yalnızca bağ kaldırılır, gösterdiği klasöre dokunulmaz.
+                try FileManager.default.removeItem(at: link)
+                try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: target)
+            }
+        } else {
+            try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: target)
+        }
+        // Çalışma dosyasının adı 255 baytı aşmamalı (yerel klasörlere giden `alias` bağlantılarında uzak yol uzun olabilir).
+        guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
+        if try await client.sessionNameLength(path1: link.path, path2: pair.remoteFs) > FolderSync.maxSessionNameLength {
+            throw SyncPrepareError.pathTooLong
+        }
+        // İşaret dosyaları yalnızca taban çizgisi kurulurken konur: sonraki çalışmalarda eksik bir işaret, boş ya da yanlış
+        // bir klasörü gösterir ve çalışmayı durdurmalıdır (`checkAccess`).
+        guard pair.needsBaseline else { return }
+        let marker = local.appendingPathComponent(FolderSync.markerName)
+        if !FileManager.default.fileExists(atPath: marker.path) {
+            try FolderSync.markerContents.write(to: marker, options: .withoutOverwriting)
+        }
+        guard let remote = remotes.first(where: { $0.name == pair.remote }) else { throw SyncPrepareError.noConnection }
+        let remoteMarker = RemotePath.join(pair.remotePath, FolderSync.markerName)
+        if try await client.stat(remote, path: remoteMarker) == nil {
+            try await client.createFile(remote, path: remoteMarker, contents: FolderSync.markerContents, staging: stagingDirectory)
+        }
+    }
+
+    // MARK: Çiftin işlemleri
+
+    func requestRemoveSyncPair(_ id: UUID) {
+        guard let pair = syncPair(id) else { return }
+        guard activeSyncRun(id) == nil else {
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.syncErrorRunning))
+            return
+        }
+        alert = AlertItem(title: settings.t(.syncRemoveTitle, syncRunName(pair)), message: settings.t(.syncRemoveMessage),
+                          actionTitle: settings.t(.syncRemoveButton), action: { [weak self] in self?.removeSyncPair(id) }, isDestructive: true)
+    }
+
+    func removeSyncPair(_ id: UUID) {
+        guard activeSyncRun(id) == nil else { return }
+        syncPairs.removeAll { $0.id == id }
+        saveSyncPairs()
+        // Uygulamanın kısa bağı kaldırılır (yalnızca bağ; yerel klasöre ve yedeklere dokunulmaz).
+        let link = FolderSync.linkURL(for: id, in: syncLinksDirectory)
+        if (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) != nil { try? FileManager.default.removeItem(at: link) }
+    }
+
+    func showSyncLocalFolder(_ id: UUID) {
+        guard let pair = syncPair(id), FileManager.default.fileExists(atPath: pair.localPath) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([pair.localURL])
+    }
+
+    func syncBackups(_ id: UUID) -> URL { syncBackupsDirectory.appendingPathComponent(id.uuidString, isDirectory: true) }
+
+    func showSyncBackups(_ id: UUID) {
+        let folder = syncBackups(id)
+        guard FileManager.default.fileExists(atPath: folder.path) else {
+            showToast(settings.t(.syncNoBackups), systemImage: "clock.arrow.circlepath")
+            return
+        }
+        NSWorkspace.shared.open(folder)
+    }
+
+    /// Yerel yedekler yalnızca kullanıcı isteyince ve onaylayınca Çöp Sepeti'ne taşınır (kalıcı silme yok).
+    func requestTrashSyncBackups(_ id: UUID) {
+        guard let pair = syncPair(id) else { return }
+        let folder = syncBackups(id)
+        guard FileManager.default.fileExists(atPath: folder.path) else {
+            showToast(settings.t(.syncNoBackups), systemImage: "clock.arrow.circlepath")
+            return
+        }
+        alert = AlertItem(title: settings.t(.syncTrashTitle), message: settings.t(.syncTrashMessage, syncRunName(pair)),
+                          actionTitle: settings.t(.syncTrashButton), action: { [weak self] in
+                              guard let self else { return }
+                              do {
+                                  try self.moveToTrash(folder)
+                              } catch {
+                                  self.alert = AlertItem(title: self.settings.t(.errorTitle), message: self.settings.engineError(error))
+                              }
+                          }, isDestructive: true)
+    }
+
+    // MARK: Metinler
+
+    func syncRunName(_ pair: SyncPair) -> String {
+        let local = OpenSafety.visibleName(pair.localURL.lastPathComponent)
+        let remote = OpenSafety.visibleName(pair.remoteFs)
+        switch pair.mode {
+        case .upload: return settings.t(.syncRunNameUpload, local, remote)
+        case .download: return settings.t(.syncRunNameDownload, local, remote)
+        case .twoWay: return settings.t(.syncRunNameTwoWay, local, remote)
+        }
+    }
+
+    func summaryText(_ summary: SyncSummary) -> String {
+        settings.t(.syncSummaryFormat, summary.copied, summary.backedUp, summary.conflicts)
+    }
+
+    /// Kenar çubuğundaki satırın durumu.
+    func syncStatusText(_ pair: SyncPair) -> String {
+        if activeSyncRun(pair.id) != nil { return settings.t(.syncStatusRunning) }
+        if let error = pair.lastError { return settings.t(.syncStatusFailed, error) }
+        if !pair.isReady { return settings.t(.syncStatusNeedsCompare) }
+        guard let last = pair.lastRun else { return settings.t(.syncStatusNever) }
+        let summary = pair.lastSummary.map { " · " + summaryText($0) } ?? ""
+        return settings.t(.syncStatusLast, settings.date(last)) + summary
+    }
+
+    /// Hatanın açıklaması: bilinen rclone durumları çevrilir, ötekilerde rclone'un hata satırları gösterilir.
+    func syncErrorMessage(_ error: Error, pair: SyncPair?) -> String {
+        switch error {
+        case SyncPrepareError.engineBusy: return settings.t(.syncErrorEngineBusy)
+        case SyncPrepareError.noConnection: return settings.t(.syncErrorNoConnection)
+        case SyncPrepareError.pathTooLong: return settings.t(.syncErrorPathTooLong)
+        case let error as SyncRunError:
+            switch error.failure {
+            case .tooManyDeletes: return settings.t(.syncErrorTooManyDeletes, pair?.maxDeletePercent ?? FolderSync.defaultMaxDeletePercent)
+            case .markerMissing: return settings.t(.syncErrorMarkerMissing)
+            case .needsBaseline, .outOfSyncAfterResync: return settings.t(.syncErrorNeedsBaseline)
+            case .locked: return settings.t(.syncErrorLocked)
+            case nil:
+                let lines = FolderSync.errorLines(in: error.output)
+                return OpenSafety.visibleName(lines.isEmpty ? error.message : lines.joined(separator: "\n"))
+            }
+        default: return settings.engineError(error)
+        }
+    }
+}
+
+/// Eşitlemenin hazırlığı yapılamadı.
+enum SyncPrepareError: Error {
+    /// rclone'un klasöre erişmesi için yeniden başlatılması gerekiyor ama aktarım yapıyor.
+    case engineBusy
+    case noConnection
+    /// bisync'in çalışma dosyasının adı 255 baytı aşar.
+    case pathTooLong
+}

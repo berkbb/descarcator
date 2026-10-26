@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+import Testing
+@testable import DescarcatorCore
+
+/// Klasör eşitleme (madde 31): rc parametreleri, rclone v1.75.2'nin deneme günlüklerinin okunması, hata nedenleri,
+/// geriye dönük uyumlu kayıtlar.
+@Suite struct FolderSyncTests {
+    static let esc = "\u{1B}"
+
+    /// rclone v1.75.2 `sync/bisync` `resync` + `dryRun` çıktısı (rcd NOTICE düzeyinde, renk kodlarıyla).
+    static var resyncDryOutput: String {
+        let e = esc
+        return """
+        2026/10/26 18:12:31 NOTICE: - \(e)[34mPath2\(e)[0m    \(e)[35mResync is copying files to\(e)[0m         - \(e)[36mPath1\(e)[0m
+        2026/10/26 18:12:31 NOTICE: b.txt: Skipped copy as --dry-run is set (size 2)
+        2026/10/26 18:12:31 NOTICE: - \(e)[36mPath1\(e)[0m    \(e)[35mResync is copying files to\(e)[0m         - \(e)[36mPath2\(e)[0m
+        2026/10/26 18:12:31 NOTICE: a.txt: Skipped copy as --dry-run is set (size 2)
+        2026/10/26 18:12:31 NOTICE: sub: Skipped set directory modification time as --dry-run is set (size 96)
+        2026/10/26 18:12:31 NOTICE: sub/differs.txt: Skipped move as --dry-run is set (size 15)
+        2026/10/26 18:12:31 NOTICE: sub/differs.txt: Skipped copy as --dry-run is set (size 13)
+        2026/10/26 18:12:31 NOTICE: .descarcator-sync: Skipped update modification time as --dry-run is set (size 1)
+        2026/10/26 18:12:31 NOTICE: Local file system at /private/var/folders/T/dscx/server: Skipped set directory modification time as --dry-run is set
+
+        """
+    }
+
+    /// Taban çizgisinden sonraki bir denemenin çıktısı: silme, değişiklik, yeni dosya ve çakışma.
+    static var normalDryOutput: String {
+        let e = esc
+        return """
+        2026/10/26 18:12:32 NOTICE: - \(e)[36mPath1\(e)[0m    \(e)[35m\(e)[33mFile changed: \(e)[35msize (larger)\(e)[0m, \(e)[35mtime (newer)\(e)[0m\(e)[0m\(e)[0m - \(e)[36mb.txt\(e)[0m
+        2026/10/26 18:12:32 NOTICE: - \(e)[34mPath2\(e)[0m    \(e)[35m\(e)[31mFile was deleted\(e)[0m\(e)[0m          - \(e)[36ma.txt\(e)[0m
+        2026/10/26 18:12:32 NOTICE: - \(e)[34mPath2\(e)[0m    \(e)[35m\(e)[32mFile is new\(e)[0m\(e)[0m               - \(e)[36mnew.txt\(e)[0m
+        2026/10/26 18:12:32 NOTICE: - \(e)[36mPath1\(e)[0m    \(e)[35m\(e)[32mQueue copy to\(e)[0m Path2\(e)[0m       - \(e)[36mlocal{Qmlrs}:/private/var/folders/T/dscx/server/b.txt\(e)[0m
+        2026/10/26 18:12:32 NOTICE: - \(e)[34mWARNING\(e)[0m  \(e)[35mNew or changed in both paths\(e)[0m       - \(e)[36msub/differs.txt\(e)[0m
+        2026/10/26 18:12:32 NOTICE: sub/differs.txt: Skipped rename as --dry-run is set
+        2026/10/26 18:12:32 NOTICE: - \(e)[36mPath1\(e)[0m    \(e)[35m\(e)[32mQueue copy to\(e)[0m Path2\(e)[0m       - \(e)[36mlocal{Qmlrs}:/private/var/folders/T/dscx/server/sub/differs.local-conflict1.txt\(e)[0m
+        2026/10/26 18:12:32 NOTICE: - \(e)[36mPath1\(e)[0m    \(e)[35m\(e)[31mQueue delete\(e)[0m\(e)[0m              - \(e)[36mlocal{Qmlrs}:/private/var/folders/T/dscx/local/a.txt\(e)[0m
+        2026/10/26 18:12:32 NOTICE: - \(e)[34mPath2\(e)[0m    \(e)[35mDo queued copies to\(e)[0m                - \(e)[36mPath1\(e)[0m
+        2026/10/26 18:12:32 NOTICE: new.txt: Skipped copy as --dry-run is set (size 3)
+        2026/10/26 18:12:32 NOTICE: a.txt: Skipped move into backup dir as --dry-run is set (size 2)
+        2026/10/26 18:12:32 NOTICE: - \(e)[36mPath1\(e)[0m    \(e)[35mDo queued copies to\(e)[0m                - \(e)[36mPath2\(e)[0m
+        2026/10/26 18:12:32 NOTICE: b.txt: Skipped move as --dry-run is set (size 2)
+        2026/10/26 18:12:32 NOTICE: b.txt: Skipped copy as --dry-run is set (size 8)
+
+        """
+    }
+
+    @Test func bisyncDryRunsBecomePlans() {
+        let baseline = SyncPlan.bisync(output: Self.resyncDryOutput)
+        #expect(Set(baseline.items) == [.init(action: .copyToLocal, path: "b.txt"), .init(action: .copyToRemote, path: "a.txt"),
+                                         .init(action: .replaceRemote, path: "sub/differs.txt")])
+        #expect(baseline.total == 3 && !baseline.isTruncated)
+        let normal = SyncPlan.bisync(output: Self.normalDryOutput)
+        #expect(Set(normal.items) == [.init(action: .conflict, path: "sub/differs.txt"), .init(action: .copyToLocal, path: "new.txt"),
+                                       .init(action: .removeLocal, path: "a.txt"), .init(action: .replaceRemote, path: "b.txt")])
+        #expect(FolderSync.conflicts(in: Self.normalDryOutput) == 1)
+        #expect(SyncPlan.bisync(output: "").isEmpty)
+    }
+
+    /// `sync/copy` denemesinin `core/transferred` listesi (değişen dosya önce "moving", sonra "transferring").
+    @Test func oneWayDryRunsBecomePlans() {
+        let transferred: [JSONValue] = [
+            ["name": "new.txt", "what": "transferring", "checked": false, "error": ""],
+            ["name": "newer.txt", "what": "checking", "checked": true, "error": ""],
+            ["name": "older.txt", "what": "checking", "checked": true, "error": ""],
+            ["name": "older.txt", "what": "moving", "checked": false, "error": ""],
+            ["name": "older.txt", "what": "transferring", "checked": false, "error": ""],
+        ]
+        let stats = RcloneClient.Stats(bytes: 0, totalBytes: nil, speed: 0, eta: nil, transfers: 2, deletes: 0, renames: 1)
+        let upload = SyncPlan.oneWay(mode: .upload, transferred: transferred, stats: stats)
+        #expect(Set(upload.items) == [.init(action: .copyToRemote, path: "new.txt"), .init(action: .replaceRemote, path: "older.txt")])
+        #expect(upload.count(.copyToRemote) == 1 && upload.count(.replaceRemote) == 1)
+        let download = SyncPlan.oneWay(mode: .download, transferred: transferred, stats: stats)
+        #expect(download.count(.copyToLocal) == 1 && download.count(.replaceLocal) == 1)
+        // rclone en çok 100 öğe tutar: sayılar istatistikten, liste kısaltılmış.
+        let many = RcloneClient.Stats(bytes: 0, totalBytes: nil, speed: 0, eta: nil, transfers: 250, deletes: 0, renames: 0)
+        let big = SyncPlan.oneWay(mode: .upload, transferred: Array(transferred.prefix(1)), stats: many)
+        #expect(big.count(.copyToRemote) == 250 && big.isTruncated)
+    }
+
+    @Test func failuresAreRecognised() {
+        let e = Self.esc
+        #expect(FolderSync.failure(error: "too many deletes", output: "") == .tooManyDeletes)
+        #expect(FolderSync.failure(error: "bisync aborted", output: """
+            2026/10/26 17:32:04 ERROR : Access test failed: Path1 count 1, Path2 count 0 - .descarcator-sync
+            2026/10/26 17:32:04 ERROR : \(e)[31mBisync critical error: check file check failed\(e)[0m
+            """) == .markerMissing)
+        #expect(FolderSync.failure(error: "bisync aborted", output: """
+            2026/10/26 17:32:03 ERROR : \(e)[31mBisync critical error: path1 and path2 are out of sync, run --resync to recover\(e)[0m
+            2026/10/26 17:32:03 ERROR : \(e)[31mBisync aborted. Must run --resync to recover.\(e)[0m
+            """) == .outOfSyncAfterResync)
+        #expect(FolderSync.failure(error: "bisync aborted", output: "ERROR : Bisync critical error: cannot find prior Path1 or Path2 listings, likely due to critical error on prior run") == .needsBaseline)
+        #expect(FolderSync.failure(error: "prior lock file found: /x.lck", output: "") == .locked)
+        #expect(FolderSync.failure(error: "directory not found", output: "") == nil)
+        #expect(FolderSync.errorLines(in: "2026/10/26 17:32:04 ERROR : \(e)[31mBisync critical error: check file check failed\(e)[0m")
+            == ["Bisync critical error: check file check failed"])
+    }
+
+    /// İki yönlü çalışma: yedek klasörleri, işaret dosyası, silme sınırı, çakışma, kilit, süzgeç; tek yönlü: `sync/copy`
+    /// yalnızca daha yeni dosyalar ve yedek. `sync/sync` hiç kullanılmaz.
+    @Test func runsCarryEverySafeguard() throws {
+        let pair = SyncPair(id: try #require(UUID(uuidString: "ABCDEF12-0000-0000-0000-000000000000")), localPath: "/Users/x/Site",
+                            remote: "srv", remotePath: "/public_html/", mode: .twoWay, maxDeletePercent: 30)
+        let date = Date(timeIntervalSince1970: 1_792_950_000)
+        let run = SyncRun.make(pair, backups: URL(fileURLWithPath: "/S/SyncBackups"), links: URL(fileURLWithPath: "/R/sync-links"),
+                               workdir: URL(fileURLWithPath: "/R/bisync"), date: date)
+        let stamp = FolderSync.stamp(date)
+        #expect(run.resync && run.linkPath == "/R/sync-links/abcdef12" && run.remoteFs == "srv:public_html")
+        let (path, parameters) = run.call(dryRun: true, exclusions: [".DS_Store"])
+        #expect(path == "sync/bisync")
+        #expect(parameters["path1"] == "/R/sync-links/abcdef12" && parameters["path2"] == "srv:public_html")
+        #expect(parameters["backupDir1"] == .string("/S/SyncBackups/ABCDEF12-0000-0000-0000-000000000000/\(stamp)"))
+        #expect(parameters["backupDir2"] == .string("srv:public_html/.descarcator-sync-backups/\(stamp)"))
+        #expect(parameters["checkAccess"] == true && parameters["checkFilename"] == ".descarcator-sync" && parameters["maxDelete"] == 30)
+        #expect(parameters["conflictResolve"] == "none" && parameters["conflictLoser"] == "num"
+                && parameters["conflictSuffix"] == "local-conflict,remote-conflict")
+        #expect(parameters["resilient"] == true && parameters["recover"] == true && parameters["maxLock"] == "2m")
+        #expect(parameters["resync"] == true && parameters["dryRun"] == true && parameters["workdir"] == "/R/bisync")
+        #expect(parameters["_filter"] == ["ExcludeRule": ["/.descarcator-sync-backups/**", ".DS_Store", ".DS_Store/**"]])
+        #expect(parameters["force"] == nil, "silme sınırı hiçbir zaman atlanmaz")
+
+        var upload = pair
+        upload.mode = .upload
+        let (copyPath, copy) = SyncRun.make(upload, backups: URL(fileURLWithPath: "/S/SyncBackups"), links: URL(fileURLWithPath: "/R/l"),
+                                            workdir: URL(fileURLWithPath: "/R/b"), date: date).call(dryRun: false, exclusions: [])
+        #expect(copyPath == "sync/copy" && copy["srcFs"] == "/Users/x/Site" && copy["dstFs"] == "srv:public_html")
+        #expect(copy["_config"]?["UpdateOlder"] == true && copy["_config"]?["BackupDir"] == .string("srv:public_html/.descarcator-sync-backups/\(stamp)"))
+        #expect(copy["_config"]?["DryRun"] == nil && copy["_filter"] == ["ExcludeRule": ["/.descarcator-sync-backups/**"]])
+        var download = pair
+        download.mode = .download
+        let (_, back) = SyncRun.make(download, backups: URL(fileURLWithPath: "/S/SyncBackups"), links: URL(fileURLWithPath: "/R/l"),
+                                     workdir: URL(fileURLWithPath: "/R/b"), date: date).call(dryRun: true, exclusions: [])
+        #expect(back["srcFs"] == "srv:public_html" && back["dstFs"] == "/Users/x/Site" && back["_config"]?["DryRun"] == true)
+        #expect(back["_config"]?["BackupDir"] == .string("/S/SyncBackups/ABCDEF12-0000-0000-0000-000000000000/\(stamp)"))
+        #expect(!stamp.contains(":") && !stamp.contains("/"))
+        // Çalışma dosyasının adı için tahmin: uzun yollar sınırı aşar.
+        #expect(FolderSync.sessionNameLength(path1: "/a", path2: "srv:b") < FolderSync.maxSessionNameLength)
+        #expect(FolderSync.sessionNameLength(path1: "/a", path2: "srv:" + String(repeating: "x", count: 240)) > FolderSync.maxSessionNameLength)
+    }
+
+    /// Eski ya da eksik kayıtlar varsayılanlarla okunur; bilinmeyen yön iki yönlü sayılır ve yeniden karşılaştırılmadan
+    /// çalışmaz; bozuk dosya kenara alınır.
+    @Test func pairsDecodeBackwardCompatibly() throws {
+        let workspace = try Workspace()
+        let store = SyncPairStore(url: workspace.url("sync-pairs.json"))
+        try workspace.write("sync-pairs.json", Data("""
+        {"version": 1, "pairs": [
+          {"id": "11111111-1111-1111-1111-111111111111", "localPath": "/Users/x/A", "remote": "srv", "mode": "upload", "confirmed": true,
+           "futureKey": 3},
+          {"id": "22222222-2222-2222-2222-222222222222", "localPath": "/Users/x/B", "remote": "srv", "remotePath": "b/", "mode": "mirror",
+           "hasBaseline": true, "confirmed": true, "maxDeletePercent": 500, "intervalMinutes": -5}
+        ]}
+        """.utf8))
+        let pairs = store.load()
+        #expect(pairs.count == 2)
+        #expect(pairs[0].mode == .upload && pairs[0].remotePath == "" && pairs[0].isReady && pairs[0].maxDeletePercent == 50)
+        #expect(pairs[1].mode == .twoWay && !pairs[1].hasBaseline && !pairs[1].confirmed && !pairs[1].isReady)
+        #expect(pairs[1].maxDeletePercent == 100 && pairs[1].intervalMinutes == nil && pairs[1].remotePath == "b")
+        try store.save(pairs)
+        #expect(store.load() == pairs)
+        // Aralık: yalnızca hazır çiftler, son çalışmadan bu kadar sonra.
+        var due = pairs[0]
+        due.intervalMinutes = 15
+        due.lastRun = Date(timeIntervalSinceNow: -16 * 60)
+        #expect(due.isDue())
+        due.lastRun = Date(timeIntervalSinceNow: -60)
+        #expect(!due.isDue())
+        try workspace.write("sync-pairs.json", Data("{bozuk".utf8))
+        #expect(store.load().isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: workspace.root.path).contains { $0.hasPrefix("sync-pairs.json.corrupt-") })
+        // Kayıttaki özet ve çalışma geriye dönük uyumlu (eski kayıtlarda yok).
+        let record = try JSONDecoder().decode(TransferRecord.self, from: Data(#"{"id": {"engine": "rclone", "native": "x"}, "rclone": {"srcFs": "a:", "dstFs": "/tmp", "isDirectory": true}}"#.utf8))
+        #expect(record.syncSummary == nil && record.rclone?.sync == nil)
+        let summary = try JSONDecoder().decode(SyncSummary.self, from: Data(#"{"copied": -3, "conflicts": 2}"#.utf8))
+        #expect(summary == SyncSummary(copied: 0, backedUp: 0, conflicts: 2))
+    }
+
+    /// Yeni ve değişen dosyalar bulunur (sunucudan gelenler karantinaya alınır); değişmeyenler ve bağlar alınmaz.
+    @Test func snapshotsFindNewAndChangedFiles() throws {
+        let workspace = try Workspace()
+        try workspace.write("kendi.txt", Data("benim".utf8))
+        try workspace.write("alt/eski.txt", Data("1".utf8))
+        let before = LocalFolderSnapshot.take(workspace.root)
+        try workspace.write("gelen.txt", Data("sunucu".utf8))
+        try workspace.write("alt/eski.txt", Data("22".utf8))
+        try FileManager.default.createSymbolicLink(at: workspace.url("bag"), withDestinationURL: workspace.url("kendi.txt"))
+        let changed = before.changedFiles(in: LocalFolderSnapshot.take(workspace.root)).map(\.lastPathComponent)
+        #expect(changed == ["alt/eski.txt", "gelen.txt"].map { URL(fileURLWithPath: $0).lastPathComponent })
+    }
+}

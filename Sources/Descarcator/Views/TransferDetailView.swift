@@ -140,6 +140,7 @@ private struct InfoTab: View {
                 if let finished = transfer.finishedAt, transfer.status.isDone { row(.detailFinished, settings.date(finished)) }
                 if let message = transfer.errorMessage { row(.detailError, OpenSafety.visibleName(message), lineLimit: nil) }
                 if let note = transfer.noteKey { row(.detailNote, settings.note(note), lineLimit: nil) }
+                if let summary = transfer.syncSummary { row(.sidebarSync, model.summaryText(summary), lineLimit: nil) }
             }
             .font(.callout)
 

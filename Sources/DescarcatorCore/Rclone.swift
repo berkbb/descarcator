@@ -530,6 +530,10 @@ public struct RcloneClient: Sendable {
         public let totalBytes: Int64?
         public let speed: Int64
         public let eta: Int?
+        /// Biten aktarımlar (sunucuda kopyalama ve taşımalar dahil), silmeler ve ad değiştirmeler (yedeğe taşımalar dahil).
+        public var transfers: Int = 0
+        public var deletes: Int = 0
+        public var renames: Int = 0
     }
 
     public func stats(job id: Int) async throws -> Stats {
@@ -539,7 +543,10 @@ public struct RcloneClient: Sendable {
             bytes: result["bytes"]?.int64 ?? 0,
             totalBytes: total.flatMap { $0 > 0 ? $0 : nil },
             speed: Int64(max(0, result["speed"]?.double ?? 0)),
-            eta: result["eta"]?.int
+            eta: result["eta"]?.int,
+            transfers: result["transfers"]?.int ?? 0,
+            deletes: result["deletes"]?.int ?? 0,
+            renames: result["renames"]?.int ?? 0
         )
     }
 
@@ -575,9 +582,11 @@ public struct RcloneSpec: Codable, Equatable, Sendable {
     public var replaces: Bool?
     /// Sürdürme: hedefte olan dosyalara dokunulmaz, yalnızca eksikler aktarılır (rclone `IgnoreExisting`).
     public var onlyMissing: Bool?
+    /// Klasör eşitlemesinin bir çalışması (madde 31): `sync/copy` ya da `sync/bisync`, yedek klasörleriyle.
+    public var sync: SyncRun?
 
     public init(srcFs: String, srcRemote: String?, dstFs: String, dstRemote: String?, isDirectory: Bool, jobID: Int? = nil,
-                backup: RemoteBackup? = nil, replaces: Bool? = nil, onlyMissing: Bool? = nil) {
+                backup: RemoteBackup? = nil, replaces: Bool? = nil, onlyMissing: Bool? = nil, sync: SyncRun? = nil) {
         self.srcFs = srcFs
         self.srcRemote = srcRemote
         self.dstFs = dstFs
@@ -587,6 +596,7 @@ public struct RcloneSpec: Codable, Equatable, Sendable {
         self.backup = backup
         self.replaces = replaces
         self.onlyMissing = onlyMissing
+        self.sync = sync
     }
 
     /// Uzak bir öğeyi yerel bir klasöre indirme. Hedefte aynı adlı öğe varsa yeni bir ad seçilir (üzerine yazılmaz).
@@ -633,6 +643,7 @@ public struct RcloneSpec: Codable, Equatable, Sendable {
     /// İşi rclone'da başlatır. - Parameter exclusions: Klasör aktarımlarında atlanan adlar (`TransferExclusions`, madde 40;
     /// tek dosya aktarımları kullanıcının açıkça seçtiği dosyadır, süzülmez). - Returns: İş kimliği.
     public func start(with client: RcloneClient, exclusions: [String] = []) async throws -> Int {
+        if let sync { return try await sync.start(with: client, exclusions: exclusions) }
         if isDirectory {
             return try await client.copyDirectory(srcFs: srcFs, dstFs: dstFs, config: config, filter: TransferExclusions.filter(exclusions))
         }

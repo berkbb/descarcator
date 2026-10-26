@@ -1,0 +1,354 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import DescarcatorCore
+import SwiftUI
+
+/// Klasör eşitleme sayfası (madde 31): yerel klasör, bağlantı ve uzak klasör, yön, kendiliğinden eşitleme aralığı ve
+/// (iki yönlüde) silme sınırı; "Karşılaştır" denemeyi gösterir, eşitleme ancak bu taslak karşılaştırıldıktan sonra başlar.
+/// Sabit genişlikli bir sayfadır; alanlar ve karşılaştırmanın listesi ekran yüksekliğine göre sınırlı bir kaydırma
+/// görünümündedir.
+struct SyncPairSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.sheetScreenHeight) private var screenHeight
+
+    static let width: CGFloat = 560
+    /// Kaydırılan bölümün dışında kalanlar (başlık, düğmeler, boşluklar, pencere çerçevesi).
+    static let chromeHeight: CGFloat = 200
+    static let scrollHeight: CGFloat = 420
+    /// Kaydırma çubuğuna bırakılan boşluk.
+    static let scrollerGutter: CGFloat = 14
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let request = model.syncPairRequest {
+                header
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        fields(request.draft)
+                        notes(request)
+                        plan(request.plan)
+                    }
+                    // Sabit genişlik: uzun etiketler ve yollar kısalır, içerik sayfanın genişliğini aşmaz.
+                    .frame(width: Self.width - 40 - Self.scrollerGutter, alignment: .leading)
+                }
+                .frame(height: min(Self.scrollHeight, SheetHeight.limit(screenHeight: screenHeight, chrome: Self.chromeHeight, minimum: 160)))
+                buttons(request)
+            }
+        }
+        .padding(20)
+        .frame(width: Self.width)
+    }
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.title2)
+                .foregroundStyle(.tint)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(settings.t(.sidebarSync)).font(.headline)
+                Text(settings.t(.syncSubtitle))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func fields(_ draft: SyncPair) -> some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 10) {
+            GridRow {
+                label(.syncLocalFolder)
+                HStack {
+                    Text(draft.localPath.isEmpty ? settings.t(.syncNoLocalFolder) : OpenSafety.visibleName(draft.localPath))
+                        .foregroundStyle(draft.localPath.isEmpty ? .tertiary : .primary)
+                        .lineLimit(1)
+                        .truncationMode(.head)
+                        .help(OpenSafety.visibleName(draft.localPath))
+                    Spacer(minLength: 4)
+                    Button(settings.t(.buttonChoose)) {
+                        if let url = Self.chooseFolder(settings: settings, current: draft.localPath) {
+                            model.updateSyncDraft { $0.localPath = url.path }
+                        }
+                    }
+                    .accessibilityIdentifier("descarcator.sync.chooseLocal")
+                }
+            }
+            GridRow {
+                label(.syncConnection)
+                Picker(settings.t(.syncConnection), selection: Binding(get: { draft.remote }, set: { name in model.updateSyncDraft { $0.remote = name } })) {
+                    ForEach(model.remotes) { remote in
+                        Text(OpenSafety.visibleName(remote.name)).tag(remote.name)
+                    }
+                    if !model.remotes.contains(where: { $0.name == draft.remote }) {
+                        Text(OpenSafety.visibleName(draft.remote)).tag(draft.remote)
+                    }
+                }
+                .labelsHidden()
+            }
+            GridRow {
+                label(.syncRemoteFolder)
+                TextField(settings.t(.syncRemoteFolder), text: Binding(get: { draft.remotePath },
+                                                                        set: { path in model.updateSyncDraft { $0.remotePath = path } }))
+                    .labelsHidden()
+                    .accessibilityIdentifier("descarcator.sync.remotePath")
+            }
+            GridRow {
+                label(.syncMode)
+                Picker(settings.t(.syncMode), selection: Binding(get: { draft.mode }, set: { mode in model.updateSyncDraft { $0.mode = mode } })) {
+                    ForEach(SyncMode.allCases) { mode in
+                        Text(settings.t(Self.titleKey(mode))).tag(mode)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("descarcator.sync.mode")
+            }
+            GridRow {
+                label(.syncInterval)
+                Picker(settings.t(.syncInterval), selection: Binding(get: { draft.intervalMinutes },
+                                                                     set: { minutes in model.updateSyncDraft { $0.intervalMinutes = minutes } })) {
+                    Text(settings.t(.syncIntervalManual)).tag(Int?.none)
+                    ForEach(FolderSync.intervalChoices, id: \.self) { minutes in
+                        Text(intervalTitle(minutes)).tag(Int?.some(minutes))
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            if draft.mode == .twoWay {
+                GridRow {
+                    Color.clear.frame(width: 1, height: 1)
+                    Stepper(value: Binding(get: { draft.maxDeletePercent }, set: { value in model.updateSyncDraft { $0.maxDeletePercent = value } }),
+                            in: FolderSync.maxDeleteRange, step: 5) {
+                        Text(settings.t(.syncMaxDelete, draft.maxDeletePercent))
+                            .lineLimit(2)
+                    }
+                }
+            }
+        }
+        .font(.callout)
+    }
+
+    private func label(_ key: LKey) -> some View {
+        Text(settings.t(key))
+            .foregroundStyle(.secondary)
+            .gridColumnAlignment(.trailing)
+            .lineLimit(1)
+    }
+
+    private func notes(_ request: SyncPairRequest) -> some View {
+        let draft = request.draft
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(settings.t(Self.noteKey(draft.mode)))
+            if draft.mode != .download { Text(settings.t(.syncWebNote)) }
+            if draft.needsBaseline { Text(settings.t(.syncBaselineNote)) }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private func plan(_ state: SyncPairRequest.PlanState) -> some View {
+        switch state {
+        case .none:
+            Label(settings.t(.syncCompareHint), systemImage: "info.circle")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        case .comparing:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(settings.t(.syncComparing)).foregroundStyle(.secondary)
+            }
+            .font(.callout)
+        case .failed(let message):
+            Label(OpenSafety.visibleName(message), systemImage: "exclamationmark.triangle")
+                .font(.callout)
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("descarcator.sync.error")
+        case .done(let plan):
+            if plan.isEmpty {
+                Label(settings.t(.syncPlanEmpty), systemImage: "checkmark.circle")
+                    .font(.callout)
+                    .foregroundStyle(.green)
+            } else {
+                planList(plan)
+            }
+        }
+    }
+
+    private func planList(_ plan: SyncPlan) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(SyncPlan.Action.allCases, id: \.self) { action in
+                if plan.count(action) > 0 {
+                    Label(settings.t(Self.countKey(action), plan.count(action)), systemImage: Self.systemImage(action))
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(action == .conflict ? .orange : .primary)
+                }
+            }
+            Divider()
+            LazyVStack(alignment: .leading, spacing: 3) {
+                ForEach(Array(plan.items.enumerated()), id: \.offset) { _, item in
+                    Label {
+                        Text(OpenSafety.visibleName(item.path))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    } icon: {
+                        Image(systemName: Self.systemImage(item.action))
+                            .foregroundStyle(item.action == .conflict ? .orange : .secondary)
+                            .help(settings.t(Self.countKey(item.action), plan.count(item.action)))
+                    }
+                    .font(.caption)
+                }
+            }
+            if plan.isTruncated {
+                Text(settings.t(.syncPlanTruncated, plan.items.count))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityIdentifier("descarcator.sync.plan")
+    }
+
+    private func buttons(_ request: SyncPairRequest) -> some View {
+        let problem = model.syncDraftProblem(request.draft)
+        let comparing = request.plan == .comparing
+        let rcloneRunning = model.engineStates[.rclone]?.isRunning == true
+        return HStack {
+            Button(settings.t(.buttonCancel), role: .cancel) { model.closeSyncPairSheet() }
+                .keyboardShortcut(.cancelAction)
+            Spacer()
+            Button(settings.t(.syncCompare)) { model.compareSyncDraft() }
+                .disabled(problem != nil || comparing || !rcloneRunning)
+                .accessibilityIdentifier("descarcator.sync.compare")
+            Button(settings.t(.syncSave)) { model.saveSyncDraft(runNow: false) }
+                .disabled(problem != nil || comparing)
+                .accessibilityIdentifier("descarcator.sync.save")
+            Button(settings.t(request.draft.needsBaseline ? .syncStartBaseline : .syncNow)) { model.saveSyncDraft(runNow: true) }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.glassProminent)
+                .disabled(problem != nil || !request.isCompared || !rcloneRunning)
+                .accessibilityIdentifier("descarcator.sync.run")
+        }
+    }
+
+    private func intervalTitle(_ minutes: Int) -> String {
+        if minutes >= 1440 { return settings.t(.syncIntervalDay) }
+        if minutes >= 120 { return settings.t(.syncIntervalHours, minutes / 60) }
+        return settings.t(.syncIntervalMinutes, minutes)
+    }
+
+    static func titleKey(_ mode: SyncMode) -> LKey {
+        switch mode {
+        case .upload: .syncModeUpload
+        case .download: .syncModeDownload
+        case .twoWay: .syncModeTwoWay
+        }
+    }
+
+    static func noteKey(_ mode: SyncMode) -> LKey {
+        switch mode {
+        case .upload: .syncModeUploadNote
+        case .download: .syncModeDownloadNote
+        case .twoWay: .syncModeTwoWayNote
+        }
+    }
+
+    static func countKey(_ action: SyncPlan.Action) -> LKey {
+        switch action {
+        case .copyToRemote: .syncPlanCopyToRemote
+        case .copyToLocal: .syncPlanCopyToLocal
+        case .replaceRemote: .syncPlanReplaceRemote
+        case .replaceLocal: .syncPlanReplaceLocal
+        case .removeRemote: .syncPlanRemoveRemote
+        case .removeLocal: .syncPlanRemoveLocal
+        case .conflict: .syncPlanConflict
+        }
+    }
+
+    static func systemImage(_ action: SyncPlan.Action) -> String {
+        switch action {
+        case .copyToRemote: "arrow.up.circle"
+        case .copyToLocal: "arrow.down.circle"
+        case .replaceRemote: "arrow.up.doc"
+        case .replaceLocal: "arrow.down.doc"
+        case .removeRemote, .removeLocal: "archivebox"
+        case .conflict: "doc.on.doc"
+        }
+    }
+
+    static func systemImage(_ mode: SyncMode) -> String {
+        switch mode {
+        case .upload: "arrow.up.circle"
+        case .download: "arrow.down.circle"
+        case .twoWay: "arrow.triangle.2.circlepath"
+        }
+    }
+
+    static func chooseFolder(settings: AppSettings, current: String) -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        if !current.isEmpty { panel.directoryURL = URL(fileURLWithPath: current, isDirectory: true) }
+        panel.prompt = settings.t(.buttonChoose)
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+}
+
+/// Kenar çubuğunda bir eşitleme çifti: tıklanınca sayfası açılır, menüden eşitlenir, karşılaştırılır ve kaldırılır.
+struct SyncPairRow: View {
+    let pair: SyncPair
+    let model: AppModel
+    let settings: AppSettings
+
+    var body: some View {
+        let running = model.activeSyncRun(pair.id) != nil
+        Button {
+            model.beginEditSyncPair(pair.id)
+        } label: {
+            HStack(spacing: 6) {
+                Label(model.syncRunName(pair), systemImage: SyncPairSheet.systemImage(pair.mode))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+                if running {
+                    ProgressView().controlSize(.mini)
+                } else if pair.lastError != nil {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .accessibilityLabel(model.syncStatusText(pair))
+                } else if !pair.isReady {
+                    Image(systemName: "questionmark.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(model.syncStatusText(pair))
+                }
+            }
+        }
+        .buttonStyle(.borderless)
+        .help(model.syncStatusText(pair))
+        .accessibilityIdentifier("descarcator.sidebar.sync")
+        .contextMenu {
+            Button(settings.t(.syncNow), systemImage: "arrow.triangle.2.circlepath") { model.syncNow(pair.id) }
+                .disabled(running || model.engineStates[.rclone]?.isRunning != true)
+            Button(settings.t(.syncCompare), systemImage: "list.bullet.rectangle") { model.beginEditSyncPair(pair.id, compare: true) }
+                .disabled(running || model.engineStates[.rclone]?.isRunning != true)
+            Button(settings.t(.syncEdit), systemImage: "pencil") { model.beginEditSyncPair(pair.id) }
+            Divider()
+            Button(settings.t(.syncShowLocal), systemImage: "folder") { model.showSyncLocalFolder(pair.id) }
+            Button(settings.t(.syncShowBackups), systemImage: "clock.arrow.circlepath") { model.showSyncBackups(pair.id) }
+            Button(settings.t(.syncTrashBackups), systemImage: "trash") { model.requestTrashSyncBackups(pair.id) }
+            Divider()
+            Button(settings.t(.syncRemove), systemImage: "minus.circle", role: .destructive) { model.requestRemoveSyncPair(pair.id) }
+                .disabled(running)
+        }
+    }
+}
