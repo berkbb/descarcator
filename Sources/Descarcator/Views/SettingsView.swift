@@ -109,7 +109,7 @@ private struct GeneralSettings: View {
     }
 }
 
-private struct TransferSettings: View {
+struct TransferSettings: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
 
@@ -150,6 +150,7 @@ private struct TransferSettings: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            ExclusionsSection(settings: settings)
         }
         .formStyle(.grouped)
         .onChange(of: settings.maxActiveDownloads) { model.applyEngineSettings() }
@@ -158,6 +159,55 @@ private struct TransferSettings: View {
         .onChange(of: settings.connectionsPerServer) {
             // Sunucu başına bağlantı aria2'de yalnızca açılışta ayarlanır.
             model.restartEngine(.aria2)
+        }
+    }
+}
+
+/// Atlanan dosyalar (madde 40): klasör aktarımlarında ve eşitlemelerinde atlanan adlar, her satırda bir desen. Alanın
+/// yüksekliği sabittir (uzun listeler kendi içinde kaydırılır); geçersiz satırlar adıyla gösterilir ve kullanılmaz.
+struct ExclusionsSection: View {
+    @Bindable var settings: AppSettings
+    /// Düzen testleri: alan bu metinle açılır (geçersiz satırlar da gösterilir).
+    var previewText: String?
+    @State private var text = ""
+    @State private var invalid: [String] = []
+    @State private var loaded = false
+
+    var body: some View {
+        Section(settings.t(.settingsSkippedFiles)) {
+            Toggle(settings.t(.settingsSkipEnabled), isOn: $settings.transferExclusionsEnabled)
+            TextEditor(text: $text)
+                .font(.body.monospaced())
+                .frame(height: 120)
+                .disabled(!settings.transferExclusionsEnabled)
+                .accessibilityIdentifier("descarcator.settings.exclusions")
+                .onChange(of: text) { _, newText in
+                    guard loaded else { return }
+                    let parsed = TransferExclusions.parse(newText)
+                    invalid = parsed.invalid
+                    if parsed.patterns != settings.transferExclusionPatterns { settings.transferExclusionPatterns = parsed.patterns }
+                }
+            if !invalid.isEmpty {
+                Label(settings.t(.settingsSkipInvalid, invalid.map(OpenSafety.visibleName).joined(separator: ", ")),
+                      systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+                    .help(invalid.joined(separator: "\n"))
+            }
+            Text(settings.t(.settingsSkipNote))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Button(settings.t(.settingsSkipReset)) {
+                settings.resetTransferExclusions()
+                text = settings.transferExclusionPatterns.joined(separator: "\n")
+                invalid = []
+            }
+            .disabled(settings.transferExclusionPatterns == TransferExclusions.defaultPatterns && invalid.isEmpty)
+        }
+        .onAppear {
+            text = previewText ?? settings.transferExclusionPatterns.joined(separator: "\n")
+            invalid = TransferExclusions.parse(text).invalid
+            loaded = true
         }
     }
 }

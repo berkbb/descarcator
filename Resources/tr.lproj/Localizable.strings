@@ -851,3 +851,8 @@
 "infoComputing" = "Hesaplanıyor…";
 "infoNoChecksums" = "Sunucu bu öğe için özet bildirmedi.";
 "infoItemMissing" = "Öğe sunucuda artık yok.";
+"settingsSkippedFiles" = "Atlanan Dosyalar";
+"settingsSkipEnabled" = "Klasör aktarımlarında ve eşitlemelerinde bu adları atla";
+"settingsSkipNote" = "Her satırda bir ad ya da desen (* ve ? kullanılabilir; “/” içeren desen klasörün köküne göredir). Eşleşen dosyalar ve aynı adlı klasörlerin bütün içeriği aktarılmaz; tek tek seçtiğiniz dosyalar her zaman aktarılır.";
+"settingsSkipInvalid" = "Geçersiz desen (kullanılmıyor): %@";
+"settingsSkipReset" = "Varsayılanlara Dön";

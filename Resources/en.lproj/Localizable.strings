@@ -851,3 +851,8 @@
 "infoComputing" = "Computing…";
 "infoNoChecksums" = "The server reported no checksums for this item.";
 "infoItemMissing" = "The item no longer exists on the server.";
+"settingsSkippedFiles" = "Skipped Files";
+"settingsSkipEnabled" = "Skip these names in folder transfers and syncs";
+"settingsSkipNote" = "One name or pattern per line (* and ? can be used; a pattern containing “/” is relative to the folder's root). Matching files and everything inside same-named folders are not transferred; files you choose one by one are always transferred.";
+"settingsSkipInvalid" = "Invalid pattern (not used): %@";
+"settingsSkipReset" = "Restore Defaults";

@@ -110,6 +110,53 @@ extension AppModelTests {
         #expect(model.remoteInfo == nil)
     }
 
+    /// Madde 40: klasör yüklemesi ve indirmesi `.DS_Store`, `._*` ve `.git`'i (içiyle) atlar, `.htaccess` gibi adlar
+    /// aktarılır; tek tek seçilen dosya süzülmez; süzgeç kapatılınca her şey aktarılır.
+    @Test func folderTransfersSkipExcludedNames() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let server = try await Self.localServer(fixture, files: [
+            "uzak/index.html": "i", "uzak/.DS_Store": "d", "uzak/._index.html": "a", "uzak/.git/HEAD": "h", "uzak/.htaccess": "x",
+            "uzak/alt/.DS_Store": "d", "uzak/alt/resim.png": "p",
+        ])
+        #expect(await Self.browse(model, "yerel", path: "") { model.browser?.entries.map(\.name) == ["uzak"] })
+        let local = fixture.root.appendingPathComponent("yerel-site", isDirectory: true)
+        for (path, text) in ["index.php": "<?php", ".DS_Store": "d", "._index.php": "a", ".git/config": "c", ".git/objects/1": "o",
+                             ".htaccess": "x", "css/.DS_Store": "d", "css/site.css": "s"] {
+            let url = local.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: url)
+        }
+        func tree(_ root: URL) -> [String] { ((try? FileManager.default.subpathsOfDirectory(atPath: root.path)) ?? []).sorted() }
+
+        model.requestUpload([local])
+        #expect(await waitUntil(model) { model.transfers.contains { $0.direction == .upload && $0.status == .completed } })
+        #expect(tree(server.appendingPathComponent("yerel-site")) == [".htaccess", "css", "css/site.css", "index.php"])
+
+        let folder = try #require(model.browser?.entries.first { $0.name == "uzak" })
+        model.download([folder])
+        #expect(await waitUntil(model) { model.transfers.contains { $0.direction == .download && $0.status == .completed } })
+        #expect(tree(fixture.downloads.appendingPathComponent("uzak")) == [".htaccess", "alt", "alt/resim.png", "index.html"])
+
+        // Tek tek seçilen dosya süzülmez.
+        model.navigate(to: "uzak")
+        #expect(await waitUntil(model, timeout: 15) { model.browser?.entries.contains { $0.name == ".DS_Store" } == true })
+        model.download([try #require(model.browser?.entries.first { $0.name == ".DS_Store" })])
+        #expect(await waitUntil(model) { FileManager.default.fileExists(atPath: fixture.downloads.appendingPathComponent(".DS_Store").path) })
+
+        // Süzgeç kapalı: her şey aktarılır.
+        fixture.settings.transferExclusionsEnabled = false
+        model.navigate(to: "")
+        #expect(await waitUntil(model, timeout: 15) { model.browser?.entries.contains { $0.name == "uzak" } == true })
+        model.download([try #require(model.browser?.entries.first { $0.name == "uzak" })])
+        model.resolveSameName(try #require(model.sameNameRequest), choice: .keepBoth)
+        #expect(await waitUntil(model) { model.transfers.filter { $0.direction == .download && $0.status == .completed }.count == 3 })
+        #expect(tree(fixture.downloads.appendingPathComponent("uzak 2")).contains(".git/HEAD"))
+        #expect(tree(fixture.downloads.appendingPathComponent("uzak 2")).contains("._index.html"))
+    }
+
     static func sha256(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }

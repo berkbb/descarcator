@@ -27,7 +27,75 @@ extension WindowLayoutTests {
     }
 }
 
+extension WindowLayoutTests {
+    /// Ayarlar › Aktarımlar'daki atlanan dosyalar (madde 40): uzun ve geçersiz desenlerle, Ayarlar penceresinin genişliğinde
+    /// (600 nk) ve çevresinde istisnasız düzenlenir ve genişliği aşmaz. Her dil tek alt süreçte.
+    @Test(arguments: ["tr", "en", "ro"])
+    func transferSettingsWithExclusionsLayOut(language: String) async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
+        await #expect(processExitsWith: .success) { [language] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            let code = await MainActor.run { WindowLayoutHarness.runTransferSettings(language: language, widths: [520, 600, 760]) }
+            exit(code)
+        }
+    }
+}
+
 extension WindowLayoutHarness {
+    /// Ayarlar › Aktarımlar, atlanan dosyalar bölümüyle (uzun desenler, iki geçersiz satır). - Returns: 0 başarı; 2 ayarlar;
+    /// 6 genişliği aştı.
+    static func runTransferSettings(language: String, widths: [Int]) -> Int32 {
+        let suite = "DescarcatorLayout-\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: support)
+        }
+        let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+        settings.language = AppLanguage(rawValue: language) ?? .tr
+        settings.downloadDirectory = URL(fileURLWithPath: "/Users/someone/Library/Mobile Documents/a very long download folder name/Downloads")
+        let model = AppModel(settings: settings, supportDirectory: support,
+                             keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")))
+        let extra = ["a/very/long/path/pattern/that/goes/on/and/on/and/on/and/on/*.tmp", "{broken",
+                     "[also broken with a long name that keeps going and going"]
+        let text = (TransferExclusions.defaultPatterns + extra).joined(separator: "\n")
+        _ = NSApplication.shared
+        for width in widths {
+            let controller = NSHostingController(rootView: VStack(spacing: 0) {
+                TransferSettings()
+                Form { ExclusionsSection(settings: settings, previewText: text) }.formStyle(.grouped)
+            }
+            .environment(model).environment(settings).frame(width: CGFloat(width)))
+            let window = OffscreenWindow(contentViewController: controller)
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+            window.setContentSize(NSSize(width: width, height: 1_000))
+            window.orderFrontRegardless()
+            for _ in 0..<3 {
+                window.layoutIfNeeded()
+                window.displayIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            }
+            let fits = window.frame.width <= CGFloat(width) + 1 && controller.view.fittingSize.height > 300
+            if let directory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"], let content = window.contentView,
+               let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
+                content.cacheDisplay(in: content.bounds, to: rep)
+                try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory)
+                    .appendingPathComponent("\(language)-transfer-settings-\(width).png"))
+            }
+            window.close()
+            guard fits else {
+                FileHandle.standardError.write(Data("transfer settings \(Int(window.frame.width)) for \(width)\n".utf8))
+                return 6
+            }
+        }
+        return 0
+    }
+
     /// Tarayıcının grup 8 durumları.
     enum BrowserState: String, CaseIterable, Sendable {
         /// Arama klasörü süzüyor (uzun bir sorgu).

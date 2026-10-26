@@ -372,12 +372,15 @@ public enum VolumeUploadFilter {
         ".DocumentRevisions-V100", ".com.apple.timemachine.donotpresent",
     ]
     private static let lowercasedMetadataNames = Set(macOSMetadataNames.map { $0.lowercased() })
+    /// AppleDouble dosyalarının ön eki ("._ad"): macOS'in genişletilmiş öznitelikleri ayrı tutmak için yazdığı dosyalar.
+    /// Aktarım süzgecinin varsayılanları da bunu kullanır (`TransferExclusions`, madde 40).
+    public static let appleDoublePrefix = "._"
 
     /// Tek bir ad (klasör ya da dosya) engellenir mi: her "._" adı (AppleDouble), macOS üst verisi, "$" ya da "~$" ile
     /// başlayan kilit ve gölge kopyalar (Office'in "~$Belge.docx" sahip dosyası, Windows'un "$RECYCLE.BIN"'i);
     /// `allDotNames` açıksa "." ile başlayan her ad.
     public static func blocksName(_ name: String, allDotNames: Bool) -> Bool {
-        if name.hasPrefix("._") || name.hasPrefix("$") || name.hasPrefix("~$") { return true }
+        if name.hasPrefix(appleDoublePrefix) || name.hasPrefix("$") || name.hasPrefix("~$") { return true }
         if allDotNames, name.hasPrefix(".") { return true }
         return lowercasedMetadataNames.contains(name.lowercased())
     }

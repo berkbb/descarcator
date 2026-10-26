@@ -851,3 +851,8 @@
 "infoComputing" = "Se calculează…";
 "infoNoChecksums" = "Serverul nu a raportat sume de control pentru acest element.";
 "infoItemMissing" = "Elementul nu mai există pe server.";
+"settingsSkippedFiles" = "Fișiere omise";
+"settingsSkipEnabled" = "Omite aceste nume la transferurile și sincronizările de dosare";
+"settingsSkipNote" = "Câte un nume sau model pe linie (se pot folosi * și ?; un model care conține „/” este relativ la rădăcina dosarului). Fișierele care corespund și tot conținutul dosarelor cu același nume nu sunt transferate; fișierele alese unul câte unul sunt transferate întotdeauna.";
+"settingsSkipInvalid" = "Model nevalid (nu este folosit): %@";
+"settingsSkipReset" = "Restabilește valorile implicite";

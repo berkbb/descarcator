@@ -276,4 +276,6 @@ public enum LKey: String, CaseIterable, Sendable {
     case infoBytes, infoCreated, infoMimeType, infoPath, infoPermissions, infoOwner, infoGroup, infoReadOnlyNote
     case infoChecksums, infoComputeChecksums, infoComputeByDownloading, infoChecksumsSlowNote
     case infoChecksumsDownloadNote, infoComputing, infoNoChecksums, infoItemMissing
+    // Aktarım süzgeci
+    case settingsSkippedFiles, settingsSkipEnabled, settingsSkipNote, settingsSkipInvalid, settingsSkipReset
 }

@@ -903,7 +903,7 @@ final class AppModel {
             startingRcloneTransfers.insert(record.id)
             defer { startingRcloneTransfers.remove(record.id) }
             do {
-                let job = try await spec.start(with: client)
+                let job = try await spec.start(with: client, exclusions: settings.activeTransferExclusions)
                 guard records[record.id] != nil else {
                     // Başlarken listeden kaldırıldı.
                     try? await client.stopJob(job)

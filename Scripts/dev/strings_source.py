@@ -915,6 +915,13 @@ GROUPS = [
 ("infoNoChecksums", "Sunucu bu öğe için özet bildirmedi.", "The server reported no checksums for this item.", "Serverul nu a raportat sume de control pentru acest element."),
 ("infoItemMissing", "Öğe sunucuda artık yok.", "The item no longer exists on the server.", "Elementul nu mai există pe server."),
 ]),
+("Aktarım süzgeci", [
+("settingsSkippedFiles", "Atlanan Dosyalar", "Skipped Files", "Fișiere omise"),
+("settingsSkipEnabled", "Klasör aktarımlarında ve eşitlemelerinde bu adları atla", "Skip these names in folder transfers and syncs", "Omite aceste nume la transferurile și sincronizările de dosare"),
+("settingsSkipNote", "Her satırda bir ad ya da desen (* ve ? kullanılabilir; “/” içeren desen klasörün köküne göredir). Eşleşen dosyalar ve aynı adlı klasörlerin bütün içeriği aktarılmaz; tek tek seçtiğiniz dosyalar her zaman aktarılır.", "One name or pattern per line (* and ? can be used; a pattern containing “/” is relative to the folder's root). Matching files and everything inside same-named folders are not transferred; files you choose one by one are always transferred.", "Câte un nume sau model pe linie (se pot folosi * și ?; un model care conține „/” este relativ la rădăcina dosarului). Fișierele care corespund și tot conținutul dosarelor cu același nume nu sunt transferate; fișierele alese unul câte unul sunt transferate întotdeauna."),
+("settingsSkipInvalid", "Geçersiz desen (kullanılmıyor): %@", "Invalid pattern (not used): %@", "Model nevalid (nu este folosit): %@"),
+("settingsSkipReset", "Varsayılanlara Dön", "Restore Defaults", "Restabilește valorile implicite"),
+]),
 ]
 
 INFO_PLIST = {

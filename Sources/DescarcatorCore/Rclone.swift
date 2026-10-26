@@ -491,10 +491,12 @@ public struct RcloneClient: Sendable {
         return id
     }
 
-    /// Klasörü kopyalar (hedefte fazla dosyaları silmez). - Returns: İş kimliği.
-    public func copyDirectory(srcFs: String, dstFs: String, config: [String: JSONValue] = [:]) async throws -> Int {
+    /// Klasörü kopyalar (hedefte fazla dosyaları silmez). - Parameter filter: Atlanacak adlar (`_filter`, madde 40).
+    /// - Returns: İş kimliği.
+    public func copyDirectory(srcFs: String, dstFs: String, config: [String: JSONValue] = [:], filter: JSONValue? = nil) async throws -> Int {
         var parameters: [String: JSONValue] = ["srcFs": .string(srcFs), "dstFs": .string(dstFs), "createEmptySrcDirs": true, "_async": true]
         if !config.isEmpty { parameters["_config"] = .object(config) }
+        if let filter { parameters["_filter"] = filter }
         let result = try await call("sync/copy", .object(parameters))
         guard let id = result["jobid"]?.int else { throw RPCError.invalidResponse }
         return id
@@ -628,9 +630,12 @@ public struct RcloneSpec: Codable, Equatable, Sendable {
         return config
     }
 
-    /// İşi rclone'da başlatır. - Returns: İş kimliği.
-    public func start(with client: RcloneClient) async throws -> Int {
-        if isDirectory { return try await client.copyDirectory(srcFs: srcFs, dstFs: dstFs, config: config) }
+    /// İşi rclone'da başlatır. - Parameter exclusions: Klasör aktarımlarında atlanan adlar (`TransferExclusions`, madde 40;
+    /// tek dosya aktarımları kullanıcının açıkça seçtiği dosyadır, süzülmez). - Returns: İş kimliği.
+    public func start(with client: RcloneClient, exclusions: [String] = []) async throws -> Int {
+        if isDirectory {
+            return try await client.copyDirectory(srcFs: srcFs, dstFs: dstFs, config: config, filter: TransferExclusions.filter(exclusions))
+        }
         return try await client.copyFile(srcFs: srcFs, srcRemote: srcRemote ?? "", dstFs: dstFs, dstRemote: dstRemote ?? "",
                                          config: config)
     }
