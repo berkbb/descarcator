@@ -32,16 +32,23 @@ extension RcloneClient {
     /// - Returns: İş kimliği.
     @discardableResult
     public func runJob(_ path: String, _ parameters: [String: JSONValue], poll: Duration = .milliseconds(150)) async throws -> Int {
+        let (id, status) = try await runJobStatus(path, parameters, poll: poll)
+        guard status.success else { throw RPCError.engine(status.error ?? "") }
+        return id
+    }
+
+    /// `runJob` gibi, ama başarısız iş de hata atmadan döner: iş kimliği ve son durumu (sonucuyla birlikte). Görev iptal
+    /// edilirse iş durdurulur ve `CancellationError` atılır.
+    public func runJobStatus(_ path: String, _ parameters: [String: JSONValue],
+                             poll: Duration = .milliseconds(150)) async throws -> (id: Int, status: JobStatus) {
         var parameters = parameters
         parameters["_async"] = true
         guard let id = try await call(path, .object(parameters))["jobid"]?.int else { throw RPCError.invalidResponse }
         do {
             while true {
+                try Task.checkCancellation()
                 let status = try await jobStatus(id)
-                if status.finished {
-                    if status.success { return id }
-                    throw RPCError.engine(status.error ?? "")
-                }
+                if status.finished { return (id, status) }
                 try await Task.sleep(for: poll)
             }
         } catch is CancellationError {

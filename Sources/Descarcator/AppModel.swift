@@ -127,6 +127,18 @@ struct RemoteBrowserState: Equatable {
     var error: String?
 }
 
+/// Tarayıcıda alt klasörlerde aramanın durumu (madde 29).
+enum RemoteSearchState: Equatable {
+    case idle
+    /// Bu klasörde bu sorgu aranıyor.
+    case searching(path: String, query: String)
+    /// Sonuçlar (`truncated`: `RemoteEntryFilter.searchResultLimit` aşıldı, ilk sonuçlar gösteriliyor).
+    case done(path: String, query: String, results: [RemoteEntry], truncated: Bool)
+    case failed(path: String, query: String, message: String)
+
+    var isRunning: Bool { if case .searching = self { true } else { false } }
+}
+
 /// Uygulamanın tek modeli: motorlar, aktarımlar, kayıtlar, uzak bağlantılar ve sayfalar.
 @Observable
 final class AppModel {
@@ -180,6 +192,14 @@ final class AppModel {
     private(set) var remotes: [RemoteConnection] = []
     var browser: RemoteBrowserState?
     var browserSelection: Set<RemoteEntry.ID> = []
+    /// Tarayıcıdaki arama (madde 29): tarayıcı gösterilirken araç çubuğundaki arama alanı buna yazar; aktarım listesinin
+    /// araması (`searchText`) ayrı kalır. Başka bir klasöre geçilince temizlenir.
+    var browserQuery = ""
+    /// Arama alt klasörleri de kapsar (geçerli klasörün özyinelemeli listesi).
+    var browserSearchesSubfolders = false
+    /// Alt klasörlerde aramanın durumu.
+    var browserSearch: RemoteSearchState = .idle
+    @ObservationIgnored var browserSearchTask: Task<Void, Never>?
     /// rclone'un S3 sağlayıcıları için önerdiği uç noktalar ve bölgeler (Yeni Bağlantı sayfası açılınca bir kez okunur).
     private(set) var s3Hints: [String: S3ProviderHints] = [:]
     /// Google Cloud Storage'ın yükleme varsayılanları için rclone önerileri (seçenek adına göre).
@@ -1722,6 +1742,7 @@ final class AppModel {
             browser = RemoteBrowserState(remote: remote, path: folder ?? settings.startFolder(for: name))
             browserSelection = []
             renamingEntry = nil
+            resetBrowserSearch()
             Task { await reloadBrowser() }
         }
     }
@@ -1744,6 +1765,7 @@ final class AppModel {
         browser = state
         browserSelection = []
         renamingEntry = nil
+        resetBrowserSearch()
         Task { await reloadBrowser() }
     }
 

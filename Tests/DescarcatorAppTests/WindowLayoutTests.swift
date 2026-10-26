@@ -791,7 +791,7 @@ enum WindowLayoutHarness {
         table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
     }
 
-    private static func settle(_ window: NSWindow) {
+    static func settle(_ window: NSWindow) {
         for _ in 0..<3 {
             window.layoutIfNeeded()
             window.displayIfNeeded()
@@ -1355,7 +1355,7 @@ enum WindowLayoutHarness {
     }
 
     /// Pencereyi (ve bağlı sayfayı) bu genişliğe getirir ve AppKit'in düzen ve çizim geçişlerini çalıştırır.
-    private static func layOut(_ window: NSWindow, width: Int) {
+    static func layOut(_ window: NSWindow, width: Int) {
         window.setContentSize(NSSize(width: width, height: 700))
         for target in [window, window.attachedSheet].compactMap({ $0 }) {
             target.layoutIfNeeded()

@@ -877,6 +877,19 @@ GROUPS = [
 ("emptyShowAll", "Tüm Aktarımları Göster", "Show All Transfers", "Afișează toate transferurile"),
 ("emptyClearSearch", "Aramayı Temizle", "Clear Search", "Șterge căutarea"),
 ]),
+("Tarayıcı: arama", [
+("searchPromptBrowser", "Bu klasörde ara", "Search this folder", "Caută în acest dosar"),
+("browserViewOptions", "Görünüm Seçenekleri", "View Options", "Opțiuni de afișare"),
+("browserShowHidden", "Gizli Öğeleri Göster", "Show Hidden Files", "Afișează fișierele ascunse"),
+("browserSearchSubfolders", "Alt Klasörlerde de Ara", "Search Subfolders Too", "Caută și în subdosare"),
+("browserSearchSubfoldersHelp", "Arama, geçerli klasörün bütün alt klasörlerini listeler; büyük klasörlerde ve yavaş sunucularda uzun sürebilir.", "The search lists every subfolder of the current folder; this can take a while in large folders and on slow servers.", "Căutarea listează toate subdosarele dosarului curent; poate dura mult în dosare mari și pe servere lente."),
+("browserSearching", "Alt klasörlerde aranıyor…", "Searching subfolders…", "Se caută în subdosare…"),
+("browserSearchTruncated", "İlk %ld sonuç gösteriliyor", "Showing the first %ld results", "Se afișează primele %ld rezultate"),
+("browserNoMatchesTitle", "“%@” için sonuç yok", "No results for “%@”", "Niciun rezultat pentru „%@”"),
+("browserNoMatchesMessage", "Bu klasörde adı aramayla eşleşen öğe yok.", "No item in this folder has a name that matches the search.", "Niciun element din acest dosar nu are un nume care corespunde căutării."),
+("browserNoMatchesSubfoldersMessage", "Bu klasörde ve alt klasörlerinde adı aramayla eşleşen öğe yok.", "No item in this folder or its subfolders has a name that matches the search.", "Niciun element din acest dosar sau din subdosarele sale nu are un nume care corespunde căutării."),
+("browserOnlyHidden", "Bu klasörde yalnızca gizli öğeler var", "This folder contains only hidden items", "Acest dosar conține doar elemente ascunse"),
+]),
 ]
 
 INFO_PLIST = {

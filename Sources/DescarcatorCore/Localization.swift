@@ -267,4 +267,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case emptySeedingTitle, emptySeedingMessage, emptyPausedTitle, emptyPausedMessage, emptyCompletedTitle
     case emptyCompletedMessage, emptyFailedTitle, emptyFailedMessage, emptySearchTitle, emptySearchMessage
     case emptyShowAll, emptyClearSearch
+    // Tarayıcı: arama
+    case searchPromptBrowser, browserViewOptions, browserShowHidden, browserSearchSubfolders
+    case browserSearchSubfoldersHelp, browserSearching, browserSearchTruncated, browserNoMatchesTitle
+    case browserNoMatchesMessage, browserNoMatchesSubfoldersMessage, browserOnlyHidden
 }

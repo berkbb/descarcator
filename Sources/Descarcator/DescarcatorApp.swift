@@ -238,6 +238,10 @@ struct AppCommands: Commands {
         CommandGroup(before: .toolbar) {
             Button(settings.t(.menuInspector)) { model.toggleInspector() }
                 .keyboardShortcut("i", modifiers: .command)
+            // Finder'daki gibi ⌘⇧. (madde 29): tarayıcıda gizli öğeler.
+            Toggle(settings.t(.browserShowHidden), isOn: Binding(get: { settings.browserShowsHiddenFiles },
+                                                                 set: { if $0 != settings.browserShowsHiddenFiles { model.toggleHiddenFiles() } }))
+                .keyboardShortcut(".", modifiers: [.command, .shift])
             Divider()
         }
 

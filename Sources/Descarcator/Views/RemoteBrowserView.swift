@@ -27,13 +27,17 @@ struct RemoteBrowserView: View {
                     Divider()
                 }
                 ZStack {
-                    Table(sorted(state.entries), selection: $model.browserSelection, sortOrder: $sortOrder) {
+                    Table(sorted(model.displayedBrowserEntries), selection: $model.browserSelection, sortOrder: $sortOrder) {
                         TableColumn(settings.t(.browserName), value: \.name, comparator: .localizedStandard) { entry in
                             Label {
                                 if model.renamingEntry == entry.id {
                                     RenameField(entry: entry, model: model)
                                 } else {
-                                    Text(OpenSafety.visibleName(entry.name)).lineLimit(1)
+                                    // Alt klasörlerde aramada geçerli klasöre göre yol gösterilir ("alt/dosya.txt").
+                                    Text(OpenSafety.visibleName(model.displayedName(entry)))
+                                        .lineLimit(1)
+                                        .truncationMode(model.isSearchingSubfolders ? .middle : .tail)
+                                        .help(model.isSearchingSubfolders ? OpenSafety.visibleName(model.displayedName(entry)) : "")
                                 }
                             } icon: {
                                 Image(nsImage: icon(for: entry))
@@ -54,7 +58,7 @@ struct RemoteBrowserView: View {
                         .width(min: 120, ideal: 160, max: 220)
                     }
                     .contextMenu(forSelectionType: RemoteEntry.ID.self) { ids in
-                        let entries = state.entries.filter { ids.contains($0.id) }
+                        let entries = model.listedBrowserEntries.filter { ids.contains($0.id) }
                         if !entries.isEmpty {
                             Button(settings.t(.browserDownload), systemImage: "arrow.down.circle") { model.download(entries) }
                             Button(settings.t(.browserDownloadTo), systemImage: "folder.badge.arrow.down") {
@@ -126,7 +130,7 @@ struct RemoteBrowserView: View {
                     } primaryAction: { ids in
                         // Enter yeniden adlandırmayı başlattıysa (ya da ad değiştiriliyorsa) açılmaz.
                         guard model.renamingEntry == nil else { return }
-                        if let entry = state.entries.first(where: { ids.contains($0.id) }) { model.open(entry) }
+                        if let entry = model.listedBrowserEntries.first(where: { ids.contains($0.id) }) { model.open(entry) }
                     }
                     .accessibilityIdentifier(RemoteDragOut.tableIdentifier)
                     // Enter: seçili öğenin adı yerinde değiştirilir (Cyberduck ve Finder'daki gibi).
@@ -152,19 +156,18 @@ struct RemoteBrowserView: View {
                     .onAppear { dragOut.install(model: model) }
                     .onDisappear { dragOut.uninstall() }
 
-                    if state.isLoading && state.entries.isEmpty {
-                        ProgressView()
-                    } else if let error = state.error {
-                        ContentUnavailableView {
-                            Label(settings.t(.browserErrorTitle), systemImage: "exclamationmark.icloud")
-                        } description: {
-                            Text(error)
-                        } actions: {
-                            Button(settings.t(.browserReload)) { Task { await model.reloadBrowser() } }
-                        }
-                    } else if state.entries.isEmpty, !state.isLoading {
-                        ContentUnavailableView(settings.t(.browserEmpty), systemImage: "folder")
-                    }
+                    if let empty = model.browserEmptyState { emptyView(empty) }
+                }
+                // Alt klasörlerde aramanın sınırı aşıldı: yalnızca ilk sonuçlar gösteriliyor (tek satır, yüksekliği sabit).
+                if model.browserSearchTruncated {
+                    Divider()
+                    Text(settings.t(.browserSearchTruncated, RemoteEntryFilter.searchResultLimit))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
                 }
             }
             .toolbar { browserToolbar(state) }
@@ -212,6 +215,40 @@ struct RemoteBrowserView: View {
         }
     }
 
+    /// Liste yerine gösterilen hâl: yükleniyor, hata, boş klasör, aramayla eşleşen öğe yok (madde 29).
+    @ViewBuilder
+    private func emptyView(_ empty: AppModel.BrowserEmptyState) -> some View {
+        switch empty {
+        case .loading, .searching:
+            ProgressView()
+        case .error(let error):
+            ContentUnavailableView {
+                Label(settings.t(.browserErrorTitle), systemImage: "exclamationmark.icloud")
+            } description: {
+                Text(error)
+            } actions: {
+                Button(settings.t(.browserReload)) { Task { await model.reloadBrowser() } }
+            }
+        case .empty:
+            ContentUnavailableView(settings.t(.browserEmpty), systemImage: "folder")
+        case .onlyHidden:
+            ContentUnavailableView {
+                Label(settings.t(.browserOnlyHidden), systemImage: "eye.slash")
+            } actions: {
+                Button(settings.t(.browserShowHidden)) { model.toggleHiddenFiles() }
+            }
+        case .noMatches(let query):
+            ContentUnavailableView {
+                Label(settings.t(.browserNoMatchesTitle, OpenSafety.visibleName(query)), systemImage: "magnifyingglass")
+            } description: {
+                Text(settings.t(model.isSearchingSubfolders ? .browserNoMatchesSubfoldersMessage : .browserNoMatchesMessage))
+            } actions: {
+                Button(settings.t(.emptyClearSearch)) { model.setBrowserQuery("") }
+                    .accessibilityIdentifier("descarcator.browser.clearSearch")
+            }
+        }
+    }
+
     private func sorted(_ entries: [RemoteEntry]) -> [RemoteEntry] {
         // Klasörler önce; sonra seçilen sütuna göre.
         let folders = entries.filter(\.isDirectory).sorted(using: sortOrder)
@@ -245,7 +282,7 @@ struct RemoteBrowserView: View {
                     }
                     .buttonStyle(.borderless)
                 }
-                if state.isLoading || model.quickLookLoading != nil {
+                if state.isLoading || model.quickLookLoading != nil || model.browserSearch.isRunning {
                     ProgressView().controlSize(.small).padding(.leading, 6)
                 }
             }
@@ -298,7 +335,7 @@ struct RemoteBrowserView: View {
 
     @ToolbarContentBuilder
     private func browserToolbar(_ state: RemoteBrowserState) -> some ToolbarContent {
-        let selected = state.entries.filter { model.browserSelection.contains($0.id) }
+        let selected = model.displayedBrowserEntries.filter { model.browserSelection.contains($0.id) }
         ToolbarItemGroup(placement: .navigation) {
             Button {
                 model.navigate(to: RemotePath.parent(state.path))
@@ -314,6 +351,19 @@ struct RemoteBrowserView: View {
                 Label(settings.t(.browserReload), systemImage: "arrow.clockwise")
             }
             .help(settings.t(.browserReload))
+
+            // Görünüm seçenekleri (madde 29): gizli öğeler ve alt klasörlerde arama.
+            Menu {
+                Toggle(settings.t(.browserShowHidden), isOn: Binding(get: { settings.browserShowsHiddenFiles },
+                                                                     set: { if $0 != settings.browserShowsHiddenFiles { model.toggleHiddenFiles() } }))
+                Toggle(settings.t(.browserSearchSubfolders), isOn: Binding(get: { model.browserSearchesSubfolders },
+                                                                           set: { model.setSearchesSubfolders($0) }))
+                    .help(settings.t(.browserSearchSubfoldersHelp))
+            } label: {
+                Label(settings.t(.browserViewOptions), systemImage: "eye")
+            }
+            .help(settings.t(.browserViewOptions))
+            .accessibilityIdentifier("descarcator.browser.viewOptions")
 
             Button {
                 model.requestDisconnect(state.remote.name)

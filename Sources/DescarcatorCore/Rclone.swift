@@ -504,13 +504,23 @@ public struct RcloneClient: Sendable {
         public let finished: Bool
         public let success: Bool
         public let error: String?
+        /// İşin sonucu (`output`; ör. `operations/list`'in listesi, `sync/bisync`'in günlük metni). Yoksa nil.
+        public let output: JSONValue?
+
+        public init(finished: Bool, success: Bool, error: String?, output: JSONValue? = nil) {
+            self.finished = finished
+            self.success = success
+            self.error = error
+            self.output = output
+        }
     }
 
     public func jobStatus(_ id: Int) async throws -> JobStatus {
         let result = try await call("job/status", ["jobid": .number(Double(id))])
         let error = result["error"]?.string
+        let output = result["output"].flatMap { $0 == .null ? nil : $0 }
         return JobStatus(finished: result["finished"]?.bool ?? false, success: result["success"]?.bool ?? false,
-                         error: error?.isEmpty == false ? error : nil)
+                         error: error?.isEmpty == false ? error : nil, output: output)
     }
 
     public struct Stats: Equatable, Sendable {

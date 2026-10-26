@@ -45,7 +45,9 @@ struct ContentView: View {
         .navigationTitle(settings.t(.appName))
         .navigationSubtitle(subtitle)
         .toolbar { toolbarContent }
-        .searchable(text: $model.searchText, placement: .toolbar, prompt: Text(settings.t(.searchPrompt)))
+        // Arama alanı gösterilen görünüme yazar (madde 29): tarayıcıda geçerli klasörü süzer, aktarım listesinde aktarımları.
+        .searchable(text: searchBinding, placement: .toolbar,
+                    prompt: Text(settings.t(model.isBrowsingRemote ? .searchPromptBrowser : .searchPrompt)))
         .dropDestination(for: URL.self) { urls, _ in
             if case .remote = model.sidebarSelection {
                 model.requestUpload(urls.filter(\.isFileURL))
@@ -93,6 +95,14 @@ struct ContentView: View {
         } message: { alert in
             Text(alert.message)
         }
+    }
+
+    /// Aramanın yazıldığı yer: tarayıcı gösterilirken klasörün araması, yoksa aktarım listesininki (ikisi ayrı tutulur).
+    private var searchBinding: Binding<String> {
+        Binding(get: { model.isBrowsingRemote ? model.browserQuery : model.searchText },
+                set: { text in
+                    if model.isBrowsingRemote { model.setBrowserQuery(text) } else { model.searchText = text }
+                })
     }
 
     private var subtitle: String {

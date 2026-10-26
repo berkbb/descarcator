@@ -817,3 +817,14 @@
 "emptySearchMessage" = "No transfers in “%@” match this search.";
 "emptyShowAll" = "Show All Transfers";
 "emptyClearSearch" = "Clear Search";
+"searchPromptBrowser" = "Search this folder";
+"browserViewOptions" = "View Options";
+"browserShowHidden" = "Show Hidden Files";
+"browserSearchSubfolders" = "Search Subfolders Too";
+"browserSearchSubfoldersHelp" = "The search lists every subfolder of the current folder; this can take a while in large folders and on slow servers.";
+"browserSearching" = "Searching subfolders…";
+"browserSearchTruncated" = "Showing the first %ld results";
+"browserNoMatchesTitle" = "No results for “%@”";
+"browserNoMatchesMessage" = "No item in this folder has a name that matches the search.";
+"browserNoMatchesSubfoldersMessage" = "No item in this folder or its subfolders has a name that matches the search.";
+"browserOnlyHidden" = "This folder contains only hidden items";

@@ -104,6 +104,7 @@ final class AppSettings {
         static let blocklistWeekly = "blocklistWeekly"
         static let blocklistLastUpdate = "blocklistLastUpdate"
         static let incompleteDirectoryPath = "incompleteDirectoryPath"
+        static let browserShowsHiddenFiles = "browserShowsHiddenFiles"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -114,7 +115,7 @@ final class AppSettings {
             lastConnectionShown, connectionHistory, unsandboxedEngines, startAddedTorrents, showAddTorrentWindow,
             idleSeedingEnabled, idleSeedingMinutes, removeFinishedSeeding, seedQueueEnabled, seedQueueSize, stalledQueueEnabled,
             stalledMinutes, peerPortRandomOnStart, utpEnabled, peerLimitGlobal, peerLimitPerTorrent, blocklistEnabled, blocklistURL,
-            blocklistWeekly, blocklistLastUpdate, incompleteDirectoryPath,
+            blocklistWeekly, blocklistLastUpdate, incompleteDirectoryPath, browserShowsHiddenFiles,
         ]
     }
 
@@ -219,6 +220,9 @@ final class AppSettings {
     /// ".descarcator-versions" klasöründe saklansın (Cyberduck ve Mountain Duck'taki sürüm saklama gibi; varsayılan kapalı:
     /// web barındırmada bu klasör web'den erişilebilir olabilir, eski PHP dosyaları çalıştırılabilir kalır).
     var keepRemoteVersions: Bool { didSet { defaults.set(keepRemoteVersions, forKey: Key.keepRemoteVersions) } }
+    /// Tarayıcı adı "." ile başlayan öğeleri de gösterir (madde 29; ⌘⇧.). Varsayılan açık: önceki sürümler hepsini
+    /// gösteriyordu ve web barındırmada `.htaccess` gibi dosyalar görünür olmalı.
+    var browserShowsHiddenFiles: Bool { didSet { defaults.set(browserShowsHiddenFiles, forKey: Key.browserShowsHiddenFiles) } }
     /// Bağlantı adına göre tarayıcının açılışta gösterdiği klasör (rclone yapılandırmasına yazılmaz).
     var remoteStartFolders: [String: String] { didSet { defaults.set(remoteStartFolders, forKey: Key.remoteStartFolders) } }
 
@@ -313,6 +317,7 @@ final class AppSettings {
         confirmDisconnect = defaults.object(forKey: Key.confirmDisconnect) as? Bool ?? false
         discoverNearbyServers = defaults.object(forKey: Key.discoverNearbyServers) as? Bool ?? false
         keepRemoteVersions = defaults.object(forKey: Key.keepRemoteVersions) as? Bool ?? false
+        browserShowsHiddenFiles = defaults.object(forKey: Key.browserShowsHiddenFiles) as? Bool ?? true
         mountFolderPath = defaults.string(forKey: Key.mountFolderPath)
         mountCachePath = defaults.string(forKey: Key.mountCachePath)
         mountReadOnly = defaults.object(forKey: Key.mountReadOnly) as? Bool ?? false
@@ -389,6 +394,7 @@ final class AppSettings {
         confirmDisconnect = false
         discoverNearbyServers = false
         keepRemoteVersions = false
+        browserShowsHiddenFiles = true
         mountFolderPath = nil
         mountCachePath = nil
         mountReadOnly = false

@@ -817,3 +817,14 @@
 "emptySearchMessage" = "Niciun transfer din „%@” nu corespunde acestei căutări.";
 "emptyShowAll" = "Afișează toate transferurile";
 "emptyClearSearch" = "Șterge căutarea";
+"searchPromptBrowser" = "Caută în acest dosar";
+"browserViewOptions" = "Opțiuni de afișare";
+"browserShowHidden" = "Afișează fișierele ascunse";
+"browserSearchSubfolders" = "Caută și în subdosare";
+"browserSearchSubfoldersHelp" = "Căutarea listează toate subdosarele dosarului curent; poate dura mult în dosare mari și pe servere lente.";
+"browserSearching" = "Se caută în subdosare…";
+"browserSearchTruncated" = "Se afișează primele %ld rezultate";
+"browserNoMatchesTitle" = "Niciun rezultat pentru „%@”";
+"browserNoMatchesMessage" = "Niciun element din acest dosar nu are un nume care corespunde căutării.";
+"browserNoMatchesSubfoldersMessage" = "Niciun element din acest dosar sau din subdosarele sale nu are un nume care corespunde căutării.";
+"browserOnlyHidden" = "Acest dosar conține doar elemente ascunse";

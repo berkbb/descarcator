@@ -817,3 +817,14 @@
 "emptySearchMessage" = "“%@” listesinde bu aramayla eşleşen aktarım yok.";
 "emptyShowAll" = "Tüm Aktarımları Göster";
 "emptyClearSearch" = "Aramayı Temizle";
+"searchPromptBrowser" = "Bu klasörde ara";
+"browserViewOptions" = "Görünüm Seçenekleri";
+"browserShowHidden" = "Gizli Öğeleri Göster";
+"browserSearchSubfolders" = "Alt Klasörlerde de Ara";
+"browserSearchSubfoldersHelp" = "Arama, geçerli klasörün bütün alt klasörlerini listeler; büyük klasörlerde ve yavaş sunucularda uzun sürebilir.";
+"browserSearching" = "Alt klasörlerde aranıyor…";
+"browserSearchTruncated" = "İlk %ld sonuç gösteriliyor";
+"browserNoMatchesTitle" = "“%@” için sonuç yok";
+"browserNoMatchesMessage" = "Bu klasörde adı aramayla eşleşen öğe yok.";
+"browserNoMatchesSubfoldersMessage" = "Bu klasörde ve alt klasörlerinde adı aramayla eşleşen öğe yok.";
+"browserOnlyHidden" = "Bu klasörde yalnızca gizli öğeler var";

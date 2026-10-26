@@ -19,13 +19,13 @@ struct MoveRequest: Identifiable {
 extension AppModel {
     /// Tarayıcıda seçili öğeler (listedeki sırayla).
     var selectedBrowserEntries: [RemoteEntry] {
-        browser?.entries.filter { browserSelection.contains($0.id) } ?? []
+        listedBrowserEntries.filter { browserSelection.contains($0.id) }
     }
 
     // MARK: Yeniden adlandırma
 
     func beginRename(_ entry: RemoteEntry) {
-        guard browser?.entries.contains(where: { $0.id == entry.id }) == true else { return }
+        guard listedBrowserEntries.contains(where: { $0.id == entry.id }) else { return }
         browserSelection = [entry.id]
         renamingEntry = entry.id
     }
@@ -43,7 +43,9 @@ extension AppModel {
         }
         let folder = RemotePath.parent(entry.path)
         let destination = RemotePath.join(folder, name)
-        if let existing = state.entries.first(where: { $0.name == name }) {
+        // Alt klasörlerde aramanın sonucu başka bir klasörde olabilir: aynı adlı öğe o klasörde aranır.
+        let siblings = listedBrowserEntries.filter { RemotePath.parent($0.path) == RemotePath.normalized(folder) }
+        if let existing = siblings.first(where: { $0.name == name }) {
             guard !existing.isDirectory, !entry.isDirectory else {
                 alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(RemoteFileError.exists(name)))
                 return
@@ -263,13 +265,15 @@ extension AppModel {
         guard let state = browser, !entries.isEmpty else { return }
         Task {
             guard let client = await rclone.client else { return }
-            var taken = Set(state.entries.map(\.name))
+            // Alınmış adlar klasöre göre (alt klasörlerde aramanın sonuçları başka klasörlerde olabilir).
+            var taken = Dictionary(grouping: listedBrowserEntries, by: { RemotePath.parent($0.path) }).mapValues { Set($0.map(\.name)) }
             var failures: [String] = []
             var copies: [String] = []
             for entry in entries {
-                let name = UniqueName.copyName(of: entry.name, word: settings.t(.copyWord), taken: taken)
-                taken.insert(name)
-                let destination = RemotePath.join(RemotePath.parent(entry.path), name)
+                let parent = RemotePath.parent(entry.path)
+                let name = UniqueName.copyName(of: entry.name, word: settings.t(.copyWord), taken: taken[parent] ?? [])
+                taken[parent, default: []].insert(name)
+                let destination = RemotePath.join(parent, name)
                 do {
                     try await client.copy(state.remote, from: entry.path, to: destination, isDirectory: entry.isDirectory)
                     copies.append(destination)
