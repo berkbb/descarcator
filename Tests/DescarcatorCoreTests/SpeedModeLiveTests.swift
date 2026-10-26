@@ -118,14 +118,14 @@ import Testing
             await leecher.service.stop()
         }
         do {
-            let session = try await leecher.client.call("session-get")
+            let session = try await leecher.client.call("session-get", timeout: 60)
             #expect(session["alt-speed-enabled"] == true && session["alt-speed-down"]?.int == 40 && session["alt-speed-up"]?.int == 10)
             #expect(session["alt-speed-time-enabled"] == false && session["speed-limit-down-enabled"] == false)
 
-            _ = try await seeder.client.add(metainfo: torrent, directory: seeder.downloads)
+            try await Self.add(torrent, to: seeder.client, directory: seeder.downloads)
             #expect(await eventually { (try? await seeder.client.torrents())?.compactMap(TransmissionMapper.transfer).first?.status == .seeding })
             try LocalPeers.introduce(peerPort: seeder.port, hash: hash, configDirectory: leecher.service.configDirectory)
-            _ = try await leecher.client.add(metainfo: torrent, directory: leecher.downloads)
+            try await Self.add(torrent, to: leecher.client, directory: leecher.downloads)
             var firstByte: Date?
             let done = await eventually(timeout: 90) {
                 guard let item = (try? await leecher.client.torrents())?.compactMap(TransmissionMapper.transfer).first else { return false }
@@ -139,13 +139,20 @@ import Testing
 
             var off = leecherSettings
             off.altSpeedEnabled = false
-            try await leecher.client.setSession(off.speedValues)
-            #expect(try await leecher.client.call("session-get")["alt-speed-enabled"] == false)
+            try await leecher.client.call("session-set", .object(off.speedValues), timeout: 60)
+            #expect(try await leecher.client.call("session-get", timeout: 60)["alt-speed-enabled"] == false)
         } catch {
             await stopBoth()
             throw error
         }
         await stopBoth()
+    }
+
+    /// `torrent-add` uzun bir zaman aşımıyla: paketin bütün testleri birlikte koşarken (birimler, kum havuzları) daemon
+    /// 15 sn'den geç yanıt verebiliyordu.
+    static func add(_ torrent: Data, to client: TransmissionClient, directory: URL) async throws {
+        let arguments = TransmissionClient.addArguments(["metainfo": .string(torrent.base64EncodedString())], directory, paused: false)
+        _ = try TransmissionClient.added(try await client.call("torrent-add", arguments, timeout: 60))
     }
 
     static func daemon(_ workspace: Workspace, name: String, settings: TransmissionConfiguration.Settings) async throws
