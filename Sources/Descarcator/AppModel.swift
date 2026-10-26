@@ -313,6 +313,8 @@ final class AppModel {
     var addTorrentRequest: AddTorrentRequest?
     /// Adları şu an hedef klasörde denetlenen torrentler (aynı torrent iki kez denetlenmesin).
     @ObservationIgnored var nameChecksInFlight: Set<TransferID> = []
+    /// Verisi taşınan torrentler ("Verileri Taşı…", madde 15): taşıma bitene kadar yeniden taşınamaz.
+    var movingTransfers: Set<TransferID> = []
     /// Torrent oluşturma penceresi (madde 5).
     var createTorrentRequest: CreateTorrentRequest?
     /// Süren oluşturma (pencerenin İptal düğmesi durdurur).

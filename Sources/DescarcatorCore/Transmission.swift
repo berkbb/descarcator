@@ -207,11 +207,15 @@ public actor TransmissionClient {
         return result["name"]?.string ?? name
     }
 
-    /// Torrentin klasörünü değiştirir (`torrent-set-location`). `move: false` hiçbir dosyaya dokunmaz, yalnızca yolu yazar;
-    /// dosya taşıyan `move: true` kullanılmaz.
-    public func setLocation(_ hashes: [String], to directory: URL) async throws {
+    /// Torrentin klasörünü değiştirir (`torrent-set-location`). `move: false` hiçbir dosyaya dokunmaz, yalnızca yolu yazar.
+    /// `move: true` verileri taşır (madde 15): Transmission 4.1.4 dosyaları `rename(2)` ile (başka diskte kopyalayıp silerek,
+    /// `copyfile` `COPYFILE_ALL`: genişletilmiş öznitelikler ve karantina korunur) taşır ve hedefte aynı adlı bir dosya varsa
+    /// sormadan üzerine yazar; bu yüzden uygulama hedefi önce denetler (`AppModel.moveTorrentData`). Taşıma daemon'un oturum
+    /// iş parçacığında yapılır: çağrı hemen döner, `downloadDir` taşıma bitince değişir.
+    public func setLocation(_ hashes: [String], to directory: URL, move: Bool = false) async throws {
         guard !hashes.isEmpty else { return }
-        try await call("torrent-set-location", ["ids": .array(hashes.map(JSONValue.string)), "location": .string(directory.path), "move": false])
+        try await call("torrent-set-location", ["ids": .array(hashes.map(JSONValue.string)), "location": .string(directory.path),
+                                                "move": .bool(move)])
     }
 
     /// Daemon'u düzgünce kapatır (durum dosyalarını yazar).

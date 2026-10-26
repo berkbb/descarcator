@@ -58,6 +58,60 @@ struct TorrentQueueAppTests {
         #expect(await Self.daemonHashes(model).contains(kept.native))
     }
 
+    /// Madde 15: gönderen torrentin verisi kum havuzunun henüz kapsamadığı klasörlere taşınır (motor boşta: izinle yeniden
+    /// başlar). Boş hedefe doğrudan; aynı adlı başka bir dosya olan hedefe soru ve "ikisini de tut" ile "film 2.bin" olarak
+    /// (var olan dosyaya dokunulmaz); "yerine koy" ile var olan öğe önce (testin) Çöp Sepeti'ne. Taşınan verinin genişletilmiş
+    /// öznitelikleri (karantina) korunur, torrent gönderimi sürer.
+    @Test func moveDataNeverOverwritesAtTheTarget() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let trash = AppModelTests.FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
+        model.moveToTrash = { try trash.move($0) }
+        await model.launch()
+        let other = Data((0..<294_912).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ 3) })
+        try Self.payload.write(to: fixture.downloads.appendingPathComponent("film.bin"))
+        _ = DownloadQuarantine.apply(to: fixture.downloads.appendingPathComponent("film.bin"), agent: "Descarcator", origin: nil)
+        guard case .added(let id, .placed) = try await model.addTorrentChecked(.metainfo(makeTorrent(name: "film.bin", data: Self.payload)),
+                                                                                 to: fixture.downloads, starts: true, choice: .useExisting)
+        else { Issue.record("eklenemedi"); return }
+        #expect(await waitUntil(model, timeout: 30) { model.transfer(id)?.status == .seeding })
+
+        // Boş hedef: sorulmadan taşınır.
+        let first = fixture.root.appendingPathComponent("birinci", isDirectory: true)
+        #expect(await model.prepareMoveData(id, to: first))
+        #expect(model.alert == nil, "\(model.alert?.message ?? "")")
+        #expect(try Data(contentsOf: first.appendingPathComponent("film.bin")) == Self.payload)
+        #expect(!FileManager.default.fileExists(atPath: fixture.downloads.appendingPathComponent("film.bin").path))
+        #expect(DownloadQuarantine.value(of: first.appendingPathComponent("film.bin")) != nil, "karantina korunur")
+        #expect(model.records[id]?.directory == first.path)
+        #expect(await waitUntil(model, timeout: 30) { model.transfer(id)?.status == .seeding && model.transfer(id)?.directory?.path == first.path })
+
+        // Aynı adlı başka dosya: önce sorulur, "ikisini de tut" yeni adla taşır.
+        let second = fixture.root.appendingPathComponent("ikinci", isDirectory: true)
+        try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
+        try other.write(to: second.appendingPathComponent("film.bin"))
+        #expect(await !model.prepareMoveData(id, to: second))
+        #expect(model.alert?.title == fixture.settings.t(.moveDataConflictTitle, "film.bin"))
+        #expect(model.alert?.message == fixture.settings.t(.moveDataConflictMessage, "film 2.bin"))
+        model.alert = nil
+        #expect(await model.moveTorrentData(id, to: second, choice: .keepBoth))
+        #expect(try Data(contentsOf: second.appendingPathComponent("film.bin")) == other, "var olan dosya bayt bayt aynı")
+        #expect(try Data(contentsOf: second.appendingPathComponent("film 2.bin")) == Self.payload)
+        #expect(model.toast?.message == fixture.settings.t(.toastTorrentKeptBoth, "film.bin", "film 2.bin"))
+        #expect(await waitUntil(model, timeout: 30) { model.transfer(id)?.status == .seeding && model.transfer(id)?.name == "film 2.bin" })
+
+        // Yerine koy: var olan "film 2.bin" önce Çöp Sepeti'ne.
+        let third = fixture.root.appendingPathComponent("ucuncu", isDirectory: true)
+        try FileManager.default.createDirectory(at: third, withIntermediateDirectories: true)
+        try other.write(to: third.appendingPathComponent("film 2.bin"))
+        #expect(await model.moveTorrentData(id, to: third, choice: .replace))
+        #expect(trash.items.map(\.lastPathComponent) == ["film 2.bin"])
+        #expect(try Data(contentsOf: third.appendingPathComponent("film 2.bin")) == Self.payload)
+        #expect(Self.names(third) == ["film 2.bin"] && Self.names(second) == ["film.bin"])
+        #expect(await waitUntil(model, timeout: 30) { model.transfer(id)?.status == .seeding })
+    }
+
     /// Koşul gerçekleşene kadar bekler (motor sorguları için).
     static func eventually(timeout: TimeInterval = 20, _ condition: () async -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)

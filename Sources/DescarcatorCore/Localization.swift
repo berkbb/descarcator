@@ -81,7 +81,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case menuTransfer, menuResume, menuPause, menuResumeAll, menuPauseAll, menuRetry, menuResumeNow, menuQueue
     case menuMoveTop, menuMoveUp, menuMoveDown, menuMoveBottom, menuReveal, menuCopySource, menuRemove
     case menuRemoveAndTrash, menuRemoveCompleted, menuClearAll, menuClearFilter, menuClearHelp, menuClearFilterHelp
-    case menuInspector, menuWebsite, menuEngineWebsite, menuVerify, menuReannounce, panelOpenTorrent
+    case menuInspector, menuWebsite, menuEngineWebsite, menuVerify, menuReannounce, menuMoveData, panelOpenTorrent
     // Araç çubuğu
     case toolbarAddLinks, toolbarOpenTorrent, toolbarNewConnection, toolbarResume, toolbarPause, toolbarRemove
     case toolbarInspector, statusBarDownload, statusBarUpload
@@ -121,7 +121,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case addTorrentNameInUse, addTorrentNameInUseFiles, addTorrentKeepBoth, addTorrentNameSkip, addTorrentUseExisting
     case addTorrentMagnetNameLabel, torrentNameKeepBothShort, torrentNameSkipShort, torrentNameUseExistingShort
     case toastTorrentKeptBoth, toastTorrentKeptBothMany, toastTorrentNameSkipped, torrentReplaceTrashFailed
-    case settingsAddingTorrents, settingsStartAdded, settingsShowAddWindow, settingsShowAddWindowNote
+    case moveDataTitle, moveDataConflictTitle, moveDataConflictMessage, moveDataReplaceTitle, moveDataReplaceMessage
+    case moveDataTrashFailed, moveDataWaitingForAccess, moveDataNotOwned, moveDataTimedOut, settingsAddingTorrents
+    case settingsStartAdded, settingsShowAddWindow, settingsShowAddWindowNote
     // Torrent oluşturma
     case menuCreateTorrent, createTorrentTitle, createTorrentSubtitle, createTorrentSource, createTorrentNoSource
     case createTorrentTrackers, createTorrentTrackersNote, createTorrentComment, createTorrentPrivate
@@ -257,8 +259,9 @@ public enum LKey: String, CaseIterable, Sendable {
     // Aktarım listesi
     case rowStop, rowStopSeeding, rowRemoveAsk, stopTitleOne, stopTitleMany, stopMessage, stopMessageRclone
     case stopButton, stopAndTrashButton, removeAskTitleOne, removeAskTitleMany, removeAskMessage, removeAskButton
-    case removeAskTrashButton, toastCleared, toastSeedingFinishedRemoved, toastSeedingFinishedRemovedMany
-    case emptyAllTitle, emptyAllMessage, emptyActiveTitle, emptyActiveMessage, emptySeedingTitle, emptySeedingMessage
-    case emptyPausedTitle, emptyPausedMessage, emptyCompletedTitle, emptyCompletedMessage, emptyFailedTitle
-    case emptyFailedMessage, emptySearchTitle, emptySearchMessage, emptyShowAll, emptyClearSearch
+    case removeAskTrashButton, toastCleared, toastMovedData, toastSeedingFinishedRemoved
+    case toastSeedingFinishedRemovedMany, emptyAllTitle, emptyAllMessage, emptyActiveTitle, emptyActiveMessage
+    case emptySeedingTitle, emptySeedingMessage, emptyPausedTitle, emptyPausedMessage, emptyCompletedTitle
+    case emptyCompletedMessage, emptyFailedTitle, emptyFailedMessage, emptySearchTitle, emptySearchMessage
+    case emptyShowAll, emptyClearSearch
 }

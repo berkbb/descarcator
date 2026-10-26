@@ -96,9 +96,18 @@ public enum TorrentNames {
 
     /// Finder'daki gibi boş bir ad ("ad 2", dosyada "ad 2.uzantı"); dosyada ".part" adı da boş olmalıdır.
     public static func freeName(for name: String, isFile: Bool, in directory: URL, fileManager: FileManager = .default) -> String {
+        freeName(for: name, isFile: isFile, in: [directory], fileManager: fileManager)
+    }
+
+    /// Bütün klasörlerde boş olan ilk ad (madde 15, 22): taşınacak ya da yarım klasörden hedefe geçecek torrentin yeni adı
+    /// hem bulunduğu hem gideceği klasörde kullanılmamalıdır.
+    public static func freeName(for name: String, isFile: Bool, in directories: [URL], fileManager: FileManager = .default) -> String {
         func free(_ candidate: String) -> Bool {
-            let url = directory.appendingPathComponent(candidate)
-            return !exists(url, fileManager: fileManager) && (!isFile || !exists(URL(fileURLWithPath: url.path + ".part"), fileManager: fileManager))
+            directories.allSatisfy { directory in
+                let url = directory.appendingPathComponent(candidate)
+                return !exists(url, fileManager: fileManager)
+                    && (!isFile || !exists(URL(fileURLWithPath: url.path + ".part"), fileManager: fileManager))
+            }
         }
         if free(name) { return name }
         let ext = (name as NSString).pathExtension

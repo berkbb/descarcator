@@ -216,6 +216,13 @@ struct AppCommands: Commands {
                 .disabled(selected.count != 1)
             Button(settings.t(.menuCopySource)) { if let id = selected.first?.id { model.copySource(id) } }
                 .disabled(selected.count != 1 || selected.first?.source == nil)
+            Button(settings.t(.menuMoveData)) {
+                if let transfer = selected.first,
+                   let target = TorrentPanels.chooseFolder(settings: settings, current: transfer.directory ?? settings.downloadDirectory) {
+                    model.requestMoveData(transfer.id, to: target)
+                }
+            }
+            .disabled(selected.count != 1 || selected.first.map { !model.canMoveData($0) } ?? true)
             Divider()
             Button(settings.t(.menuRemove)) { model.requestRemove(model.selection, trashData: false) }
                 .keyboardShortcut(.delete, modifiers: .command)

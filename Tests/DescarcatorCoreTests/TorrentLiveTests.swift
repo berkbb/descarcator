@@ -158,6 +158,36 @@ import Testing
         await service.stop()
     }
 
+    /// Madde 15: `torrent-set-location` `move: true` veriyi taşır, `downloadDir` taşıma bitince değişir ve hedefte aynı adlı
+    /// başka bir dosya varsa sormadan üzerine yazar (`rename(2)`). Bu yüzden uygulama hedefi taşımadan önce denetler.
+    @Test(.enabled(if: vendoredEngine(.transmission) != nil))
+    func movingDataOverwritesSameNamedFilesAtTheTarget() async throws {
+        let workspace = try Workspace("torrent-move")
+        let daemon = try await Self.startDaemon(workspace, name: "tek")
+        do {
+            let payload = pseudoRandomData(count: 200_000, seed: 31)
+            let other = pseudoRandomData(count: 200_000, seed: 32)
+            let source = try workspace.mkdir("tek/downloads/kaynak")
+            let target = try workspace.mkdir("tek/downloads/hedef")
+            try payload.write(to: source.appendingPathComponent("film.bin"))
+            try other.write(to: target.appendingPathComponent("film.bin"))
+            let torrent = TorrentFixture.make(name: "film.bin", data: payload)
+            let hash = try await daemon.client.add(metainfo: torrent, directory: source).hash
+            #expect(await eventually { (try? await daemon.client.torrents())?.compactMap(TransmissionMapper.transfer).first?.status == .seeding })
+            try await daemon.client.setLocation([hash], to: target, move: true)
+            let moved = await eventually {
+                (try? await daemon.client.torrents(fields: ["hashString", "downloadDir"]).first?["downloadDir"]?.string) == target.path
+            }
+            #expect(moved)
+            #expect(try Data(contentsOf: target.appendingPathComponent("film.bin")) == payload, "hedefteki başka dosyanın üzerine yazıldı")
+            #expect(!FileManager.default.fileExists(atPath: source.appendingPathComponent("film.bin").path))
+        } catch {
+            await daemon.stop()
+            throw error
+        }
+        await daemon.stop()
+    }
+
     /// Madde 18: sıra bütün torrentleri kapsar; `queue-move-*` ve `torrent-set` `queuePosition` sırayı uygulamanın planladığı
     /// gibi değiştirir; indirme sırası doluyken (1) bekleyen torrent `torrent-start-now` ile sırayı beklemeden başlar.
     /// Torrentlerin eşi yoktur (veri gelmez, ağa çıkılmaz).

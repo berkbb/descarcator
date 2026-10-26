@@ -44,6 +44,7 @@
 "menuEngineWebsite" = "Site-ul %@";
 "menuVerify" = "Verifică datele locale";
 "menuReannounce" = "Cere trackerelor mai mulți parteneri";
+"menuMoveData" = "Mută datele în…";
 "panelOpenTorrent" = "Deschide";
 "toolbarAddLinks" = "Adaugă linkuri";
 "toolbarOpenTorrent" = "Deschide torrent";
@@ -200,6 +201,15 @@
 "toastTorrentKeptBothMany" = "Torrente salvate cu un nume nou, deoarece numele era folosit: %ld";
 "toastTorrentNameSkipped" = "„%@” există deja în dosar; torrentul nu a fost adăugat";
 "torrentReplaceTrashFailed" = "„%@” nu a putut fi mutat în Coș; torrentul nu a fost adăugat.";
+"moveDataTitle" = "Datele nu au putut fi mutate";
+"moveDataConflictTitle" = "„%@” există deja în dosarul ales";
+"moveDataConflictMessage" = "Păstrează ambele mută torrentul ca „%@” și nu atinge elementul existent. Înlocuiește mută mai întâi elementul existent în Coș.";
+"moveDataReplaceTitle" = "Mutați „%@” în Coș?";
+"moveDataReplaceMessage" = "Elementul cu același nume din dosarul ales este mutat în Coș, apoi datele torrentului sunt mutate în locul lui.";
+"moveDataTrashFailed" = "„%@” nu a putut fi mutat în Coș; datele au rămas pe loc.";
+"moveDataWaitingForAccess" = "Transmission trebuie să repornească pentru a putea scrie în acest dosar, ceea ce se întâmplă doar când niciun torrent nu se descarcă. Încercați din nou când descărcările se termină sau sunt întrerupte.";
+"moveDataNotOwned" = "Elementul „%@” din dosarul actual al torrentului nu conține datele torrentului; nu a fost redenumit sau mutat.";
+"moveDataTimedOut" = "Mutarea nu s-a încheiat într-o oră.";
 "settingsAddingTorrents" = "Adăugarea torrentelor";
 "settingsStartAdded" = "Pornește torrentele imediat ce sunt adăugate";
 "settingsShowAddWindow" = "Afișează fereastra de adăugare la deschiderea fișierelor torrent și a linkurilor magnet";
@@ -773,6 +783,7 @@
 "removeAskButton" = "Elimină";
 "removeAskTrashButton" = "Elimină și mută datele în Coș";
 "toastCleared" = "Transferuri eliminate din listă: %ld";
+"toastMovedData" = "Datele au fost mutate în „%@”";
 "toastSeedingFinishedRemoved" = "Partajare încheiată, eliminat din listă: %@";
 "toastSeedingFinishedRemovedMany" = "Torrente cu partajarea încheiată, eliminate din listă: %ld";
 "emptyAllTitle" = "Niciun transfer";

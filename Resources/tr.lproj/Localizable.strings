@@ -44,6 +44,7 @@
 "menuEngineWebsite" = "%@ Web Sitesi";
 "menuVerify" = "Yerel Veriyi Doğrula";
 "menuReannounce" = "İzleyicilerden Yeni Eş İste";
+"menuMoveData" = "Verileri Başka Klasöre Taşı…";
 "panelOpenTorrent" = "Aç";
 "toolbarAddLinks" = "Bağlantı Ekle";
 "toolbarOpenTorrent" = "Torrent Aç";
@@ -200,6 +201,15 @@
 "toastTorrentKeptBothMany" = "Adı kullanıldığı için yeni adla kaydedilen torrent: %ld";
 "toastTorrentNameSkipped" = "“%@” klasörde zaten var; torrent eklenmedi";
 "torrentReplaceTrashFailed" = "“%@” Çöp Sepeti'ne taşınamadı; torrent eklenmedi.";
+"moveDataTitle" = "Veriler taşınamadı";
+"moveDataConflictTitle" = "“%@” seçilen klasörde zaten var";
+"moveDataConflictMessage" = "İkisini de tutarsanız torrent “%@” adıyla taşınır ve var olan öğeye dokunulmaz. Yerine koyarsanız var olan öğe önce Çöp Sepeti'ne taşınır.";
+"moveDataReplaceTitle" = "“%@” Çöp Sepeti'ne taşınsın mı?";
+"moveDataReplaceMessage" = "Seçilen klasördeki aynı adlı öğe Çöp Sepeti'ne taşınır, sonra torrentin verisi onun yerine taşınır.";
+"moveDataTrashFailed" = "“%@” Çöp Sepeti'ne taşınamadı; veriler yerinde kaldı.";
+"moveDataWaitingForAccess" = "Transmission'ın bu klasöre yazabilmesi için yeniden başlaması gerekiyor; bu yalnızca hiçbir torrent inmezken yapılır. İndirmeler bitince ya da duraklatınca yeniden deneyin.";
+"moveDataNotOwned" = "Torrentin bulunduğu klasördeki “%@” torrentin verisi değil; yeniden adlandırılıp taşınmadı.";
+"moveDataTimedOut" = "Taşıma bir saat içinde bitmedi.";
 "settingsAddingTorrents" = "Torrent ekleme";
 "settingsStartAdded" = "Eklenen torrentleri hemen başlat";
 "settingsShowAddWindow" = "Torrent dosyaları ve magnet bağlantıları açılınca ekleme penceresini göster";
@@ -773,6 +783,7 @@
 "removeAskButton" = "Kaldır";
 "removeAskTrashButton" = "Kaldır ve Verileri Çöp Sepeti'ne Taşı";
 "toastCleared" = "Listeden kaldırılan aktarım: %ld";
+"toastMovedData" = "Veriler “%@” klasörüne taşındı";
 "toastSeedingFinishedRemoved" = "Gönderim bitti, listeden kaldırıldı: %@";
 "toastSeedingFinishedRemovedMany" = "Gönderimi biten ve listeden kaldırılan torrent: %ld";
 "emptyAllTitle" = "Aktarım yok";

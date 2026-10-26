@@ -255,6 +255,12 @@ struct TransferListView: View {
         }
         if transfer.engine == .transmission {
             Divider()
+            Button(settings.t(.menuMoveData), systemImage: "folder.badge.gearshape") {
+                if let target = TorrentPanels.chooseFolder(settings: settings, current: transfer.directory ?? settings.downloadDirectory) {
+                    model.requestMoveData(transfer.id, to: target)
+                }
+            }
+            .disabled(!model.canMoveData(transfer))
             Button(settings.t(.menuVerify), systemImage: "checkmark.shield") { model.verify(transfer.id) }
             Button(settings.t(.menuReannounce), systemImage: "antenna.radiowaves.left.and.right") { model.reannounce(transfer.id) }
         }

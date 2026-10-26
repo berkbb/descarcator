@@ -106,4 +106,24 @@ struct TorrentNameTests {
         #expect(bodies[0] == ["method": "torrent-rename-path", "arguments": ["ids": ["abc"], "path": "a.bin", "name": "a 2.bin"]])
         #expect(bodies[1] == ["method": "torrent-set-location", "arguments": ["ids": ["abc"], "location": "/tmp/İndirilenler", "move": false]])
     }
+
+    /// Madde 15 ve 22: taşınan torrentin yeni adı hem bulunduğu hem gideceği klasörde boş olmalı ("film 3.bin": "film 2.bin"
+    /// bir klasörde, ".part"ı öbüründe kullanılıyor); verileri taşıyan çağrı `move: true` gönderir.
+    @Test func freeNamesAcrossFoldersAndMovingCall() async throws {
+        let workspace = try Workspace("torrent-free-across")
+        let here = try workspace.mkdir("burada")
+        let there = try workspace.mkdir("orada")
+        try workspace.write("orada/film.bin", Data())
+        try workspace.write("orada/film 2.bin", Data())
+        try workspace.write("burada/film.bin", Data())
+        #expect(TorrentNames.freeName(for: "film.bin", isFile: true, in: there) == "film 3.bin")
+        try workspace.write("burada/film 3.bin.part", Data())
+        #expect(TorrentNames.freeName(for: "film.bin", isFile: true, in: [there, here]) == "film 4.bin")
+        #expect(TorrentNames.freeName(for: "Albüm", isFile: false, in: [there, here]) == "Albüm")
+
+        let transport = FakeTransport([FakeTransport.json(["result": "success", "arguments": [:]])])
+        let client = TransmissionClient(port: 9091, user: "u", password: "p", transport: transport)
+        try await client.setLocation(["abc"], to: there, move: true)
+        #expect(transport.recorded.first?.body["arguments"]?["move"] == true)
+    }
 }

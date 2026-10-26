@@ -44,6 +44,7 @@
 "menuEngineWebsite" = "%@ Website";
 "menuVerify" = "Verify Local Data";
 "menuReannounce" = "Ask Trackers for More Peers";
+"menuMoveData" = "Move Data To…";
 "panelOpenTorrent" = "Open";
 "toolbarAddLinks" = "Add Links";
 "toolbarOpenTorrent" = "Open Torrent";
@@ -200,6 +201,15 @@
 "toastTorrentKeptBothMany" = "Torrents saved under a new name because the name was in use: %ld";
 "toastTorrentNameSkipped" = "“%@” already exists in the folder; the torrent was not added";
 "torrentReplaceTrashFailed" = "“%@” could not be moved to the Trash; the torrent was not added.";
+"moveDataTitle" = "Couldn't move the data";
+"moveDataConflictTitle" = "“%@” already exists in the chosen folder";
+"moveDataConflictMessage" = "Keep Both moves the torrent as “%@” and leaves the existing item untouched. Replace moves the existing item to the Trash first.";
+"moveDataReplaceTitle" = "Move “%@” to the Trash?";
+"moveDataReplaceMessage" = "The item with the same name in the chosen folder is moved to the Trash, then the torrent's data is moved in its place.";
+"moveDataTrashFailed" = "“%@” could not be moved to the Trash; the data stayed where it was.";
+"moveDataWaitingForAccess" = "Transmission needs to restart to write to this folder, which happens only while no torrent is downloading. Try again when the downloads finish or are paused.";
+"moveDataNotOwned" = "The item “%@” in the torrent's current folder is not the torrent's data; it was not renamed or moved.";
+"moveDataTimedOut" = "The move did not finish within an hour.";
 "settingsAddingTorrents" = "Adding torrents";
 "settingsStartAdded" = "Start torrents as soon as they are added";
 "settingsShowAddWindow" = "Show the add window when opening torrent files and magnet links";
@@ -773,6 +783,7 @@
 "removeAskButton" = "Remove";
 "removeAskTrashButton" = "Remove and Move Data to Trash";
 "toastCleared" = "Transfers removed from the list: %ld";
+"toastMovedData" = "Data moved to “%@”";
 "toastSeedingFinishedRemoved" = "Seeding finished, removed from the list: %@";
 "toastSeedingFinishedRemovedMany" = "Torrents that finished seeding and left the list: %ld";
 "emptyAllTitle" = "No transfers";
