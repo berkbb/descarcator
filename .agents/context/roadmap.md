@@ -17,7 +17,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 4. **Security (High):** item 1 (engine sandbox profiles) shipped on 2026-10-25.
 5. **Distribution (High):** 10 and 12 → 11 → 9; 11 also unblocks 46 and 8.
 6. **Torrent inspector and adding (Medium):** items 4, 13, 23 and 5 shipped on 2026-10-26.
-7. **Torrent queue, seeding and network (Medium):** 16 → 18; 17, 15, 20, 22.
+7. **Torrent queue, seeding and network (Medium):** items 16, 18, 17, 15, 20 and 22 shipped on 2026-10-26.
 8. **Remote browser navigation and sync (Medium):** 29, 30, 40 → 31; 34, 37.
 9. **Speed and network settings for every engine (Medium):** 14, 48, 49.
 10. **Logs and statistics (Low):** 51 → 25.
@@ -45,22 +45,13 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ### Torrent Features (Transmission parity)
 
-Features of the Transmission app that Descarcator lacks today (audited 2026-10-24 against the code and the user's Transmission screenshots). File selection and priorities, the Files, Peers, Trackers and Options tabs (`torrent-set`), the add-torrent window and Create Torrent shipped on 2026-10-26 (items 4, 13, 23 and 5, see the CHANGELOG). Not planned: the web interface and remote control (redline 4 in `user_rejected_spec.md`) and running a script when a download finishes (`script-torrent-done-*`, arbitrary code execution).
+Features of the Transmission app that Descarcator lacks today (audited 2026-10-24 against the code and the user's Transmission screenshots). File selection and priorities, the Files, Peers, Trackers and Options tabs (`torrent-set`), the add-torrent window and Create Torrent shipped on 2026-10-26 (items 4, 13, 23 and 5), and so did seeding and queue controls, queue order, peer port status and limits, Move Data To…, the peer blocklist and the folder for unfinished downloads (items 16, 18, 17, 15, 20 and 22; see the CHANGELOG). Not planned: the web interface and remote control (redline 4 in `user_rejected_spec.md`) and running a script when a download finishes (`script-torrent-done-*`, arbitrary code execution).
 
 14. ⬜ **[Medium] Alternative speed mode** ("turtle") with its own limits, a toolbar and menu bar toggle, and an optional schedule (`alt-speed-up/down`, `alt-speed-enabled`, `alt-speed-time-*`); it should also cap aria2 and rclone so the switch applies to every engine.
-15. ⬜ **[Medium] Move a torrent's data** to another folder ("Set Location", `torrent-set-location` with `move: true`), with the same Trash and overwrite rules as removal.
-    - **Sandbox:** the target folder must be granted first (`prepareFolderAccess`; the daemon restarts only when no torrent is downloading)
-16. ⬜ **[Medium] Seeding and queue controls:** stop seeding after N idle minutes (`idle-seeding-limit`, `idle-seeding-limit-enabled`), remove a torrent from the list when seeding finishes, a seeding queue (`seed-queue-enabled`, `seed-queue-size`) next to today's download queue, and let stalled transfers leave the queue after N minutes (`queue-stalled-enabled`, `queue-stalled-minutes`).
-    - **Unblocks:** 18 (same queue settings)
-17. ⬜ **[Medium] Peer port status and peer limits:** an open/closed indicator next to the peer port in Settings (`port-test`), a random port on every launch (`peer-port-random-on-start`), a µTP switch (`utp-enabled`) and global and per-torrent connection limits (`peer-limit-global`, `peer-limit-per-torrent`).
-18. ⬜ **[Low] Queue order:** move transfers to the top, up, down or bottom (`queue-move-*` for torrents, `aria2.changePosition` for links), drag reordering in the list, and "Resume Now" to skip the queue (`torrent-start-now`).
-    - **Depends on:** 16
 19. ⬜ **[Low] Watch folder:** add `.torrent` files that appear in a chosen folder, implemented in the app (FSEvents → `torrent-add`) so quarantine, size limits and duplicate checks still apply; the daemon's own `watch-dir` stays off.
     - **Unblocks:** 27 (both handle `.torrent` files)
-20. ⬜ **[Low] Peer blocklist** from a user-supplied URL (`blocklist-url`, `blocklist-enabled`, `blocklist-update`), downloaded over HTTPS only, with an optional weekly update.
 21. ⬜ **[Low] Labels and groups:** tag transfers and filter the sidebar by tag (`labels` for torrents; stored in `TransferRecord` for aria2 and rclone), optionally with a download folder per group.
     - **Unblocks:** 26 (both change the transfer list and `TransferRecord`)
-22. ⬜ **[Low] Separate folder for incomplete downloads** (`incomplete-dir`), today partial files stay next to the final name as `.part`; must never point at `~/Downloads` by default (reflexion episode 8). The folder must be added to Transmission's sandbox grants (`requiredWritableFolders`).
 24. ⬜ **[Low] Finish actions:** verify local data after a download completes, and an optional sound when a download or seeding finishes.
 25. ⬜ **[Low] Statistics and logs:** a statistics window with session and cumulative totals (`session-stats`) and a message log that shows the engines' output tails.
     - **Depends on:** 51 (shared log viewer)
