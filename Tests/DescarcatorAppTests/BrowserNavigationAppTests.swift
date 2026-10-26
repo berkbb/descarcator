@@ -157,6 +157,36 @@ extension AppModelTests {
         #expect(tree(fixture.downloads.appendingPathComponent("uzak 2")).contains("._index.html"))
     }
 
+    /// Madde 34: Geri ve İleri geçmişi Finder'daki gibi: yeni bir klasör İleri'yi temizler, aynı klasör eklenmez, başka bir
+    /// bağlantı geçmişi sıfırlar; geçmiş sınırlıdır. Geri ve İleri aramayı temizler.
+    @Test func backAndForwardFollowFinder() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let one = RemoteConnection(name: "bir", type: "sftp")
+        model.remotesForPreview([one, RemoteConnection(name: "iki", type: "ftp")])
+        model.selectRemote("bir")
+        #expect(!model.canGoBack && !model.canGoForward)
+        model.navigate(to: "a")
+        model.navigate(to: "a/b")
+        model.navigate(to: "a/b")
+        #expect(model.browser?.back == ["", "a"])
+        model.setBrowserQuery("arama")
+        model.goBack()
+        #expect(model.browser?.path == "a" && model.browser?.forward == ["a/b"] && model.browserQuery.isEmpty)
+        model.goBack()
+        #expect(model.browser?.path == "" && !model.canGoBack && model.browser?.forward == ["a/b", "a"])
+        model.goForward()
+        #expect(model.browser?.path == "a" && model.canGoBack && model.canGoForward)
+        model.navigate(to: "c")
+        #expect(model.browser?.back == ["", "a"] && !model.canGoForward, "yeni klasör İleri'yi temizler")
+        for index in 0..<(AppModel.browserHistoryLimit + 10) { model.navigate(to: "d/\(index)") }
+        #expect(model.browser?.back.count == AppModel.browserHistoryLimit)
+        model.selectRemote("iki")
+        #expect(!model.canGoBack && !model.canGoForward && model.browser?.remote == RemoteConnection(name: "iki", type: "ftp"))
+        _ = one
+    }
+
     static func sha256(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }

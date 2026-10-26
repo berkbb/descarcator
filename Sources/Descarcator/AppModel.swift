@@ -125,6 +125,9 @@ struct RemoteBrowserState: Equatable {
     var entries: [RemoteEntry] = []
     var isLoading = false
     var error: String?
+    /// Geri ve İleri geçmişi (madde 34; ⌘[ ve ⌘]): bu bağlantıda önceden açılan klasörler, en yenisi sonda.
+    var back: [String] = []
+    var forward: [String] = []
 }
 
 /// Tarayıcıda alt klasörlerde aramanın durumu (madde 29).
@@ -1786,9 +1789,17 @@ final class AppModel {
         }
     }
 
-    func navigate(to path: String) {
+    /// Klasörü açar. - Parameter recordsHistory: Geçerli klasör Geri geçmişine eklenir ve İleri geçmişi temizlenir
+    /// (Finder'daki gibi); Geri, İleri ve açılıştaki geri dönüş eklemez.
+    func navigate(to path: String, recordsHistory: Bool = true) {
         guard var state = browser else { return }
-        state.path = RemotePath.normalized(path)
+        let target = RemotePath.normalized(path)
+        if recordsHistory, target != state.path {
+            state.back.append(state.path)
+            if state.back.count > Self.browserHistoryLimit { state.back.removeFirst(state.back.count - Self.browserHistoryLimit) }
+            state.forward = []
+        }
+        state.path = target
         state.entries = []
         state.error = nil
         browser = state
@@ -1796,6 +1807,28 @@ final class AppModel {
         renamingEntry = nil
         resetBrowserSearch()
         Task { await reloadBrowser() }
+    }
+
+    /// Geri ve İleri geçmişinin en çok uzunluğu.
+    static let browserHistoryLimit = 100
+
+    var canGoBack: Bool { browser?.back.isEmpty == false }
+    var canGoForward: Bool { browser?.forward.isEmpty == false }
+
+    /// Geri (⌘[): önceki klasör; geçerli klasör İleri geçmişine girer.
+    func goBack() {
+        guard var state = browser, let previous = state.back.popLast() else { return }
+        state.forward.append(state.path)
+        browser = state
+        navigate(to: previous, recordsHistory: false)
+    }
+
+    /// İleri (⌘]).
+    func goForward() {
+        guard var state = browser, let next = state.forward.popLast() else { return }
+        state.back.append(state.path)
+        browser = state
+        navigate(to: next, recordsHistory: false)
     }
 
     func open(_ entry: RemoteEntry) {
@@ -1841,7 +1874,7 @@ final class AppModel {
                 let start = settings.startFolder(for: state.remote.name)
                 if start != state.path {
                     browser?.isLoading = false
-                    navigate(to: start)
+                    navigate(to: start, recordsHistory: false)
                     return
                 }
             }

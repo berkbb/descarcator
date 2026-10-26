@@ -925,3 +925,6 @@
 "syncNoBackups" = "Această sincronizare nu are încă copii de rezervă locale";
 "syncSummaryFormat" = "Copiate: %ld · Mutate în copia de rezervă: %ld · În conflict: %ld";
 "notifySyncedTitle" = "Sincronizare încheiată";
+"menuGo" = "Navigare";
+"browserBack" = "Înapoi";
+"browserForward" = "Înainte";

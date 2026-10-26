@@ -993,6 +993,11 @@ GROUPS = [
 ("syncSummaryFormat", "Kopyalanan: %ld · Yedeğe taşınan: %ld · Çakışan: %ld", "Copied: %ld · Backed up: %ld · Conflicts: %ld", "Copiate: %ld · Mutate în copia de rezervă: %ld · În conflict: %ld"),
 ("notifySyncedTitle", "Eşitleme bitti", "Sync finished", "Sincronizare încheiată"),
 ]),
+("Tarayıcı: geçmiş", [
+("menuGo", "Git", "Go", "Navigare"),
+("browserBack", "Geri", "Back", "Înapoi"),
+("browserForward", "İleri", "Forward", "Înainte"),
+]),
 ]
 
 INFO_PLIST = {

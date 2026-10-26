@@ -235,6 +235,19 @@ struct AppCommands: Commands {
             ClearListButton(model: model, settings: settings)
         }
 
+        // Finder'daki menü gibi (madde 34): uzak tarayıcıda Geri, İleri ve Üst Klasör.
+        CommandMenu(settings.t(.menuGo)) {
+            Button(settings.t(.browserBack)) { model.goBack() }
+                .keyboardShortcut("[", modifiers: .command)
+                .disabled(!model.isBrowsingRemote || !model.canGoBack)
+            Button(settings.t(.browserForward)) { model.goForward() }
+                .keyboardShortcut("]", modifiers: .command)
+                .disabled(!model.isBrowsingRemote || !model.canGoForward)
+            Button(settings.t(.browserUp)) { if let path = model.browser?.path { model.navigate(to: RemotePath.parent(path)) } }
+                .keyboardShortcut(.upArrow, modifiers: .command)
+                .disabled(!model.isBrowsingRemote || model.browser?.path.isEmpty != false)
+        }
+
         CommandGroup(before: .toolbar) {
             Button(settings.t(.menuInspector)) { model.toggleInspector() }
                 .keyboardShortcut("i", modifiers: .command)

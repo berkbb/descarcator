@@ -925,3 +925,6 @@
 "syncNoBackups" = "Bu eşitlemenin henüz yerel yedeği yok";
 "syncSummaryFormat" = "Kopyalanan: %ld · Yedeğe taşınan: %ld · Çakışan: %ld";
 "notifySyncedTitle" = "Eşitleme bitti";
+"menuGo" = "Git";
+"browserBack" = "Geri";
+"browserForward" = "İleri";

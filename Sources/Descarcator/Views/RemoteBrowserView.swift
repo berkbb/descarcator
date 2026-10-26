@@ -342,6 +342,25 @@ struct RemoteBrowserView: View {
     private func browserToolbar(_ state: RemoteBrowserState) -> some ToolbarContent {
         let selected = model.displayedBrowserEntries.filter { model.browserSelection.contains($0.id) }
         ToolbarItemGroup(placement: .navigation) {
+            // Geri ve İleri (madde 34; ⌘[ ve ⌘]).
+            Button {
+                model.goBack()
+            } label: {
+                Label(settings.t(.browserBack), systemImage: "chevron.left")
+            }
+            .help(settings.t(.browserBack))
+            .disabled(!model.canGoBack)
+            .accessibilityIdentifier("descarcator.browser.back")
+
+            Button {
+                model.goForward()
+            } label: {
+                Label(settings.t(.browserForward), systemImage: "chevron.right")
+            }
+            .help(settings.t(.browserForward))
+            .disabled(!model.canGoForward)
+            .accessibilityIdentifier("descarcator.browser.forward")
+
             Button {
                 model.navigate(to: RemotePath.parent(state.path))
             } label: {

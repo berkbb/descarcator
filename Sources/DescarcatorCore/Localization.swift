@@ -292,4 +292,6 @@ public enum LKey: String, CaseIterable, Sendable {
     case syncErrorMarkerMissing, syncErrorNeedsBaseline, syncErrorLocked, syncErrorRunning, syncRemoveTitle
     case syncRemoveMessage, syncRemoveButton, syncTrashTitle, syncTrashMessage, syncTrashButton, syncNoBackups
     case syncSummaryFormat, notifySyncedTitle
+    // Tarayıcı: geçmiş
+    case menuGo, browserBack, browserForward
 }

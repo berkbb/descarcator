@@ -925,3 +925,6 @@
 "syncNoBackups" = "This sync has no local backups yet";
 "syncSummaryFormat" = "Copied: %ld · Backed up: %ld · Conflicts: %ld";
 "notifySyncedTitle" = "Sync finished";
+"menuGo" = "Go";
+"browserBack" = "Back";
+"browserForward" = "Forward";

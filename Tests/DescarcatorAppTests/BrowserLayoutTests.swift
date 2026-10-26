@@ -204,6 +204,8 @@ extension WindowLayoutHarness {
         case searchingSubfolders
         /// Alt klasörlerde aramanın sınırlı sonuçları (uzun yollar ve "ilk … sonuç" notu).
         case subfolderResults
+        /// Geri ve İleri etkin (madde 34), ayrıntılar açık değil.
+        case history
         /// Ayrıntılar açık: tek dosyanın bilgisi (izinler, sahip, uzun MIME türü, bütün özetler).
         case infoFile
         /// Ayrıntılar açık: özetler hesaplanıyor; hata notu.
@@ -258,6 +260,9 @@ extension WindowLayoutHarness {
                                 name: "logo-\(index).png", size: 2_048, modified: nil, isDirectory: false)
                 }
                 model.browserSearch = .done(path: longFolder, query: "logo", results: results, truncated: true)
+            case .history:
+                model.browser?.back = ["", "public_html", "public_html/wp-content"]
+                model.browser?.forward = ["public_html/wp-content/uploads/2026/10/an extremely long folder name/deeper"]
             default:
                 break
             }
