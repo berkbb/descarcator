@@ -119,6 +119,7 @@
 "detailSeeders" = "Eş trafiği";
 "detailPeerCounts" = "%1$ld gönderen, %2$ld alan";
 "detailLocation" = "Konum";
+"detailFinalLocation" = "Bitince taşınacağı yer";
 "detailSource" = "Kaynak";
 "detailAdded" = "Eklendi";
 "detailFinished" = "Bitti";
@@ -210,10 +211,14 @@
 "moveDataWaitingForAccess" = "Transmission'ın bu klasöre yazabilmesi için yeniden başlaması gerekiyor; bu yalnızca hiçbir torrent inmezken yapılır. İndirmeler bitince ya da duraklatınca yeniden deneyin.";
 "moveDataNotOwned" = "Torrentin bulunduğu klasördeki “%@” torrentin verisi değil; yeniden adlandırılıp taşınmadı.";
 "moveDataTimedOut" = "Taşıma bir saat içinde bitmedi.";
+"moveDataIncompleteFailed" = "Bitmiş torrent yarım indirme klasöründen “%@” klasörüne taşınamadı; verisi yarım indirme klasöründe kaldı.";
 "settingsAddingTorrents" = "Torrent ekleme";
 "settingsStartAdded" = "Eklenen torrentleri hemen başlat";
 "settingsShowAddWindow" = "Torrent dosyaları ve magnet bağlantıları açılınca ekleme penceresini göster";
 "settingsShowAddWindowNote" = "Pencerede her torrentin klasörü, dosyaları ve hemen başlayıp başlamayacağı seçilir.";
+"settingsIncompleteFolder" = "Yarım indirmeleri ayrı bir klasörde tut";
+"settingsIncompleteFolderNote" = "Torrentler bu klasörde iner ve bitince kendi klasörlerine taşınır; ad orada kullanılıyorsa yeni bir adla kaydedilir. aria2 bağlantıları kendi klasörlerinde iner.";
+"settingsIncompleteFolderPath" = "Yarım indirme klasörü";
 "menuCreateTorrent" = "Torrent Oluştur…";
 "createTorrentTitle" = "Torrent Oluştur";
 "createTorrentSubtitle" = "Bir dosya ya da klasörden .torrent dosyası oluşturur. Transmission'ın aracı kendi kum havuzunda çalışır ve yalnızca seçilen öğeyi okur.";

@@ -25,11 +25,14 @@ struct PendingTorrent: Identifiable, Equatable {
     var conflict: TorrentNameConflict?
     /// "İkisini de tut"un vereceği ad.
     var keptBothName: String?
+    /// Yarım indirme klasörü (madde 22; ayar kapalıysa nil): torrent orada iner, adı orada da denetlenir.
+    var incompleteDirectory: URL?
 
-    init(source: Source, destination: URL, startNow: Bool) {
+    init(source: Source, destination: URL, startNow: Bool, incompleteDirectory: URL? = nil) {
         self.source = source
         self.destination = destination
         self.startNow = startNow
+        self.incompleteDirectory = incompleteDirectory
         let count = if case .file(_, _, let info) = source { info.files.count } else { 0 }
         wanted = Array(repeating: true, count: count)
         priorities = Array(repeating: .normal, count: count)
@@ -44,8 +47,11 @@ struct PendingTorrent: Identifiable, Equatable {
             return
         }
         let paths = info.files.map(\.path)
-        conflict = TorrentNames.conflict(paths: paths, in: destination)
-        keptBothName = conflict.map { TorrentNames.freeName(for: $0.name, isFile: $0.isFile, in: destination) }
+        // Yarım klasör hedefin kendisi değilse ad orada da kullanılmamalıdır (madde 22).
+        let incomplete = incompleteDirectory.flatMap { $0.standardizedFileURL.path == destination.standardizedFileURL.path ? nil : $0 }
+        let folders = [destination] + (incomplete.map { [$0] } ?? [])
+        conflict = TorrentNames.conflict(paths: paths, in: destination) ?? incomplete.flatMap { TorrentNames.conflict(paths: paths, in: $0) }
+        keptBothName = conflict.map { TorrentNames.freeName(for: $0.name, isFile: $0.isFile, in: folders) }
         // Magnetlerde sunulmayan "yerine koy" seçiliyken çakışma kalkarsa seçim varsayılana döner.
         if conflict == nil { nameChoice = .keepBoth }
     }
@@ -100,10 +106,10 @@ extension AppModel {
                     continue
                 }
                 items.append(PendingTorrent(source: .file(url, data, info), destination: settings.downloadDirectory,
-                                            startNow: settings.startAddedTorrents))
+                                            startNow: settings.startAddedTorrents, incompleteDirectory: settings.incompleteDirectory))
             case .magnet:
                 items.append(PendingTorrent(source: .magnet(link.text, MagnetInfo(link.text)), destination: settings.downloadDirectory,
-                                            startNow: settings.startAddedTorrents))
+                                            startNow: settings.startAddedTorrents, incompleteDirectory: settings.incompleteDirectory))
             default:
                 unreadable.append(link)
             }

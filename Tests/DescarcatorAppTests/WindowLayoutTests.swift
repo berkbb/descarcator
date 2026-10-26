@@ -650,6 +650,7 @@ enum WindowLayoutHarness {
         settings.peerLimitGlobal = 3_000
         settings.peerLimitPerTorrent = 1_000
         settings.utpEnabled = variant == 0
+        settings.incompleteDirectoryPath = "/Users/someone/Library/Mobile Documents/a very long folder name for unfinished torrents/Yarım"
         settings.blocklistEnabled = true
         settings.blocklistURL = variant == 1 ? "http://not-https.example.org/list.gz"
             : "https://lists.a-very-long-blocklist-provider-host-name.example.org/p2p?list=bt_level1&fileformat=p2p&archiveformat=gz"

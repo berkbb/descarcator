@@ -53,6 +53,8 @@ extension AppModel {
     /// klasörler; rclone'da ayrıca düzenleme ve Hızlı Bakış klasörleri ve yerel klasörlere giden bağlantıların hedefleri.
     func requiredWritableFolders(for kind: EngineKind) -> [URL] {
         var folders = [settings.downloadDirectory]
+        // Yarım indirme klasörü (madde 22) yalnızca Transmission'ındır.
+        if kind == .transmission, let incomplete = settings.incompleteDirectory { folders.append(incomplete) }
         for record in records.values where record.id.engine == kind { folders += sandboxFolders(for: record) }
         folders += (pendingFolderGrants[kind] ?? []).sorted().map { URL(fileURLWithPath: $0, isDirectory: true) }
         if kind == .rclone {
@@ -66,8 +68,10 @@ extension AppModel {
     func sandboxFolders(for record: TransferRecord) -> [URL] {
         let directory = record.directory.map { URL(fileURLWithPath: $0, isDirectory: true) }
         switch record.id.engine {
-        // Torrentler bittikten sonra da doğrulanabilir, eksik parçaları yeniden indirilebilir.
-        case .transmission: return directory.map { [$0] } ?? []
+        // Torrentler bittikten sonra da doğrulanabilir, eksik parçaları yeniden indirilebilir. Yarım indirme klasöründeki
+        // torrent bitince hedefine taşınır (madde 22).
+        case .transmission:
+            return (directory.map { [$0] } ?? []) + (record.finalDirectory.map { [URL(fileURLWithPath: $0, isDirectory: true)] } ?? [])
         case .aria2: return record.status == .completed ? [] : directory.map { [$0] } ?? []
         case .rclone:
             guard record.status != .completed else { return [] }

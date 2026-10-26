@@ -188,6 +188,36 @@ import Testing
         await daemon.stop()
     }
 
+    /// Madde 22: Transmission'ın kendi yarım klasörü (`incomplete-dir`) kullanıcının dosyalarına dokunur, bu yüzden uygulama
+    /// onu kapalı tutar ve yarım klasörü kendisi yönetir:
+    /// eklenen torrentin dosyaları yarım klasörde de aranır (`tr_torrent::find_file`): hazırlık klasörüyle duraklatılmış
+    /// eklenen torrent, yarım klasördeki aynı adlı başka bir dosyayı ".part" yapar. Bitince Transmission veriyi
+    /// `set_location(download_dir, move: true)` ile taşır; bu yolun hedefteki aynı adlı dosyanın üzerine yazdığını
+    /// `movingDataOverwritesSameNamedFilesAtTheTarget` gösterir.
+    @Test(.enabled(if: vendoredEngine(.transmission) != nil))
+    func transmissionIncompleteDirTouchesSameNamedFiles() async throws {
+        let workspace = try Workspace("torrent-incomplete")
+        try await Self.withSwarm(workspace) { seeder, leecher in
+            let payload = pseudoRandomData(count: 300_000, seed: 41)
+            let other = pseudoRandomData(count: 300_000, seed: 42)
+            let torrent = TorrentFixture.make(name: "film.bin", data: payload)
+            try workspace.write("seeder/downloads/film.bin", payload)
+            _ = try await seeder.client.add(metainfo: torrent, directory: seeder.downloads)
+            #expect(await eventually { (try? await seeder.client.torrents())?.compactMap(TransmissionMapper.transfer).first?.status == .seeding })
+            func names(_ folder: URL) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
+
+            // Yarım klasörde kullanıcının aynı adlı dosyası: hazırlık klasörüyle duraklatılmış ekleme onu ".part" yapar.
+            let incomplete = leecher.downloads.appendingPathComponent("yarim", isDirectory: true)
+            try FileManager.default.createDirectory(at: incomplete, withIntermediateDirectories: true)
+            try other.write(to: incomplete.appendingPathComponent("film.bin"))
+            try await leecher.client.setSession(["incomplete-dir-enabled": true, "incomplete-dir": .string(incomplete.path)])
+            let staging = leecher.configDirectory.appendingPathComponent("adding/deneme", isDirectory: true)
+            _ = try await leecher.client.add(metainfo: torrent, directory: staging, paused: true)
+            #expect(await eventually { names(incomplete) == ["film.bin.part"] }, "yarım klasördeki dosya yeniden adlandırıldı")
+            #expect(try Data(contentsOf: incomplete.appendingPathComponent("film.bin.part")) == other)
+        }
+    }
+
     /// Madde 18: sıra bütün torrentleri kapsar; `queue-move-*` ve `torrent-set` `queuePosition` sırayı uygulamanın planladığı
     /// gibi değiştirir; indirme sırası doluyken (1) bekleyen torrent `torrent-start-now` ile sırayı beklemeden başlar.
     /// Torrentlerin eşi yoktur (veri gelmez, ağa çıkılmaz).

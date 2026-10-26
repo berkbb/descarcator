@@ -157,6 +157,76 @@ struct TorrentQueueAppTests {
         #expect(await Self.eventually(timeout: 60) { if case .failed = model.blocklistState { true } else { false } })
     }
 
+    /// Madde 22: ekleme penceresi adı yarım indirme klasöründe de denetler ("ikisini de tut" ikisinde de boş bir ad seçer);
+    /// hedef yarım klasörün kendisiyse yalnızca orası denetlenir. Motor gerekmez.
+    @Test func addWindowChecksTheIncompleteFolderToo() throws {
+        let root = DownloadTrash.resolved(FileManager.default.temporaryDirectory.appendingPathComponent("yarim-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: root) }
+        let downloads = root.appendingPathComponent("indirilenler", isDirectory: true)
+        let incomplete = root.appendingPathComponent("yarim", isDirectory: true)
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: incomplete, withIntermediateDirectories: true)
+        try Data("kullanıcının".utf8).write(to: incomplete.appendingPathComponent("film.bin"))
+        try Data("ikinci".utf8).write(to: downloads.appendingPathComponent("film 2.bin"))
+        let info = TorrentMetainfo(name: "film.bin", files: [TorrentMetainfo.File(path: "film.bin", length: 10)], isPrivate: false)
+        var item = PendingTorrent(source: .file(root.appendingPathComponent("film.torrent"), Data(), info), destination: downloads,
+                                  startNow: true, incompleteDirectory: incomplete)
+        #expect(item.conflict?.name == "film.bin" && item.keptBothName == "film 3.bin")
+        item.destination = incomplete
+        item.checkNames()
+        #expect(item.conflict?.name == "film.bin" && item.keptBothName == "film 2.bin")
+        item.incompleteDirectory = nil
+        item.destination = downloads
+        item.checkNames()
+        #expect(item.conflict == nil)
+    }
+
+    /// Madde 22: yarım indirme klasörü açıkken torrent orada iner (adı orada kullanılıyor: "film 2.bin"), indirme sürerken
+    /// hedefte o adla bir dosya oluşur; bitince ad hedefte yeniden denetlenir ve veri "film 2 2.bin" olarak taşınır. Kullanıcının
+    /// iki dosyası bayt bayt aynı kalır; karantina ve bitiş, taşındıktan sonra hedefteki öğeye uygulanır. Klasör kum havuzu
+    /// izinlerine eklenir (motor boşken izinle yeniden başlar).
+    @Test func incompleteFolderHoldsDownloadsUntilTheyFinish() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        try bindAppTransmissionToLoopback(fixture)
+        await model.launch()
+        let seeder = try await LocalSeeder(root: fixture.root)
+        defer { await seeder.stop() }
+        let torrent = makeTorrent(name: "film.bin", data: Self.payload)
+        let hash = try #require(try TorrentMetainfo.parse(torrent).infoHash)
+        try await seeder.seed(torrent, files: [("film.bin", Self.payload)])
+
+        let incomplete = fixture.root.appendingPathComponent("yarim", isDirectory: true)
+        try FileManager.default.createDirectory(at: incomplete, withIntermediateDirectories: true)
+        let mine = Data((0..<1_000).map { UInt8(truncatingIfNeeded: $0 &* 3) })
+        try mine.write(to: incomplete.appendingPathComponent("film.bin"))
+        model.setIncompleteFolder(incomplete)
+        #expect(model.requiredWritableFolders(for: .transmission).map(\.path).contains(incomplete.path))
+
+        try seeder.introduce(hash, to: model)
+        // Duraklatılmış eklenir: adlar denetlenip torrent yarım klasöre alındıktan sonra, indirme başlamadan hedefte aynı adlı
+        // bir dosya oluşur (indirme sürerken oluşmasıyla aynı durum, zamanlamaya bağlı değil).
+        guard case .added(let id, .placed(let renamed)) = try await model.addTorrentChecked(.metainfo(torrent), to: fixture.downloads, starts: false)
+        else { Issue.record("eklenemedi"); return }
+        #expect(renamed?.new == "film 2.bin")
+        #expect(model.records[id]?.directory == incomplete.path && model.records[id]?.finalDirectory == fixture.downloads.path)
+        let late = Data("indirme sürerken oluşan dosya".utf8)
+        try late.write(to: fixture.downloads.appendingPathComponent("film 2.bin"))
+        model.resume([id])
+
+        #expect(await waitUntil(model, timeout: 90) { model.records[id]?.finalDirectory == nil && model.transfer(id)?.name == "film 2 2.bin" })
+        #expect(await waitUntil(model, timeout: 30) { model.transfer(id)?.status == .seeding && model.transfer(id)?.directory?.path == fixture.downloads.path })
+        #expect(try Data(contentsOf: fixture.downloads.appendingPathComponent("film 2 2.bin")) == Self.payload)
+        #expect(try Data(contentsOf: fixture.downloads.appendingPathComponent("film 2.bin")) == late, "hedefteki dosya bayt bayt aynı")
+        #expect(try Data(contentsOf: incomplete.appendingPathComponent("film.bin")) == mine, "yarım klasördeki dosya bayt bayt aynı")
+        #expect(Self.names(incomplete) == ["film.bin"])
+        #expect(model.toast?.message == fixture.settings.t(.toastTorrentKeptBoth, "film 2.bin", "film 2 2.bin"))
+        #expect(await waitUntil(model, timeout: 10) { DownloadQuarantine.value(of: fixture.downloads.appendingPathComponent("film 2 2.bin")) != nil })
+        // Transmission'ın kendi yarım klasörü hep kapalıdır.
+        #expect(try await model.transmission.client?.call("session-get")["incomplete-dir-enabled"] == false)
+    }
+
     /// Koşul gerçekleşene kadar bekler (motor sorguları için).
     static func eventually(timeout: TimeInterval = 20, _ condition: () async -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)

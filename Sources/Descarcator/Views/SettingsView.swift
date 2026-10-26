@@ -349,6 +349,30 @@ struct TorrentSettings: View {
                     Text(settings.t(.settingsShowAddWindow))
                     Text(settings.t(.settingsShowAddWindowNote))
                 }
+                // Yarım indirmeler için ayrı klasör (madde 22): yalnızca kullanıcı bir klasör seçince açılır.
+                Toggle(isOn: Binding(get: { settings.incompleteDirectory != nil }, set: { on in
+                    if !on {
+                        model.setIncompleteFolder(nil)
+                    } else if let url = TorrentPanels.chooseFolder(settings: settings, current: settings.downloadDirectory) {
+                        model.setIncompleteFolder(url)
+                    }
+                })) {
+                    Text(settings.t(.settingsIncompleteFolder))
+                    Text(settings.t(.settingsIncompleteFolderNote))
+                }
+                if let incomplete = settings.incompleteDirectory {
+                    LabeledContent(settings.t(.settingsIncompleteFolderPath)) {
+                        HStack {
+                            Text(OpenSafety.visibleName(incomplete.path))
+                                .lineLimit(1)
+                                .truncationMode(.head)
+                                .help(incomplete.path)
+                            Button(settings.t(.buttonChoose)) {
+                                if let url = TorrentPanels.chooseFolder(settings: settings, current: incomplete) { model.setIncompleteFolder(url) }
+                            }
+                        }
+                    }
+                }
             }
             Section(settings.t(.settingsSeeding)) {
                 Toggle(settings.t(.settingsSeedRatio), isOn: $settings.seedRatioEnabled)

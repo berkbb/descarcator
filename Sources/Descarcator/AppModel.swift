@@ -609,6 +609,7 @@ final class AppModel {
 
         merge(live: live, liveEngines: liveEngines)
         checkPendingNames(live: live)
+        moveFinishedFromIncompleteFolder(live: live)
         await reconcileSandboxGrants()
         updateBlocklistIfDue()
         await startQueuedRcloneTransfers()
@@ -639,7 +640,8 @@ final class AppModel {
             let previous = record
             record.update(from: transfer)
             // Ad denetimi bekleyen torrent hazırlık klasöründedir: oradaki veri silinip hedefte yeniden doğrulanır, bitmiş sayılmaz.
-            if transfer.status.isDone, !wasDone, record.nameCheck == nil {
+            // Yarım indirme klasöründeki torrent hedefine taşındıktan sonra biter (karantina ve bildirim oradaki öğeye; madde 22).
+            if transfer.status.isDone, !wasDone, record.nameCheck == nil, record.finalDirectory == nil {
                 record.finishedAt = record.finishedAt ?? transfer.finishedAt ?? now
                 complete(&record, transfer: transfer)
             }
@@ -1002,6 +1004,7 @@ final class AppModel {
                 // Yenileme torrenti bu kayıttan önce gördüyse kayıt hazırlık klasörünü göstermesin.
                 existing.nameCheck = record.nameCheck
                 existing.directory = record.directory
+                existing.finalDirectory = record.finalDirectory
                 existing.localPath = nil
                 existing.source = existing.source ?? record.source
             }

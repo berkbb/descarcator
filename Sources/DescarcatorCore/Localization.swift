@@ -102,8 +102,8 @@ public enum LKey: String, CaseIterable, Sendable {
     // Ayrıntılar
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
-    case detailPeerCounts, detailLocation, detailSource, detailAdded, detailFinished, detailError, detailNote
-    case detailFiles, detailMoreFiles, detailRiskyFile, detailDeceptiveName
+    case detailPeerCounts, detailLocation, detailFinalLocation, detailSource, detailAdded, detailFinished, detailError
+    case detailNote, detailFiles, detailMoreFiles, detailRiskyFile, detailDeceptiveName
     // Torrent ayrıntıları
     case inspectorTabs, inspectorTabInfo, inspectorTabFiles, inspectorTabPeers, inspectorTabTrackers, filesSelectAll
     case filesSelectedSummary, filesWaitingForMetadata, filesNone, fileDownloadToggle, fileLastWanted, filePriority
@@ -122,8 +122,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case addTorrentMagnetNameLabel, torrentNameKeepBothShort, torrentNameSkipShort, torrentNameUseExistingShort
     case toastTorrentKeptBoth, toastTorrentKeptBothMany, toastTorrentNameSkipped, torrentReplaceTrashFailed
     case moveDataTitle, moveDataConflictTitle, moveDataConflictMessage, moveDataReplaceTitle, moveDataReplaceMessage
-    case moveDataTrashFailed, moveDataWaitingForAccess, moveDataNotOwned, moveDataTimedOut, settingsAddingTorrents
-    case settingsStartAdded, settingsShowAddWindow, settingsShowAddWindowNote
+    case moveDataTrashFailed, moveDataWaitingForAccess, moveDataNotOwned, moveDataTimedOut, moveDataIncompleteFailed
+    case settingsAddingTorrents, settingsStartAdded, settingsShowAddWindow, settingsShowAddWindowNote
+    case settingsIncompleteFolder, settingsIncompleteFolderNote, settingsIncompleteFolderPath
     // Torrent oluşturma
     case menuCreateTorrent, createTorrentTitle, createTorrentSubtitle, createTorrentSource, createTorrentNoSource
     case createTorrentTrackers, createTorrentTrackersNote, createTorrentComment, createTorrentPrivate

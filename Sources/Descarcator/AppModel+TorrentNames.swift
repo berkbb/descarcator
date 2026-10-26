@@ -68,8 +68,11 @@ extension AppModel {
     ///   - announces: Sonucu (yeni ad, atlama) kendisi söyler; toplu eklemeler kendileri özetler.
     func addTorrentChecked(_ source: TorrentAddSource, to destination: URL, starts: Bool, choice: TorrentNameChoice = .keepBoth,
                            files selection: TorrentFileSelection? = nil, announces: Bool = false) async throws -> TorrentAddOutcome {
+        // Yarım indirme klasörü açıksa (madde 22) torrent orada iner, bitince hedefe taşınır.
+        let incomplete = incompleteFolder(for: destination)
         // Klasör izni şimdiden istenir (motor boşsa hemen yeniden başlatılır); sonuç denetimin sonunda yeniden okunur.
-        _ = await prepareFolderAccess(destination, for: .transmission)
+        _ = await prepareFolderAccess(incomplete ?? destination, for: .transmission)
+        if incomplete != nil { _ = await prepareFolderAccess(destination, for: .transmission) }
         guard let client = await transmission.client else { throw EngineError.notFound(.transmission) }
         try PrivateFiles.directory(torrentStagingDirectory)
         let staging = torrentStagingDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -92,8 +95,9 @@ extension AppModel {
         defer { nameChecksInFlight.remove(id) }
         let magnet = if case .magnet = source { true } else { false }
         insertRecord(TransferRecord(id: id, name: added.name, status: magnet && starts ? .fetchingMetadata : .paused, source: origin,
-                                    directory: destination.path,
-                                    nameCheck: TorrentNameCheck(choice: choice, starts: starts, staging: staging.path)))
+                                    directory: (incomplete ?? destination).path,
+                                    nameCheck: TorrentNameCheck(choice: choice, starts: starts, staging: staging.path),
+                                    finalDirectory: incomplete == nil ? nil : destination.path))
         saveRecords(force: true)
         if let selection, !selection.isDefault {
             do {
@@ -139,11 +143,16 @@ extension AppModel {
             let paths = TransmissionMapper.detail(from: torrent).files.map(\.path)
             guard let top = TorrentNames.topLevel(of: paths) else { return .waiting }
             var renamed: NameCheckOutcome.Renamed?
-            let conflict = TorrentNames.conflict(paths: paths, in: directory)
+            // Yarım indirme klasöründe inecek torrentin adı hem orada hem bitince taşınacağı hedefte denetlenir (madde 22).
+            let finalDirectory = record.finalDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
+            let folders = [directory] + (finalDirectory.map { [$0] } ?? [])
+            let finalConflict = finalDirectory.flatMap { TorrentNames.conflict(paths: paths, in: $0) }
+            let conflict = finalConflict ?? TorrentNames.conflict(paths: paths, in: directory)
+            var placement = directory
             if conflict != nil {
                 switch check.choice {
                 case .keepBoth:
-                    let free = TorrentNames.freeName(for: top.name, isFile: top.isFile, in: directory)
+                    let free = TorrentNames.freeName(for: top.name, isFile: top.isFile, in: folders)
                     // Torrent hâlâ hazırlık klasöründe: Transmission yalnızca oradaki (uygulamanın) veriyi yeniden adlandırır.
                     let name = try await client.renamePath(id.native, path: top.name, to: free)
                     renamed = .init(old: top.name, new: name)
@@ -154,10 +163,13 @@ extension AppModel {
                     }
                     return .skipped
                 case .useExisting:
-                    break
+                    // Var olan veri hedefteyse torrent doğrudan oraya alınır (yarım klasöre uğramaz).
+                    if finalConflict != nil, let finalDirectory { placement = finalDirectory }
                 case .replace:
                     do {
-                        for item in TorrentNames.itemsToReplace(name: top.name, isFile: top.isFile, in: directory) { try moveToTrash(item) }
+                        for folder in folders {
+                            for item in TorrentNames.itemsToReplace(name: top.name, isFile: top.isFile, in: folder) { try moveToTrash(item) }
+                        }
                     } catch {
                         await discardStagedTorrent(id)
                         alert = AlertItem(title: settings.t(.errorAddTitle),
@@ -167,17 +179,20 @@ extension AppModel {
                 }
             }
             let stagedData = TorrentNames.exists(staging)
-            try await client.setLocation([id.native], to: directory)
+            try await client.setLocation([id.native], to: placement)
             if stagedData {
                 // Uygulamanın kendi hazırlık verisi; torrent hedefte yeniden doğrulanır (yeni adlarda dosya yoktur).
                 try? FileManager.default.removeItem(at: staging)
             }
             if stagedData || (conflict != nil && check.choice == .useExisting) { try await client.verify([id.native]) }
             records[id]?.nameCheck = nil
+            records[id]?.directory = placement.path
+            // Doğrudan hedefe alındıysa yarım klasörden taşınacak bir şey yoktur.
+            if placement != directory { records[id]?.finalDirectory = nil }
             if let renamed { records[id]?.name = renamed.new }
             recordsDirty = true
             // Klasör izni yoksa (motor meşgul) torrent bekler; izin gelince "Hemen başlat" seçiliyse başlar.
-            if await prepareFolderAccess(directory, for: .transmission) {
+            if await prepareFolderAccess(placement, for: .transmission) {
                 if check.starts { try await transmission.client?.start([id.native]) }
             } else {
                 records[id]?.note = .waitingForFolderAccess
@@ -196,6 +211,13 @@ extension AppModel {
             alert = AlertItem(title: settings.t(.errorAddTitle), message: settings.engineError(error))
             return .failed
         }
+    }
+
+    /// Torrentin ineceği yarım indirme klasörü (madde 22): ayar kapalıysa ya da hedefin kendisiyse nil.
+    func incompleteFolder(for destination: URL) -> URL? {
+        guard let incomplete = settings.incompleteDirectory,
+              incomplete.standardizedFileURL.path != destination.standardizedFileURL.path else { return nil }
+        return incomplete
     }
 
     /// Hazırlık klasöründeki torrent Transmission'dan (verisi silinmeden) ve listeden kaldırılır; hazırlık klasörü

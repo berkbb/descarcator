@@ -66,16 +66,18 @@ extension AppModel {
     }
 
     /// Torrentin verisini taşır. `choice`: ad hedefte kullanılıyorsa ikisini de tut ya da (onaylanmış) yerine koy.
+    /// - Parameter automatic: Yarım indirme klasöründen hedefe kendiliğinden taşıma (madde 22): klasör izni beklenirken
+    ///   sessizce sonraki yenilemeye kalır, taşındığı ayrıca söylenmez; taşınamazsa veri yarım klasörde kalır ve söylenir.
     /// - Returns: Taşındı.
     @discardableResult
-    func moveTorrentData(_ id: TransferID, to target: URL, choice: TorrentNameChoice) async -> Bool {
+    func moveTorrentData(_ id: TransferID, to target: URL, choice: TorrentNameChoice, automatic: Bool = false) async -> Bool {
         guard choice == .keepBoth || choice == .replace, movingTransfers.insert(id).inserted else { return false }
         defer { movingTransfers.remove(id) }
         do {
             // Hedef klasöre kum havuzu izni: motor meşgulse taşıma yapılmaz (boşalınca izin gelir, kullanıcı yeniden dener).
             // İzin için yeniden başlayan motorun istemcisi yenidir; istemci bundan sonra alınır.
             guard await prepareFolderAccess(target, for: .transmission) else {
-                alert = AlertItem(title: settings.t(.moveDataTitle), message: settings.t(.moveDataWaitingForAccess))
+                if !automatic { alert = AlertItem(title: settings.t(.moveDataTitle), message: settings.t(.moveDataWaitingForAccess)) }
                 return false
             }
             guard let client = await transmission.client else { throw EngineError.notFound(.transmission) }
@@ -115,19 +117,31 @@ extension AppModel {
             guard try await waitForMove(id, to: target, client: client) else { return false }
             records[id]?.directory = target.path
             records[id]?.localPath = target.appendingPathComponent(renamed?.new ?? top.name).path
+            // Kullanıcının taşıdığı ya da hedefine varan torrent artık yarım klasörden taşınmayı beklemez.
+            records[id]?.finalDirectory = nil
             if let renamed { records[id]?.name = renamed.new }
             recordsDirty = true
             saveRecords(force: true)
             if let renamed {
                 showToast(settings.t(.toastTorrentKeptBoth, OpenSafety.visibleName(renamed.old), OpenSafety.visibleName(renamed.new)),
                           systemImage: "doc.on.doc")
-            } else {
+            } else if !automatic {
                 showToast(settings.t(.toastMovedData, OpenSafety.visibleName(target.lastPathComponent)), systemImage: "folder")
             }
             await refresh()
             return true
         } catch {
-            alert = AlertItem(title: settings.t(.moveDataTitle), message: settings.engineError(error))
+            if automatic {
+                // Yeniden denenmez: veri yarım klasörde kalır ve torrent orada biter (karantina, bildirim).
+                records[id]?.finalDirectory = nil
+                recordsDirty = true
+                saveRecords(force: true)
+                alert = AlertItem(title: settings.t(.moveDataTitle),
+                                  message: settings.t(.moveDataIncompleteFailed, OpenSafety.visibleName(target.path)) + "\n"
+                                      + settings.engineError(error))
+            } else {
+                alert = AlertItem(title: settings.t(.moveDataTitle), message: settings.engineError(error))
+            }
             return false
         }
     }

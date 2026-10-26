@@ -133,6 +133,8 @@ private struct InfoTab: View {
                     row(.detailSeeders, settings.t(.detailPeerCounts, seeders, transfer.leechers ?? 0))
                 }
                 if let directory = transfer.directory { row(.detailLocation, OpenSafety.visibleName(directory.path)) }
+                // Yarım indirme klasöründeki torrent bitince bu klasöre taşınır (madde 22).
+                if let final = model.records[transfer.id]?.finalDirectory { row(.detailFinalLocation, OpenSafety.visibleName(final)) }
                 if let source = transfer.source { row(.detailSource, OpenSafety.visibleName(source), lineLimit: 4) }
                 if let added = transfer.addedAt { row(.detailAdded, settings.date(added)) }
                 if let finished = transfer.finishedAt, transfer.status.isDone { row(.detailFinished, settings.date(finished)) }

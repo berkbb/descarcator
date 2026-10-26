@@ -243,13 +243,14 @@ import Testing
         var record = TransferRecord(id: TransferID(engine: .aria2, native: "g"), name: "n", status: .queued, addedAt: added)
         #expect(record.queueKey == added.timeIntervalSince1970)
         record.queueOrder = 2
+        record.finalDirectory = "/Users/biri/İndirilenler"
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let decoded = try decoder.decode(TransferRecord.self, from: encoder.encode(record))
-        #expect(decoded.queueOrder == 2 && decoded.queueKey == 2)
+        #expect(decoded.queueOrder == 2 && decoded.queueKey == 2 && decoded.finalDirectory == "/Users/biri/İndirilenler")
         let old = try decoder.decode(TransferRecord.self, from: Data(#"{"id":{"engine":"aria2","native":"g"},"addedAt":"2026-10-20T10:00:00Z"}"#.utf8))
-        #expect(old.queueOrder == nil)
+        #expect(old.queueOrder == nil && old.finalDirectory == nil)
     }
 }

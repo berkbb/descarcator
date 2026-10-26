@@ -35,13 +35,15 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     public var nameCheck: TorrentNameCheck?
     /// Listedeki yeri (madde 18; küçük önce). nil: eklenme zamanına göre (taşınmamış aktarımlar ve eski kayıtlar).
     public var queueOrder: Double?
+    /// Torrent yarım indirme klasöründe iniyor; bitince bu klasöre taşınacak (madde 22). nil: torrent hedefinde.
+    public var finalDirectory: String?
 
     public init(id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,
                 source: String? = nil, directory: String? = nil, localPath: String? = nil, totalBytes: Int64? = nil,
                 completedBytes: Int64 = 0, addedAt: Date = Date(), finishedAt: Date? = nil, errorMessage: String? = nil,
                 note: TransferNote? = nil, quarantined: Bool = false, notified: Bool = false, sawIncomplete: Bool = false,
                 rclone: RcloneSpec? = nil, openWhenDone: Bool = false, staysPausedAfterFolderAccess: Bool = false,
-                nameCheck: TorrentNameCheck? = nil, queueOrder: Double? = nil) {
+                nameCheck: TorrentNameCheck? = nil, queueOrder: Double? = nil, finalDirectory: String? = nil) {
         self.id = id
         self.name = name
         self.status = status
@@ -63,12 +65,13 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         self.staysPausedAfterFolderAccess = staysPausedAfterFolderAccess
         self.nameCheck = nameCheck
         self.queueOrder = queueOrder
+        self.finalDirectory = finalDirectory
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, status, direction, source, directory, localPath, totalBytes, completedBytes, addedAt, finishedAt
         case errorMessage, note, quarantined, notified, sawIncomplete, rclone, openWhenDone, staysPausedAfterFolderAccess, nameCheck
-        case queueOrder
+        case queueOrder, finalDirectory
     }
 
     /// Eksik ya da bilinmeyen alanlar varsayılanlarla okunur (geriye dönük uyumluluk).
@@ -95,6 +98,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         staysPausedAfterFolderAccess = (try? container.decodeIfPresent(Bool.self, forKey: .staysPausedAfterFolderAccess)) ?? false
         nameCheck = try? container.decodeIfPresent(TorrentNameCheck.self, forKey: .nameCheck)
         queueOrder = (try? container.decodeIfPresent(Double.self, forKey: .queueOrder)).flatMap { $0.isFinite ? $0 : nil }
+        finalDirectory = (try? container.decodeIfPresent(String.self, forKey: .finalDirectory)).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Listedeki sıranın anahtarı: taşınmış aktarımda yeri, öbürlerinde eklenme zamanı (taşınanların yerleri 0, 1, 2…

@@ -119,6 +119,7 @@
 "detailSeeders" = "Trafic parteneri";
 "detailPeerCounts" = "%1$ld trimit, %2$ld primesc";
 "detailLocation" = "Locație";
+"detailFinalLocation" = "Se mută la final în";
 "detailSource" = "Sursă";
 "detailAdded" = "Adăugat";
 "detailFinished" = "Finalizat";
@@ -210,10 +211,14 @@
 "moveDataWaitingForAccess" = "Transmission trebuie să repornească pentru a putea scrie în acest dosar, ceea ce se întâmplă doar când niciun torrent nu se descarcă. Încercați din nou când descărcările se termină sau sunt întrerupte.";
 "moveDataNotOwned" = "Elementul „%@” din dosarul actual al torrentului nu conține datele torrentului; nu a fost redenumit sau mutat.";
 "moveDataTimedOut" = "Mutarea nu s-a încheiat într-o oră.";
+"moveDataIncompleteFailed" = "Torrentul terminat nu a putut fi mutat din dosarul pentru descărcări neterminate în „%@”; datele au rămas în dosarul pentru descărcări neterminate.";
 "settingsAddingTorrents" = "Adăugarea torrentelor";
 "settingsStartAdded" = "Pornește torrentele imediat ce sunt adăugate";
 "settingsShowAddWindow" = "Afișează fereastra de adăugare la deschiderea fișierelor torrent și a linkurilor magnet";
 "settingsShowAddWindowNote" = "Fereastra vă permite să alegeți dosarul fiecărui torrent, fișierele sale și dacă pornește imediat.";
+"settingsIncompleteFolder" = "Păstrează descărcările neterminate într-un dosar separat";
+"settingsIncompleteFolderNote" = "Torrentele se descarcă în acest dosar și se mută în dosarul lor când se termină; dacă numele este folosit acolo, sunt salvate cu un nume nou. Linkurile aria2 se descarcă în propriul dosar.";
+"settingsIncompleteFolderPath" = "Dosar pentru descărcări neterminate";
 "menuCreateTorrent" = "Creează torrent…";
 "createTorrentTitle" = "Creează torrent";
 "createTorrentSubtitle" = "Creează un fișier .torrent dintr-un fișier sau dosar. Instrumentul Transmission rulează în propriul sandbox și citește doar elementul ales.";

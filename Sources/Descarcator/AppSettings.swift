@@ -103,6 +103,7 @@ final class AppSettings {
         static let blocklistURL = "blocklistURL"
         static let blocklistWeekly = "blocklistWeekly"
         static let blocklistLastUpdate = "blocklistLastUpdate"
+        static let incompleteDirectoryPath = "incompleteDirectoryPath"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -113,7 +114,7 @@ final class AppSettings {
             lastConnectionShown, connectionHistory, unsandboxedEngines, startAddedTorrents, showAddTorrentWindow,
             idleSeedingEnabled, idleSeedingMinutes, removeFinishedSeeding, seedQueueEnabled, seedQueueSize, stalledQueueEnabled,
             stalledMinutes, peerPortRandomOnStart, utpEnabled, peerLimitGlobal, peerLimitPerTorrent, blocklistEnabled, blocklistURL,
-            blocklistWeekly, blocklistLastUpdate,
+            blocklistWeekly, blocklistLastUpdate, incompleteDirectoryPath,
         ]
     }
 
@@ -192,6 +193,14 @@ final class AppSettings {
     var pex: Bool { didSet { defaults.set(pex, forKey: Key.pex) } }
     var lpd: Bool { didSet { defaults.set(lpd, forKey: Key.lpd) } }
     var encryption: TransmissionConfiguration.Encryption { didSet { defaults.set(encryption.rawValue, forKey: Key.encryption) } }
+    /// Torrentlerin indiği yarım indirme klasörü (madde 22); bitince kendi klasörlerine taşınırlar. nil: kapalı (varsayılan;
+    /// hiçbir zaman kendiliğinden ~/Downloads'a ya da başka bir yere ayarlanmaz, kullanıcı seçer).
+    var incompleteDirectoryPath: String? { didSet { defaults.set(incompleteDirectoryPath, forKey: Key.incompleteDirectoryPath) } }
+
+    var incompleteDirectory: URL? {
+        incompleteDirectoryPath.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
+    }
+
     /// Seçilen rclone yapılandırma dosyası; nil ise rclone'un varsayılanı (~/.config/rclone/rclone.conf).
     var rcloneConfigPath: String? { didSet { defaults.set(rcloneConfigPath, forKey: Key.rcloneConfigPath) } }
     /// rclone yapılandırması anahtar zincirindeki bir parolayla şifrelensin mi. nil: henüz sorulmadı (boş ya da yeni
@@ -290,6 +299,7 @@ final class AppSettings {
         blocklistURL = String((defaults.string(forKey: Key.blocklistURL) ?? "").prefix(Blocklist.maxLength))
         blocklistWeekly = defaults.object(forKey: Key.blocklistWeekly) as? Bool ?? true
         blocklistLastUpdate = defaults.object(forKey: Key.blocklistLastUpdate) as? Date
+        incompleteDirectoryPath = defaults.string(forKey: Key.incompleteDirectoryPath).flatMap { $0.hasPrefix("/") ? $0 : nil }
         portForwarding = defaults.object(forKey: Key.portForwarding) as? Bool ?? true
         dht = defaults.object(forKey: Key.dht) as? Bool ?? true
         pex = defaults.object(forKey: Key.pex) as? Bool ?? true
@@ -365,6 +375,7 @@ final class AppSettings {
         blocklistURL = ""
         blocklistWeekly = true
         blocklistLastUpdate = nil
+        incompleteDirectoryPath = nil
         portForwarding = true
         dht = true
         pex = true

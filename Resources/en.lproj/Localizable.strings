@@ -119,6 +119,7 @@
 "detailSeeders" = "Peer traffic";
 "detailPeerCounts" = "%1$ld sending, %2$ld receiving";
 "detailLocation" = "Location";
+"detailFinalLocation" = "Moves when finished to";
 "detailSource" = "Source";
 "detailAdded" = "Added";
 "detailFinished" = "Finished";
@@ -210,10 +211,14 @@
 "moveDataWaitingForAccess" = "Transmission needs to restart to write to this folder, which happens only while no torrent is downloading. Try again when the downloads finish or are paused.";
 "moveDataNotOwned" = "The item “%@” in the torrent's current folder is not the torrent's data; it was not renamed or moved.";
 "moveDataTimedOut" = "The move did not finish within an hour.";
+"moveDataIncompleteFailed" = "The finished torrent couldn't be moved from the folder for unfinished downloads to “%@”; its data stayed in the folder for unfinished downloads.";
 "settingsAddingTorrents" = "Adding torrents";
 "settingsStartAdded" = "Start torrents as soon as they are added";
 "settingsShowAddWindow" = "Show the add window when opening torrent files and magnet links";
 "settingsShowAddWindowNote" = "The window lets you choose each torrent's folder, its files and whether it starts right away.";
+"settingsIncompleteFolder" = "Keep unfinished downloads in a separate folder";
+"settingsIncompleteFolderNote" = "Torrents download into this folder and move to their own folder when finished; if the name is used there, they are saved under a new name. aria2 links download in their own folder.";
+"settingsIncompleteFolderPath" = "Folder for unfinished downloads";
 "menuCreateTorrent" = "Create Torrent…";
 "createTorrentTitle" = "Create Torrent";
 "createTorrentSubtitle" = "Creates a .torrent file from a file or folder. Transmission's tool runs in its own sandbox and reads only the chosen item.";
