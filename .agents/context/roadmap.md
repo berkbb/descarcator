@@ -16,7 +16,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 3. **Finder mount (High):** 46 after 11. Items 44, 45, 41 and 52 shipped on 2026-10-25.
 4. **Security (High):** item 1 (engine sandbox profiles) shipped on 2026-10-25.
 5. **Distribution (High):** 10 and 12 → 11 → 9; 11 also unblocks 46 and 8.
-6. **Torrent inspector and adding (Medium):** 4 → 13 → 23; 5 on its own.
+6. **Torrent inspector and adding (Medium):** items 4, 13, 23 and 5 shipped on 2026-10-26.
 7. **Torrent queue, seeding and network (Medium):** 16 → 18; 17, 15, 20, 22.
 8. **Remote browser navigation and sync (Medium):** 29, 30, 40 → 31; 34, 37.
 9. **Speed and network settings for every engine (Medium):** 14, 48, 49.
@@ -30,11 +30,6 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ### Features
 
-4. ⬜ **[Medium] Torrent file selection and priorities** before and during download (`files-wanted`, `priority-high/low`), and a peers/trackers tab in the inspector.
-    - **Unblocks:** 13 and 23
-5. ⬜ **[Medium] Create torrents** from files and folders (needs `transmission-create` or an in-app bencoder).
-    - **Sandbox:** a bundled `transmission-create` runs under its own `EngineSandbox` profile (reads the chosen items, writes only the `.torrent` target)
-    - **Depends on:** adding `transmission-create` to `Scripts/build-transmission.sh`, with its license notices and the engine source archive
 6. ⬜ **[Low] Shortcuts and Siri actions** ("Add Link", "Pause All", "Resume All") like the sibling apps, and a Finder service "Download with Descarcator" for selected `.torrent` files.
 8. ⬜ **[Low] Browser integration** for `http(s)` links (a Safari extension that hands links to the app).
     - **Depends on:** 11 (a Safari extension needs a properly signed app)
@@ -50,10 +45,8 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ### Torrent Features (Transmission parity)
 
-Features of the Transmission app that Descarcator lacks today (audited 2026-10-24 against the code and the user's Transmission screenshots; the app only sends session-wide `session-set` values and never `torrent-set`). Not planned: the web interface and remote control (redline 4 in `user_rejected_spec.md`) and running a script when a download finishes (`script-torrent-done-*`, arbitrary code execution).
+Features of the Transmission app that Descarcator lacks today (audited 2026-10-24 against the code and the user's Transmission screenshots). File selection and priorities, the Files, Peers, Trackers and Options tabs (`torrent-set`), the add-torrent window and Create Torrent shipped on 2026-10-26 (items 4, 13, 23 and 5, see the CHANGELOG). Not planned: the web interface and remote control (redline 4 in `user_rejected_spec.md`) and running a script when a download finishes (`script-torrent-done-*`, arbitrary code execution).
 
-13. ⬜ **[Medium] Per-torrent settings** in the inspector: download/upload limits, seeding ratio and idle limit, bandwidth priority and "honor global limits" (`torrent-set`: `downloadLimit(ed)`, `uploadLimit(ed)`, `seedRatioMode/Limit`, `seedIdleMode/Limit`, `bandwidthPriority`, `honorsSessionLimits`).
-    - **Depends on:** 4 (the new inspector tabs)
 14. ⬜ **[Medium] Alternative speed mode** ("turtle") with its own limits, a toolbar and menu bar toggle, and an optional schedule (`alt-speed-up/down`, `alt-speed-enabled`, `alt-speed-time-*`); it should also cap aria2 and rclone so the switch applies to every engine.
 15. ⬜ **[Medium] Move a torrent's data** to another folder ("Set Location", `torrent-set-location` with `move: true`), with the same Trash and overwrite rules as removal.
     - **Sandbox:** the target folder must be granted first (`prepareFolderAccess`; the daemon restarts only when no torrent is downloading)
@@ -68,8 +61,6 @@ Features of the Transmission app that Descarcator lacks today (audited 2026-10-2
 21. ⬜ **[Low] Labels and groups:** tag transfers and filter the sidebar by tag (`labels` for torrents; stored in `TransferRecord` for aria2 and rclone), optionally with a download folder per group.
     - **Unblocks:** 26 (both change the transfer list and `TransferRecord`)
 22. ⬜ **[Low] Separate folder for incomplete downloads** (`incomplete-dir`), today partial files stay next to the final name as `.part`; must never point at `~/Downloads` by default (reflexion episode 8). The folder must be added to Transmission's sandbox grants (`requiredWritableFolders`).
-23. ⬜ **[Low] Add-torrent window:** choose the destination folder, the files (item 4) and whether to start right away for each torrent; a global "start when added" default (`start-added-torrents`, always on today).
-    - **Depends on:** 4 (file selection)
 24. ⬜ **[Low] Finish actions:** verify local data after a download completes, and an optional sound when a download or seeding finishes.
 25. ⬜ **[Low] Statistics and logs:** a statistics window with session and cumulative totals (`session-stats`) and a message log that shows the engines' output tails.
     - **Depends on:** 51 (shared log viewer)
