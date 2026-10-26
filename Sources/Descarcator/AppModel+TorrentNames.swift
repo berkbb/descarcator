@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import DescarcatorCore
+import Foundation
+
+// MARK: - Torrent adları hedefte kullanılıyorsa (reflexion episode 46)
+
+/// Transmission, hedef klasörde torrentle aynı adlı ama verisi tutmayan dosyaları eklenir eklenmez (duraklatılmış torrentte
+/// de) doğrular, ".part" olarak yeniden adlandırır ve torrent başlayınca parçaları onlara yazar. Magnetlerde bu, bilgi
+/// eşlerden gelir gelmez olur. Bu yüzden her eklemede:
+/// 1. Torrent, Transmission'ın kendi durum klasöründe torrente özel, henüz olmayan bir hazırlık klasörüyle eklenir
+///    (.torrent dosyaları ve adresleri duraklatılmış; magnet bilgisini ancak çalışırken aldığından "Hemen başlat" seçiliyse
+///    çalışır). Orada denetlenecek ya da adı değiştirilecek hiçbir kullanıcı dosyası yoktur.
+/// 2. Dosya listesi bilinince (magnette bilgi gelince, ilk yenilemede) torrent durdurulur, yolları hedefte denetlenir:
+///    ad kullanılıyorsa seçim uygulanır (ikisini de tut: `torrent-rename-path` ile "ad 2"; atla; var olan veriyi kullan;
+///    yerine koy: var olan öğe önce Çöp Sepeti'ne).
+/// 3. Torrent `torrent-set-location` (`move: false`) ile hedefe alınır ve ancak ondan sonra başlatılır. Hazırlık klasörüne
+///    inen veri (magnetin bilgisi ile durdurulması arasında) uygulamanındır: silinir, torrent yeniden doğrulanır.
+/// Zaten listede olan torrentlere dokunulmaz (yeniden doğrulanmazlar). Ekleme penceresi .torrent dosyalarında çakışmayı
+/// eklemeden önce gösterir ve seçtirir; doğrudan eklemeler, Bağlantı Ekle ve magnetler "ikisini de tut"u uygular ve söyler.
+extension AppModel {
+    /// Hazırlık klasörlerinin kökü: Transmission'ın durum klasöründe (kum havuzunda her zaman yazabilir, öbür motorlar
+    /// okuyamaz).
+    var torrentStagingDirectory: URL { transmission.configDirectory.appendingPathComponent("adding", isDirectory: true) }
+
+    enum TorrentAddSource {
+        /// .torrent dosyasının içeriği.
+        case metainfo(Data)
+        /// .torrent adresi (daemon indirir).
+        case url(String)
+        /// Magnet bağlantısı (dosya listesi eşlerden gelir).
+        case magnet(String)
+    }
+
+    /// Ekleme penceresinin dosya seçimi (.torrent dosyasındaki sırayla).
+    struct TorrentFileSelection {
+        var paths: [String]
+        var wanted: [Bool]
+        var priorities: [TorrentPriority]
+
+        var isDefault: Bool { !wanted.contains(false) && !priorities.contains { $0 != .normal } }
+    }
+
+    enum NameCheckOutcome: Equatable {
+        /// Hedefte; `renamed`: ad kullanılıyordu, "ikisini de tut" ile (eski ad, yeni ad).
+        case placed(renamed: Renamed?)
+        /// Dosya listesi henüz yok (magnet): ilk yenilemelerden biri denetler.
+        case waiting
+        /// Ad kullanılıyordu ve "atla" seçildi: torrent eklenmedi.
+        case skipped
+        /// Torrent eklenemedi (hata gösterildi); hedefe hiç dokunulmadı.
+        case failed
+
+        struct Renamed: Equatable {
+            let old: String
+            let new: String
+        }
+    }
+
+    enum TorrentAddOutcome: Equatable {
+        case duplicate
+        case added(TransferID, NameCheckOutcome)
+    }
+
+    /// Torrenti hazırlık klasörüyle ekler, kaydını yazar ve dosya listesi biliniyorsa adlarını hemen denetler.
+    /// - Parameters:
+    ///   - starts: Denetimden sonra başlatılsın (klasör izni yoksa izin gelince).
+    ///   - choice: Ad kullanılıyorsa ne yapılacağı (`replace` yalnızca ikinci onaydan sonra).
+    ///   - announces: Sonucu (yeni ad, atlama) kendisi söyler; toplu eklemeler kendileri özetler.
+    func addTorrentChecked(_ source: TorrentAddSource, to destination: URL, starts: Bool, choice: TorrentNameChoice = .keepBoth,
+                           files selection: TorrentFileSelection? = nil, announces: Bool = false) async throws -> TorrentAddOutcome {
+        // Klasör izni şimdiden istenir (motor boşsa hemen yeniden başlatılır); sonuç denetimin sonunda yeniden okunur.
+        _ = await prepareFolderAccess(destination, for: .transmission)
+        guard let client = await transmission.client else { throw EngineError.notFound(.transmission) }
+        try PrivateFiles.directory(torrentStagingDirectory)
+        let staging = torrentStagingDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let added: TransmissionClient.Added
+        var origin: String?
+        switch source {
+        case .metainfo(let data): added = try await client.add(metainfo: data, directory: staging, paused: true)
+        case .url(let link):
+            origin = link
+            added = try await client.add(link: link, directory: staging, paused: true)
+        case .magnet(let link):
+            origin = link
+            added = try await client.add(link: link, directory: staging, paused: !starts)
+        }
+        // Zaten listede: Transmission hiçbir şeyi değiştirmez, torrent yeniden doğrulanmaz.
+        if added.isDuplicate { return .duplicate }
+        let id = TransferID(engine: .transmission, native: added.hash)
+        // Yenileme bu torrenti kendisi denetlemeye kalkmasın (arada bekleme noktası yok).
+        nameChecksInFlight.insert(id)
+        defer { nameChecksInFlight.remove(id) }
+        let magnet = if case .magnet = source { true } else { false }
+        insertRecord(TransferRecord(id: id, name: added.name, status: magnet && starts ? .fetchingMetadata : .paused, source: origin,
+                                    directory: destination.path,
+                                    nameCheck: TorrentNameCheck(choice: choice, starts: starts, staging: staging.path)))
+        saveRecords(force: true)
+        if let selection, !selection.isDefault {
+            do {
+                let daemonFiles = try await client.torrents(fields: ["hashString", "files"], hashes: [added.hash]).first
+                    .map { TransmissionMapper.detail(from: $0).files.map(\.path) } ?? []
+                let choice = TorrentFileChoice.mapped(paths: selection.paths, wanted: selection.wanted, priorities: selection.priorities,
+                                                      onto: daemonFiles)
+                try await client.set([added.hash], TorrentFileChoice.arguments(wanted: choice.wanted, priorities: choice.priorities))
+            } catch {
+                await discardStagedTorrent(id)
+                throw error
+            }
+        }
+        return .added(id, await performNameCheck(id, announces: announces))
+    }
+
+    /// Yenilemede: dosya listesi gelen (magnet) ve adları henüz denetlenmemiş torrentler.
+    func checkPendingNames(live: [TransferID: Transfer]) {
+        for (id, record) in records where record.nameCheck != nil && !nameChecksInFlight.contains(id) {
+            guard let transfer = live[id], transfer.totalBytes != nil else { continue }
+            nameChecksInFlight.insert(id)
+            Task {
+                defer { nameChecksInFlight.remove(id) }
+                await performNameCheck(id, announces: true)
+            }
+        }
+    }
+
+    /// Adları hedefte denetler ve torrenti hedefe alır (çağıran `nameChecksInFlight`'ı tutar).
+    @discardableResult
+    func performNameCheck(_ id: TransferID, announces: Bool) async -> NameCheckOutcome {
+        guard let record = records[id], let check = record.nameCheck, let path = record.directory else { return .placed(renamed: nil) }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        let staging = URL(fileURLWithPath: check.staging, isDirectory: true)
+        do {
+            guard let client = await transmission.client,
+                  let torrent = try await client.torrents(fields: ["hashString", "metadataPercentComplete", "files"], hashes: [id.native]).first,
+                  (torrent["metadataPercentComplete"]?.double ?? 0) >= 1
+            else { return .waiting }
+            // Bilgi geldi: torrent durdurulur (magnet veriyi hazırlık klasörüne indiriyordu). Durdurma ertelendiği için
+            // beklenir; yoksa aşağıdaki başlatma kaybolurdu.
+            try await client.stopAndWait([id.native])
+            let paths = TransmissionMapper.detail(from: torrent).files.map(\.path)
+            guard let top = TorrentNames.topLevel(of: paths) else { return .waiting }
+            var renamed: NameCheckOutcome.Renamed?
+            let conflict = TorrentNames.conflict(paths: paths, in: directory)
+            if conflict != nil {
+                switch check.choice {
+                case .keepBoth:
+                    let free = TorrentNames.freeName(for: top.name, isFile: top.isFile, in: directory)
+                    // Torrent hâlâ hazırlık klasöründe: Transmission yalnızca oradaki (uygulamanın) veriyi yeniden adlandırır.
+                    let name = try await client.renamePath(id.native, path: top.name, to: free)
+                    renamed = .init(old: top.name, new: name)
+                case .skip:
+                    await discardStagedTorrent(id)
+                    if announces {
+                        showToast(settings.t(.toastTorrentNameSkipped, OpenSafety.visibleName(top.name)), systemImage: "forward")
+                    }
+                    return .skipped
+                case .useExisting:
+                    break
+                case .replace:
+                    do {
+                        for item in TorrentNames.itemsToReplace(name: top.name, isFile: top.isFile, in: directory) { try moveToTrash(item) }
+                    } catch {
+                        await discardStagedTorrent(id)
+                        alert = AlertItem(title: settings.t(.errorAddTitle),
+                                          message: settings.t(.torrentReplaceTrashFailed, OpenSafety.visibleName(top.name)))
+                        return .failed
+                    }
+                }
+            }
+            let stagedData = TorrentNames.exists(staging)
+            try await client.setLocation([id.native], to: directory)
+            if stagedData {
+                // Uygulamanın kendi hazırlık verisi; torrent hedefte yeniden doğrulanır (yeni adlarda dosya yoktur).
+                try? FileManager.default.removeItem(at: staging)
+            }
+            if stagedData || (conflict != nil && check.choice == .useExisting) { try await client.verify([id.native]) }
+            records[id]?.nameCheck = nil
+            if let renamed { records[id]?.name = renamed.new }
+            recordsDirty = true
+            // Klasör izni yoksa (motor meşgul) torrent bekler; izin gelince "Hemen başlat" seçiliyse başlar.
+            if await prepareFolderAccess(directory, for: .transmission) {
+                if check.starts { try await transmission.client?.start([id.native]) }
+            } else {
+                records[id]?.note = .waitingForFolderAccess
+                records[id]?.staysPausedAfterFolderAccess = !check.starts
+            }
+            saveRecords(force: true)
+            if announces, let renamed {
+                showToast(settings.t(.toastTorrentKeptBoth, OpenSafety.visibleName(renamed.old), OpenSafety.visibleName(renamed.new)),
+                          systemImage: "doc.on.doc")
+            }
+            await refresh()
+            return .placed(renamed: renamed)
+        } catch {
+            // Hedefe alınamayan torrent listeden kaldırılır: hedef klasöre hiçbir zaman dokunmadan bekleyen bir torrent kalmaz.
+            await discardStagedTorrent(id)
+            alert = AlertItem(title: settings.t(.errorAddTitle), message: settings.engineError(error))
+            return .failed
+        }
+    }
+
+    /// Hazırlık klasöründeki torrent Transmission'dan (verisi silinmeden) ve listeden kaldırılır; hazırlık klasörü
+    /// (yalnızca uygulamanın indirdiği veri) silinir.
+    func discardStagedTorrent(_ id: TransferID) async {
+        let staging = records[id]?.nameCheck?.staging
+        removedTransfers.insert(id)
+        try? await transmission.client?.remove([id.native])
+        records[id] = nil
+        selection.remove(id)
+        recordsDirty = true
+        saveRecords(force: true)
+        if let staging { removeStagingFolder(staging) }
+    }
+
+    /// Yalnızca hazırlık kökünün içindeki bir klasör silinir.
+    func removeStagingFolder(_ path: String) {
+        let folder = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+        let root = torrentStagingDirectory.standardizedFileURL
+        guard folder.deletingLastPathComponent().path == root.path else { return }
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// Açılışta: hiçbir bekleyen torrentin kullanmadığı hazırlık klasörleri silinir (motor henüz başlamadı).
+    func removeUnusedStagingFolders() {
+        let used = Set(records.values.compactMap { $0.nameCheck?.staging }.map { URL(fileURLWithPath: $0).standardizedFileURL.path })
+        let root = torrentStagingDirectory
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] {
+            let folder = root.appendingPathComponent(name, isDirectory: true)
+            if !used.contains(folder.standardizedFileURL.path) { try? FileManager.default.removeItem(at: folder) }
+        }
+    }
+}

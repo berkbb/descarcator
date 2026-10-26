@@ -5,17 +5,23 @@ import SwiftUI
 /// Torrent ekleme penceresi (madde 23): sıradaki her .torrent dosyası ve magnet bağlantısı için hedef klasör, dosya seçimi
 /// ve öncelikleri (yalnızca .torrent dosyalarında; magnetin dosya listesi eklendikten sonra gelir) ve "Hemen başlat".
 /// Sabit genişlikli bir sayfadır; dosya listesi ekran yüksekliğine göre sınırlanır ve kendi içinde kaydırılır.
+/// Torrentin adı klasörde kullanılıyorsa (.torrent dosyası) çakışma ve seçenekleri satır içinde gösterilir: ikisini de tut
+/// (varsayılan, yeni adıyla), atla, var olan veriyi kullan, yerine koy (ikinci onayla, var olan öğe Çöp Sepeti'ne). Magnette
+/// dosya listesi sonra geldiğinden seçim önceden yapılır.
 struct AddTorrentSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @Environment(\.sheetScreenHeight) private var screenHeight
     @State private var isAdding = false
+    @State private var confirmsReplace = false
 
     static let width: CGFloat = 620
     /// Sayfada dosya listesinin dışında kalan bölümler için ayrılan yükseklik (başlık, klasör, seçenekler, düğmeler,
     /// boşluklar, pencere çerçevesi).
     static let chromeHeight: CGFloat = 330
     static let listHeight: CGFloat = 300
+    /// Ad çakışması bölümü için ayrılan ek yükseklik; o varken dosya listesi daha kısa olabilir.
+    static let conflictHeight: CGFloat = 150
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -27,7 +33,9 @@ struct AddTorrentSheet: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(6)
+                    magnetNameChoice(item)
                 } else {
+                    if let conflict = item.conflict { conflictSection(item, conflict) }
                     files(item)
                 }
                 Toggle(settings.t(.addTorrentStartNow), isOn: Binding(
@@ -40,6 +48,82 @@ struct AddTorrentSheet: View {
         }
         .padding(20)
         .frame(width: Self.width)
+        .alert(settings.t(.sameNameConfirmTitle, 1), isPresented: $confirmsReplace) {
+            Button(settings.t(.uploadReplaceButton), role: .destructive) { add(replaceConfirmed: true) }
+            Button(settings.t(.buttonCancel), role: .cancel) {}
+        } message: {
+            Text(settings.t(.sameNameReplaceLocal))
+        }
+    }
+
+    private func add(replaceConfirmed: Bool = false) {
+        isAdding = true
+        Task {
+            await model.addCurrentPendingTorrent(replaceConfirmed: replaceConfirmed)
+            isAdding = false
+        }
+    }
+
+    private func nameChoiceBinding(_ item: PendingTorrent) -> Binding<TorrentNameChoice> {
+        Binding(get: { item.nameChoice }, set: { value in model.updateCurrentPendingTorrent { $0.nameChoice = value } })
+    }
+
+    private func choiceTitle(_ choice: TorrentNameChoice, item: PendingTorrent) -> String {
+        switch choice {
+        case .keepBoth: settings.t(.addTorrentKeepBoth, OpenSafety.visibleName(item.keptBothName ?? item.displayName))
+        case .skip: settings.t(.addTorrentNameSkip)
+        case .useExisting: settings.t(.addTorrentUseExisting)
+        case .replace: settings.t(.sameNameReplaceLocal)
+        }
+    }
+
+    /// Ad klasörde kullanılıyor: ne olduğu ve seçenekler (sayfanın genişliği sabittir, metinler sarılabilir).
+    private func conflictSection(_ item: PendingTorrent, _ conflict: TorrentNameConflict) -> some View {
+        let name = OpenSafety.visibleName(conflict.name)
+        return VStack(alignment: .leading, spacing: 8) {
+            Label(conflict.isFile ? settings.t(.addTorrentNameInUse, name)
+                  : settings.t(.addTorrentNameInUseFiles, name, conflict.existingFiles, conflict.totalFiles),
+                  systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+            Picker(settings.t(.sameNameTitle), selection: nameChoiceBinding(item)) {
+                ForEach(item.nameChoices, id: \.self) { choice in
+                    Text(choiceTitle(choice, item: item))
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .tag(choice)
+                }
+            }
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
+            .accessibilityIdentifier("descarcator.addTorrent.nameChoice")
+        }
+        .font(.callout)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 8))
+    }
+
+    /// Magnet: dosya listesi eklendikten sonra gelir; ad kullanılıyorsa ne yapılacağı önceden seçilir.
+    private func magnetNameChoice(_ item: PendingTorrent) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(settings.t(.addTorrentMagnetNameLabel))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Picker(settings.t(.addTorrentMagnetNameLabel), selection: nameChoiceBinding(item)) {
+                Text(settings.t(.torrentNameKeepBothShort)).tag(TorrentNameChoice.keepBoth)
+                Text(settings.t(.torrentNameSkipShort)).tag(TorrentNameChoice.skip)
+                Text(settings.t(.torrentNameUseExistingShort)).tag(TorrentNameChoice.useExisting)
+            }
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityIdentifier("descarcator.addTorrent.nameChoice")
+        }
+        .font(.callout)
     }
 
     private func header(_ item: PendingTorrent) -> some View {
@@ -94,7 +178,10 @@ struct AddTorrentSheet: View {
     }
 
     private func files(_ item: PendingTorrent) -> some View {
-        let height = min(Self.listHeight, SheetHeight.limit(screenHeight: screenHeight, chrome: Self.chromeHeight))
+        let conflict = item.conflict != nil
+        let height = min(Self.listHeight, SheetHeight.limit(screenHeight: screenHeight,
+                                                            chrome: Self.chromeHeight + (conflict ? Self.conflictHeight : 0),
+                                                            minimum: conflict ? 60 : 120))
         let chosen = item.wanted.filter { $0 }.count
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -178,17 +265,18 @@ struct AddTorrentSheet: View {
                 Button(settings.t(.addTorrentSkip)) { model.skipCurrentPendingTorrent() }
                     .accessibilityIdentifier("descarcator.addTorrent.skip")
             }
-            Button(settings.t(.addTorrentAdd)) {
-                isAdding = true
-                Task {
-                    await model.addCurrentPendingTorrent()
-                    isAdding = false
-                }
+            if item.conflict != nil, item.nameChoice == .replace {
+                Button(settings.t(.sameNameReplaceButton), role: .destructive) { confirmsReplace = true }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!item.canAdd || isAdding || model.engineStates[.transmission]?.isRunning != true)
+                    .accessibilityIdentifier("descarcator.addTorrent.replace")
+            } else {
+                Button(settings.t(.addTorrentAdd)) { add() }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.glassProminent)
+                    .disabled(!item.canAdd || isAdding || model.engineStates[.transmission]?.isRunning != true)
+                    .accessibilityIdentifier("descarcator.addTorrent.add")
             }
-            .keyboardShortcut(.defaultAction)
-            .buttonStyle(.glassProminent)
-            .disabled(!item.canAdd || isAdding || model.engineStates[.transmission]?.isRunning != true)
-            .accessibilityIdentifier("descarcator.addTorrent.add")
         }
     }
 }

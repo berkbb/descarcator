@@ -53,7 +53,7 @@ struct TorrentAppTests {
         try Self.second.write(to: fixture.downloads.appendingPathComponent("paket/alt/b.bin"))
         let file = fixture.root.appendingPathComponent("paket.torrent")
         try torrent.write(to: file)
-        _ = await model.add([try #require(LinkClassifier.classify(file.path))], directory: fixture.downloads)
+        try await addSeeding(model, file, directory: fixture.downloads)
         let id = TransferID(engine: .transmission, native: hash)
         #expect(await waitUntil(model) { model.transfer(id)?.status == .seeding })
 
@@ -122,6 +122,10 @@ struct TorrentAppTests {
             $0.wanted[1] = false
             $0.priorities[0] = .high
         }
+        // Klasör değişince adlar yeniden denetlenir: "seçmeli" orada var (iki dosyadan biri); veri bu torrentindir.
+        #expect(model.currentPendingTorrent?.conflict == TorrentNameConflict(name: "seçmeli", isFile: false, existingFiles: 1, totalFiles: 2))
+        #expect(model.currentPendingTorrent?.keptBothName == "seçmeli 2")
+        model.updateCurrentPendingTorrent { $0.nameChoice = .useExisting }
         await model.addCurrentPendingTorrent()
         #expect(model.addTorrentRequest == nil)
         let id = TransferID(engine: .transmission, native: hash)

@@ -18,6 +18,13 @@ struct PendingTorrent: Identifiable, Equatable {
     /// .torrent dosyasındaki sırayla (magnet bağlantısında boş).
     var wanted: [Bool]
     var priorities: [TorrentPriority]
+    /// Ad klasörde kullanılıyorsa ne yapılacağı (varsayılan: ikisini de tut).
+    var nameChoice: TorrentNameChoice = .keepBoth
+    /// .torrent dosyasının adını klasörde kullanan öğe (pencere açılınca ve klasör değişince denetlenir; magnette dosya
+    /// listesi gelince denetlenir).
+    var conflict: TorrentNameConflict?
+    /// "İkisini de tut"un vereceği ad.
+    var keptBothName: String?
 
     init(source: Source, destination: URL, startNow: Bool) {
         self.source = source
@@ -26,7 +33,25 @@ struct PendingTorrent: Identifiable, Equatable {
         let count = if case .file(_, _, let info) = source { info.files.count } else { 0 }
         wanted = Array(repeating: true, count: count)
         priorities = Array(repeating: .normal, count: count)
+        checkNames()
     }
+
+    /// Adları hedef klasörde yeniden denetler. Eklerken Transmission'ın kendi yollarıyla yeniden denetlenir.
+    mutating func checkNames() {
+        guard case .file(_, _, let info) = source else {
+            conflict = nil
+            keptBothName = nil
+            return
+        }
+        let paths = info.files.map(\.path)
+        conflict = TorrentNames.conflict(paths: paths, in: destination)
+        keptBothName = conflict.map { TorrentNames.freeName(for: $0.name, isFile: $0.isFile, in: destination) }
+        // Magnetlerde sunulmayan "yerine koy" seçiliyken çakışma kalkarsa seçim varsayılana döner.
+        if conflict == nil { nameChoice = .keepBoth }
+    }
+
+    /// Penceredeki seçenekler: magnette yerine koyma yoktur (neyin yerine konacağı eklemeden önce bilinmez).
+    var nameChoices: [TorrentNameChoice] { isMagnet ? [.keepBoth, .skip, .useExisting] : TorrentNameChoice.allCases }
 
     var files: [TorrentMetainfo.File] { if case .file(_, _, let info) = source { info.files } else { [] } }
     var isMagnet: Bool { if case .magnet = source { true } else { false } }
@@ -56,8 +81,9 @@ struct AddTorrentRequest: Identifiable, Equatable {
 /// Magnet bağlantılarında dosya listesi ancak torrent eklenip eşlerden bilgisi (metadata) geldikten sonra bilinir: pencere
 /// yalnızca klasörü ve "Hemen başlat"ı sorar; dosyalar sonra Ayrıntılar › Dosyalar'da seçilir. Transmission duraklatılmış
 /// bir magnetin bilgisini almaz, bu yüzden başlatılmayan magnet sürdürülene kadar adsız ve dosyasız kalır (pencere bunu
-/// söyler). Bilgi gelince torrenti durdurmak da düşünüldü: torrentin bütün okumaları aynı hız sınırından geçer (bilgi dahil),
-/// "0 KB/sn" onu da durdurur ve iki yenileme arasındaki veri yine inerdi.
+/// söyler). Bilgi gelince torrent durdurulur ve adları klasörde denetlenir (`AppModel+TorrentNames.swift`): o ana kadar
+/// veri yalnızca uygulamanın hazırlık klasörüne iner. Hız sınırıyla bekletmek işe yaramazdı: torrentin bütün okumaları aynı
+/// sınırdan geçer (bilgi dahil), "0 KB/sn" onu da durdurur.
 extension AppModel {
     /// Açılan .torrent dosyalarını ve magnet bağlantılarını pencerenin sırasına ekler.
     /// - Returns: Okunamayan .torrent dosyaları; doğrudan eklenir (daemon kendisi denetler ve hatasını söyler).
@@ -93,7 +119,9 @@ extension AppModel {
 
     func updateCurrentPendingTorrent(_ change: (inout PendingTorrent) -> Void) {
         guard var request = addTorrentRequest, !request.items.isEmpty else { return }
+        let destination = request.items[0].destination
         change(&request.items[0])
+        if request.items[0].destination != destination { request.items[0].checkNames() }
         addTorrentRequest = request
     }
 
@@ -106,47 +134,54 @@ extension AppModel {
 
     func cancelAddTorrents() { addTorrentRequest = nil }
 
-    /// İlk torrenti ekler ve sıradan çıkarır (eklenemezse pencerede kalır, hata gösterilir).
-    func addCurrentPendingTorrent() async {
-        guard let item = currentPendingTorrent, item.canAdd else { return }
+    /// İlk torrenti ekler ve sıradan çıkarır (eklenemezse pencerede kalır, hata gösterilir). Ad klasörde kullanılıyorsa
+    /// seçim uygulanır: "atla" torrenti eklemeden sıradan çıkarır; "yerine koy" yalnızca ikinci onaydan sonra
+    /// (`replaceConfirmed`) yapılır.
+    func addCurrentPendingTorrent(replaceConfirmed: Bool = false) async {
+        guard var item = currentPendingTorrent, item.canAdd else { return }
+        item.checkNames()
+        if item.conflict != nil, item.nameChoice == .skip {
+            skipCurrentPendingTorrent()
+            showToast(settings.t(.toastSkipped, 1), systemImage: "forward")
+            return
+        }
+        guard item.nameChoice != .replace || replaceConfirmed else { return }
         guard await addPendingTorrent(item) else { return }
         if addTorrentRequest?.items.first?.id == item.id { skipCurrentPendingTorrent() }
     }
 
-    /// Torrenti Transmission'a duraklatılmış ekler, dosya seçimini ve önceliklerini yazar, sonra (istenirse ve klasöre
-    /// yazılabiliyorsa) başlatır. Klasör kum havuzunun dışındaysa olağan izin akışı işler: motor boşalınca izinle yeniden
-    /// başlatılır ve torrent ancak "Hemen başlat" seçiliyse başlar.
-    /// - Returns: Eklendi ya da zaten listedeydi.
+    /// Torrenti Transmission'a hazırlık klasörüyle duraklatılmış ekler, dosya seçimini ve önceliklerini yazar, adları klasörde
+    /// denetler (`addTorrentChecked`), sonra hedefe alır ve (istenirse ve klasöre yazılabiliyorsa) başlatır. Klasör kum
+    /// havuzunun dışındaysa olağan izin akışı işler: motor boşalınca izinle yeniden başlatılır ve torrent ancak "Hemen
+    /// başlat" seçiliyse başlar.
+    /// - Returns: Eklendi, zaten listedeydi ya da ad kullanıldığı için atlandı.
     @discardableResult
     func addPendingTorrent(_ item: PendingTorrent) async -> Bool {
-        let access = await prepareFolderAccess(item.destination, for: .transmission)
         do {
-            guard let client = await transmission.client else { throw EngineError.notFound(.transmission) }
-            let added: TransmissionClient.Added
+            let source: TorrentAddSource
+            var selection: TorrentFileSelection?
             switch item.source {
-            case .file(_, let data, _): added = try await client.add(metainfo: data, directory: item.destination, paused: true)
-            case .magnet(let link, _): added = try await client.add(link: link, directory: item.destination, paused: true)
+            case .file(_, let data, let info):
+                source = .metainfo(data)
+                selection = TorrentFileSelection(paths: info.files.map(\.path), wanted: item.wanted, priorities: item.priorities)
+            case .magnet(let link, _):
+                source = .magnet(link)
             }
-            if added.isDuplicate {
+            switch try await addTorrentChecked(source, to: item.destination, starts: item.startNow, choice: item.nameChoice,
+                                               files: selection) {
+            case .duplicate:
                 showToast(settings.t(.toastDuplicate, 1), systemImage: "doc.on.doc")
-                return true
+            case .added(_, .failed):
+                await refresh()
+                return false
+            case .added(_, .skipped):
+                showToast(settings.t(.toastSkipped, 1), systemImage: "forward")
+            case .added(_, .placed(let renamed?)):
+                showToast(settings.t(.toastTorrentKeptBoth, OpenSafety.visibleName(renamed.old), OpenSafety.visibleName(renamed.new)),
+                          systemImage: "doc.on.doc")
+            case .added:
+                showToast(settings.t(.toastAdded, 1), systemImage: "arrow.down.circle.fill")
             }
-            let id = TransferID(engine: .transmission, native: added.hash)
-            var source: String?
-            if case .magnet(let link, _) = item.source { source = link }
-            insertRecord(TransferRecord(id: id, name: added.name, status: .paused, source: source, directory: item.destination.path,
-                                        note: access ? nil : .waitingForFolderAccess,
-                                        staysPausedAfterFolderAccess: !access && !item.startNow))
-            saveRecords(force: true)
-            if case .file(_, _, let info) = item.source, item.wanted.contains(false) || item.priorities.contains(where: { $0 != .normal }) {
-                let daemonFiles = try await client.torrents(fields: ["hashString", "files"], hashes: [added.hash]).first
-                    .map { TransmissionMapper.detail(from: $0).files.map(\.path) } ?? []
-                let choice = TorrentFileChoice.mapped(paths: info.files.map(\.path), wanted: item.wanted, priorities: item.priorities,
-                                                      onto: daemonFiles)
-                try await client.set([added.hash], TorrentFileChoice.arguments(wanted: choice.wanted, priorities: choice.priorities))
-            }
-            if item.startNow, access { try await client.start([added.hash]) }
-            showToast(settings.t(.toastAdded, 1), systemImage: "arrow.down.circle.fill")
             await refresh()
             return true
         } catch {

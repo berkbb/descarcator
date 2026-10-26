@@ -31,12 +31,15 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     public var openWhenDone: Bool
     /// Klasör izni beklerken eklenen ve hemen başlatılması istenmeyen torrent (madde 23): izin gelince duraklatılmış kalır.
     public var staysPausedAfterFolderAccess: Bool
+    /// Torrent hazırlık klasöründe, adlarının hedefte denetlenmesini bekliyor (nil: denetlendi ya da torrent değil).
+    public var nameCheck: TorrentNameCheck?
 
     public init(id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,
                 source: String? = nil, directory: String? = nil, localPath: String? = nil, totalBytes: Int64? = nil,
                 completedBytes: Int64 = 0, addedAt: Date = Date(), finishedAt: Date? = nil, errorMessage: String? = nil,
                 note: TransferNote? = nil, quarantined: Bool = false, notified: Bool = false, sawIncomplete: Bool = false,
-                rclone: RcloneSpec? = nil, openWhenDone: Bool = false, staysPausedAfterFolderAccess: Bool = false) {
+                rclone: RcloneSpec? = nil, openWhenDone: Bool = false, staysPausedAfterFolderAccess: Bool = false,
+                nameCheck: TorrentNameCheck? = nil) {
         self.id = id
         self.name = name
         self.status = status
@@ -56,11 +59,12 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         self.rclone = rclone
         self.openWhenDone = openWhenDone
         self.staysPausedAfterFolderAccess = staysPausedAfterFolderAccess
+        self.nameCheck = nameCheck
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, status, direction, source, directory, localPath, totalBytes, completedBytes, addedAt, finishedAt
-        case errorMessage, note, quarantined, notified, sawIncomplete, rclone, openWhenDone, staysPausedAfterFolderAccess
+        case errorMessage, note, quarantined, notified, sawIncomplete, rclone, openWhenDone, staysPausedAfterFolderAccess, nameCheck
     }
 
     /// Eksik ya da bilinmeyen alanlar varsayılanlarla okunur (geriye dönük uyumluluk).
@@ -85,6 +89,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         rclone = try? container.decodeIfPresent(RcloneSpec.self, forKey: .rclone)
         openWhenDone = (try? container.decodeIfPresent(Bool.self, forKey: .openWhenDone)) ?? false
         staysPausedAfterFolderAccess = (try? container.decodeIfPresent(Bool.self, forKey: .staysPausedAfterFolderAccess)) ?? false
+        nameCheck = try? container.decodeIfPresent(TorrentNameCheck.self, forKey: .nameCheck)
     }
 
     /// Kaydın gösterilecek aktarımı (motor bu aktarımı bildirmediğinde).
@@ -101,8 +106,11 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     public mutating func update(from transfer: Transfer) {
         name = transfer.name
         if transfer.status != .completed || status != .completed { status = transfer.status }
-        if let directory = transfer.directory?.path { self.directory = directory }
-        if let path = transfer.localPath?.path { localPath = path }
+        // Ad denetimi bekleyen torrent motorda hazırlık klasöründedir: kayıt hedef klasörü tutar.
+        if nameCheck == nil {
+            if let directory = transfer.directory?.path { self.directory = directory }
+            if let path = transfer.localPath?.path { localPath = path }
+        }
         if let total = transfer.totalBytes { totalBytes = total }
         completedBytes = transfer.completedBytes
         if transfer.source != nil, source == nil { source = transfer.source }
@@ -110,7 +118,9 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         // Eksik veri görülen (ya da eşlerden veri alan) indirme bitince karantinaya alınır. Doğrulama (checking) eksik veri
         // göstermez: diskte tam olan, yeni eklenmiş bir torrent önce doğrulanır ve hemen bakılırsa bu sırada görülür
         // (reflexion 39); eşlerden gelen her bayt (`receivedBytes`) ise indirmedir, iki yenileme arasında biten indirme de.
-        if (!transfer.status.isDone && transfer.status != .checking) || transfer.receivedBytes > 0 { sawIncomplete = true }
+        // Ad denetimi bekleyen torrent henüz hedefte değildir (hazırlık klasöründe, verisi orada denetlenmedi): hedefteki
+        // veriyi "indirilmiş" saymaz (reflexion 46).
+        if nameCheck == nil, (!transfer.status.isDone && transfer.status != .checking) || transfer.receivedBytes > 0 { sawIncomplete = true }
         // Motorun bilmediği notlar korunur: duraklatılınca baştan aktarılacak dosya (duraklatılmışken) ve klasör izni bekleyen
         // aktarım (uygulama izni verip aktarımı başlatana kadar; durdurulmuş bir torrent "bitmiş" de görünebilir).
         if note == .waitingForFolderAccess { return }

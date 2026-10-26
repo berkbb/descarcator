@@ -383,6 +383,17 @@ func runInTerminal(_ setup: String, _ command: String, rclone: URL) async throws
     try await OneShot.run(URL(fileURLWithPath: "/bin/zsh"), arguments: ["-f", "-c", setup + "\n" + command, "zsh", rclone.path], timeout: 60)
 }
 
+/// Diskteki verisi bu torrentin olan .torrent dosyasını "var olan veriyi kullan" seçimiyle ekler (ekleme penceresindeki açık
+/// seçim; doğrudan eklemeler aynı adı "ikisini de tut" ile yeni bir adla indirir).
+@MainActor
+func addSeeding(_ model: AppModel, _ torrent: URL, directory: URL) async throws {
+    let outcome = try await model.addTorrentChecked(.metainfo(try Data(contentsOf: torrent)), to: directory, starts: true, choice: .useExisting)
+    guard case .added(_, .placed(renamed: nil)) = outcome else {
+        Issue.record("eklenmedi: \(outcome)")
+        return
+    }
+}
+
 /// Tek dosyalık, izleyicisiz bir .torrent üretir.
 func makeTorrent(name: String, data: Data, pieceLength: Int = 16 << 10) -> Data {
     func string(_ text: String) -> Data { bytes(Data(text.utf8)) }
@@ -459,9 +470,12 @@ struct AppModelTests {
         let torrentFile = fixture.root.appendingPathComponent("seed.torrent")
         try makeTorrent(name: "seed.bin", data: payload).write(to: torrentFile)
 
-        // Finder'dan açılan .torrent önce ekleme penceresine gelir (madde 23); "Ekle" ile eklenir.
+        // Finder'dan açılan .torrent önce ekleme penceresine gelir (madde 23); "Ekle" ile eklenir. Ad klasörde kullanıldığı
+        // için pencere bunu gösterir; diskteki veri bu torrentindir: "Var olan veriyi kullan".
         model.open([torrentFile])
         #expect(model.addTorrentRequest?.items.map(\.displayName) == ["seed.bin"])
+        #expect(model.currentPendingTorrent?.conflict == TorrentNameConflict(name: "seed.bin", isFile: true, existingFiles: 1, totalFiles: 1))
+        model.updateCurrentPendingTorrent { $0.nameChoice = .useExisting }
         await model.addCurrentPendingTorrent()
         #expect(model.addTorrentRequest == nil)
         let seeding = await waitUntil(model) { model.transfers.first?.status == .seeding }

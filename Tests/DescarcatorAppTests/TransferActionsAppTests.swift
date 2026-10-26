@@ -136,11 +136,16 @@ struct TransferActionsAppTests {
 
     /// Verisi diskte olmayan (indirilecek) ya da olan (gönderilecek) izleyicisiz torrent.
     static func torrent(_ fixture: Fixture, _ name: String, seeded: Bool) throws -> ClassifiedLink {
+        try #require(LinkClassifier.classify(try torrentFile(fixture, name, seeded: seeded).path))
+    }
+
+    /// Gönderilecek torrentin verisi diskte: "var olan veriyi kullan" ile eklenir (`addSeeding`).
+    static func torrentFile(_ fixture: Fixture, _ name: String, seeded: Bool) throws -> URL {
         let payload = Data((0..<400_000).map { UInt8(truncatingIfNeeded: $0 &* 13 &+ name.count) })
         if seeded { try payload.write(to: fixture.downloads.appendingPathComponent(name)) }
         let file = fixture.root.appendingPathComponent("\(name).torrent")
         try makeTorrent(name: name, data: payload).write(to: file)
-        return try #require(LinkClassifier.classify(file.path))
+        return file
     }
 
     /// Aktarım motorun listesinde mi (aria2: kaldırılmamış GID, Transmission: torrent).
@@ -210,7 +215,7 @@ struct TransferActionsAppTests {
         let www = try Self.folder(fixture, "www", files: ["a1.bin": 20_000_000, "a2.bin": 20_000_000, "a3.bin": 20_000_000])
         let (_, port) = try await fixture.serve(www)
         for name in ["a1.bin", "a2.bin", "a3.bin"] { _ = await model.add([try Self.link(port, name)], directory: fixture.downloads) }
-        _ = await model.add([try Self.torrent(fixture, "seed.bin", seeded: true)], directory: fixture.downloads)
+        try await addSeeding(model, try Self.torrentFile(fixture, "seed.bin", seeded: true), directory: fixture.downloads)
         for name in ["t1.bin", "t2.bin"] { _ = await model.add([try Self.torrent(fixture, name, seeded: false)], directory: fixture.downloads) }
         let served = try Self.folder(fixture, "server", files: ["r1.bin": 12_000_000, "r2.bin": 12_000_000])
         try await Self.browse(fixture, served, count: 2)
@@ -338,8 +343,8 @@ struct TransferActionsAppTests {
             }
         }
         // Transmission: gönderilen, göndermesi durdurulmuş (bitti) ve eşi olmadığı için inmeyen torrent.
-        _ = await model.add([try Self.torrent(fixture, "gonder.bin", seeded: true)], directory: fixture.downloads)
-        _ = await model.add([try Self.torrent(fixture, "bitti-torrent.bin", seeded: true)], directory: fixture.downloads)
+        try await addSeeding(model, try Self.torrentFile(fixture, "gonder.bin", seeded: true), directory: fixture.downloads)
+        try await addSeeding(model, try Self.torrentFile(fixture, "bitti-torrent.bin", seeded: true), directory: fixture.downloads)
         _ = await model.add([try Self.torrent(fixture, "bekle.bin", seeded: false)], directory: fixture.downloads)
         #expect(await waitUntil(model) { Self.status(model, "bitti-torrent.bin") == .seeding })
         let finishedTorrent = try Self.id(model, "bitti-torrent.bin")
@@ -477,7 +482,7 @@ struct TransferActionsAppTests {
         #expect(FileManager.default.fileExists(atPath: fixture.downloads.appendingPathComponent("b3.bin").path))
 
         // Gönderilen torrent: sorulur; "Kaldır" Transmission'dan kaldırır, veri yerinde.
-        _ = await model.add([try Self.torrent(fixture, "paylasim.bin", seeded: true)], directory: fixture.downloads)
+        try await addSeeding(model, try Self.torrentFile(fixture, "paylasim.bin", seeded: true), directory: fixture.downloads)
         #expect(await waitUntil(model) { Self.status(model, "paylasim.bin") == .seeding })
         let seed = try Self.id(model, "paylasim.bin")
         model.requestRemoveFromList([seed])

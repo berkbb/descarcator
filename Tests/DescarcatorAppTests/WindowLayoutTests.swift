@@ -169,9 +169,10 @@ import Testing
         }
     }
 
-    /// Torrent ekleme penceresi (madde 23): çok dosyalı uzun adlı bir .torrent (sırada üç torrent) ve bir magnet bağlantısı,
-    /// her dilde küçük ekran yüksekliklerinde ve birkaç ana pencere genişliğinde istisnasız düzenlenir, ekrana sığar ve
-    /// sabit genişliğini aşmaz.
+    /// Torrent ekleme penceresi (madde 23): çok dosyalı uzun adlı bir .torrent (sırada üç torrent), adı klasörde kullanılan
+    /// aynı torrent (çakışma bölümü, "yerine koy" seçili; reflexion episode 46) ve ad seçimli bir magnet bağlantısı, her dilde
+    /// küçük ekran yüksekliklerinde ve birkaç ana pencere genişliğinde istisnasız düzenlenir, ekrana sığar ve sabit
+    /// genişliğini aşmaz.
     @Test(arguments: ["tr", "en", "ro"])
     func addTorrentSheetFitsSmallScreens(language: String) async {
         await LayoutProcessSlots.shared.acquire()
@@ -179,12 +180,14 @@ import Testing
         await #expect(processExitsWith: .success) { [language] in
             DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
             let code = await MainActor.run {
-                WindowLayoutHarness.firstFailure([560, 640, 760].flatMap { height in [false, true].map { magnet in
-                    ("\(height) magnet=\(magnet)", {
-                        WindowLayoutHarness.runAddTorrentSheet(language: language, magnet: magnet, screenHeight: CGFloat(height),
-                                                               widths: [860, 1120, 1400])
-                    })
-                } })
+                WindowLayoutHarness.firstFailure([560, 640, 760].flatMap { height in
+                    WindowLayoutHarness.AddTorrentCase.allCases.map { kind in
+                        ("\(height) \(kind)", {
+                            WindowLayoutHarness.runAddTorrentSheet(language: language, kind: kind, screenHeight: CGFloat(height),
+                                                                   widths: [860, 1120, 1400])
+                        })
+                    }
+                })
             }
             exit(code)
         }
@@ -1029,7 +1032,14 @@ enum WindowLayoutHarness {
 
     /// Ekleme penceresi açık ana pencere. - Returns: 0 başarı; 2 ayarlar; 3 sayfa açılmadı; 4 sayfa ekrandan yüksek;
     /// 6 sayfa ya da içeriği sabit genişliğinden geniş.
-    static func runAddTorrentSheet(language: String, magnet: Bool, screenHeight: CGFloat, widths: [Int]) -> Int32 {
+    enum AddTorrentCase: CaseIterable {
+        case file
+        case conflict
+        case magnet
+    }
+
+    static func runAddTorrentSheet(language: String, kind: AddTorrentCase, screenHeight: CGFloat, widths: [Int]) -> Int32 {
+        let magnet = kind == .magnet
         let suite = "DescarcatorLayout-\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
         let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
@@ -1054,6 +1064,11 @@ enum WindowLayoutHarness {
             : PendingTorrent(source: .file(URL(fileURLWithPath: "/tmp/x.torrent"), Data(), TorrentMetainfo(name: long, files: files, isPrivate: true)),
                              destination: destination, startNow: true)
         if !magnet { item.wanted[2] = false; item.priorities[1] = .high }
+        if kind == .conflict {
+            item.conflict = TorrentNameConflict(name: long, isFile: false, existingFiles: 12, totalFiles: files.count)
+            item.keptBothName = long + " 2"
+            item.nameChoice = .replace
+        }
         let others = (0..<2).map { _ in item }
         _ = NSApplication.shared
         let controller = NSHostingController(rootView: ContentView().environment(model).environment(settings)
@@ -1088,7 +1103,7 @@ enum WindowLayoutHarness {
             view.cacheDisplay(in: view.bounds, to: rep)
             try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory)
-                .appendingPathComponent("\(language)-add-torrent-\(magnet ? "magnet" : "file")-\(Int(screenHeight)).png"))
+                .appendingPathComponent("\(language)-add-torrent-\(kind)-\(Int(screenHeight)).png"))
         }
         return 0
     }

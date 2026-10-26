@@ -79,6 +79,105 @@ import Testing
         await daemon.stop()
     }
 
+    /// Reflexion episode 46: hedef klasörde torrentle aynı adlı ama başka içerikli bir dosya varken Transmission 4.1.4
+    /// - duraklatılmış eklemede onu hemen doğrular ve ".part" olarak yeniden adlandırır;
+    /// - `torrent-rename-path` ile kullanıcının dosyasını da taşır;
+    /// - `rename-partial-files` kapalıyken adını bırakır ama başlayan torrent içeriğinin üzerine yazar (ayar tek başına yetmez);
+    /// - duraklatılmış magnette bilgi almaz (dosyaya dokunmaz), çalışan magnette bilgi gelir gelmez dosyayı ".part" yapar.
+    /// Torrent önce boş bir hazırlık klasörüyle eklenip orada yeniden adlandırılır ve `move: false` ile hedefe alınırsa
+    /// kullanıcının dosyasına hiç dokunulmaz, torrent yeni adla iner (uygulamanın yolu).
+    @Test(.enabled(if: vendoredEngine(.transmission) != nil))
+    func transmissionTouchesSameNamedFilesUnlessAddedElsewhere() async throws {
+        let workspace = try Workspace("torrent-names")
+        try await Self.withSwarm(workspace) { seeder, leecher in
+            let payload = pseudoRandomData(count: 300_000, seed: 21)
+            let other = pseudoRandomData(count: 300_000, seed: 22)
+            let torrent = TorrentFixture.make(name: "film.bin", data: payload)
+            let hash = try #require(try TorrentMetainfo.parse(torrent).infoHash)
+            try workspace.write("seeder/downloads/film.bin", payload)
+            _ = try await seeder.client.add(metainfo: torrent, directory: seeder.downloads)
+            #expect(await eventually { (try? await seeder.client.torrents())?.compactMap(TransmissionMapper.transfer).first?.status == .seeding })
+            // Her adım kendi alan daemon'uyla: aynı oturumda kaldırılıp yeniden eklenen torrent gönderenden bir dakikada
+            // veri alamadı (ayrı daemon'la birkaç saniye).
+            func step(_ name: String, _ body: (TransmissionClient, Daemon) async throws -> Void) async throws {
+                let daemon = try await Self.startDaemon(workspace, name: name)
+                do { try await body(daemon.client, daemon) } catch {
+                    await daemon.stop()
+                    throw error
+                }
+                await daemon.stop()
+            }
+            func folder(_ daemon: Daemon, _ name: String) throws -> URL {
+                let url = daemon.downloads.appendingPathComponent(name, isDirectory: true)
+                try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+                try other.write(to: url.appendingPathComponent("film.bin"))
+                return url
+            }
+            func names(_ folder: URL) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
+            func metadata(_ client: TransmissionClient) async -> Double {
+                (try? await client.torrents(fields: ["hashString", "metadataPercentComplete"]).first?["metadataPercentComplete"]?.double) ?? -1
+            }
+            let magnet = "magnet:?xt=urn:btih:\(hash)&dn=film.bin"
+
+            // Duraklatılmış ekleme: kullanıcının dosyası ".part" olur (içerik aynı kalır); yeniden adlandırma onu da taşır.
+            let client = leecher.client
+            let paused = try folder(leecher, "duraklatilmis")
+            _ = try await client.add(metainfo: torrent, directory: paused, paused: true)
+            #expect(await eventually { names(paused) == ["film.bin.part"] })
+            #expect(try Data(contentsOf: paused.appendingPathComponent("film.bin.part")) == other)
+            #expect(try await client.renamePath(hash, path: "film.bin", to: "film 2.bin") == "film 2.bin")
+            #expect(await eventually { names(paused) == ["film 2.bin.part"] })
+
+            // `rename-partial-files` kapalı: ad kalır, başlayan torrent içeriğin üzerine yazar.
+            try await step("ad-kalir") { client, daemon in
+                try await client.setSession(["rename-partial-files": false])
+                let kept = try folder(daemon, "ad-kalir")
+                try LocalPeers.introduce(peerPort: seeder.peerPort, hash: hash, configDirectory: daemon.configDirectory)
+                _ = try await client.add(metainfo: torrent, directory: kept, paused: true)
+                try await Task.sleep(for: .seconds(1))
+                let untouched = try Data(contentsOf: kept.appendingPathComponent("film.bin"))
+                #expect(names(kept) == ["film.bin"] && untouched == other)
+                try await client.start([hash])
+                #expect(await eventually(timeout: 60) { (try? Data(contentsOf: kept.appendingPathComponent("film.bin"))) == payload },
+                        "ad değişmese de içerik torrentinkiyle değişir")
+            }
+
+            // Magnet: duraklatılmışken bilgi gelmez; başlatılınca bilgiyle birlikte dosya ".part" olur.
+            try await step("magnet") { client, daemon in
+                let magnetFolder = try folder(daemon, "magnet")
+                try LocalPeers.introduce(peerPort: seeder.peerPort, hash: hash, configDirectory: daemon.configDirectory)
+                _ = try await client.add(link: magnet, directory: magnetFolder, paused: true)
+                try await Task.sleep(for: .seconds(3))
+                #expect(await metadata(client) == 0 && names(magnetFolder) == ["film.bin"])
+                try await client.start([hash])
+                #expect(await eventually { await metadata(client) == 1 })
+                #expect(await eventually { names(magnetFolder).contains("film.bin.part") }, "bilgi gelince dosya yeniden adlandırılır")
+            }
+
+            // Hazırlık klasörüyle: bilgi gelince durdurulur, orada yeniden adlandırılır, `move: false` ile hedefe alınır.
+            try await step("guvenli") { client, daemon in
+                let safe = try folder(daemon, "guvenli")
+                let staging = daemon.configDirectory.appendingPathComponent("adding/deneme", isDirectory: true)
+                try LocalPeers.introduce(peerPort: seeder.peerPort, hash: hash, configDirectory: daemon.configDirectory)
+                _ = try await client.add(link: magnet, directory: staging, paused: false)
+                #expect(await eventually { await metadata(client) == 1 })
+                // Durdurma ertelenir: beklenmeden gönderilen başlatma kaybolurdu.
+                try await client.stopAndWait([hash])
+                #expect(try await client.renamePath(hash, path: "film.bin", to: "film 2.bin") == "film 2.bin")
+                try await client.setLocation([hash], to: safe)
+                if FileManager.default.fileExists(atPath: staging.path) {
+                    try FileManager.default.removeItem(at: staging)
+                    try await client.verify([hash])
+                }
+                #expect(names(safe) == ["film.bin"])
+                try await client.start([hash])
+                #expect(await eventually(timeout: 60) { (try? Data(contentsOf: safe.appendingPathComponent("film 2.bin"))) == payload })
+                #expect(names(safe) == ["film 2.bin", "film.bin"])
+                #expect(try Data(contentsOf: safe.appendingPathComponent("film.bin")) == other, "kullanıcının dosyası bayt bayt aynı")
+            }
+        }
+    }
+
     /// Gönderen ve alan daemon'u başlatır, gövdeyi çalıştırır ve gövde hata verse de ikisini durdurur (yetim kalmaz).
     static func withSwarm(_ workspace: Workspace, _ body: (Daemon, Daemon) async throws -> Void) async throws {
         let seeder = try await startDaemon(workspace, name: "seeder")

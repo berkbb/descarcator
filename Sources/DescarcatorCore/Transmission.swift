@@ -103,6 +103,20 @@ public actor TransmissionClient {
     public func start(_ hashes: [String]?) async throws { try await call("torrent-start", Self.ids(hashes)) }
     public func stop(_ hashes: [String]?) async throws { try await call("torrent-stop", Self.ids(hashes)) }
     public func verify(_ hashes: [String]) async throws { try await call("torrent-verify", Self.ids(hashes)) }
+
+    /// Durdurur ve torrent gerçekten durana kadar bekler. Transmission 4.1.4 çalışan torrenti hemen durdurmaz (durum bir
+    /// süre "indiriyor" kalır); bu arada gönderilen `torrent-start` önce işlenir, ardından bekleyen durdurma torrenti yine
+    /// durdurur ve başlatma kaybolur (reflexion episode 46).
+    public func stopAndWait(_ hashes: [String], timeout: TimeInterval = 10) async throws {
+        guard !hashes.isEmpty else { return }
+        try await stop(hashes)
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let statuses = try await torrents(fields: ["hashString", "status"], hashes: hashes).map { $0["status"]?.int ?? 0 }
+            if statuses.allSatisfy({ $0 == 0 }) { return }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+    }
     public func reannounce(_ hashes: [String]) async throws { try await call("torrent-reannounce", Self.ids(hashes)) }
 
     /// Torrenti listeden kaldırır. Veriyi daemon hiçbir zaman silmez (`delete-local-data` her zaman false);
@@ -143,6 +157,23 @@ public actor TransmissionClient {
     public func setPriority(_ hash: String, indices: [Int], priority: TorrentPriority) async throws {
         guard !indices.isEmpty else { return }
         try await set([hash], [priority.rpcKey: TorrentFileChoice.indices(indices)])
+    }
+
+    /// Torrentin içindeki bir yolu yeniden adlandırır (`torrent-rename-path`). Transmission diskte o yolda bir öğe (ya da
+    /// ".part" dosyası) bulursa onu da taşır: kullanıcının aynı adlı öğesini taşımasın diye yalnızca torrent henüz boş bir
+    /// hazırlık klasöründeyken çağrılır (`AppModel.finishNameCheck`).
+    /// - Returns: Transmission'ın kullandığı yeni ad.
+    @discardableResult
+    public func renamePath(_ hash: String, path: String, to name: String) async throws -> String {
+        let result = try await call("torrent-rename-path", ["ids": [.string(hash)], "path": .string(path), "name": .string(name)])
+        return result["name"]?.string ?? name
+    }
+
+    /// Torrentin klasörünü değiştirir (`torrent-set-location`). `move: false` hiçbir dosyaya dokunmaz, yalnızca yolu yazar;
+    /// dosya taşıyan `move: true` kullanılmaz.
+    public func setLocation(_ hashes: [String], to directory: URL) async throws {
+        guard !hashes.isEmpty else { return }
+        try await call("torrent-set-location", ["ids": .array(hashes.map(JSONValue.string)), "location": .string(directory.path), "move": false])
     }
 
     /// Daemon'u düzgünce kapatır (durum dosyalarını yazar).

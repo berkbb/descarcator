@@ -116,6 +116,9 @@ public enum LKey: String, CaseIterable, Sendable {
     // Torrent ekleme penceresi
     case addTorrentTitle, addTorrentQueue, addTorrentFilesSummary, addTorrentSelected, addTorrentDeselectAll
     case addTorrentNoFiles, addTorrentMagnetNote, addTorrentPrivate, addTorrentStartNow, addTorrentAdd, addTorrentSkip
+    case addTorrentNameInUse, addTorrentNameInUseFiles, addTorrentKeepBoth, addTorrentNameSkip, addTorrentUseExisting
+    case addTorrentMagnetNameLabel, torrentNameKeepBothShort, torrentNameSkipShort, torrentNameUseExistingShort
+    case toastTorrentKeptBoth, toastTorrentKeptBothMany, toastTorrentNameSkipped, torrentReplaceTrashFailed
     case settingsAddingTorrents, settingsStartAdded, settingsShowAddWindow, settingsShowAddWindowNote
     // Torrent oluşturma
     case menuCreateTorrent, createTorrentTitle, createTorrentSubtitle, createTorrentSource, createTorrentNoSource

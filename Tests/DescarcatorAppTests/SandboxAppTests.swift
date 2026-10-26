@@ -109,7 +109,7 @@ extension AppModelTests {
         try first.write(to: fixture.downloads.appendingPathComponent("first.bin"))
         let firstTorrent = fixture.root.appendingPathComponent("first.torrent")
         try makeTorrent(name: "first.bin", data: first).write(to: firstTorrent)
-        #expect(await model.add([try #require(LinkClassifier.classify(firstTorrent.path))], directory: fixture.downloads).isEmpty)
+        try await addSeeding(model, firstTorrent, directory: fixture.downloads)
         #expect(await waitUntil(model) { model.transfers.first?.status == .seeding })
         let firstPID = await model.transmission.pid
 
@@ -119,7 +119,7 @@ extension AppModelTests {
         try second.write(to: other.appendingPathComponent("second.bin"))
         let secondTorrent = fixture.root.appendingPathComponent("second.torrent")
         try makeTorrent(name: "second.bin", data: second).write(to: secondTorrent)
-        #expect(await model.add([try #require(LinkClassifier.classify(secondTorrent.path))], directory: other).isEmpty)
+        try await addSeeding(model, secondTorrent, directory: other)
         #expect(await model.transmission.pid != firstPID)
         #expect(await waitUntil(model) { model.transfers.count == 2 && model.transfers.allSatisfy { $0.status == .seeding } })
         #expect(model.activeSandboxes[.transmission]?.allowsWriting(into: other) == true)

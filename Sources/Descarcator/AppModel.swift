@@ -307,6 +307,8 @@ final class AppModel {
     var addLinksRequest: AddLinksRequest?
     /// Torrent ekleme penceresi (madde 23): sıradaki .torrent dosyaları ve magnet bağlantıları.
     var addTorrentRequest: AddTorrentRequest?
+    /// Adları şu an hedef klasörde denetlenen torrentler (aynı torrent iki kez denetlenmesin).
+    @ObservationIgnored var nameChecksInFlight: Set<TransferID> = []
     /// Torrent oluşturma penceresi (madde 5).
     var createTorrentRequest: CreateTorrentRequest?
     /// Süren oluşturma (pencerenin İptal düğmesi durdurur).
@@ -386,6 +388,8 @@ final class AppModel {
             records[id]?.rclone?.jobID = nil
         }
         rebuildTransfers()
+        // Bekleyen torrentlerin kullanmadığı hazırlık klasörleri (motor başlamadan).
+        removeUnusedStagingFolders()
 
         // Üç motor aynı anda başlatılır; bu arada önceki oturumdan kalan ölü Finder birimleri (rclone'u ölmüş NFS
         // bağlamaları Finder'ı askıda bırakır) zorla kaldırılır.
@@ -587,6 +591,7 @@ final class AppModel {
         }
 
         merge(live: live, liveEngines: liveEngines)
+        checkPendingNames(live: live)
         await reconcileSandboxGrants()
         await startQueuedRcloneTransfers()
         await updateSessions()
@@ -613,7 +618,8 @@ final class AppModel {
             let wasDone = record.status.isDone && record.finishedAt != nil
             let previous = record
             record.update(from: transfer)
-            if transfer.status.isDone, !wasDone {
+            // Ad denetimi bekleyen torrent hazırlık klasöründedir: oradaki veri silinip hedefte yeniden doğrulanır, bitmiş sayılmaz.
+            if transfer.status.isDone, !wasDone, record.nameCheck == nil {
                 record.finishedAt = record.finishedAt ?? transfer.finishedAt ?? now
                 complete(&record, transfer: transfer)
             }
@@ -653,6 +659,11 @@ final class AppModel {
                 if transfer.source == nil { transfer.source = record.source }
                 if transfer.status == .failed, transfer.noteKey == nil { transfer.noteKey = record.note }
                 if transfer.noteKey == nil, record.note == .waitingForFolderAccess { transfer.noteKey = .waitingForFolderAccess }
+                if record.nameCheck != nil {
+                    // Motor torrenti hazırlık klasöründe görür; gösterilen klasör hedeftir, dosya henüz yoktur.
+                    transfer.directory = record.directory.map { URL(fileURLWithPath: $0, isDirectory: true) }
+                    transfer.localPath = nil
+                }
                 result.append(transfer)
             } else if id.engine == .rclone, let progress = rcloneProgress[id] {
                 var transfer = record.transfer
@@ -863,6 +874,8 @@ final class AppModel {
         var failed: [ClassifiedLink] = []
         var added = 0
         var duplicates = 0
+        // Adı klasörde kullanılan ve yeni adla eklenen torrentler.
+        var keptBoth: [NameCheckOutcome.Renamed] = []
         // Kum havuzu klasöre henüz izin vermiyorsa (motor meşgul) aktarım duraklatılmış eklenir ve klasör izni bekler.
         var waits: [EngineKind: Bool] = [:]
         for kind in Set(links.compactMap { Self.engine(for: $0.kind) }) {
@@ -886,22 +899,25 @@ final class AppModel {
                                                     source: link.text, directory: directory.path, note: note(.aria2), sawIncomplete: true))
                     }
                 case .magnet, .torrentURL, .torrentFile:
-                    guard let client = await transmission.client else { throw EngineError.notFound(.transmission) }
-                    // "Eklenen torrentleri hemen başlat" kapalıysa duraklatılmış eklenir (klasör izni gelince de öyle kalır).
-                    let starts = settings.startAddedTorrents
-                    let paused = waits[.transmission] == true || !starts
-                    let result = link.kind == .torrentFile
-                        ? try await client.add(metainfo: try Self.readSmallFile(URL(fileURLWithPath: link.text)), directory: directory,
-                                               paused: paused)
-                        : try await client.add(link: link.text, directory: directory, paused: paused)
-                    if result.isDuplicate {
+                    // Hazırlık klasörüyle eklenir, adları klasörde denetlenir; ad kullanılıyorsa "ikisini de tut" uygulanır
+                    // ve söylenir. "Eklenen torrentleri hemen başlat" kapalıysa duraklatılmış kalır (klasör izni gelince de).
+                    let source: TorrentAddSource = switch link.kind {
+                    case .torrentFile: .metainfo(try Self.readSmallFile(URL(fileURLWithPath: link.text)))
+                    case .magnet: .magnet(link.text)
+                    default: .url(link.text)
+                    }
+                    switch try await addTorrentChecked(source, to: directory, starts: settings.startAddedTorrents) {
+                    case .duplicate:
                         duplicates += 1
                         continue
+                    case .added(_, .failed):
+                        failed.append(link)
+                        continue
+                    case .added(_, .placed(let renamed?)):
+                        keptBoth.append(renamed)
+                    case .added:
+                        break
                     }
-                    insertRecord(TransferRecord(id: TransferID(engine: .transmission, native: result.hash), name: result.name,
-                                                status: .fetchingMetadata, source: link.kind == .torrentFile ? nil : link.text,
-                                                directory: directory.path, note: note(.transmission),
-                                                staysPausedAfterFolderAccess: waits[.transmission] == true && !starts))
                 case .unsupported:
                     failed.append(link)
                     continue
@@ -914,6 +930,11 @@ final class AppModel {
         }
         if added > 0 { showToast(settings.t(.toastAdded, added), systemImage: "arrow.down.circle.fill") }
         if duplicates > 0 { showToast(settings.t(.toastDuplicate, duplicates), systemImage: "doc.on.doc") }
+        if let renamed = keptBoth.first {
+            showToast(keptBoth.count == 1
+                ? settings.t(.toastTorrentKeptBoth, OpenSafety.visibleName(renamed.old), OpenSafety.visibleName(renamed.new))
+                : settings.t(.toastTorrentKeptBothMany, keptBoth.count), systemImage: "doc.on.doc")
+        }
         saveRecords(force: true)
         await refresh()
         return failed
@@ -934,6 +955,13 @@ final class AppModel {
             existing.status = record.status
             existing.note = record.note
             existing.staysPausedAfterFolderAccess = record.staysPausedAfterFolderAccess
+            if record.nameCheck != nil {
+                // Yenileme torrenti bu kayıttan önce gördüyse kayıt hazırlık klasörünü göstermesin.
+                existing.nameCheck = record.nameCheck
+                existing.directory = record.directory
+                existing.localPath = nil
+                existing.source = existing.source ?? record.source
+            }
             records[record.id] = existing
         } else {
             records[record.id] = record
@@ -1044,7 +1072,14 @@ final class AppModel {
                     case .transmission:
                         // Elle sürdürülen torrent klasör izni gelince başlar.
                         records[transfer.id]?.staysPausedAfterFolderAccess = false
-                        if await !mustWaitForFolderAccess(transfer) { try await transmission.client?.start([transfer.id.native]) }
+                        if records[transfer.id]?.nameCheck != nil {
+                            // Bilgisini bekleyen magnet hazırlık klasöründe başlar; adları denetlenince de başlatılır.
+                            records[transfer.id]?.nameCheck?.starts = true
+                            recordsDirty = true
+                            try await transmission.client?.start([transfer.id.native])
+                        } else if await !mustWaitForFolderAccess(transfer) {
+                            try await transmission.client?.start([transfer.id.native])
+                        }
                     case .rclone:
                         records[transfer.id]?.status = .queued
                         records[transfer.id]?.errorMessage = nil
@@ -1098,6 +1133,8 @@ final class AppModel {
         Task {
             // Klasör izni bekleyen aktarımlar duraklatılmış kalır (motor onlara henüz yazamaz).
             let waiting = Set(records.values.filter { $0.note == .waitingForFolderAccess }.map(\.id))
+            // Bilgisini bekleyen magnetler de: adları denetlenince başlarlar.
+            for id in records.keys where records[id]?.nameCheck != nil { records[id]?.nameCheck?.starts = true }
             if waiting.contains(where: { $0.engine == .aria2 }) {
                 for transfer in transfers where transfer.engine == .aria2 && transfer.status == .paused && !waiting.contains(transfer.id) {
                     try? await aria2.client?.unpause(transfer.id.native)
@@ -1177,7 +1214,13 @@ final class AppModel {
     private func detachFromEngine(_ transfer: Transfer) async {
         switch transfer.engine {
         case .aria2: try? await aria2.client?.remove(transfer.id.native)
-        case .transmission: try? await transmission.client?.remove([transfer.id.native])
+        case .transmission:
+            try? await transmission.client?.remove([transfer.id.native])
+            // Ad denetimi bekleyen torrentin hazırlık klasörü yalnızca uygulamanın verisidir.
+            if let staging = records[transfer.id]?.nameCheck?.staging {
+                removeStagingFolder(staging)
+                records[transfer.id]?.nameCheck = nil
+            }
         case .rclone:
             let job = records[transfer.id]?.rclone?.jobID
             records[transfer.id]?.rclone?.jobID = nil
