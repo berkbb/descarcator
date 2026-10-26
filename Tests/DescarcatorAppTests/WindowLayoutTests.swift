@@ -21,6 +21,8 @@ import Testing
     @Test(arguments: ["tr", "en", "ro"], WindowLayoutHarness.Scenario.allCases)
     func remoteBrowserAndSignInSheetLayOutAtEveryWidth(language: String, scenario: WindowLayoutHarness.Scenario) async {
         let widths = Self.widths
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language, scenario, widths = widths as [Int]] in
             // Düzen istisnasız döngüye girerse test takılmaz: süreç 97 koduyla biter.
             DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
@@ -34,6 +36,8 @@ import Testing
     @Test(arguments: [WindowLayoutHarness.Scenario.firstPageS3UploadDefaults, .firstPageKeystone3, .firstPageICloud,
                       .firstPageSharePoint, .editSignInConnection], [560, 640, 760])
     func connectionSheetFitsSmallScreens(scenario: WindowLayoutHarness.Scenario, screenHeight: Int) async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [scenario, screenHeight] in
             DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
             let code = await MainActor.run {
@@ -46,6 +50,8 @@ import Testing
     /// Çıkarken yükleme bekleme penceresi (madde 44): sabit genişlikte, uzun hata metniyle de küçük ekranlara sığar.
     @Test(arguments: ["tr", "en", "ro"], [560, 640, 760])
     func quitUploadsPanelFitsSmallScreens(language: String, screenHeight: Int) async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language, screenHeight] in
             DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
             let code = await MainActor.run { WindowLayoutHarness.runQuitPanel(language: language, screenHeight: CGFloat(screenHeight)) }
@@ -57,6 +63,8 @@ import Testing
     /// son açılanlar, uzun adlar) gerçek bir AppKit penceresinde istisnasız düzenlenir ve genişliklerini aşmaz.
     @Test(arguments: ["tr", "en", "ro"])
     func fixedWidthVolumeViewsLayOut(language: String) async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language] in
             DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
             let code = await MainActor.run { WindowLayoutHarness.runFixedWidthViews(language: language) }
@@ -69,6 +77,8 @@ import Testing
     @Test(arguments: ["tr", "en", "ro"], [false, true])
     func transferRowButtonsStayInsideAtEveryWidth(language: String, inspector: Bool) async {
         let widths = Self.widths
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language, inspector, widths = widths as [Int]] in
             DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
             let code = await MainActor.run { WindowLayoutHarness.runTransferRows(language: language, inspector: inspector, widths: widths) }
@@ -85,6 +95,8 @@ import Testing
     @Test(arguments: ["tr", "en", "ro"], WindowLayoutHarness.InspectorScenario.allCases)
     func inspectorNeverLoopsTheWindowLayout(language: String, scenario: WindowLayoutHarness.InspectorScenario) async {
         let widths = Self.widths
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language, scenario, widths = widths as [Int]] in
             DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
             let code = await MainActor.run { WindowLayoutHarness.runInspector(language: language, scenario: scenario, widths: widths) }
@@ -99,6 +111,8 @@ import Testing
     func columnLimitsLeaveRoomForTheContent(language: String) async {
         let (required, minWidth) = await MainActor.run { (MainWindowLayout.widestColumnsRequirement, MainWindowLayout.minWidth) }
         #expect(required <= minWidth)
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language] in
             DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
             let code = await MainActor.run { WindowLayoutHarness.runContentMinimums(language: language) }
@@ -112,6 +126,8 @@ import Testing
     @Test(arguments: ["tr", "en", "ro"])
     func sidebarFiltersChangeTheContentWhenClicked(language: String) async {
         let widths = Self.widths
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language, widths = widths as [Int]] in
             DispatchQueue.global().asyncAfter(deadline: .now() + 90) { _exit(97) }
             let code = await MainActor.run { WindowLayoutHarness.runFilterClicks(language: language, widths: widths) }
@@ -123,6 +139,8 @@ import Testing
     /// Ayarlar penceresinin genişliğinde (600 nk) ve çevresindeki genişliklerde istisnasız düzenlenir.
     @Test(arguments: ["tr", "en", "ro"])
     func engineSettingsWithSandboxLayOut(language: String) async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language] in
             DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
             let code = await MainActor.run { WindowLayoutHarness.runEngineSettings(language: language, widths: [520, 600, 760]) }
@@ -132,13 +150,21 @@ import Testing
 
     /// Ayrıntılar'ın torrent sekmeleri (madde 4): Bilgi, Dosyalar (seçim ve öncelik), Eşler ve İzleyiciler, uzun dosya
     /// adları, IPv6 eşleri ve uzun izleyici hatalarıyla her pencere genişliğinde istisnasız düzenlenir; içerik en dar
-    /// denetçi genişliğine (270 nk) ve o anki denetçi genişliğine sığar.
-    @Test(arguments: ["tr", "en", "ro"], InspectorTab.allCases)
-    func torrentInspectorTabsFitTheNarrowestDetails(language: String, tab: InspectorTab) async {
+    /// denetçi genişliğine (270 nk) ve o anki denetçi genişliğine sığar. Her dil tek bir alt süreçte bütün sekmeleri dener:
+    /// sekme başına bir süreç, paketin öbür düzen testleriyle birlikte yüzlerce eşzamanlı süreç açıp hepsini 60 sn
+    /// sınırına takıyordu (reflexion episode 45).
+    @Test(arguments: ["tr", "en", "ro"])
+    func torrentInspectorTabsFitTheNarrowestDetails(language: String) async {
         let widths = Self.widths
-        await #expect(processExitsWith: .success) { [language, tab, widths = widths as [Int]] in
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
+        await #expect(processExitsWith: .success) { [language, widths = widths as [Int]] in
             DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
-            let code = await MainActor.run { WindowLayoutHarness.runInspectorTab(language: language, tab: tab, widths: widths) }
+            let code = await MainActor.run {
+                WindowLayoutHarness.firstFailure(InspectorTab.allCases.map { tab in
+                    ("\(tab)", { WindowLayoutHarness.runInspectorTab(language: language, tab: tab, widths: widths) })
+                })
+            }
             exit(code)
         }
     }
@@ -146,40 +172,50 @@ import Testing
     /// Torrent ekleme penceresi (madde 23): çok dosyalı uzun adlı bir .torrent (sırada üç torrent) ve bir magnet bağlantısı,
     /// her dilde küçük ekran yüksekliklerinde ve birkaç ana pencere genişliğinde istisnasız düzenlenir, ekrana sığar ve
     /// sabit genişliğini aşmaz.
-    @Test(arguments: ["tr", "en", "ro"], [560, 640, 760])
-    func addTorrentSheetFitsSmallScreens(language: String, screenHeight: Int) async {
-        for magnet in [false, true] {
-            await #expect(processExitsWith: .success) { [language, screenHeight, magnet = magnet as Bool] in
-                DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
-                let code = await MainActor.run {
-                    WindowLayoutHarness.runAddTorrentSheet(language: language, magnet: magnet, screenHeight: CGFloat(screenHeight),
-                                                           widths: [860, 1120, 1400])
-                }
-                exit(code)
+    @Test(arguments: ["tr", "en", "ro"])
+    func addTorrentSheetFitsSmallScreens(language: String) async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
+        await #expect(processExitsWith: .success) { [language] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            let code = await MainActor.run {
+                WindowLayoutHarness.firstFailure([560, 640, 760].flatMap { height in [false, true].map { magnet in
+                    ("\(height) magnet=\(magnet)", {
+                        WindowLayoutHarness.runAddTorrentSheet(language: language, magnet: magnet, screenHeight: CGFloat(height),
+                                                               widths: [860, 1120, 1400])
+                    })
+                } })
             }
+            exit(code)
         }
     }
 
     /// Torrent oluşturma penceresi (madde 5): uzun kaynak yolu, birkaç izleyici, izleyicisiz özel torrent uyarısı ve
     /// gönderim notu; ayrıca oluşturma sürerken ilerleme çubuğu. Her dilde küçük ekran yüksekliklerinde ve birkaç ana
     /// pencere genişliğinde istisnasız düzenlenir, ekrana sığar ve sabit genişliğini aşmaz.
-    @Test(arguments: ["tr", "en", "ro"], [560, 640, 760])
-    func createTorrentSheetFitsSmallScreens(language: String, screenHeight: Int) async {
-        for creating in [false, true] {
-            await #expect(processExitsWith: .success) { [language, screenHeight, creating = creating as Bool] in
-                DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
-                let code = await MainActor.run {
-                    WindowLayoutHarness.runCreateTorrentSheet(language: language, creating: creating, screenHeight: CGFloat(screenHeight),
-                                                              widths: [860, 1120, 1400])
-                }
-                exit(code)
+    @Test(arguments: ["tr", "en", "ro"])
+    func createTorrentSheetFitsSmallScreens(language: String) async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
+        await #expect(processExitsWith: .success) { [language] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            let code = await MainActor.run {
+                WindowLayoutHarness.firstFailure([560, 640, 760].flatMap { height in [false, true].map { creating in
+                    ("\(height) creating=\(creating)", {
+                        WindowLayoutHarness.runCreateTorrentSheet(language: language, creating: creating, screenHeight: CGFloat(height),
+                                                                  widths: [860, 1120, 1400])
+                    })
+                } })
             }
+            exit(code)
         }
     }
 
     /// Uzak tarayıcının sayfaları (önceki sürümler…) küçük ekranlarda da sığar: uzun listeler kendi içinde kaydırılır.
     @Test(arguments: WindowLayoutHarness.Scenario.browserSheets, [560, 640, 760])
     func browserSheetsFitSmallScreens(scenario: WindowLayoutHarness.Scenario, screenHeight: Int) async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [scenario, screenHeight] in
             DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
             let code = await MainActor.run {
@@ -187,6 +223,30 @@ import Testing
             }
             exit(code)
         }
+    }
+}
+
+/// Aynı anda çalışan düzen alt süreçlerinin sayısı işlemci sayısıyla sınırlanır. Sınırsızken her durum kendi sürecini
+/// hemen açıyordu: torrent pencereleri eklenince paketin yüzlerce eşzamanlı süreci makineyi doldurdu ve her alt süreç
+/// 60 sn bekçisine takıldı (97), ana daldaki aynı testler ~65 sn'de geçerken (reflexion episode 45). Bekçi değişmez; her
+/// süreç yalnızca kendi işini ölçer.
+actor LayoutProcessSlots {
+    static let shared = LayoutProcessSlots(limit: max(2, ProcessInfo.processInfo.activeProcessorCount))
+    private var available: Int
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    init(limit: Int) { available = limit }
+
+    func acquire() async {
+        if available > 0 {
+            available -= 1
+            return
+        }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func release() {
+        if waiters.isEmpty { available += 1 } else { waiters.removeFirst().resume() }
     }
 }
 
@@ -1029,6 +1089,18 @@ enum WindowLayoutHarness {
             try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory)
                 .appendingPathComponent("\(language)-add-torrent-\(magnet ? "magnet" : "file")-\(Int(screenHeight)).png"))
+        }
+        return 0
+    }
+
+    /// Durumları sırayla dener; ilk başarısız olanın adını yazar ve kodunu döndürür (0: hepsi başarılı).
+    static func firstFailure(_ cases: [(String, () -> Int32)]) -> Int32 {
+        for (name, run) in cases {
+            let code = run()
+            if code != 0 {
+                FileHandle.standardError.write(Data("\(name): \(code)\n".utf8))
+                return code
+            }
         }
         return 0
     }
