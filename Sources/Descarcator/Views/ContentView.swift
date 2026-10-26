@@ -34,12 +34,18 @@ struct ContentView: View {
             // İçerik AppKit'e kendi en küçük genişliğini değil `MainWindowLayout.contentMinWidth`'i bildirir: pencerenin
             // en küçük genişliği ve sütun üst sınırları içeriğe her zaman yer bırakır.
             .frame(minWidth: MainWindowLayout.contentMinWidth, maxWidth: .infinity)
-            // Ayrıntılar aktarımlara aittir; uzak dosya tarayıcısında gösterilmez.
-            .inspector(isPresented: Binding(get: { model.isInspectorVisible && !model.isBrowsingRemote },
-                                            set: { model.isInspectorVisible = $0 })) {
-                TransferDetailView()
-                    .inspectorColumnWidth(min: MainWindowLayout.inspector.min, ideal: MainWindowLayout.inspector.ideal,
-                                          max: MainWindowLayout.inspector.max)
+            // Ayrıntılar: aktarım listesinde seçili aktarımın, uzak tarayıcıda seçili öğenin bilgisi (madde 30). Sütun
+            // sınırları ikisinde de aynıdır (`MainWindowLayout`).
+            .inspector(isPresented: Binding(get: { model.isInspectorVisible }, set: { model.isInspectorVisible = $0 })) {
+                Group {
+                    if model.isBrowsingRemote {
+                        RemoteInfoView()
+                    } else {
+                        TransferDetailView()
+                    }
+                }
+                .inspectorColumnWidth(min: MainWindowLayout.inspector.min, ideal: MainWindowLayout.inspector.ideal,
+                                      max: MainWindowLayout.inspector.max)
             }
         }
         .navigationTitle(settings.t(.appName))

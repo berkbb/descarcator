@@ -271,4 +271,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case searchPromptBrowser, browserViewOptions, browserShowHidden, browserSearchSubfolders
     case browserSearchSubfoldersHelp, browserSearching, browserSearchTruncated, browserNoMatchesTitle
     case browserNoMatchesMessage, browserNoMatchesSubfoldersMessage, browserOnlyHidden
+    // Tarayıcı: bilgi
+    case browserGetInfo, infoNoSelection, infoItemsSelected, infoTotalSize, infoKind, infoKindFolder, infoKindFile
+    case infoBytes, infoCreated, infoMimeType, infoPath, infoPermissions, infoOwner, infoGroup, infoReadOnlyNote
+    case infoChecksums, infoComputeChecksums, infoComputeByDownloading, infoChecksumsSlowNote
+    case infoChecksumsDownloadNote, infoComputing, infoNoChecksums, infoItemMissing
 }

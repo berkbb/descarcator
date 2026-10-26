@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import AppKit
+import CryptoKit
 import Foundation
 import Testing
 @testable import Descarcator
@@ -65,5 +66,51 @@ extension AppModelTests {
         model.toggleHiddenFiles()
         #expect(model.displayedBrowserEntries.map(\.name) == [".yalnizca"])
         #expect(model.searchText == "aktarım araması")
+    }
+
+    /// Madde 30: bilgi paneli boyutu, MIME türünü, izinleri ve sahibi gösterir; yerel diskte (yavaş özet) özetler
+    /// kendiliğinden hesaplanmaz, istenince doğru hesaplanır; özet bildirmeyen FTP'de SHA-256 indirilerek hesaplanır.
+    @Test func infoPanelShowsMetadataAndChecksumsOnDemand() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let text = "Descarcator bilgi paneli\n"
+        _ = try await Self.localServer(fixture, files: ["Belgeler/not.txt": text])
+        #expect(await Self.browse(model, "yerel", path: "Belgeler") { model.browser?.entries.count == 1 })
+        let entry = try #require(model.browser?.entries.first)
+        model.showInfo(entry)
+        #expect(model.isInspectorVisible && model.selectedBrowserEntries == [entry])
+        await model.loadRemoteInfo(entry)
+        let state = try #require(model.remoteInfo)
+        #expect(state.error == nil && !state.isLoading)
+        let info = try #require(state.info)
+        #expect(info.entry.size == Int64(text.utf8.count) && info.entry.mimeType?.hasPrefix("text/plain") == true)
+        #expect(info.permissions?.hasPrefix("-rw") == true && info.owner == String(getuid()))
+        #expect(info.hashes.isEmpty && state.checksums == .notRequested, "yerel diskte özet kendiliğinden hesaplanmaz")
+        #expect(model.remoteHashSupport["yerel"]?.isSlow == true)
+
+        model.computeChecksums()
+        #expect(await waitUntil(model, timeout: 20) { model.remoteInfo?.checksums == .shown })
+        let hashes = try #require(model.remoteInfo?.info?.hashes)
+        #expect(hashes["sha256"] == Self.sha256(Data(text.utf8)) && hashes["md5"] != nil && hashes["sha1"] != nil)
+
+        // FTP: özet yok, SHA-256 dosya indirilerek hesaplanır.
+        let (_, remote) = try await Self.hosting(fixture, files: ["public_html/index.php": "<?php echo 1;"])
+        #expect(await Self.browse(model, remote, path: "public_html") { model.browser?.entries.count == 1 })
+        let php = try #require(model.browser?.entries.first)
+        model.showInfo(php)
+        await model.loadRemoteInfo(php)
+        #expect(model.remoteHashSupport[remote]?.types.isEmpty == true)
+        #expect(model.remoteInfo?.info?.permissions == nil && model.remoteInfo?.checksums == .notRequested)
+        model.computeChecksums()
+        #expect(await waitUntil(model, timeout: 20) { model.remoteInfo?.checksums == .shown })
+        #expect(model.remoteInfo?.info?.hashes == ["sha256": Self.sha256(Data("<?php echo 1;".utf8))])
+        model.clearRemoteInfo()
+        #expect(model.remoteInfo == nil)
+    }
+
+    static func sha256(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 }

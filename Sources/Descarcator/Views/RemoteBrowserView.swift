@@ -101,6 +101,7 @@ struct RemoteBrowserView: View {
                                 Divider()
                             }
                             if entries.count == 1, let entry = entries.first {
+                                Button(settings.t(.browserGetInfo), systemImage: "info.circle") { model.showInfo(entry) }
                                 Button(settings.t(.browserRename), systemImage: "pencil.and.list.clipboard") { model.beginRename(entry) }
                             }
                             Button(settings.t(.browserMoveTo), systemImage: "folder") { model.requestMove(entries) }

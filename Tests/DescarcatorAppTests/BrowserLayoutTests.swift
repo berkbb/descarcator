@@ -40,6 +40,17 @@ extension WindowLayoutHarness {
         case searchingSubfolders
         /// Alt klasörlerde aramanın sınırlı sonuçları (uzun yollar ve "ilk … sonuç" notu).
         case subfolderResults
+        /// Ayrıntılar açık: tek dosyanın bilgisi (izinler, sahip, uzun MIME türü, bütün özetler).
+        case infoFile
+        /// Ayrıntılar açık: özetler hesaplanıyor; hata notu.
+        case infoComputing
+        /// Ayrıntılar açık: özetsiz sunucu ("İndirerek SHA-256 Hesapla") ve uzun bir hata.
+        case infoDownloadHash
+        /// Ayrıntılar açık: birden çok öğe ve hiç seçim yok.
+        case infoMultiple
+        case infoNoSelection
+
+        var showsInspector: Bool { rawValue.hasPrefix("info") }
     }
 
     static let longFolder = "public_html/wp-content/uploads/2026/10/an extremely long folder name that keeps going and going"
@@ -57,6 +68,12 @@ extension WindowLayoutHarness {
             entries.append(RemoteEntry(path: "\(longFolder)/.htaccess", name: ".htaccess", size: 120, modified: nil, isDirectory: false))
             model.browser = RemoteBrowserState(remote: remote, path: longFolder, entries: entries)
             model.sidebarSelection = .remote(remote.name)
+            model.isInspectorVisible = state.showsInspector
+            switch state {
+            case .infoFile, .infoComputing, .infoDownloadHash: model.browserSelection = [entries[3].id]
+            case .infoMultiple: model.browserSelection = Set(entries.prefix(5).map(\.id))
+            default: break
+            }
             switch state {
             case .filtered:
                 model.browserQuery = "Belge 1"
@@ -77,20 +94,74 @@ extension WindowLayoutHarness {
                                 name: "logo-\(index).png", size: 2_048, modified: nil, isDirectory: false)
                 }
                 model.browserSearch = .done(path: longFolder, query: "logo", results: results, truncated: true)
+            default:
+                break
             }
-        } body: { window, _, settings in
+        } body: { window, model, settings in
             settle(window)
             guard let content = window.contentView,
                   RemoteDragOut.browserTable(in: content, columnTitles: RemoteDragOut.columnTitles(settings)) != nil else { return 5 }
+            // Görünümün okuması (rclone yok) bittikten sonra panelin durumu örnek verilerle kurulur.
+            if let entry = model.selectedBrowserEntries.first, model.browserSelection.count == 1 {
+                model.remoteInfo = sampleInfo(state, entry: entry, remote: remote)
+                model.remoteHashSupport[remote.name] = RemoteHashSupport(types: state == .infoDownloadHash ? [] : ["md5", "sha1", "sha256"],
+                                                                         isSlow: true)
+                settle(window)
+            }
             for width in widths {
                 layOut(window, width: width)
                 guard Int(window.frame.width) == width else {
                     FileHandle.standardError.write(Data("window \(window.frame.width) != \(width)\n".utf8))
                     return 20
                 }
+                if state.showsInspector, let code = inspectorShown(window, width: width) { return code }
             }
             snapshot(window, name: "\(language)-browser-\(state.rawValue)")
+            // Panelin içeriği en dar denetçiye sığar.
+            if state.showsInspector {
+                let host = NSHostingController(rootView: RemoteInfoView().environment(model).environment(settings))
+                let minimum = host.sizeThatFits(in: CGSize(width: 1, height: 10_000)).width
+                guard minimum <= MainWindowLayout.inspector.min else {
+                    FileHandle.standardError.write(Data("info panel needs \(minimum)\n".utf8))
+                    return 21
+                }
+                if let directory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"], let entry = model.selectedBrowserEntries.first,
+                   model.browserSelection.count == 1 {
+                    let renderer = ImageRenderer(content: RemoteInfoContent(entry: entry, remote: remote)
+                        .frame(width: MainWindowLayout.inspector.min).environment(model).environment(settings))
+                    renderer.scale = 2
+                    if let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+                       let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                        try? png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(language)-info-panel-\(state.rawValue).png"))
+                    }
+                }
+            }
             return 0
         }
+    }
+
+    /// Bilgi panelinin örnek durumu: uzun MIME türü, izinler, bütün özetler (ya da hesaplanıyor, hata).
+    static func sampleInfo(_ state: BrowserState, entry: RemoteEntry, remote: RemoteConnection) -> RemoteInfoState {
+        let hashes: [String: String] = state == .infoFile ? [
+            "md5": "8a8bb7cd343aa2ad99b7d762030857a2", "sha1": "f29bc91bbdab169fc0c0a326965953d11c7dff83",
+            "sha256": "f55ff16f66f43360266b95db6f8fec01d76031054306ae4a4b380598f6cfd114",
+            "sha512": String(repeating: "4f2430a7ae267fd4", count: 8), "quickxor": "6188010000000000000000000200000000000000",
+        ] : [:]
+        let entry = RemoteEntry(path: entry.path, name: "Un nume foarte lung pentru un document descărcat de pe server (copie).pdf",
+                                size: 123_456_789, modified: Date(timeIntervalSince1970: 1_792_900_000), isDirectory: false,
+                                mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document; charset=binary")
+        let info = RemoteItemInfo(entry: entry, hashes: hashes, metadata: ["mode": "100644", "uid": "501", "gid": "20",
+                                                                            "btime": "2026-10-26T17:33:25.374343364+03:00"])
+        var result = RemoteInfoState(remote: remote.name, path: entry.path, info: info, isLoading: false)
+        switch state {
+        case .infoFile: result.checksums = .shown
+        case .infoComputing:
+            result.checksums = .computing
+            result.error = "a rather long error message from the server that explains why the item could not be read in full"
+        case .infoDownloadHash:
+            result.checksums = .failed("couldn't hash: read tcp 127.0.0.1:50000->127.0.0.1:21: connection reset by peer (a long message)")
+        default: break
+        }
+        return result
     }
 }

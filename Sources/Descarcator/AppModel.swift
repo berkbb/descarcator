@@ -200,6 +200,11 @@ final class AppModel {
     /// Alt klasörlerde aramanın durumu.
     var browserSearch: RemoteSearchState = .idle
     @ObservationIgnored var browserSearchTask: Task<Void, Never>?
+    /// Bilgi panelinde gösterilen uzak öğe (madde 30; tarayıcıda Ayrıntılar açıkken).
+    var remoteInfo: RemoteInfoState?
+    /// Bağlantıların özet desteği (`operations/fsinfo`), bilgi paneli açılınca bir kez okunur.
+    var remoteHashSupport: [String: RemoteHashSupport] = [:]
+    @ObservationIgnored var remoteChecksumTask: Task<Void, Never>?
     /// rclone'un S3 sağlayıcıları için önerdiği uç noktalar ve bölgeler (Yeni Bağlantı sayfası açılınca bir kez okunur).
     private(set) var s3Hints: [String: S3ProviderHints] = [:]
     /// Google Cloud Storage'ın yükleme varsayılanları için rclone önerileri (seçenek adına göre).
