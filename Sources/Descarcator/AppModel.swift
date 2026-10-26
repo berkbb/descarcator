@@ -536,6 +536,7 @@ final class AppModel {
             case .aria2:
                 var aria2Settings = settings.aria2Settings
                 aria2Settings.proxy = network.proxy
+                aria2Settings.timeouts = network.aria2Timeouts ?? .standard
                 version = try await aria2.start(executable: info.url, downloadDirectory: settings.downloadDirectory,
                                                 settings: aria2Settings, sandbox: sandboxSetup(for: .aria2), onExit: onExit)
                 activeSandboxes[.aria2] = await aria2.sandbox

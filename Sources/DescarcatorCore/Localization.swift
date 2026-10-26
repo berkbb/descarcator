@@ -302,5 +302,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsProxy, settingsProxyUseSystem, settingsProxyUseSystemNote, settingsProxyHTTP, settingsProxyHTTPS
     case settingsProxyOff, settingsProxyExceptions, settingsProxyNoExceptions, settingsProxyPassword
     case settingsProxyPasswordFound, settingsProxyPasswordMissing, settingsProxyPasswordNote, settingsProxyUnsupported
-    case settingsProxySimpleHostnames, settingsProxyScope, settingsNetworkRestartPending
+    case settingsProxySimpleHostnames, settingsProxyScope, settingsTimeoutsLinks, settingsTimeoutsServers
+    case settingsConnectTimeout, settingsIdleTimeout, settingsTries, settingsRetryWait, settingsLowLevelRetries
+    case settingsRetries, settingsRetrySleep, settingsTimeoutsNote, settingsTimeoutsReset
+    case settingsNetworkRestartPending
 }

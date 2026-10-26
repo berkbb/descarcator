@@ -10,6 +10,7 @@ struct NetworkSettings: View {
     var body: some View {
         Form {
             ProxySection(model: model, settings: settings)
+            TimeoutSections(model: model, settings: settings)
             if !model.networkRestartsPending.isEmpty {
                 Section {
                     Label(settings.t(.settingsNetworkRestartPending,
@@ -22,6 +23,74 @@ struct NetworkSettings: View {
         }
         .formStyle(.grouped)
         .task { await model.refreshSystemProxy() }
+    }
+}
+
+/// Zaman aşımları ve yeniden denemeler (madde 49): aria2 ve rclone ayrı (varsayılanları farklıdır), sınırlara oturtulur.
+struct TimeoutSections: View {
+    let model: AppModel
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Section(settings.t(.settingsTimeoutsLinks)) {
+            BoundedNumberField(title: settings.t(.settingsConnectTimeout), value: $settings.aria2ConnectTimeout,
+                               range: Aria2Timeouts.connectTimeoutRange, settings: settings, showsDuration: true)
+            BoundedNumberField(title: settings.t(.settingsIdleTimeout), value: $settings.aria2Timeout,
+                               range: Aria2Timeouts.timeoutRange, settings: settings, showsDuration: true)
+            BoundedNumberField(title: settings.t(.settingsTries), value: $settings.aria2MaxTries,
+                               range: Aria2Timeouts.maxTriesRange, settings: settings)
+            BoundedNumberField(title: settings.t(.settingsRetryWait), value: $settings.aria2RetryWait,
+                               range: Aria2Timeouts.retryWaitRange, settings: settings, showsDuration: true)
+        }
+        Section(settings.t(.settingsTimeoutsServers)) {
+            BoundedNumberField(title: settings.t(.settingsConnectTimeout), value: $settings.rcloneConnectTimeout,
+                               range: RcloneTimeouts.connectTimeoutRange, settings: settings, showsDuration: true)
+            BoundedNumberField(title: settings.t(.settingsIdleTimeout), value: $settings.rcloneTimeout,
+                               range: RcloneTimeouts.timeoutRange, settings: settings, showsDuration: true)
+            BoundedNumberField(title: settings.t(.settingsLowLevelRetries), value: $settings.rcloneLowLevelRetries,
+                               range: RcloneTimeouts.lowLevelRetriesRange, settings: settings)
+            BoundedNumberField(title: settings.t(.settingsRetries), value: $settings.rcloneRetries,
+                               range: RcloneTimeouts.retriesRange, settings: settings)
+            BoundedNumberField(title: settings.t(.settingsRetrySleep), value: $settings.rcloneRetrySleep,
+                               range: RcloneTimeouts.retrySleepRange, settings: settings, showsDuration: true)
+            Text(settings.t(.settingsTimeoutsNote))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Button(settings.t(.settingsTimeoutsReset)) { settings.resetTimeouts() }
+                .disabled(settings.aria2Timeouts == .standard && settings.rcloneTimeouts == .standard)
+                .accessibilityIdentifier("descarcator.settings.timeoutsReset")
+        }
+        .onChange(of: settings.aria2Timeouts) { model.timeoutsChanged() }
+        .onChange(of: settings.rcloneTimeouts) { model.timeoutsChanged() }
+    }
+}
+
+/// Sınırlara oturtulan sayı alanı; süreyse yanında dilin biçimiyle ("1 dk 30 sn").
+private struct BoundedNumberField: View {
+    let title: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    let settings: AppSettings
+    var showsDuration = false
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack(spacing: 6) {
+                TextField(title, value: $value, format: .number.grouping(.never))
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 70)
+                    .onChange(of: value) { _, new in
+                        let clamped = min(max(new, range.lowerBound), range.upperBound)
+                        if clamped != new { value = clamped }
+                    }
+                // Sayı alanları alt alta hizalı kalsın diye süresiz satırlar da aynı yeri ayırır.
+                Text(showsDuration ? settings.duration(seconds: value) : "")
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(minWidth: 90, alignment: .leading)
+            }
+        }
     }
 }
 

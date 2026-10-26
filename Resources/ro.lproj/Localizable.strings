@@ -940,7 +940,7 @@
 "settingsAltScheduleDays" = "Zile";
 "settingsAltScheduleNoDays" = "Nicio zi nu este aleasă: programarea nu activează niciodată limitele.";
 "settingsAltScheduleNote" = "Limitele se activează la început și se dezactivează la sfârșit; între timp le puteți comuta manual. Un sfârșit înaintea începutului trece de miezul nopții; același început și sfârșit înseamnă zilele alese în întregime. Programarea este recalculată imediat ce Mac-ul se trezește sau ora se schimbă.";
-"settingsProxy" = "Proxy";
+"settingsProxy" = "Server proxy";
 "settingsProxyUseSystem" = "Folosește setările proxy din macOS";
 "settingsProxyUseSystemNote" = "Proxy-urile HTTP și HTTPS și excepțiile din Configurări sistem › Rețea › Detalii › Proxy-uri sunt transmise către aria2, Transmission și rclone.";
 "settingsProxyHTTP" = "Proxy web (HTTP)";
@@ -955,4 +955,15 @@
 "settingsProxyUnsupported" = "Configurarea automată a proxy-ului (PAC, WPAD) și proxy-urile SOCKS nu sunt acceptate; motoarele se conectează direct în locul lor.";
 "settingsProxySimpleHostnames" = "„Exclude numele simple de gazdă” nu este acceptat: numele fără punct trec și ele prin proxy.";
 "settingsProxyScope" = "Proxy-ul se aplică linkurilor web (aria2), trackerelor și surselor web (Transmission) și serverelor web (WebDAV, S3, unități cloud). Conexiunile SFTP, FTP și SMB și partenerii torrent nu trec niciodată prin proxy. Când setarea se schimbă, motoarele repornesc după ce devin inactive; volumele Finder o preiau la următoarea montare.";
+"settingsTimeoutsLinks" = "Expirări și reîncercări: linkuri (aria2)";
+"settingsTimeoutsServers" = "Expirări și reîncercări: servere (rclone)";
+"settingsConnectTimeout" = "Expirare conexiune (s)";
+"settingsIdleTimeout" = "Expirare la inactivitate (s)";
+"settingsTries" = "Încercări (0 înseamnă nelimitat)";
+"settingsRetryWait" = "Așteptare între încercări (s)";
+"settingsLowLevelRetries" = "Reîncercări ale cererilor";
+"settingsRetries" = "Reîncercări ale sincronizării în ambele sensuri";
+"settingsRetrySleep" = "Așteptare între reîncercări (s)";
+"settingsTimeoutsNote" = "Valorile implicite sunt cele folosite de motoare până acum. O modificare se aplică atunci când motorul este inactiv, prin repornirea lui. rclone repetă fiecare cerere (conectare, citire, scriere) de cel mult atâtea ori câte reîncercări ale cererilor sunt setate; reîncercările sincronizării în ambele sensuri și așteptarea dintre ele sunt folosite doar de sincronizarea în ambele sensuri. Expirările trackerelor din Transmission sunt fixe; volumele Finder folosesc valorile proprii ale rclone.";
+"settingsTimeoutsReset" = "Restabilește valorile implicite";
 "settingsNetworkRestartPending" = "Modificarea se aplică după ce motorul devine inactiv: %@";

@@ -16,6 +16,8 @@ enum ProxyPasswordState: Equatable {
 struct EngineNetworkConfiguration: Equatable {
     /// aria2: sunucular, istisnalar ve parola (yapılandırma dosyasıyla).
     var proxy: EngineProxy?
+    /// aria2: zaman aşımları ve yeniden denemeler (yapılandırma dosyasıyla; madde 49).
+    var aria2Timeouts: Aria2Timeouts?
     /// Transmission: parolasız vekil sunucunun ortam değişkenleri.
     var environment: [String: String] = [:]
     /// rclone rcd: ortam değişkenleri ya da parolalı `HTTPProxy`.
@@ -60,6 +62,11 @@ extension AppModel {
         await restartEnginesForNetworkChanges()
     }
 
+    /// Ayarlar › Ağ'daki zaman aşımları değişti: motorlar boşalınca yeni değerlerle yeniden başlatılır (madde 49).
+    func timeoutsChanged() {
+        Task { await restartEnginesForNetworkChanges() }
+    }
+
     /// Ayarlar › Ağ'daki anahtar değişti.
     func systemProxySettingChanged() {
         Task {
@@ -71,9 +78,9 @@ extension AppModel {
     /// Motorun şu an istenen ağ ayarları.
     func networkConfiguration(for kind: EngineKind) -> EngineNetworkConfiguration {
         switch kind {
-        case .aria2: EngineNetworkConfiguration(proxy: engineProxy)
+        case .aria2: EngineNetworkConfiguration(proxy: engineProxy, aria2Timeouts: settings.aria2Timeouts.clamped)
         case .transmission: EngineNetworkConfiguration(environment: engineProxy?.environment ?? [:])
-        case .rclone: EngineNetworkConfiguration(rclone: RcloneNetwork(proxy: engineProxy))
+        case .rclone: EngineNetworkConfiguration(rclone: RcloneNetwork(proxy: engineProxy, timeouts: settings.rcloneTimeouts.clamped))
         }
     }
 

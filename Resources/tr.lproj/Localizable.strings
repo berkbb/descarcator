@@ -955,4 +955,15 @@
 "settingsProxyUnsupported" = "Otomatik vekil sunucu yapılandırması (PAC, WPAD) ve SOCKS vekil sunucuları desteklenmez; motorlar onların yerine doğrudan bağlanır.";
 "settingsProxySimpleHostnames" = "“Basit ana bilgisayar adlarını hariç tut” desteklenmez: noktasız adlar da vekil sunucudan geçer.";
 "settingsProxyScope" = "Vekil sunucu web bağlantılarına (aria2), izleyicilere ve web tohumlarına (Transmission) ve web tabanlı sunuculara (WebDAV, S3, bulut sürücüleri) uygulanır. SFTP, FTP ve SMB bağlantıları ile torrent eşleri hiçbir zaman vekil sunucudan geçmez. Ayar değişince motorlar boşaldıklarında yeniden başlar; Finder birimleri onu bir sonraki bağlamada alır.";
+"settingsTimeoutsLinks" = "Zaman aşımları ve yeniden denemeler: bağlantılar (aria2)";
+"settingsTimeoutsServers" = "Zaman aşımları ve yeniden denemeler: sunucular (rclone)";
+"settingsConnectTimeout" = "Bağlantı zaman aşımı (sn)";
+"settingsIdleTimeout" = "Yanıtsızlık zaman aşımı (sn)";
+"settingsTries" = "Deneme sayısı (0 sınırsız)";
+"settingsRetryWait" = "Denemeler arası bekleme (sn)";
+"settingsLowLevelRetries" = "İstek yeniden denemeleri";
+"settingsRetries" = "İki yönlü eşitleme yeniden denemeleri";
+"settingsRetrySleep" = "Yeniden denemeler arası bekleme (sn)";
+"settingsTimeoutsNote" = "Varsayılanlar motorların şimdiye kadarki değerleridir. Değişiklik, motor boşalınca yeniden başlatılarak uygulanır. rclone her isteği (bağlantı, okuma, yazma) istek yeniden denemeleri kadar yineler; iki yönlü eşitleme yeniden denemeleri ve aradaki bekleme yalnızca iki yönlü eşitlemede kullanılır. Transmission'ın izleyici zaman aşımları sabittir; Finder birimleri rclone'un kendi değerlerini kullanır.";
+"settingsTimeoutsReset" = "Varsayılanları Geri Yükle";
 "settingsNetworkRestartPending" = "Değişiklik, motor boşalınca uygulanır: %@";

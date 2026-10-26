@@ -158,6 +158,44 @@ import Testing
         #expect(direct, "rclone vekil sunucusuz yeniden başlatıldı")
     }
 
+    /// Zaman aşımları (madde 49): eski ayarlarla varsayılanlar önceki değerlerdir, bozuk değerler sınırlara oturur;
+    /// değişiklik boştaki aria2 ve rclone'a yeniden başlatılarak verilir, motorlar yeni değerleri bildirir.
+    @Test(.enabled(if: allEnginesAvailable))
+    func timeoutChangesRestartIdleEnginesWithTheNewValues() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let settings = fixture.settings
+        #expect(settings.aria2Timeouts == .standard && settings.rcloneTimeouts == .standard)
+        fixture.defaults.set(0, forKey: "aria2ConnectTimeout")
+        fixture.defaults.set(100_000, forKey: "rcloneTimeout")
+        let reread = AppSettings(defaults: fixture.defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+        #expect(reread.aria2ConnectTimeout == 1 && reread.rcloneTimeout == 3_600)
+        reread.resetTimeouts()
+        #expect(reread.aria2Timeouts == .standard && reread.rcloneTimeouts == .standard)
+
+        let model = fixture.model
+        await model.launch()
+        let before = (aria2: await model.aria2.pid, transmission: await model.transmission.pid)
+        settings.aria2MaxTries = 9
+        settings.aria2ConnectTimeout = 12
+        settings.rcloneLowLevelRetries = 4
+        settings.rcloneConnectTimeout = 15
+        model.timeoutsChanged()
+        var reported = (aria2: [String: String](), rclone: JSONValue.null)
+        for _ in 0..<100 {
+            await model.refresh()
+            reported.aria2 = (try? await model.aria2.client?.globalOptions()) ?? [:]
+            reported.rclone = (try? await model.rclone.client?.call("options/get"))?["main"] ?? .null
+            if reported.aria2["max-tries"] == "9", reported.rclone["LowLevelRetries"]?.int == 4 { break }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        #expect(reported.aria2["max-tries"] == "9" && reported.aria2["connect-timeout"] == "12")
+        #expect(reported.rclone["LowLevelRetries"]?.int == 4 && reported.rclone["ConnectTimeout"]?.int64 == 15_000_000_000)
+        #expect(await model.aria2.pid != before.aria2)
+        #expect(await model.transmission.pid == before.transmission, "Transmission'ın zaman aşımı ayarı yok")
+        #expect(model.networkRestartsPending.isEmpty)
+    }
+
     static func pid(_ model: AppModel, _ kind: EngineKind) async -> Int32? {
         switch kind {
         case .aria2: await model.aria2.pid

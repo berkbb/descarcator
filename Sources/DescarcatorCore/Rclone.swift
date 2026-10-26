@@ -718,17 +718,22 @@ public struct RcloneNetwork: Equatable, Sendable, CustomStringConvertible {
     /// Parola gerektiren vekil sunucu (`HTTPProxy`): ortam değişkenine konmaz, rcd açılınca kimlik doğrulamalı rc üzerinden
     /// `options/set` ile, ilk HTTP isteğinden önce verilir (rclone ortak HTTP taşıyıcısını bir kez kurar).
     public var httpProxy: String?
+    /// Zaman aşımları ve yeniden denemeler (madde 49; başlatma bayrakları).
+    public var timeouts: RcloneTimeouts
 
-    public init(environment: [String: String] = [:], httpProxy: String? = nil) {
+    public init(environment: [String: String] = [:], httpProxy: String? = nil, timeouts: RcloneTimeouts = .standard) {
         self.environment = environment
         self.httpProxy = httpProxy
+        self.timeouts = timeouts
     }
 
-    public init(proxy: EngineProxy?) {
-        self.init(environment: proxy?.environment ?? [:], httpProxy: proxy?.rcloneHTTPProxy)
+    public init(proxy: EngineProxy?, timeouts: RcloneTimeouts = .standard) {
+        self.init(environment: proxy?.environment ?? [:], httpProxy: proxy?.rcloneHTTPProxy, timeouts: timeouts)
     }
 
-    public var description: String { "RcloneNetwork(environment: \(environment), httpProxy: \(httpProxy == nil ? "-" : "<gizli>"))" }
+    public var description: String {
+        "RcloneNetwork(environment: \(environment), httpProxy: \(httpProxy == nil ? "-" : "<gizli>"), timeouts: \(timeouts))"
+    }
 }
 
 /// `rclone rcd` sürecini başlatır, yönetir ve kapatır.
@@ -784,7 +789,7 @@ public actor RcloneService {
                 EngineProcess(
                     executableURL: executable,
                     arguments: Self.arguments(port: port, configFile: configFile, stateDirectory: stateDirectory,
-                                              passwordCommand: passwordCommand),
+                                              passwordCommand: passwordCommand, timeouts: network.timeouts),
                     // Parola ortam değişkeniyle verilir: komut satırı her kullanıcıya görünür.
                     environment: EngineProcess.baseEnvironment(extra: network.environment.merging(["RCLONE_RC_USER": user, "RCLONE_RC_PASS": password]) { _, own in own }),
                     workingDirectory: stateDirectory, sandbox: launch
@@ -826,7 +831,8 @@ public actor RcloneService {
         return (try? await started.client.version()) ?? ""
     }
 
-    static func arguments(port: UInt16, configFile: URL, stateDirectory: URL, passwordCommand: String?) -> [String] {
+    static func arguments(port: UInt16, configFile: URL, stateDirectory: URL, passwordCommand: String?,
+                          timeouts: RcloneTimeouts = .standard) -> [String] {
         var arguments = [
             "rcd", "--rc-addr", "127.0.0.1:\(port)", "--config", configFile.path,
             "--rc-job-expire-duration", "24h", "--log-level", "NOTICE", "--cache-dir", stateDirectory.appendingPathComponent("cache").path,
@@ -834,6 +840,8 @@ public actor RcloneService {
             // duraklatılıp sürdürülen bir kopya, yarım kalan klon dosyasıyla çakışmaz.
             "--local-no-clone",
         ]
+        // Zaman aşımları ve yeniden denemeler (madde 49).
+        arguments += timeouts.arguments
         if let passwordCommand { arguments += ["--password-command", passwordCommand] }
         return arguments
     }

@@ -245,14 +245,17 @@ public enum Aria2Configuration {
         /// aria2 boştayken yeniden başlatılır): RPC ile değişen genel seçenekler indirmelerin kopyalarına ve oturum
         /// dosyasına yazılırdı.
         public var proxy: EngineProxy?
+        /// Zaman aşımları ve yeniden denemeler (madde 49); yalnızca yapılandırma dosyasıyla.
+        public var timeouts: Aria2Timeouts
 
         public init(maxConcurrent: Int = 5, connectionsPerServer: Int = 8, downloadLimit: Int64 = 0, uploadLimit: Int64 = 0,
-                    proxy: EngineProxy? = nil) {
+                    proxy: EngineProxy? = nil, timeouts: Aria2Timeouts = .standard) {
             self.maxConcurrent = maxConcurrent
             self.connectionsPerServer = connectionsPerServer
             self.downloadLimit = downloadLimit
             self.uploadLimit = uploadLimit
             self.proxy = proxy
+            self.timeouts = timeouts
         }
 
         /// aria2'nin kabul ettiği aralıklar.
@@ -328,10 +331,9 @@ public enum Aria2Configuration {
             ("enable-dht6", "false"),
             ("bt-enable-lpd", "false"),
             ("enable-peer-exchange", "false"),
-            ("max-tries", "5"),
-            ("retry-wait", "3"),
-            ("connect-timeout", "30"),
-            ("timeout", "60"),
+        ]
+        options += settings.timeouts.options
+        options += [
             ("disk-cache", "16M"),
             ("save-session", session.path),
             ("save-session-interval", "15"),

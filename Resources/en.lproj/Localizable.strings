@@ -955,4 +955,15 @@
 "settingsProxyUnsupported" = "Automatic proxy configuration (PAC, WPAD) and SOCKS proxies are not supported; the engines connect directly instead.";
 "settingsProxySimpleHostnames" = "“Exclude simple hostnames” is not supported: names without a dot also go through the proxy.";
 "settingsProxyScope" = "The proxy applies to web links (aria2), trackers and web seeds (Transmission) and web-based servers (WebDAV, S3, cloud drives). SFTP, FTP and SMB connections and torrent peers never go through the proxy. When the setting changes, the engines restart once they are idle; Finder volumes take it at their next mount.";
+"settingsTimeoutsLinks" = "Timeouts and retries: links (aria2)";
+"settingsTimeoutsServers" = "Timeouts and retries: servers (rclone)";
+"settingsConnectTimeout" = "Connection timeout (s)";
+"settingsIdleTimeout" = "Idle timeout (s)";
+"settingsTries" = "Tries (0 means unlimited)";
+"settingsRetryWait" = "Wait between tries (s)";
+"settingsLowLevelRetries" = "Request retries";
+"settingsRetries" = "Two-way sync retries";
+"settingsRetrySleep" = "Wait between retries (s)";
+"settingsTimeoutsNote" = "The defaults are the values the engines used so far. A change applies when the engine is idle, by restarting it. rclone repeats every request (connecting, reading, writing) up to the request retries; two-way sync retries and the wait between them are used by two-way sync only. Transmission's tracker timeouts are fixed; Finder volumes use rclone's own values.";
+"settingsTimeoutsReset" = "Restore Defaults";
 "settingsNetworkRestartPending" = "The change applies once the engine is idle: %@";

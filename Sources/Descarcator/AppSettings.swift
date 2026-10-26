@@ -115,6 +115,15 @@ final class AppSettings {
         static let altSpeedStart = "altSpeedStart"
         static let altSpeedEnd = "altSpeedEnd"
         static let useSystemProxy = "useSystemProxy"
+        static let aria2ConnectTimeout = "aria2ConnectTimeout"
+        static let aria2Timeout = "aria2Timeout"
+        static let aria2MaxTries = "aria2MaxTries"
+        static let aria2RetryWait = "aria2RetryWait"
+        static let rcloneConnectTimeout = "rcloneConnectTimeout"
+        static let rcloneTimeout = "rcloneTimeout"
+        static let rcloneRetries = "rcloneRetries"
+        static let rcloneLowLevelRetries = "rcloneLowLevelRetries"
+        static let rcloneRetrySleep = "rcloneRetrySleep"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -128,6 +137,8 @@ final class AppSettings {
             blocklistWeekly, blocklistLastUpdate, incompleteDirectoryPath, browserShowsHiddenFiles,
             transferExclusionsEnabled, transferExclusionPatterns, altSpeedEnabled, altDownloadLimitKB, altUploadLimitKB,
             altSpeedScheduled, altSpeedDays, altSpeedStart, altSpeedEnd, useSystemProxy,
+            aria2ConnectTimeout, aria2Timeout, aria2MaxTries, aria2RetryWait, rcloneConnectTimeout, rcloneTimeout, rcloneRetries,
+            rcloneLowLevelRetries, rcloneRetrySleep,
         ]
     }
 
@@ -184,6 +195,41 @@ final class AppSettings {
 
     /// macOS'in vekil sunucu ayarları motorlara verilir (madde 48; varsayılan açık, Safari gibi).
     var useSystemProxy: Bool { didSet { defaults.set(useSystemProxy, forKey: Key.useSystemProxy) } }
+
+    /// Zaman aşımları ve yeniden denemeler (madde 49; saniye). Varsayılanlar motorların önceki değerleridir.
+    var aria2ConnectTimeout: Int { didSet { defaults.set(aria2ConnectTimeout, forKey: Key.aria2ConnectTimeout) } }
+    var aria2Timeout: Int { didSet { defaults.set(aria2Timeout, forKey: Key.aria2Timeout) } }
+    var aria2MaxTries: Int { didSet { defaults.set(aria2MaxTries, forKey: Key.aria2MaxTries) } }
+    var aria2RetryWait: Int { didSet { defaults.set(aria2RetryWait, forKey: Key.aria2RetryWait) } }
+    var rcloneConnectTimeout: Int { didSet { defaults.set(rcloneConnectTimeout, forKey: Key.rcloneConnectTimeout) } }
+    var rcloneTimeout: Int { didSet { defaults.set(rcloneTimeout, forKey: Key.rcloneTimeout) } }
+    var rcloneRetries: Int { didSet { defaults.set(rcloneRetries, forKey: Key.rcloneRetries) } }
+    var rcloneLowLevelRetries: Int { didSet { defaults.set(rcloneLowLevelRetries, forKey: Key.rcloneLowLevelRetries) } }
+    var rcloneRetrySleep: Int { didSet { defaults.set(rcloneRetrySleep, forKey: Key.rcloneRetrySleep) } }
+
+    var aria2Timeouts: Aria2Timeouts {
+        Aria2Timeouts(connectTimeout: aria2ConnectTimeout, timeout: aria2Timeout, maxTries: aria2MaxTries, retryWait: aria2RetryWait)
+    }
+
+    var rcloneTimeouts: RcloneTimeouts {
+        RcloneTimeouts(connectTimeout: rcloneConnectTimeout, timeout: rcloneTimeout, retries: rcloneRetries,
+                       lowLevelRetries: rcloneLowLevelRetries, retrySleep: rcloneRetrySleep)
+    }
+
+    /// Zaman aşımlarını motorların önceki değerlerine döndürür.
+    func resetTimeouts() {
+        let aria2 = Aria2Timeouts.standard
+        aria2ConnectTimeout = aria2.connectTimeout
+        aria2Timeout = aria2.timeout
+        aria2MaxTries = aria2.maxTries
+        aria2RetryWait = aria2.retryWait
+        let rclone = RcloneTimeouts.standard
+        rcloneConnectTimeout = rclone.connectTimeout
+        rcloneTimeout = rclone.timeout
+        rcloneRetries = rclone.retries
+        rcloneLowLevelRetries = rclone.lowLevelRetries
+        rcloneRetrySleep = rclone.retrySleep
+    }
 
     var altSpeedSchedule: SpeedSchedule { SpeedSchedule(days: altSpeedDays, start: altSpeedStart, end: altSpeedEnd) }
 
@@ -337,6 +383,16 @@ final class AppSettings {
         altSpeedStart = Self.clamp(defaults.object(forKey: Key.altSpeedStart) as? Int ?? SpeedSchedule.defaultStart, SpeedSchedule.minuteRange)
         altSpeedEnd = Self.clamp(defaults.object(forKey: Key.altSpeedEnd) as? Int ?? SpeedSchedule.defaultEnd, SpeedSchedule.minuteRange)
         useSystemProxy = defaults.object(forKey: Key.useSystemProxy) as? Bool ?? true
+        func stored(_ key: String, _ fallback: Int, _ range: ClosedRange<Int>) -> Int { Self.clamp(defaults.object(forKey: key) as? Int ?? fallback, range) }
+        aria2ConnectTimeout = stored(Key.aria2ConnectTimeout, Aria2Timeouts.standard.connectTimeout, Aria2Timeouts.connectTimeoutRange)
+        aria2Timeout = stored(Key.aria2Timeout, Aria2Timeouts.standard.timeout, Aria2Timeouts.timeoutRange)
+        aria2MaxTries = stored(Key.aria2MaxTries, Aria2Timeouts.standard.maxTries, Aria2Timeouts.maxTriesRange)
+        aria2RetryWait = stored(Key.aria2RetryWait, Aria2Timeouts.standard.retryWait, Aria2Timeouts.retryWaitRange)
+        rcloneConnectTimeout = stored(Key.rcloneConnectTimeout, RcloneTimeouts.standard.connectTimeout, RcloneTimeouts.connectTimeoutRange)
+        rcloneTimeout = stored(Key.rcloneTimeout, RcloneTimeouts.standard.timeout, RcloneTimeouts.timeoutRange)
+        rcloneRetries = stored(Key.rcloneRetries, RcloneTimeouts.standard.retries, RcloneTimeouts.retriesRange)
+        rcloneLowLevelRetries = stored(Key.rcloneLowLevelRetries, RcloneTimeouts.standard.lowLevelRetries, RcloneTimeouts.lowLevelRetriesRange)
+        rcloneRetrySleep = stored(Key.rcloneRetrySleep, RcloneTimeouts.standard.retrySleep, RcloneTimeouts.retrySleepRange)
         startAddedTorrents = defaults.object(forKey: Key.startAddedTorrents) as? Bool ?? true
         showAddTorrentWindow = defaults.object(forKey: Key.showAddTorrentWindow) as? Bool ?? true
         seedRatioEnabled = defaults.object(forKey: Key.seedRatioEnabled) as? Bool ?? false
@@ -428,6 +484,7 @@ final class AppSettings {
         altSpeedStart = SpeedSchedule.defaultStart
         altSpeedEnd = SpeedSchedule.defaultEnd
         useSystemProxy = true
+        resetTimeouts()
         startAddedTorrents = true
         showAddTorrentWindow = true
         seedRatioEnabled = false
