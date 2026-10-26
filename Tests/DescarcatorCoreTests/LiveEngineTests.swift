@@ -94,6 +94,33 @@ import Testing
         #expect(await service.isRunning == false)
     }
 
+    /// Madde 18: aria2'nin sırası bekleyen ve duraklatılmış indirmelerdir; `changePosition` (`POS_SET`) uygulamanın planladığı
+    /// sırayı verir. İndirmeler duraklatılmış eklenir: aria2 hiçbir bağlantıya gitmez (adres 127.0.0.1:9, kapalı kapı).
+    @Test(.enabled(if: vendoredEngine(.aria2) != nil))
+    func aria2QueueFollowsTheListOrder() async throws {
+        let workspace = try Workspace("aria2-queue")
+        let downloads = try workspace.mkdir("downloads")
+        let service = Aria2Service(stateDirectory: workspace.url("state"))
+        _ = try await service.start(executable: try #require(vendoredEngine(.aria2)), downloadDirectory: downloads,
+                                    settings: Aria2Configuration.Settings(), sandbox: testSandbox(workspace), onExit: { _ in })
+        do {
+            let client = try #require(await service.client)
+            var gids: [String] = []
+            for index in 0..<4 { gids.append(try await client.addURIs(["http://127.0.0.1:9/sira-\(index).bin"], directory: downloads, paused: true)) }
+            #expect(try await client.waitingOrder() == gids)
+            let target = [gids[3], gids[1], gids[0], gids[2]]
+            for change in QueueOrder.positionChanges(from: try await client.waitingOrder(), to: target) {
+                #expect(try await client.changePosition(change.id, to: change.position) == change.position)
+            }
+            #expect(try await client.waitingOrder() == target)
+            #expect(FileManager.default.subpaths(atPath: downloads.path)?.isEmpty == true, "duraklatılmış indirme dosya açmaz")
+        } catch {
+            await service.stop()
+            throw error
+        }
+        await service.stop()
+    }
+
     @Test(.enabled(if: vendoredEngine(.transmission) != nil))
     func transmissionSeedsExistingDataStopsStartsAndRemoves() async throws {
         let workspace = try Workspace("transmission")

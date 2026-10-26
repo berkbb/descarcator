@@ -203,6 +203,9 @@ struct AppCommands: Commands {
             Button(settings.t(.menuPause)) { model.pause(model.selection) }
                 .keyboardShortcut(".", modifiers: .command)
                 .disabled(!selected.contains(where: AppModel.canPause))
+            Button(settings.t(.menuResumeNow)) { model.resumeNow(model.selection) }
+                .disabled(!selected.contains(where: AppModel.canResumeNow))
+            QueueMenu(ids: model.selection, model: model, settings: settings)
             Divider()
             Button(settings.t(.menuResumeAll)) { model.resumeAll() }
                 .keyboardShortcut("r", modifiers: [.command, .option])

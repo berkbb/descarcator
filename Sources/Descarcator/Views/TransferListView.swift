@@ -213,6 +213,8 @@ struct TransferListView: View {
                             .tag(transfer.id)
                             .contextMenu { contextMenu(for: transfer) }
                     }
+                    // Sürükleyerek sıralama (madde 18): görünen listede taşır, motorların sırası da izler.
+                    .onMove { offsets, destination in model.moveVisibleTransfers(fromOffsets: offsets, toOffset: destination) }
                 }
                 .listStyle(.inset(alternatesRowBackgrounds: true))
                 .accessibilityIdentifier("descarcator.transfers")
@@ -242,6 +244,10 @@ struct TransferListView: View {
         if let stop = AppModel.stopKind(transfer) {
             Button(settings.t(stop == .stopSeeding ? .rowStopSeeding : .rowStop), systemImage: "stop.fill") { model.requestStop(ids) }
         }
+        if AppModel.canResumeNow(transfer) {
+            Button(settings.t(.menuResumeNow), systemImage: "forward.end.fill") { model.resumeNow(ids) }
+        }
+        QueueMenu(ids: ids, model: model, settings: settings)
         Divider()
         Button(settings.t(.menuReveal), systemImage: "folder") { model.reveal(transfer.id) }
         if transfer.source != nil {
@@ -256,6 +262,26 @@ struct TransferListView: View {
         Button(settings.t(.menuRemove), systemImage: "minus.circle") { model.requestRemove(ids, trashData: false) }
         if transfer.direction == .download {
             Button(settings.t(.menuRemoveAndTrash), systemImage: "trash", role: .destructive) { model.requestRemove(ids, trashData: true) }
+        }
+    }
+}
+
+/// Sıra menüsü (madde 18): seçilenleri görünen listede ve motorlarının sırasında taşır.
+struct QueueMenu: View {
+    let ids: Set<TransferID>
+    let model: AppModel
+    let settings: AppSettings
+
+    var body: some View {
+        Menu(settings.t(.menuQueue), systemImage: "list.number") {
+            Button(settings.t(.menuMoveTop), systemImage: "arrow.up.to.line") { model.moveInQueue(ids, .top) }
+                .disabled(!model.canMove(ids, .top))
+            Button(settings.t(.menuMoveUp), systemImage: "arrow.up") { model.moveInQueue(ids, .up) }
+                .disabled(!model.canMove(ids, .up))
+            Button(settings.t(.menuMoveDown), systemImage: "arrow.down") { model.moveInQueue(ids, .down) }
+                .disabled(!model.canMove(ids, .down))
+            Button(settings.t(.menuMoveBottom), systemImage: "arrow.down.to.line") { model.moveInQueue(ids, .bottom) }
+                .disabled(!model.canMove(ids, .bottom))
         }
     }
 }

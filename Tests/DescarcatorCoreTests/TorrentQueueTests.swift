@@ -64,4 +64,100 @@ import Testing
         #expect(file["seed-queue-enabled"] == true && file["seed-queue-size"]?.int == 3)
         #expect(file["queue-stalled-enabled"] == true)
     }
+
+    // MARK: Madde 18
+
+    /// En üst, yukarı, aşağı, en alt: seçilenler kendi aralarındaki sırayı korur; sınırda olan yerinde kalır.
+    @Test func movesKeepTheSelectionTogether() {
+        let list = ["a", "b", "c", "d", "e"]
+        #expect(QueueOrder.moving(["c", "e"], in: list, .top) == ["c", "e", "a", "b", "d"])
+        #expect(QueueOrder.moving(["c", "e"], in: list, .bottom) == ["a", "b", "d", "c", "e"])
+        #expect(QueueOrder.moving(["c", "e"], in: list, .up) == ["a", "c", "b", "e", "d"])
+        #expect(QueueOrder.moving(["a", "c"], in: list, .up) == ["a", "c", "b", "d", "e"])
+        #expect(QueueOrder.moving(["d", "e"], in: list, .down) == list)
+        #expect(QueueOrder.moving(["b", "d"], in: list, .down) == ["a", "c", "b", "e", "d"])
+        #expect(QueueOrder.moving(["x"], in: list, .top) == list)
+        // Sürükleme: SwiftUI `onMove` dizinleri (hedef taşımadan önceki dizindir).
+        #expect(QueueOrder.moving(fromOffsets: IndexSet([4]), toOffset: 0, in: list) == ["e", "a", "b", "c", "d"])
+        #expect(QueueOrder.moving(fromOffsets: IndexSet([0]), toOffset: 5, in: list) == ["b", "c", "d", "e", "a"])
+        #expect(QueueOrder.moving(fromOffsets: IndexSet([0, 2]), toOffset: 4, in: list) == ["b", "d", "a", "c", "e"])
+        #expect(QueueOrder.moving(fromOffsets: IndexSet([1]), toOffset: 2, in: list) == list)
+    }
+
+    /// Süzgeçte yapılan taşıma bütün listede yalnızca görünenlerin yerlerini yeniden doldurur.
+    @Test func filteredMovesOnlyRefillTheShownSlots() {
+        let full = ["t1", "a1", "t2", "r1", "t3"]
+        // "Gönderiliyor" süzgecinde yalnızca torrentler görünür; t3 en üste.
+        let shown = QueueOrder.moving(["t3"], in: ["t1", "t2", "t3"], .top)
+        #expect(QueueOrder.merging(shown, into: full) == ["t3", "a1", "t1", "r1", "t2"])
+        #expect(QueueOrder.merging([], into: full) == full)
+    }
+
+    /// Motor sırasını hedefe getiren adımlar (çıkar ve araya koy) en azdır ve uygulanınca hedefi verir; hedefte olmayan
+    /// öğeler (başka motorların ya da listede olmayan torrentler) yerinde kalır.
+    @Test func positionChangesReachTheTargetWithFewSteps() {
+        func apply(_ current: [String], _ changes: [(id: String, position: Int)]) -> [String] {
+            var state = current
+            for change in changes {
+                state.removeAll { $0 == change.id }
+                state.insert(change.id, at: change.position)
+            }
+            return state
+        }
+        let current = ["a", "b", "c", "d", "e"]
+        let bottomToTop = QueueOrder.positionChanges(from: current, to: ["e", "a", "b", "c", "d"])
+        #expect(bottomToTop.map(\.id) == ["e"] && bottomToTop.map(\.position) == [0])
+        let topToBottom = QueueOrder.positionChanges(from: current, to: ["b", "c", "d", "e", "a"])
+        #expect(apply(current, topToBottom) == ["b", "c", "d", "e", "a"])
+        #expect(topToBottom.count <= 4)
+        #expect(QueueOrder.positionChanges(from: current, to: current).isEmpty)
+        // Hedef yalnızca bir kısmı söyler; motorda olmayan "x" atlanır, "c" ile "e" yerlerinde.
+        let partial = QueueOrder.positionChanges(from: current, to: ["d", "x", "a"])
+        #expect(apply(current, partial) == ["d", "b", "c", "a", "e"])
+        let shuffled = ["c", "e", "a", "d", "b"]
+        #expect(apply(current, QueueOrder.positionChanges(from: current, to: shuffled)) == shuffled)
+    }
+
+    /// İstemciler sıra yöntemlerini gerçek adlarla çağırır: `queue-move-top`, `torrent-set` `queuePosition`,
+    /// `torrent-start-now`; aria2 `changePosition` (`POS_SET`) ve `tellWaiting`.
+    @Test func queueRequestsUseTheEngineMethods() async throws {
+        let ok = FakeTransport.json(["result": "success", "arguments": [:]])
+        let transport = FakeTransport([ok, ok, ok])
+        let client = TransmissionClient(port: 9091, user: "u", password: "p", transport: transport)
+        try await client.moveInQueue(["h1", "h2"], .top)
+        try await client.setQueuePosition("h1", 3)
+        try await client.startNow(["h2"])
+        try await client.startNow([])
+        let bodies = transport.recorded.map(\.body)
+        #expect(bodies.count == 3)
+        #expect(bodies[0]["method"] == "queue-move-top" && bodies[0]["arguments"]?["ids"] == ["h1", "h2"])
+        #expect(bodies[1]["method"] == "torrent-set" && bodies[1]["arguments"]?["queuePosition"]?.int == 3)
+        #expect(bodies[2]["method"] == "torrent-start-now" && bodies[2]["arguments"]?["ids"] == ["h2"])
+        #expect(QueueMove.allCases.map(\.transmissionMethod) == ["queue-move-top", "queue-move-up", "queue-move-down", "queue-move-bottom"])
+
+        let aria2 = FakeTransport([FakeTransport.json(["jsonrpc": "2.0", "id": "1", "result": 0]),
+                                   FakeTransport.json(["jsonrpc": "2.0", "id": "2", "result": [["gid": "g2"], ["gid": "g1"]]])])
+        let links = Aria2Client(port: 6800, secret: "s", transport: aria2)
+        #expect(try await links.changePosition("g2", to: 0) == 0)
+        #expect(try await links.waitingOrder() == ["g2", "g1"])
+        let calls = aria2.recorded.map(\.body)
+        #expect(calls[0]["method"] == "aria2.changePosition" && calls[0]["params"] == ["token:s", "g2", 0, "POS_SET"])
+        #expect(calls[1]["method"] == "aria2.tellWaiting" && calls[1]["params"]?.array?.count == 4)
+    }
+
+    /// Eski kayıtlarda yer yoktur (eklenme zamanı kullanılır); yer kaydedilir ve geri okunur.
+    @Test func queueOrderIsPersistedAndOptional() throws {
+        let added = Date(timeIntervalSince1970: 1_792_000_000)
+        var record = TransferRecord(id: TransferID(engine: .aria2, native: "g"), name: "n", status: .queued, addedAt: added)
+        #expect(record.queueKey == added.timeIntervalSince1970)
+        record.queueOrder = 2
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(TransferRecord.self, from: encoder.encode(record))
+        #expect(decoded.queueOrder == 2 && decoded.queueKey == 2)
+        let old = try decoder.decode(TransferRecord.self, from: Data(#"{"id":{"engine":"aria2","native":"g"},"addedAt":"2026-10-20T10:00:00Z"}"#.utf8))
+        #expect(old.queueOrder == nil)
+    }
 }

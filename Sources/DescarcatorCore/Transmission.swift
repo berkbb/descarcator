@@ -119,6 +119,31 @@ public actor TransmissionClient {
     }
     public func reannounce(_ hashes: [String]) async throws { try await call("torrent-reannounce", Self.ids(hashes)) }
 
+    /// Sırayı beklemeden başlatır (`torrent-start-now`, madde 18): indirme ve gönderim sırasının sınırı bu torrente uygulanmaz.
+    public func startNow(_ hashes: [String]) async throws {
+        guard !hashes.isEmpty else { return }
+        try await call("torrent-start-now", Self.ids(hashes))
+    }
+
+    /// Torrentleri sırada taşır (`queue-move-top/up/down/bottom`). Sıra bütün torrentleri kapsar.
+    public func moveInQueue(_ hashes: [String], _ move: QueueMove) async throws {
+        guard !hashes.isEmpty else { return }
+        try await call(move.transmissionMethod, Self.ids(hashes))
+    }
+
+    /// Torrentin sıradaki yeri (0'dan; `torrent-set` `queuePosition`): öbür torrentler kayar.
+    public func setQueuePosition(_ hash: String, _ position: Int) async throws {
+        try await set([hash], ["queuePosition": .number(Double(max(0, position)))])
+    }
+
+    /// Torrentlerin sıradaki yerlerine göre özetleri (en baştaki önce).
+    public func queueOrder() async throws -> [String] {
+        try await torrents(fields: ["hashString", "queuePosition"])
+            .compactMap { torrent in torrent["hashString"]?.string.map { ($0, torrent["queuePosition"]?.int ?? Int.max) } }
+            .sorted { ($0.1, $0.0) < ($1.1, $1.0) }
+            .map(\.0)
+    }
+
     /// Torrenti listeden kaldırır. Veriyi daemon hiçbir zaman silmez (`delete-local-data` her zaman false);
     /// istenirse dosyaları uygulama Çöp Sepeti'ne taşır.
     public func remove(_ hashes: [String]) async throws {

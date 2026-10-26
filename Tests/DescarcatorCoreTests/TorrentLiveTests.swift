@@ -115,6 +115,59 @@ import Testing
         await service.stop()
     }
 
+    /// Madde 18: sıra bütün torrentleri kapsar; `queue-move-*` ve `torrent-set` `queuePosition` sırayı uygulamanın planladığı
+    /// gibi değiştirir; indirme sırası doluyken (1) bekleyen torrent `torrent-start-now` ile sırayı beklemeden başlar.
+    /// Torrentlerin eşi yoktur (veri gelmez, ağa çıkılmaz).
+    @Test(.enabled(if: vendoredEngine(.transmission) != nil))
+    func queueOrderAndStartNow() async throws {
+        let workspace = try Workspace("torrent-queue-order")
+        let downloads = try workspace.mkdir("downloads")
+        let config = workspace.url("config")
+        try LocalPeers.bindToLoopback(configDirectory: config)
+        let service = TransmissionService(configDirectory: config)
+        let settings = TransmissionConfiguration.Settings(downloadQueueSize: 1, peerPort: Int(try #require(LoopbackPort.free())),
+                                                          portForwarding: false, dht: false, pex: false, lpd: false)
+        _ = try await service.start(executable: try #require(vendoredEngine(.transmission)), downloadDirectory: downloads, settings: settings,
+                                    sandbox: testSandbox(workspace), onExit: { _ in })
+        do {
+            let client = try #require(await service.client)
+            var hashes: [String] = []
+            for index in 0..<4 {
+                let torrent = TorrentFixture.make(name: "sira-\(index).bin", data: pseudoRandomData(count: 40_000, seed: UInt64(100 + index)))
+                hashes.append(try await client.add(metainfo: torrent, directory: downloads, paused: false).hash)
+            }
+            #expect(try await client.queueOrder() == hashes)
+            func statuses() async throws -> [String: Int] {
+                Dictionary(uniqueKeysWithValues: try await client.torrents(fields: ["hashString", "status"]).compactMap { torrent in
+                    torrent["hashString"]?.string.map { ($0, torrent["status"]?.int ?? -1) }
+                })
+            }
+            // Sıra 1: ilki iner (4), öbürleri bekler (3).
+            #expect(await eventually { (try? await statuses()) == [hashes[0]: 4, hashes[1]: 3, hashes[2]: 3, hashes[3]: 3] })
+
+            try await client.moveInQueue([hashes[3]], .top)
+            #expect(try await client.queueOrder() == [hashes[3], hashes[0], hashes[1], hashes[2]])
+            try await client.moveInQueue([hashes[3]], .down)
+            #expect(try await client.queueOrder() == [hashes[0], hashes[3], hashes[1], hashes[2]])
+            try await client.setQueuePosition(hashes[0], 2)
+            #expect(try await client.queueOrder() == [hashes[3], hashes[1], hashes[0], hashes[2]])
+            // Uygulamanın planı (çıkar ve araya koy) daemon'da aynı sonucu verir.
+            let target = [hashes[2], hashes[0], hashes[3], hashes[1]]
+            let current = try await client.queueOrder()
+            for change in QueueOrder.positionChanges(from: current, to: target) { try await client.setQueuePosition(change.id, change.position) }
+            #expect(try await client.queueOrder() == target)
+
+            // Hemen Sürdür: bekleyen torrent sıra dolu olsa da başlar.
+            try await client.startNow([hashes[3]])
+            #expect(await eventually { (try? await statuses())?[hashes[3]] == 4 })
+            #expect(try await statuses()[hashes[0]] == 4, "sıradaki ilk torrent de iner")
+        } catch {
+            await service.stop()
+            throw error
+        }
+        await service.stop()
+    }
+
     /// Reflexion episode 46: hedef klasörde torrentle aynı adlı ama başka içerikli bir dosya varken Transmission 4.1.4
     /// - duraklatılmış eklemede onu hemen doğrular ve ".part" olarak yeniden adlandırır;
     /// - `torrent-rename-path` ile kullanıcının dosyasını da taşır;

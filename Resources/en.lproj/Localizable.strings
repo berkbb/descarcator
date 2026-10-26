@@ -24,6 +24,12 @@
 "menuResumeAll" = "Resume All";
 "menuPauseAll" = "Pause All";
 "menuRetry" = "Retry";
+"menuResumeNow" = "Resume Now";
+"menuQueue" = "Queue";
+"menuMoveTop" = "Move to Top";
+"menuMoveUp" = "Move Up";
+"menuMoveDown" = "Move Down";
+"menuMoveBottom" = "Move to Bottom";
 "menuReveal" = "Show in Finder";
 "menuCopySource" = "Copy Link";
 "menuRemove" = "Remove from List";

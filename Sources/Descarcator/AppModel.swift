@@ -666,7 +666,7 @@ final class AppModel {
                   : settings.t(.toastSeedingFinishedRemovedMany, chosen.count), systemImage: "checkmark.circle")
     }
 
-    private func rebuildTransfers(live: [TransferID: Transfer] = [:]) {
+    func rebuildTransfers(live: [TransferID: Transfer] = [:]) {
         var result: [Transfer] = []
         for (id, record) in records {
             if record.status == .stopped {
@@ -694,7 +694,9 @@ final class AppModel {
                 result.append(record.transfer)
             }
         }
-        result.sort { ($0.addedAt ?? .distantPast, $0.id) < ($1.addedAt ?? .distantPast, $1.id) }
+        // Listedeki sıra (madde 18): taşınan aktarımların yeri, öbürlerinin eklenme zamanı.
+        let key = { (transfer: Transfer) in self.records[transfer.id]?.queueKey ?? (transfer.addedAt ?? .distantPast).timeIntervalSince1970 }
+        result.sort { (key($0), $0.id) < (key($1), $1.id) }
         if result != transfers { transfers = result }
         totalDownloadSpeed = transfers.map(\.downloadSpeed).saturatingSum()
         totalUploadSpeed = transfers.map(\.uploadSpeed).saturatingSum()
@@ -759,6 +761,8 @@ final class AppModel {
     @ObservationIgnored private var stoppingRcloneTransfers: [TransferID: Int] = [:]
     /// Başlatma çağrısı beklenen rclone aktarımları (iş kimliği henüz bilinmiyor).
     @ObservationIgnored private var startingRcloneTransfers: Set<TransferID> = []
+    /// "Hemen Sürdür" denen, sıranın sınırına bakılmadan başlatılacak rclone aktarımları (madde 18).
+    @ObservationIgnored var startNowRcloneTransfers: Set<TransferID> = []
     /// Durdurma isteğinden sonra beklenen sürede bitmeyen rclone işleri ve kullandıkları bağlantılar: bitene kadar bu
     /// bağlantılar meşgul sayılır (arka uç erken bırakılırsa işin bağlantısı boşta kalma süresi dolana kadar açık kalırdı).
     @ObservationIgnored private var lingeringJobs: [Int: [String]] = [:]
@@ -831,11 +835,13 @@ final class AppModel {
         guard engineStates[.rclone]?.isRunning == true, !sandboxRestarts.contains(.rclone), let client = await rclone.client else { return }
         let running = records.values.filter { $0.id.engine == .rclone && $0.status.isActive && $0.status != .queued }.count
         var slots = settings.maxActiveDownloads - running
-        guard slots > 0 else { return }
-        // Eski işi hâlâ duran aktarım sırada bekler; bir sonraki yenilemede başlatılır.
+        // "Hemen Sürdür" (madde 18): sırayı ve sınırı beklemeden başlar.
+        startNowRcloneTransfers = startNowRcloneTransfers.filter { records[$0]?.status == .queued }
+        guard slots > 0 || !startNowRcloneTransfers.isEmpty else { return }
+        // Eski işi hâlâ duran aktarım sırada bekler; bir sonraki yenilemede başlatılır. Listedeki sırayla başlarlar.
         let queued = records.values.filter { $0.id.engine == .rclone && $0.status == .queued && stoppingRcloneTransfers[$0.id] == nil }
-            .sorted { $0.addedAt < $1.addedAt }
-        for record in queued where slots > 0 {
+            .sorted { ($0.queueKey, $0.id) < ($1.queueKey, $1.id) }
+        for record in queued where slots > 0 || startNowRcloneTransfers.contains(record.id) {
             guard let spec = record.rclone else { continue }
             // Kum havuzu klasöre henüz yazdırmıyor: rclone boşalınca yeniden başlatılır (`reconcileSandboxGrants`).
             if waitsForFolderAccess(record) {
@@ -848,7 +854,7 @@ final class AppModel {
             // Başlatma çağrısı beklenirken kayıt artık sırada değildir (başka bir geçiş onu yeniden başlatmasın).
             records[record.id]?.status = record.direction == .upload ? .uploading : .downloading
             records[record.id]?.sawIncomplete = true
-            slots -= 1
+            if startNowRcloneTransfers.remove(record.id) == nil { slots -= 1 }
             startingRcloneTransfers.insert(record.id)
             defer { startingRcloneTransfers.remove(record.id) }
             do {
@@ -1115,7 +1121,7 @@ final class AppModel {
 
     /// Kum havuzu aktarımın klasörüne henüz yazdırmıyor ve motor meşgul: aktarım duraklatılmış kalır, klasör izni bekler
     /// (motor boşalınca yeniden başlatılır ve aktarım kendiliğinden başlar).
-    private func mustWaitForFolderAccess(_ transfer: Transfer) async -> Bool {
+    func mustWaitForFolderAccess(_ transfer: Transfer) async -> Bool {
         guard let record = records[transfer.id], let folder = sandboxFolders(for: record).first else { return false }
         if await prepareFolderAccess(folder, for: transfer.engine) { return false }
         records[transfer.id]?.note = .waitingForFolderAccess
@@ -1125,7 +1131,7 @@ final class AppModel {
 
     /// Hatalı ya da motorun tanımadığı aria2 indirmesi aynı bağlantıyla yeniden eklenir; yarım dosya (.aria2 denetim
     /// dosyasıyla) kaldığı yerden sürer.
-    private func retryAria2(_ transfer: Transfer) async throws {
+    func retryAria2(_ transfer: Transfer) async throws {
         guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
         guard let source = records[transfer.id]?.source ?? transfer.source,
               let link = LinkClassifier.classify(source), link.kind == .web else { throw RPCError.invalidResponse }
@@ -1134,7 +1140,7 @@ final class AppModel {
         let gid = try await client.addURIs([source], directory: directory)
         var record = records.removeValue(forKey: transfer.id) ?? TransferRecord(id: transfer.id, name: transfer.name, status: .queued)
         record = TransferRecord(id: TransferID(engine: .aria2, native: gid), name: record.name, status: .queued, source: source,
-                                directory: directory.path, addedAt: record.addedAt, sawIncomplete: true)
+                                directory: directory.path, addedAt: record.addedAt, sawIncomplete: true, queueOrder: record.queueOrder)
         if selection.remove(transfer.id) != nil { selection.insert(record.id) }
         insertRecord(record)
     }

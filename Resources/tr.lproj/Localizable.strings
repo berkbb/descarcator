@@ -24,6 +24,12 @@
 "menuResumeAll" = "Tümünü Sürdür";
 "menuPauseAll" = "Tümünü Duraklat";
 "menuRetry" = "Yeniden Dene";
+"menuResumeNow" = "Hemen Sürdür";
+"menuQueue" = "Sıra";
+"menuMoveTop" = "En Üste Taşı";
+"menuMoveUp" = "Yukarı Taşı";
+"menuMoveDown" = "Aşağı Taşı";
+"menuMoveBottom" = "En Alta Taşı";
 "menuReveal" = "Finder'da Göster";
 "menuCopySource" = "Bağlantıyı Kopyala";
 "menuRemove" = "Listeden Kaldır";

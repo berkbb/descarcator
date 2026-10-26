@@ -78,10 +78,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case speedFormat, unitKBps, searchPrompt, subtitleActive
     // Menüler
     case menuAbout, menuAddLinks, menuOpenTorrent, menuNewConnection, menuEditConnection, menuDuplicateConnection
-    case menuTransfer, menuResume, menuPause, menuResumeAll, menuPauseAll, menuRetry, menuReveal, menuCopySource
-    case menuRemove, menuRemoveAndTrash, menuRemoveCompleted, menuClearAll, menuClearFilter, menuClearHelp
-    case menuClearFilterHelp, menuInspector, menuWebsite, menuEngineWebsite, menuVerify, menuReannounce
-    case panelOpenTorrent
+    case menuTransfer, menuResume, menuPause, menuResumeAll, menuPauseAll, menuRetry, menuResumeNow, menuQueue
+    case menuMoveTop, menuMoveUp, menuMoveDown, menuMoveBottom, menuReveal, menuCopySource, menuRemove
+    case menuRemoveAndTrash, menuRemoveCompleted, menuClearAll, menuClearFilter, menuClearHelp, menuClearFilterHelp
+    case menuInspector, menuWebsite, menuEngineWebsite, menuVerify, menuReannounce, panelOpenTorrent
     // Araç çubuğu
     case toolbarAddLinks, toolbarOpenTorrent, toolbarNewConnection, toolbarResume, toolbarPause, toolbarRemove
     case toolbarInspector, statusBarDownload, statusBarUpload

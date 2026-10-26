@@ -111,6 +111,18 @@ public struct Aria2Client: Sendable {
         return all
     }
 
+    /// Bekleyen (sıradaki ve duraklatılmış) indirmelerin sırası (`tellWaiting`; etkin indirmeler sırada değildir).
+    public func waitingOrder() async throws -> [String] {
+        let result = try await call("aria2.tellWaiting", [0, .number(Double(Self.pageSize)), ["gid"]])
+        return result.array?.compactMap { $0["gid"]?.string } ?? []
+    }
+
+    /// Bekleyen indirmeyi sırada verilen yere taşır (`changePosition`, `POS_SET`; madde 18). - Returns: Yeni yeri.
+    @discardableResult
+    public func changePosition(_ gid: String, to position: Int) async throws -> Int {
+        try await call("aria2.changePosition", [.string(gid), .number(Double(max(0, position))), "POS_SET"]).int ?? position
+    }
+
     public func changeGlobalOptions(_ options: [String: String]) async throws {
         try await call("aria2.changeGlobalOption", [.object(options.mapValues(JSONValue.string))])
     }

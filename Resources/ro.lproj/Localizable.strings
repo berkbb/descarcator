@@ -24,6 +24,12 @@
 "menuResumeAll" = "Reia toate";
 "menuPauseAll" = "Întrerupe toate";
 "menuRetry" = "Reîncearcă";
+"menuResumeNow" = "Reia acum";
+"menuQueue" = "Coadă";
+"menuMoveTop" = "Mută în vârf";
+"menuMoveUp" = "Mută în sus";
+"menuMoveDown" = "Mută în jos";
+"menuMoveBottom" = "Mută la final";
 "menuReveal" = "Afișează în Finder";
 "menuCopySource" = "Copiază linkul";
 "menuRemove" = "Elimină din listă";
