@@ -257,3 +257,34 @@
 - **Context:** The first live test for the incomplete folder wrote a same-named file into the destination while a 300 KB torrent was still downloading from a local seeder limited to 40 KB/s (session limit), then 10 KB/s per torrent with µTP off on both daemons. Every attempt found the download already finished and moved before the first 200 ms poll.
 - **Root Cause:** not traced. Transmission 4.1.4 has no exemption for local peers in `bandwidth.cc`/`peer-io.cc`, yet the limits did not slow 127.0.0.1 transfers in this setup; the existing tests that throttle the seeder only check progress, so they pass either way.
 - **Guardrail:** live tests never depend on a download being slow. A state "during the download" is created deterministically: the torrent is added paused, the test changes the disk, then resumes it (`incompleteFolderHoldsDownloadsUntilTheyFinish`). Overwrite evidence comes from paths that do not need timing (`movingDataOverwritesSameNamedFilesAtTheTarget`).
+
+## Episode 52: rclone's rc bisync Treats a Missing `maxDelete` as Zero Percent
+- **Context:** Item 31. The first bisync probe over rc without `maxDelete` aborted a run that deleted one file of four: "Safety abort: too many deletes (>0%, 1 of 4)".
+- **Root Cause:** the `rclone bisync` command defaults `--max-delete` to 50 %, but `sync/bisync` over rc builds its options from the call's parameters only, so a missing `maxDelete` is 0. The rc help does not list the parameter; the binary contains "maxDelete must be a percentage between 0 and 100".
+- **Guardrail:** `SyncRun.call` always sends the pair's `maxDeletePercent` (default 50, 1–100) and never `force`; `runsCarryEverySafeguard` checks it, and the live test proves that 20 % stops a run without changing anything.
+
+## Episode 53: bisync's Work File Name Came From the Resolved Paths
+- **Context:** Item 31's first live test failed with "stat …/bisync/local{Qmlrs}__var_folders…_server-yerel_site.path1.lst: file name too long", although the pair's paths were "<short link>" and "yerel:site".
+- **Root Cause:** bisync names its listings and lock from both paths as rclone resolves them: the app's `--local-no-clone` turns local roots into "local{Qmlrs}_<path>", and an `alias` remote resolves to its target's local path. Long temporary or project paths pass 255 bytes.
+- **Guardrail:** path1 is a short symlink in rclone's state folder (`FolderSync.linkURL`; the local backend follows a symlinked root and keeps the link path in the name), and `prepareSyncFolders` measures the real name with `operations/fsinfo` (`sessionNameLength`) before every compare and run, refusing too long pairs with a clear message. Two-way live tests use a short test root (`shortFixture`); the one-way test proves the refusal.
+
+## Episode 54: The First Baseline Ended "Out of Sync" After Doing Its Work
+- **Context:** Probing `--resync` with a file of equal content but different modification times on both sides.
+- **Root Cause:** rclone v1.75.2 copies and sets the modification time ("Updated modification time in destination"), then validates against listings that still hold the old time: "Modtime not equal in listing … path1 and path2 are out of sync, run --resync to recover". A second `--resync` succeeds and changes nothing.
+- **Guardrail:** `finishSyncRun` requeues a failed baseline once when the failure is `outOfSyncAfterResync` (`SyncRun.retried`) and carries the first attempt's copies into the summary (`carriedCopies`); any other failure makes the pair wait for a new comparison. The baseline is still shown as a dry run first and never deletes; replaced server files go to `backupDir2`.
+
+## Episode 55: Markers Placed on Every Run Would Defeat `--check-access`
+- **Context:** The first version of `prepareSyncFolders` created missing `.descarcator-sync` markers before every run; the live test that removes the server's marker expected the run to stop.
+- **Root Cause:** a missing marker is exactly the signal that a folder is empty or wrong (a remount, a renamed server folder); re-creating it would let bisync sync against that folder.
+- **Guardrail:** markers are placed only while a baseline is being set up (`needsBaseline`), with `withoutOverwriting` locally and a `stat` first on the server; a `markerMissing` failure clears `hasBaseline`, so the pair runs again only after the user compares and confirms a new baseline.
+
+## Episode 56: Quarantine by Path Flagged the User's Own Renamed File, and Two Runs Shared a Backup Folder
+- **Context:** Item 31's two-way test checked that only files from the server get the quarantine flag, and counted backups per run.
+- **Root Cause:** the local conflict copy (`name.local-conflict1.ext`) is the user's own file renamed by bisync; comparing snapshots by path called it new. The baseline and the next run started within the same second, so both used one backup folder ("yyyy-MM-dd HH.mm.ss") and the second summary counted the first run's backup.
+- **Guardrail:** `LocalFolderSnapshot.changedFiles` ignores files whose inode, size and time match a file from before the run; backup folder names carry milliseconds. The rclone client is also fetched after `prepareFolderAccess`, which can restart rclone (a client captured before it answered "engine unreachable").
+
+## Episode 57: A Sync's Log Is Only as Detailed as rcd's Log Level
+- **Context:** Item 31 needed a per-file plan for the dry run and a summary for real runs.
+- **Root Cause:** the `output` of a `sync/bisync` job is the log text at rcd's level (NOTICE in the app), with ANSI colour codes; `_config` `LogLevel` does not change it. Dry runs print every planned file at NOTICE, real runs only conflicts and renames; `core/transferred` keeps only 100 entries and has no direction.
+- **Guardrail:** two-way plans are parsed from the dry run's NOTICE lines (colours stripped, direction from the section headers); one-way plans use `core/transferred` with counts from `core/stats`; run summaries use `core/stats` (each conflict is two renamed transfers), the conflict lines and a listing of this run's backup folders. Fixtures are the captured rclone v1.75.2 output, colour codes included.
+

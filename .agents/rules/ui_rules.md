@@ -25,7 +25,7 @@
 ## 3. Accessibility
 
 - Icon-only buttons carry `.accessibilityLabel` (enforced by `iconOnlyButtonsHaveAccessibilityLabels`).
-- Language-independent identifiers: `descarcator.transfers`, `descarcator.transfer`, `descarcator.transfer.toggle`, `descarcator.transfer.stop`, `descarcator.transfer.remove`, `descarcator.transfers.empty`, `descarcator.toolbar.addLinks`, `descarcator.toolbar.remove`, `descarcator.addLinks.text`, `descarcator.addLinks.add`, `descarcator.connection.name`, `descarcator.connection.save`, `descarcator.browser`, `descarcator.browser.download`, `descarcator.sidebar.newConnection`, `descarcator.about.license.<document>`.
+- Language-independent identifiers: `descarcator.transfers`, `descarcator.transfer`, `descarcator.transfer.toggle`, `descarcator.transfer.stop`, `descarcator.transfer.remove`, `descarcator.transfers.empty`, `descarcator.toolbar.addLinks`, `descarcator.toolbar.remove`, `descarcator.addLinks.text`, `descarcator.addLinks.add`, `descarcator.connection.name`, `descarcator.connection.save`, `descarcator.browser`, `descarcator.browser.download`, `descarcator.sidebar.newConnection`, `descarcator.about.license.<document>`, `descarcator.browser.back`, `descarcator.browser.forward`, `descarcator.browser.viewOptions`, `descarcator.browser.clearSearch`, `descarcator.browser.sync`, `descarcator.info.computeChecksums`, `descarcator.settings.exclusions`, `descarcator.sidebar.sync`, `descarcator.sync.*` (chooseLocal, remotePath, mode, compare, save, run, plan, error).
 - Honor `accessibilityReduceMotion` in animated views.
 
 ## 4. Honest Status
