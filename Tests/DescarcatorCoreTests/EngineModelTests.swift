@@ -180,13 +180,14 @@ import Testing
 
     /// Uygulamanın değerleri var olan ayarların üzerine yazılır; RPC yalnızca 127.0.0.1'de, parolalı.
     @Test func settingsForceLoopbackAuthenticatedRPC() {
-        let existing: JSONValue = ["alt-speed-enabled": true, "rpc-bind-address": "0.0.0.0", "rpc-authentication-required": false,
+        let existing: JSONValue = ["cache-size-mb": 12, "alt-speed-enabled": true, "rpc-bind-address": "0.0.0.0", "rpc-authentication-required": false,
                                    "incomplete-dir-enabled": true, "script-torrent-done-enabled": true]
         let settings = TransmissionConfiguration.settings(
             existing: existing, port: 5000, user: "u", password: "p", downloadDirectory: URL(fileURLWithPath: "/tmp/dl"),
             settings: TransmissionConfiguration.Settings(downloadLimit: 250_000, seedRatioLimit: 1.5, peerPort: 80, encryption: .required)
         )
-        #expect(settings["alt-speed-enabled"] == true)
+        #expect(settings["cache-size-mb"]?.int == 12, "daemon'un öbür ayarları korunur")
+        #expect(settings["alt-speed-enabled"] == false, "alternatif kip uygulamanındır (madde 14)")
         #expect(settings["rpc-bind-address"] == "127.0.0.1")
         #expect(settings["rpc-authentication-required"] == true)
         #expect(settings["rpc-whitelist-enabled"] == true)

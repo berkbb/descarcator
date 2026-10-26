@@ -185,6 +185,13 @@ struct ContentView: View {
         ToolbarSpacer(.fixed, placement: .primaryAction)
 
         ToolbarItemGroup(placement: .primaryAction) {
+            // Alternatif hız sınırları (madde 14; Transmission'daki kaplumbağa): üç motora birden.
+            Toggle(isOn: Binding(get: { settings.altSpeedEnabled }, set: { model.setAlternativeSpeed($0) })) {
+                Label(settings.t(.toolbarAltSpeed), systemImage: settings.altSpeedEnabled ? "tortoise.fill" : "tortoise")
+            }
+            .help(settings.t(.menuAltSpeed))
+            .accessibilityIdentifier("descarcator.toolbar.altSpeed")
+
             Button {
                 model.toggleInspector()
             } label: {
@@ -234,6 +241,13 @@ struct StatusBar: View {
                 .help(settings.t(.statusBarDownload))
             Label(settings.speed(model.totalUploadSpeed), systemImage: "arrow.up")
                 .help(settings.t(.statusBarUpload))
+            if settings.altSpeedEnabled {
+                let limits = settings.alternativeLimits
+                let detail = settings.t(.statusAltSpeedOn, settings.speed(limits.download), settings.speed(limits.upload))
+                Image(systemName: "tortoise.fill")
+                    .help(detail)
+                    .accessibilityLabel(detail)
+            }
             Spacer()
             ForEach(EngineKind.allCases) { kind in
                 EngineDot(kind: kind, state: model.engineStates[kind] ?? .stopped, settings: settings)

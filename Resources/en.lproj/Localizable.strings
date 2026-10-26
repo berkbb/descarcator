@@ -928,3 +928,15 @@
 "menuGo" = "Go";
 "browserBack" = "Back";
 "browserForward" = "Forward";
+"toolbarAltSpeed" = "Alternative Speed";
+"menuAltSpeed" = "Alternative Speed Limits";
+"statusAltSpeedOn" = "Alternative speed limits on: download %@, upload %@";
+"settingsAltSpeed" = "Alternative speed limits";
+"settingsAltSpeedOn" = "Use the alternative limits";
+"settingsAltSpeedNote" = "While on, these limits replace the normal limits in aria2, Transmission and rclone (like Transmission's turtle button). The toolbar, the menu bar and the Transfers menu switch them too.";
+"settingsAltSchedule" = "Schedule";
+"settingsAltScheduleFrom" = "From";
+"settingsAltScheduleTo" = "To";
+"settingsAltScheduleDays" = "Days";
+"settingsAltScheduleNoDays" = "No day is chosen: the schedule never turns the limits on.";
+"settingsAltScheduleNote" = "The limits turn on at the start and off at the end; you can still switch them by hand in between. An end before the start runs past midnight; the same start and end mean the whole of the chosen days. The schedule is worked out again as soon as the Mac wakes or the clock changes.";

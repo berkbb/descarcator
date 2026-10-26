@@ -558,6 +558,17 @@ public struct RcloneClient: Sendable {
         try await call("core/bwlimit", ["rate": .string(Self.bandwidthRate(download: download, upload: upload))])
     }
 
+    public func setBandwidth(_ limits: SpeedLimits) async throws {
+        try await setBandwidth(download: limits.download, upload: limits.upload)
+    }
+
+    /// rclone'un şu an uyguladığı sınır (`core/bwlimit` değersiz çağrı; bayt/sn, sınırsız -1). rclone'da indirme "Rx",
+    /// yükleme "Tx"tir.
+    public func bandwidth() async throws -> (download: Int64, upload: Int64) {
+        let result = try await call("core/bwlimit")
+        return (result["bytesPerSecondRx"]?.int64 ?? -1, result["bytesPerSecondTx"]?.int64 ?? -1)
+    }
+
     static func bandwidthRate(download: Int64, upload: Int64) -> String {
         func rate(_ value: Int64) -> String { value > 0 ? "\(value)B" : "off" }
         return download <= 0 && upload <= 0 ? "off" : "\(rate(upload)):\(rate(download))"

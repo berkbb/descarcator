@@ -161,6 +161,15 @@ final class AppModel {
     var blocklistRules: Int?
     /// Haftalık güncellemenin son denemesi (başarısızsa saatte bir yeniden denenir).
     @ObservationIgnored var blocklistLastAttempt: Date?
+    /// Alternatif hız zamanlamasının son hesaplanan durumu (madde 14); nil: henüz hesaplanmadı (açılışta ya da zamanlama
+    /// değişince kip zamanlamaya uyar). Kip yalnızca bu durum değişince (başlangıç ya da bitiş geçilince) değiştirilir.
+    @ObservationIgnored var scheduledAltSpeed: Bool?
+    /// Zamanlamanın son hesaplandığı an (uykuda ya da saat ileri alınınca geçilen sınırları bulmak için).
+    @ObservationIgnored var lastScheduleCheck: Date?
+    /// Saat (testler zamanlamayı belirli anlarda dener).
+    @ObservationIgnored var clock: () -> Date = { Date() }
+    /// Uyanma, saat ve saat dilimi değişikliği gözlemcileri (zamanlama hemen yeniden hesaplanır).
+    @ObservationIgnored var speedScheduleObservers: [NSObjectProtocol] = []
 
     @ObservationIgnored let aria2: Aria2Service
     @ObservationIgnored let transmission: TransmissionService
@@ -442,6 +451,9 @@ final class AppModel {
             records[id]?.rclone?.jobID = nil
         }
         rebuildTransfers()
+        // Alternatif hız zamanlaması motorlar başlamadan hesaplanır: motorlar ilk açılışta doğru sınırlarla başlar.
+        updateSpeedSchedule()
+        observeClockChanges()
         // Klasör eşitleme çiftleri (madde 31): yerel klasörleri rclone'un kum havuzuna ilk başlatmada girer.
         syncPairs = syncPairStore.load()
         // Bekleyen torrentlerin kullanmadığı hazırlık klasörleri (motor başlamadan).
@@ -516,10 +528,12 @@ final class AppModel {
                 version = try await rclone.start(executable: info.url, configFile: settings.rcloneConfigURL,
                                                  passwordCommand: passwordCommand, sandbox: sandboxSetup(for: .rclone), onExit: onExit)
                 activeSandboxes[.rclone] = await rclone.sandbox
-                try? await rclone.client?.setBandwidth(download: Int64(settings.downloadLimitKB) * 1000,
-                                                       upload: Int64(settings.uploadLimitKB) * 1000)
                 watchRcloneConfig()
             }
+            // Geçerli sınırlar başlatmadan sonra yeniden gönderilir: motor açılırken kip (zamanlama ya da kullanıcı)
+            // değiştiyse motor eski değerlerle başlamış olabilir. Yeniden başlatmaların hepsi (kum havuzu, çökme sonrası
+            // Yeniden Başlat, açılış) buradan geçer.
+            await pushSpeedLimits(to: kind)
             // Başlarken kapanış başladıysa motor hemen durdurulur (kapanış onu henüz göremiyordu).
             if isTerminating {
                 await stopEngine(kind)
@@ -581,6 +595,7 @@ final class AppModel {
     func prepareForTermination() async {
         isTerminating = true
         refreshTask?.cancel()
+        stopObservingClockChanges()
         // Süren torrent oluşturma durdurulur (transmission-create sonlandırılır, yarım dosya kalmaz).
         createTorrentTask?.cancel()
         configWatcher?.stop()
@@ -628,6 +643,8 @@ final class AppModel {
         defer { refreshInFlight = false }
         var live: [TransferID: Transfer] = [:]
         var liveEngines = Set<EngineKind>()
+        // Zamanlama saatten yeniden hesaplanır (uyku ve saat değişikliklerinde de doğru kalır).
+        updateSpeedSchedule()
 
         if engineStates[.aria2]?.isRunning == true, let client = await aria2.client {
             if let statuses = try? await client.statuses() {
@@ -1500,8 +1517,7 @@ final class AppModel {
                 activePeerPort = port
                 portCheck = .idle
             }
-            try? await rclone.client?.setBandwidth(download: Int64(settings.downloadLimitKB) * 1000,
-                                                   upload: Int64(settings.uploadLimitKB) * 1000)
+            try? await rclone.client?.setBandwidth(settings.limitsInEffect)
         }
     }
 

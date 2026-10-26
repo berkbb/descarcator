@@ -51,6 +51,14 @@ struct MenuBarContent: View {
                 Button(settings.t(.menuPauseAll), systemImage: "pause.fill") { model.pauseAll() }
                 Button(settings.t(.menuResumeAll), systemImage: "play.fill") { model.resumeAll() }
             }
+            // Alternatif hız sınırları (madde 14).
+            Toggle(isOn: Binding(get: { settings.altSpeedEnabled }, set: { model.setAlternativeSpeed($0) })) {
+                Label(settings.t(.menuAltSpeed), systemImage: settings.altSpeedEnabled ? "tortoise.fill" : "tortoise")
+                    .lineLimit(1)
+            }
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .accessibilityIdentifier("descarcator.menuBar.altSpeed")
             Button(settings.t(.menuAddLinks), systemImage: "link.badge.plus") { model.beginAddLinks() }
                 .buttonStyle(.borderless)
             volumeSection

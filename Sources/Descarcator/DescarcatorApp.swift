@@ -211,6 +211,8 @@ struct AppCommands: Commands {
                 .keyboardShortcut("r", modifiers: [.command, .option])
             Button(settings.t(.menuPauseAll)) { model.pauseAll() }
                 .keyboardShortcut(".", modifiers: [.command, .option])
+            // Alternatif hız sınırları (madde 14).
+            Toggle(settings.t(.menuAltSpeed), isOn: Binding(get: { settings.altSpeedEnabled }, set: { model.setAlternativeSpeed($0) }))
             Divider()
             Button(settings.t(.menuReveal)) { if let id = selected.first?.id { model.reveal(id) } }
                 .disabled(selected.count != 1)

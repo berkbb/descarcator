@@ -928,3 +928,15 @@
 "menuGo" = "Git";
 "browserBack" = "Geri";
 "browserForward" = "İleri";
+"toolbarAltSpeed" = "Alternatif Hız";
+"menuAltSpeed" = "Alternatif Hız Sınırları";
+"statusAltSpeedOn" = "Alternatif hız sınırları açık: indirme %@, gönderme %@";
+"settingsAltSpeed" = "Alternatif hız sınırları";
+"settingsAltSpeedOn" = "Alternatif sınırları kullan";
+"settingsAltSpeedNote" = "Açıkken bu sınırlar aria2, Transmission ve rclone'da normal sınırların yerine geçer (Transmission'daki kaplumbağa düğmesi gibi). Araç çubuğundaki, menü çubuğundaki ve Aktarımlar menüsündeki düğmeyle de açılıp kapanır.";
+"settingsAltSchedule" = "Zamanla";
+"settingsAltScheduleFrom" = "Başlangıç";
+"settingsAltScheduleTo" = "Bitiş";
+"settingsAltScheduleDays" = "Günler";
+"settingsAltScheduleNoDays" = "Hiçbir gün seçilmedi: zamanlama sınırları hiç açmaz.";
+"settingsAltScheduleNote" = "Sınırlar başlangıçta açılır, bitişte kapanır; arada elle değiştirebilirsiniz. Bitiş başlangıçtan önceyse aralık gece yarısını geçer; ikisi aynıysa seçilen günlerin tamamıdır. Mac uykudan uyanınca ya da saat değişince zamanlama hemen yeniden hesaplanır.";

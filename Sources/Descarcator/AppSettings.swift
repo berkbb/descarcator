@@ -107,6 +107,13 @@ final class AppSettings {
         static let browserShowsHiddenFiles = "browserShowsHiddenFiles"
         static let transferExclusionsEnabled = "transferExclusionsEnabled"
         static let transferExclusionPatterns = "transferExclusionPatterns"
+        static let altSpeedEnabled = "altSpeedEnabled"
+        static let altDownloadLimitKB = "altDownloadLimitKB"
+        static let altUploadLimitKB = "altUploadLimitKB"
+        static let altSpeedScheduled = "altSpeedScheduled"
+        static let altSpeedDays = "altSpeedDays"
+        static let altSpeedStart = "altSpeedStart"
+        static let altSpeedEnd = "altSpeedEnd"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -118,7 +125,8 @@ final class AppSettings {
             idleSeedingEnabled, idleSeedingMinutes, removeFinishedSeeding, seedQueueEnabled, seedQueueSize, stalledQueueEnabled,
             stalledMinutes, peerPortRandomOnStart, utpEnabled, peerLimitGlobal, peerLimitPerTorrent, blocklistEnabled, blocklistURL,
             blocklistWeekly, blocklistLastUpdate, incompleteDirectoryPath, browserShowsHiddenFiles,
-            transferExclusionsEnabled, transferExclusionPatterns,
+            transferExclusionsEnabled, transferExclusionPatterns, altSpeedEnabled, altDownloadLimitKB, altUploadLimitKB,
+            altSpeedScheduled, altSpeedDays, altSpeedStart, altSpeedEnd,
         ]
     }
 
@@ -162,6 +170,26 @@ final class AppSettings {
     /// KB/sn (1000 bayt); 0 sınırsız. Her motora ayrı uygulanır.
     var downloadLimitKB: Int { didSet { defaults.set(downloadLimitKB, forKey: Key.downloadLimitKB) } }
     var uploadLimitKB: Int { didSet { defaults.set(uploadLimitKB, forKey: Key.uploadLimitKB) } }
+    /// Alternatif hız kipi (madde 14, "kaplumbağa"): açıkken kendi sınırları (KB/sn, en az 1) normal sınırların yerine
+    /// geçer. Zamanlama açıksa kip başlangıçta açılır, bitişte kapanır; arada elle değiştirilebilir (Transmission'daki gibi).
+    var altSpeedEnabled: Bool { didSet { defaults.set(altSpeedEnabled, forKey: Key.altSpeedEnabled) } }
+    var altDownloadLimitKB: Int { didSet { defaults.set(altDownloadLimitKB, forKey: Key.altDownloadLimitKB) } }
+    var altUploadLimitKB: Int { didSet { defaults.set(altUploadLimitKB, forKey: Key.altUploadLimitKB) } }
+    var altSpeedScheduled: Bool { didSet { defaults.set(altSpeedScheduled, forKey: Key.altSpeedScheduled) } }
+    /// Zamanlamanın günleri (Transmission'ın bit maskesi: Pazar 1 … Cumartesi 64) ve saatleri (gece yarısından dakika).
+    var altSpeedDays: Int { didSet { defaults.set(altSpeedDays, forKey: Key.altSpeedDays) } }
+    var altSpeedStart: Int { didSet { defaults.set(altSpeedStart, forKey: Key.altSpeedStart) } }
+    var altSpeedEnd: Int { didSet { defaults.set(altSpeedEnd, forKey: Key.altSpeedEnd) } }
+
+    var altSpeedSchedule: SpeedSchedule { SpeedSchedule(days: altSpeedDays, start: altSpeedStart, end: altSpeedEnd) }
+
+    /// Normal sınırlar (bayt/sn).
+    var normalLimits: SpeedLimits { SpeedLimits(downloadKB: downloadLimitKB, uploadKB: uploadLimitKB) }
+    var alternativeLimits: SpeedLimits { SpeedLimits(downloadKB: altDownloadLimitKB, uploadKB: altUploadLimitKB) }
+    /// Şu an geçerli sınırların tek kaynağı (aria2 ve rclone'a doğrudan, Transmission'a kip ve iki sınır olarak gider).
+    var limitsInEffect: SpeedLimits {
+        AlternativeSpeed.inEffect(normal: normalLimits, alternative: alternativeLimits, isOn: altSpeedEnabled)
+    }
     /// Torrent gönderimi bu orana ulaşınca durur.
     /// Eklenen torrentler hemen başlar (Transmission'ın start-added-torrents'i; ekleme penceresinde varsayılan).
     var startAddedTorrents: Bool { didSet { defaults.set(startAddedTorrents, forKey: Key.startAddedTorrents) } }
@@ -295,6 +323,15 @@ final class AppSettings {
         connectionsPerServer = Self.clamp(defaults.object(forKey: Key.connectionsPerServer) as? Int ?? 8, Self.connectionsRange)
         downloadLimitKB = Self.clamp(defaults.object(forKey: Key.downloadLimitKB) as? Int ?? 0, Self.speedLimitRange)
         uploadLimitKB = Self.clamp(defaults.object(forKey: Key.uploadLimitKB) as? Int ?? 0, Self.speedLimitRange)
+        altSpeedEnabled = defaults.object(forKey: Key.altSpeedEnabled) as? Bool ?? false
+        altDownloadLimitKB = Self.clamp(defaults.object(forKey: Key.altDownloadLimitKB) as? Int ?? AlternativeSpeed.defaultLimitKB,
+                                        AlternativeSpeed.limitRange)
+        altUploadLimitKB = Self.clamp(defaults.object(forKey: Key.altUploadLimitKB) as? Int ?? AlternativeSpeed.defaultLimitKB,
+                                      AlternativeSpeed.limitRange)
+        altSpeedScheduled = defaults.object(forKey: Key.altSpeedScheduled) as? Bool ?? false
+        altSpeedDays = (defaults.object(forKey: Key.altSpeedDays) as? Int ?? SpeedSchedule.everyDay) & SpeedSchedule.everyDay
+        altSpeedStart = Self.clamp(defaults.object(forKey: Key.altSpeedStart) as? Int ?? SpeedSchedule.defaultStart, SpeedSchedule.minuteRange)
+        altSpeedEnd = Self.clamp(defaults.object(forKey: Key.altSpeedEnd) as? Int ?? SpeedSchedule.defaultEnd, SpeedSchedule.minuteRange)
         startAddedTorrents = defaults.object(forKey: Key.startAddedTorrents) as? Bool ?? true
         showAddTorrentWindow = defaults.object(forKey: Key.showAddTorrentWindow) as? Bool ?? true
         seedRatioEnabled = defaults.object(forKey: Key.seedRatioEnabled) as? Bool ?? false
@@ -378,6 +415,13 @@ final class AppSettings {
         connectionsPerServer = 8
         downloadLimitKB = 0
         uploadLimitKB = 0
+        altSpeedEnabled = false
+        altDownloadLimitKB = AlternativeSpeed.defaultLimitKB
+        altUploadLimitKB = AlternativeSpeed.defaultLimitKB
+        altSpeedScheduled = false
+        altSpeedDays = SpeedSchedule.everyDay
+        altSpeedStart = SpeedSchedule.defaultStart
+        altSpeedEnd = SpeedSchedule.defaultEnd
         startAddedTorrents = true
         showAddTorrentWindow = true
         seedRatioEnabled = false
@@ -436,22 +480,27 @@ final class AppSettings {
 
     // MARK: - Motor ayarları
 
+    /// aria2'nin kendi alternatif kipi yoktur: şu an geçerli sınırlar (`limitsInEffect`) verilir.
     var aria2Settings: Aria2Configuration.Settings {
-        Aria2Configuration.Settings(
+        let limits = limitsInEffect
+        return Aria2Configuration.Settings(
             maxConcurrent: maxActiveDownloads, connectionsPerServer: connectionsPerServer,
-            downloadLimit: Int64(downloadLimitKB) * 1000, uploadLimit: Int64(uploadLimitKB) * 1000
+            downloadLimit: limits.download, uploadLimit: limits.upload
         )
     }
 
+    /// Transmission alternatif kipi kendisi uygular (`alt-speed-*`): normal sınırlar, alternatif sınırlar ve kip ayrı
+    /// verilir; sonuç `limitsInEffect` ile aynıdır.
     var transmissionSettings: TransmissionConfiguration.Settings {
         TransmissionConfiguration.Settings(
-            downloadQueueSize: maxActiveDownloads, downloadLimit: Int64(downloadLimitKB) * 1000,
-            uploadLimit: Int64(uploadLimitKB) * 1000, seedRatioLimit: seedRatioEnabled ? seedRatioLimit : nil,
+            downloadQueueSize: maxActiveDownloads, downloadLimit: normalLimits.download,
+            uploadLimit: normalLimits.upload, seedRatioLimit: seedRatioEnabled ? seedRatioLimit : nil,
             peerPort: peerPort, portForwarding: portForwarding, dht: dht, pex: pex, lpd: lpd, encryption: encryption,
             startAddedTorrents: startAddedTorrents, idleSeedingLimit: idleSeedingEnabled ? idleSeedingMinutes : nil,
             seedQueueSize: seedQueueEnabled ? seedQueueSize : nil, stalledMinutes: stalledQueueEnabled ? stalledMinutes : nil,
             utp: utpEnabled, peerLimitGlobal: peerLimitGlobal,
-            peerLimitPerTorrent: peerLimitPerTorrent, blocklistURL: blocklistEnabled ? Blocklist.validatedURL(blocklistURL) : nil
+            peerLimitPerTorrent: peerLimitPerTorrent, blocklistURL: blocklistEnabled ? Blocklist.validatedURL(blocklistURL) : nil,
+            altSpeedEnabled: altSpeedEnabled, altDownloadLimit: alternativeLimits.download, altUploadLimit: alternativeLimits.upload
         )
     }
 

@@ -360,6 +360,11 @@ public enum TransmissionConfiguration {
         public var peerLimitPerTorrent: Int
         /// Eş engelleme listesinin adresi (yalnızca https, `Blocklist.validatedURL`); nil: engelleme kapalı (madde 20).
         public var blocklistURL: URL?
+        /// Alternatif hız kipi (madde 14; `alt-speed-enabled`) ve sınırları (bayt/sn, `alt-speed-down/up` KB/sn). Kipi
+        /// uygulama açıp kapatır; Transmission'ın kendi zamanlayıcısı (`alt-speed-time-enabled`) her zaman kapalıdır.
+        public var altSpeedEnabled: Bool
+        public var altDownloadLimit: Int64
+        public var altUploadLimit: Int64
 
         public static let idleRange = 1...40_320
         public static let peerLimitGlobalRange = 1...3_000
@@ -371,7 +376,8 @@ public enum TransmissionConfiguration {
                     peerPort: Int = 51413, portForwarding: Bool = true, dht: Bool = true, pex: Bool = true, lpd: Bool = true,
                     encryption: Encryption = .preferred, startAddedTorrents: Bool = true, idleSeedingLimit: Int? = nil,
                     seedQueueSize: Int? = nil, stalledMinutes: Int? = 30, utp: Bool = true,
-                    peerLimitGlobal: Int = 200, peerLimitPerTorrent: Int = 50, blocklistURL: URL? = nil) {
+                    peerLimitGlobal: Int = 200, peerLimitPerTorrent: Int = 50, blocklistURL: URL? = nil,
+                    altSpeedEnabled: Bool = false, altDownloadLimit: Int64 = 50_000, altUploadLimit: Int64 = 50_000) {
             self.downloadQueueSize = downloadQueueSize
             self.downloadLimit = downloadLimit
             self.uploadLimit = uploadLimit
@@ -390,23 +396,39 @@ public enum TransmissionConfiguration {
             self.peerLimitGlobal = peerLimitGlobal
             self.peerLimitPerTorrent = peerLimitPerTorrent
             self.blocklistURL = blocklistURL.flatMap { Blocklist.validatedURL($0.absoluteString) }
+            self.altSpeedEnabled = altSpeedEnabled
+            self.altDownloadLimit = altDownloadLimit
+            self.altUploadLimit = altUploadLimit
         }
 
         static func clamp(_ value: Int?, _ range: ClosedRange<Int>, fallback: Int) -> Int {
             min(max(value ?? fallback, range.lowerBound), range.upperBound)
         }
 
-        /// Çalışırken değiştirilebilen değerler (settings.json ile aynı adlar). Hız sınırları KB/sn'dir (1000 bayt).
-        public var sessionValues: [String: JSONValue] {
+        /// Hız sınırları (normal ve alternatif; settings.json ve `session-set` adları aynı, KB/sn = 1000 bayt). Alternatif
+        /// kip açıkken Transmission alternatif sınırları normal sınırların yerine kullanır (4.1.4'te doğrulandı).
+        public var speedValues: [String: JSONValue] {
             let down = max(0, downloadLimit) / 1000
             let up = max(0, uploadLimit) / 1000
-            var values: [String: JSONValue] = [
-                "download-queue-enabled": true,
-                "download-queue-size": .number(Double(min(max(downloadQueueSize, 1), 50))),
+            let range = Int64(AlternativeSpeed.limitRange.lowerBound)...Int64(AlternativeSpeed.limitRange.upperBound)
+            return [
                 "speed-limit-down-enabled": .bool(downloadLimit > 0),
                 "speed-limit-down": .number(Double(max(1, down))),
                 "speed-limit-up-enabled": .bool(uploadLimit > 0),
                 "speed-limit-up": .number(Double(max(1, up))),
+                "alt-speed-enabled": .bool(altSpeedEnabled),
+                "alt-speed-down": .number(Double(min(max(altDownloadLimit / 1000, range.lowerBound), range.upperBound))),
+                "alt-speed-up": .number(Double(min(max(altUploadLimit / 1000, range.lowerBound), range.upperBound))),
+                // Zamanlamayı uygulama yapar: daemon kipi kendiliğinden açıp kapatmaz.
+                "alt-speed-time-enabled": false,
+            ]
+        }
+
+        /// Çalışırken değiştirilebilen değerler (settings.json ile aynı adlar). Hız sınırları KB/sn'dir (1000 bayt).
+        public var sessionValues: [String: JSONValue] {
+            var values: [String: JSONValue] = [
+                "download-queue-enabled": true,
+                "download-queue-size": .number(Double(min(max(downloadQueueSize, 1), 50))),
                 "seedRatioLimited": .bool(seedRatioLimit != nil),
                 "seedRatioLimit": .number(max(0, seedRatioLimit ?? 2)),
                 "peer-port": .number(Double(min(max(peerPort, 1024), 65535))),
@@ -432,6 +454,7 @@ public enum TransmissionConfiguration {
                 "queue-stalled-enabled": .bool(stalledMinutes != nil),
                 "queue-stalled-minutes": .number(Double(Self.clamp(stalledMinutes, Self.stalledRange, fallback: 30))),
             ]
+            values.merge(speedValues) { _, new in new }
             values.merge(peers) { _, new in new }
             values.merge(queues) { _, new in new }
             // Kapalıyken adres değişmez (Transmission'ın son bildiği adres kalır; liste kullanılmaz).

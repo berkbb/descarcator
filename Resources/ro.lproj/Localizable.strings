@@ -928,3 +928,15 @@
 "menuGo" = "Navigare";
 "browserBack" = "Înapoi";
 "browserForward" = "Înainte";
+"toolbarAltSpeed" = "Viteză alternativă";
+"menuAltSpeed" = "Limite de viteză alternative";
+"statusAltSpeedOn" = "Limite de viteză alternative active: descărcare %@, trimitere %@";
+"settingsAltSpeed" = "Limite de viteză alternative";
+"settingsAltSpeedOn" = "Folosește limitele alternative";
+"settingsAltSpeedNote" = "Cât timp sunt active, aceste limite înlocuiesc limitele normale în aria2, Transmission și rclone (ca butonul broască țestoasă din Transmission). Bara de instrumente, bara de meniu și meniul Transferuri le comută și ele.";
+"settingsAltSchedule" = "Programează";
+"settingsAltScheduleFrom" = "De la";
+"settingsAltScheduleTo" = "Până la";
+"settingsAltScheduleDays" = "Zile";
+"settingsAltScheduleNoDays" = "Nicio zi nu este aleasă: programarea nu activează niciodată limitele.";
+"settingsAltScheduleNote" = "Limitele se activează la început și se dezactivează la sfârșit; între timp le puteți comuta manual. Un sfârșit înaintea începutului trece de miezul nopții; același început și sfârșit înseamnă zilele alese în întregime. Programarea este recalculată imediat ce Mac-ul se trezește sau ora se schimbă.";

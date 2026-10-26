@@ -998,6 +998,20 @@ GROUPS = [
 ("browserBack", "Geri", "Back", "Înapoi"),
 ("browserForward", "İleri", "Forward", "Înainte"),
 ]),
+("Alternatif hız (madde 14)", [
+("toolbarAltSpeed", "Alternatif Hız", "Alternative Speed", "Viteză alternativă"),
+("menuAltSpeed", "Alternatif Hız Sınırları", "Alternative Speed Limits", "Limite de viteză alternative"),
+("statusAltSpeedOn", "Alternatif hız sınırları açık: indirme %@, gönderme %@", "Alternative speed limits on: download %@, upload %@", "Limite de viteză alternative active: descărcare %@, trimitere %@"),
+("settingsAltSpeed", "Alternatif hız sınırları", "Alternative speed limits", "Limite de viteză alternative"),
+("settingsAltSpeedOn", "Alternatif sınırları kullan", "Use the alternative limits", "Folosește limitele alternative"),
+("settingsAltSpeedNote", "Açıkken bu sınırlar aria2, Transmission ve rclone'da normal sınırların yerine geçer (Transmission'daki kaplumbağa düğmesi gibi). Araç çubuğundaki, menü çubuğundaki ve Aktarımlar menüsündeki düğmeyle de açılıp kapanır.", "While on, these limits replace the normal limits in aria2, Transmission and rclone (like Transmission's turtle button). The toolbar, the menu bar and the Transfers menu switch them too.", "Cât timp sunt active, aceste limite înlocuiesc limitele normale în aria2, Transmission și rclone (ca butonul broască țestoasă din Transmission). Bara de instrumente, bara de meniu și meniul Transferuri le comută și ele."),
+("settingsAltSchedule", "Zamanla", "Schedule", "Programează"),
+("settingsAltScheduleFrom", "Başlangıç", "From", "De la"),
+("settingsAltScheduleTo", "Bitiş", "To", "Până la"),
+("settingsAltScheduleDays", "Günler", "Days", "Zile"),
+("settingsAltScheduleNoDays", "Hiçbir gün seçilmedi: zamanlama sınırları hiç açmaz.", "No day is chosen: the schedule never turns the limits on.", "Nicio zi nu este aleasă: programarea nu activează niciodată limitele."),
+("settingsAltScheduleNote", "Sınırlar başlangıçta açılır, bitişte kapanır; arada elle değiştirebilirsiniz. Bitiş başlangıçtan önceyse aralık gece yarısını geçer; ikisi aynıysa seçilen günlerin tamamıdır. Mac uykudan uyanınca ya da saat değişince zamanlama hemen yeniden hesaplanır.", "The limits turn on at the start and off at the end; you can still switch them by hand in between. An end before the start runs past midnight; the same start and end mean the whole of the chosen days. The schedule is worked out again as soon as the Mac wakes or the clock changes.", "Limitele se activează la început și se dezactivează la sfârșit; între timp le puteți comuta manual. Un sfârșit înaintea începutului trece de miezul nopții; același început și sfârșit înseamnă zilele alese în întregime. Programarea este recalculată imediat ce Mac-ul se trezește sau ora se schimbă."),
+]),
 ]
 
 INFO_PLIST = {

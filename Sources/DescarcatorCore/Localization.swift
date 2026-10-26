@@ -294,4 +294,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case syncSummaryFormat, notifySyncedTitle
     // Tarayıcı: geçmiş
     case menuGo, browserBack, browserForward
+    // Alternatif hız (madde 14)
+    case toolbarAltSpeed, menuAltSpeed, statusAltSpeedOn, settingsAltSpeed, settingsAltSpeedOn, settingsAltSpeedNote
+    case settingsAltSchedule, settingsAltScheduleFrom, settingsAltScheduleTo, settingsAltScheduleDays
+    case settingsAltScheduleNoDays, settingsAltScheduleNote
 }

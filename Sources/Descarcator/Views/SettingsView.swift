@@ -150,12 +150,13 @@ struct TransferSettings: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            AlternativeSpeedSection(model: model, settings: settings)
             ExclusionsSection(settings: settings)
         }
         .formStyle(.grouped)
         .onChange(of: settings.maxActiveDownloads) { model.applyEngineSettings() }
-        .onChange(of: settings.downloadLimitKB) { model.applyEngineSettings() }
-        .onChange(of: settings.uploadLimitKB) { model.applyEngineSettings() }
+        .onChange(of: settings.downloadLimitKB) { model.applySpeedLimits() }
+        .onChange(of: settings.uploadLimitKB) { model.applySpeedLimits() }
         .onChange(of: settings.connectionsPerServer) {
             // Sunucu başına bağlantı aria2'de yalnızca açılışta ayarlanır.
             model.restartEngine(.aria2)
@@ -212,11 +213,13 @@ struct ExclusionsSection: View {
     }
 }
 
-/// KB/sn sınırı; 0 sınırsız.
+/// KB/sn sınırı; 0 sınırsız (aralık 0'dan başlıyorsa).
 private struct LimitField: View {
     let title: String
     @Binding var value: Int
     let settings: AppSettings
+    var range: ClosedRange<Int> = AppSettings.speedLimitRange
+    var identifier: String?
 
     var body: some View {
         LabeledContent(title) {
@@ -226,15 +229,118 @@ private struct LimitField: View {
                     .multilineTextAlignment(.trailing)
                     .frame(width: 90)
                     .onChange(of: value) { _, new in
-                        let clamped = min(max(new, AppSettings.speedLimitRange.lowerBound), AppSettings.speedLimitRange.upperBound)
+                        let clamped = min(max(new, range.lowerBound), range.upperBound)
                         if clamped != new { value = clamped }
                     }
+                    .accessibilityIdentifier(identifier ?? "")
                 Text(settings.t(.unitKBps)).foregroundStyle(.secondary)
                 Text(value == 0 ? settings.t(.settingsUnlimited) : "")
                     .foregroundStyle(.secondary)
                     .frame(width: 80, alignment: .leading)
             }
         }
+    }
+}
+
+/// Alternatif hız sınırları (madde 14): kip, kendi sınırları ve isteğe bağlı zamanlama (günler, başlangıç ve bitiş saati).
+struct AlternativeSpeedSection: View {
+    let model: AppModel
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Section(settings.t(.settingsAltSpeed)) {
+            Toggle(isOn: Binding(get: { settings.altSpeedEnabled }, set: { model.setAlternativeSpeed($0) })) {
+                Label(settings.t(.settingsAltSpeedOn), systemImage: settings.altSpeedEnabled ? "tortoise.fill" : "tortoise")
+            }
+            .accessibilityIdentifier("descarcator.settings.altSpeed")
+            LimitField(title: settings.t(.settingsDownloadLimit), value: $settings.altDownloadLimitKB, settings: settings,
+                       range: AlternativeSpeed.limitRange, identifier: "descarcator.settings.altDownload")
+            LimitField(title: settings.t(.settingsUploadLimit), value: $settings.altUploadLimitKB, settings: settings,
+                       range: AlternativeSpeed.limitRange, identifier: "descarcator.settings.altUpload")
+            Text(settings.t(.settingsAltSpeedNote))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Toggle(settings.t(.settingsAltSchedule), isOn: $settings.altSpeedScheduled)
+                .accessibilityIdentifier("descarcator.settings.altSchedule")
+            if settings.altSpeedScheduled {
+                LabeledContent(settings.t(.settingsAltScheduleFrom)) {
+                    MinuteOfDayPicker(minutes: $settings.altSpeedStart, settings: settings)
+                }
+                LabeledContent(settings.t(.settingsAltScheduleTo)) {
+                    MinuteOfDayPicker(minutes: $settings.altSpeedEnd, settings: settings)
+                }
+                LabeledContent(settings.t(.settingsAltScheduleDays)) {
+                    WeekdayPicker(days: $settings.altSpeedDays, settings: settings)
+                }
+                if settings.altSpeedDays == 0 {
+                    Label(settings.t(.settingsAltScheduleNoDays), systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
+                Text(settings.t(.settingsAltScheduleNote))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onChange(of: settings.altDownloadLimitKB) { model.applySpeedLimits() }
+        .onChange(of: settings.altUploadLimitKB) { model.applySpeedLimits() }
+        .onChange(of: settings.altSpeedSchedule) { model.speedScheduleChanged() }
+        .onChange(of: settings.altSpeedScheduled) { model.speedScheduleChanged() }
+    }
+}
+
+/// Günün bir saati (gece yarısından dakika), dilin saat biçimiyle.
+private struct MinuteOfDayPicker: View {
+    @Binding var minutes: Int
+    let settings: AppSettings
+
+    var body: some View {
+        DatePicker(selection: Binding(get: { Self.date(for: minutes) }, set: { minutes = Self.minutes(of: $0) }),
+                   displayedComponents: .hourAndMinute) { EmptyView() }
+            .labelsHidden()
+            .datePickerStyle(.field)
+            .environment(\.locale, settings.locale)
+            .fixedSize()
+    }
+
+    static func date(for minutes: Int) -> Date {
+        Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: Date(timeIntervalSinceReferenceDate: 0))
+            ?? Date(timeIntervalSinceReferenceDate: 0)
+    }
+
+    static func minutes(of date: Date) -> Int {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return min(max((parts.hour ?? 0) * 60 + (parts.minute ?? 0), SpeedSchedule.minuteRange.lowerBound), SpeedSchedule.minuteRange.upperBound)
+    }
+}
+
+/// Haftanın günleri (dilin kısa adları ve haftanın ilk günüyle); bit maskesi Transmission'ınkiyle aynıdır.
+struct WeekdayPicker: View {
+    @Binding var days: Int
+    let settings: AppSettings
+
+    var body: some View {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = settings.locale
+        let short = calendar.veryShortStandaloneWeekdaySymbols
+        let full = calendar.standaloneWeekdaySymbols
+        let order = (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 + 1 }
+        return HStack(spacing: 2) {
+            ForEach(order, id: \.self) { weekday in
+                Toggle(isOn: Binding(get: { days & SpeedSchedule.bit(weekday: weekday) != 0 },
+                                     set: { on in
+                                         let bit = SpeedSchedule.bit(weekday: weekday)
+                                         days = on ? days | bit : days & ~bit
+                                     })) {
+                    Text(short[weekday - 1])
+                        .frame(minWidth: 14)
+                }
+                .toggleStyle(.button)
+                .controlSize(.small)
+                .help(full[weekday - 1])
+                .accessibilityLabel(full[weekday - 1])
+            }
+        }
+        .accessibilityIdentifier("descarcator.settings.altDays")
     }
 }
 

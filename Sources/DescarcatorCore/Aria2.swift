@@ -127,6 +127,17 @@ public struct Aria2Client: Sendable {
         try await call("aria2.changeGlobalOption", [.object(options.mapValues(JSONValue.string))])
     }
 
+    /// aria2'nin şu an kullandığı genel seçenekler (`aria2.getGlobalOption`; değerler metindir).
+    public func globalOptions() async throws -> [String: String] {
+        (try await call("aria2.getGlobalOption").object ?? [:]).compactMapValues(\.string)
+    }
+
+    /// Toplam hız sınırları (`max-overall-download-limit`, `max-overall-upload-limit`; bayt/sn, 0 sınırsız). Genel
+    /// seçeneklerdir: indirmelerin kopyalarına ve oturum dosyasına yazılmazlar, çalışan indirmelere de hemen uygulanır.
+    public func setSpeedLimits(_ limits: SpeedLimits) async throws {
+        try await changeGlobalOptions(Aria2Configuration.speedOptions(limits))
+    }
+
     public func saveSession() async throws { try await call("aria2.saveSession") }
     public func shutdown() async throws { try await call("aria2.shutdown") }
 }
@@ -249,12 +260,14 @@ public enum Aria2Configuration {
         /// Çalışırken değiştirilebilen genel seçenekler.
         public var runtimeOptions: [String: String] {
             let settings = clamped
-            return [
-                "max-concurrent-downloads": String(settings.maxConcurrent),
-                "max-overall-download-limit": String(settings.downloadLimit),
-                "max-overall-upload-limit": String(settings.uploadLimit),
-            ]
+            return ["max-concurrent-downloads": String(settings.maxConcurrent)]
+                .merging(Aria2Configuration.speedOptions(SpeedLimits(download: settings.downloadLimit, upload: settings.uploadLimit))) { _, new in new }
         }
+    }
+
+    /// Toplam hız sınırları (bayt/sn; 0 sınırsız).
+    public static func speedOptions(_ limits: SpeedLimits) -> [String: String] {
+        ["max-overall-download-limit": String(max(0, limits.download)), "max-overall-upload-limit": String(max(0, limits.upload))]
     }
 
     /// Yapılandırma metni. Değerlerde satır sonu bulunamaz (yeni bir seçenek eklenemesin).
