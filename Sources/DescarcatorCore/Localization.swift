@@ -98,6 +98,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case statusQueued, statusFetchingMetadata, statusChecking, statusDownloading, statusUploading, statusSeeding
     case statusPaused, statusCompleted, statusFailed, statusStopped, progressOf, progressRemaining, progressPeers
     case progressRatio, noteInterrupted, noteMissingInEngine, noteRestartsCurrentFile, noteWaitingForFolderAccess
+    case noteQueuedToSeed, noteStalled
     // Ayrıntılar
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
@@ -197,15 +198,17 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsUploadLimit, settingsUnlimited, settingsSpeedLimitNote, settingsSeedRatio, settingsSeedRatioValue
     case settingsNetwork, settingsPeerPort, settingsPortForwarding, settingsDHT, settingsPEX, settingsLPD
     case settingsEncryption, encryptionAllowed, encryptionPreferred, encryptionRequired, settingsTorrentNote
-    case settingsRcloneConfig, settingsRcloneConfigDefault, settingsRcloneConfigNote, settingsConnectionList
-    case settingsNoConnections, settingsRcloneSecurity, settingsRcloneEncrypt, settingsRcloneEncrypted
-    case settingsRcloneNotEncrypted, settingsRcloneEnterPassword, settingsRclonePasswordTitle
-    case settingsRclonePasswordMessage, settingsRclonePasswordSave, settingsRcloneBackup, settingsConfirmDisconnect
-    case settingsDiscoverNearby, settingsDiscoverNearbyNote, settingsRcloneEncryptNote, settingsRcloneTerminal
-    case settingsRcloneTerminalNote, settingsRcloneCopy, settingsEngineStatus, settingsEnginePath
-    case settingsEngineSource, settingsEngineBundled, settingsEngineCustom, settingsEngineChoose
-    case settingsEngineChooseMessage, settingsEngineUseBundled, settingsEngineSandbox, settingsEngineSandboxOff
-    case settingsEngineSandboxNote, settingsEnginesNote
+    case settingsSeeding, settingsIdleSeeding, settingsIdleSeedingMinutes, settingsRemoveFinishedSeeding
+    case settingsRemoveFinishedSeedingNote, settingsQueue, settingsSeedQueue, settingsSeedQueueSize
+    case settingsStalledQueue, settingsStalledMinutes, settingsQueueNote, settingsRcloneConfig
+    case settingsRcloneConfigDefault, settingsRcloneConfigNote, settingsConnectionList, settingsNoConnections
+    case settingsRcloneSecurity, settingsRcloneEncrypt, settingsRcloneEncrypted, settingsRcloneNotEncrypted
+    case settingsRcloneEnterPassword, settingsRclonePasswordTitle, settingsRclonePasswordMessage
+    case settingsRclonePasswordSave, settingsRcloneBackup, settingsConfirmDisconnect, settingsDiscoverNearby
+    case settingsDiscoverNearbyNote, settingsRcloneEncryptNote, settingsRcloneTerminal, settingsRcloneTerminalNote
+    case settingsRcloneCopy, settingsEngineStatus, settingsEnginePath, settingsEngineSource, settingsEngineBundled
+    case settingsEngineCustom, settingsEngineChoose, settingsEngineChooseMessage, settingsEngineUseBundled
+    case settingsEngineSandbox, settingsEngineSandboxOff, settingsEngineSandboxNote, settingsEnginesNote
     // Hakkında ve lisanslar
     case aboutVersion, aboutPoweredBy, aboutEngineCredit, aboutRepository, aboutCopyright, aboutAppLicense
     case aboutAria2License, aboutTransmissionLicense, aboutRcloneLicense, aboutNotices, licensePublisher, licenseLabel
@@ -250,8 +253,8 @@ public enum LKey: String, CaseIterable, Sendable {
     // Aktarım listesi
     case rowStop, rowStopSeeding, rowRemoveAsk, stopTitleOne, stopTitleMany, stopMessage, stopMessageRclone
     case stopButton, stopAndTrashButton, removeAskTitleOne, removeAskTitleMany, removeAskMessage, removeAskButton
-    case removeAskTrashButton, toastCleared, emptyAllTitle, emptyAllMessage, emptyActiveTitle, emptyActiveMessage
-    case emptySeedingTitle, emptySeedingMessage, emptyPausedTitle, emptyPausedMessage, emptyCompletedTitle
-    case emptyCompletedMessage, emptyFailedTitle, emptyFailedMessage, emptySearchTitle, emptySearchMessage
-    case emptyShowAll, emptyClearSearch
+    case removeAskTrashButton, toastCleared, toastSeedingFinishedRemoved, toastSeedingFinishedRemovedMany
+    case emptyAllTitle, emptyAllMessage, emptyActiveTitle, emptyActiveMessage, emptySeedingTitle, emptySeedingMessage
+    case emptyPausedTitle, emptyPausedMessage, emptyCompletedTitle, emptyCompletedMessage, emptyFailedTitle
+    case emptyFailedMessage, emptySearchTitle, emptySearchMessage, emptyShowAll, emptyClearSearch
 }

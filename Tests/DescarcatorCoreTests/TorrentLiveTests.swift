@@ -79,6 +79,42 @@ import Testing
         await daemon.stop()
     }
 
+    /// Madde 16: gönderim ve sıra ayarları settings.json'dan açılışta okunur, `session-set` ile çalışırken değişir; adlar
+    /// paketteki daemon'un `session-get` çıktısıyla aynıdır.
+    @Test(.enabled(if: vendoredEngine(.transmission) != nil))
+    func seedingAndQueueSettingsReachTheDaemon() async throws {
+        let workspace = try Workspace("torrent-queue-settings")
+        let downloads = try workspace.mkdir("downloads")
+        let config = workspace.url("config")
+        try LocalPeers.bindToLoopback(configDirectory: config)
+        let service = TransmissionService(configDirectory: config)
+        var settings = TransmissionConfiguration.Settings(peerPort: Int(try #require(LoopbackPort.free())), portForwarding: false, dht: false,
+                                                          pex: false, lpd: false, idleSeedingLimit: 45, seedQueueSize: 3, stalledMinutes: 12)
+        _ = try await service.start(executable: try #require(vendoredEngine(.transmission)), downloadDirectory: downloads, settings: settings,
+                                    sandbox: testSandbox(workspace), onExit: { _ in })
+        do {
+            let client = try #require(await service.client)
+            func session() async throws -> JSONValue { try await client.call("session-get") }
+            var read = try await session()
+            #expect(read["idle-seeding-limit-enabled"] == true && read["idle-seeding-limit"]?.int == 45)
+            #expect(read["seed-queue-enabled"] == true && read["seed-queue-size"]?.int == 3)
+            #expect(read["queue-stalled-enabled"] == true && read["queue-stalled-minutes"]?.int == 12)
+
+            settings.idleSeedingLimit = nil
+            settings.seedQueueSize = 7
+            settings.stalledMinutes = nil
+            try await client.setSession(settings.sessionValues)
+            read = try await session()
+            #expect(read["idle-seeding-limit-enabled"] == false && read["idle-seeding-limit"]?.int == 30)
+            #expect(read["seed-queue-enabled"] == true && read["seed-queue-size"]?.int == 7)
+            #expect(read["queue-stalled-enabled"] == false)
+        } catch {
+            await service.stop()
+            throw error
+        }
+        await service.stop()
+    }
+
     /// Reflexion episode 46: hedef klasörde torrentle aynı adlı ama başka içerikli bir dosya varken Transmission 4.1.4
     /// - duraklatılmış eklemede onu hemen doğrular ve ".part" olarak yeniden adlandırır;
     /// - `torrent-rename-path` ile kullanıcının dosyasını da taşır;

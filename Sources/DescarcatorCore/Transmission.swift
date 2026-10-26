@@ -21,7 +21,7 @@ public actor TransmissionClient {
         "hashString", "name", "status", "error", "errorString", "totalSize", "sizeWhenDone", "leftUntilDone",
         "percentDone", "metadataPercentComplete", "rateDownload", "rateUpload", "eta", "uploadedEver", "uploadRatio",
         "peersConnected", "peersSendingToUs", "peersGettingFromUs", "downloadDir", "addedDate", "doneDate",
-        "magnetLink", "queuePosition", "isFinished", "downloadedEver",
+        "magnetLink", "queuePosition", "isFinished", "downloadedEver", "isStalled",
     ]
     /// Ayrıntılar: dosyalar ve seçimleri, eşler, izleyiciler ve torrentin kendi ayarları.
     public static let detailFields: [JSONValue] = listFields + ["files", "fileStats", "peers", "trackerStats"] + TorrentOptions.fields
@@ -215,6 +215,14 @@ public enum TransmissionMapper {
         let directory = torrent["downloadDir"]?.string.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
         let name = torrent["name"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? hash
         let message = torrent["errorString"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+        // 5: bitti, gönderim sırasında bekliyor; bir süredir veri alıp göndermeyen torrent sırada yerini bırakır (madde 16).
+        let note: TransferNote? = if code == 5 {
+            .queuedToSeed
+        } else if code == 4 || code == 6, torrent["isStalled"]?.bool == true {
+            .stalled
+        } else {
+            nil
+        }
         let files = (torrent["files"]?.array ?? []).enumerated().map { index, file in
             TransferFile(
                 path: file["name"]?.string ?? "",
@@ -242,12 +250,15 @@ public enum TransmissionMapper {
             localPath: directory.flatMap { metadataDone ? $0.appendingPathComponent(name) : nil },
             source: torrent["magnetLink"]?.string,
             errorMessage: error != 0 ? message : nil,
+            noteKey: status == .failed ? nil : note,
             addedAt: date(torrent["addedDate"]),
             finishedAt: date(torrent["doneDate"]),
             queuePosition: torrent["queuePosition"]?.int,
             files: files,
             isWarning: error == 1 || error == 2,
-            receivedBytes: torrent["downloadedEver"]?.int64 ?? 0
+            receivedBytes: torrent["downloadedEver"]?.int64 ?? 0,
+            // `isFinished`: oran ya da boşta kalma sınırına ulaşıldı; Transmission torrenti durdurdu.
+            seedLimitReached: code == 0 && torrent["isFinished"]?.bool == true
         )
     }
 
@@ -281,10 +292,21 @@ public enum TransmissionConfiguration {
         public var encryption: Encryption
         /// Eklenen torrentler hemen başlar (madde 23). Uygulama her eklemede durumu açıkça gönderir; ayar daemon'a da yazılır.
         public var startAddedTorrents: Bool
+        /// Dakika; nil: gönderim boşta kaldı diye durmaz (`idle-seeding-limit(-enabled)`, madde 16).
+        public var idleSeedingLimit: Int?
+        /// Aynı anda en çok kaç torrent gönderir; nil: sınırsız (`seed-queue-enabled`, `seed-queue-size`).
+        public var seedQueueSize: Int?
+        /// Dakika; bu kadar süre veri alıp göndermeyen torrent sırada yer tutmaz; nil: kapalı (`queue-stalled-*`).
+        public var stalledMinutes: Int?
+
+        public static let idleRange = 1...40_320
+        public static let queueRange = 1...50
+        public static let stalledRange = 1...1_440
 
         public init(downloadQueueSize: Int = 5, downloadLimit: Int64 = 0, uploadLimit: Int64 = 0, seedRatioLimit: Double? = nil,
                     peerPort: Int = 51413, portForwarding: Bool = true, dht: Bool = true, pex: Bool = true, lpd: Bool = true,
-                    encryption: Encryption = .preferred, startAddedTorrents: Bool = true) {
+                    encryption: Encryption = .preferred, startAddedTorrents: Bool = true, idleSeedingLimit: Int? = nil,
+                    seedQueueSize: Int? = nil, stalledMinutes: Int? = 30) {
             self.downloadQueueSize = downloadQueueSize
             self.downloadLimit = downloadLimit
             self.uploadLimit = uploadLimit
@@ -296,6 +318,13 @@ public enum TransmissionConfiguration {
             self.lpd = lpd
             self.encryption = encryption
             self.startAddedTorrents = startAddedTorrents
+            self.idleSeedingLimit = idleSeedingLimit
+            self.seedQueueSize = seedQueueSize
+            self.stalledMinutes = stalledMinutes
+        }
+
+        static func clamp(_ value: Int?, _ range: ClosedRange<Int>, fallback: Int) -> Int {
+            min(max(value ?? fallback, range.lowerBound), range.upperBound)
         }
 
         /// Çalışırken değiştirilebilen değerler (settings.json ile aynı adlar). Hız sınırları KB/sn'dir (1000 bayt).
@@ -318,6 +347,14 @@ public enum TransmissionConfiguration {
                 "lpd-enabled": .bool(lpd),
                 "encryption": .string(["tolerated", "preferred", "required"][encryption.rawValue]),
                 "start-added-torrents": .bool(startAddedTorrents),
+                // Kapalıyken de değer yazılır: açılınca son seçilen değer geçerlidir. Adlar settings.json'dakiyle aynıdır
+                // (4.1.4'te doğrulandı).
+                "idle-seeding-limit-enabled": .bool(idleSeedingLimit != nil),
+                "idle-seeding-limit": .number(Double(Self.clamp(idleSeedingLimit, Self.idleRange, fallback: 30))),
+                "seed-queue-enabled": .bool(seedQueueSize != nil),
+                "seed-queue-size": .number(Double(Self.clamp(seedQueueSize, Self.queueRange, fallback: 10))),
+                "queue-stalled-enabled": .bool(stalledMinutes != nil),
+                "queue-stalled-minutes": .number(Double(Self.clamp(stalledMinutes, Self.stalledRange, fallback: 30))),
             ]
         }
     }

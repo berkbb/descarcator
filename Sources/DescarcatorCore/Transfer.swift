@@ -169,6 +169,8 @@ public struct Transfer: Identifiable, Equatable, Sendable {
     /// Eşlerden alınan bayt (Transmission `downloadedEver`, torrentin ömrü boyunca): 0'dan büyükse veri indirilmiştir ve
     /// bitince karantinaya alınır. Öbür motorlarda 0.
     public var receivedBytes: Int64
+    /// Torrent gönderim sınırına (oran ya da boşta kalma) ulaştı ve Transmission onu durdurdu (`isFinished`, madde 16).
+    public var seedLimitReached: Bool
 
     public init(
         id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,
@@ -177,7 +179,7 @@ public struct Transfer: Identifiable, Equatable, Sendable {
         connections: Int? = nil, seeders: Int? = nil, leechers: Int? = nil, ratio: Double? = nil,
         directory: URL? = nil, localPath: URL? = nil, source: String? = nil, errorMessage: String? = nil,
         noteKey: TransferNote? = nil, addedAt: Date? = nil, finishedAt: Date? = nil, queuePosition: Int? = nil,
-        files: [TransferFile] = [], isWarning: Bool = false, receivedBytes: Int64 = 0
+        files: [TransferFile] = [], isWarning: Bool = false, receivedBytes: Int64 = 0, seedLimitReached: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -204,6 +206,7 @@ public struct Transfer: Identifiable, Equatable, Sendable {
         self.files = files
         self.isWarning = isWarning
         self.receivedBytes = receivedBytes
+        self.seedLimitReached = seedLimitReached
     }
 
     public var engine: EngineKind { id.engine }
@@ -227,6 +230,10 @@ public enum TransferNote: String, Codable, Sendable {
     /// Motorun kum havuzu klasöre henüz yazdırmıyor: motor süren aktarımlarını bitirince klasöre izinle yeniden başlatılır
     /// ve aktarım başlar (madde 1).
     case waitingForFolderAccess
+    /// Torrent bitti, gönderim sırasında bekliyor (Transmission'ın gönderim sırası doluyken, madde 16).
+    case queuedToSeed
+    /// Torrent bir süredir veri alıp göndermiyor; sıradaysa yerini bekleyen bir torrente bırakır (madde 16).
+    case stalled
 }
 
 /// Kenar çubuğundaki süzgeçler (Transmission'daki gibi).

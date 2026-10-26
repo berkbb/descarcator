@@ -94,6 +94,8 @@
 "noteMissingInEngine" = "Motor bu indirmeyi artık tanımıyor; yeniden denenebilir.";
 "noteRestartsCurrentFile" = "Sürdürülünce yarım kalan dosya baştan aktarılır.";
 "noteWaitingForFolderAccess" = "Klasörüne yazma izni bekleniyor: motorun süren aktarımları bitince motor bu klasöre izinle yeniden başlatılır ve aktarım başlar.";
+"noteQueuedToSeed" = "Gönderim sırasında bekliyor";
+"noteStalled" = "Durgun: bir süredir veri gelip gitmiyor, sırada yer tutmuyor";
 "detailNoSelection" = "Ayrıntıları görmek için bir aktarım seçin.";
 "detailEngine" = "Motor";
 "detailDirection" = "Yön";
@@ -526,6 +528,17 @@
 "encryptionPreferred" = "Tercih et";
 "encryptionRequired" = "Zorunlu";
 "settingsTorrentNote" = "Torrentler uygulamanın içindeki Transmission motoruyla indirilir. Ayarlar hemen uygulanır.";
+"settingsSeeding" = "Gönderim";
+"settingsIdleSeeding" = "Gönderimi boşta kalınca durdur";
+"settingsIdleSeedingMinutes" = "Boşta kalma süresi";
+"settingsRemoveFinishedSeeding" = "Gönderim bitince listeden kaldır";
+"settingsRemoveFinishedSeedingNote" = "Oran ya da boşta kalma sınırına ulaşan torrent listeden kalkar; dosyaları yerinde kalır.";
+"settingsQueue" = "Sıralar";
+"settingsSeedQueue" = "Aynı anda gönderilen torrentleri sınırla";
+"settingsSeedQueueSize" = "Aynı anda en çok gönderim";
+"settingsStalledQueue" = "Durgun torrentler sırada yer tutmasın";
+"settingsStalledMinutes" = "Durgun sayılma süresi";
+"settingsQueueNote" = "İndirme sırası Ayarlar › Aktarımlar'daki “Aynı anda en çok indirme” ayarıdır. Sıradaki torrentler yer açıldıkça listedeki sırayla başlar.";
 "settingsRcloneConfig" = "rclone yapılandırması";
 "settingsRcloneConfigDefault" = "Varsayılan Yapılandırmayı Kullan";
 "settingsRcloneConfigNote" = "Bağlantılar bu dosyadan okunur. Terminal'de rclone ile eklediğiniz bağlantılar da burada görünür.";
@@ -739,6 +752,8 @@
 "removeAskButton" = "Kaldır";
 "removeAskTrashButton" = "Kaldır ve Verileri Çöp Sepeti'ne Taşı";
 "toastCleared" = "Listeden kaldırılan aktarım: %ld";
+"toastSeedingFinishedRemoved" = "Gönderim bitti, listeden kaldırıldı: %@";
+"toastSeedingFinishedRemovedMany" = "Gönderimi biten ve listeden kaldırılan torrent: %ld";
 "emptyAllTitle" = "Aktarım yok";
 "emptyAllMessage" = "Başlamak için bağlantı ekleyin, bir torrent açın ya da bir sunucuya bağlanın.";
 "emptyActiveTitle" = "Etkin aktarım yok";

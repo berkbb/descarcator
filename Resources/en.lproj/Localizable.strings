@@ -94,6 +94,8 @@
 "noteMissingInEngine" = "The engine no longer knows this download; you can retry it.";
 "noteRestartsCurrentFile" = "On resume, the unfinished file starts over.";
 "noteWaitingForFolderAccess" = "Waiting for access to its folder: when the engine's running transfers finish, the engine restarts with access to this folder and the transfer starts.";
+"noteQueuedToSeed" = "Waiting in the seeding queue";
+"noteStalled" = "Stalled: no data for a while, not holding a queue slot";
 "detailNoSelection" = "Select a transfer to see its details.";
 "detailEngine" = "Engine";
 "detailDirection" = "Direction";
@@ -526,6 +528,17 @@
 "encryptionPreferred" = "Prefer";
 "encryptionRequired" = "Require";
 "settingsTorrentNote" = "Torrents are downloaded with the Transmission engine inside the app. Settings apply immediately.";
+"settingsSeeding" = "Seeding";
+"settingsIdleSeeding" = "Stop seeding when idle";
+"settingsIdleSeedingMinutes" = "Idle for";
+"settingsRemoveFinishedSeeding" = "Remove from the list when seeding finishes";
+"settingsRemoveFinishedSeedingNote" = "A torrent that reaches its ratio or idle limit leaves the list; its files stay where they are.";
+"settingsQueue" = "Queues";
+"settingsSeedQueue" = "Limit how many torrents seed at once";
+"settingsSeedQueueSize" = "Maximum seeding at once";
+"settingsStalledQueue" = "Stalled torrents give up their queue slot";
+"settingsStalledMinutes" = "Stalled after";
+"settingsQueueNote" = "The download queue is “Maximum simultaneous downloads” in Settings › Transfers. Queued torrents start in list order as slots free up.";
 "settingsRcloneConfig" = "rclone configuration";
 "settingsRcloneConfigDefault" = "Use Default Configuration";
 "settingsRcloneConfigNote" = "Connections are read from this file. Connections you add with rclone in Terminal appear here too.";
@@ -739,6 +752,8 @@
 "removeAskButton" = "Remove";
 "removeAskTrashButton" = "Remove and Move Data to Trash";
 "toastCleared" = "Transfers removed from the list: %ld";
+"toastSeedingFinishedRemoved" = "Seeding finished, removed from the list: %@";
+"toastSeedingFinishedRemovedMany" = "Torrents that finished seeding and left the list: %ld";
 "emptyAllTitle" = "No transfers";
 "emptyAllMessage" = "Add links, open a torrent or connect to a server to start.";
 "emptyActiveTitle" = "No active transfers";

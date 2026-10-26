@@ -94,6 +94,8 @@
 "noteMissingInEngine" = "Motorul nu mai recunoaște această descărcare; poate fi reîncercată.";
 "noteRestartsCurrentFile" = "La reluare, fișierul neterminat începe de la capăt.";
 "noteWaitingForFolderAccess" = "Se așteaptă accesul la dosarul său: după ce se termină transferurile în curs ale motorului, motorul repornește cu acces la acest dosar și transferul pornește.";
+"noteQueuedToSeed" = "Așteaptă în coada de partajare";
+"noteStalled" = "Blocat: fără date de ceva timp, nu ocupă un loc în coadă";
 "detailNoSelection" = "Selectați un transfer pentru a vedea detaliile.";
 "detailEngine" = "Motor";
 "detailDirection" = "Direcție";
@@ -526,6 +528,17 @@
 "encryptionPreferred" = "Preferă";
 "encryptionRequired" = "Obligatorie";
 "settingsTorrentNote" = "Torrentele sunt descărcate cu motorul Transmission din aplicație. Setările se aplică imediat.";
+"settingsSeeding" = "Partajare";
+"settingsIdleSeeding" = "Oprește partajarea când este inactivă";
+"settingsIdleSeedingMinutes" = "Inactivă timp de";
+"settingsRemoveFinishedSeeding" = "Elimină din listă când partajarea se încheie";
+"settingsRemoveFinishedSeedingNote" = "Un torrent care atinge limita de raport sau de inactivitate este eliminat din listă; fișierele rămân pe loc.";
+"settingsQueue" = "Cozi";
+"settingsSeedQueue" = "Limitează câte torrente partajează simultan";
+"settingsSeedQueueSize" = "Partajări simultane maxime";
+"settingsStalledQueue" = "Torrentele blocate își cedează locul din coadă";
+"settingsStalledMinutes" = "Blocat după";
+"settingsQueueNote" = "Coada de descărcare este „Descărcări simultane maxime” din Configurări › Transferuri. Torrentele din coadă pornesc în ordinea din listă pe măsură ce se eliberează locuri.";
 "settingsRcloneConfig" = "Configurație rclone";
 "settingsRcloneConfigDefault" = "Folosește configurația implicită";
 "settingsRcloneConfigNote" = "Conexiunile sunt citite din acest fișier. Conexiunile adăugate cu rclone în Terminal apar și aici.";
@@ -739,6 +752,8 @@
 "removeAskButton" = "Elimină";
 "removeAskTrashButton" = "Elimină și mută datele în Coș";
 "toastCleared" = "Transferuri eliminate din listă: %ld";
+"toastSeedingFinishedRemoved" = "Partajare încheiată, eliminat din listă: %@";
+"toastSeedingFinishedRemovedMany" = "Torrente cu partajarea încheiată, eliminate din listă: %ld";
 "emptyAllTitle" = "Niciun transfer";
 "emptyAllMessage" = "Adăugați linkuri, deschideți un torrent sau conectați-vă la un server pentru a începe.";
 "emptyActiveTitle" = "Niciun transfer în curs";

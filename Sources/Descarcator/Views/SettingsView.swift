@@ -188,7 +188,35 @@ private struct LimitField: View {
     }
 }
 
-private struct TorrentSettings: View {
+/// Dakika alanı (sınırlara oturtulur); yanında süre dilin biçimiyle yazılır ("45 dk", "1 sa 30 dk").
+private struct MinutesField: View {
+    let title: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    let settings: AppSettings
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack(spacing: 6) {
+                TextField(title, value: $value, format: .number.grouping(.never))
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 70)
+                    .onChange(of: value) { _, new in
+                        let clamped = min(max(new, range.lowerBound), range.upperBound)
+                        if clamped != new { value = clamped }
+                    }
+                Text(settings.duration(seconds: value * 60))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(minWidth: 90, alignment: .leading)
+            }
+        }
+    }
+}
+
+/// Ayarlar › Torrentler: ekleme, gönderim (oran, boşta kalma, bitince kaldırma), sıralar ve ağ.
+struct TorrentSettings: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
 
@@ -202,13 +230,38 @@ private struct TorrentSettings: View {
                     Text(settings.t(.settingsShowAddWindowNote))
                 }
             }
-            Section {
+            Section(settings.t(.settingsSeeding)) {
                 Toggle(settings.t(.settingsSeedRatio), isOn: $settings.seedRatioEnabled)
                 if settings.seedRatioEnabled {
                     Stepper(value: $settings.seedRatioLimit, in: 0.1...100, step: 0.1) {
                         LabeledContent(settings.t(.settingsSeedRatioValue), value: settings.ratio(settings.seedRatioLimit))
                     }
                 }
+                Toggle(settings.t(.settingsIdleSeeding), isOn: $settings.idleSeedingEnabled)
+                if settings.idleSeedingEnabled {
+                    MinutesField(title: settings.t(.settingsIdleSeedingMinutes), value: $settings.idleSeedingMinutes,
+                                 range: TransmissionConfiguration.Settings.idleRange, settings: settings)
+                }
+                Toggle(isOn: $settings.removeFinishedSeeding) {
+                    Text(settings.t(.settingsRemoveFinishedSeeding))
+                    Text(settings.t(.settingsRemoveFinishedSeedingNote))
+                }
+            }
+            Section(settings.t(.settingsQueue)) {
+                Toggle(settings.t(.settingsSeedQueue), isOn: $settings.seedQueueEnabled)
+                if settings.seedQueueEnabled {
+                    Stepper(value: $settings.seedQueueSize, in: TransmissionConfiguration.Settings.queueRange) {
+                        LabeledContent(settings.t(.settingsSeedQueueSize), value: String(settings.seedQueueSize))
+                    }
+                }
+                Toggle(settings.t(.settingsStalledQueue), isOn: $settings.stalledQueueEnabled)
+                if settings.stalledQueueEnabled {
+                    MinutesField(title: settings.t(.settingsStalledMinutes), value: $settings.stalledMinutes,
+                                 range: TransmissionConfiguration.Settings.stalledRange, settings: settings)
+                }
+                Text(settings.t(.settingsQueueNote))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             Section(settings.t(.settingsNetwork)) {
                 LabeledContent(settings.t(.settingsPeerPort)) {
@@ -237,6 +290,12 @@ private struct TorrentSettings: View {
         .onChange(of: settings.seedRatioEnabled) { model.applyEngineSettings() }
         .onChange(of: settings.startAddedTorrents) { model.applyEngineSettings() }
         .onChange(of: settings.seedRatioLimit) { model.applyEngineSettings() }
+        .onChange(of: settings.idleSeedingEnabled) { model.applyEngineSettings() }
+        .onChange(of: settings.idleSeedingMinutes) { model.applyEngineSettings() }
+        .onChange(of: settings.seedQueueEnabled) { model.applyEngineSettings() }
+        .onChange(of: settings.seedQueueSize) { model.applyEngineSettings() }
+        .onChange(of: settings.stalledQueueEnabled) { model.applyEngineSettings() }
+        .onChange(of: settings.stalledMinutes) { model.applyEngineSettings() }
         .onChange(of: settings.peerPort) { _, port in
             let clamped = min(max(port, AppSettings.peerPortRange.lowerBound), AppSettings.peerPortRange.upperBound)
             if clamped != port { settings.peerPort = clamped } else { model.applyEngineSettings() }

@@ -88,6 +88,13 @@ final class AppSettings {
         static let unsandboxedEngines = "unsandboxedEngines"
         static let startAddedTorrents = "startAddedTorrents"
         static let showAddTorrentWindow = "showAddTorrentWindow"
+        static let idleSeedingEnabled = "idleSeedingEnabled"
+        static let idleSeedingMinutes = "idleSeedingMinutes"
+        static let removeFinishedSeeding = "removeFinishedSeeding"
+        static let seedQueueEnabled = "seedQueueEnabled"
+        static let seedQueueSize = "seedQueueSize"
+        static let stalledQueueEnabled = "stalledQueueEnabled"
+        static let stalledMinutes = "stalledMinutes"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -96,6 +103,8 @@ final class AppSettings {
             mountFolderPath, mountCachePath, mountReadOnly, mountCacheMaxAgeDays, mountCacheMaxSizeGB, remountAtLaunch,
             mountedVolumes, notifyVolumes, mountSkipDotFiles, reopenLastConnection, lastConnection, lastConnectionPath,
             lastConnectionShown, connectionHistory, unsandboxedEngines, startAddedTorrents, showAddTorrentWindow,
+            idleSeedingEnabled, idleSeedingMinutes, removeFinishedSeeding, seedQueueEnabled, seedQueueSize, stalledQueueEnabled,
+            stalledMinutes,
         ]
     }
 
@@ -146,6 +155,17 @@ final class AppSettings {
     var showAddTorrentWindow: Bool { didSet { defaults.set(showAddTorrentWindow, forKey: Key.showAddTorrentWindow) } }
     var seedRatioEnabled: Bool { didSet { defaults.set(seedRatioEnabled, forKey: Key.seedRatioEnabled) } }
     var seedRatioLimit: Double { didSet { defaults.set(seedRatioLimit, forKey: Key.seedRatioLimit) } }
+    /// Gönderim bu kadar dakika boşta kalınca (veri giden eş yok) durur (madde 16).
+    var idleSeedingEnabled: Bool { didSet { defaults.set(idleSeedingEnabled, forKey: Key.idleSeedingEnabled) } }
+    var idleSeedingMinutes: Int { didSet { defaults.set(idleSeedingMinutes, forKey: Key.idleSeedingMinutes) } }
+    /// Gönderimi sınırına ulaşıp duran torrent listeden kaldırılır; verisine dokunulmaz.
+    var removeFinishedSeeding: Bool { didSet { defaults.set(removeFinishedSeeding, forKey: Key.removeFinishedSeeding) } }
+    /// Aynı anda en çok kaç torrent gönderilir (gönderim sırası).
+    var seedQueueEnabled: Bool { didSet { defaults.set(seedQueueEnabled, forKey: Key.seedQueueEnabled) } }
+    var seedQueueSize: Int { didSet { defaults.set(seedQueueSize, forKey: Key.seedQueueSize) } }
+    /// Bu kadar dakika veri alıp göndermeyen torrent sırada yer tutmaz (Transmission'ın varsayılanı: açık, 30 dk).
+    var stalledQueueEnabled: Bool { didSet { defaults.set(stalledQueueEnabled, forKey: Key.stalledQueueEnabled) } }
+    var stalledMinutes: Int { didSet { defaults.set(stalledMinutes, forKey: Key.stalledMinutes) } }
     var peerPort: Int { didSet { defaults.set(peerPort, forKey: Key.peerPort) } }
     var portForwarding: Bool { didSet { defaults.set(portForwarding, forKey: Key.portForwarding) } }
     var dht: Bool { didSet { defaults.set(dht, forKey: Key.dht) } }
@@ -231,6 +251,14 @@ final class AppSettings {
         showAddTorrentWindow = defaults.object(forKey: Key.showAddTorrentWindow) as? Bool ?? true
         seedRatioEnabled = defaults.object(forKey: Key.seedRatioEnabled) as? Bool ?? false
         seedRatioLimit = min(max(defaults.object(forKey: Key.seedRatioLimit) as? Double ?? 2, 0.1), 100)
+        idleSeedingEnabled = defaults.object(forKey: Key.idleSeedingEnabled) as? Bool ?? false
+        idleSeedingMinutes = Self.clamp(defaults.object(forKey: Key.idleSeedingMinutes) as? Int ?? 30,
+                                        TransmissionConfiguration.Settings.idleRange)
+        removeFinishedSeeding = defaults.object(forKey: Key.removeFinishedSeeding) as? Bool ?? false
+        seedQueueEnabled = defaults.object(forKey: Key.seedQueueEnabled) as? Bool ?? false
+        seedQueueSize = Self.clamp(defaults.object(forKey: Key.seedQueueSize) as? Int ?? 10, TransmissionConfiguration.Settings.queueRange)
+        stalledQueueEnabled = defaults.object(forKey: Key.stalledQueueEnabled) as? Bool ?? true
+        stalledMinutes = Self.clamp(defaults.object(forKey: Key.stalledMinutes) as? Int ?? 30, TransmissionConfiguration.Settings.stalledRange)
         peerPort = Self.clamp(defaults.object(forKey: Key.peerPort) as? Int ?? 51413, Self.peerPortRange)
         portForwarding = defaults.object(forKey: Key.portForwarding) as? Bool ?? true
         dht = defaults.object(forKey: Key.dht) as? Bool ?? true
@@ -291,6 +319,13 @@ final class AppSettings {
         showAddTorrentWindow = true
         seedRatioEnabled = false
         seedRatioLimit = 2
+        idleSeedingEnabled = false
+        idleSeedingMinutes = 30
+        removeFinishedSeeding = false
+        seedQueueEnabled = false
+        seedQueueSize = 10
+        stalledQueueEnabled = true
+        stalledMinutes = 30
         peerPort = 51413
         portForwarding = true
         dht = true
@@ -338,7 +373,8 @@ final class AppSettings {
             downloadQueueSize: maxActiveDownloads, downloadLimit: Int64(downloadLimitKB) * 1000,
             uploadLimit: Int64(uploadLimitKB) * 1000, seedRatioLimit: seedRatioEnabled ? seedRatioLimit : nil,
             peerPort: peerPort, portForwarding: portForwarding, dht: dht, pex: pex, lpd: lpd, encryption: encryption,
-            startAddedTorrents: startAddedTorrents
+            startAddedTorrents: startAddedTorrents, idleSeedingLimit: idleSeedingEnabled ? idleSeedingMinutes : nil,
+            seedQueueSize: seedQueueEnabled ? seedQueueSize : nil, stalledMinutes: stalledQueueEnabled ? stalledMinutes : nil
         )
     }
 
@@ -430,6 +466,8 @@ final class AppSettings {
         case .missingInEngine: t(.noteMissingInEngine)
         case .restartsCurrentFile: t(.noteRestartsCurrentFile)
         case .waitingForFolderAccess: t(.noteWaitingForFolderAccess)
+        case .queuedToSeed: t(.noteQueuedToSeed)
+        case .stalled: t(.noteStalled)
         }
     }
 

@@ -148,6 +148,20 @@ import Testing
         }
     }
 
+    /// Ayarlar › Torrentler (grup 7): gönderim ve sıra ayarları, eş kapısı ve sınırları, engelleme listesi ve yarım indirme
+    /// klasörü, her seçenek açık ve uzun yollarla, Ayarlar penceresinin genişliğinde (600 nk) ve çevresinde istisnasız
+    /// düzenlenir ve genişliği aşmaz. Her dil tek alt süreçte (reflexion episode 45).
+    @Test(arguments: ["tr", "en", "ro"])
+    func torrentSettingsLayOut(language: String) async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
+        await #expect(processExitsWith: .success) { [language] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            let code = await MainActor.run { WindowLayoutHarness.runTorrentSettings(language: language, widths: [520, 600, 760]) }
+            exit(code)
+        }
+    }
+
     /// Ayrıntılar'ın torrent sekmeleri (madde 4): Bilgi, Dosyalar (seçim ve öncelik), Eşler ve İzleyiciler, uzun dosya
     /// adları, IPv6 eşleri ve uzun izleyici hatalarıyla her pencere genişliğinde istisnasız düzenlenir; içerik en dar
     /// denetçi genişliğine (270 nk) ve o anki denetçi genişliğine sığar. Her dil tek bir alt süreçte bütün sekmeleri dener:
@@ -576,6 +590,63 @@ enum WindowLayoutHarness {
             }
         }
         return 0
+    }
+
+    /// Ayarlar › Torrentler (grup 7): her seçenek açık; birkaç genişlikte istisnasız düzenlenir ve genişliği aşmaz (6).
+    static func runTorrentSettings(language: String, widths: [Int]) -> Int32 {
+        let suite = "DescarcatorLayout-\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: support)
+        }
+        let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+        settings.language = AppLanguage(rawValue: language) ?? .tr
+        let model = AppModel(settings: settings, supportDirectory: support,
+                             keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")))
+        model.engineStates = [.aria2: .running(version: "1.37.0"), .transmission: .running(version: "4.1.4"),
+                              .rclone: .running(version: "v1.75.2")]
+        prepareTorrentSettings(model: model, settings: settings)
+        _ = NSApplication.shared
+        for width in widths {
+            let controller = NSHostingController(rootView: TorrentSettings().environment(model).environment(settings).frame(width: CGFloat(width)))
+            let window = OffscreenWindow(contentViewController: controller)
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+            window.orderFrontRegardless()
+            for _ in 0..<3 {
+                window.layoutIfNeeded()
+                window.displayIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            }
+            let fits = window.frame.width <= CGFloat(width) + 1 && controller.view.fittingSize.height > 300
+            if let directory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"], let content = window.contentView,
+               let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
+                content.cacheDisplay(in: content.bounds, to: rep)
+                try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory)
+                    .appendingPathComponent("\(language)-torrent-settings-\(width).png"))
+            }
+            window.close()
+            guard fits else {
+                FileHandle.standardError.write(Data("torrent settings \(Int(window.frame.width))x\(Int(controller.view.fittingSize.height)) for \(width)\n".utf8))
+                return 6
+            }
+        }
+        return 0
+    }
+
+    /// Ayarlar › Torrentler'in her seçeneği açık (gizli satırlar da görünsün).
+    static func prepareTorrentSettings(model: AppModel, settings: AppSettings) {
+        settings.seedRatioEnabled = true
+        settings.idleSeedingEnabled = true
+        settings.idleSeedingMinutes = 40_320
+        settings.removeFinishedSeeding = true
+        settings.seedQueueEnabled = true
+        settings.stalledQueueEnabled = true
+        settings.stalledMinutes = 1_439
     }
 
     /// Çıkış bekleme penceresi uygulamadaki gibi bir panelde: ekran yüksekliğine sığmalı (4) ve düzen istisnasız bitmeli.

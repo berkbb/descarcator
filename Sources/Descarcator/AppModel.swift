@@ -607,6 +607,8 @@ final class AppModel {
 
     private func merge(live: [TransferID: Transfer], liveEngines: Set<EngineKind>) {
         let now = Date()
+        // Gönderimi bu yenilemede sınırına ulaşıp duran torrentler (madde 16; ayar açıksa listeden kalkar).
+        var finishedSeeding: [TransferID] = []
         for (id, transfer) in live {
             // Durdurulan aktarımı motor bıraktı ya da bırakıyor: bekleme sırasında okunmuş eski durumu kaydı geri
             // döndürmez (yeniden eklenirse `insertRecord` durumu yeniler).
@@ -624,6 +626,11 @@ final class AppModel {
                 complete(&record, transfer: transfer)
             }
             if transfer.status == .failed, previous.status != .failed { notifyFailure(record) }
+            // Yalnızca bu oturumda bitmemiş görülen torrent: önceden bitmiş ve öyle bırakılmış torrentler listede kalır.
+            if transfer.seedLimitReached, transfer.status == .completed, previous.status != .completed, previous.status != .stopped,
+               record.nameCheck == nil {
+                finishedSeeding.append(id)
+            }
             if record != previous { recordsDirty = true }
             records[id] = record
         }
@@ -645,6 +652,18 @@ final class AppModel {
             }
         }
         rebuildTransfers(live: live)
+        if settings.removeFinishedSeeding, !finishedSeeding.isEmpty {
+            removeFinishedSeeding(transfers.filter { finishedSeeding.contains($0.id) })
+        }
+    }
+
+    /// "Gönderim bitince listeden kaldır" (madde 16): torrent Transmission'dan `delete-local-data: false` ile kaldırılır,
+    /// verisi yerinde kalır (karantina ve bildirim bitişte yapıldı).
+    private func removeFinishedSeeding(_ chosen: [Transfer]) {
+        guard let first = chosen.first else { return }
+        remove(chosen, trashData: false)
+        showToast(chosen.count == 1 ? settings.t(.toastSeedingFinishedRemoved, OpenSafety.visibleName(first.name))
+                  : settings.t(.toastSeedingFinishedRemovedMany, chosen.count), systemImage: "checkmark.circle")
     }
 
     private func rebuildTransfers(live: [TransferID: Transfer] = [:]) {
