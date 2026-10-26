@@ -711,6 +711,26 @@ public enum RcloneConfigLocation {
     }
 }
 
+/// rcd'nin ağ ayarları (madde 48, 49).
+public struct RcloneNetwork: Equatable, Sendable, CustomStringConvertible {
+    /// Parolasız vekil sunucu (`http_proxy`, `https_proxy`, `no_proxy`; Go bunları süreç başına bir kez okur).
+    public var environment: [String: String]
+    /// Parola gerektiren vekil sunucu (`HTTPProxy`): ortam değişkenine konmaz, rcd açılınca kimlik doğrulamalı rc üzerinden
+    /// `options/set` ile, ilk HTTP isteğinden önce verilir (rclone ortak HTTP taşıyıcısını bir kez kurar).
+    public var httpProxy: String?
+
+    public init(environment: [String: String] = [:], httpProxy: String? = nil) {
+        self.environment = environment
+        self.httpProxy = httpProxy
+    }
+
+    public init(proxy: EngineProxy?) {
+        self.init(environment: proxy?.environment ?? [:], httpProxy: proxy?.rcloneHTTPProxy)
+    }
+
+    public var description: String { "RcloneNetwork(environment: \(environment), httpProxy: \(httpProxy == nil ? "-" : "<gizli>"))" }
+}
+
 /// `rclone rcd` sürecini başlatır, yönetir ve kapatır.
 public actor RcloneService {
     public nonisolated let stateDirectory: URL
@@ -740,6 +760,7 @@ public actor RcloneService {
     ///     öğeleri okur) ama kişisel veri klasörleri yasaktır. Parola komutu için yalnızca `/usr/bin/security` çalışabilir.
     ///     nil: kum havuzu yok.
     public func start(executable: URL, configFile: URL, passwordCommand: String? = nil, sandbox setup: SandboxSetup?,
+                      network: RcloneNetwork = RcloneNetwork(),
                       onExit: @escaping @Sendable (String) -> Void) async throws -> String {
         await stop()
         try PrivateFiles.directory(stateDirectory)
@@ -765,13 +786,23 @@ public actor RcloneService {
                     arguments: Self.arguments(port: port, configFile: configFile, stateDirectory: stateDirectory,
                                               passwordCommand: passwordCommand),
                     // Parola ortam değişkeniyle verilir: komut satırı her kullanıcıya görünür.
-                    environment: EngineProcess.baseEnvironment(extra: ["RCLONE_RC_USER": user, "RCLONE_RC_PASS": password]),
+                    environment: EngineProcess.baseEnvironment(extra: network.environment.merging(["RCLONE_RC_USER": user, "RCLONE_RC_PASS": password]) { _, own in own }),
                     workingDirectory: stateDirectory, sandbox: launch
                 )
             },
             makeClient: { RcloneClient(port: $0, user: user, password: password, transport: transport) },
             isReady: { (try? await $0.version()) != nil }
         )
+        // Parola gerektiren vekil sunucu: ilk HTTP isteğinden önce (madde 48). Hata iletisi değeri içerebileceği için
+        // gösterilmez.
+        if let httpProxy = network.httpProxy {
+            do {
+                _ = try await started.client.call("options/set", ["main": ["HTTPProxy": .string(httpProxy)]])
+            } catch {
+                await started.process.terminate(gracePeriod: 2)
+                throw EngineError.launchFailed("options/set HTTPProxy")
+            }
+        }
         // rcd şifreli yapılandırmayı ilk kullanımda açar: parola komutu hemen denenir. Açılamazsa (ör. kum havuzu anahtar
         // zincirini okutmadı: "password command failed: exit status 44") motor başlamış sayılmaz; yoksa bağlantı listesi
         // sessizce boş kalırdı.

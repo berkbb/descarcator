@@ -241,20 +241,28 @@ public enum Aria2Configuration {
         /// Bayt/saniye; 0 sınırsız.
         public var downloadLimit: Int64
         public var uploadLimit: Int64
+        /// Sistem vekil sunucusu (madde 48); nil: doğrudan bağlantı. Yalnızca yapılandırma dosyasıyla verilir (değişince
+        /// aria2 boştayken yeniden başlatılır): RPC ile değişen genel seçenekler indirmelerin kopyalarına ve oturum
+        /// dosyasına yazılırdı.
+        public var proxy: EngineProxy?
 
-        public init(maxConcurrent: Int = 5, connectionsPerServer: Int = 8, downloadLimit: Int64 = 0, uploadLimit: Int64 = 0) {
+        public init(maxConcurrent: Int = 5, connectionsPerServer: Int = 8, downloadLimit: Int64 = 0, uploadLimit: Int64 = 0,
+                    proxy: EngineProxy? = nil) {
             self.maxConcurrent = maxConcurrent
             self.connectionsPerServer = connectionsPerServer
             self.downloadLimit = downloadLimit
             self.uploadLimit = uploadLimit
+            self.proxy = proxy
         }
 
         /// aria2'nin kabul ettiği aralıklar.
         public var clamped: Settings {
-            Settings(
-                maxConcurrent: min(max(maxConcurrent, 1), 50), connectionsPerServer: min(max(connectionsPerServer, 1), 16),
-                downloadLimit: max(0, downloadLimit), uploadLimit: max(0, uploadLimit)
-            )
+            var settings = self
+            settings.maxConcurrent = min(max(maxConcurrent, 1), 50)
+            settings.connectionsPerServer = min(max(connectionsPerServer, 1), 16)
+            settings.downloadLimit = max(0, downloadLimit)
+            settings.uploadLimit = max(0, uploadLimit)
+            return settings
         }
 
         /// Çalışırken değiştirilebilen genel seçenekler.
@@ -270,9 +278,24 @@ public enum Aria2Configuration {
         ["max-overall-download-limit": String(max(0, limits.download)), "max-overall-upload-limit": String(max(0, limits.upload))]
     }
 
+    /// Vekil sunucu kimlik bilgisi satırları: dosyada yalnızca aria2 açılırken durur (`scrubCredentials`).
+    static let credentialKeys = ["http-proxy-user", "http-proxy-passwd", "https-proxy-user", "https-proxy-passwd"]
+
+    /// Yapılandırma dosyasından vekil sunucu kullanıcı adı ve parolası satırlarını siler (aria2 dosyayı yalnızca açılırken
+    /// okur; değerler bellekte kalır).
+    public static func scrubCredentials(at url: URL) {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let kept = lines.filter { line in !credentialKeys.contains { line.hasPrefix($0 + "=") } }
+        guard kept.count != lines.count else { return }
+        try? PrivateFiles.write(Data(kept.joined(separator: "\n").utf8), to: url)
+    }
+
     /// Yapılandırma metni. Değerlerde satır sonu bulunamaz (yeni bir seçenek eklenemesin).
+    /// - Parameter includeProxyCredentials: Vekil sunucu parolası da yazılır (yalnızca aria2'yi başlatırken; hemen
+    ///   ardından `scrubCredentials`).
     public static func text(port: UInt16, secret: String, downloadDirectory: URL, session: URL, sessionExists: Bool,
-                            parentPID: Int32, settings: Settings) throws -> String {
+                            parentPID: Int32, settings: Settings, includeProxyCredentials: Bool = false) throws -> String {
         let settings = settings.clamped
         var options: [(String, String)] = [
             ("enable-rpc", "true"),
@@ -320,6 +343,8 @@ public enum Aria2Configuration {
             ("console-log-level", "error"),
         ]
         if sessionExists { options.append(("input-file", session.path)) }
+        // Vekil sunucu (madde 48): aria2 kullanıcının ortam değişkenlerini görmez (`baseEnvironment`), yalnızca bunları.
+        options += settings.proxy?.aria2Options(includeCredentials: includeProxyCredentials) ?? []
         for (key, value) in options where value.contains(where: \.isNewline) {
             throw EngineError.invalidPath("\(key)")
         }
@@ -365,22 +390,30 @@ public actor Aria2Service {
         let configuration = self.configuration
         let stateDirectory = self.stateDirectory
         let transport = self.transport
-        let started = try await EngineLaunch.start(
-            makeProcess: { port in
-                let text = try Aria2Configuration.text(
-                    port: port, secret: secret, downloadDirectory: downloadDirectory, session: session,
-                    sessionExists: FileManager.default.fileExists(atPath: session.path),
-                    parentPID: ProcessInfo.processInfo.processIdentifier, settings: settings
-                )
-                try PrivateFiles.write(Data(text.utf8), to: configuration)
-                return EngineProcess(
-                    executableURL: executable, arguments: ["--conf-path=\(configuration.path)"],
-                    environment: EngineProcess.baseEnvironment(), workingDirectory: stateDirectory, sandbox: launch
-                )
-            },
-            makeClient: { Aria2Client(port: $0, secret: secret, transport: transport) },
-            isReady: { (try? await $0.version()) != nil }
-        )
+        let started: EngineLaunch.Started<Aria2Client>
+        do {
+            started = try await EngineLaunch.start(
+                makeProcess: { port in
+                    let text = try Aria2Configuration.text(
+                        port: port, secret: secret, downloadDirectory: downloadDirectory, session: session,
+                        sessionExists: FileManager.default.fileExists(atPath: session.path),
+                        parentPID: ProcessInfo.processInfo.processIdentifier, settings: settings, includeProxyCredentials: true
+                    )
+                    try PrivateFiles.write(Data(text.utf8), to: configuration)
+                    return EngineProcess(
+                        executableURL: executable, arguments: ["--conf-path=\(configuration.path)"],
+                        environment: EngineProcess.baseEnvironment(), workingDirectory: stateDirectory, sandbox: launch
+                    )
+                },
+                makeClient: { Aria2Client(port: $0, secret: secret, transport: transport) },
+                isReady: { (try? await $0.version()) != nil }
+            )
+        } catch {
+            Aria2Configuration.scrubCredentials(at: configuration)
+            throw error
+        }
+        // aria2 yanıt verdi: yapılandırmayı okudu. Vekil sunucu parolası dosyadan hemen silinir (madde 48).
+        Aria2Configuration.scrubCredentials(at: configuration)
         // Bu başlatma beklerken başka bir başlatma bitmiş olabilir (aktör yeniden girişi): öncekini durdur, yetim kalmasın.
         await EngineProcess.replace(process, with: started.process)
         process = started.process

@@ -12,6 +12,7 @@ struct SettingsView: View {
             Tab(settings.t(.settingsTransfers), systemImage: "arrow.down.circle") { TransferSettings() }
             Tab(settings.t(.settingsTorrents), systemImage: "point.3.connected.trianglepath.dotted") { TorrentSettings() }
             Tab(settings.t(.settingsConnections), systemImage: "server.rack") { ConnectionSettings() }
+            Tab(settings.t(.settingsNetwork), systemImage: "network") { NetworkSettings() }
             Tab(settings.t(.settingsVolumes), systemImage: "externaldrive.connected.to.line.below") { VolumeSettings() }
             Tab(settings.t(.settingsEngines), systemImage: "cpu") { EngineSettings() }
         }

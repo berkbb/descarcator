@@ -171,6 +171,28 @@ final class AppModel {
     /// Uyanma, saat ve saat dilimi değişikliği gözlemcileri (zamanlama hemen yeniden hesaplanır).
     @ObservationIgnored var speedScheduleObservers: [NSObjectProtocol] = []
 
+    // MARK: Ağ (madde 48, 49)
+    /// macOS'in vekil sunucu ayarları (Ayarlar › Ağ'da gösterilir; anahtar kapalıyken de okunur).
+    var systemProxy: SystemProxySettings = .none
+    /// Vekil sunucu parolasının durumu (parolanın kendisi hiç gösterilmez).
+    var proxyPassword: ProxyPasswordState = .notNeeded
+    /// Ağ ayarı değişen ama henüz boşalmadığı için yeniden başlatılmayan motorlar.
+    var networkRestartsPending: Set<EngineKind> = []
+    /// Sistem ayarlarını okur. Testler ve paket dışı çalıştırmalar kullanıcının gerçek vekil sunucusunu hiç okumaz.
+    @ObservationIgnored var readSystemProxy: () -> SystemProxySettings = {
+        Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier ? SystemProxySettings.current() : .none
+    }
+    /// Vekil sunucu parolasının okunduğu anahtar zinciri (testler geçici bir anahtar zinciri verir).
+    @ObservationIgnored var proxyKeychain = ProxyKeychain()
+    /// Motorlara verilen vekil sunucu (parolalarıyla; yalnızca bellekte). nil: doğrudan bağlantı.
+    @ObservationIgnored var engineProxy: EngineProxy?
+    /// `engineProxy`'nin hesaplandığı sistem ayarları (değişmedikçe anahtar zincirine yeniden sorulmaz).
+    @ObservationIgnored var resolvedProxy: (system: SystemProxySettings, enabled: Bool)?
+    @ObservationIgnored var proxyCheckedAt = Date.distantPast
+    /// Her motorun başlatıldığı ağ ayarları: istenenden farklıysa motor boşalınca yeniden başlatılır.
+    @ObservationIgnored var appliedNetwork: [EngineKind: EngineNetworkConfiguration] = [:]
+    static let proxyCheckInterval: TimeInterval = 5
+
     @ObservationIgnored let aria2: Aria2Service
     @ObservationIgnored let transmission: TransmissionService
     @ObservationIgnored let rclone: RcloneService
@@ -451,6 +473,8 @@ final class AppModel {
             records[id]?.rclone?.jobID = nil
         }
         rebuildTransfers()
+        // Sistem vekil sunucusu (madde 48) motorlar başlamadan okunur.
+        await refreshSystemProxy(force: true)
         // Alternatif hız zamanlaması motorlar başlamadan hesaplanır: motorlar ilk açılışta doğru sınırlarla başlar.
         updateSpeedSchedule()
         observeClockChanges()
@@ -505,10 +529,15 @@ final class AppModel {
                 Task { @MainActor in self?.engineExited(kind, diagnostic: diagnostic) }
             }
             let version: String
+            // Ağ ayarları (vekil sunucu, zaman aşımları; madde 48, 49) başlatmada verilir ve saklanır: değişince motor
+            // boşalınca yeniden başlatılır (`restartEnginesForNetworkChanges`).
+            let network = networkConfiguration(for: kind)
             switch kind {
             case .aria2:
+                var aria2Settings = settings.aria2Settings
+                aria2Settings.proxy = network.proxy
                 version = try await aria2.start(executable: info.url, downloadDirectory: settings.downloadDirectory,
-                                                settings: settings.aria2Settings, sandbox: sandboxSetup(for: .aria2), onExit: onExit)
+                                                settings: aria2Settings, sandbox: sandboxSetup(for: .aria2), onExit: onExit)
                 activeSandboxes[.aria2] = await aria2.sandbox
             case .transmission:
                 // Her açılışta rastgele kapı (madde 17): uygulama boş bir kapı seçer; motor bu oturumda yeniden başlasa da (kum
@@ -517,7 +546,7 @@ final class AppModel {
                 if settings.peerPortRandomOnStart { transmissionSettings.peerPort = activePeerPort ?? PeerPort.random() }
                 version = try await transmission.start(executable: info.url, downloadDirectory: settings.downloadDirectory,
                                                        settings: transmissionSettings, sandbox: sandboxSetup(for: .transmission),
-                                                       onExit: onExit)
+                                                       environment: network.environment, onExit: onExit)
                 activeSandboxes[.transmission] = await transmission.sandbox
                 activePeerPort = try? await transmission.client?.peerPort()
                 blocklistRules = try? await transmission.client?.blocklistSize()
@@ -526,7 +555,8 @@ final class AppModel {
                 rclonePasswordCommand = passwordCommand
                 await prepareRcloneSandbox(passwordCommand: passwordCommand)
                 version = try await rclone.start(executable: info.url, configFile: settings.rcloneConfigURL,
-                                                 passwordCommand: passwordCommand, sandbox: sandboxSetup(for: .rclone), onExit: onExit)
+                                                 passwordCommand: passwordCommand, sandbox: sandboxSetup(for: .rclone),
+                                                 network: network.rclone ?? RcloneNetwork(), onExit: onExit)
                 activeSandboxes[.rclone] = await rclone.sandbox
                 watchRcloneConfig()
             }
@@ -534,6 +564,7 @@ final class AppModel {
             // değiştiyse motor eski değerlerle başlamış olabilir. Yeniden başlatmaların hepsi (kum havuzu, çökme sonrası
             // Yeniden Başlat, açılış) buradan geçer.
             await pushSpeedLimits(to: kind)
+            appliedNetwork[kind] = network
             // Başlarken kapanış başladıysa motor hemen durdurulur (kapanış onu henüz göremiyordu).
             if isTerminating {
                 await stopEngine(kind)
@@ -673,6 +704,7 @@ final class AppModel {
         checkPendingNames(live: live)
         moveFinishedFromIncompleteFolder(live: live)
         await reconcileSandboxGrants()
+        await refreshNetworkSettings()
         updateBlocklistIfDue()
         await scheduleDueSyncRuns()
         await startQueuedRcloneTransfers()

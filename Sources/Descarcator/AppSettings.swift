@@ -114,6 +114,7 @@ final class AppSettings {
         static let altSpeedDays = "altSpeedDays"
         static let altSpeedStart = "altSpeedStart"
         static let altSpeedEnd = "altSpeedEnd"
+        static let useSystemProxy = "useSystemProxy"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -126,7 +127,7 @@ final class AppSettings {
             stalledMinutes, peerPortRandomOnStart, utpEnabled, peerLimitGlobal, peerLimitPerTorrent, blocklistEnabled, blocklistURL,
             blocklistWeekly, blocklistLastUpdate, incompleteDirectoryPath, browserShowsHiddenFiles,
             transferExclusionsEnabled, transferExclusionPatterns, altSpeedEnabled, altDownloadLimitKB, altUploadLimitKB,
-            altSpeedScheduled, altSpeedDays, altSpeedStart, altSpeedEnd,
+            altSpeedScheduled, altSpeedDays, altSpeedStart, altSpeedEnd, useSystemProxy,
         ]
     }
 
@@ -180,6 +181,9 @@ final class AppSettings {
     var altSpeedDays: Int { didSet { defaults.set(altSpeedDays, forKey: Key.altSpeedDays) } }
     var altSpeedStart: Int { didSet { defaults.set(altSpeedStart, forKey: Key.altSpeedStart) } }
     var altSpeedEnd: Int { didSet { defaults.set(altSpeedEnd, forKey: Key.altSpeedEnd) } }
+
+    /// macOS'in vekil sunucu ayarları motorlara verilir (madde 48; varsayılan açık, Safari gibi).
+    var useSystemProxy: Bool { didSet { defaults.set(useSystemProxy, forKey: Key.useSystemProxy) } }
 
     var altSpeedSchedule: SpeedSchedule { SpeedSchedule(days: altSpeedDays, start: altSpeedStart, end: altSpeedEnd) }
 
@@ -332,6 +336,7 @@ final class AppSettings {
         altSpeedDays = (defaults.object(forKey: Key.altSpeedDays) as? Int ?? SpeedSchedule.everyDay) & SpeedSchedule.everyDay
         altSpeedStart = Self.clamp(defaults.object(forKey: Key.altSpeedStart) as? Int ?? SpeedSchedule.defaultStart, SpeedSchedule.minuteRange)
         altSpeedEnd = Self.clamp(defaults.object(forKey: Key.altSpeedEnd) as? Int ?? SpeedSchedule.defaultEnd, SpeedSchedule.minuteRange)
+        useSystemProxy = defaults.object(forKey: Key.useSystemProxy) as? Bool ?? true
         startAddedTorrents = defaults.object(forKey: Key.startAddedTorrents) as? Bool ?? true
         showAddTorrentWindow = defaults.object(forKey: Key.showAddTorrentWindow) as? Bool ?? true
         seedRatioEnabled = defaults.object(forKey: Key.seedRatioEnabled) as? Bool ?? false
@@ -422,6 +427,7 @@ final class AppSettings {
         altSpeedDays = SpeedSchedule.everyDay
         altSpeedStart = SpeedSchedule.defaultStart
         altSpeedEnd = SpeedSchedule.defaultEnd
+        useSystemProxy = true
         startAddedTorrents = true
         showAddTorrentWindow = true
         seedRatioEnabled = false

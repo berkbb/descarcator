@@ -468,6 +468,9 @@ public enum TransmissionConfiguration {
     public static func settings(existing: JSONValue?, port: UInt16, user: String, password: String,
                                 downloadDirectory: URL, settings: Settings) -> JSONValue {
         var values = existing?.object ?? [:]
+        // 4.1'in `proxy_url` ayarı ortam değişkenlerinin yerine geçer ve daemon onu kapanırken bu dosyaya yazar (bir parola
+        // diskte kalırdı): uygulama vekil sunucuyu yalnızca ortam değişkenleriyle verir (madde 48).
+        values.removeValue(forKey: "proxy_url")
         let fixed: [String: JSONValue] = [
             "rpc-enabled": true,
             "rpc-bind-address": "127.0.0.1",
@@ -554,7 +557,10 @@ public actor TransmissionService {
     /// - Parameter sandbox: Kum havuzu (madde 1): daemon yalnızca yapılandırma klasörüne, indirme klasörüne ve verilen
     ///   klasörlere yazabilir (`.part` dosyaları torrentin klasöründedir); ağ (eş kapısı, UPnP/NAT-PMP, LPD çoklu yayını)
     ///   açıktır; izleme klasörü kapalıdır. nil: kum havuzu yok.
+    /// - Parameter environment: Ek ortam değişkenleri: vekil sunucu (`http_proxy`, `https_proxy`, `no_proxy`; libcurl
+    ///   izleyicilere, web tohumlarına ve torrent adreslerine bunlarla gider; madde 48). Hiçbir zaman parola içermez.
     public func start(executable: URL, downloadDirectory: URL, settings: TransmissionConfiguration.Settings, sandbox setup: SandboxSetup?,
+                      environment extra: [String: String] = [:],
                       onExit: @escaping @Sendable (String) -> Void) async throws -> String {
         await stop()
         try PrivateFiles.directory(configDirectory)
@@ -579,7 +585,7 @@ public actor TransmissionService {
                 return EngineProcess(
                     executableURL: executable,
                     arguments: ["--foreground", "--config-dir", configDirectory.path, "--log-level=error"],
-                    environment: EngineProcess.baseEnvironment(extra: ["TRANSMISSION_HOME": configDirectory.path]),
+                    environment: EngineProcess.baseEnvironment(extra: extra.merging(["TRANSMISSION_HOME": configDirectory.path]) { _, own in own }),
                     workingDirectory: configDirectory, sandbox: launch
                 )
             },

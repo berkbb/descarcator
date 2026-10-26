@@ -298,4 +298,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case toolbarAltSpeed, menuAltSpeed, statusAltSpeedOn, settingsAltSpeed, settingsAltSpeedOn, settingsAltSpeedNote
     case settingsAltSchedule, settingsAltScheduleFrom, settingsAltScheduleTo, settingsAltScheduleDays
     case settingsAltScheduleNoDays, settingsAltScheduleNote
+    // Ağ: sistem vekil sunucusu (madde 48)
+    case settingsProxy, settingsProxyUseSystem, settingsProxyUseSystemNote, settingsProxyHTTP, settingsProxyHTTPS
+    case settingsProxyOff, settingsProxyExceptions, settingsProxyNoExceptions, settingsProxyPassword
+    case settingsProxyPasswordFound, settingsProxyPasswordMissing, settingsProxyPasswordNote, settingsProxyUnsupported
+    case settingsProxySimpleHostnames, settingsProxyScope, settingsNetworkRestartPending
 }

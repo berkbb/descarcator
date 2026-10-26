@@ -117,6 +117,25 @@ extension WindowLayoutHarness {
                 return AnyView(TransferSettings().environment(model).environment(settings))
             }))
         }
+        // Ayarlar › Ağ: 0 parola isteyen (anahtar zincirinde yok), PAC, basit adlar, uzun istisnalar ve bekleyen yeniden
+        // başlatma; 1 parolasız vekil sunucu, istisnasız.
+        let long = "a-very-long-proxy-host-name.corporate-network.example.org"
+        let samples = [
+            SystemProxySettings(http: ProxyServer(host: long, port: 65_535, user: "a.long.user.name@corporate.example.org"),
+                                https: ProxyServer(host: "fe80::1234:5678:9abc:def0", port: 8443, user: "alice"),
+                                exceptions: ["*.local", "169.254/16", "intranet.corporate-network.example.org", "*.another-long-domain.example.com"],
+                                excludesSimpleHostnames: true, usesAutomaticConfiguration: true, usesSOCKS: true),
+            SystemProxySettings(http: ProxyServer(host: "proxy", port: 3128)),
+        ]
+        for (variant, sample) in samples.enumerated() {
+            cases.append(("network-\(variant)", {
+                model.readSystemProxy = { sample }
+                model.systemProxy = sample
+                model.proxyPassword = variant == 0 ? .missing : .notNeeded
+                model.networkRestartsPending = variant == 0 ? Set(EngineKind.allCases) : []
+                return AnyView(NetworkSettings().environment(model).environment(settings))
+            }))
+        }
         for (name, makeView) in cases {
             for width in widths {
                 // Form kendi içinde kayar: pencereye bütün bölümleri gösterecek bir yükseklik verilir.

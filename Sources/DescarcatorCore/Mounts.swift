@@ -516,7 +516,9 @@ public actor RcloneMount {
     ///     yalnızca bağlama noktasında bağlayıp ayırabilir ve yalnızca `mountTools` ile (parola komutu varsa)
     ///     `/usr/bin/security`'yi çalıştırabilir. nil: kum havuzu yok.
     ///   - onExit: Süreç bitince (son çıktı satırları; bitiş beklenmiyor muydu).
+    ///   - environment: Ek ortam değişkenleri: parolasız vekil sunucu (`http_proxy`, `https_proxy`, `no_proxy`; madde 48).
     public func start(executable: URL, configFile: URL, passwordCommand: String?, options: MountOptions, sandbox setup: SandboxSetup?,
+                      environment extra: [String: String] = [:],
                       timeout: TimeInterval = RcloneMount.defaultReadinessTimeout,
                       onExit: @escaping @Sendable (_ diagnostic: String, _ unexpected: Bool) -> Void) async throws {
         guard process == nil else { return }
@@ -543,7 +545,7 @@ public actor RcloneMount {
                 arguments: RcloneMountCommand.arguments(remote: remote, mountPoint: mountPoint, configFile: configFile,
                                                         passwordCommand: passwordCommand, rcPort: port, options: options),
                 // Denetim parolası ortam değişkeninde: komut satırı her kullanıcıya görünür.
-                environment: EngineProcess.baseEnvironment(extra: ["RCLONE_RC_USER": user, "RCLONE_RC_PASS": password]),
+                environment: EngineProcess.baseEnvironment(extra: extra.merging(["RCLONE_RC_USER": user, "RCLONE_RC_PASS": password]) { _, own in own }),
                 workingDirectory: options.cacheDirectory, sandbox: launch
             )
             try process.start()

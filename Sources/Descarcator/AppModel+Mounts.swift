@@ -93,7 +93,7 @@ extension AppModel {
         do {
             try PrivateFiles.directory(mountCacheDirectory)
             try await service.start(executable: executable, configFile: settings.rcloneConfigURL, passwordCommand: rclonePasswordCommand,
-                                    options: mountOptions, sandbox: mountSandboxSetup()) { [weak self] diagnostic, unexpected in
+                                    options: mountOptions, sandbox: mountSandboxSetup(), environment: mountEnvironment) { [weak self] diagnostic, unexpected in
                 Task { @MainActor in self?.mountExited(name, service: service, diagnostic: diagnostic, unexpected: unexpected) }
             }
         } catch {
