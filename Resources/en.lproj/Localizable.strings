@@ -555,6 +555,16 @@
 "settingsUTPNote" = "Transfers over UDP that don't choke a home connection; when off, only TCP is used.";
 "settingsPeerLimitGlobal" = "Maximum peer connections (overall)";
 "settingsPeerLimitPerTorrent" = "Maximum peer connections (per torrent)";
+"settingsBlocklist" = "Peer blocklist";
+"settingsBlocklistEnabled" = "Block peers on the list";
+"settingsBlocklistURL" = "List address";
+"settingsBlocklistInvalid" = "Only an address that starts with https:// and has no user name or password can be used.";
+"settingsBlocklistWeekly" = "Update weekly";
+"settingsBlocklistUpdate" = "Update Now";
+"settingsBlocklistRules" = "Rules: %1$ld · last updated: %2$@";
+"settingsBlocklistNever" = "Not updated yet";
+"settingsBlocklistFailed" = "Couldn't update: %@";
+"settingsBlocklistNote" = "Transmission downloads the list from this address (https only; it may be gzipped; P2P, DAT or CIDR lines). Peers at the listed addresses are not connected. The list is downloaded only while this option is on.";
 "encryptionAllowed" = "Allow";
 "encryptionPreferred" = "Prefer";
 "encryptionRequired" = "Require";

@@ -650,6 +650,13 @@ enum WindowLayoutHarness {
         settings.peerLimitGlobal = 3_000
         settings.peerLimitPerTorrent = 1_000
         settings.utpEnabled = variant == 0
+        settings.blocklistEnabled = true
+        settings.blocklistURL = variant == 1 ? "http://not-https.example.org/list.gz"
+            : "https://lists.a-very-long-blocklist-provider-host-name.example.org/p2p?list=bt_level1&fileformat=p2p&archiveformat=gz"
+        settings.blocklistLastUpdate = Date(timeIntervalSince1970: 1_792_957_737)
+        model.blocklistRules = 1_234_567
+        model.blocklistState = variant == 1 ? .idle
+            : .failed("Couldn't fetch blocklist: Couldn't resolve host name (6) — a long error message from the network layer")
         settings.seedRatioEnabled = true
         settings.idleSeedingEnabled = true
         settings.idleSeedingMinutes = 40_320

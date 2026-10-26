@@ -162,6 +162,19 @@ public actor TransmissionClient {
         try await call("session-get", ["fields": ["peer-port"]])["peer-port"]?.int
     }
 
+    /// Engelleme listesini adresinden indirir ve yükler (`blocklist-update`, madde 20). İndirmeyi Transmission yapar (gzip
+    /// açılır; P2P, DAT ve CIDR satırları); yalnızca kullanıcı listeyi açtığında çağrılır. - Returns: Yüklenen kural sayısı.
+    public func updateBlocklist() async throws -> Int {
+        let result = try await call("blocklist-update", [:], timeout: 180)
+        guard let size = result["blocklist-size"]?.int else { throw RPCError.invalidResponse }
+        return size
+    }
+
+    /// Yüklü engelleme kuralı sayısı (`blocklist-size`).
+    public func blocklistSize() async throws -> Int? {
+        try await call("session-get", ["fields": ["blocklist-size"]])["blocklist-size"]?.int
+    }
+
     /// Eş kapısı dışarıdan açık mı (`port-test`, madde 17). Transmission bunun için kendi sınama hizmetine
     /// (portcheck.transmissionbt.com) bağlanır: yalnızca kullanıcı isteyince çağrılır, testlerde hiç.
     public func portTest() async throws -> Bool {
@@ -345,6 +358,8 @@ public enum TransmissionConfiguration {
         /// Bütün torrentlerde ve torrent başına en çok eş bağlantısı (`peer-limit-global`, `peer-limit-per-torrent`).
         public var peerLimitGlobal: Int
         public var peerLimitPerTorrent: Int
+        /// Eş engelleme listesinin adresi (yalnızca https, `Blocklist.validatedURL`); nil: engelleme kapalı (madde 20).
+        public var blocklistURL: URL?
 
         public static let idleRange = 1...40_320
         public static let peerLimitGlobalRange = 1...3_000
@@ -356,7 +371,7 @@ public enum TransmissionConfiguration {
                     peerPort: Int = 51413, portForwarding: Bool = true, dht: Bool = true, pex: Bool = true, lpd: Bool = true,
                     encryption: Encryption = .preferred, startAddedTorrents: Bool = true, idleSeedingLimit: Int? = nil,
                     seedQueueSize: Int? = nil, stalledMinutes: Int? = 30, utp: Bool = true,
-                    peerLimitGlobal: Int = 200, peerLimitPerTorrent: Int = 50) {
+                    peerLimitGlobal: Int = 200, peerLimitPerTorrent: Int = 50, blocklistURL: URL? = nil) {
             self.downloadQueueSize = downloadQueueSize
             self.downloadLimit = downloadLimit
             self.uploadLimit = uploadLimit
@@ -374,6 +389,7 @@ public enum TransmissionConfiguration {
             self.utp = utp
             self.peerLimitGlobal = peerLimitGlobal
             self.peerLimitPerTorrent = peerLimitPerTorrent
+            self.blocklistURL = blocklistURL.flatMap { Blocklist.validatedURL($0.absoluteString) }
         }
 
         static func clamp(_ value: Int?, _ range: ClosedRange<Int>, fallback: Int) -> Int {
@@ -418,6 +434,9 @@ public enum TransmissionConfiguration {
             ]
             values.merge(peers) { _, new in new }
             values.merge(queues) { _, new in new }
+            // Kapalıyken adres değişmez (Transmission'ın son bildiği adres kalır; liste kullanılmaz).
+            values["blocklist-enabled"] = .bool(blocklistURL != nil)
+            if let blocklistURL { values["blocklist-url"] = .string(blocklistURL.absoluteString) }
             return values
         }
     }
@@ -464,6 +483,31 @@ public enum TransmissionConfiguration {
         session.removeValue(forKey: "encryption")
         values.merge(session) { _, new in new }
         return .object(values)
+    }
+}
+
+/// Eş engelleme listesi (madde 20): adres kullanıcınındır ve yalnızca https kabul edilir (liste düz metinle değiştirilip
+/// engellenmesi gereken eşler açılabilirdi). Transmission indirirken yönlendirmeleri izleyebilir; ilk adres https olmalıdır.
+public enum Blocklist {
+    /// Haftalık güncelleme aralığı.
+    public static let updateInterval: TimeInterval = 7 * 24 * 3_600
+    public static let maxLength = 2_048
+
+    /// Geçerli https adresi; değilse nil (boşluk, satır sonu, başka şema, sunucusuz adres, kullanıcı adı ve parola içeren adres).
+    public static func validatedURL(_ text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty, trimmed.count <= maxLength,
+              !trimmed.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.contains($0) || CharacterSet.controlCharacters.contains($0) }),
+              let components = URLComponents(string: trimmed), components.scheme?.lowercased() == "https",
+              let host = components.host, !host.isEmpty, components.user == nil, components.password == nil,
+              let url = components.url else { return nil }
+        return url
+    }
+
+    /// Haftalık güncellemenin zamanı geldi mi.
+    public static func isDue(lastUpdate: Date?, now: Date = Date()) -> Bool {
+        guard let lastUpdate else { return true }
+        return now.timeIntervalSince(lastUpdate) >= updateInterval || lastUpdate > now
     }
 }
 

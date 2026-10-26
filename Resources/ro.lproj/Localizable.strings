@@ -555,6 +555,16 @@
 "settingsUTPNote" = "Transfer prin UDP care nu sufocă o conexiune casnică; când este dezactivat se folosește doar TCP.";
 "settingsPeerLimitGlobal" = "Conexiuni maxime cu parteneri (total)";
 "settingsPeerLimitPerTorrent" = "Conexiuni maxime cu parteneri (per torrent)";
+"settingsBlocklist" = "Listă de blocare a partenerilor";
+"settingsBlocklistEnabled" = "Blochează partenerii din listă";
+"settingsBlocklistURL" = "Adresa listei";
+"settingsBlocklistInvalid" = "Se poate folosi doar o adresă care începe cu https:// și nu conține nume de utilizator sau parolă.";
+"settingsBlocklistWeekly" = "Actualizează săptămânal";
+"settingsBlocklistUpdate" = "Actualizează acum";
+"settingsBlocklistRules" = "Reguli: %1$ld · ultima actualizare: %2$@";
+"settingsBlocklistNever" = "Încă neactualizată";
+"settingsBlocklistFailed" = "Nu s-a putut actualiza: %@";
+"settingsBlocklistNote" = "Transmission descarcă lista de la această adresă (doar https; poate fi gzip; rânduri P2P, DAT sau CIDR). Partenerii de la adresele din listă nu sunt conectați. Lista se descarcă doar cât timp această opțiune este activă.";
 "encryptionAllowed" = "Permite";
 "encryptionPreferred" = "Preferă";
 "encryptionRequired" = "Obligatorie";

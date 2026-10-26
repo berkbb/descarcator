@@ -121,6 +121,42 @@ import Testing
         #expect(TorrentOptions(peerLimit: 0).clamped.peerLimit == 1 && TorrentOptions(peerLimit: 5_000).values["peer-limit"]?.int == 1_000)
     }
 
+    // MARK: Madde 20
+
+    /// Engelleme listesinin adresi yalnızca https olabilir: düz http, başka şemalar, sunucusuz adresler, kullanıcı adı ya da
+    /// parola içeren adresler ve satır sonu reddedilir; geçersiz adres Transmission'a hiç yazılmaz (liste kapalı kalır).
+    @Test func blocklistAcceptsOnlyHTTPSAddresses() {
+        #expect(Blocklist.validatedURL(" https://lists.example.org/level1.gz ")?.absoluteString == "https://lists.example.org/level1.gz")
+        #expect(Blocklist.validatedURL("HTTPS://lists.example.org/p2p?list=bt_level1&fileformat=p2p&archiveformat=gz") != nil)
+        for bad in ["http://lists.example.org/level1.gz", "ftp://lists.example.org/l.gz", "https://", "https:///yol", "lists.example.org/l.gz",
+                    "https://user:secret@lists.example.org/l.gz", "https://lists.example.org/a b", "https://lists.example.org/a\nb", "",
+                    "file:///etc/hosts", "https://" + String(repeating: "a", count: 2_100) + ".org"] {
+            #expect(Blocklist.validatedURL(bad) == nil, "\(bad)")
+        }
+        let on = TransmissionConfiguration.Settings(blocklistURL: URL(string: "https://lists.example.org/level1.gz")).sessionValues
+        #expect(on["blocklist-enabled"] == true && on["blocklist-url"] == "https://lists.example.org/level1.gz")
+        let plain = TransmissionConfiguration.Settings(blocklistURL: URL(string: "http://lists.example.org/level1.gz"))
+        #expect(plain.blocklistURL == nil && plain.sessionValues["blocklist-enabled"] == false && plain.sessionValues["blocklist-url"] == nil)
+
+        let now = Date(timeIntervalSince1970: 1_793_000_000)
+        #expect(Blocklist.isDue(lastUpdate: nil, now: now))
+        #expect(!Blocklist.isDue(lastUpdate: now.addingTimeInterval(-6 * 86_400), now: now))
+        #expect(Blocklist.isDue(lastUpdate: now.addingTimeInterval(-7 * 86_400), now: now))
+        #expect(Blocklist.isDue(lastUpdate: now.addingTimeInterval(86_400), now: now), "saat geri alındıysa yeniden güncellenir")
+    }
+
+    /// `blocklist-update` yüklenen kural sayısını döndürür; indirme hatası Transmission'ın metniyle gelir.
+    @Test func blocklistUpdateReadsTheRuleCount() async throws {
+        let transport = FakeTransport([
+            FakeTransport.json(["result": "success", "arguments": ["blocklist-size": 3]]),
+            FakeTransport.json(["result": "Couldn't fetch blocklist: Couldn't connect to server (7)", "arguments": [:]]),
+        ])
+        let client = TransmissionClient(port: 9091, user: "u", password: "p", transport: transport)
+        #expect(try await client.updateBlocklist() == 3)
+        await #expect(throws: RPCError.engine("Couldn't fetch blocklist: Couldn't connect to server (7)")) { try await client.updateBlocklist() }
+        #expect(transport.recorded.first?.body["method"] == "blocklist-update")
+    }
+
     // MARK: Madde 18
 
     /// En üst, yukarı, aşağı, en alt: seçilenler kendi aralarındaki sırayı korur; sınırda olan yerinde kalır.

@@ -278,6 +278,63 @@ struct PortCheckRow: View {
     }
 }
 
+/// Eş engelleme listesi (madde 20): adres yalnızca https; liste Transmission tarafından indirilir, yalnızca açıkken.
+private struct BlocklistSection: View {
+    let model: AppModel
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Section(settings.t(.settingsBlocklist)) {
+            Toggle(settings.t(.settingsBlocklistEnabled), isOn: $settings.blocklistEnabled)
+                .onChange(of: settings.blocklistEnabled) { model.applyEngineSettings() }
+            if settings.blocklistEnabled {
+                LabeledContent(settings.t(.settingsBlocklistURL)) {
+                    TextField(settings.t(.settingsBlocklistURL), text: $settings.blocklistURL, prompt: Text(verbatim: "https://"))
+                        .labelsHidden()
+                        .autocorrectionDisabled()
+                        .frame(maxWidth: 320)
+                        .onSubmit { model.applyEngineSettings() }
+                        .accessibilityIdentifier("descarcator.settings.blocklistURL")
+                }
+                if !settings.blocklistURL.isEmpty, Blocklist.validatedURL(settings.blocklistURL) == nil {
+                    Text(settings.t(.settingsBlocklistInvalid))
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+                Toggle(settings.t(.settingsBlocklistWeekly), isOn: $settings.blocklistWeekly)
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        if model.blocklistState == .updating { ProgressView().controlSize(.small) }
+                        Button(settings.t(.settingsBlocklistUpdate)) {
+                            model.applyEngineSettings()
+                            Task { await model.updateBlocklist() }
+                        }
+                        .disabled(model.blocklistState == .updating || Blocklist.validatedURL(settings.blocklistURL) == nil
+                                  || model.engineStates[.transmission]?.isRunning != true)
+                        .accessibilityIdentifier("descarcator.settings.blocklistUpdate")
+                    }
+                } label: {
+                    Text(statusText)
+                        .lineLimit(2)
+                        .foregroundStyle(isFailure ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                        .help(statusText)
+                }
+            }
+            Text(settings.t(.settingsBlocklistNote))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var isFailure: Bool { if case .failed = model.blocklistState { true } else { false } }
+
+    private var statusText: String {
+        if case .failed(let message) = model.blocklistState { return settings.t(.settingsBlocklistFailed, message) }
+        guard let date = settings.blocklistLastUpdate else { return settings.t(.settingsBlocklistNever) }
+        return settings.t(.settingsBlocklistRules, model.blocklistRules ?? 0, settings.date(date))
+    }
+}
+
 /// Ayarlar › Torrentler: ekleme, gönderim (oran, boşta kalma, bitince kaldırma), sıralar ve ağ.
 struct TorrentSettings: View {
     @Environment(AppModel.self) private var model
@@ -363,6 +420,7 @@ struct TorrentSettings: View {
                     }
                 }
             }
+            BlocklistSection(model: model, settings: settings)
             Section {
                 Text(settings.t(.settingsTorrentNote))
                     .font(.caption)

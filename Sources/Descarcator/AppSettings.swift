@@ -99,6 +99,10 @@ final class AppSettings {
         static let utpEnabled = "utpEnabled"
         static let peerLimitGlobal = "peerLimitGlobal"
         static let peerLimitPerTorrent = "peerLimitPerTorrent"
+        static let blocklistEnabled = "blocklistEnabled"
+        static let blocklistURL = "blocklistURL"
+        static let blocklistWeekly = "blocklistWeekly"
+        static let blocklistLastUpdate = "blocklistLastUpdate"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -108,7 +112,8 @@ final class AppSettings {
             mountedVolumes, notifyVolumes, mountSkipDotFiles, reopenLastConnection, lastConnection, lastConnectionPath,
             lastConnectionShown, connectionHistory, unsandboxedEngines, startAddedTorrents, showAddTorrentWindow,
             idleSeedingEnabled, idleSeedingMinutes, removeFinishedSeeding, seedQueueEnabled, seedQueueSize, stalledQueueEnabled,
-            stalledMinutes, peerPortRandomOnStart, utpEnabled, peerLimitGlobal, peerLimitPerTorrent,
+            stalledMinutes, peerPortRandomOnStart, utpEnabled, peerLimitGlobal, peerLimitPerTorrent, blocklistEnabled, blocklistURL,
+            blocklistWeekly, blocklistLastUpdate,
         ]
     }
 
@@ -177,6 +182,11 @@ final class AppSettings {
     /// En çok eş bağlantısı: bütün torrentlerde ve torrent başına (yeni torrentlerin varsayılanı).
     var peerLimitGlobal: Int { didSet { defaults.set(peerLimitGlobal, forKey: Key.peerLimitGlobal) } }
     var peerLimitPerTorrent: Int { didSet { defaults.set(peerLimitPerTorrent, forKey: Key.peerLimitPerTorrent) } }
+    /// Eş engelleme listesi (madde 20): açık mı, adresi (yalnızca https), haftalık güncelleme ve son başarılı güncelleme.
+    var blocklistEnabled: Bool { didSet { defaults.set(blocklistEnabled, forKey: Key.blocklistEnabled) } }
+    var blocklistURL: String { didSet { defaults.set(blocklistURL, forKey: Key.blocklistURL) } }
+    var blocklistWeekly: Bool { didSet { defaults.set(blocklistWeekly, forKey: Key.blocklistWeekly) } }
+    var blocklistLastUpdate: Date? { didSet { defaults.set(blocklistLastUpdate, forKey: Key.blocklistLastUpdate) } }
     var portForwarding: Bool { didSet { defaults.set(portForwarding, forKey: Key.portForwarding) } }
     var dht: Bool { didSet { defaults.set(dht, forKey: Key.dht) } }
     var pex: Bool { didSet { defaults.set(pex, forKey: Key.pex) } }
@@ -276,6 +286,10 @@ final class AppSettings {
                                      TransmissionConfiguration.Settings.peerLimitGlobalRange)
         peerLimitPerTorrent = Self.clamp(defaults.object(forKey: Key.peerLimitPerTorrent) as? Int ?? 50,
                                          TransmissionConfiguration.Settings.peerLimitPerTorrentRange)
+        blocklistEnabled = defaults.object(forKey: Key.blocklistEnabled) as? Bool ?? false
+        blocklistURL = String((defaults.string(forKey: Key.blocklistURL) ?? "").prefix(Blocklist.maxLength))
+        blocklistWeekly = defaults.object(forKey: Key.blocklistWeekly) as? Bool ?? true
+        blocklistLastUpdate = defaults.object(forKey: Key.blocklistLastUpdate) as? Date
         portForwarding = defaults.object(forKey: Key.portForwarding) as? Bool ?? true
         dht = defaults.object(forKey: Key.dht) as? Bool ?? true
         pex = defaults.object(forKey: Key.pex) as? Bool ?? true
@@ -347,6 +361,10 @@ final class AppSettings {
         utpEnabled = true
         peerLimitGlobal = 200
         peerLimitPerTorrent = 50
+        blocklistEnabled = false
+        blocklistURL = ""
+        blocklistWeekly = true
+        blocklistLastUpdate = nil
         portForwarding = true
         dht = true
         pex = true
@@ -396,7 +414,7 @@ final class AppSettings {
             startAddedTorrents: startAddedTorrents, idleSeedingLimit: idleSeedingEnabled ? idleSeedingMinutes : nil,
             seedQueueSize: seedQueueEnabled ? seedQueueSize : nil, stalledMinutes: stalledQueueEnabled ? stalledMinutes : nil,
             utp: utpEnabled, peerLimitGlobal: peerLimitGlobal,
-            peerLimitPerTorrent: peerLimitPerTorrent
+            peerLimitPerTorrent: peerLimitPerTorrent, blocklistURL: blocklistEnabled ? Blocklist.validatedURL(blocklistURL) : nil
         )
     }
 

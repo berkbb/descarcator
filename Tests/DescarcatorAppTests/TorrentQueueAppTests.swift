@@ -112,6 +112,51 @@ struct TorrentQueueAppTests {
         #expect(await waitUntil(model, timeout: 30) { model.transfer(id)?.status == .seeding })
     }
 
+    /// Madde 20 (ağa çıkmadan): liste kapalıyken hiç güncellenmez; http adresi uygulamada reddedilir ve daemon'a gitmez.
+    /// Daemon'un indirme ve yükleme yolu (kum havuzundaki uygulama daemon'u, `blocklists/` kendi klasöründe) yalnızca bu test
+    /// için doğrudan `session-set` ile verilen 127.0.0.1 http adresinden sınanır: Transmission https'te sertifikayı sistem
+    /// güven deposuyla doğrular ve testin sertifikasına güvenmez. Haftalık güncelleme zamanı gelince başlar.
+    @Test func blocklistUpdatesOnlyWhenEnabled() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let client = try #require(await model.transmission.client)
+        await model.refresh()
+        #expect(model.blocklistLastAttempt == nil && model.blocklistState == .idle, "kapalı liste hiç indirilmez")
+
+        let www = fixture.root.appendingPathComponent("www", isDirectory: true)
+        try FileManager.default.createDirectory(at: www, withIntermediateDirectories: true)
+        let rules = "Belge ağı 1:192.0.2.0-192.0.2.255\nBelge ağı 2:198.51.100.0-198.51.100.255\nBelge ağı 3:203.0.113.0-203.0.113.255\n"
+        try Data(rules.utf8).write(to: www.appendingPathComponent("liste.p2p"))
+        let (_, port) = try await fixture.serve(www)
+        let plain = "http://127.0.0.1:\(port)/liste.p2p"
+
+        fixture.settings.blocklistEnabled = true
+        fixture.settings.blocklistURL = plain
+        await model.updateBlocklist()
+        #expect(model.blocklistState == .failed(fixture.settings.t(.settingsBlocklistInvalid)))
+        #expect(try await client.blocklistSize() == 0 && fixture.settings.blocklistLastUpdate == nil)
+        #expect(fixture.settings.transmissionSettings.blocklistURL == nil)
+
+        try await client.setSession(["blocklist-enabled": true, "blocklist-url": .string(plain)])
+        #expect(try await client.updateBlocklist() == 3)
+        #expect(try await client.blocklistSize() == 3)
+        let lists = model.transmission.configDirectory.appendingPathComponent("blocklists", isDirectory: true)
+        #expect(!Self.names(lists).isEmpty, "liste daemon'un kendi klasöründe")
+
+        // Haftalık: son güncelleme yeniyse beklenir; bir hafta geçince başlar (127.0.0.1:9, kapalı kapı: hata).
+        fixture.settings.blocklistURL = "https://127.0.0.1:9/liste.p2p"
+        fixture.settings.blocklistLastUpdate = Date()
+        model.blocklistLastAttempt = nil
+        model.updateBlocklistIfDue()
+        #expect(model.blocklistLastAttempt == nil)
+        fixture.settings.blocklistLastUpdate = Date().addingTimeInterval(-8 * 86_400)
+        model.updateBlocklistIfDue()
+        #expect(model.blocklistLastAttempt != nil)
+        #expect(await Self.eventually(timeout: 60) { if case .failed = model.blocklistState { true } else { false } })
+    }
+
     /// Koşul gerçekleşene kadar bekler (motor sorguları için).
     static func eventually(timeout: TimeInterval = 20, _ condition: () async -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)

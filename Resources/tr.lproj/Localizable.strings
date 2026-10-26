@@ -555,6 +555,16 @@
 "settingsUTPNote" = "UDP üzerinden, ev bağlantısını boğmayan aktarım; kapalıyken yalnızca TCP kullanılır.";
 "settingsPeerLimitGlobal" = "En çok eş bağlantısı (toplam)";
 "settingsPeerLimitPerTorrent" = "En çok eş bağlantısı (torrent başına)";
+"settingsBlocklist" = "Eş engelleme listesi";
+"settingsBlocklistEnabled" = "Listedeki eşleri engelle";
+"settingsBlocklistURL" = "Liste adresi";
+"settingsBlocklistInvalid" = "Yalnızca https:// ile başlayan, kullanıcı adı ve parola içermeyen bir adres kullanılabilir.";
+"settingsBlocklistWeekly" = "Haftada bir güncelle";
+"settingsBlocklistUpdate" = "Şimdi Güncelle";
+"settingsBlocklistRules" = "Kural: %1$ld · son güncelleme: %2$@";
+"settingsBlocklistNever" = "Henüz güncellenmedi";
+"settingsBlocklistFailed" = "Güncellenemedi: %@";
+"settingsBlocklistNote" = "Listeyi Transmission bu adresten indirir (yalnızca https; gzip olabilir; P2P, DAT ya da CIDR satırları). Listedeki adreslerdeki eşlerle bağlantı kurulmaz. Liste yalnızca bu seçenek açıkken indirilir.";
 "encryptionAllowed" = "İzin ver";
 "encryptionPreferred" = "Tercih et";
 "encryptionRequired" = "Zorunlu";

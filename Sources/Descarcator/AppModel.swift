@@ -141,6 +141,11 @@ final class AppModel {
     var activePeerPort: Int?
     /// Eş kapısı sınamasının son sonucu (yalnızca kullanıcı isteyince; Transmission'ın dış hizmetine sorulur).
     var portCheck: PortCheckState = .idle
+    /// Eş engelleme listesi (madde 20): güncellemenin durumu ve yüklü kural sayısı (Transmission'dan).
+    var blocklistState: BlocklistState = .idle
+    var blocklistRules: Int?
+    /// Haftalık güncellemenin son denemesi (başarısızsa saatte bir yeniden denenir).
+    @ObservationIgnored var blocklistLastAttempt: Date?
 
     @ObservationIgnored let aria2: Aria2Service
     @ObservationIgnored let transmission: TransmissionService
@@ -458,6 +463,7 @@ final class AppModel {
                                                        onExit: onExit)
                 activeSandboxes[.transmission] = await transmission.sandbox
                 activePeerPort = try? await transmission.client?.peerPort()
+                blocklistRules = try? await transmission.client?.blocklistSize()
             case .rclone:
                 let passwordCommand = try await prepareRcloneConfig(executable: info.url)
                 rclonePasswordCommand = passwordCommand
@@ -604,6 +610,7 @@ final class AppModel {
         merge(live: live, liveEngines: liveEngines)
         checkPendingNames(live: live)
         await reconcileSandboxGrants()
+        updateBlocklistIfDue()
         await startQueuedRcloneTransfers()
         await updateSessions()
         await refreshVolumes()
