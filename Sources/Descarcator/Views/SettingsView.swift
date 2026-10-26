@@ -215,6 +215,69 @@ private struct MinutesField: View {
     }
 }
 
+/// Sınırlara oturtulan sayı alanı.
+private struct NumberField: View {
+    let title: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+
+    var body: some View {
+        LabeledContent(title) {
+            TextField(title, value: $value, format: .number.grouping(.never))
+                .labelsHidden()
+                .multilineTextAlignment(.trailing)
+                .frame(width: 70)
+                .onChange(of: value) { _, new in
+                    let clamped = min(max(new, range.lowerBound), range.upperBound)
+                    if clamped != new { value = clamped }
+                }
+        }
+    }
+}
+
+/// Eş kapısı sınaması (madde 17): yalnızca düğmeye basınca, Transmission'ın dış sınama hizmetine sorulur; satır bunu söyler.
+struct PortCheckRow: View {
+    let model: AppModel
+    let settings: AppSettings
+
+    var body: some View {
+        LabeledContent {
+            HStack(spacing: 8) {
+                status
+                Button(settings.t(.settingsPortCheckButton)) { Task { await model.checkPeerPort() } }
+                    .disabled(model.portCheck == .checking || model.engineStates[.transmission]?.isRunning != true)
+                    .accessibilityIdentifier("descarcator.settings.portCheck")
+            }
+        } label: {
+            Text(settings.t(.settingsPortCheck))
+            Text(settings.t(.settingsPortCheckNote))
+        }
+    }
+
+    @ViewBuilder
+    private var status: some View {
+        switch model.portCheck {
+        case .idle:
+            EmptyView()
+        case .checking:
+            ProgressView().controlSize(.small)
+        case .open(let port):
+            Label(settings.t(.settingsPortOpen, port), systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+                .lineLimit(1)
+        case .closed(let port):
+            Label(settings.t(.settingsPortClosed, port), systemImage: "xmark.circle.fill")
+                .foregroundStyle(.orange)
+                .lineLimit(1)
+        case .failed(let message):
+            Label(settings.t(.settingsPortCheckFailed), systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .help(message)
+        }
+    }
+}
+
 /// Ayarlar › Torrentler: ekleme, gönderim (oran, boşta kalma, bitince kaldırma), sıralar ve ağ.
 struct TorrentSettings: View {
     @Environment(AppModel.self) private var model
@@ -265,12 +328,32 @@ struct TorrentSettings: View {
             }
             Section(settings.t(.settingsNetwork)) {
                 LabeledContent(settings.t(.settingsPeerPort)) {
-                    TextField(settings.t(.settingsPeerPort), value: $settings.peerPort, format: .number.grouping(.never))
-                        .labelsHidden()
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 90)
+                    if settings.peerPortRandomOnStart {
+                        Text(model.activePeerPort.map { String($0) } ?? "–")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .help(settings.t(.settingsPeerPortThisSession))
+                    } else {
+                        TextField(settings.t(.settingsPeerPort), value: $settings.peerPort, format: .number.grouping(.never))
+                            .labelsHidden()
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 90)
+                    }
                 }
+                Toggle(isOn: $settings.peerPortRandomOnStart) {
+                    Text(settings.t(.settingsRandomPort))
+                    Text(settings.t(.settingsRandomPortNote))
+                }
+                PortCheckRow(model: model, settings: settings)
                 Toggle(settings.t(.settingsPortForwarding), isOn: $settings.portForwarding)
+                Toggle(isOn: $settings.utpEnabled) {
+                    Text(settings.t(.settingsUTP))
+                    Text(settings.t(.settingsUTPNote))
+                }
+                NumberField(title: settings.t(.settingsPeerLimitGlobal), value: $settings.peerLimitGlobal,
+                            range: TransmissionConfiguration.Settings.peerLimitGlobalRange)
+                NumberField(title: settings.t(.settingsPeerLimitPerTorrent), value: $settings.peerLimitPerTorrent,
+                            range: TransmissionConfiguration.Settings.peerLimitPerTorrentRange)
                 Toggle(settings.t(.settingsDHT), isOn: $settings.dht)
                 Toggle(settings.t(.settingsPEX), isOn: $settings.pex)
                 Toggle(settings.t(.settingsLPD), isOn: $settings.lpd)
@@ -301,6 +384,13 @@ struct TorrentSettings: View {
             if clamped != port { settings.peerPort = clamped } else { model.applyEngineSettings() }
         }
         .onChange(of: settings.portForwarding) { model.applyEngineSettings() }
+        .onChange(of: settings.peerPortRandomOnStart) {
+            model.portCheck = .idle
+            model.applyEngineSettings()
+        }
+        .onChange(of: settings.utpEnabled) { model.applyEngineSettings() }
+        .onChange(of: settings.peerLimitGlobal) { model.applyEngineSettings() }
+        .onChange(of: settings.peerLimitPerTorrent) { model.applyEngineSettings() }
         .onChange(of: settings.dht) { model.applyEngineSettings() }
         .onChange(of: settings.pex) { model.applyEngineSettings() }
         .onChange(of: settings.lpd) { model.applyEngineSettings() }

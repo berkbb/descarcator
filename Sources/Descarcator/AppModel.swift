@@ -137,6 +137,10 @@ final class AppModel {
     // MARK: Motorlar
     var engineStates: [EngineKind: EngineState] = [.aria2: .stopped, .transmission: .stopped, .rclone: .stopped]
     var engineInfos: [EngineKind: EngineInfo] = [:]
+    /// Transmission'ın şu an kullandığı eş kapısı (rastgele kapıda açılışta seçilen; madde 17).
+    var activePeerPort: Int?
+    /// Eş kapısı sınamasının son sonucu (yalnızca kullanıcı isteyince; Transmission'ın dış hizmetine sorulur).
+    var portCheck: PortCheckState = .idle
 
     @ObservationIgnored let aria2: Aria2Service
     @ObservationIgnored let transmission: TransmissionService
@@ -443,10 +447,15 @@ final class AppModel {
                                                 settings: settings.aria2Settings, sandbox: sandboxSetup(for: .aria2), onExit: onExit)
                 activeSandboxes[.aria2] = await aria2.sandbox
             case .transmission:
+                // Her açılışta rastgele kapı (madde 17): uygulama boş bir kapı seçer; motor bu oturumda yeniden başlasa da (kum
+                // havuzu, Yeniden Başlat) aynı kapı kalır.
+                var transmissionSettings = settings.transmissionSettings
+                if settings.peerPortRandomOnStart { transmissionSettings.peerPort = activePeerPort ?? PeerPort.random() }
                 version = try await transmission.start(executable: info.url, downloadDirectory: settings.downloadDirectory,
-                                                       settings: settings.transmissionSettings, sandbox: sandboxSetup(for: .transmission),
+                                                       settings: transmissionSettings, sandbox: sandboxSetup(for: .transmission),
                                                        onExit: onExit)
                 activeSandboxes[.transmission] = await transmission.sandbox
+                activePeerPort = try? await transmission.client?.peerPort()
             case .rclone:
                 let passwordCommand = try await prepareRcloneConfig(executable: info.url)
                 rclonePasswordCommand = passwordCommand
@@ -1417,9 +1426,16 @@ final class AppModel {
     func applyEngineSettings() {
         Task {
             try? await aria2.client?.changeGlobalOptions(settings.aria2Settings.runtimeOptions)
-            var session = settings.transmissionSettings.sessionValues
+            // Rastgele kapı oturum boyunca değişmez; kapanınca ayarlanan kapı hemen kullanılır.
+            var transmissionSettings = settings.transmissionSettings
+            if settings.peerPortRandomOnStart, let port = activePeerPort { transmissionSettings.peerPort = port }
+            var session = transmissionSettings.sessionValues
             session["download-dir"] = .string(settings.downloadDirectory.path)
             try? await transmission.client?.setSession(session)
+            if let port = try? await transmission.client?.peerPort(), port != activePeerPort {
+                activePeerPort = port
+                portCheck = .idle
+            }
             try? await rclone.client?.setBandwidth(download: Int64(settings.downloadLimitKB) * 1000,
                                                    upload: Int64(settings.uploadLimitKB) * 1000)
         }

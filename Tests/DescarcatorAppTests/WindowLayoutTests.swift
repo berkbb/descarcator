@@ -607,9 +607,9 @@ enum WindowLayoutHarness {
                              keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")))
         model.engineStates = [.aria2: .running(version: "1.37.0"), .transmission: .running(version: "4.1.4"),
                               .rclone: .running(version: "v1.75.2")]
-        prepareTorrentSettings(model: model, settings: settings)
         _ = NSApplication.shared
-        for width in widths {
+        for (variant, width) in (0..<torrentSettingsVariants).flatMap({ variant in widths.map { (variant, $0) } }) {
+            prepareTorrentSettings(model: model, settings: settings, variant: variant)
             let controller = NSHostingController(rootView: TorrentSettings().environment(model).environment(settings).frame(width: CGFloat(width)))
             let window = OffscreenWindow(contentViewController: controller)
             window.styleMask = [.titled, .closable]
@@ -627,19 +627,29 @@ enum WindowLayoutHarness {
                 content.cacheDisplay(in: content.bounds, to: rep)
                 try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
                 try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory)
-                    .appendingPathComponent("\(language)-torrent-settings-\(width).png"))
+                    .appendingPathComponent("\(language)-torrent-settings-\(variant)-\(width).png"))
             }
             window.close()
             guard fits else {
-                FileHandle.standardError.write(Data("torrent settings \(Int(window.frame.width))x\(Int(controller.view.fittingSize.height)) for \(width)\n".utf8))
+                FileHandle.standardError.write(Data("torrent settings \(variant): \(Int(window.frame.width))x\(Int(controller.view.fittingSize.height)) for \(width)\n".utf8))
                 return 6
             }
         }
         return 0
     }
 
-    /// Ayarlar › Torrentler'in her seçeneği açık (gizli satırlar da görünsün).
-    static func prepareTorrentSettings(model: AppModel, settings: AppSettings) {
+    static let torrentSettingsVariants = 2
+
+    /// Ayarlar › Torrentler'in her seçeneği açık (gizli satırlar da görünsün). 0: sabit kapı, sınama hatası; 1: rastgele kapı,
+    /// kapalı kapı.
+    static func prepareTorrentSettings(model: AppModel, settings: AppSettings, variant: Int) {
+        settings.peerPortRandomOnStart = variant == 1
+        model.activePeerPort = 65_535
+        model.portCheck = variant == 1 ? .closed(65_535)
+            : .failed("Couldn't test port: Couldn't resolve host name (6) — a long error message from the network layer")
+        settings.peerLimitGlobal = 3_000
+        settings.peerLimitPerTorrent = 1_000
+        settings.utpEnabled = variant == 0
         settings.seedRatioEnabled = true
         settings.idleSeedingEnabled = true
         settings.idleSeedingMinutes = 40_320
@@ -1043,7 +1053,7 @@ enum WindowLayoutHarness {
         ]
         let options = TorrentOptions(downloadLimited: true, downloadLimitKB: 125_000, uploadLimited: false, uploadLimitKB: 50,
                                      ratioMode: .custom, ratioLimit: 2.75, idleMode: .custom, idleMinutes: 45, bandwidthPriority: .high,
-                                     honorsSessionLimits: false)
+                                     honorsSessionLimits: false, peerLimit: 1_000)
         return TorrentDetail(files: files, peers: peers, trackers: trackers, options: options)
     }
 

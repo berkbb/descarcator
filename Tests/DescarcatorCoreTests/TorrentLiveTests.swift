@@ -59,7 +59,7 @@ import Testing
             #expect(initial.options == TorrentOptions(downloadLimitKB: 1, uploadLimitKB: 1))
             let chosen = TorrentOptions(downloadLimited: true, downloadLimitKB: 750, uploadLimited: true, uploadLimitKB: 40,
                                         ratioMode: .custom, ratioLimit: 3.25, idleMode: .unlimited, idleMinutes: 90,
-                                        bandwidthPriority: .low, honorsSessionLimits: false)
+                                        bandwidthPriority: .low, honorsSessionLimits: false, peerLimit: 17)
             try await daemon.client.setOptions(hash, chosen)
             let read = TransmissionMapper.detail(from: try #require(try await daemon.client.torrents(fields: TransmissionClient.detailFields,
                                                                                                       hashes: [hash]).first))
@@ -108,6 +108,49 @@ import Testing
             #expect(read["idle-seeding-limit-enabled"] == false && read["idle-seeding-limit"]?.int == 30)
             #expect(read["seed-queue-enabled"] == true && read["seed-queue-size"]?.int == 7)
             #expect(read["queue-stalled-enabled"] == false)
+        } catch {
+            await service.stop()
+            throw error
+        }
+        await service.stop()
+    }
+
+    /// Madde 17: uygulamanın seçtiği rastgele kapı (49152–65535) daemon'a verilir ve µTP gibi ayarlar değişince de kalır
+    /// (Transmission'ın kendi rastgele kapısı bu değişikliklerde ayarlardaki kapıya dönerdi); µTP kapanınca yalnızca TCP kalır;
+    /// eş sınırları okunur ve değişir. `port-test` çağrılmaz (dış hizmete bağlanır).
+    @Test(.enabled(if: vendoredEngine(.transmission) != nil))
+    func peerPortAndLimitsReachTheDaemon() async throws {
+        let workspace = try Workspace("torrent-peers")
+        let downloads = try workspace.mkdir("downloads")
+        let config = workspace.url("config")
+        try LocalPeers.bindToLoopback(configDirectory: config)
+        let service = TransmissionService(configDirectory: config)
+        let random = PeerPort.random()
+        var settings = TransmissionConfiguration.Settings(peerPort: random, portForwarding: false, dht: false, pex: false, lpd: false,
+                                                          utp: false, peerLimitGlobal: 321, peerLimitPerTorrent: 33)
+        _ = try await service.start(executable: try #require(vendoredEngine(.transmission)), downloadDirectory: downloads, settings: settings,
+                                    sandbox: testSandbox(workspace), onExit: { _ in })
+        do {
+            let client = try #require(await service.client)
+            let port = try #require(try await client.peerPort())
+            #expect(port == random && PeerPort.randomRange.contains(port))
+            var read = try await client.call("session-get")
+            #expect(read["peer-port-random-on-start"] == false && read["utp-enabled"] == false)
+            #expect(read["preferred_transports"] == ["tcp"])
+            #expect(read["peer-limit-global"]?.int == 321 && read["peer-limit-per-torrent"]?.int == 33)
+
+            settings.utp = true
+            settings.peerLimitGlobal = 400
+            try await client.setSession(settings.sessionValues)
+            read = try await client.call("session-get")
+            #expect(read["peer-port"]?.int == port, "µTP değişince kapı değişmez")
+            #expect(read["utp-enabled"] == true && read["peer-limit-global"]?.int == 400)
+
+            // Rastgele kapı kapanınca ayarlanan kapı hemen kullanılır.
+            let fixed = Int(try #require(LoopbackPort.free()))
+            settings.peerPort = fixed
+            try await client.setSession(settings.sessionValues)
+            #expect(try await client.peerPort() == fixed)
         } catch {
             await service.stop()
             throw error

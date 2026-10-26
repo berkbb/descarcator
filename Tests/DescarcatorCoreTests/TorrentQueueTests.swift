@@ -65,6 +65,62 @@ import Testing
         #expect(file["queue-stalled-enabled"] == true)
     }
 
+    // MARK: Madde 17
+
+    /// µTP ve eş sınırları settings.json'a ve `session-set`'e aynı adlarla yazılır, sınırlar oturtulur. Transmission'ın kendi
+    /// rastgele kapısı hep kapalıdır: rastgele kapıyı uygulama seçer (`PeerPort.random`) ve `peer-port` olarak verir.
+    @Test func peerSettingsAreWrittenAndClamped() {
+        let values = TransmissionConfiguration.Settings(peerPort: 51_515, utp: false, peerLimitGlobal: 321, peerLimitPerTorrent: 33).sessionValues
+        #expect(values["peer-port"]?.int == 51_515 && values["peer-port-random-on-start"] == nil)
+        #expect(values["utp-enabled"] == false && values["peer-limit-global"]?.int == 321 && values["peer-limit-per-torrent"]?.int == 33)
+        let wild = TransmissionConfiguration.Settings(peerLimitGlobal: 0, peerLimitPerTorrent: 99_999).sessionValues
+        #expect(wild["peer-limit-global"]?.int == 1 && wild["peer-limit-per-torrent"]?.int == 1_000)
+        let file = TransmissionConfiguration.settings(existing: ["peer-port-random-on-start": true], port: 5000, user: "u", password: "p",
+                                                      downloadDirectory: URL(fileURLWithPath: "/tmp/dl"),
+                                                      settings: TransmissionConfiguration.Settings(peerPort: 50_001))
+        #expect(file["peer-port-random-on-start"] == false && file["peer-port"]?.int == 50_001)
+        #expect(file["peer-limit-global"]?.int == 200 && file["peer-limit-per-torrent"]?.int == 50 && file["utp-enabled"] == true)
+
+        // Rastgele kapı Transmission'ın aralığından ve boş olanlardan seçilir.
+        var tried: [Int] = []
+        let picked = PeerPort.random { port in
+            tried.append(port)
+            return tried.count == 3
+        }
+        #expect(PeerPort.randomRange.contains(picked) && tried.count == 3 && picked == tried.last)
+        #expect(PeerPort.randomRange.contains(PeerPort.random { _ in false }))
+        #expect(!PeerPort.isAvailable(0) && !PeerPort.isAvailable(70_000))
+    }
+
+    /// `port-test`: yanıttaki `port-is-open` okunur; hizmete ulaşılamazsa Transmission'ın hata metni gelir. Gerçek sınama
+    /// testlerde hiç yapılmaz (Transmission'ın dış hizmetine bağlanır).
+    @Test func portTestReadsTheDaemonAnswer() async throws {
+        let transport = FakeTransport([
+            FakeTransport.json(["result": "success", "arguments": ["port-is-open": true, "ip_protocol": "ipv4"]]),
+            FakeTransport.json(["result": "success", "arguments": ["port-is-open": false, "ip_protocol": "ipv6"]]),
+            FakeTransport.json(["result": "Couldn't test port: Couldn't resolve host name (6)", "arguments": [:]]),
+            FakeTransport.json(["result": "success", "arguments": [:]]),
+            FakeTransport.json(["result": "success", "arguments": ["peer-port": 61_234]]),
+        ])
+        let client = TransmissionClient(port: 9091, user: "u", password: "p", transport: transport)
+        #expect(try await client.portTest())
+        #expect(try await !client.portTest())
+        await #expect(throws: RPCError.engine("Couldn't test port: Couldn't resolve host name (6)")) { try await client.portTest() }
+        await #expect(throws: RPCError.invalidResponse) { try await client.portTest() }
+        #expect(try await client.peerPort() == 61_234)
+        let bodies = transport.recorded.map(\.body)
+        #expect(bodies[0]["method"] == "port-test" && bodies[0]["arguments"] == [:])
+        #expect(bodies[4]["method"] == "session-get" && bodies[4]["arguments"]?["fields"] == ["peer-port"])
+    }
+
+    /// Torrentin eş sınırı (`peer-limit`) gerçek çıktıdan okunur, `torrent-set`'e yazılır ve oturtulur.
+    @Test func perTorrentPeerLimit() throws {
+        let options = try #require(TransmissionMapper.detail(from: try TransmissionFixtures.torrent(TransmissionFixtures.leecher)).options)
+        #expect(options.peerLimit == 50 && TorrentOptions.fields.contains("peer-limit"))
+        #expect(TorrentOptions(peerLimit: 17).values["peer-limit"]?.int == 17)
+        #expect(TorrentOptions(peerLimit: 0).clamped.peerLimit == 1 && TorrentOptions(peerLimit: 5_000).values["peer-limit"]?.int == 1_000)
+    }
+
     // MARK: Madde 18
 
     /// En üst, yukarı, aşağı, en alt: seçilenler kendi aralarındaki sırayı korur; sınırda olan yerinde kalır.

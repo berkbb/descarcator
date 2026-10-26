@@ -157,6 +157,19 @@ public actor TransmissionClient {
 
     public func setSession(_ values: [String: JSONValue]) async throws { try await call("session-set", .object(values)) }
 
+    /// Daemon'un şu an kullandığı eş kapısı (rastgele kapıda açılışta seçilen).
+    public func peerPort() async throws -> Int? {
+        try await call("session-get", ["fields": ["peer-port"]])["peer-port"]?.int
+    }
+
+    /// Eş kapısı dışarıdan açık mı (`port-test`, madde 17). Transmission bunun için kendi sınama hizmetine
+    /// (portcheck.transmissionbt.com) bağlanır: yalnızca kullanıcı isteyince çağrılır, testlerde hiç.
+    public func portTest() async throws -> Bool {
+        let result = try await call("port-test", [:], timeout: 40)
+        guard let open = result["port-is-open"]?.bool else { throw RPCError.invalidResponse }
+        return open
+    }
+
     /// Torrentlerin kendi ayarları (`torrent-set`): dosya seçimi, öncelikler, hız ve gönderim sınırları. Boş değer listesi
     /// gönderilmez (hiçbir şey değişmez).
     public func set(_ hashes: [String], _ values: [String: JSONValue]) async throws {
@@ -323,15 +336,23 @@ public enum TransmissionConfiguration {
         public var seedQueueSize: Int?
         /// Dakika; bu kadar süre veri alıp göndermeyen torrent sırada yer tutmaz; nil: kapalı (`queue-stalled-*`).
         public var stalledMinutes: Int?
+        /// µTP (UDP üzerinden, yavaş bağlantıları boğmayan aktarım; `utp-enabled`).
+        public var utp: Bool
+        /// Bütün torrentlerde ve torrent başına en çok eş bağlantısı (`peer-limit-global`, `peer-limit-per-torrent`).
+        public var peerLimitGlobal: Int
+        public var peerLimitPerTorrent: Int
 
         public static let idleRange = 1...40_320
+        public static let peerLimitGlobalRange = 1...3_000
+        public static let peerLimitPerTorrentRange = 1...1_000
         public static let queueRange = 1...50
         public static let stalledRange = 1...1_440
 
         public init(downloadQueueSize: Int = 5, downloadLimit: Int64 = 0, uploadLimit: Int64 = 0, seedRatioLimit: Double? = nil,
                     peerPort: Int = 51413, portForwarding: Bool = true, dht: Bool = true, pex: Bool = true, lpd: Bool = true,
                     encryption: Encryption = .preferred, startAddedTorrents: Bool = true, idleSeedingLimit: Int? = nil,
-                    seedQueueSize: Int? = nil, stalledMinutes: Int? = 30) {
+                    seedQueueSize: Int? = nil, stalledMinutes: Int? = 30, utp: Bool = true,
+                    peerLimitGlobal: Int = 200, peerLimitPerTorrent: Int = 50) {
             self.downloadQueueSize = downloadQueueSize
             self.downloadLimit = downloadLimit
             self.uploadLimit = uploadLimit
@@ -346,6 +367,9 @@ public enum TransmissionConfiguration {
             self.idleSeedingLimit = idleSeedingLimit
             self.seedQueueSize = seedQueueSize
             self.stalledMinutes = stalledMinutes
+            self.utp = utp
+            self.peerLimitGlobal = peerLimitGlobal
+            self.peerLimitPerTorrent = peerLimitPerTorrent
         }
 
         static func clamp(_ value: Int?, _ range: ClosedRange<Int>, fallback: Int) -> Int {
@@ -356,7 +380,7 @@ public enum TransmissionConfiguration {
         public var sessionValues: [String: JSONValue] {
             let down = max(0, downloadLimit) / 1000
             let up = max(0, uploadLimit) / 1000
-            return [
+            var values: [String: JSONValue] = [
                 "download-queue-enabled": true,
                 "download-queue-size": .number(Double(min(max(downloadQueueSize, 1), 50))),
                 "speed-limit-down-enabled": .bool(downloadLimit > 0),
@@ -372,6 +396,13 @@ public enum TransmissionConfiguration {
                 "lpd-enabled": .bool(lpd),
                 "encryption": .string(["tolerated", "preferred", "required"][encryption.rawValue]),
                 "start-added-torrents": .bool(startAddedTorrents),
+            ]
+            let peers: [String: JSONValue] = [
+                "utp-enabled": .bool(utp),
+                "peer-limit-global": .number(Double(Self.clamp(peerLimitGlobal, Self.peerLimitGlobalRange, fallback: 200))),
+                "peer-limit-per-torrent": .number(Double(Self.clamp(peerLimitPerTorrent, Self.peerLimitPerTorrentRange, fallback: 50))),
+            ]
+            let queues: [String: JSONValue] = [
                 // Kapalıyken de değer yazılır: açılınca son seçilen değer geçerlidir. Adlar settings.json'dakiyle aynıdır
                 // (4.1.4'te doğrulandı).
                 "idle-seeding-limit-enabled": .bool(idleSeedingLimit != nil),
@@ -381,6 +412,9 @@ public enum TransmissionConfiguration {
                 "queue-stalled-enabled": .bool(stalledMinutes != nil),
                 "queue-stalled-minutes": .number(Double(Self.clamp(stalledMinutes, Self.stalledRange, fallback: 30))),
             ]
+            values.merge(peers) { _, new in new }
+            values.merge(queues) { _, new in new }
+            return values
         }
     }
 
@@ -406,6 +440,9 @@ public enum TransmissionConfiguration {
             "rename-partial-files": true,
             "trash-original-torrent-files": false,
             "watch-dir-enabled": false,
+            // Rastgele kapıyı uygulama seçer (`PeerPort.random`, madde 17): Transmission 4.1.4 kendi seçtiği rastgele kapıyı
+            // ayarlarına yazmaz ve sonraki her µTP, DHT, LPD ya da kapı değişikliğinde ayarlardaki kapıyı yeniden bağlar.
+            "peer-port-random-on-start": false,
             "script-torrent-added-enabled": false,
             "script-torrent-done-enabled": false,
             "script-torrent-done-seeding-enabled": false,

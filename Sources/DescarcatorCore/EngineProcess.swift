@@ -225,6 +225,41 @@ public enum LoopbackPort {
     }
 }
 
+/// Torrent eş kapısı (madde 17). "Her açılışta rastgele kapı" uygulamada seçilir ve Transmission'a `peer-port` olarak
+/// verilir: Transmission'ın kendi `peer-port-random-on-start`'ı seçtiği kapıyı ayarlarına yazmaz ve sonraki her µTP, DHT,
+/// LPD ya da kapı değişikliğinde (`tr_session::setSettings`) ayarlardaki kapıyı yeniden bağlar (4.1.4'te görüldü).
+public enum PeerPort {
+    /// Transmission'ın rastgele kapı aralığı (`peer-port-random-low/high` varsayılanları).
+    public static let randomRange = 49_152...65_535
+
+    /// Aralıktan, bu Mac'te TCP ve UDP için boş bir kapı (bulunamazsa aralıktan herhangi biri).
+    public static func random(isAvailable: (Int) -> Bool = PeerPort.isAvailable) -> Int {
+        for _ in 0..<64 {
+            let port = Int.random(in: randomRange)
+            if isAvailable(port) { return port }
+        }
+        return Int.random(in: randomRange)
+    }
+
+    /// Kapı bütün adreslerde TCP ve UDP için boş mu: yalnızca bağlanır ve kapatılır, dinlenmez.
+    public static func isAvailable(_ port: Int) -> Bool {
+        guard (1...65_535).contains(port) else { return false }
+        return [SOCK_STREAM, SOCK_DGRAM].allSatisfy { type in
+            let socketFD = socket(AF_INET, type, 0)
+            guard socketFD >= 0 else { return false }
+            defer { close(socketFD) }
+            var address = sockaddr_in()
+            address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            address.sin_family = sa_family_t(AF_INET)
+            address.sin_port = in_port_t(UInt16(port)).bigEndian
+            address.sin_addr = in_addr(s_addr: INADDR_ANY)
+            return withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(socketFD, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+            } == 0
+        }
+    }
+}
+
 /// RPC parolaları için rastgele, URL ve yapılandırma dosyalarında güvenli simgeler.
 public enum Secret {
     public static func token(bytes count: Int = 24) -> String {

@@ -113,7 +113,8 @@ public enum LKey: String, CaseIterable, Sendable {
     // Torrent ayarları
     case inspectorTabOptions, torrentOptionsSpeed, torrentLimitDownload, torrentLimitUpload, torrentHonorsGlobal
     case torrentBandwidthPriority, torrentOptionsSeeding, torrentSeedRatio, torrentSeedIdle, seedLimitGlobal
-    case seedLimitCustom, seedLimitUnlimited, torrentIdleMinutes, torrentOptionsNote, torrentOptionsUnavailable
+    case seedLimitCustom, seedLimitUnlimited, torrentIdleMinutes, torrentOptionsNote, torrentOptionsPeers
+    case torrentPeerLimit, torrentOptionsUnavailable
     // Torrent ekleme penceresi
     case addTorrentTitle, addTorrentQueue, addTorrentFilesSummary, addTorrentSelected, addTorrentDeselectAll
     case addTorrentNoFiles, addTorrentMagnetNote, addTorrentPrivate, addTorrentStartNow, addTorrentAdd, addTorrentSkip
@@ -196,19 +197,22 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsDefaultAppNote, settingsReset, settingsResetConfirm, settingsDownloadFolder, settingsMaxActive
     case settingsConnectionsPerServer, settingsConnectionsNote, settingsSpeedLimits, settingsDownloadLimit
     case settingsUploadLimit, settingsUnlimited, settingsSpeedLimitNote, settingsSeedRatio, settingsSeedRatioValue
-    case settingsNetwork, settingsPeerPort, settingsPortForwarding, settingsDHT, settingsPEX, settingsLPD
-    case settingsEncryption, encryptionAllowed, encryptionPreferred, encryptionRequired, settingsTorrentNote
-    case settingsSeeding, settingsIdleSeeding, settingsIdleSeedingMinutes, settingsRemoveFinishedSeeding
-    case settingsRemoveFinishedSeedingNote, settingsQueue, settingsSeedQueue, settingsSeedQueueSize
-    case settingsStalledQueue, settingsStalledMinutes, settingsQueueNote, settingsRcloneConfig
-    case settingsRcloneConfigDefault, settingsRcloneConfigNote, settingsConnectionList, settingsNoConnections
-    case settingsRcloneSecurity, settingsRcloneEncrypt, settingsRcloneEncrypted, settingsRcloneNotEncrypted
-    case settingsRcloneEnterPassword, settingsRclonePasswordTitle, settingsRclonePasswordMessage
-    case settingsRclonePasswordSave, settingsRcloneBackup, settingsConfirmDisconnect, settingsDiscoverNearby
-    case settingsDiscoverNearbyNote, settingsRcloneEncryptNote, settingsRcloneTerminal, settingsRcloneTerminalNote
-    case settingsRcloneCopy, settingsEngineStatus, settingsEnginePath, settingsEngineSource, settingsEngineBundled
-    case settingsEngineCustom, settingsEngineChoose, settingsEngineChooseMessage, settingsEngineUseBundled
-    case settingsEngineSandbox, settingsEngineSandboxOff, settingsEngineSandboxNote, settingsEnginesNote
+    case settingsNetwork, settingsPeerPort, settingsPeerPortThisSession, settingsRandomPort, settingsRandomPortNote
+    case settingsPortCheck, settingsPortCheckNote, settingsPortCheckButton, settingsPortOpen, settingsPortClosed
+    case settingsPortCheckFailed, settingsPortForwarding, settingsDHT, settingsPEX, settingsLPD, settingsEncryption
+    case settingsUTP, settingsUTPNote, settingsPeerLimitGlobal, settingsPeerLimitPerTorrent, encryptionAllowed
+    case encryptionPreferred, encryptionRequired, settingsTorrentNote, settingsSeeding, settingsIdleSeeding
+    case settingsIdleSeedingMinutes, settingsRemoveFinishedSeeding, settingsRemoveFinishedSeedingNote, settingsQueue
+    case settingsSeedQueue, settingsSeedQueueSize, settingsStalledQueue, settingsStalledMinutes, settingsQueueNote
+    case settingsRcloneConfig, settingsRcloneConfigDefault, settingsRcloneConfigNote, settingsConnectionList
+    case settingsNoConnections, settingsRcloneSecurity, settingsRcloneEncrypt, settingsRcloneEncrypted
+    case settingsRcloneNotEncrypted, settingsRcloneEnterPassword, settingsRclonePasswordTitle
+    case settingsRclonePasswordMessage, settingsRclonePasswordSave, settingsRcloneBackup, settingsConfirmDisconnect
+    case settingsDiscoverNearby, settingsDiscoverNearbyNote, settingsRcloneEncryptNote, settingsRcloneTerminal
+    case settingsRcloneTerminalNote, settingsRcloneCopy, settingsEngineStatus, settingsEnginePath
+    case settingsEngineSource, settingsEngineBundled, settingsEngineCustom, settingsEngineChoose
+    case settingsEngineChooseMessage, settingsEngineUseBundled, settingsEngineSandbox, settingsEngineSandboxOff
+    case settingsEngineSandboxNote, settingsEnginesNote
     // Hakkında ve lisanslar
     case aboutVersion, aboutPoweredBy, aboutEngineCredit, aboutRepository, aboutCopyright, aboutAppLicense
     case aboutAria2License, aboutTransmissionLicense, aboutRcloneLicense, aboutNotices, licensePublisher, licenseLabel

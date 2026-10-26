@@ -121,6 +121,8 @@ public struct TorrentOptions: Equatable, Sendable {
     public static func limitWhenEnabling(_ value: Int) -> Int { value <= speedRange.lowerBound ? suggestedSpeedLimitKB : value }
     public static let ratioRange = 0.1...10_000.0
     public static let idleRange = 1...40_320
+    /// Torrentin en çok eş bağlantısı (`peer-limit`, madde 17).
+    public static let peerLimitRange = 1...1_000
 
     public var downloadLimited: Bool
     public var downloadLimitKB: Int
@@ -133,10 +135,12 @@ public struct TorrentOptions: Equatable, Sendable {
     public var bandwidthPriority: TorrentPriority
     /// Genel (oturum) hız sınırlarına da uyar.
     public var honorsSessionLimits: Bool
+    /// En çok eş bağlantısı; yeni torrent oturumun `peer-limit-per-torrent` değerini alır.
+    public var peerLimit: Int
 
     public init(downloadLimited: Bool = false, downloadLimitKB: Int = 100, uploadLimited: Bool = false, uploadLimitKB: Int = 100,
                 ratioMode: LimitMode = .global, ratioLimit: Double = 2, idleMode: LimitMode = .global, idleMinutes: Int = 30,
-                bandwidthPriority: TorrentPriority = .normal, honorsSessionLimits: Bool = true) {
+                bandwidthPriority: TorrentPriority = .normal, honorsSessionLimits: Bool = true, peerLimit: Int = 50) {
         self.downloadLimited = downloadLimited
         self.downloadLimitKB = downloadLimitKB
         self.uploadLimited = uploadLimited
@@ -147,12 +151,13 @@ public struct TorrentOptions: Equatable, Sendable {
         self.idleMinutes = idleMinutes
         self.bandwidthPriority = bandwidthPriority
         self.honorsSessionLimits = honorsSessionLimits
+        self.peerLimit = peerLimit
     }
 
     /// `torrent-get` alanları.
     public static let fields: [JSONValue] = [
         "downloadLimit", "downloadLimited", "uploadLimit", "uploadLimited", "seedRatioMode", "seedRatioLimit", "seedIdleMode",
-        "seedIdleLimit", "bandwidthPriority", "honorsSessionLimits",
+        "seedIdleLimit", "bandwidthPriority", "honorsSessionLimits", "peer-limit",
     ]
 
     /// Yanıtta ayar alanları yoksa nil.
@@ -168,7 +173,8 @@ public struct TorrentOptions: Equatable, Sendable {
             idleMode: (torrent["seedIdleMode"]?.int).flatMap(LimitMode.init(rawValue:)) ?? .global,
             idleMinutes: torrent["seedIdleLimit"]?.int ?? 30,
             bandwidthPriority: (torrent["bandwidthPriority"]?.int).flatMap(TorrentPriority.init(rawValue:)) ?? .normal,
-            honorsSessionLimits: torrent["honorsSessionLimits"]?.bool ?? true
+            honorsSessionLimits: torrent["honorsSessionLimits"]?.bool ?? true,
+            peerLimit: torrent["peer-limit"]?.int ?? 50
         )
     }
 
@@ -179,6 +185,7 @@ public struct TorrentOptions: Equatable, Sendable {
         copy.uploadLimitKB = min(max(uploadLimitKB, Self.speedRange.lowerBound), Self.speedRange.upperBound)
         copy.ratioLimit = ratioLimit.isFinite ? min(max(ratioLimit, Self.ratioRange.lowerBound), Self.ratioRange.upperBound) : 2
         copy.idleMinutes = min(max(idleMinutes, Self.idleRange.lowerBound), Self.idleRange.upperBound)
+        copy.peerLimit = min(max(peerLimit, Self.peerLimitRange.lowerBound), Self.peerLimitRange.upperBound)
         return copy
     }
 
@@ -192,6 +199,7 @@ public struct TorrentOptions: Equatable, Sendable {
             "seedIdleMode": .number(Double(value.idleMode.rawValue)), "seedIdleLimit": .number(Double(value.idleMinutes)),
             "bandwidthPriority": .number(Double(value.bandwidthPriority.rawValue)),
             "honorsSessionLimits": .bool(value.honorsSessionLimits),
+            "peer-limit": .number(Double(value.peerLimit)),
         ]
     }
 }

@@ -70,6 +70,16 @@ struct TorrentOptionsTab: View {
                         }
                     }
                 }
+                section(.torrentOptionsPeers) {
+                    labeled(.torrentPeerLimit) {
+                        TextField(settings.t(.torrentPeerLimit), value: binding(options, \.peerLimit), format: .number.grouping(.never))
+                            .labelsHidden()
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 80)
+                            .accessibilityLabel(settings.t(.torrentPeerLimit))
+                            .accessibilityIdentifier("descarcator.options.peerLimit")
+                    }
+                }
                 Text(settings.t(.torrentOptionsNote))
                     .font(.caption)
                     .foregroundStyle(.secondary)

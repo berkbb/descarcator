@@ -95,6 +95,10 @@ final class AppSettings {
         static let seedQueueSize = "seedQueueSize"
         static let stalledQueueEnabled = "stalledQueueEnabled"
         static let stalledMinutes = "stalledMinutes"
+        static let peerPortRandomOnStart = "peerPortRandomOnStart"
+        static let utpEnabled = "utpEnabled"
+        static let peerLimitGlobal = "peerLimitGlobal"
+        static let peerLimitPerTorrent = "peerLimitPerTorrent"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -104,7 +108,7 @@ final class AppSettings {
             mountedVolumes, notifyVolumes, mountSkipDotFiles, reopenLastConnection, lastConnection, lastConnectionPath,
             lastConnectionShown, connectionHistory, unsandboxedEngines, startAddedTorrents, showAddTorrentWindow,
             idleSeedingEnabled, idleSeedingMinutes, removeFinishedSeeding, seedQueueEnabled, seedQueueSize, stalledQueueEnabled,
-            stalledMinutes,
+            stalledMinutes, peerPortRandomOnStart, utpEnabled, peerLimitGlobal, peerLimitPerTorrent,
         ]
     }
 
@@ -167,6 +171,12 @@ final class AppSettings {
     var stalledQueueEnabled: Bool { didSet { defaults.set(stalledQueueEnabled, forKey: Key.stalledQueueEnabled) } }
     var stalledMinutes: Int { didSet { defaults.set(stalledMinutes, forKey: Key.stalledMinutes) } }
     var peerPort: Int { didSet { defaults.set(peerPort, forKey: Key.peerPort) } }
+    /// Transmission her başladığında rastgele bir eş kapısı seçer (madde 17).
+    var peerPortRandomOnStart: Bool { didSet { defaults.set(peerPortRandomOnStart, forKey: Key.peerPortRandomOnStart) } }
+    var utpEnabled: Bool { didSet { defaults.set(utpEnabled, forKey: Key.utpEnabled) } }
+    /// En çok eş bağlantısı: bütün torrentlerde ve torrent başına (yeni torrentlerin varsayılanı).
+    var peerLimitGlobal: Int { didSet { defaults.set(peerLimitGlobal, forKey: Key.peerLimitGlobal) } }
+    var peerLimitPerTorrent: Int { didSet { defaults.set(peerLimitPerTorrent, forKey: Key.peerLimitPerTorrent) } }
     var portForwarding: Bool { didSet { defaults.set(portForwarding, forKey: Key.portForwarding) } }
     var dht: Bool { didSet { defaults.set(dht, forKey: Key.dht) } }
     var pex: Bool { didSet { defaults.set(pex, forKey: Key.pex) } }
@@ -260,6 +270,12 @@ final class AppSettings {
         stalledQueueEnabled = defaults.object(forKey: Key.stalledQueueEnabled) as? Bool ?? true
         stalledMinutes = Self.clamp(defaults.object(forKey: Key.stalledMinutes) as? Int ?? 30, TransmissionConfiguration.Settings.stalledRange)
         peerPort = Self.clamp(defaults.object(forKey: Key.peerPort) as? Int ?? 51413, Self.peerPortRange)
+        peerPortRandomOnStart = defaults.object(forKey: Key.peerPortRandomOnStart) as? Bool ?? false
+        utpEnabled = defaults.object(forKey: Key.utpEnabled) as? Bool ?? true
+        peerLimitGlobal = Self.clamp(defaults.object(forKey: Key.peerLimitGlobal) as? Int ?? 200,
+                                     TransmissionConfiguration.Settings.peerLimitGlobalRange)
+        peerLimitPerTorrent = Self.clamp(defaults.object(forKey: Key.peerLimitPerTorrent) as? Int ?? 50,
+                                         TransmissionConfiguration.Settings.peerLimitPerTorrentRange)
         portForwarding = defaults.object(forKey: Key.portForwarding) as? Bool ?? true
         dht = defaults.object(forKey: Key.dht) as? Bool ?? true
         pex = defaults.object(forKey: Key.pex) as? Bool ?? true
@@ -327,6 +343,10 @@ final class AppSettings {
         stalledQueueEnabled = true
         stalledMinutes = 30
         peerPort = 51413
+        peerPortRandomOnStart = false
+        utpEnabled = true
+        peerLimitGlobal = 200
+        peerLimitPerTorrent = 50
         portForwarding = true
         dht = true
         pex = true
@@ -374,7 +394,9 @@ final class AppSettings {
             uploadLimit: Int64(uploadLimitKB) * 1000, seedRatioLimit: seedRatioEnabled ? seedRatioLimit : nil,
             peerPort: peerPort, portForwarding: portForwarding, dht: dht, pex: pex, lpd: lpd, encryption: encryption,
             startAddedTorrents: startAddedTorrents, idleSeedingLimit: idleSeedingEnabled ? idleSeedingMinutes : nil,
-            seedQueueSize: seedQueueEnabled ? seedQueueSize : nil, stalledMinutes: stalledQueueEnabled ? stalledMinutes : nil
+            seedQueueSize: seedQueueEnabled ? seedQueueSize : nil, stalledMinutes: stalledQueueEnabled ? stalledMinutes : nil,
+            utp: utpEnabled, peerLimitGlobal: peerLimitGlobal,
+            peerLimitPerTorrent: peerLimitPerTorrent
         )
     }
 
