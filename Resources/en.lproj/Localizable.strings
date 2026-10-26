@@ -942,7 +942,7 @@
 "settingsAltScheduleNote" = "The limits turn on at the start and off at the end; you can still switch them by hand in between. An end before the start runs past midnight; the same start and end mean the whole of the chosen days. The schedule is worked out again as soon as the Mac wakes or the clock changes.";
 "settingsProxy" = "Proxy";
 "settingsProxyUseSystem" = "Use the macOS proxy settings";
-"settingsProxyUseSystemNote" = "The HTTP and HTTPS proxies and exceptions from System Settings › Network › Details › Proxies are given to aria2, Transmission and rclone.";
+"settingsProxyUseSystemNote" = "When on, the HTTP and HTTPS proxies and exceptions from System Settings › Network › Details › Proxies are given to aria2, Transmission and rclone. Off by default; the engines connect directly.";
 "settingsProxyHTTP" = "Web proxy (HTTP)";
 "settingsProxyHTTPS" = "Secure web proxy (HTTPS)";
 "settingsProxyOff" = "Off";

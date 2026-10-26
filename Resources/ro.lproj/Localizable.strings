@@ -942,7 +942,7 @@
 "settingsAltScheduleNote" = "Limitele se activează la început și se dezactivează la sfârșit; între timp le puteți comuta manual. Un sfârșit înaintea începutului trece de miezul nopții; același început și sfârșit înseamnă zilele alese în întregime. Programarea este recalculată imediat ce Mac-ul se trezește sau ora se schimbă.";
 "settingsProxy" = "Server proxy";
 "settingsProxyUseSystem" = "Folosește setările proxy din macOS";
-"settingsProxyUseSystemNote" = "Proxy-urile HTTP și HTTPS și excepțiile din Configurări sistem › Rețea › Detalii › Proxy-uri sunt transmise către aria2, Transmission și rclone.";
+"settingsProxyUseSystemNote" = "Când este activată, proxy-urile HTTP și HTTPS și excepțiile din Configurări sistem › Rețea › Detalii › Proxy-uri sunt transmise către aria2, Transmission și rclone. Dezactivată implicit; motoarele se conectează direct.";
 "settingsProxyHTTP" = "Proxy web (HTTP)";
 "settingsProxyHTTPS" = "Proxy web securizat (HTTPS)";
 "settingsProxyOff" = "Dezactivat";

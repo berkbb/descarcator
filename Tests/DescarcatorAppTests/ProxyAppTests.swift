@@ -30,6 +30,9 @@ import Testing
         try await Self.storeInternetPassword(Self.password, for: server, secure: false, keychain: fixture.keychain.url)
         model.proxyKeychain = ProxyKeychain(keychain: fixture.keychain.url)
         model.readSystemProxy = { SystemProxySettings(http: server, exceptions: ["*.local"]) }
+        // Varsayılan olarak kapalıdır: güncellemeden sonra motorlar kendiliğinden vekil sunucuya geçmez.
+        #expect(!fixture.settings.useSystemProxy)
+        fixture.settings.useSystemProxy = true
         await model.launch()
         #expect(EngineKind.allCases.allSatisfy { model.engineStates[$0]?.isRunning == true })
         #expect(model.proxyPassword == .found && model.engineProxy?.hasPassword == true)
@@ -94,6 +97,7 @@ import Testing
         let current = Box()
         current.value = SystemProxySettings(http: ProxyServer(host: "127.0.0.1", port: Int(first.port)))
         model.readSystemProxy = { current.value }
+        fixture.settings.useSystemProxy = true
         await model.launch()
         #expect(model.proxyPassword == .notNeeded && model.engineProxy?.hasPassword == false)
 

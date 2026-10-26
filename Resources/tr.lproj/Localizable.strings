@@ -942,7 +942,7 @@
 "settingsAltScheduleNote" = "Sınırlar başlangıçta açılır, bitişte kapanır; arada elle değiştirebilirsiniz. Bitiş başlangıçtan önceyse aralık gece yarısını geçer; ikisi aynıysa seçilen günlerin tamamıdır. Mac uykudan uyanınca ya da saat değişince zamanlama hemen yeniden hesaplanır.";
 "settingsProxy" = "Vekil sunucu";
 "settingsProxyUseSystem" = "macOS'in vekil sunucu ayarlarını kullan";
-"settingsProxyUseSystemNote" = "Sistem Ayarları › Ağ › Ayrıntılar › Vekil Sunucular'daki HTTP ve HTTPS vekil sunucuları ile istisnalar aria2'ye, Transmission'a ve rclone'a verilir.";
+"settingsProxyUseSystemNote" = "Açıkken Sistem Ayarları › Ağ › Ayrıntılar › Vekil Sunucular'daki HTTP ve HTTPS vekil sunucuları ile istisnalar aria2'ye, Transmission'a ve rclone'a verilir. Varsayılan olarak kapalıdır; motorlar doğrudan bağlanır.";
 "settingsProxyHTTP" = "Web vekil sunucusu (HTTP)";
 "settingsProxyHTTPS" = "Güvenli web vekil sunucusu (HTTPS)";
 "settingsProxyOff" = "Kapalı";

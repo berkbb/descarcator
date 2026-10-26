@@ -1015,7 +1015,7 @@ GROUPS = [
 ("Ağ: sistem vekil sunucusu (madde 48)", [
 ("settingsProxy", "Vekil sunucu", "Proxy", "Server proxy"),
 ("settingsProxyUseSystem", "macOS'in vekil sunucu ayarlarını kullan", "Use the macOS proxy settings", "Folosește setările proxy din macOS"),
-("settingsProxyUseSystemNote", "Sistem Ayarları › Ağ › Ayrıntılar › Vekil Sunucular'daki HTTP ve HTTPS vekil sunucuları ile istisnalar aria2'ye, Transmission'a ve rclone'a verilir.", "The HTTP and HTTPS proxies and exceptions from System Settings › Network › Details › Proxies are given to aria2, Transmission and rclone.", "Proxy-urile HTTP și HTTPS și excepțiile din Configurări sistem › Rețea › Detalii › Proxy-uri sunt transmise către aria2, Transmission și rclone."),
+("settingsProxyUseSystemNote", "Açıkken Sistem Ayarları › Ağ › Ayrıntılar › Vekil Sunucular'daki HTTP ve HTTPS vekil sunucuları ile istisnalar aria2'ye, Transmission'a ve rclone'a verilir. Varsayılan olarak kapalıdır; motorlar doğrudan bağlanır.", "When on, the HTTP and HTTPS proxies and exceptions from System Settings › Network › Details › Proxies are given to aria2, Transmission and rclone. Off by default; the engines connect directly.", "Când este activată, proxy-urile HTTP și HTTPS și excepțiile din Configurări sistem › Rețea › Detalii › Proxy-uri sunt transmise către aria2, Transmission și rclone. Dezactivată implicit; motoarele se conectează direct."),
 ("settingsProxyHTTP", "Web vekil sunucusu (HTTP)", "Web proxy (HTTP)", "Proxy web (HTTP)"),
 ("settingsProxyHTTPS", "Güvenli web vekil sunucusu (HTTPS)", "Secure web proxy (HTTPS)", "Proxy web securizat (HTTPS)"),
 ("settingsProxyOff", "Kapalı", "Off", "Dezactivat"),

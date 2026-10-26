@@ -382,7 +382,7 @@ final class AppSettings {
         altSpeedDays = (defaults.object(forKey: Key.altSpeedDays) as? Int ?? SpeedSchedule.everyDay) & SpeedSchedule.everyDay
         altSpeedStart = Self.clamp(defaults.object(forKey: Key.altSpeedStart) as? Int ?? SpeedSchedule.defaultStart, SpeedSchedule.minuteRange)
         altSpeedEnd = Self.clamp(defaults.object(forKey: Key.altSpeedEnd) as? Int ?? SpeedSchedule.defaultEnd, SpeedSchedule.minuteRange)
-        useSystemProxy = defaults.object(forKey: Key.useSystemProxy) as? Bool ?? true
+        useSystemProxy = defaults.object(forKey: Key.useSystemProxy) as? Bool ?? false
         func stored(_ key: String, _ fallback: Int, _ range: ClosedRange<Int>) -> Int { Self.clamp(defaults.object(forKey: key) as? Int ?? fallback, range) }
         aria2ConnectTimeout = stored(Key.aria2ConnectTimeout, Aria2Timeouts.standard.connectTimeout, Aria2Timeouts.connectTimeoutRange)
         aria2Timeout = stored(Key.aria2Timeout, Aria2Timeouts.standard.timeout, Aria2Timeouts.timeoutRange)
@@ -483,7 +483,7 @@ final class AppSettings {
         altSpeedDays = SpeedSchedule.everyDay
         altSpeedStart = SpeedSchedule.defaultStart
         altSpeedEnd = SpeedSchedule.defaultEnd
-        useSystemProxy = true
+        useSystemProxy = false
         resetTimeouts()
         startAddedTorrents = true
         showAddTorrentWindow = true

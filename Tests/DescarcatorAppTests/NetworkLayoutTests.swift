@@ -130,6 +130,7 @@ extension WindowLayoutHarness {
         for (variant, sample) in samples.enumerated() {
             cases.append(("network-\(variant)", {
                 model.readSystemProxy = { sample }
+                settings.useSystemProxy = true
                 model.systemProxy = sample
                 model.proxyPassword = variant == 0 ? .missing : .notNeeded
                 model.networkRestartsPending = variant == 0 ? Set(EngineKind.allCases) : []
