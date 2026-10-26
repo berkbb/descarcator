@@ -93,7 +93,11 @@ import Testing
         await service.stop()
         await server.stop()
     }
+}
 
+/// Transmission'ın sınır testi `TorrentLiveTests`'in sırasında (`.serialized`) koşar: öbür torrent testleriyle aynı anda
+/// çalışan iki ek daemon, yük altında onların yeniden bağlanmasını geciktiriyordu.
+extension TorrentLiveTests {
     /// Transmission: alan daemon alternatif kipte (`alt-speed-enabled`, 40 KB/sn indirme) başlar ve bunu `session-get` ile
     /// bildirir; kendi zamanlayıcısı kapalıdır. 127.0.0.1'deki sınırsız gönderenden 400 KB, ilk bayttan sonra en az 5 sn
     /// sürer (episode 51: sınırlar yerel eşlerde de geçerlidir; gönderen yeni eşe ancak bir sonraki "rechoke"ta, ~10 sn
