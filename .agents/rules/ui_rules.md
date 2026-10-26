@@ -1,9 +1,9 @@
 # UI Rules, Localization & SwiftUI Safety Standards
 
 - **Source:** Project UI & Localization Governance (`Descarcator`)
-- **Version:** 1.1.0
-- **Last Review Date:** 2026-10-25
-- **Change Summary:** Initial Descarcator UI rules: 1:1 trilingual localization generated from one source, hardcoded string ban, list-row environment safety, accessibility identifiers, restart warning, honest engine status. 2026-10-25: transfer row buttons and empty states (identifiers, explicit model in rows, filter-specific empty states). 2026-10-25: main window column limits with the Details inspector open (§6).
+- **Version:** 1.2.0
+- **Last Review Date:** 2026-10-26
+- **Change Summary:** Initial Descarcator UI rules: 1:1 trilingual localization generated from one source, hardcoded string ban, list-row environment safety, accessibility identifiers, restart warning, honest engine status. 2026-10-25: transfer row buttons and empty states (identifiers, explicit model in rows, filter-specific empty states). 2026-10-25: main window column limits with the Details inspector open (§6). 2026-10-26: group 9 identifiers and the 860 pt toolbar rule (§3).
 
 ---
 
@@ -25,8 +25,9 @@
 ## 3. Accessibility
 
 - Icon-only buttons carry `.accessibilityLabel` (enforced by `iconOnlyButtonsHaveAccessibilityLabels`).
-- Language-independent identifiers: `descarcator.transfers`, `descarcator.transfer`, `descarcator.transfer.toggle`, `descarcator.transfer.stop`, `descarcator.transfer.remove`, `descarcator.transfers.empty`, `descarcator.toolbar.addLinks`, `descarcator.toolbar.remove`, `descarcator.addLinks.text`, `descarcator.addLinks.add`, `descarcator.connection.name`, `descarcator.connection.save`, `descarcator.browser`, `descarcator.browser.download`, `descarcator.sidebar.newConnection`, `descarcator.about.license.<document>`, `descarcator.browser.back`, `descarcator.browser.forward`, `descarcator.browser.viewOptions`, `descarcator.browser.clearSearch`, `descarcator.browser.sync`, `descarcator.info.computeChecksums`, `descarcator.settings.exclusions`, `descarcator.sidebar.sync`, `descarcator.sync.*` (chooseLocal, remotePath, mode, compare, save, run, plan, error).
+- Language-independent identifiers: `descarcator.transfers`, `descarcator.transfer`, `descarcator.transfer.toggle`, `descarcator.transfer.stop`, `descarcator.transfer.remove`, `descarcator.transfers.empty`, `descarcator.toolbar.addLinks`, `descarcator.toolbar.remove`, `descarcator.addLinks.text`, `descarcator.addLinks.add`, `descarcator.connection.name`, `descarcator.connection.save`, `descarcator.browser`, `descarcator.browser.download`, `descarcator.sidebar.newConnection`, `descarcator.about.license.<document>`, `descarcator.browser.back`, `descarcator.browser.forward`, `descarcator.browser.viewOptions`, `descarcator.browser.clearSearch`, `descarcator.browser.sync`, `descarcator.info.computeChecksums`, `descarcator.settings.exclusions`, `descarcator.sidebar.sync`, `descarcator.sync.*` (chooseLocal, remotePath, mode, compare, save, run, plan, error), `descarcator.toolbar.altSpeed`, `descarcator.menuBar.altSpeed`, `descarcator.settings.altSpeed`, `descarcator.settings.altDownload`, `descarcator.settings.altUpload`, `descarcator.settings.altSchedule`, `descarcator.settings.altDays`, `descarcator.settings.systemProxy`, `descarcator.settings.proxyPassword`, `descarcator.settings.networkPending`, `descarcator.settings.timeoutsReset`.
 - Honor `accessibilityReduceMotion` in animated views.
+- The transfer-list toolbar must not overflow at 860 pt in any language (`NetworkLayoutTests.alternativeSpeedToggleStaysInTheToolbar`); in the remote browser the browser's own buttons take the room at 860 pt and the transfer buttons (and the turtle) sit in the overflow menu, as before group 9.
 
 ## 4. Honest Status
 

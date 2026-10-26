@@ -19,7 +19,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 6. **Torrent inspector and adding (Medium):** items 4, 13, 23 and 5 shipped on 2026-10-26.
 7. **Torrent queue, seeding and network (Medium):** items 16, 18, 17, 15, 20 and 22 shipped on 2026-10-26.
 8. **Remote browser navigation and sync (Medium):** 37 (assessed 2026-10-26 and deferred: it needs per-window browser state; design note in `domain_wiki.md` §6). Items 29, 30, 40, 31 and 34 shipped on 2026-10-26.
-9. **Speed and network settings for every engine (Medium):** 14, 48, 49.
+9. **Speed and network settings for every engine (Medium):** items 14, 48 and 49 shipped on 2026-10-26.
 10. **Logs and statistics (Low):** 51 → 25.
 11. **Transfer list and torrent files (Low):** 21 → 26; 19 + 27; 24.
 12. **Independent (Low):** 6.
@@ -47,7 +47,6 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 Features of the Transmission app that Descarcator lacks today (audited 2026-10-24 against the code and the user's Transmission screenshots). File selection and priorities, the Files, Peers, Trackers and Options tabs (`torrent-set`), the add-torrent window and Create Torrent shipped on 2026-10-26 (items 4, 13, 23 and 5), and so did seeding and queue controls, queue order, peer port status and limits, Move Data To…, the peer blocklist and the folder for unfinished downloads (items 16, 18, 17, 15, 20 and 22; see the CHANGELOG). Not planned: the web interface and remote control (redline 4 in `user_rejected_spec.md`) and running a script when a download finishes (`script-torrent-done-*`, arbitrary code execution).
 
-14. ⬜ **[Medium] Alternative speed mode** ("turtle") with its own limits, a toolbar and menu bar toggle, and an optional schedule (`alt-speed-up/down`, `alt-speed-enabled`, `alt-speed-time-*`); it should also cap aria2 and rclone so the switch applies to every engine.
 19. ⬜ **[Low] Watch folder:** add `.torrent` files that appear in a chosen folder, implemented in the app (FSEvents → `torrent-add`) so quarantine, size limits and duplicate checks still apply; the daemon's own `watch-dir` stays off.
     - **Unblocks:** 27 (both handle `.torrent` files)
 21. ⬜ **[Low] Labels and groups:** tag transfers and filter the sidebar by tag (`labels` for torrents; stored in `TransferRecord` for aria2 and rclone), optionally with a download folder per group.
@@ -74,13 +73,11 @@ Finder volumes ("Mount in Finder", `rclone nfsmount`), start at login, remountin
 
 ### Connection & Diagnostics Settings (Cyberduck, Mountain Duck and Transmission parity)
 
-Settings seen in the user's screenshots of the three apps (2026-10-24) that Descarcator has no equivalent for yet; every option named below exists in the bundled aria2 1.37.0 and rclone v1.75.2.
+Settings seen in the user's screenshots of the three apps (2026-10-24) that Descarcator has no equivalent for yet; every option named below exists in the bundled aria2 1.37.0 and rclone v1.75.2. The system proxy and timeouts and retries shipped on 2026-10-26 (items 48 and 49), and so did the alternative speed mode (item 14).
 
 47. 🟡 **[High] Previous versions on overwrite:** matches Cyberduck's and Mountain Duck's "track versions" option.
     - **Done:** every replacing write (confirmed uploads, editing sessions, rename onto a file, restore) moves the old file into `.descarcator-versions` next to it with rclone's version name (`BackupDir` + dated `Suffix` through `_config`); **Previous Versions…** lists and restores them, plus S3 and B2 server versions through `remote,versions=true:`; a Settings switch, off by default since 2026-10-25 (decided with the user): on web hosting the `.descarcator-versions` folder may be reachable from the web, where old PHP files stay runnable and other files downloadable. Keeping versions on the Mac instead of the server for file servers (FTP, SFTP, WebDAV, SMB) was considered and not needed for now.
     - **Left:** a hands-on check of server versions against a real versioned S3 bucket and B2 (the local `rclone serve s3` has no `ListObjectVersions`, so only the listing format is tested); browsing a folder as it was at a date (`version_at`) is not offered.
-48. ⬜ **[Medium] System proxy:** read the macOS proxy settings and apply them to every engine (aria2 `all-proxy`, rclone and transmission-daemon through the lowercase `https_proxy`/`http_proxy` environment variables, which both Go and libcurl honor), with an on/off switch; proxy passwords never go on a command line (invariant 4).
-49. ⬜ **[Low] Timeouts and retries:** connection timeout, retry count and retry delay in Settings, applied to aria2 (`connect-timeout`, `timeout`, `max-tries`, `retry-wait`) and rclone (`--contimeout`, `--timeout`, `--retries`, `--retries-sleep`, `--low-level-retries`).
 51. ⬜ **[Low] Debug log:** a Settings switch for verbose engine logging (aria2 `log-level`, transmission-daemon `message-level`, rclone `--log-level DEBUG` with `--log-file`) into the app's own log folder, with "Show in Finder"; off by default, size-limited, and scrubbed so secrets never reach a log (redline 5). The log folder must be writable in each engine's sandbox profile.
     - **Unblocks:** 25
 
