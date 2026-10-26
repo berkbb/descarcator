@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import DescarcatorCore
+import Foundation
+
+/// Torrent oluşturma penceresinin durumu (madde 5).
+struct CreateTorrentRequest: Identifiable, Equatable {
+    let id = UUID()
+    /// Seçilen dosya ya da klasör.
+    var source: URL?
+    /// Her satıra bir izleyici adresi.
+    var trackersText = ""
+    var comment = ""
+    var isPrivate = false
+    /// KiB; nil: otomatik.
+    var pieceSizeKiB: Int?
+    /// Oluşturunca Transmission'a ekleyip göndermeye başla.
+    var seed = false
+    var isCreating = false
+    /// Okunan parça / toplam parça (araç bildirdikçe).
+    var progressDone = 0
+    var progressTotal = 0
+
+    init(source: URL? = nil) { self.source = source }
+
+    var creation: TorrentCreation? {
+        source.map {
+            TorrentCreation(source: $0, trackers: trackersText.split(whereSeparator: \.isNewline).map(String.init), comment: comment,
+                            isPrivate: isPrivate, pieceSizeKiB: pieceSizeKiB)
+        }
+    }
+
+    var needsTracker: Bool { isPrivate && (creation?.cleanTrackers.isEmpty ?? true) }
+    var canCreate: Bool { !isCreating && creation?.isValid == true }
+
+    /// Kaydet panelinin önerdiği ad.
+    var suggestedName: String { (source?.lastPathComponent ?? "torrent") + ".torrent" }
+}
+
+// MARK: - Torrent oluşturma (madde 5)
+
+/// Paketteki `transmission-create` kendi kum havuzunda (`CreatorSandbox`: yalnızca seçilen öğeyi okur, yalnızca hazırlık
+/// klasöründeki hedefe yazar, ağ yok) .torrent dosyasını oluşturur; uygulama izleyicileri ve yorumu ekler ve dosyayı
+/// kullanıcının Kaydet panelinde seçtiği yere yazar (değiştirme onaylandıysa eski dosya Çöp Sepeti'ne gider).
+/// İstenirse torrent öğenin bulunduğu klasörle Transmission'a duraklatılmış eklenir, veri doğrulanır ve ancak tamamı
+/// doğrulandıysa gönderilir: oluşturmadan sonra değişen bir dosyanın üzerine eşlerden gelen parçalar hiç yazılmaz.
+/// Doğrulaması eksik çıkan torrentin dosyalarını Transmission ".part" olarak yeniden adlandırır (`rename-partial-files`);
+/// bu yüzden oluşturmadan önce ve eklemeden önce dosyaların boyutu ve değişiklik zamanı karşılaştırılır (`SourceSnapshot`;
+/// değiştiyse torrent eklenmez), doğrulama yine de eksik çıkarsa torrent listeden kaldırılır ve adlar geri verilir.
+/// Kum havuzu Transmission'ın ayarını izler (Ayarlar › Motorlar'da Transmission için kapatıldıysa araç da kum havuzsuz çalışır).
+extension AppModel {
+    /// Hazırlık klasörü (her oluşturmada yeni bir alt klasör; motorlar okuyamaz ve yazamaz).
+    var torrentCreationDirectory: URL { supportDirectory.appendingPathComponent("torrent-creation", isDirectory: true) }
+
+    /// transmission-create: Transmission'ın yanında (özel yol seçildiyse onun yanında), yoksa paketteki.
+    var torrentCreatorTool: URL? {
+        let daemon = engineInfos[.transmission]?.url ?? settings.customEnginePath(.transmission).map { URL(fileURLWithPath: $0) }
+        return TorrentCreator.locate(next: daemon)
+    }
+
+    func beginCreateTorrent(source: URL? = nil) {
+        if createTorrentRequest == nil { createTorrentRequest = CreateTorrentRequest(source: source) }
+    }
+
+    func updateCreateTorrent(_ change: (inout CreateTorrentRequest) -> Void) {
+        guard var request = createTorrentRequest else { return }
+        change(&request)
+        createTorrentRequest = request
+    }
+
+    /// Pencere kapanır; süren oluşturma durdurulur (araç sonlandırılır, hiçbir dosya yazılmaz).
+    func cancelCreateTorrent() {
+        createTorrentTask?.cancel()
+        createTorrentTask = nil
+        createTorrentRequest = nil
+    }
+
+    /// Pencerenin Oluştur düğmesi: Kaydet panelinden sonra oluşturmayı başlatır.
+    func startCreateTorrent(saveTo target: URL) {
+        createTorrentTask?.cancel()
+        createTorrentTask = Task { await createTorrent(saveTo: target) }
+    }
+
+    /// Torrenti oluşturur, `target`'a kaydeder ve istenirse göndermeye hazırlar.
+    /// - Returns: Kaydedildi.
+    @discardableResult
+    func createTorrent(saveTo target: URL) async -> Bool {
+        guard let request = createTorrentRequest, let creation = request.creation, creation.isValid, !request.isCreating else { return false }
+        guard let tool = torrentCreatorTool else {
+            alert = AlertItem(title: settings.t(.createTorrentFailedTitle), message: settings.t(.createTorrentToolMissing))
+            return false
+        }
+        let requestID = request.id
+        updateCreateTorrent {
+            $0.isCreating = true
+            $0.progressDone = 0
+            $0.progressTotal = 0
+        }
+        let staging = torrentCreationDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        do {
+            try PrivateFiles.directory(torrentCreationDirectory)
+            let snapshot = request.seed ? await Task.detached { SourceSnapshot.take(creation.source) }.value : nil
+            let sandbox = isSandboxed(.transmission) ? (profileDirectory: sandboxDirectory, home: sandboxHome) : nil
+            let data = try await TorrentCreator.create(creation, tool: tool, staging: staging, name: target.lastPathComponent,
+                                                       sandbox: sandbox, launcher: sandboxLauncher) { [weak self] done, total in
+                Task { @MainActor in
+                    guard let self, self.createTorrentRequest?.id == requestID else { return }
+                    self.updateCreateTorrent {
+                        $0.progressDone = done
+                        $0.progressTotal = total
+                    }
+                }
+            }
+            try Task.checkCancellation()
+            try saveCreatedTorrent(data, to: target)
+            if createTorrentRequest?.id == requestID { createTorrentRequest = nil }
+            showToast(settings.t(.createTorrentDone, OpenSafety.visibleName(target.lastPathComponent)), systemImage: "checkmark.circle",
+                      reveal: target)
+            if request.seed { await seedCreatedTorrent(data, source: creation.source, unchangedSince: snapshot) }
+            return true
+        } catch is CancellationError {
+            return false
+        } catch TorrentCreatorError.cancelled {
+            return false
+        } catch {
+            if createTorrentRequest?.id == requestID { updateCreateTorrent { $0.isCreating = false } }
+            alert = AlertItem(title: settings.t(.createTorrentFailedTitle), message: creatorError(error))
+            return false
+        }
+    }
+
+    private func creatorError(_ error: Error) -> String {
+        switch error {
+        case TorrentCreatorError.toolMissing: settings.t(.createTorrentToolMissing)
+        case TorrentCreatorError.failed(let text): OpenSafety.visibleName(text)
+        default: settings.engineError(error)
+        }
+    }
+
+    /// Dosyayı yazar; aynı adlı bir dosya varsa (Kaydet paneli değiştirmeyi onayladı) önce Çöp Sepeti'ne taşınır, hiçbir
+    /// dosyanın üzerine yazılmaz.
+    func saveCreatedTorrent(_ data: Data, to target: URL) throws {
+        if FileManager.default.fileExists(atPath: target.path) { try moveToTrash(target) }
+        try data.write(to: target, options: .withoutOverwriting)
+    }
+
+    /// Oluşturulan torrenti öğenin bulunduğu klasörle duraklatılmış ekler; veri doğrulanınca gönderir.
+    /// - Parameters:
+    ///   - snapshot: Oluşturmadan önce alınan durum; nil: alınamadı (çok dosya), gönderilmez.
+    ///   - checksChanges: false yalnızca testlerde: değişiklik denetimi atlanır (doğrulamanın eksik çıktığı durum denenir).
+    func seedCreatedTorrent(_ data: Data, source: URL, unchangedSince snapshot: SourceSnapshot?, checksChanges: Bool = true) async {
+        let item = source.standardizedFileURL
+        let folder = item.deletingLastPathComponent()
+        guard item.path != "/", folder.path != item.path else {
+            alert = AlertItem(title: settings.t(.createTorrentSeedIncompleteTitle), message: settings.t(.createTorrentSeedNoParent))
+            return
+        }
+        if checksChanges {
+            let now = await Task.detached { SourceSnapshot.take(item) }.value
+            guard let snapshot, now == snapshot else {
+                alert = AlertItem(title: settings.t(.createTorrentSeedIncompleteTitle), message: settings.t(.createTorrentSeedChanged))
+                return
+            }
+        }
+        // Klasör kum havuzunun dışındaysa ve Transmission meşgulse torrent eklenmez: izin sonradan gelince doğrulanmadan
+        // başlayan bir torrent değişmiş dosyalara eşlerden gelen parçaları yazabilirdi.
+        guard await prepareFolderAccess(folder, for: .transmission) else {
+            alert = AlertItem(title: settings.t(.createTorrentSeedIncompleteTitle), message: settings.t(.createTorrentSeedBusy))
+            return
+        }
+        do {
+            guard let client = await transmission.client else { throw EngineError.notFound(.transmission) }
+            let added = try await client.add(metainfo: data, directory: folder, paused: true)
+            if added.isDuplicate {
+                showToast(settings.t(.toastDuplicate, 1), systemImage: "doc.on.doc")
+                return
+            }
+            let id = TransferID(engine: .transmission, native: added.hash)
+            insertRecord(TransferRecord(id: id, name: added.name, status: .paused, directory: folder.path))
+            saveRecords(force: true)
+            try await client.verify([added.hash])
+            await refresh()
+            let paths = ((try? TorrentMetainfo.parse(data))?.files ?? []).map { folder.appendingPathComponent($0.path) }
+            Task { await startSeedingWhenVerified(id, files: paths) }
+        } catch {
+            alert = AlertItem(title: settings.t(.errorAddTitle), message: settings.engineError(error))
+            await refresh()
+        }
+    }
+
+    /// Doğrulama bitince: verinin tamamı doğrulandıysa gönderir; değilse torrent Transmission'dan kaldırılır (veriye
+    /// dokunulmaz), Transmission'ın ".part" eklediği dosyalar eski adlarına döner (o ad boşsa) ve kullanıcıya söylenir.
+    func startSeedingWhenVerified(_ id: TransferID, files: [URL]) async {
+        // Durumlar: 0 durdu, 1 doğrulama sırası, 2 doğrulanıyor (Transmission RPC). Doğrulama sıraya girmeden okunan bir
+        // "durdu" eksik sayılmaz: tamamlanmamış görünen torrent birkaç yoklama daha beklenir.
+        var sawCheck = false
+        var polls = 0
+        while !Task.isCancelled, !isTerminating {
+            polls += 1
+            guard let client = await transmission.client,
+                  let torrent = try? await client.torrents(fields: ["hashString", "status", "leftUntilDone", "error"], hashes: [id.native]).first
+            else { return }
+            let status = torrent["status"]?.int ?? 0
+            let complete = torrent["leftUntilDone"]?.int64 == 0 && (torrent["error"]?.int ?? 0) == 0
+            if status == 1 || status == 2 || (status == 0 && !complete && !sawCheck && polls < 10) {
+                sawCheck = sawCheck || status != 0
+                try? await Task.sleep(for: .milliseconds(300))
+                continue
+            }
+            // Bu arada kullanıcı başlattıysa ya da kaldırdıysa dokunulmaz.
+            guard status == 0 else { return }
+            if complete {
+                try? await client.start([id.native])
+            } else {
+                removedTransfers.insert(id)
+                try? await client.remove([id.native])
+                records[id] = nil
+                selection.remove(id)
+                recordsDirty = true
+                saveRecords(force: true)
+                Self.restorePartialNames(files)
+                alert = AlertItem(title: settings.t(.createTorrentSeedIncompleteTitle), message: settings.t(.createTorrentSeedIncomplete))
+            }
+            await refresh()
+            return
+        }
+    }
+
+    /// Transmission'ın eksik dosyalara eklediği ".part" geri alınır; hiçbir dosyanın üzerine yazılmaz.
+    nonisolated static func restorePartialNames(_ files: [URL]) {
+        let manager = FileManager.default
+        for file in files {
+            let partial = URL(fileURLWithPath: file.path + ".part")
+            guard manager.fileExists(atPath: partial.path), !manager.fileExists(atPath: file.path) else { continue }
+            try? manager.moveItem(at: partial, to: file)
+        }
+    }
+}

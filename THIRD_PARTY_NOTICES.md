@@ -26,14 +26,14 @@ check them against the recorded SHA-256 digests.
 - Built from the unmodified upstream source by `Scripts/build-aria2.sh` (AppleTLS, macOS libexpat and zlib; no
   OpenSSL, libssh2, c-ares, sqlite3 or gettext), as a universal binary linked only against macOS system libraries.
 
-## Transmission (transmission-daemon)
+## Transmission (transmission-daemon, transmission-create)
 
 - Copyright Mnemosyne LLC and the Transmission contributors
 - Source code: https://github.com/transmission/transmission (release tarball `transmission-4.1.4.tar.xz`, SHA-256
   verified against the digest GitHub publishes for the release asset)
 - License: GNU General Public License, version 2 or version 3 (or any later version endorsed by Mnemosyne LLC), with
   permission to link against OpenSSL. Some of its source files carry more permissive licenses.
-- Third-party libraries compiled into `transmission-daemon` from the copies inside the Transmission source package:
+- Third-party libraries compiled into `transmission-daemon` and `transmission-create` from the copies inside the Transmission source package:
   - BSD 3-Clause: libevent (© Niels Provos and Nick Mathewson), libnatpmp and miniupnpc (© Thomas Bernard)
   - MIT: dht (© Juliusz Chroboczek), libdeflate (© Eric Biggers), libpsl (© Tim Rühsen), libutp (© BitTorrent,
     Inc.), RapidJSON (© THL A29 Limited, a Tencent company, and Milo Yip), fast_float (© The fast_float authors),
@@ -44,9 +44,10 @@ check them against the recorded SHA-256 digests.
   - Public domain: libb64, wildmat
 - The combined text — the license choice, the GPL texts and each library's own license with its copyright notice —
   ships with the app as `transmission-License.txt` (sources: `Vendor/transmission/licenses/`).
-- Only `transmission-daemon` is built, from the unmodified upstream source, by `Scripts/build-transmission.sh`
-  (CommonCrypto, macOS libcurl; the graphical clients, the web interface, utilities and tests are not built). In
-  Homebrew this program is part of the `transmission-cli` package.
+- Only `transmission-daemon` and the `transmission-create` utility (used by Create Torrent) are built, from the
+  unmodified upstream source, by `Scripts/build-transmission.sh` (CommonCrypto, macOS libcurl; the graphical clients,
+  the web interface, the other utilities and tests are not built). In Homebrew these programs are part of the
+  `transmission-cli` package.
 
 ## rclone
 

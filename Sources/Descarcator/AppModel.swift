@@ -153,7 +153,7 @@ final class AppModel {
     @ObservationIgnored private var lastSave = Date.distantPast
     /// Kullanıcının listeden kaldırdığı aktarımlar: motor bırakırken başlamış bir yenileme eski durumu birleştirip kaydı
     /// geri getirmez (aria2'de sonra "motorda yok" hatası olurdu). Aynı torrent yeniden eklenince çıkarılır.
-    @ObservationIgnored private var removedTransfers: Set<TransferID> = []
+    @ObservationIgnored var removedTransfers: Set<TransferID> = []
     var selection: Set<TransferID> = []
     var sidebarSelection: SidebarItem = .filter(.all)
     var isInspectorVisible = false
@@ -307,6 +307,10 @@ final class AppModel {
     var addLinksRequest: AddLinksRequest?
     /// Torrent ekleme penceresi (madde 23): sıradaki .torrent dosyaları ve magnet bağlantıları.
     var addTorrentRequest: AddTorrentRequest?
+    /// Torrent oluşturma penceresi (madde 5).
+    var createTorrentRequest: CreateTorrentRequest?
+    /// Süren oluşturma (pencerenin İptal düğmesi durdurur).
+    @ObservationIgnored var createTorrentTask: Task<Void, Never>?
     var newConnectionRequest: NewConnectionRequest?
     var newFolderPrompt = false
     var newFilePrompt = false
@@ -511,6 +515,8 @@ final class AppModel {
     func prepareForTermination() async {
         isTerminating = true
         refreshTask?.cancel()
+        // Süren torrent oluşturma durdurulur (transmission-create sonlandırılır, yarım dosya kalmaz).
+        createTorrentTask?.cancel()
         configWatcher?.stop()
         // Yarım kalan oturum açma durdurulur ve bağlantı yapılandırmadan silinir.
         if let remoteSetup { await remoteSetup.cancel() }

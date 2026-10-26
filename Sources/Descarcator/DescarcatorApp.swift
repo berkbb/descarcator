@@ -169,6 +169,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut("n", modifiers: .command)
             Button(settings.t(.menuOpenTorrent)) { TorrentPanels.chooseTorrents(model: model, settings: settings) }
                 .keyboardShortcut("o", modifiers: .command)
+            Button(settings.t(.menuCreateTorrent)) { model.beginCreateTorrent() }
             Divider()
             Button(settings.t(.menuNewConnection)) { model.beginNewConnection() }
                 .keyboardShortcut("k", modifiers: .command)

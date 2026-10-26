@@ -160,6 +160,23 @@ import Testing
         }
     }
 
+    /// Torrent oluşturma penceresi (madde 5): uzun kaynak yolu, birkaç izleyici, izleyicisiz özel torrent uyarısı ve
+    /// gönderim notu; ayrıca oluşturma sürerken ilerleme çubuğu. Her dilde küçük ekran yüksekliklerinde ve birkaç ana
+    /// pencere genişliğinde istisnasız düzenlenir, ekrana sığar ve sabit genişliğini aşmaz.
+    @Test(arguments: ["tr", "en", "ro"], [560, 640, 760])
+    func createTorrentSheetFitsSmallScreens(language: String, screenHeight: Int) async {
+        for creating in [false, true] {
+            await #expect(processExitsWith: .success) { [language, screenHeight, creating = creating as Bool] in
+                DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+                let code = await MainActor.run {
+                    WindowLayoutHarness.runCreateTorrentSheet(language: language, creating: creating, screenHeight: CGFloat(screenHeight),
+                                                              widths: [860, 1120, 1400])
+                }
+                exit(code)
+            }
+        }
+    }
+
     /// Uzak tarayıcının sayfaları (önceki sürümler…) küçük ekranlarda da sığar: uzun listeler kendi içinde kaydırılır.
     @Test(arguments: WindowLayoutHarness.Scenario.browserSheets, [560, 640, 760])
     func browserSheetsFitSmallScreens(scenario: WindowLayoutHarness.Scenario, screenHeight: Int) async {
@@ -1012,6 +1029,74 @@ enum WindowLayoutHarness {
             try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory)
                 .appendingPathComponent("\(language)-add-torrent-\(magnet ? "magnet" : "file")-\(Int(screenHeight)).png"))
+        }
+        return 0
+    }
+
+    /// Torrent oluşturma penceresi açık ana pencere. - Returns: 0 başarı; 2 ayarlar; 3 sayfa açılmadı; 4 sayfa ekrandan
+    /// yüksek; 6 sayfa ya da içeriği sabit genişliğinden geniş.
+    static func runCreateTorrentSheet(language: String, creating: Bool, screenHeight: CGFloat, widths: [Int]) -> Int32 {
+        let suite = "DescarcatorLayout-\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: support)
+        }
+        let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+        settings.language = AppLanguage(rawValue: language) ?? .tr
+        let model = AppModel(settings: settings, supportDirectory: support,
+                             keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")))
+        model.engineStates = [.aria2: .running(version: "1.37.0"), .transmission: .running(version: "4.1.4"),
+                              .rclone: .running(version: "v1.75.2")]
+        var request = CreateTorrentRequest(source: URL(fileURLWithPath:
+            "/Users/someone/Library/Mobile Documents/a very long folder name for torrents/Un nume foarte lung pentru o colecție (ediție completă, octombrie 2026)"))
+        request.trackersText = (1...6).map { "udp://tracker\($0).example.org:6969/announce?passkey=0123456789abcdef0123456789abcdef" }
+            .joined(separator: "\n")
+        request.comment = String(repeating: "Comentariu lung ", count: 12)
+        request.seed = true
+        if creating {
+            request.isCreating = true
+            request.progressDone = 123_456
+            request.progressTotal = 987_654
+        } else {
+            request.trackersText = ""
+            request.isPrivate = true
+        }
+        _ = NSApplication.shared
+        let controller = NSHostingController(rootView: ContentView().environment(model).environment(settings)
+            .environment(\.sheetScreenHeight, screenHeight)
+            .frame(minWidth: MainWindowLayout.minWidth, minHeight: MainWindowLayout.minHeight))
+        controller.sceneBridgingOptions = [.toolbars, .title]
+        let window = OffscreenWindow(contentViewController: controller)
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+        window.orderFrontRegardless()
+        defer { window.close() }
+        layOut(window, width: 1120)
+        model.createTorrentRequest = request
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        guard let sheet = window.attachedSheet else { return 3 }
+        for width in widths { layOut(window, width: width) }
+        guard sheet.frame.height <= screenHeight else {
+            FileHandle.standardError.write(Data("sheet \(Int(sheet.frame.height)) > screen \(Int(screenHeight))\n".utf8))
+            return 4
+        }
+        let host = NSHostingController(rootView: CreateTorrentSheet().environment(model).environment(settings)
+            .environment(\.sheetScreenHeight, screenHeight))
+        let size = host.sizeThatFits(in: CGSize(width: CreateTorrentSheet.width, height: .greatestFiniteMagnitude))
+        guard sheet.frame.width <= CreateTorrentSheet.width + 1, size.width <= CreateTorrentSheet.width + 0.5 else {
+            FileHandle.standardError.write(Data("sheet \(sheet.frame.width), content \(size.width) > \(CreateTorrentSheet.width)\n".utf8))
+            return 6
+        }
+        if let directory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"], let view = sheet.contentView,
+           let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+            view.cacheDisplay(in: view.bounds, to: rep)
+            try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory)
+                .appendingPathComponent("\(language)-create-torrent-\(creating ? "creating" : "idle")-\(Int(screenHeight)).png"))
         }
         return 0
     }

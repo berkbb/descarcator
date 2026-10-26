@@ -57,8 +57,8 @@ cat > "$OUT/README.txt" <<EOF
 Descarcator $VERSION - engine sources
 
 This archive is the complete corresponding source for the aria2 and Transmission programs inside Descarcator $VERSION
-(Descarcator.app/Contents/MacOS/aria2c and transmission-daemon), as the GNU General Public License requires. Both
-programs are built from the unmodified upstream release packages in this archive.
+(Descarcator.app/Contents/MacOS/aria2c, transmission-daemon and transmission-create), as the GNU General Public License
+requires. They are built from the unmodified upstream release packages in this archive.
 
   aria2/          upstream source package, license (COPYING) and build record (SOURCE.txt)
   transmission/   upstream source package, license (COPYING, licenses/) and build record (SOURCE.txt)

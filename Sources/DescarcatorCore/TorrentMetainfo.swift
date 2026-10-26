@@ -86,8 +86,60 @@ public struct TorrentMetainfo: Equatable, Sendable {
                                isPrivate: info["private"]?.integer == 1)
     }
 
+    /// .torrent dosyasının izleyicilerini ve yorumunu değiştirir (`announce`, `announce-list`); bilgi sözlüğü bayt bayt korunur, bilgi
+    /// özeti değişmez. Torrent oluştururken izleyici adresleri (özel izleyicilerin parola anahtarı, "passkey") komut
+    /// satırına yazılmasın diye transmission-create'e verilmez, sonra burada eklenir.
+    /// - Parameters:
+    ///   - trackers: Her katman bir liste; boşsa izleyici alanları kaldırılır.
+    ///   - comment: Boş değilse yorum ("comment") olarak yazılır.
+    public static func rewritingTopLevel(of data: Data, trackers tiers: [[String]], comment: String = "") throws -> Data {
+        var reader = Reader(bytes: [UInt8](data))
+        guard case .dictionary(var root) = try reader.value(depth: 0), let range = reader.infoRange, reader.index == reader.bytes.count else {
+            throw ParseError.invalid
+        }
+        root["info"] = nil
+        root["announce"] = nil
+        root["announce-list"] = nil
+        let comment = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !comment.isEmpty { root["comment"] = .bytes(Array(comment.utf8)) }
+        let tiers = tiers.map { $0.filter { !$0.isEmpty } }.filter { !$0.isEmpty }
+        if let first = tiers.first?.first {
+            root["announce"] = .bytes(Array(first.utf8))
+            if tiers.flatMap({ $0 }).count > 1 {
+                root["announce-list"] = .list(tiers.map { .list($0.map { .bytes(Array($0.utf8)) }) })
+            }
+        }
+        var output: [UInt8] = [UInt8(ascii: "d")]
+        let keys = (Array(root.keys) + ["info"]).sorted { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }
+        for key in keys {
+            Bencode.bytes(Array(key.utf8)).encode(into: &output)
+            if key == "info" { output += reader.bytes[range] } else { root[key]?.encode(into: &output) }
+        }
+        output.append(UInt8(ascii: "e"))
+        return Data(output)
+    }
+
     /// Bencode değeri.
     indirect enum Bencode: Equatable {
+        /// Sözlük anahtarları bayt sırasıyla yazılır (bencode kuralı).
+        func encode(into output: inout [UInt8]) {
+            switch self {
+            case .integer(let value): output += Array("i\(value)e".utf8)
+            case .bytes(let bytes): output += Array("\(bytes.count):".utf8) + bytes
+            case .list(let items):
+                output.append(UInt8(ascii: "l"))
+                for item in items { item.encode(into: &output) }
+                output.append(UInt8(ascii: "e"))
+            case .dictionary(let items):
+                output.append(UInt8(ascii: "d"))
+                for key in items.keys.sorted(by: { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }) {
+                    Bencode.bytes(Array(key.utf8)).encode(into: &output)
+                    items[key]?.encode(into: &output)
+                }
+                output.append(UInt8(ascii: "e"))
+            }
+        }
+
         case integer(Int64)
         case bytes([UInt8])
         case list([Bencode])

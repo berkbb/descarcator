@@ -34,6 +34,8 @@ extension AppModel {
         // Düz metin yapılandırma yedekleri rclone'un durum klasöründedir; rclone'un kendisi de okuyamaz.
         folders.append(rclone.stateDirectory.appendingPathComponent("config-backups", isDirectory: true))
         folders.append(sandboxDirectory)
+        // Oluşturulan torrentlerin hazırlık klasörü yalnızca transmission-create'indir (madde 5).
+        folders.append(torrentCreationDirectory)
         // Birimlerin önbelleği (sunucudaki dosyaların kopyaları) yalnızca birimlerindir.
         if kind != nil { folders.append(mountCacheDirectory) }
         if kind != .rclone { folders += [editingDirectory, quickLookDirectory, stagingDirectory] }

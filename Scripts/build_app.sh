@@ -19,7 +19,8 @@ if [ "$SIGN_IDENTITY" != "-" ]; then SIGN_ARGS+=(--options runtime --timestamp);
 
 # Motorlar: depoda olmayan (rclone, GitHub'ın 100 MB sınırını aşar) ya da eksik olan önce hazırlanır.
 [ -x "$ROOT/Vendor/aria2/aria2c" ] || "$ROOT/Scripts/build-aria2.sh"
-[ -x "$ROOT/Vendor/transmission/transmission-daemon" ] || "$ROOT/Scripts/build-transmission.sh"
+[ -x "$ROOT/Vendor/transmission/transmission-daemon" ] && [ -x "$ROOT/Vendor/transmission/transmission-create" ] \
+  || "$ROOT/Scripts/build-transmission.sh"
 [ -x "$ROOT/Vendor/rclone/rclone" ] || "$ROOT/Scripts/fetch-rclone.sh"
 
 BUILD_ARGS=(-c "$CONFIG" --package-path "$ROOT")
@@ -55,6 +56,9 @@ add_engine() {
 }
 add_engine aria2 aria2c
 add_engine transmission transmission-daemon
+# Torrent Oluştur (madde 5): Transmission'ın aracı, aynı kaynak paketinden ve aynı lisansla.
+cp "$ROOT/Vendor/transmission/transmission-create" "$APP/Contents/MacOS/transmission-create"
+codesign "${SIGN_ARGS[@]}" "$APP/Contents/MacOS/transmission-create"
 add_engine rclone rclone
 cp "$ROOT/Vendor/aria2/COPYING" "$APP/Contents/Resources/aria2-License.txt"
 cp "$ROOT/Vendor/rclone/COPYING" "$APP/Contents/Resources/rclone-License.txt"

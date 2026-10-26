@@ -19,10 +19,10 @@ universal() {
 
 [ -d "$APP" ] || { echo "✘ Paket bulunamadı: $APP" >&2; exit 1; }
 
-for binary in Descarcator aria2c transmission-daemon rclone; do
+for binary in Descarcator aria2c transmission-daemon transmission-create rclone; do
   if [ -x "$APP/Contents/MacOS/$binary" ]; then universal "$APP/Contents/MacOS/$binary"; else fail "Eksik ya da çalıştırılamaz: Contents/MacOS/$binary"; fi
 done
-for binary in aria2c transmission-daemon rclone; do
+for binary in aria2c transmission-daemon transmission-create rclone; do
   [ -x "$APP/Contents/MacOS/$binary" ] || continue
   while IFS= read -r dep; do
     [[ "$dep" == /usr/lib/* || "$dep" == /System/Library/Frameworks/* ]] || fail "$binary sistem dışı bir kütüphaneye bağlı: $dep"
@@ -33,9 +33,11 @@ ARIA2_VERSION="$(LC_ALL=C "$APP/Contents/MacOS/aria2c" --version 2>/dev/null | h
 [[ "$ARIA2_VERSION" == "aria2 version "* ]] || fail "Paketteki aria2c çalışmıyor"
 TRANSMISSION_VERSION="$(LC_ALL=C "$APP/Contents/MacOS/transmission-daemon" --version 2>&1 | head -1)"
 [[ "$TRANSMISSION_VERSION" == "transmission-daemon "* ]] || fail "Paketteki transmission-daemon çalışmıyor"
+CREATE_VERSION="$(LC_ALL=C "$APP/Contents/MacOS/transmission-create" --version 2>&1 | head -1)"
+[[ "$CREATE_VERSION" == "transmission-create "* ]] || fail "Paketteki transmission-create çalışmıyor"
 RCLONE_VERSION="$("$APP/Contents/MacOS/rclone" version 2>/dev/null | head -1)"
 [[ "$RCLONE_VERSION" == "rclone v"* ]] || fail "Paketteki rclone çalışmıyor"
-echo "▸ Motorlar: $ARIA2_VERSION · $TRANSMISSION_VERSION · $RCLONE_VERSION"
+echo "▸ Motorlar: $ARIA2_VERSION · $TRANSMISSION_VERSION · $CREATE_VERSION · $RCLONE_VERSION"
 
 for file in AppIcon.icns Descarcator-License.txt Third-Party-Notices.txt aria2-License.txt transmission-License.txt rclone-License.txt \
   aria2-SOURCE.txt transmission-SOURCE.txt rclone-SOURCE.txt; do

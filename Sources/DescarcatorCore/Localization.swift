@@ -117,6 +117,13 @@ public enum LKey: String, CaseIterable, Sendable {
     case addTorrentTitle, addTorrentQueue, addTorrentFilesSummary, addTorrentSelected, addTorrentDeselectAll
     case addTorrentNoFiles, addTorrentMagnetNote, addTorrentPrivate, addTorrentStartNow, addTorrentAdd, addTorrentSkip
     case settingsAddingTorrents, settingsStartAdded, settingsShowAddWindow, settingsShowAddWindowNote
+    // Torrent oluşturma
+    case menuCreateTorrent, createTorrentTitle, createTorrentSubtitle, createTorrentSource, createTorrentNoSource
+    case createTorrentTrackers, createTorrentTrackersNote, createTorrentComment, createTorrentPrivate
+    case createTorrentPrivateNeedsTracker, createTorrentPieceSize, createTorrentPieceAuto, createTorrentSeed
+    case createTorrentCreate, createTorrentHashing, createTorrentProgress, createTorrentDone, createTorrentFailedTitle
+    case createTorrentToolMissing, panelSaveTorrent, createTorrentSeedNote, createTorrentSeedIncompleteTitle
+    case createTorrentSeedIncomplete, createTorrentSeedChanged, createTorrentSeedBusy, createTorrentSeedNoParent
     // Bağlantı ekleme
     case addLinksTitle, addLinksSubtitle, addLinksDestination, addLinksAdd, addLinksUnsupported, linkMagnet
     case linkTorrentURL, linkTorrentFile, linkMetalink, linkWeb, linkUnsupported

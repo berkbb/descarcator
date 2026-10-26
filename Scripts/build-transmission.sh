@@ -1,7 +1,8 @@
 #!/bin/bash
-# Transmission'ın "transmission-daemon" programını resmî kaynak paketinden (github.com/transmission/transmission)
-# derleyip Vendor/transmission/ altına evrensel (arm64 + x86_64), yalnızca macOS sistem kütüphanelerine bağlı bir ikili
-# olarak koyar. Descarcator Transmission'ı bağlamaz (link etmez); daemon'u ayrı süreç olarak çalıştırır ve yerel RPC ile
+# Transmission'ın "transmission-daemon" ve "transmission-create" programlarını resmî kaynak paketinden
+# (github.com/transmission/transmission) derleyip Vendor/transmission/ altına evrensel (arm64 + x86_64), yalnızca macOS
+# sistem kütüphanelerine bağlı ikililer olarak koyar. transmission-create, uygulamanın "Torrent Oluştur" penceresi için
+# dosya ve klasörlerden .torrent üretir (madde 5); kendi kum havuzunda, ayrı bir süreç olarak çalışır. Descarcator Transmission'ı bağlamaz (link etmez); daemon'u ayrı süreç olarak çalıştırır ve yerel RPC ile
 # yönetir. (Homebrew'da bu program "transmission-cli" paketindedir.)
 #
 # Kullanım: build-transmission.sh [--version 4.1.4] [--sha256 ÖZET] [--tarball DOSYA] [--dest DIR] [--keep-work]
@@ -14,7 +15,8 @@
 #
 # Kripto: macOS CommonCrypto (ccrypto). İzleyiciler ve web tohumları: macOS libcurl. libevent, libdeflate, libnatpmp,
 # miniupnpc, dht, libpsl, libutp ve libb64 paketin içindeki kopyalarından durağan (static) derlenir. GTK, Qt, Mac
-# istemcisi, web arayüzü, yardımcı araçlar, testler ve çeviriler derlenmez.
+# istemcisi, web arayüzü, testler ve çeviriler derlenmez; yardımcı araçlardan yalnızca transmission-create derlenir
+# (edit, remote ve show yapılandırılır ama derlenmez).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -83,7 +85,7 @@ CMAKE_FLAGS=(
   "-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local;/opt/local"
   -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF
   -DCMAKE_FIND_FRAMEWORK=LAST
-  -DENABLE_DAEMON=ON -DENABLE_GTK=OFF -DENABLE_QT=OFF -DENABLE_MAC=OFF -DENABLE_CLI=OFF -DENABLE_UTILS=OFF
+  -DENABLE_DAEMON=ON -DENABLE_GTK=OFF -DENABLE_QT=OFF -DENABLE_MAC=OFF -DENABLE_CLI=OFF -DENABLE_UTILS=ON
   -DENABLE_TESTS=OFF -DENABLE_NLS=OFF -DINSTALL_DOC=OFF -DINSTALL_WEB=OFF -DREBUILD_WEB=OFF -DRUN_CLANG_TIDY=OFF
   -DENABLE_UTP=ON -DWITH_CRYPTO=ccrypto -DWITH_KQUEUE=ON -DWITH_SYSTEMD=OFF
   -DUSE_SYSTEM_EVENT2=OFF -DUSE_SYSTEM_DEFLATE=OFF -DUSE_SYSTEM_DHT=OFF -DUSE_SYSTEM_MINIUPNPC=OFF
@@ -95,9 +97,9 @@ log "cmake (arm64 + x86_64)"
 env -i PATH="$CLEAN_PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
   "$CMAKE" -S "$WORK/src" -B "$WORK/build" -G "Unix Makefiles" "${CMAKE_FLAGS[@]}" > "$WORK/cmake.log" 2>&1 \
   || { tail -40 "$WORK/cmake.log" >&2; fail "cmake başarısız (günlük: $WORK/cmake.log; --keep-work ile saklayın)"; }
-log "make transmission-daemon"
+log "make transmission-daemon transmission-create"
 env -i PATH="$CLEAN_PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
-  "$CMAKE" --build "$WORK/build" --target transmission-daemon -j "$(sysctl -n hw.ncpu)" > "$WORK/make.log" 2>&1 \
+  "$CMAKE" --build "$WORK/build" --target transmission-daemon transmission-create -j "$(sysctl -n hw.ncpu)" > "$WORK/make.log" 2>&1 \
   || { tail -40 "$WORK/make.log" >&2; fail "derleme başarısız (günlük: $WORK/make.log; --keep-work ile saklayın)"; }
 
 BINARY="$WORK/build/daemon/transmission-daemon"
@@ -113,7 +115,19 @@ codesign --verify --strict "$WORK/out/transmission-daemon"
 VERSION_LINE="$(LC_ALL=C "$WORK/out/transmission-daemon" --version 2>&1 | head -1)"
 [[ "$VERSION_LINE" == "transmission-daemon $VERSION "* ]] || fail "Beklenmeyen sürüm: $VERSION_LINE"
 
+CREATE="$WORK/build/utils/transmission-create"
+[ -x "$CREATE" ] || fail "transmission-create üretilmedi"
+cp "$CREATE" "$WORK/out/transmission-create"
+strip -x "$WORK/out/transmission-create"
+CREATE_DEPS="$(check_universal_system_only "$WORK/out/transmission-create")"
+log "transmission-create bağımlılıkları: $CREATE_DEPS"
+codesign --force --sign - "$WORK/out/transmission-create"
+codesign --verify --strict "$WORK/out/transmission-create"
+CREATE_LINE="$(LC_ALL=C "$WORK/out/transmission-create" --version 2>&1 | head -1)"
+[[ "$CREATE_LINE" == "transmission-create $VERSION "* ]] || fail "Beklenmeyen transmission-create sürümü: $CREATE_LINE"
+
 install_binary "$WORK/out/transmission-daemon" "$DEST" transmission-daemon
+install_binary "$WORK/out/transmission-create" "$DEST" transmission-create
 cp "$WORK/src/COPYING" "$DEST/COPYING"
 # COPYING yalnızca lisans seçimini anlatır; GPL metinleri ve izinli lisanslı üçüncü taraf dosyalarının lisansları ayrıca gelir.
 rm -rf "$DEST/licenses"
@@ -138,9 +152,13 @@ done
   echo "min_macos=$MIN_MACOS"
   echo "cmake_flags=${CMAKE_FLAGS[*]}"
   echo "dependencies=$DEPS"
+  echo "create_sha256=$(sha256_of "$DEST/transmission-create")"
+  echo "create_archs=$(lipo -archs "$DEST/transmission-create")"
+  echo "create_dependencies=$CREATE_DEPS"
   echo "built_with=$(xcrun clang --version | head -1); $("$CMAKE" --version | head -1)"
 } > "$DEST/SOURCE.txt"
 
 log "Hazır: $DEST/transmission-daemon ($VERSION_LINE; $(lipo -archs "$DEST/transmission-daemon"))"
+log "Hazır: $DEST/transmission-create ($CREATE_LINE; $(lipo -archs "$DEST/transmission-create"))"
 echo "STATUS=built"
 echo "VERSION=$VERSION"

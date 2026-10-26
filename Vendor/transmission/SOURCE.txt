@@ -4,9 +4,12 @@ url=https://github.com/transmission/transmission/releases/download/4.1.4/transmi
 source=https://github.com/transmission/transmission/tree/4.1.4
 package_sha256=86e7aa020cdf64826447034bc85f4d3b7c848d8c0891d9dc9b9fddfb2c805d22
 license=GPL-2.0-only or GPL-3.0-only, with the OpenSSL exception (COPYING)
-sha256=2a7bc89a9ca7151152b845a3fc676a3aa045562d9733b32986cdfe8ce9300c1a
+sha256=55762f4d8cfc445c3e2f398fe96cea7d1de3558ca3975e5edff458dd1ae542ed
 archs=x86_64 arm64
 min_macos=26.0
-cmake_flags=-DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0 -DCMAKE_OSX_SYSROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.0.sdk -DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local;/opt/local -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF -DCMAKE_FIND_FRAMEWORK=LAST -DENABLE_DAEMON=ON -DENABLE_GTK=OFF -DENABLE_QT=OFF -DENABLE_MAC=OFF -DENABLE_CLI=OFF -DENABLE_UTILS=OFF -DENABLE_TESTS=OFF -DENABLE_NLS=OFF -DINSTALL_DOC=OFF -DINSTALL_WEB=OFF -DREBUILD_WEB=OFF -DRUN_CLANG_TIDY=OFF -DENABLE_UTP=ON -DWITH_CRYPTO=ccrypto -DWITH_KQUEUE=ON -DWITH_SYSTEMD=OFF -DUSE_SYSTEM_EVENT2=OFF -DUSE_SYSTEM_DEFLATE=OFF -DUSE_SYSTEM_DHT=OFF -DUSE_SYSTEM_MINIUPNPC=OFF -DUSE_SYSTEM_NATPMP=OFF -DUSE_SYSTEM_UTP=OFF -DUSE_SYSTEM_B64=OFF -DUSE_SYSTEM_PSL=OFF
+cmake_flags=-DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0 -DCMAKE_OSX_SYSROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.0.sdk -DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local;/opt/local -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF -DCMAKE_FIND_FRAMEWORK=LAST -DENABLE_DAEMON=ON -DENABLE_GTK=OFF -DENABLE_QT=OFF -DENABLE_MAC=OFF -DENABLE_CLI=OFF -DENABLE_UTILS=ON -DENABLE_TESTS=OFF -DENABLE_NLS=OFF -DINSTALL_DOC=OFF -DINSTALL_WEB=OFF -DREBUILD_WEB=OFF -DRUN_CLANG_TIDY=OFF -DENABLE_UTP=ON -DWITH_CRYPTO=ccrypto -DWITH_KQUEUE=ON -DWITH_SYSTEMD=OFF -DUSE_SYSTEM_EVENT2=OFF -DUSE_SYSTEM_DEFLATE=OFF -DUSE_SYSTEM_DHT=OFF -DUSE_SYSTEM_MINIUPNPC=OFF -DUSE_SYSTEM_NATPMP=OFF -DUSE_SYSTEM_UTP=OFF -DUSE_SYSTEM_B64=OFF -DUSE_SYSTEM_PSL=OFF
 dependencies=/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation /System/Library/Frameworks/Foundation.framework/Versions/C/Foundation /usr/lib/libSystem.B.dylib /usr/lib/libc++.1.dylib /usr/lib/libcurl.4.dylib /usr/lib/libobjc.A.dylib
+create_sha256=43289addcdc9c4aaf14996f6a33a9a76e9fd51b2a6834f89157acab6837a489e
+create_archs=x86_64 arm64
+create_dependencies=/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation /System/Library/Frameworks/Foundation.framework/Versions/C/Foundation /usr/lib/libSystem.B.dylib /usr/lib/libc++.1.dylib /usr/lib/libcurl.4.dylib /usr/lib/libobjc.A.dylib
 built_with=Apple clang version 21.0.0 (clang-2100.3.34.2); cmake version 4.4.4
