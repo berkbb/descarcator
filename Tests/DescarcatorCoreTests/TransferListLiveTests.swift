@@ -19,8 +19,9 @@ struct TransferListLiveTests {
             try Self.payload.write(to: daemon.downloads.appendingPathComponent("etiket.bin"))
             let added = try await daemon.client.add(metainfo: torrent, directory: daemon.downloads, paused: true,
                                                     labels: ["Filmler", " Muzică ", "a,b"])
-            let read = { () async throws -> [String] in
-                try #require(try await daemon.client.torrents(hashes: [added.hash]).first.flatMap(TransmissionMapper.transfer)).labels
+            // `#require` olmadan: yeniden başlayan daemon torrenti biraz sonra listeler, `eventually` beklerken sorun kaydedilmez.
+            let read = { () async throws -> [String]? in
+                try await daemon.client.torrents(hashes: [added.hash]).first.flatMap(TransmissionMapper.transfer)?.labels
             }
             #expect(try await read() == ["Filmler", "Muzică"])
 
@@ -59,12 +60,13 @@ struct TransferListLiveTests {
         do {
             let torrent = TorrentFixture.make(name: "kaynak.bin", data: Self.payload)
             let added = try await daemon.client.add(metainfo: torrent, directory: daemon.downloads, paused: true)
-            let path = { () async throws -> String in
-                try #require(try await daemon.client.torrents(fields: ["hashString", "torrentFile"], hashes: [added.hash]).first?["torrentFile"]?.string)
+            let path = { () async throws -> String? in
+                try await daemon.client.torrents(fields: ["hashString", "torrentFile"], hashes: [added.hash]).first?["torrentFile"]?.string
             }
             let expected = daemon.configDirectory.appendingPathComponent("Torrents/\(added.hash).torrent")
-            #expect(URL(fileURLWithPath: try await path()).resolvingSymlinksInPath() == expected.resolvingSymlinksInPath())
-            #expect(try Data(contentsOf: URL(fileURLWithPath: try await path())) == torrent)
+            let reported = try #require(try await path())
+            #expect(URL(fileURLWithPath: reported).resolvingSymlinksInPath() == expected.resolvingSymlinksInPath())
+            #expect(try Data(contentsOf: URL(fileURLWithPath: reported)) == torrent)
             let session = try await daemon.client.call("session-get", ["fields": ["trash-original-torrent-files"]])
             #expect(session["trash-original-torrent-files"]?.bool == false)
             // İzleme klasörü daemon'da kapalıdır (RPC bildirmez; settings.json'da yazılıdır).
@@ -73,7 +75,7 @@ struct TransferListLiveTests {
 
             await daemon.stop()
             daemon = try await TorrentLiveTests.startDaemon(workspace, name: "files")
-            #expect(await eventually { (try? await path()).map { (try? Data(contentsOf: URL(fileURLWithPath: $0))) == torrent } == true })
+            #expect(await eventually { (try? await path()).flatMap { $0 }.map { (try? Data(contentsOf: URL(fileURLWithPath: $0))) == torrent } == true })
         } catch {
             await daemon.stop()
             throw error
