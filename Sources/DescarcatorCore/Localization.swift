@@ -92,8 +92,8 @@ public enum LKey: String, CaseIterable, Sendable {
     // Karşılama
     case welcomeTitle, welcomeSubtitle, welcomeDropHint
     // Motorlar
-    case engineRoleAria2, engineRoleTransmission, engineRoleRclone, engineRunning, engineStarting, engineStopped
-    case engineFailed, engineRestart, engineStoppedUnexpectedly
+    case engineRoleAria2, engineRoleTransmission, engineRoleRclone, engineRunning, engineStarting, enginesStarting
+    case engineStopped, engineFailed, engineRestart, engineStoppedUnexpectedly
     // Aktarım durumu
     case statusQueued, statusFetchingMetadata, statusChecking, statusDownloading, statusUploading, statusSeeding
     case statusPaused, statusCompleted, statusFailed, statusStopped, progressOf, progressRemaining, progressPeers

@@ -79,6 +79,7 @@
 "engineRoleRclone" = "SFTP, FTP, WebDAV, S3, SMB ve bulut depoları";
 "engineRunning" = "%1$@ %2$@ çalışıyor";
 "engineStarting" = "%@ başlatılıyor…";
+"enginesStarting" = "Motorlar başlatılıyor…";
 "engineStopped" = "%@ durdu";
 "engineFailed" = "%@ çalışmıyor";
 "engineRestart" = "Yeniden Başlat";

@@ -79,6 +79,7 @@
 "engineRoleRclone" = "SFTP, FTP, WebDAV, S3, SMB and cloud storage";
 "engineRunning" = "%1$@ %2$@ is running";
 "engineStarting" = "Starting %@…";
+"enginesStarting" = "Starting the engines…";
 "engineStopped" = "%@ is stopped";
 "engineFailed" = "%@ is not running";
 "engineRestart" = "Restart";

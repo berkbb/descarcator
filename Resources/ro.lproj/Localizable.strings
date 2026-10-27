@@ -79,6 +79,7 @@
 "engineRoleRclone" = "SFTP, FTP, WebDAV, S3, SMB și stocare în cloud";
 "engineRunning" = "%1$@ %2$@ rulează";
 "engineStarting" = "Se pornește %@…";
+"enginesStarting" = "Se pornesc motoarele…";
 "engineStopped" = "%@ este oprit";
 "engineFailed" = "%@ nu rulează";
 "engineRestart" = "Repornește";

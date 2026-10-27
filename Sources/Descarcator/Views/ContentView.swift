@@ -265,6 +265,16 @@ struct StatusBar: View {
                     .accessibilityLabel(detail)
             }
             Spacer()
+            // Açılışta ve yeniden başlatmada motorlar birkaç saniye başlar: bu sürede dönen bir gösterge ve kısa bir not.
+            if model.isStartingEngines {
+                HStack(spacing: 5) {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .accessibilityHidden(true)
+                    Text(settings.t(.enginesStarting))
+                }
+                .accessibilityElement(children: .combine)
+            }
             ForEach(EngineKind.allCases) { kind in
                 EngineDot(kind: kind, state: model.engineStates[kind] ?? .stopped, settings: settings)
             }

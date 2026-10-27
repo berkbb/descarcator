@@ -92,6 +92,7 @@ GROUPS = [
 ("engineRoleRclone", "SFTP, FTP, WebDAV, S3, SMB ve bulut depoları", "SFTP, FTP, WebDAV, S3, SMB and cloud storage", "SFTP, FTP, WebDAV, S3, SMB și stocare în cloud"),
 ("engineRunning", "%1$@ %2$@ çalışıyor", "%1$@ %2$@ is running", "%1$@ %2$@ rulează"),
 ("engineStarting", "%@ başlatılıyor…", "Starting %@…", "Se pornește %@…"),
+("enginesStarting", "Motorlar başlatılıyor…", "Starting the engines…", "Se pornesc motoarele…"),
 ("engineStopped", "%@ durdu", "%@ is stopped", "%@ este oprit"),
 ("engineFailed", "%@ çalışmıyor", "%@ is not running", "%@ nu rulează"),
 ("engineRestart", "Yeniden Başlat", "Restart", "Repornește"),

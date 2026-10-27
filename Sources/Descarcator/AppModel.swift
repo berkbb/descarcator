@@ -462,7 +462,8 @@ final class AppModel {
     var isDropTargeted = false
     var restartNoticeVisible = false
 
-    @ObservationIgnored private var launched = false
+    /// Açılış (motorlar, kayıtlar) tek bir yapılandırılmamış görevde yürür: çağıranın iptali onu kesmez.
+    @ObservationIgnored private var launchTask: Task<Void, Never>?
     /// Açılışın motor kısmı bitti (motorlar başladı ya da başlayamadı, bekleyen açılışlar işlendi); kestirmeler (madde 6) bunu
     /// bekler.
     @ObservationIgnored private(set) var launchFinished = false
@@ -515,9 +516,16 @@ final class AppModel {
         }
     }
 
+    /// Açılışı başlatır (ya da süren açılışı bekler). Açılış çağıranla birlikte iptal edilmez: ana pencerenin `.task`'ı
+    /// pencere yeniden kurulunca iptal edilir, ve Finder'dan bir .torrent ile açılan uygulamada (pencere öne gelir,
+    /// ekleme penceresi açılır) bu iptal üç motorun başlatılmasını da keserdi (2026-10-27 elle denemesi: motorlar boş
+    /// bir hatayla "çalışmıyor" kaldı).
     func launch() async {
-        guard !launched else { return }
-        launched = true
+        if launchTask == nil { launchTask = Task { await performLaunch() } }
+        await launchTask?.value
+    }
+
+    private func performLaunch() async {
         _ = try? PrivateFiles.directory(supportDirectory)
         // Önceki oturumdan (SIGKILL ile kapanmış uygulamadan) kalan motorlar durdurulur.
         let processFile = supportDirectory.appendingPathComponent("running-processes.json")
@@ -569,10 +577,10 @@ final class AppModel {
         startRefreshing()
         if settings.discoverNearbyServers { startNearbyDiscovery() }
         refreshLoginItemStatus()
+        launchFinished = true
         let opens = pendingOpens
         pendingOpens = []
         open(opens)
-        launchFinished = true
         // İzleme klasörü (madde 19) motorlar hazırken başlar: klasörde bekleyen dosyalar da eklenir.
         startWatchFolder()
         presentConfigEncryptionNotices()
@@ -1245,7 +1253,8 @@ final class AppModel {
 
     /// Finder'dan açılan, Dock'a ya da pencereye bırakılan dosyalar ve magnet bağlantıları.
     func open(_ urls: [URL]) {
-        guard launched else {
+        // Motorlar başlarken gelen dosyalar ve bağlantılar açılış bitince açılır: ekleme penceresi motorsuz açılmaz.
+        guard launchFinished else {
             pendingOpens += urls
             return
         }
@@ -1706,6 +1715,16 @@ final class AppModel {
     func count(for filter: TransferFilter) -> Int { transfers.lazy.filter(filter.matches).count }
 
     var activeCount: Int { transfers.lazy.filter { $0.status.isActive }.count }
+
+    /// Bir motor başlıyor ya da açılış motorlara henüz gelmedi (durum yok).
+    var isStartingEngines: Bool {
+        EngineKind.allCases.contains { kind in
+            switch engineStates[kind] {
+            case .starting, nil: true
+            default: false
+            }
+        }
+    }
 
     var combinedFraction: Double? { TransferMath.combinedFraction(transfers) }
 
@@ -2596,7 +2615,7 @@ final class AppModel {
     /// rclone.conf diskte değişti ya da uygulama etkinleşti: durum ve bağlantı listesi yenilenir (rclone rcd değişen
     /// dosyayı kendisi yeniden okur).
     func rcloneConfigChanged() async {
-        guard launched, !isTerminating else { return }
+        guard launchTask != nil, !isTerminating else { return }
         rcloneConfigState = RcloneConfigFile.state(of: settings.rcloneConfigURL)
         await refreshRemotes()
     }
