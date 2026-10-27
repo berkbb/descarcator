@@ -201,6 +201,17 @@ final class AppModel {
     @ObservationIgnored let supportDirectory: URL
     @ObservationIgnored private let store: TransferRecordStore
 
+    // MARK: Günlükler (madde 51, 25)
+    /// Uygulamanın günlük klasörü (`~/Library/Logs/Descarcator`; testlerde destek klasörünün içinde). Motorlar buraya hiç
+    /// yazmaz ve buradan okuyamaz: satırları uygulama arındırıp yazar.
+    @ObservationIgnored let logDirectory: URL
+    /// Her motorun arındırılmış çıktısı (son satırlar; ayrıntılı günlük açıkken dosyaya da yazılır). Motor yeniden başlasa
+    /// da aynı defter sürer.
+    @ObservationIgnored let engineLogs: [EngineKind: EngineLogBook] =
+        Dictionary(uniqueKeysWithValues: EngineKind.allCases.map { ($0, EngineLogBook(engine: $0)) })
+    /// Bir klasörü Finder'da gösterir (testler Finder'ı açmadan kaydeder).
+    @ObservationIgnored var revealInFinder: (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
+
     // MARK: Aktarımlar
     private(set) var transfers: [Transfer] = []
     @ObservationIgnored var records: [TransferID: TransferRecord] = [:]
@@ -422,12 +433,17 @@ final class AppModel {
     static let activeInterval: Duration = .seconds(1)
     static let idleInterval: Duration = .seconds(3)
 
-    init(settings: AppSettings = .shared, supportDirectory: URL? = nil, keychain: RcloneKeychain = RcloneKeychain()) {
+    /// - Parameter logDirectory: Günlük klasörü; verilmezse destek klasörü verildiyse onun `Logs` klasörü (testler),
+    ///   yoksa `~/Library/Logs/Descarcator`.
+    init(settings: AppSettings = .shared, supportDirectory: URL? = nil, keychain: RcloneKeychain = RcloneKeychain(),
+         logDirectory: URL? = nil) {
         self.settings = settings
         self.keychain = keychain
         let base = supportDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Descarcator", isDirectory: true)
         self.supportDirectory = base
+        self.logDirectory = logDirectory ?? (supportDirectory.map { $0.appendingPathComponent("Logs", isDirectory: true) }
+            ?? FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Logs/Descarcator", isDirectory: true))
         aria2 = Aria2Service(stateDirectory: base.appendingPathComponent("aria2", isDirectory: true))
         transmission = TransmissionService(configDirectory: base.appendingPathComponent("transmission", isDirectory: true))
         rclone = RcloneService(stateDirectory: base.appendingPathComponent("rclone", isDirectory: true))
@@ -473,6 +489,8 @@ final class AppModel {
             records[id]?.rclone?.jobID = nil
         }
         rebuildTransfers()
+        // Ayrıntılı günlük açıksa dosyalar motorlardan önce bağlanır (madde 51).
+        applyLogFiles()
         // Sistem vekil sunucusu (madde 48) motorlar başlamadan okunur.
         await refreshSystemProxy(force: true)
         // Alternatif hız zamanlaması motorlar başlamadan hesaplanır: motorlar ilk açılışta doğru sınırlarla başlar.
@@ -532,13 +550,15 @@ final class AppModel {
             // Ağ ayarları (vekil sunucu, zaman aşımları; madde 48, 49) başlatmada verilir ve saklanır: değişince motor
             // boşalınca yeniden başlatılır (`restartEnginesForNetworkChanges`).
             let network = networkConfiguration(for: kind)
+            // Ayrıntılı günlük (madde 51) de başlatmada verilir; çıktı her durumda arındırılıp motorun defterine yazılır.
+            let logging = engineLogging(for: kind, verbose: network.verboseLog)
             switch kind {
             case .aria2:
                 var aria2Settings = settings.aria2Settings
                 aria2Settings.proxy = network.proxy
                 aria2Settings.timeouts = network.aria2Timeouts ?? .standard
                 version = try await aria2.start(executable: info.url, downloadDirectory: settings.downloadDirectory,
-                                                settings: aria2Settings, sandbox: sandboxSetup(for: .aria2), onExit: onExit)
+                                                settings: aria2Settings, sandbox: sandboxSetup(for: .aria2), logging: logging, onExit: onExit)
                 activeSandboxes[.aria2] = await aria2.sandbox
             case .transmission:
                 // Her açılışta rastgele kapı (madde 17): uygulama boş bir kapı seçer; motor bu oturumda yeniden başlasa da (kum
@@ -547,7 +567,7 @@ final class AppModel {
                 if settings.peerPortRandomOnStart { transmissionSettings.peerPort = activePeerPort ?? PeerPort.random() }
                 version = try await transmission.start(executable: info.url, downloadDirectory: settings.downloadDirectory,
                                                        settings: transmissionSettings, sandbox: sandboxSetup(for: .transmission),
-                                                       environment: network.environment, onExit: onExit)
+                                                       environment: network.environment, logging: logging, onExit: onExit)
                 activeSandboxes[.transmission] = await transmission.sandbox
                 activePeerPort = try? await transmission.client?.peerPort()
                 blocklistRules = try? await transmission.client?.blocklistSize()
@@ -557,7 +577,7 @@ final class AppModel {
                 await prepareRcloneSandbox(passwordCommand: passwordCommand)
                 version = try await rclone.start(executable: info.url, configFile: settings.rcloneConfigURL,
                                                  passwordCommand: passwordCommand, sandbox: sandboxSetup(for: .rclone),
-                                                 network: network.rclone ?? RcloneNetwork(), onExit: onExit)
+                                                 network: network.rclone ?? RcloneNetwork(), logging: logging, onExit: onExit)
                 activeSandboxes[.rclone] = await rclone.sandbox
                 watchRcloneConfig()
             }
@@ -651,6 +671,8 @@ final class AppModel {
         async let transmissionStopped: Void = transmission.stop()
         async let rcloneStopped: Void = rclone.stop()
         _ = await (volumesUnmounted, aria2Stopped, transmissionStopped, rcloneStopped)
+        // Günlük dosyaları kapatılır (motorların son satırları yazıldı).
+        for book in engineLogs.values { book.currentFile?.close() }
     }
 
     // MARK: - Yenileme

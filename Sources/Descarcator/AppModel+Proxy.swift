@@ -22,6 +22,9 @@ struct EngineNetworkConfiguration: Equatable {
     var environment: [String: String] = [:]
     /// rclone rcd: ortam değişkenleri ya da parolalı `HTTPProxy`.
     var rclone: RcloneNetwork?
+    /// Ayrıntılı günlük (madde 51; her motor). Ağ ayarı değildir ama aynı kuralla uygulanır: motor boşalınca yeniden
+    /// başlatılır.
+    var verboseLog = false
 }
 
 // MARK: - Sistem vekil sunucusu (madde 48)
@@ -77,11 +80,13 @@ extension AppModel {
 
     /// Motorun şu an istenen ağ ayarları.
     func networkConfiguration(for kind: EngineKind) -> EngineNetworkConfiguration {
-        switch kind {
+        var configuration = switch kind {
         case .aria2: EngineNetworkConfiguration(proxy: engineProxy, aria2Timeouts: settings.aria2Timeouts.clamped)
         case .transmission: EngineNetworkConfiguration(environment: engineProxy?.environment ?? [:])
         case .rclone: EngineNetworkConfiguration(rclone: RcloneNetwork(proxy: engineProxy, timeouts: settings.rcloneTimeouts.clamped))
         }
+        configuration.verboseLog = settings.verboseEngineLogs
+        return configuration
     }
 
     /// Finder birimlerinin ortam değişkenleri (parolasız vekil sunucu).

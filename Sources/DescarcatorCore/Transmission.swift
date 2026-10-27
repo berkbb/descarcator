@@ -326,6 +326,11 @@ public enum TransmissionMapper {
 /// transmission-daemon ayarları (settings.json). Daemon dosyayı kapanırken yeniden yazar; uygulama her açılışta kendi
 /// değerlerini (RPC kapısı, parola, klasörler) üzerine yazar. Çalışırken değişen ayarlar `session-set` ile gönderilir.
 public enum TransmissionConfiguration {
+    /// Günlük düzeyleri (4.1.4: 0 kapalı, 1 critical, 2 error, 3 warn, 4 info, 5 debug, 6 trace). `trace` izleyici
+    /// adreslerini passkey'leriyle yazar ve çok gürültülüdür; ayrıntılı günlük `debug` kullanır (madde 51).
+    public static let errorMessageLevel = 2
+    public static let debugMessageLevel = 5
+
     public enum Encryption: Int, Codable, CaseIterable, Sendable {
         case allowed = 0
         case preferred = 1
@@ -465,8 +470,10 @@ public enum TransmissionConfiguration {
     }
 
     /// settings.json içeriği: var olan dosyanın değerleri korunur, uygulamanın değerleri üzerine yazılır.
+    /// - Parameter verboseLog: Ayrıntılı günlük (madde 51): `message-level` 5 (`debug`), yoksa 2 (`error`). Daemon
+    ///   `--foreground` ile günlüğü standart hataya yazar; günlük dosyası (`--logfile`) hiçbir zaman verilmez.
     public static func settings(existing: JSONValue?, port: UInt16, user: String, password: String,
-                                downloadDirectory: URL, settings: Settings) -> JSONValue {
+                                downloadDirectory: URL, settings: Settings, verboseLog: Bool = false) -> JSONValue {
         var values = existing?.object ?? [:]
         // 4.1'in `proxy_url` ayarı ortam değişkenlerinin yerine geçer ve daemon onu kapanırken bu dosyaya yazar (bir parola
         // diskte kalırdı): uygulama vekil sunucuyu yalnızca ortam değişkenleriyle verir (madde 48).
@@ -496,7 +503,8 @@ public enum TransmissionConfiguration {
             "script-torrent-done-enabled": false,
             "script-torrent-done-seeding-enabled": false,
             "umask": "022",
-            "message-level": 2,
+            // Daemon `--log-level` ile verilen düzeyi de bu anahtara yazar; her açılışta yeniden belirlenir.
+            "message-level": .number(Double(verboseLog ? debugMessageLevel : errorMessageLevel)),
             "ratio-limit-enabled": .bool(settings.seedRatioLimit != nil),
             "ratio-limit": .number(max(0, settings.seedRatioLimit ?? 2)),
             "encryption": .number(Double(settings.encryption.rawValue)),
@@ -560,7 +568,7 @@ public actor TransmissionService {
     /// - Parameter environment: Ek ortam değişkenleri: vekil sunucu (`http_proxy`, `https_proxy`, `no_proxy`; libcurl
     ///   izleyicilere, web tohumlarına ve torrent adreslerine bunlarla gider; madde 48). Hiçbir zaman parola içermez.
     public func start(executable: URL, downloadDirectory: URL, settings: TransmissionConfiguration.Settings, sandbox setup: SandboxSetup?,
-                      environment extra: [String: String] = [:],
+                      environment extra: [String: String] = [:], logging: EngineLogging = EngineLogging(),
                       onExit: @escaping @Sendable (String) -> Void) async throws -> String {
         await stop()
         try PrivateFiles.directory(configDirectory)
@@ -571,6 +579,7 @@ public actor TransmissionService {
         }
         let user = "descarcator"
         let password = Secret.token()
+        let scrubber = LogScrubber(secrets: [password] + logging.secrets)
         let configDirectory = self.configDirectory
         let transport = self.transport
         let settingsFile = configDirectory.appendingPathComponent("settings.json")
@@ -579,14 +588,14 @@ public actor TransmissionService {
                 let existing = (try? Data(contentsOf: settingsFile)).flatMap { try? JSONValue.decode($0) }
                 let values = TransmissionConfiguration.settings(
                     existing: existing, port: port, user: user, password: password,
-                    downloadDirectory: downloadDirectory, settings: settings
+                    downloadDirectory: downloadDirectory, settings: settings, verboseLog: logging.verbose
                 )
                 try PrivateFiles.write(try values.data(), to: settingsFile)
                 return EngineProcess(
                     executableURL: executable,
-                    arguments: ["--foreground", "--config-dir", configDirectory.path, "--log-level=error"],
+                    arguments: ["--foreground", "--config-dir", configDirectory.path, "--log-level=\(logging.verbose ? "debug" : "error")"],
                     environment: EngineProcess.baseEnvironment(extra: extra.merging(["TRANSMISSION_HOME": configDirectory.path]) { _, own in own }),
-                    workingDirectory: configDirectory, sandbox: launch
+                    workingDirectory: configDirectory, sandbox: launch, scrubber: scrubber, logBook: logging.book
                 )
             },
             makeClient: { TransmissionClient(port: $0, user: user, password: password, transport: transport) },

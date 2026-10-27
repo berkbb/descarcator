@@ -1041,6 +1041,12 @@ GROUPS = [
 ("settingsTimeoutsReset", "Varsayılanları Geri Yükle", "Restore Defaults", "Restabilește valorile implicite"),
 ("settingsNetworkRestartPending", "Değişiklik, motor boşalınca uygulanır: %@", "The change applies once the engine is idle: %@", "Modificarea se aplică după ce motorul devine inactiv: %@"),
 ]),
+("Günlükler ve istatistikler", [
+("settingsLogs", "Günlükler", "Logs", "Jurnale"),
+("settingsVerboseLogs", "Ayrıntılı motor günlüğü", "Verbose engine logs", "Jurnale detaliate ale motoarelor"),
+("settingsVerboseLogsNote", "Kapalıyken motorlar yalnızca hataları yazar. Açıkken aria2, Transmission ve rclone hata ayıklama düzeyinde çalışır ve satırları Descarcator'ın günlük klasörüne yazılır; klasör toplam %@ ile sınırlıdır, en eski dosyalar silinir. Parolalar, anahtarlar, belirteçler, çerezler ve izleyici passkey'leri her satırdan yazılmadan önce silinir. Ayar değişince her motor boşaldığında yeniden başlar.", "When off, the engines log errors only. When on, aria2, Transmission and rclone run at debug level and their lines are written to Descarcator's log folder, limited to %@ in total (the oldest files are removed). Passwords, keys, tokens, cookies and tracker passkeys are removed from every line before it is written. When the setting changes, each engine restarts once it is idle.", "Când este dezactivat, motoarele înregistrează doar erorile. Când este activat, aria2, Transmission și rclone rulează la nivel de depanare, iar liniile lor sunt scrise în dosarul de jurnale al Descarcator, limitat la %@ în total (cele mai vechi fișiere sunt șterse). Parolele, cheile, tokenurile, cookie-urile și cheile de acces ale trackerelor sunt eliminate din fiecare linie înainte de a fi scrisă. Când setarea se schimbă, fiecare motor repornește după ce devine inactiv."),
+("settingsLogFolder", "Günlük klasörü", "Log folder", "Dosar de jurnale"),
+]),
 ]
 
 INFO_PLIST = {

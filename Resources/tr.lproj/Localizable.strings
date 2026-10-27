@@ -967,3 +967,7 @@
 "settingsTimeoutsNote" = "Varsayılanlar motorların şimdiye kadarki değerleridir. Değişiklik, motor boşalınca yeniden başlatılarak uygulanır. rclone her isteği (bağlantı, okuma, yazma) istek yeniden denemeleri kadar yineler; iki yönlü eşitleme yeniden denemeleri ve aradaki bekleme yalnızca iki yönlü eşitlemede kullanılır. Transmission'ın izleyici zaman aşımları sabittir; Finder birimleri rclone'un kendi değerlerini kullanır.";
 "settingsTimeoutsReset" = "Varsayılanları Geri Yükle";
 "settingsNetworkRestartPending" = "Değişiklik, motor boşalınca uygulanır: %@";
+"settingsLogs" = "Günlükler";
+"settingsVerboseLogs" = "Ayrıntılı motor günlüğü";
+"settingsVerboseLogsNote" = "Kapalıyken motorlar yalnızca hataları yazar. Açıkken aria2, Transmission ve rclone hata ayıklama düzeyinde çalışır ve satırları Descarcator'ın günlük klasörüne yazılır; klasör toplam %@ ile sınırlıdır, en eski dosyalar silinir. Parolalar, anahtarlar, belirteçler, çerezler ve izleyici passkey'leri her satırdan yazılmadan önce silinir. Ayar değişince her motor boşaldığında yeniden başlar.";
+"settingsLogFolder" = "Günlük klasörü";

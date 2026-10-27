@@ -967,3 +967,7 @@
 "settingsTimeoutsNote" = "The defaults are the values the engines used so far. A change applies when the engine is idle, by restarting it. rclone repeats every request (connecting, reading, writing) up to the request retries; two-way sync retries and the wait between them are used by two-way sync only. Transmission's tracker timeouts are fixed; Finder volumes use rclone's own values.";
 "settingsTimeoutsReset" = "Restore Defaults";
 "settingsNetworkRestartPending" = "The change applies once the engine is idle: %@";
+"settingsLogs" = "Logs";
+"settingsVerboseLogs" = "Verbose engine logs";
+"settingsVerboseLogsNote" = "When off, the engines log errors only. When on, aria2, Transmission and rclone run at debug level and their lines are written to Descarcator's log folder, limited to %@ in total (the oldest files are removed). Passwords, keys, tokens, cookies and tracker passkeys are removed from every line before it is written. When the setting changes, each engine restarts once it is idle.";
+"settingsLogFolder" = "Log folder";

@@ -306,4 +306,6 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsConnectTimeout, settingsIdleTimeout, settingsTries, settingsRetryWait, settingsLowLevelRetries
     case settingsRetries, settingsRetrySleep, settingsTimeoutsNote, settingsTimeoutsReset
     case settingsNetworkRestartPending
+    // Günlükler ve istatistikler
+    case settingsLogs, settingsVerboseLogs, settingsVerboseLogsNote, settingsLogFolder
 }

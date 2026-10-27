@@ -888,6 +888,7 @@ struct EngineSettings: View {
                     }
                 }
             }
+            LogSettingsSection(model: model, settings: settings)
             Section {
                 Label {
                     Text(settings.t(.settingsEngineSandboxNote))

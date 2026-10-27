@@ -6,6 +6,8 @@ import Security
 /// Uzun süre çalışan bir motor süreci (aria2c, transmission-daemon, rclone rcd).
 ///
 /// - Çıktı borular üzerinden sürekli okunur (dolup motoru durdurmasın); yalnızca son `tailLimit` bayt tanı için saklanır.
+///   Her satır saklanmadan önce `LogScrubber`'dan geçer (madde 51): son çıktı, İleti Günlüğü ve ayrıntılı günlük dosyası
+///   aynı arındırılmış satırlardır; ham çıktı hiçbir yerde tutulmaz.
 /// - Süreç `ChildProcessGuard`'a kaydedilir: uygulama çökse ya da sonlandırılsa da motor yetim kalmaz.
 /// - Gizli bilgiler (RPC parolaları) komut satırında değil, 0600 izinli yapılandırma dosyalarında ya da ortam
 ///   değişkenlerinde verilir: komut satırı `ps` ile her kullanıcıya görünür.
@@ -17,12 +19,18 @@ public final class EngineProcess: @unchecked Sendable {
     /// yerinde çalıştırır (`execvp`): PID motorundur, `ChildProcessGuard` gerçek motoru izler.
     public let sandboxProfile: URL?
     public let sandboxLauncher: URL
+    /// Satırları arındırır (RPC parolası gibi bilinen değerler ve genel kurallar).
+    public let scrubber: LogScrubber
+    /// Arındırılmış satırların defteri (motorlar; yardımcı süreçlerde nil).
+    public let logBook: EngineLogBook?
 
     private let process = Process()
     private let stdoutPipe = Pipe()
     private let stderrPipe = Pipe()
     private let lock = NSLock()
     private var tail = Data()
+    /// Henüz satır sonu gelmemiş çıktı (1 standart çıktı, 2 standart hata), arındırılmış.
+    private var pending: [Int: String] = [:]
     private var exitHandler: (@Sendable (Int32) -> Void)?
     private var exited = false
     private var exitStatus: Int32 = 0
@@ -33,8 +41,11 @@ public final class EngineProcess: @unchecked Sendable {
     public static let terminateGracePeriod: TimeInterval = 8
 
     public init(executableURL: URL, arguments: [String], environment: [String: String], workingDirectory: URL? = nil,
-                sandboxProfile: URL? = nil, sandboxLauncher: URL = EngineSandbox.launcher) {
+                sandboxProfile: URL? = nil, sandboxLauncher: URL = EngineSandbox.launcher,
+                scrubber: LogScrubber = LogScrubber(), logBook: EngineLogBook? = nil) {
         self.executableURL = executableURL
+        self.scrubber = scrubber
+        self.logBook = logBook
         self.arguments = arguments
         self.environment = environment
         self.sandboxProfile = sandboxProfile
@@ -107,8 +118,8 @@ public final class EngineProcess: @unchecked Sendable {
         let pid = process.processIdentifier
         ChildProcessGuard.register(pid, name: executableURL.lastPathComponent)
         if !process.isRunning { ChildProcessGuard.unregister(pid) }
-        startReader(stdoutPipe)
-        startReader(stderrPipe)
+        startReader(stdoutPipe, stream: 1)
+        startReader(stderrPipe, stream: 2)
     }
 
     /// Servisin elindeki önceki süreç (aynı anda iki başlatma: aktör beklerken yeniden girildi) durdurulur; beklenmedik
@@ -129,7 +140,10 @@ public final class EngineProcess: @unchecked Sendable {
 
     /// Son çıktı (tanı için); görünmez karakterler gösterilirken `OpenSafety.visibleName` ile görünür yapılır.
     public var outputTail: String {
-        lock.withLock { String(decoding: tail, as: UTF8.self) }
+        lock.withLock {
+            let partial = pending.keys.sorted().compactMap { pending[$0] }.map { $0 + "\n" }.joined()
+            return String(decoding: tail, as: UTF8.self) + partial
+        }
     }
 
     /// Çıktının son birkaç anlamlı satırı.
@@ -165,24 +179,35 @@ public final class EngineProcess: @unchecked Sendable {
         return !process.isRunning
     }
 
-    private func startReader(_ pipe: Pipe) {
+    private func startReader(_ pipe: Pipe, stream: Int) {
         let handle = pipe.fileHandleForReading
         let thread = Thread { [weak self] in
+            var splitter = LineSplitter()
             while true {
                 let data = handle.availableData
                 if data.isEmpty { break }
-                self?.append(data)
+                let lines = splitter.feed(data)
+                self?.append(lines, pending: splitter.pending, stream: stream)
             }
+            self?.append(splitter.flush(), pending: nil, stream: stream)
         }
         thread.name = "EngineProcess.reader"
         thread.start()
     }
 
-    private func append(_ data: Data) {
+    /// Satırlar arındırılır, son çıktıya ve deftere eklenir; yarım satır yalnızca son çıktıda (arındırılmış) görünür.
+    private func append(_ lines: [String], pending partial: String?, stream: Int) {
+        let scrubbed = lines.map(scrubber.scrub)
+        let shownPartial = partial.map(scrubber.scrub)
         lock.withLock {
-            tail.append(data)
+            for line in scrubbed {
+                tail.append(Data(line.utf8))
+                tail.append(0x0A)
+            }
             if tail.count > Self.tailLimit { tail = Data(tail.suffix(Self.tailLimit)) }
+            pending[stream] = shownPartial
         }
+        logBook?.append(scrubbed)
     }
 }
 

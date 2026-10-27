@@ -124,6 +124,7 @@ final class AppSettings {
         static let rcloneRetries = "rcloneRetries"
         static let rcloneLowLevelRetries = "rcloneLowLevelRetries"
         static let rcloneRetrySleep = "rcloneRetrySleep"
+        static let verboseEngineLogs = "verboseEngineLogs"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -138,7 +139,7 @@ final class AppSettings {
             transferExclusionsEnabled, transferExclusionPatterns, altSpeedEnabled, altDownloadLimitKB, altUploadLimitKB,
             altSpeedScheduled, altSpeedDays, altSpeedStart, altSpeedEnd, useSystemProxy,
             aria2ConnectTimeout, aria2Timeout, aria2MaxTries, aria2RetryWait, rcloneConnectTimeout, rcloneTimeout, rcloneRetries,
-            rcloneLowLevelRetries, rcloneRetrySleep,
+            rcloneLowLevelRetries, rcloneRetrySleep, verboseEngineLogs,
         ]
     }
 
@@ -195,6 +196,10 @@ final class AppSettings {
 
     /// macOS'in vekil sunucu ayarları motorlara verilir (madde 48; varsayılan açık, Safari gibi).
     var useSystemProxy: Bool { didSet { defaults.set(useSystemProxy, forKey: Key.useSystemProxy) } }
+
+    /// Ayrıntılı motor günlüğü (madde 51; varsayılan kapalı): motorlar ayrıntılı düzeyde çalışır, arındırılmış satırlar
+    /// uygulamanın günlük klasörüne yazılır. Değişince motorlar boşaldıklarında yeniden başlar.
+    var verboseEngineLogs: Bool { didSet { defaults.set(verboseEngineLogs, forKey: Key.verboseEngineLogs) } }
 
     /// Zaman aşımları ve yeniden denemeler (madde 49; saniye). Varsayılanlar motorların önceki değerleridir.
     var aria2ConnectTimeout: Int { didSet { defaults.set(aria2ConnectTimeout, forKey: Key.aria2ConnectTimeout) } }
@@ -383,6 +388,7 @@ final class AppSettings {
         altSpeedStart = Self.clamp(defaults.object(forKey: Key.altSpeedStart) as? Int ?? SpeedSchedule.defaultStart, SpeedSchedule.minuteRange)
         altSpeedEnd = Self.clamp(defaults.object(forKey: Key.altSpeedEnd) as? Int ?? SpeedSchedule.defaultEnd, SpeedSchedule.minuteRange)
         useSystemProxy = defaults.object(forKey: Key.useSystemProxy) as? Bool ?? false
+        verboseEngineLogs = defaults.object(forKey: Key.verboseEngineLogs) as? Bool ?? false
         func stored(_ key: String, _ fallback: Int, _ range: ClosedRange<Int>) -> Int { Self.clamp(defaults.object(forKey: key) as? Int ?? fallback, range) }
         aria2ConnectTimeout = stored(Key.aria2ConnectTimeout, Aria2Timeouts.standard.connectTimeout, Aria2Timeouts.connectTimeoutRange)
         aria2Timeout = stored(Key.aria2Timeout, Aria2Timeouts.standard.timeout, Aria2Timeouts.timeoutRange)
@@ -484,6 +490,7 @@ final class AppSettings {
         altSpeedStart = SpeedSchedule.defaultStart
         altSpeedEnd = SpeedSchedule.defaultEnd
         useSystemProxy = false
+        verboseEngineLogs = false
         resetTimeouts()
         startAddedTorrents = true
         showAddTorrentWindow = true

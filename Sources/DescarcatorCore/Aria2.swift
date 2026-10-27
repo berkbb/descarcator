@@ -297,8 +297,11 @@ public enum Aria2Configuration {
     /// Yapılandırma metni. Değerlerde satır sonu bulunamaz (yeni bir seçenek eklenemesin).
     /// - Parameter includeProxyCredentials: Vekil sunucu parolası da yazılır (yalnızca aria2'yi başlatırken; hemen
     ///   ardından `scrubCredentials`).
+    /// - Parameter verboseLog: Ayrıntılı günlük (madde 51): `log=-` ile standart çıktıya, `log-level=debug`. aria2 hiçbir
+    ///   zaman günlük dosyası yazmaz; uygulama satırları arındırıp kendi günlük klasörüne yazar.
     public static func text(port: UInt16, secret: String, downloadDirectory: URL, session: URL, sessionExists: Bool,
-                            parentPID: Int32, settings: Settings, includeProxyCredentials: Bool = false) throws -> String {
+                            parentPID: Int32, settings: Settings, includeProxyCredentials: Bool = false,
+                            verboseLog: Bool = false) throws -> String {
         let settings = settings.clamped
         var options: [(String, String)] = [
             ("enable-rpc", "true"),
@@ -344,6 +347,8 @@ public enum Aria2Configuration {
             ("summary-interval", "0"),
             ("console-log-level", "error"),
         ]
+        // `quiet` yalnızca konsol iletilerini kapatır; `log=-` günlüğü standart çıktıya yazar (1.37.0'da denendi).
+        if verboseLog { options += [("log", "-"), ("log-level", "debug")] }
         if sessionExists { options.append(("input-file", session.path)) }
         // Vekil sunucu (madde 48): aria2 kullanıcının ortam değişkenlerini görmez (`baseEnvironment`), yalnızca bunları.
         options += settings.proxy?.aria2Options(includeCredentials: includeProxyCredentials) ?? []
@@ -378,7 +383,9 @@ public actor Aria2Service {
     ///   - sandbox: Kum havuzu (madde 1): aria2 yalnızca durum klasörüne, indirme klasörüne ve verilen klasörlere
     ///     yazabilir, kişisel veri klasörlerini okuyamaz, başka program çalıştıramaz. nil: kum havuzu yok.
     ///   - onExit: Motor beklenmedik biçimde kapanırsa çağrılır (son çıktı satırlarıyla).
+    ///   - logging: Ayrıntılı günlük ve arındırılmış çıktının defteri (madde 51); RPC simgesi her satırdan silinir.
     public func start(executable: URL, downloadDirectory: URL, settings: Aria2Configuration.Settings, sandbox setup: SandboxSetup?,
+                      logging: EngineLogging = EngineLogging(),
                       onExit: @escaping @Sendable (String) -> Void) async throws -> String {
         await stop()
         try PrivateFiles.directory(stateDirectory)
@@ -388,6 +395,7 @@ public actor Aria2Service {
                                       temporaryDirectory: stateDirectory.appendingPathComponent("tmp", isDirectory: true), setup: $0)
         }
         let secret = Secret.token()
+        let scrubber = LogScrubber(secrets: [secret] + logging.secrets)
         let session = self.session
         let configuration = self.configuration
         let stateDirectory = self.stateDirectory
@@ -399,12 +407,14 @@ public actor Aria2Service {
                     let text = try Aria2Configuration.text(
                         port: port, secret: secret, downloadDirectory: downloadDirectory, session: session,
                         sessionExists: FileManager.default.fileExists(atPath: session.path),
-                        parentPID: ProcessInfo.processInfo.processIdentifier, settings: settings, includeProxyCredentials: true
+                        parentPID: ProcessInfo.processInfo.processIdentifier, settings: settings, includeProxyCredentials: true,
+                        verboseLog: logging.verbose
                     )
                     try PrivateFiles.write(Data(text.utf8), to: configuration)
                     return EngineProcess(
                         executableURL: executable, arguments: ["--conf-path=\(configuration.path)"],
-                        environment: EngineProcess.baseEnvironment(), workingDirectory: stateDirectory, sandbox: launch
+                        environment: EngineProcess.baseEnvironment(), workingDirectory: stateDirectory, sandbox: launch,
+                        scrubber: scrubber, logBook: logging.book
                     )
                 },
                 makeClient: { Aria2Client(port: $0, secret: secret, transport: transport) },

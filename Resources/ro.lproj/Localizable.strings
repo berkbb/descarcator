@@ -967,3 +967,7 @@
 "settingsTimeoutsNote" = "Valorile implicite sunt cele folosite de motoare până acum. O modificare se aplică atunci când motorul este inactiv, prin repornirea lui. rclone repetă fiecare cerere (conectare, citire, scriere) de cel mult atâtea ori câte reîncercări ale cererilor sunt setate; reîncercările sincronizării în ambele sensuri și așteptarea dintre ele sunt folosite doar de sincronizarea în ambele sensuri. Expirările trackerelor din Transmission sunt fixe; volumele Finder folosesc valorile proprii ale rclone.";
 "settingsTimeoutsReset" = "Restabilește valorile implicite";
 "settingsNetworkRestartPending" = "Modificarea se aplică după ce motorul devine inactiv: %@";
+"settingsLogs" = "Jurnale";
+"settingsVerboseLogs" = "Jurnale detaliate ale motoarelor";
+"settingsVerboseLogsNote" = "Când este dezactivat, motoarele înregistrează doar erorile. Când este activat, aria2, Transmission și rclone rulează la nivel de depanare, iar liniile lor sunt scrise în dosarul de jurnale al Descarcator, limitat la %@ în total (cele mai vechi fișiere sunt șterse). Parolele, cheile, tokenurile, cookie-urile și cheile de acces ale trackerelor sunt eliminate din fiecare linie înainte de a fi scrisă. Când setarea se schimbă, fiecare motor repornește după ce devine inactiv.";
+"settingsLogFolder" = "Dosar de jurnale";

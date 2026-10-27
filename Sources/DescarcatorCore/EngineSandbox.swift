@@ -462,10 +462,10 @@ public struct SandboxLaunch: Sendable {
 extension EngineProcess {
     /// Kum havuzunda (verildiyse) başlatılacak motor süreci.
     convenience init(executableURL: URL, arguments: [String], environment: [String: String], workingDirectory: URL?,
-                     sandbox launch: SandboxLaunch?) {
+                     sandbox launch: SandboxLaunch?, scrubber: LogScrubber = LogScrubber(), logBook: EngineLogBook? = nil) {
         self.init(executableURL: executableURL, arguments: arguments, environment: launch?.environment(environment) ?? environment,
                   workingDirectory: workingDirectory, sandboxProfile: launch?.profile,
-                  sandboxLauncher: launch?.launcher ?? EngineSandbox.launcher)
+                  sandboxLauncher: launch?.launcher ?? EngineSandbox.launcher, scrubber: scrubber, logBook: logBook)
     }
 }
 

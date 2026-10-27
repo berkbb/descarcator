@@ -765,7 +765,7 @@ public actor RcloneService {
     ///     öğeleri okur) ama kişisel veri klasörleri yasaktır. Parola komutu için yalnızca `/usr/bin/security` çalışabilir.
     ///     nil: kum havuzu yok.
     public func start(executable: URL, configFile: URL, passwordCommand: String? = nil, sandbox setup: SandboxSetup?,
-                      network: RcloneNetwork = RcloneNetwork(),
+                      network: RcloneNetwork = RcloneNetwork(), logging: EngineLogging = EngineLogging(),
                       onExit: @escaping @Sendable (String) -> Void) async throws -> String {
         await stop()
         try PrivateFiles.directory(stateDirectory)
@@ -782,6 +782,8 @@ public actor RcloneService {
         }
         let user = "descarcator"
         let password = Secret.token()
+        // rc parolası DEBUG düzeyinde ortam değişkeninden okunurken yazılır; vekil sunucu parolası `logging.secrets`'tadır.
+        let scrubber = LogScrubber(secrets: [password] + logging.secrets)
         let stateDirectory = self.stateDirectory
         let transport = self.transport
         let started = try await EngineLaunch.start(
@@ -789,10 +791,10 @@ public actor RcloneService {
                 EngineProcess(
                     executableURL: executable,
                     arguments: Self.arguments(port: port, configFile: configFile, stateDirectory: stateDirectory,
-                                              passwordCommand: passwordCommand, timeouts: network.timeouts),
+                                              passwordCommand: passwordCommand, timeouts: network.timeouts, verboseLog: logging.verbose),
                     // Parola ortam değişkeniyle verilir: komut satırı her kullanıcıya görünür.
                     environment: EngineProcess.baseEnvironment(extra: network.environment.merging(["RCLONE_RC_USER": user, "RCLONE_RC_PASS": password]) { _, own in own }),
-                    workingDirectory: stateDirectory, sandbox: launch
+                    workingDirectory: stateDirectory, sandbox: launch, scrubber: scrubber, logBook: logging.book
                 )
             },
             makeClient: { RcloneClient(port: $0, user: user, password: password, transport: transport) },
@@ -831,11 +833,14 @@ public actor RcloneService {
         return (try? await started.client.version()) ?? ""
     }
 
+    /// - Parameter verboseLog: Ayrıntılı günlük (madde 51): `--log-level DEBUG` standart hataya. `--log-file` ve `--dump`
+    ///   hiçbir zaman verilmez (rclone ham günlük dosyası yazmaz; başlıklar ve gövdeler dökülmez).
     static func arguments(port: UInt16, configFile: URL, stateDirectory: URL, passwordCommand: String?,
-                          timeouts: RcloneTimeouts = .standard) -> [String] {
+                          timeouts: RcloneTimeouts = .standard, verboseLog: Bool = false) -> [String] {
         var arguments = [
             "rcd", "--rc-addr", "127.0.0.1:\(port)", "--config", configFile.path,
-            "--rc-job-expire-duration", "24h", "--log-level", "NOTICE", "--cache-dir", stateDirectory.appendingPathComponent("cache").path,
+            "--rc-job-expire-duration", "24h", "--log-level", verboseLog ? "DEBUG" : "NOTICE",
+            "--cache-dir", stateDirectory.appendingPathComponent("cache").path,
             // Yerelden yerele kopyalar klonlanmaz, gerçekten kopyalanır: ilerleme ve hız sınırı doğru olur ve
             // duraklatılıp sürdürülen bir kopya, yarım kalan klon dosyasıyla çakışmaz.
             "--local-no-clone",

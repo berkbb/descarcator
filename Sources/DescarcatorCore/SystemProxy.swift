@@ -142,6 +142,8 @@ public struct EngineProxy: Equatable, Sendable, CustomStringConvertible {
     public var isEmpty: Bool { http == nil && https == nil }
     /// Motorlara bir parola verilmesi gerekiyor mu.
     public var hasPassword: Bool { httpCredential != nil || httpsCredential != nil }
+    /// Parolalar: günlüklerden silinecek bilinen değerler (madde 51).
+    public var passwords: [String] { [httpCredential, httpsCredential].compactMap { $0?.password } }
 
     /// macOS istisnalarını motorların biçimine çevirir: "*.örnek.com" → ".örnek.com" (aria2, libcurl ve Go alt alan
     /// adlarını böyle eşler), "169.254/16" → "169.254.0.0/16"; ortada "*" olan desenler atlanır. Yerel adresler eklenir.
