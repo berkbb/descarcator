@@ -439,7 +439,15 @@ public actor Aria2Service {
         return (try? await started.client.version()) ?? ""
     }
 
-    /// Oturumu kaydedip aria2'yi kapatır; yanıt vermezse süreci durdurur.
+    /// SIGTERM'den sonra aria2'nin kapanması için beklenen en uzun süre (sonra SIGKILL).
+    public static let stopGracePeriod: TimeInterval = 5
+
+    /// Oturumu kaydedip aria2'yi SIGTERM ile kapatır; süre dolarsa süreç SIGKILL ile durdurulur.
+    ///
+    /// aria2 1.37.0 SIGTERM'de `aria2.shutdown` ile aynı düzenli kapanışı yapar (indirmeleri durdurur, `.aria2` denetim
+    /// dosyalarını ve oturumu yazar) ama hemen çıkar: paketteki aria2 ile ölçüldü (2026-10-27), RPC `aria2.shutdown` ya da
+    /// `aria2.forceShutdown` sonrasında çıkış 3,9–4,9 sn sürüyordu, SIGTERM'den sonra boştayken 1,0 sn, indirirken 0,1 sn;
+    /// dört yolda da yarım indirme oturumda ve `.aria2` dosyası yerindeydi. Oturum yine önce RPC ile kaydedilir.
     public func stop() async {
         guard let process else { return }
         self.process = nil
@@ -448,10 +456,8 @@ public actor Aria2Service {
         sandbox = nil
         process.onExit { _ in }
         if process.isRunning, let client {
-            _ = try? await client.saveSession()
-            _ = try? await client.shutdown()
-            if await process.waitUntilExit(timeout: 5) { return }
+            _ = try? await client.call("aria2.saveSession", timeout: 5)
         }
-        await process.terminate()
+        await process.terminate(gracePeriod: Self.stopGracePeriod)
     }
 }

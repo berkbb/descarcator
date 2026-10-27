@@ -627,18 +627,25 @@ public actor TransmissionService {
         return (try? await started.client.version()) ?? ""
     }
 
+    /// İlk SIGTERM'den sonra izleyicilere "stopped" duyurusu için beklenen en uzun süre (önceki `session-close`
+    /// beklemesiyle aynı); sonra ikinci bir SIGTERM gönderilir.
+    public static let announceWait: TimeInterval = 8
+    /// İkinci SIGTERM'den sonra beklenen en uzun süre (sonra SIGKILL).
+    public static let stopGracePeriod: TimeInterval = 5
+
+    /// Daemon'u SIGTERM ile kapatır. transmission-daemon 4.1.4 SIGTERM'de `session-close` ile aynı kapanışı yapar
+    /// (`tr_sessionClose`). Paketteki daemon ile ölçüldü (2026-10-27): .resume dosyaları ve settings.json ilk SIGTERM'den
+    /// 25–30 ms sonra yazılır; sonra daemon izleyicilere "stopped" duyurur ve stats.json'ı en sonda yazar. Boştayken
+    /// SIGTERM'de 0,1–0,2 sn'de (`session-close` ile 1,0 sn), yanıt vermeyen bir izleyiciyle kendiliğinden ancak 16 sn'de
+    /// çıkar; ikinci SIGTERM'de duyuruları beklemeden 20–30 ms'de çıkar (stats.json o oturum için yazılmaz; eski
+    /// `session-close` + 8 sn + SIGTERM yolu da aynıydı). Bu yüzden `announceWait`'ten sonra ikinci SIGTERM, en son SIGKILL.
     public func stop() async {
         guard let process else { return }
         self.process = nil
-        let client = self.client
-        self.client = nil
+        client = nil
         sandbox = nil
         process.onExit { _ in }
-        if process.isRunning, let client {
-            _ = try? await client.closeSession()
-            if await process.waitUntilExit(timeout: 8) { return }
-        }
-        await process.terminate()
+        await process.terminate(gracePeriod: Self.stopGracePeriod, repeatAfter: Self.announceWait)
     }
 }
 

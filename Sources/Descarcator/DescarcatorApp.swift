@@ -67,7 +67,9 @@ struct DescarcatorApp: App {
                 .environment(settings)
         }
 
-        MenuBarExtra(isInserted: $settings.showMenuBarIcon) {
+        // Çıkış kesinleşince menü çubuğu simgesi de hemen kalkar (ayar değişmez).
+        let showsMenuBarExtra = Self.showsMenuBarExtra(settings: settings, model: model)
+        MenuBarExtra(isInserted: Binding(get: { showsMenuBarExtra }, set: { settings.showMenuBarIcon = $0 })) {
             MenuBarContent()
                 .environment(model)
                 .environment(settings)
@@ -76,6 +78,10 @@ struct DescarcatorApp: App {
                          speeds: settings.showMenuBarSpeed ? model.speedTexts : (download: nil, upload: nil))
         }
         .menuBarExtraStyle(.window)
+    }
+
+    static func showsMenuBarExtra(settings: AppSettings, model: AppModel) -> Bool {
+        settings.showMenuBarIcon && !model.hidesInterfaceForQuit
     }
 }
 
@@ -188,20 +194,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Motorlar düzgünce kapatılır (aria2 oturumu, Transmission durum dosyaları); sonra uygulama kapanır. Finder
         // birimlerinin önbelleğinde yüklenmeyi bekleyen dosyalar varsa önce onlar beklenir (ilerleme, "Şimdi Çık" ya da
         // "Vazgeç"): birimler kaldırılınca rclone bekleyen yüklemeleri bir sonraki bağlamaya bırakır.
+        // Çıkış kesinleşince arayüz hemen gizlenir, motorlar arka planda durdurulur (`QuitFlow`).
         terminating = true
         Task {
-            if model.hasMountedVolumes, await model.pendingMountUploads(flush: true) > 0 {
-                model.appLog.info(.volume, "Quit waits for pending volume uploads")
-                guard await QuitUploadsPanel.run(model: model, settings: settings) else {
-                    model.appLog.info(.volume, "Quit cancelled while volume uploads were pending")
-                    terminating = false
-                    quitHold.quitDidNotHappen()
-                    NSApp.reply(toApplicationShouldTerminate: false)
-                    return
-                }
-            }
-            await model.prepareForTermination()
-            NSApp.reply(toApplicationShouldTerminate: true)
+            await QuitFlow.finish(QuitSteps(
+                hasPendingUploads: { model.hasMountedVolumes ? await model.pendingMountUploads(flush: true) > 0 : false },
+                runUploadsPanel: {
+                    model.appLog.info(.volume, "Quit waits for pending volume uploads")
+                    let quits = await QuitUploadsPanel.run(model: model, settings: settings)
+                    if !quits {
+                        model.appLog.info(.volume, "Quit cancelled while volume uploads were pending")
+                        self.terminating = false
+                        self.quitHold.quitDidNotHappen()
+                    }
+                    return quits
+                },
+                hideInterface: { QuitFlow.hideInterface(model: model) },
+                prepare: { await model.prepareForTermination() },
+                reply: { NSApp.reply(toApplicationShouldTerminate: $0) }))
         }
         return .terminateLater
     }

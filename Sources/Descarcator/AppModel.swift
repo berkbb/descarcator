@@ -176,6 +176,8 @@ final class AppModel {
     @ObservationIgnored var loggedNotificationRefusal = false
     /// Son çıkış hazırlığının adım süreleri (testler okur; günlüğe de yazılır).
     @ObservationIgnored var lastQuitTimings: QuitTimings?
+    /// Çıkış kesinleşti: pencereler ve menü çubuğu simgesi gizlendi, motorlar arka planda duruyor (`QuitFlow`).
+    var hidesInterfaceForQuit = false
 
     // MARK: Motorlar
     var engineStates: [EngineKind: EngineState] = [.aria2: .stopped, .transmission: .stopped, .rclone: .stopped]

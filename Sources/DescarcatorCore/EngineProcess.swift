@@ -156,12 +156,21 @@ public final class EngineProcess: @unchecked Sendable {
     }
 
     /// SIGTERM gönderir (motorlar durumlarını kaydedip çıkar); süre dolarsa SIGKILL. Süreç bitince döner.
-    public func terminate(gracePeriod: TimeInterval = EngineProcess.terminateGracePeriod) async {
+    /// - Parameter repeatAfter: Verilirse süreç bu kadar sonra hâlâ çalışıyorsa bir SIGTERM daha gönderilir ve
+    ///   `gracePeriod` ondan sonra başlar (transmission-daemon ikinci sinyalde izleyici duyurularını beklemeden çıkar).
+    public func terminate(gracePeriod: TimeInterval = EngineProcess.terminateGracePeriod, repeatAfter: TimeInterval? = nil) async {
         guard process.isRunning else { return }
         process.terminate()
+        if let repeatAfter {
+            let first = Date().addingTimeInterval(repeatAfter)
+            while process.isRunning, Date() < first {
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            if process.isRunning { process.terminate() }
+        }
         let deadline = Date().addingTimeInterval(gracePeriod)
         while process.isRunning, Date() < deadline {
-            try? await Task.sleep(for: .milliseconds(50))
+            try? await Task.sleep(for: .milliseconds(20))
         }
         if process.isRunning {
             kill(process.processIdentifier, SIGKILL)

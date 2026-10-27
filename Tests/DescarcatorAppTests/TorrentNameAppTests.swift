@@ -21,7 +21,8 @@ final class LocalSeeder {
     let peerPort: Int
     let downloads: URL
 
-    init(root: URL) async throws {
+    /// - Parameter uploadLimit: Gönderme sınırı (bayt/sn; 0 sınırsız): çıkış testleri torrenti etkin tutar.
+    init(root: URL, uploadLimit: Int64 = 0) async throws {
         let config = root.appendingPathComponent("seeder/config", isDirectory: true)
         downloads = root.appendingPathComponent("seeder/downloads", isDirectory: true)
         try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
@@ -30,7 +31,8 @@ final class LocalSeeder {
         try bind.data().write(to: config.appendingPathComponent("settings.json"))
         peerPort = Int(try #require(LoopbackPort.free()))
         service = TransmissionService(configDirectory: config)
-        let settings = TransmissionConfiguration.Settings(peerPort: peerPort, portForwarding: false, dht: false, pex: false, lpd: false)
+        var settings = TransmissionConfiguration.Settings(peerPort: peerPort, portForwarding: false, dht: false, pex: false, lpd: false)
+        settings.uploadLimit = uploadLimit
         _ = try await service.start(executable: try #require(vendoredEngine(.transmission)), downloadDirectory: downloads,
                                     settings: settings, sandbox: nil, onExit: { _ in })
         client = try #require(await service.client)

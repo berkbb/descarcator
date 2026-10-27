@@ -395,8 +395,8 @@ func addSeeding(_ model: AppModel, _ torrent: URL, directory: URL) async throws 
     }
 }
 
-/// Tek dosyalık, izleyicisiz bir .torrent üretir.
-func makeTorrent(name: String, data: Data, pieceLength: Int = 16 << 10) -> Data {
+/// Tek dosyalık bir .torrent üretir (varsayılan olarak izleyicisiz; `announce` verilirse o izleyiciyle).
+func makeTorrent(name: String, data: Data, pieceLength: Int = 16 << 10, announce: String? = nil) -> Data {
     func string(_ text: String) -> Data { bytes(Data(text.utf8)) }
     func bytes(_ data: Data) -> Data { Data("\(data.count):".utf8) + data }
     func integer(_ value: Int) -> Data { Data("i\(value)e".utf8) }
@@ -409,7 +409,9 @@ func makeTorrent(name: String, data: Data, pieceLength: Int = 16 << 10) -> Data 
     }
     var info = Data("d".utf8) + string("length") + integer(data.count) + string("name") + string(name)
     info += string("piece length") + integer(pieceLength) + string("pieces") + bytes(pieces) + Data("e".utf8)
-    return Data("d".utf8) + string("info") + info + Data("e".utf8)
+    // Sözlük anahtarları sıralıdır: "announce" "info"dan önce gelir.
+    let tracker = announce.map { string("announce") + string($0) } ?? Data()
+    return Data("d".utf8) + tracker + string("info") + info + Data("e".utf8)
 }
 
 @Suite(.serialized, .enabled(if: allEnginesAvailable))

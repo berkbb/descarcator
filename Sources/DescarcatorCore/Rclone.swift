@@ -854,18 +854,19 @@ public actor RcloneService {
         return arguments
     }
 
+    /// SIGTERM'den sonra rclone'un kapanması için beklenen en uzun süre (sonra SIGKILL).
+    public static let stopGracePeriod: TimeInterval = 5
+
+    /// rclone rcd'yi SIGTERM ile kapatır; süre dolarsa SIGKILL. rclone SIGTERM'de `core/quit` ile aynı çıkış işlerini
+    /// (`atexit`) çalıştırır; `core/quit` ise çıkmadan önce 1,5 sn bekler (paketteki v1.75.2 ile ölçüldü, 2026-10-27:
+    /// `core/quit` 1,5 sn, SIGTERM 15 ms). Süren işler bundan önce `job/stop` ile durdurulur (`prepareForTermination`).
     public func stop() async {
         guard let process else { return }
         self.process = nil
-        let client = self.client
-        self.client = nil
+        client = nil
         sandbox = nil
         process.onExit { _ in }
-        if process.isRunning, let client {
-            _ = try? await client.quit()
-            if await process.waitUntilExit(timeout: 5) { return }
-        }
-        await process.terminate()
+        await process.terminate(gracePeriod: Self.stopGracePeriod)
     }
 
     /// rclone boşta mı: yanıtı beklenen çağrı ve süren iş yok. Kum havuzu yeni bir klasör için yalnızca boştayken
