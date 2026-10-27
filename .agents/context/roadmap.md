@@ -23,6 +23,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 10. **Logs and statistics (Low):** items 51 and 25 shipped on 2026-10-27.
 11. **Transfer list and torrent files (Low):** items 21, 26, 19, 27 and 24 shipped on 2026-10-27.
 12. **Independent (Low):** item 6 shipped on 2026-10-27.
+13. **Ideas from Arhivar and Copiator (Medium):** 66 → 67 → 68, one subagent each, decided with the user on 2026-10-27; 69 to 72 later.
 
 ---
 
@@ -55,6 +56,18 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 ### Status bar (follow-up found while porting sleep and power, 2026-10-27)
 
 65. ⬜ **[Low] The status bar truncates the speeds at the narrowest content width:** at 290 pt (860 pt window with Details and the sidebar at their widest) the download and upload speeds already shrink to an arrow and an ellipsis while the three engine names take the room, with or without the new sleep badge (`PowerLayoutTests` snapshots `*-statusbar-sleep-*-290.png`). Option: give the speeds `layoutPriority(1)` and show only the engine dots (names in `.help`) below a width, keeping the line limit and no `fixedSize`.
+
+### Ideas from Arhivar and Copiator (compared with both apps' features on 2026-10-27)
+
+66. ⬜ **[Medium] Quick Look and dragging out of the transfer list (as in Arhivar):** Space opens Quick Look for the selected finished downloads, and finished files can be dragged from the list to Finder or another app. Today Quick Look exists only in the remote browser and the list offers only Show in Finder.
+67. ⬜ **[Medium] Free space and waiting for the destination disk (as in Copiator):** check the free space before a download starts and watch it while it runs; when the destination disk is ejected or full, the transfer waits as "waiting for disk" instead of failing and continues when the disk is back. Today there is no free-space check and no mount or unmount handling for download folders.
+    - **Depends on:** 66 (one subagent at a time, in this order)
+68. ⬜ **[Medium] Buttons on notifications (as in Copiator):** Open and Show in Finder on "download finished", Retry on "transfer failed". Today notifications have no actions.
+    - **Depends on:** 67 (one subagent at a time, in this order)
+69. ⬜ **[Low] SHA-256 check for plain links:** paste a checksum when adding a link; aria2 checks the finished file (`--checksum`) and the row shows it was verified. Metalink files already carry their own hashes.
+70. ⬜ **[Low] Hand archives to Arhivar:** Open with Arhivar or Extract Here for finished archives, optionally extracting automatically when the download finishes (only when Arhivar is installed).
+71. ⬜ **[Low] Download folder rules by file kind (a small version of Copiator's routines):** choose the download folder automatically by extension or file kind, such as videos to Movies and disk images to a folder of their own.
+72. ⬜ **[Low] Transfer history:** keep a record of finished and removed transfers (when, size, duration, result) that can be searched and cleared.
 
 ### Torrent Features (Transmission parity)
 
