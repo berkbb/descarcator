@@ -478,7 +478,7 @@
 "toastAdded" = "Adăugate: %ld";
 "toastDuplicate" = "Deja în listă: %ld";
 "toastCopied" = "Link copiat";
-"toastDefaultApp" = "Fișierele torrent și linkurile magnet se deschid acum cu Descarcator";
+"toastDefaultApp" = "Fișierele torrent și Metalink și linkurile magnet se deschid acum cu Descarcator";
 "quitConfirmTitle" = "Închideți Descarcator?";
 "quitConfirmMessage" = "Transferuri active: %ld. Descărcările și torrentele continuă de unde au rămas la redeschiderea aplicației; transferurile de pe servere se reiau manual.";
 "quitConfirmButton" = "Închide";
@@ -528,8 +528,9 @@
 "settingsPreventSleepNote" = "Doar repausul la inactivitate este amânat (caffeinate -i); ecranul se poate stinge, iar partajarea nu ține Mac-ul treaz.";
 "settingsConfirmQuit" = "Întreabă înainte de închidere dacă există transferuri active";
 "settingsDefaultApp" = "Aplicație implicită";
-"settingsDefaultAppButton" = "Setează implicit pentru torrente și magnet";
-"settingsDefaultAppNote" = "Fișierele .torrent și linkurile magnet: se deschid cu Descarcator din Finder și din browsere.";
+"settingsDefaultAppButton" = "Setează implicit pentru torrente, Metalink și magnet";
+"settingsDefaultAppNote" = "Fișierele .torrent, .metalink și .meta4 și linkurile magnet: se deschid cu Descarcator din Finder și din browsere, iar Finder afișează pictogramele de document ale Descarcator pentru aceste fișiere.";
+"defaultAppPartlyFailed" = "Descarcator nu a putut deveni aplicația implicită pentru %@. Celelalte se deschid acum cu Descarcator.";
 "settingsReset" = "Resetează toate configurările";
 "settingsResetConfirm" = "Resetați toate configurările la valorile implicite? Transferurile și conexiunile nu sunt șterse.";
 "settingsDownloadFolder" = "Dosar de descărcare";

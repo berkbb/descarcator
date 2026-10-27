@@ -88,7 +88,8 @@ struct GeneralSettings: View {
             }
             Section {
                 LabeledContent(settings.t(.settingsDefaultApp)) {
-                    Button(settings.t(.settingsDefaultAppButton)) { model.makeDefaultTorrentApp() }
+                    Button(settings.t(.settingsDefaultAppButton)) { model.makeDefaultApp() }
+                        .accessibilityIdentifier("descarcator.settings.defaultApp")
                 }
                 Text(settings.t(.settingsDefaultAppNote))
                     .font(.caption)

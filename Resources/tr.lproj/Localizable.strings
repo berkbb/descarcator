@@ -478,7 +478,7 @@
 "toastAdded" = "Eklendi: %ld";
 "toastDuplicate" = "Zaten listede: %ld";
 "toastCopied" = "Bağlantı kopyalandı";
-"toastDefaultApp" = "Torrent dosyaları ve magnet bağlantıları artık Descarcator ile açılır";
+"toastDefaultApp" = "Torrent ve Metalink dosyaları ile magnet bağlantıları artık Descarcator ile açılır";
 "quitConfirmTitle" = "Descarcator'dan çıkılsın mı?";
 "quitConfirmMessage" = "Etkin aktarım: %ld. İndirmeler ve torrentler uygulama yeniden açılınca kaldıkları yerden sürer; sunucu aktarımları elle sürdürülür.";
 "quitConfirmButton" = "Çık";
@@ -528,8 +528,9 @@
 "settingsPreventSleepNote" = "Yalnızca boşta uyku ertelenir (caffeinate -i); ekran kararabilir, torrent gönderimi Mac'i uyanık tutmaz.";
 "settingsConfirmQuit" = "Etkin aktarım varken çıkmadan önce sor";
 "settingsDefaultApp" = "Varsayılan uygulama";
-"settingsDefaultAppButton" = "Torrent ve Magnet için Varsayılan Yap";
-"settingsDefaultAppNote" = ".torrent dosyaları ve magnet: bağlantıları Finder'dan ve tarayıcılardan Descarcator ile açılır.";
+"settingsDefaultAppButton" = "Torrent, Metalink ve Magnet için Varsayılan Yap";
+"settingsDefaultAppNote" = ".torrent, .metalink ve .meta4 dosyaları ile magnet: bağlantıları Finder'dan ve tarayıcılardan Descarcator ile açılır; Finder bu dosyalarda Descarcator'ın belge simgelerini gösterir.";
+"defaultAppPartlyFailed" = "Descarcator şunlar için varsayılan uygulama yapılamadı: %@. Diğerleri artık Descarcator ile açılır.";
 "settingsReset" = "Tüm Ayarları Sıfırla";
 "settingsResetConfirm" = "Tüm ayarlar varsayılana dönsün mü? Aktarımlar ve bağlantılar silinmez.";
 "settingsDownloadFolder" = "İndirme klasörü";

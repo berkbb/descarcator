@@ -416,6 +416,8 @@ final class AppModel {
     var quitUploadProblem: String?
     /// Oturum açınca başlatma (`SMAppService.mainApp`; testler sahtesini verir) ve gerçek durumu.
     @ObservationIgnored var loginItem: any LoginItemControl = MainAppLoginItem()
+    /// Varsayılan uygulama çağrıları (madde 63); testler sahtesini verir.
+    @ObservationIgnored var defaultApp: any DefaultAppControl = WorkspaceDefaultApp()
     var loginItemStatus: SMAppService.Status = .notRegistered
     /// Açılışta geri yüklenen klasör; listelenemezse başlangıç klasörüne dönülür.
     @ObservationIgnored var restoringPath: (remote: String, path: String)?
@@ -2790,24 +2792,6 @@ final class AppModel {
     func connectionSetupForPreview(_ setup: RemoteSetup?, configState: RcloneConfigState) {
         remoteSetup = setup
         rcloneConfigState = configState
-    }
-
-    // MARK: - Varsayılan uygulama
-
-    /// .torrent dosyaları ve magnet bağlantıları için varsayılan uygulama yapar (kullanıcı isteyince).
-    func makeDefaultTorrentApp() {
-        let appURL = Bundle.main.bundleURL
-        Task {
-            do {
-                if let type = UTType(filenameExtension: "torrent") {
-                    try await NSWorkspace.shared.setDefaultApplication(at: appURL, toOpen: type)
-                }
-                try await NSWorkspace.shared.setDefaultApplication(at: appURL, toOpenURLsWithScheme: "magnet")
-                showToast(settings.t(.toastDefaultApp), systemImage: "checkmark.circle.fill")
-            } catch {
-                alert = AlertItem(title: settings.t(.errorTitle), message: OpenSafety.visibleName(error.localizedDescription))
-            }
-        }
     }
 }
 

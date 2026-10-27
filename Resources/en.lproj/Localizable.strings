@@ -478,7 +478,7 @@
 "toastAdded" = "Added: %ld";
 "toastDuplicate" = "Already in the list: %ld";
 "toastCopied" = "Link copied";
-"toastDefaultApp" = "Torrent files and magnet links now open with Descarcator";
+"toastDefaultApp" = "Torrent and Metalink files and magnet links now open with Descarcator";
 "quitConfirmTitle" = "Quit Descarcator?";
 "quitConfirmMessage" = "Active transfers: %ld. Downloads and torrents continue where they left off when the app opens again; server transfers are resumed by hand.";
 "quitConfirmButton" = "Quit";
@@ -528,8 +528,9 @@
 "settingsPreventSleepNote" = "Only idle sleep is postponed (caffeinate -i); the display may still sleep, and seeding does not keep the Mac awake.";
 "settingsConfirmQuit" = "Ask before quitting while transfers are active";
 "settingsDefaultApp" = "Default app";
-"settingsDefaultAppButton" = "Make Default for Torrents and Magnets";
-"settingsDefaultAppNote" = ".torrent files and magnet: links open with Descarcator from Finder and browsers.";
+"settingsDefaultAppButton" = "Make Default for Torrents, Metalinks and Magnets";
+"settingsDefaultAppNote" = ".torrent, .metalink and .meta4 files and magnet: links open with Descarcator from Finder and browsers, and Finder shows Descarcator's document icons for these files.";
+"defaultAppPartlyFailed" = "Descarcator could not become the default app for %@. The others now open with Descarcator.";
 "settingsReset" = "Reset All Settings";
 "settingsResetConfirm" = "Reset all settings to their defaults? Transfers and connections are not deleted.";
 "settingsDownloadFolder" = "Download folder";
