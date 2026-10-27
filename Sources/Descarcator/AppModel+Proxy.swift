@@ -57,6 +57,11 @@ extension AppModel {
         guard resolvedProxy?.system == system, resolvedProxy?.enabled == enabled else { return }
         engineProxy = EngineProxy(system: system) { _, secure in passwords["\(secure)"] }
         proxyPassword = !system.needsPassword ? .notNeeded : (engineProxy?.hasPassword == true ? .found : .missing)
+        // Parolalar uygulama günlüğünden de silinir; vekil sunucunun adresi yalnızca (gizli) ayrıntıdadır.
+        appLog.addSecrets(Array(passwords.values))
+        appLog.log(proxyPassword == .missing ? .warning : .info, .network,
+                   "System proxy in use (password \(proxyPassword == .notNeeded ? "not needed" : proxyPassword == .found ? "found" : "missing"))",
+                   detail: String(describing: system))
     }
 
     /// Yenilemede: zamanı geldiyse sistem ayarlarını okur, sonra ağ ayarı değişen motorları boşalınca yeniden başlatır.
@@ -100,7 +105,9 @@ extension AppModel {
         for kind in EngineKind.allCases where engineStates[kind]?.isRunning == true {
             guard let applied = appliedNetwork[kind], applied != networkConfiguration(for: kind) else { continue }
             if !sandboxRestarts.contains(kind), await engineIsIdle(kind) {
-                await restartForSandbox(kind)
+                let reason = applied.verboseLog != networkConfiguration(for: kind).verboseLog
+                    ? "the verbose engine log setting changed" : "network settings changed"
+                await restartForSandbox(kind, reason: reason)
             }
             if engineStates[kind]?.isRunning == true, appliedNetwork[kind] != networkConfiguration(for: kind) { pending.insert(kind) }
         }

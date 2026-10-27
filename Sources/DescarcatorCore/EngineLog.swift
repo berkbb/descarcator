@@ -185,11 +185,12 @@ public final class EngineLogBook: @unchecked Sendable {
 
 /// Boyutu sınırlı, dönen günlük dosyası: `<ad>.log`, dolunca `<ad>.1.log`, `<ad>.2.log`… Klasördeki bütün günlükler
 /// birlikte `folderCap`'i aşmaz: her dönüşte en eski arşivler silinir; açık dosyalar en çok `maxFileBytes` olabildiği için
-/// arşivler `folderCap - açık dosya sayısı × maxFileBytes` içinde tutulur. Klasör 0700, dosyalar 0600'dür.
+/// arşivler `folderCap - açık dosya sayısı × maxFileBytes - reservedBytes` içinde tutulur (`reservedBytes`: aynı klasördeki
+/// uygulama günlüğünün payı). Klasör 0700, dosyalar 0600'dür.
 public final class RotatingLogFile: @unchecked Sendable {
     public static let defaultMaxFileBytes = 4_000_000
     public static let defaultArchives = 2
-    /// Günlük klasörünün toplam üst sınırı (üç motor).
+    /// Günlük klasörünün toplam üst sınırı (üç motor ve uygulama günlüğü).
     public static let defaultFolderCap = 30_000_000
 
     public let directory: URL
@@ -197,6 +198,8 @@ public final class RotatingLogFile: @unchecked Sendable {
     public let maxFileBytes: Int
     public let archives: Int
     public let folderCap: Int
+    /// Klasörde uygulama günlüğüne ayrılan pay (`AppLog.reservedBytes`): motor dosyaları `folderCap`'ten bunu düşer.
+    public let reservedBytes: Int
 
     private let lock = NSLock()
     private var handle: FileHandle?
@@ -205,12 +208,14 @@ public final class RotatingLogFile: @unchecked Sendable {
     private static let capLock = NSLock()
 
     public init(directory: URL, name: String, maxFileBytes: Int = RotatingLogFile.defaultMaxFileBytes,
-                archives: Int = RotatingLogFile.defaultArchives, folderCap: Int = RotatingLogFile.defaultFolderCap) {
+                archives: Int = RotatingLogFile.defaultArchives, folderCap: Int = RotatingLogFile.defaultFolderCap,
+                reservedBytes: Int = AppLog.reservedBytes) {
         self.directory = directory
         self.name = name
         self.maxFileBytes = max(1_024, maxFileBytes)
         self.archives = max(0, archives)
         self.folderCap = max(self.maxFileBytes, folderCap)
+        self.reservedBytes = max(0, reservedBytes)
     }
 
     deinit { try? handle?.close() }
@@ -256,7 +261,7 @@ public final class RotatingLogFile: @unchecked Sendable {
         size = Int((try? handle.seekToEnd()) ?? 0)
         self.handle = handle
         // Açılışta da sınır uygulanır (önceki oturumdan büyük arşivler kalmış olabilir).
-        Self.enforceCap(in: directory, cap: folderCap, maxFileBytes: maxFileBytes)
+        Self.enforceCap(in: directory, cap: folderCap, maxFileBytes: maxFileBytes, reserved: reservedBytes)
     }
 
     private func rotate() {
@@ -277,12 +282,14 @@ public final class RotatingLogFile: @unchecked Sendable {
     }
 
     /// Klasördeki arşivlerden en eskiler, toplam sınırın altına inene kadar silinir. Yalnızca bu uygulamanın günlük
-    /// dosyaları (`*.log`) sayılır.
-    static func enforceCap(in directory: URL, cap: Int, maxFileBytes: Int) {
+    /// dosyaları (`*.log`) sayılır. Uygulama günlüğünün dosyaları (`Descarcator.log`, `Descarcator.1.log`) kendi sınırını
+    /// kendisi uygular: burada silinmez, ayrılan payı (`AppLog.reservedBytes`) bütçeden düşülür.
+    static func enforceCap(in directory: URL, cap: Int, maxFileBytes: Int, reserved: Int) {
         capLock.withLock {
             let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
             guard let items = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else { return }
-            let logs = items.filter { $0.pathExtension == "log" }
+            let appLogNames: Set<String> = [AppLog.fileName, AppLog.previousFileName]
+            let logs = items.filter { $0.pathExtension == "log" && !appLogNames.contains($0.lastPathComponent) }
             let isArchive: (URL) -> Bool = { url in
                 let stem = url.deletingPathExtension()
                 return Int(stem.pathExtension) != nil
@@ -292,7 +299,7 @@ public final class RotatingLogFile: @unchecked Sendable {
                 let values = try? url.resourceValues(forKeys: Set(keys))
                 return (url, values?.fileSize ?? 0, values?.contentModificationDate ?? .distantPast)
             }.sorted { $0.2 < $1.2 }
-            let budget = cap - current.count * maxFileBytes
+            let budget = cap - current.count * maxFileBytes - reserved
             var total = archived.reduce(0) { $0 + $1.1 }
             while total > budget, !archived.isEmpty {
                 let oldest = archived.removeFirst()

@@ -154,7 +154,7 @@ extension AppModel {
         if active.allowsWriting(into: folder) { return true }
         pendingFolderGrants[kind, default: []].insert(folder.standardizedFileURL.path)
         guard !sandboxRestarts.contains(kind), await engineIsIdle(kind) else { return false }
-        await restartForSandbox(kind)
+        await restartForSandbox(kind, reason: "a new folder needs sandbox access", detail: folder.path)
         return activeSandboxes[kind]?.allowsWriting(into: folder) ?? engineStates[kind]?.isRunning == true
     }
 
@@ -177,7 +177,7 @@ extension AppModel {
             let key = missing.joined(separator: "\n")
             guard sandboxGrantAttempts[kind] != key, await engineIsIdle(kind) else { continue }
             sandboxGrantAttempts[kind] = key
-            await restartForSandbox(kind)
+            await restartForSandbox(kind, reason: "the sandbox lacks \(missing.count) required item(s)", detail: missing.joined(separator: "\n"))
             await releaseWaitingTransfers(kind)
         }
     }
@@ -205,10 +205,14 @@ extension AppModel {
     }
 
     /// Motoru şu an gereken klasörlerle yeniden başlatır.
-    func restartForSandbox(_ kind: EngineKind) async {
+    /// - Parameters:
+    ///   - reason: Günlükteki neden (yol içermez; ör. "network settings changed").
+    ///   - detail: Günlüğün gizli ayrıntısı (ör. izin gereken klasör).
+    func restartForSandbox(_ kind: EngineKind, reason: String, detail: String? = nil) async {
         // Aynı anda tek yeniden başlatma (iki eşzamanlı başlatma birini yetim bırakırdı); çıkarken hiç.
         guard !isTerminating, sandboxRestarts.insert(kind).inserted else { return }
         defer { sandboxRestarts.remove(kind) }
+        appLog.info(.engine, "Restarting \(kind.rawValue): \(reason)", detail: detail)
         await stopEngine(kind)
         await startEngine(kind)
         if kind == .rclone, engineStates[.rclone]?.isRunning == true { await refreshRemotes() }

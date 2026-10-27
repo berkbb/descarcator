@@ -70,7 +70,7 @@ import Testing
         await Self.expectReported(model, Self.alternative, "kip açıldı")
 
         // Kum havuzu yeniden başlatması (yeni klasör izni) aynı başlatma yolundan geçer.
-        for kind in EngineKind.allCases { await model.restartForSandbox(kind) }
+        for kind in EngineKind.allCases { await model.restartForSandbox(kind, reason: "test restart") }
         await Self.expectReported(model, Self.alternative, "kum havuzu yeniden başlatması")
 
         // Çökme: motorlar SIGKILL ile öldürülür, Yeniden Başlat (`restartEngine` ile aynı adımlar) kipi geri getirir.

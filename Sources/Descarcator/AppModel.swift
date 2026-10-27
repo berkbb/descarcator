@@ -166,6 +166,16 @@ final class AppModel {
     static let shared = AppModel()
 
     let settings: AppSettings
+    /// Uygulama günlüğü (Pencere › Uygulama Günlüğü, Konsol, `~/Library/Logs/Descarcator/Descarcator.log`). Testlerde
+    /// paylaşılan günlük yalnızca bellektedir; dosyayı deneyen testler kendi günlüğünü verir.
+    @ObservationIgnored let appLog: AppLog
+    /// Açılışın başladığı an (açılış süresi günlüğe yazılır).
+    @ObservationIgnored var launchStarted: ContinuousClock.Instant?
+    /// Bildirim izninin sonucu bu açılışta günlüğe yazıldı mı (her bildirimde yeniden yazılmasın).
+    @ObservationIgnored var loggedNotificationPermission = false
+    @ObservationIgnored var loggedNotificationRefusal = false
+    /// Son çıkış hazırlığının adım süreleri (testler okur; günlüğe de yazılır).
+    @ObservationIgnored var lastQuitTimings: QuitTimings?
 
     // MARK: Motorlar
     var engineStates: [EngineKind: EngineState] = [.aria2: .stopped, .transmission: .stopped, .rclone: .stopped]
@@ -457,7 +467,10 @@ final class AppModel {
     var newConnectionRequest: NewConnectionRequest?
     var newFolderPrompt = false
     var newFilePrompt = false
-    var alert: AlertItem?
+    /// Gösterilen uyarı; her yeni uyarı uygulama günlüğüne yazılır (`logAlert`).
+    var alert: AlertItem? {
+        didSet { if let alert, alert.id != oldValue?.id { logAlert(alert) } }
+    }
     var toast: Toast?
     var isDropTargeted = false
     var restartNoticeVisible = false
@@ -485,9 +498,10 @@ final class AppModel {
     /// - Parameter logDirectory: Günlük klasörü; verilmezse destek klasörü verildiyse onun `Logs` klasörü (testler),
     ///   yoksa `~/Library/Logs/Descarcator`.
     init(settings: AppSettings = .shared, supportDirectory: URL? = nil, keychain: RcloneKeychain = RcloneKeychain(),
-         logDirectory: URL? = nil) {
+         logDirectory: URL? = nil, appLog: AppLog = .shared) {
         self.settings = settings
         self.keychain = keychain
+        self.appLog = appLog
         let base = supportDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Descarcator", isDirectory: true)
         self.supportDirectory = base
@@ -526,6 +540,8 @@ final class AppModel {
     }
 
     private func performLaunch() async {
+        launchStarted = .now
+        logLaunchStarted()
         _ = try? PrivateFiles.directory(supportDirectory)
         // Önceki oturumdan (SIGKILL ile kapanmış uygulamadan) kalan motorlar durdurulur.
         let processFile = supportDirectory.appendingPathComponent("running-processes.json")
@@ -578,6 +594,7 @@ final class AppModel {
         if settings.discoverNearbyServers { startNearbyDiscovery() }
         refreshLoginItemStatus()
         launchFinished = true
+        logLaunchFinished()
         let opens = pendingOpens
         pendingOpens = []
         open(opens)
@@ -603,6 +620,9 @@ final class AppModel {
         // durdurduktan sonra yeni bir motor açıp yetim bırakırdı.
         guard !isTerminating else { return }
         engineStates[kind] = .starting
+        let started = ContinuousClock.now
+        appLog.info(.engine, "Starting \(kind.rawValue) (sandbox \(isSandboxed(kind) ? "on" : "off"), "
+                    + "\(settings.customEnginePath(kind) == nil ? "bundled" : "custom") engine)")
         do {
             let info = try await EngineLocator.probe(kind, customPath: settings.customEnginePath(kind))
             engineInfos[kind] = info
@@ -651,16 +671,27 @@ final class AppModel {
             appliedNetwork[kind] = network
             // Başlarken kapanış başladıysa motor hemen durdurulur (kapanış onu henüz göremiyordu).
             if isTerminating {
+                appLog.info(.engine, "\(kind.rawValue) started while quitting; stopping it again")
                 await stopEngine(kind)
                 return
             }
-            engineStates[kind] = .running(version: version.isEmpty ? info.version : version)
+            let running = version.isEmpty ? info.version : version
+            engineStates[kind] = .running(version: running)
             sandboxFailures[kind] = nil
+            await registerLogSecrets(kind)
+            appLog.info(.engine, "\(kind.rawValue) \(running) started in \(AppLog.milliseconds(since: started)) ms")
         } catch {
             engineStates[kind] = .failed(message: settings.engineError(error))
+            // Türü açık, ayrıntısı (motorun son çıktısı, yollar) gizli. Boş bir hata da yazılır: 2026-10-27'de iptal edilen
+            // açılış motorları boş bir iletiyle durdurmuştu ("cancelled").
+            let (reason, detail) = AppLog.describe(error)
+            appLog.error(.engine, "\(kind.rawValue) failed to start after \(AppLog.milliseconds(since: started)) ms: \(reason)",
+                         detail: detail)
             // Kum havuzu yüzünden başlamadıysa kullanıcı seçer; kum havuzu hiçbir zaman sessizce kapatılmaz. Açılışta üç
             // motorun hataları tek uyarıda toplanır.
             if isSandboxed(kind), Self.isSandboxProblem(error) {
+                appLog.error(.sandbox, "\(kind.rawValue) could not start in its sandbox; the user is asked before running it without one",
+                             detail: detail)
                 sandboxFailures[kind] = settings.engineError(error)
                 if launchedEngines { presentSandboxFailures() }
             }
@@ -668,6 +699,7 @@ final class AppModel {
     }
 
     func restartEngine(_ kind: EngineKind) {
+        appLog.info(.engine, "Restarting \(kind.rawValue) (requested in the app)")
         Task {
             await stopEngine(kind)
             await startEngine(kind)
@@ -693,6 +725,8 @@ final class AppModel {
     /// Motor beklenmedik biçimde kapandı.
     func engineExited(_ kind: EngineKind, diagnostic: String) {
         guard !isTerminating, engineStates[kind]?.isRunning == true else { return }
+        // Motorun son çıktısı (zaten arındırılmış) ayrıntıdadır.
+        appLog.error(.engine, "\(kind.rawValue) exited unexpectedly", detail: diagnostic)
         let detail = diagnostic.isEmpty ? settings.t(.engineStoppedUnexpectedly) : settings.t(.engineStoppedUnexpectedly) + "\n" + OpenSafety.visibleName(diagnostic)
         engineStates[kind] = .failed(message: detail)
         if kind == .rclone {
@@ -708,6 +742,10 @@ final class AppModel {
 
     /// Çıkmadan önce: kayıtlar yazılır, motorlar düzgünce kapatılır (aria2 oturumu, Transmission durumu).
     func prepareForTermination() async {
+        let quitStarted = ContinuousClock.now
+        if !isTerminating {
+            appLog.info(.app, "Quitting: \(activeCount) active transfer(s), \(mountedVolumeCount) mounted volume(s)")
+        }
         isTerminating = true
         refreshTask?.cancel()
         stopObservingClockChanges()
@@ -719,25 +757,45 @@ final class AppModel {
         if let remoteSetup { await remoteSetup.cancel() }
         closeEditingSessions()
         endQuickLook()
+        let jobsStarted = ContinuousClock.now
+        var stoppedJobs = 0
         for (id, record) in records where id.engine == .rclone && record.status.isActive {
-            if let job = record.rclone?.jobID { try? await rclone.client?.stopJob(job) }
+            if let job = record.rclone?.jobID {
+                try? await rclone.client?.stopJob(job)
+                stoppedJobs += 1
+            }
             records[id]?.status = .paused
             records[id]?.note = .interrupted
             records[id]?.rclone?.jobID = nil
         }
+        if stoppedJobs > 0 { appLog.info(.app, "Quit: \(stoppedJobs) rclone job(s) stopped in \(AppLog.milliseconds(since: jobsStarted)) ms") }
         saveRecords(force: true)
         saveStatistics(force: true)
         sleep.release()
         settings.lastConnectionShown = isBrowsingRemote
         // Finder birimleri kaldırılır (bekleyen yüklemeler çıkış penceresinde beklendi ya da kullanıcı "Şimdi Çık" dedi:
-        // önbellekte kalırlar ve bir sonraki bağlamada yüklenir). Liste korunur: açılışta yeniden bağlanırlar.
-        async let volumesUnmounted: Void = unmountAllVolumesForQuit()
-        async let aria2Stopped: Void = aria2.stop()
-        async let transmissionStopped: Void = transmission.stop()
-        async let rcloneStopped: Void = rclone.stop()
-        _ = await (volumesUnmounted, aria2Stopped, transmissionStopped, rcloneStopped)
+        // önbellekte kalırlar ve bir sonraki bağlamada yüklenir). Liste korunur: açılışta yeniden bağlanırlar. Her adımın
+        // süresi günlüğe yazılır.
+        let volumes = mountedVolumeCount
+        async let volumesUnmounted = Self.timed { await self.unmountAllVolumesForQuit() }
+        async let aria2Stopped = Self.timed { await self.aria2.stop() }
+        async let transmissionStopped = Self.timed { await self.transmission.stop() }
+        async let rcloneStopped = Self.timed { await self.rclone.stop() }
+        let (volumeTime, aria2Time, transmissionTime, rcloneTime) = await (volumesUnmounted, aria2Stopped, transmissionStopped, rcloneStopped)
+        lastQuitTimings = QuitTimings(aria2: aria2Time, transmission: transmissionTime, rclone: rcloneTime,
+                                      volumes: volumes > 0 ? volumeTime : nil, total: AppLog.milliseconds(since: quitStarted))
+        if volumes > 0 { appLog.info(.volume, "Quit: \(volumes) volume(s) unmounted in \(volumeTime) ms") }
+        appLog.info(.engine, "Quit: aria2 stopped in \(aria2Time) ms, Transmission in \(transmissionTime) ms, rclone in \(rcloneTime) ms")
+        appLog.info(.app, "Ready to quit after \(AppLog.milliseconds(since: quitStarted)) ms")
         // Günlük dosyaları kapatılır (motorların son satırları yazıldı).
         for book in engineLogs.values { book.currentFile?.close() }
+    }
+
+    /// İşin süresi (milisaniye).
+    private static func timed(_ work: () async -> Void) async -> Int {
+        let start = ContinuousClock.now
+        await work()
+        return AppLog.milliseconds(since: start)
     }
 
     // MARK: - Yenileme
@@ -931,6 +989,7 @@ final class AppModel {
         }
         if !record.notified {
             record.notified = true
+            logTransferFinished(record)
             // Bitiş sesi (madde 24) indirmelerde; yüklemeler sessiz bildirilir.
             notify(title: settings.t(record.direction == .upload ? .notifyUploadedTitle : .notifyFinishedTitle),
                    body: OpenSafety.visibleName(record.name), id: record.id, sound: record.direction == .download)
@@ -940,6 +999,7 @@ final class AppModel {
     }
 
     func notifyFailure(_ record: TransferRecord) {
+        logTransferFailed(record)
         notify(title: settings.t(.notifyFailedTitle), body: OpenSafety.visibleName(record.name), id: record.id)
     }
 
@@ -1237,6 +1297,7 @@ final class AppModel {
             records[record.id] = existing
         } else {
             records[record.id] = record
+            logTransferAdded(record)
         }
         recordsDirty = true
         rebuildTransfers(live: Dictionary(uniqueKeysWithValues: transfers.map { ($0.id, $0) }))
@@ -1486,6 +1547,7 @@ final class AppModel {
     private func remove(_ chosen: [Transfer], trashData: Bool) {
         // Beklerken başlamış bir yenileme eski motor durumunu birleştirip kaydı geri getirmesin.
         removedTransfers.formUnion(chosen.map(\.id))
+        logTransfersRemoved(chosen, trashData: trashData, stopped: false)
         Task {
             var trashProblems = 0
             for transfer in chosen {
@@ -1606,6 +1668,7 @@ final class AppModel {
     private func stop(_ ids: Set<TransferID>, trashData: Bool) {
         let chosen = transfers.filter { ids.contains($0.id) && Self.stopKind($0) == .cancel }
         guard !chosen.isEmpty else { return }
+        logTransfersRemoved(chosen, trashData: trashData, stopped: true)
         // Kayıt motor beklenmeden işaretlenir: liste hemen "durduruldu" gösterir, arada gelen yenileme eski durumu yazmaz
         // (`merge` durdurulan kayıtları atlar), sıradaki rclone aktarımı da başlatılmaz.
         for transfer in chosen {
@@ -2678,8 +2741,10 @@ final class AppModel {
         guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return }
         let center = UNUserNotificationCenter.current()
         let current = await center.notificationSettings()
+        logNotificationPermission(current)
         guard current.authorizationStatus != .notDetermined, current.badgeSetting == .notSupported else { return }
-        _ = try? await center.requestAuthorization(options: Self.notificationOptions)
+        let granted = (try? await center.requestAuthorization(options: Self.notificationOptions)) ?? false
+        appLog.info(.app, "Asked again for notification badges: \(granted ? "granted" : "not granted")")
     }
 
     /// Bildirimler yalnızca gerçek uygulama paketinde gösterilir (testlerde ve `swift run`'da değil). Bitiş sesi (madde 24)
@@ -2689,8 +2754,12 @@ final class AppModel {
         notificationSink?(AppNotification(title: title, body: body, userInfo: userInfo, playsSound: sound))
         guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return }
         let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: Self.notificationOptions) { granted, _ in
-            guard granted else { return }
+        center.requestAuthorization(options: Self.notificationOptions) { [weak self] granted, error in
+            if !granted {
+                let detail = error.map { AppLog.describe($0).detail ?? AppLog.describe($0).kind }
+                Task { @MainActor in self?.logNotificationRefused(detail) }
+                return
+            }
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = body
@@ -2777,4 +2846,6 @@ enum WindowID {
     /// İstatistikler ve İleti Günlüğü (madde 25).
     static let statistics = "statistics"
     static let messageLog = "messageLog"
+    /// Uygulama Günlüğü (uygulamanın kendi olayları; Arhivar'dan uyarlandı).
+    static let appLog = "appLog"
 }

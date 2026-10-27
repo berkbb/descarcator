@@ -146,7 +146,7 @@ import Testing
         let folder = workspace.url("Logs")
         let maxFile = 8_192
         let cap = 40_000
-        let files = EngineKind.allCases.map { RotatingLogFile(directory: folder, name: $0.rawValue, maxFileBytes: maxFile, archives: 3, folderCap: cap) }
+        let files = EngineKind.allCases.map { RotatingLogFile(directory: folder, name: $0.rawValue, maxFileBytes: maxFile, archives: 3, folderCap: cap, reservedBytes: 0) }
         var last = ""
         for round in 0..<600 {
             for (index, file) in files.enumerated() {

@@ -26,6 +26,7 @@ struct MessageLogContent: View {
     let settings: AppSettings
     /// Defterler düzenli okunur (testler bir kez okur).
     let polls: Bool
+    @Environment(\.openWindow) private var openWindow
 
     /// - Parameters:
     ///   - engine: Başlangıçtaki motor süzgeci (nil: hepsi; testler).
@@ -87,15 +88,23 @@ struct MessageLogContent: View {
                     .accessibilityIdentifier("descarcator.log.showInFinder")
             }
             .padding(10)
-            let note = settings.t(settings.verboseEngineLogs ? .logVerboseOn : .logVerboseOff)
-            Text(note)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .help(note)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.bottom, 8)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                let note = settings.t(settings.verboseEngineLogs ? .logVerboseOn : .logVerboseOff)
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .help(note)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                // Uygulamanın kendi olayları ayrı penceredir.
+                Button(settings.t(.appLogOpen)) { openWindow(id: WindowID.appLog) }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("descarcator.log.openAppLog")
+            }
+            .padding(.horizontal, 10)
+            .padding(.bottom, 8)
             Divider()
             if visible.isEmpty {
                 Text(settings.t(lines.isEmpty ? .logEmpty : .logNoMatches))

@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import DescarcatorCore
+import Foundation
+@preconcurrency import UserNotifications
+
+/// Çıkış hazırlığının adım süreleri (milisaniye; birimler yoksa nil).
+struct QuitTimings: Equatable {
+    var aria2: Int
+    var transmission: Int
+    var rclone: Int
+    var volumes: Int?
+    var total: Int
+}
+
+extension UnmountResult {
+    /// Günlükteki adı (ileti ayrıntıya gider).
+    var logName: String {
+        switch self {
+        case .unmounted: "unmounted"
+        case .busy: "busy"
+        case .failed: "failed"
+        }
+    }
+}
+
+// MARK: - Uygulama günlüğü (Arhivar'dan uyarlandı)
+
+/// Uygulamanın kendi olaylarının günlüğe yazılması. Kural: özet (Konsol'da açık) hiçbir zaman adres, yol, dosya adı ya
+/// da gizli değer içermez; ad, kaynak ve hata iletileri ayrıntıya gider ve `AppLog` onları yazmadan önce arındırır.
+extension AppModel {
+    /// Bağlı Finder birimlerinin sayısı (çıkış günlüğü).
+    var mountedVolumeCount: Int { volumes.filter(\.isMounted).count }
+
+    /// Oturumun ilk satırı: sürüm, sistem, mimari, motor kum havuzları (başka bir Mac'te görülen sorunun ortamı).
+    func logLaunchStarted() {
+        let system = ProcessInfo.processInfo
+        let os = system.operatingSystemVersion
+        #if arch(arm64)
+        let architecture = "arm64"
+        #else
+        let architecture = "x86_64"
+        #endif
+        let sandboxes = EngineKind.allCases.map { "\($0.rawValue) \(isSandboxed($0) ? "on" : "off")" }.joined(separator: ", ")
+        appLog.info(.app, "Descarcator \(AppInfo.version) (\(AppInfo.build)) launching on macOS \(os.majorVersion).\(os.minorVersion)."
+                    + "\(os.patchVersion), \(architecture), \(system.activeProcessorCount) processors; engine sandbox: \(sandboxes); "
+                    + "verbose engine logs \(settings.verboseEngineLogs ? "on" : "off")")
+    }
+
+    /// Açılışın motor kısmı bitti: süre ve her motorun durumu (sürüm ya da hata).
+    func logLaunchFinished() {
+        let elapsed = launchStarted.map { AppLog.milliseconds(since: $0) } ?? 0
+        let states = EngineKind.allCases.map { kind -> String in
+            switch engineStates[kind] ?? .stopped {
+            case .running(let version): "\(kind.rawValue) \(version)"
+            case .failed: "\(kind.rawValue) failed"
+            case .starting: "\(kind.rawValue) starting"
+            case .stopped: "\(kind.rawValue) not running"
+            }
+        }.joined(separator: ", ")
+        let allRunning = EngineKind.allCases.allSatisfy { engineStates[$0]?.isRunning == true }
+        appLog.log(allRunning ? .info : .warning, .app,
+                   "Launch finished in \(elapsed) ms: \(states); \(records.count) transfer record(s)")
+    }
+
+    /// Motorun bu açılıştaki gizli değerleri (RPC parolası, vekil sunucu parolaları) uygulama günlüğünden de silinir.
+    func registerLogSecrets(_ kind: EngineKind) async {
+        let secrets: [String] = switch kind {
+        case .aria2: await aria2.logSecrets
+        case .transmission: await transmission.logSecrets
+        case .rclone: await rclone.logSecrets
+        }
+        appLog.addSecrets(secrets + (engineProxy?.passwords ?? []))
+    }
+
+    /// Gösterilen uyarı: özet uyarının dil tablosundaki anahtarıdır (ad, yol içermez), başlık ve ileti ayrıntıdadır.
+    func logAlert(_ alert: AlertItem) {
+        let key = alertKey(for: alert.title).map { ": \($0)" } ?? ""
+        let level: AppLog.Level = alert.isDestructive || alert.title == settings.t(.errorTitle) ? .error : .warning
+        appLog.log(level, .app, "Alert shown\(key)", detail: alert.title + "\n" + alert.message)
+    }
+
+    /// Kodun gösterdiği kalıcı bir uyarı (NSAlert; ör. çıkış onayı).
+    func logSystemAlert(_ key: LKey, detail: String) {
+        appLog.info(.app, "Alert shown: \(key.rawValue)", detail: detail)
+    }
+
+    /// Başlığın dil tablosundaki anahtarı: düz başlıklar tam eşleşir, biçimli başlıklar (`%@`, `%ld`) sabit baş ve son
+    /// parçalarıyla. Bulunamazsa nil.
+    func alertKey(for title: String) -> String? {
+        guard let table = settings.strings.tables[settings.languageCode] else { return nil }
+        let candidates = table.filter { key, value in
+            if value == title { return true }
+            let parts = value.split(separator: Self.formatSpecifier, omittingEmptySubsequences: false).map(String.init)
+            guard parts.count > 1, let first = parts.first, let last = parts.last, !(first + last).isEmpty else { return false }
+            return title.hasPrefix(first) && title.hasSuffix(last) && title.count >= first.count + last.count
+        }
+        // Tam eşleşme önce; aynı metni taşıyan anahtarlarda sıra sabittir.
+        // Aynı metin birkaç anahtarda olabilir ("Error": `errorTitle`, `appLogLevelError`): başlık anahtarları önce.
+        func ordered(_ keys: [String]) -> [String] {
+            keys.sorted { ($0.hasSuffix("Title") ? 0 : 1, $0) < ($1.hasSuffix("Title") ? 0 : 1, $1) }
+        }
+        return ordered(candidates.filter { $0.value == title }.map(\.key)).first ?? ordered(candidates.map(\.key)).first
+    }
+
+    private static let formatSpecifier = /%(?:\d+\$)?(?:@|ld|d|lld|f|\.\d+f)/
+
+    private func transferKind(_ id: TransferID, _ direction: TransferDirection) -> String {
+        "\(id.engine.rawValue) \(direction == .upload ? "upload" : "download")"
+    }
+
+    private func transferCategory(_ id: TransferID) -> AppLog.Category {
+        id.engine == .transmission ? .torrent : .transfer
+    }
+
+    /// Ayrıntı: kimlik, ad, kaynak ve klasör (hepsi `AppLog` tarafından arındırılır; özet bunları hiç içermez).
+    private func transferDetail(_ record: TransferRecord, error: String? = nil) -> String {
+        var lines = ["id: \(record.id.description)", "name: \(record.name)"]
+        if let source = record.source { lines.append("source: \(source)") }
+        if let directory = record.directory { lines.append("folder: \(directory)") }
+        if let error, !error.isEmpty { lines.append("error: \(error)") }
+        return lines.joined(separator: "\n")
+    }
+
+    func logTransferAdded(_ record: TransferRecord) {
+        appLog.info(transferCategory(record.id), "Transfer added: \(transferKind(record.id, record.direction))", detail: transferDetail(record))
+    }
+
+    func logTransferFinished(_ record: TransferRecord) {
+        appLog.info(transferCategory(record.id), "Transfer finished: \(transferKind(record.id, record.direction))", detail: transferDetail(record))
+    }
+
+    func logTransferFailed(_ record: TransferRecord) {
+        appLog.warning(transferCategory(record.id), "Transfer failed: \(transferKind(record.id, record.direction))",
+                       detail: transferDetail(record, error: record.errorMessage))
+    }
+
+    func logTransfersRemoved(_ chosen: [Transfer], trashData: Bool, stopped: Bool) {
+        guard !chosen.isEmpty else { return }
+        let verb = stopped ? "stopped" : "removed"
+        let detail = chosen.map { "\($0.id.description) \($0.name)" }.joined(separator: "\n")
+        appLog.info(.transfer, "Transfer(s) \(verb): \(chosen.count)\(trashData ? ", data moved to the Trash" : "")", detail: detail)
+    }
+
+    /// Bildirim gönderilemedi: izin yok (bu açılışta bir kez yazılır).
+    func logNotificationRefused(_ detail: String?) {
+        guard !loggedNotificationRefusal else { return }
+        loggedNotificationRefusal = true
+        appLog.warning(.app, "Notifications are not allowed; a notification was not shown", detail: detail)
+    }
+
+    /// Bildirim izninin durumu (açılışta bir kez).
+    func logNotificationPermission(_ settings: UNNotificationSettings) {
+        guard !loggedNotificationPermission else { return }
+        loggedNotificationPermission = true
+        let status = switch settings.authorizationStatus {
+        case .authorized: "allowed"
+        case .denied: "denied"
+        case .notDetermined: "not asked yet"
+        case .provisional: "provisional"
+        case .ephemeral: "ephemeral"
+        @unknown default: "unknown"
+        }
+        let badges = settings.badgeSetting == .enabled ? "on" : "off"
+        appLog.log(settings.authorizationStatus == .denied ? .warning : .info, .app,
+                   "Notification permission: \(status), alerts \(settings.alertSetting == .enabled ? "on" : "off"), badges \(badges)")
+    }
+}

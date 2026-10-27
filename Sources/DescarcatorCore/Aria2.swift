@@ -377,6 +377,9 @@ public actor Aria2Service {
     var configuration: URL { stateDirectory.appendingPathComponent("aria2.conf") }
 
     public var isRunning: Bool { process?.isRunning == true }
+    /// Çalışan motorun bilinen gizli değerleri (bu açılışın RPC parolası, vekil sunucu parolaları): uygulama günlüğü de
+    /// bunları siler (`AppLog.addSecrets`).
+    public var logSecrets: [String] { process?.scrubber.secrets ?? [] }
     public var pid: Int32? { process?.pid }
 
     /// - Parameters:

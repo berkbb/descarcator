@@ -49,6 +49,79 @@ import Testing
         }
         NetworkLayoutTests.report(result)
     }
+
+    /// Uygulama Günlüğü: dolu bir günlük (önceki oturumlardan kayıtlar, her düzey ve kategori, 16 KB'lık ayrıntılar), tüm
+    /// iletiler, yalnızca sorunlar, arama ve eşleşmesiz arama, uzun ayrıntı seçiliyken; en küçük boyuttan büyük ekranlara
+    /// istisnasız düzenlenir, tablo görünen kayıtları tutar ve düzen kısa sürer.
+    @Test(arguments: ["tr", "en", "ro"])
+    func appLogWindowLaysOut(language: String) async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            let code = await MainActor.run { WindowLayoutHarness.runAppLog(language: language) }
+            exit(code)
+        }
+        NetworkLayoutTests.report(result)
+    }
+}
+
+extension WindowLayoutHarness {
+    /// Uygulama Günlüğü: 0 tümü (uzun ayrıntı seçili), 1 sorunlar, 2 arama, 3 eşleşmesiz arama.
+    static func runAppLog(language: String) -> Int32 {
+        withLogModel(language: language) { model, settings in
+            let folder = model.logDirectory
+            // Önceki bir oturumun kayıtları (başka süreç kimliği) dosyadan okunur.
+            let earlier = (0..<300).map { index in
+                AppLog.line(for: AppLog.Entry(id: 0, date: Date(timeIntervalSince1970: 1_792_900_000 + Double(index)), level: index % 7 == 0 ? .error : .info,
+                                              category: AppLog.Category.allCases[index % AppLog.Category.allCases.count], process: 4_242,
+                                              message: "Earlier session event \(index)", detail: nil))
+            }.joined()
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? Data(earlier.utf8).write(to: folder.appendingPathComponent(AppLog.fileName))
+            let log = AppLog(directory: folder)
+            let long = String(repeating: "aria2 exited unexpectedly: errorCode=1 [AbstractCommand.cc:351] CUID#7 - Download aborted. URI=https://files.example.com/<redacted> ",
+                              count: 200)
+            for index in 0..<1_800 {
+                let level = AppLog.Level.allCases[index % 3]
+                let category = AppLog.Category.allCases[index % AppLog.Category.allCases.count]
+                log.log(level, category, index % 50 == 0 ? "A very long summary line for transfer \(index) " + String(repeating: "that keeps going ", count: 40)
+                        : "Transfer added: aria2 download \(index)", detail: index % 25 == 0 ? long : "id: aria2:\(index)\nname: film-\(index).bin")
+            }
+            let store = AppLogStore(log: log)
+            let longID = log.entries.first { ($0.detail?.count ?? 0) > 10_000 }?.id ?? 0
+            let cases: [(String, AppLogStore.Scope, String, Set<Int>)] = [("all", .all, "", [longID]), ("problems", .problems, "", []),
+                                                                         ("search", .all, "film-42.bin", []), ("none", .all, "no such text anywhere", [])]
+            for (name, scope, query, selection) in cases {
+                store.scope = scope
+                store.searchText = query
+                let expected = store.visibleEntries.count
+                let started = Date()
+                let view = AnyView(AppLogView(store: store, initialSelection: selection).environment(settings))
+                let code = runResizableWindow(view, minimum: CGSize(width: AppLogView.minWidth, height: AppLogView.minHeight),
+                                              name: "\(language)-applog-\(name)") { window in
+                    guard let content = window.contentView else { return 9 }
+                    let rows = tables(in: content).map(\.numberOfRows).max() ?? -1
+                    if rows != expected {
+                        FileHandle.standardError.write(Data("\(name): \(rows) rows, expected \(expected)\n".utf8))
+                        return 10
+                    }
+                    return 0
+                }
+                if code != 0 { return code }
+                let elapsed = Date().timeIntervalSince(started)
+                if elapsed > 20 {
+                    FileHandle.standardError.write(Data("\(name): layout took \(Int(elapsed)) s\n".utf8))
+                    return 12
+                }
+                if name == "all", expected != AppLog.defaultCapacity {
+                    FileHandle.standardError.write(Data("all: \(expected) entries\n".utf8))
+                    return 13
+                }
+            }
+            return 0
+        }
+    }
 }
 
 extension WindowLayoutHarness {

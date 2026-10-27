@@ -573,6 +573,9 @@ public actor TransmissionService {
     }
 
     public var isRunning: Bool { process?.isRunning == true }
+    /// Çalışan motorun bilinen gizli değerleri (bu açılışın RPC parolası, vekil sunucu parolaları): uygulama günlüğü de
+    /// bunları siler (`AppLog.addSecrets`).
+    public var logSecrets: [String] { process?.scrubber.secrets ?? [] }
     public var pid: Int32? { process?.pid }
 
     /// - Parameter sandbox: Kum havuzu (madde 1): daemon yalnızca yapılandırma klasörüne, indirme klasörüne ve verilen

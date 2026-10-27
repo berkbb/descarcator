@@ -335,4 +335,11 @@ public enum LKey: String, CaseIterable, Sendable {
     case intentPauseAllDescription, intentResumeAllTitle, intentResumeAllDescription, intentAdded, intentInAddWindow
     case intentDuplicate, intentPaused, intentResumed, intentErrorEmptyLink, intentErrorUnsupportedLink
     case intentErrorFolder, intentErrorNotRunning, intentErrorAddFailed, serviceNoTorrentFiles
+    // Uygulama günlüğü
+    case menuAppLog, appLogOpen, appLogAllMessages, appLogProblems, appLogMessageCount, appLogSearchPrompt, appLogCopy
+    case appLogClear, appLogShowInFinder, appLogOpenInConsole, appLogEmptyTitle, appLogEmptyMessage, appLogNoMatches
+    case appLogSelectHint, appLogNote, appLogColumnTime, appLogColumnType, appLogColumnCategory, appLogColumnProcess
+    case appLogColumnMessage, appLogLevelInfo, appLogLevelWarning, appLogLevelError, appLogCategoryApp
+    case appLogCategoryEngine, appLogCategoryTransfer, appLogCategoryTorrent, appLogCategoryRemote
+    case appLogCategoryVolume, appLogCategoryNetwork, appLogCategorySandbox
 }

@@ -51,6 +51,16 @@ struct DescarcatorApp: App {
         .restorationBehavior(.disabled)
         .commandsRemoved()
 
+        // Uygulama Günlüğü: Descarcator'ın kendi olayları (motorların çıktısı İleti Günlüğü'ndedir).
+        Window(settings.t(.menuAppLog), id: WindowID.appLog) {
+            AppLogView(store: AppLogStore.shared)
+                .environment(settings)
+                .frame(minWidth: AppLogView.minWidth, minHeight: AppLogView.minHeight)
+        }
+        .defaultSize(AppLogView.defaultSize)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         Settings {
             SettingsView()
                 .environment(model)
@@ -122,9 +132,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.addButton(withTitle: settings.t(.buttonCancel))
             alert.showsSuppressionButton = true
             alert.suppressionButton?.title = settings.t(.quitConfirmSuppress)
+            model.logSystemAlert(.quitConfirmTitle, detail: alert.messageText + "\n" + alert.informativeText)
             let response = alert.runModal()
             if alert.suppressionButton?.state == .on { settings.confirmQuit = false }
-            guard response == .alertFirstButtonReturn else { return .terminateCancel }
+            guard response == .alertFirstButtonReturn else {
+                model.appLog.info(.app, "Quit cancelled in the confirmation")
+                return .terminateCancel
+            }
         }
         // Motorlar düzgünce kapatılır (aria2 oturumu, Transmission durum dosyaları); sonra uygulama kapanır. Finder
         // birimlerinin önbelleğinde yüklenmeyi bekleyen dosyalar varsa önce onlar beklenir (ilerleme, "Şimdi Çık" ya da
@@ -132,7 +146,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         terminating = true
         Task {
             if model.hasMountedVolumes, await model.pendingMountUploads(flush: true) > 0 {
+                model.appLog.info(.volume, "Quit waits for pending volume uploads")
                 guard await QuitUploadsPanel.run(model: model, settings: settings) else {
+                    model.appLog.info(.volume, "Quit cancelled while volume uploads were pending")
                     terminating = false
                     NSApp.reply(toApplicationShouldTerminate: false)
                     return
@@ -286,6 +302,8 @@ struct AppCommands: Commands {
             Button(settings.t(.menuStatistics)) { openWindow(id: WindowID.statistics) }
             Button(settings.t(.menuMessageLog)) { openWindow(id: WindowID.messageLog) }
                 .keyboardShortcut("l", modifiers: [.command, .option])
+            Button(settings.t(.menuAppLog)) { openWindow(id: WindowID.appLog) }
+                .keyboardShortcut("l", modifiers: [.command, .option, .shift])
             Divider()
         }
 

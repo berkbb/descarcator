@@ -108,6 +108,8 @@ extension AppModel {
             return false
         }
         guard mountServices[name] === service else { return false }
+        // Bağlantı adı kullanıcının verdiği addır: ayrıntıdadır.
+        appLog.info(.volume, "Volume mounted\(atLaunch ? " at launch" : "")", detail: "name: \(name)")
         updateVolume(name) { $0.state = .mounted }
         settings.mountedVolumes[name] = service.mountPath
         notifiedUploadFailures[name] = nil
@@ -116,6 +118,7 @@ extension AppModel {
     }
 
     private func mountFailed(_ name: String, message: String, atLaunch: Bool) {
+        appLog.error(.volume, "Volume could not be mounted\(atLaunch ? " at launch" : "")", detail: "name: \(name)\n\(message)")
         if atLaunch {
             if volume(name) == nil { volumes.append(FinderVolume(name: name, mountPoint: mountRoot, state: .failed(message))) }
             updateVolume(name) { $0.state = .failed(message) }
@@ -162,6 +165,9 @@ extension AppModel {
         Task {
             let path = service.mountPath
             let stale = MountTable.entry(at: path) != nil
+            appLog.log(stale ? .error : .info, .volume,
+                       stale ? "Volume process exited unexpectedly; the dead mount is force-unmounted" : "Volume was ejected outside the app",
+                       detail: "name: \(name)\npending uploads: \(pending)\n\(diagnostic)")
             if stale { await MountRecovery.forceUnmount(path) }
             MountRecovery.removeEmptyMountPoint(volume.mountPoint)
             if stale {
@@ -307,7 +313,10 @@ extension AppModel {
         let previous = volume(name)?.state ?? .mounted
         let pending = volume(name)?.pendingUploads ?? 0
         updateVolume(name) { $0.state = .unmounting }
-        switch await service.unmount(force: force) {
+        let result = await service.unmount(force: force)
+        appLog.log(result == .unmounted ? .info : .warning, .volume, "Volume unmount\(force ? " (forced)" : ""): \(result.logName)",
+                   detail: "name: \(name)")
+        switch result {
         case .unmounted:
             if mountServices[name] === service { volumeRemoved(name, pending: pending) }
         case .busy:

@@ -33,7 +33,8 @@ final class Fixture {
     /// Testin başlattığı yardımcı süreçler (rclone serve http, çevrimdışı rclone rcd); `cleanUp` durdurur.
     private var helpers: [EngineProcess] = []
 
-    init(root existing: URL? = nil, suite existingSuite: String? = nil, keychain existingKeychain: TemporaryKeychain? = nil) throws {
+    init(root existing: URL? = nil, suite existingSuite: String? = nil, keychain existingKeychain: TemporaryKeychain? = nil,
+         appLog: AppLog = .shared) throws {
         root = existing ?? DownloadTrash.resolved(FileManager.default.temporaryDirectory
             .appendingPathComponent("DescarcatorApp-\(UUID().uuidString)", isDirectory: true))
         try FileManager.default.createDirectory(at: root.appendingPathComponent("downloads"), withIntermediateDirectories: true)
@@ -55,7 +56,7 @@ final class Fixture {
         }
         keychain = try existingKeychain ?? TemporaryKeychain(in: root)
         model = AppModel(settings: settings, supportDirectory: root.appendingPathComponent("support", isDirectory: true),
-                         keychain: RcloneKeychain(keychain: keychain.url))
+                         keychain: RcloneKeychain(keychain: keychain.url), appLog: appLog)
         // Test birimleri Finder'da görünmez (`-o nobrowse`): Finder onlara dokunmaz.
         model.mountsVisibleInFinder = false
     }
@@ -1674,6 +1675,15 @@ struct ViewRenderTests {
         model.engineLogs[.transmission]?.append(["[2026-10-27T08:39:19.444+0300] inf rpc-server.cc:1023 Password required (rpc-server.cc:1023)"])
         render(MessageLogContent(model: model, settings: settings), model: model, settings: settings, size: MessageLogView.defaultSize,
                name: "\(code)-message-log")
+        // Uygulama Günlüğü: her düzey ve kategori, uzun bir ayrıntı seçili.
+        let appLog = AppLog(directory: nil)
+        for (index, category) in AppLog.Category.allCases.enumerated() {
+            appLog.log(AppLog.Level.allCases[index % 3], category, "\(category.rawValue) event \(index)", detail: index == 2 ? "detail line\n" + String(repeating: "x ", count: 400) : nil)
+        }
+        render(AppLogView(store: AppLogStore(log: appLog), initialSelection: [2]), model: model, settings: settings, size: AppLogView.defaultSize,
+               name: "\(code)-app-log")
+        render(AppLogView(store: AppLogStore(log: AppLog(directory: nil))), model: model, settings: settings,
+               size: NSSize(width: AppLogView.minWidth, height: AppLogView.minHeight), name: "\(code)-app-log-empty")
         render(MenuBarContent(), model: model, settings: settings, size: NSSize(width: 320, height: 360), name: "\(code)-menubar")
         for document in LicenseDocument.allCases {
             render(LicenseViewerSheet(item: LicenseViewerItem(document: document, text: "GNU GENERAL PUBLIC LICENSE\n")),
