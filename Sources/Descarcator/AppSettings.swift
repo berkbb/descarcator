@@ -49,6 +49,8 @@ final class AppSettings {
         static let notifyOnFinish = "notifyOnFinish"
         static let showMenuBarIcon = "showMenuBarIcon"
         static let showDockProgress = "showDockProgress"
+        static let showDockSpeed = "showDockSpeed"
+        static let showMenuBarSpeed = "showMenuBarSpeed"
         static let preventSleep = "preventSleep"
         static let confirmQuit = "confirmQuit"
         static let downloadDirectory = "downloadDirectory"
@@ -135,8 +137,8 @@ final class AppSettings {
         static let verifyAfterDownload = "verifyAfterDownload"
         static let finishSound = "finishSound"
         static let all = [
-            language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
-            downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
+            language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, showDockSpeed, showMenuBarSpeed, preventSleep,
+            confirmQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
             seedRatioLimit, peerPort, portForwarding, dht, pex, lpd, encryption, rcloneConfigPath, rcloneEncryptConfig,
             customEnginePaths, remoteStartFolders, confirmDisconnect, discoverNearbyServers, keepRemoteVersions,
             mountFolderPath, mountCachePath, mountReadOnly, mountCacheMaxAgeDays, mountCacheMaxSizeGB, remountAtLaunch,
@@ -180,6 +182,9 @@ final class AppSettings {
     var showMenuBarIcon: Bool { didSet { defaults.set(showMenuBarIcon, forKey: Key.showMenuBarIcon) } }
     /// Dock simgesinde toplam ilerleme ve etkin aktarım sayısı.
     var showDockProgress: Bool { didSet { defaults.set(showDockProgress, forKey: Key.showDockProgress) } }
+    /// Dock simgesinde ve menü çubuğunda canlı indirme/yükleme hızı.
+    var showDockSpeed: Bool { didSet { defaults.set(showDockSpeed, forKey: Key.showDockSpeed) } }
+    var showMenuBarSpeed: Bool { didSet { defaults.set(showMenuBarSpeed, forKey: Key.showMenuBarSpeed) } }
     /// Aktarım sürerken Mac boşta uyumasın (`caffeinate -i` karşılığı); gönderim (seeding) uyanık tutmaz.
     var preventSleep: Bool { didSet { defaults.set(preventSleep, forKey: Key.preventSleep) } }
     /// Etkin aktarım varken çıkmadan önce sor.
@@ -414,6 +419,8 @@ final class AppSettings {
         notifyOnFinish = defaults.object(forKey: Key.notifyOnFinish) as? Bool ?? true
         showMenuBarIcon = defaults.object(forKey: Key.showMenuBarIcon) as? Bool ?? true
         showDockProgress = defaults.object(forKey: Key.showDockProgress) as? Bool ?? true
+        showDockSpeed = defaults.object(forKey: Key.showDockSpeed) as? Bool ?? true
+        showMenuBarSpeed = defaults.object(forKey: Key.showMenuBarSpeed) as? Bool ?? true
         preventSleep = defaults.object(forKey: Key.preventSleep) as? Bool ?? true
         confirmQuit = defaults.object(forKey: Key.confirmQuit) as? Bool ?? true
         downloadDirectory = defaults.string(forKey: Key.downloadDirectory).map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -528,6 +535,8 @@ final class AppSettings {
         notifyOnFinish = true
         showMenuBarIcon = true
         showDockProgress = true
+        showDockSpeed = true
+        showMenuBarSpeed = true
         preventSleep = true
         confirmQuit = true
         downloadDirectory = Self.systemDownloadsDirectory

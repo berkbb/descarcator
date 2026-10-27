@@ -195,21 +195,21 @@ public enum LKey: String, CaseIterable, Sendable {
     // Ayarlar
     case settingsGeneral, settingsTransfers, settingsTorrents, settingsConnections, settingsEngines, settingsLanguage
     case languageSystem, restartWarningTitle, restartMenuBarNotice, settingsAppearance, appearanceSystem
-    case appearanceLight, appearanceDark, settingsNotify, settingsMenuBar, settingsDockProgress, settingsPreventSleep
-    case settingsPreventSleepNote, settingsConfirmQuit, settingsDefaultApp, settingsDefaultAppButton
-    case settingsDefaultAppNote, settingsReset, settingsResetConfirm, settingsDownloadFolder, settingsMaxActive
-    case settingsConnectionsPerServer, settingsConnectionsNote, settingsSpeedLimits, settingsDownloadLimit
-    case settingsUploadLimit, settingsUnlimited, settingsSpeedLimitNote, settingsSeedRatio, settingsSeedRatioValue
-    case settingsNetwork, settingsPeerPort, settingsPeerPortThisSession, settingsRandomPort, settingsRandomPortNote
-    case settingsPortCheck, settingsPortCheckNote, settingsPortCheckButton, settingsPortOpen, settingsPortClosed
-    case settingsPortCheckFailed, settingsPortForwarding, settingsDHT, settingsPEX, settingsLPD, settingsEncryption
-    case settingsUTP, settingsUTPNote, settingsPeerLimitGlobal, settingsPeerLimitPerTorrent, settingsBlocklist
-    case settingsBlocklistEnabled, settingsBlocklistURL, settingsBlocklistInvalid, settingsBlocklistWeekly
-    case settingsBlocklistUpdate, settingsBlocklistRules, settingsBlocklistNever, settingsBlocklistFailed
-    case settingsBlocklistNote, encryptionAllowed, encryptionPreferred, encryptionRequired, settingsTorrentNote
-    case settingsSeeding, settingsIdleSeeding, settingsIdleSeedingMinutes, settingsRemoveFinishedSeeding
-    case settingsRemoveFinishedSeedingNote, settingsQueue, settingsSeedQueue, settingsSeedQueueSize
-    case settingsStalledQueue, settingsStalledMinutes, settingsQueueNote, settingsRcloneConfig
+    case appearanceLight, appearanceDark, settingsNotify, settingsMenuBar, settingsDockProgress, settingsDockSpeed
+    case settingsMenuBarSpeed, settingsPreventSleep, settingsPreventSleepNote, settingsConfirmQuit, settingsDefaultApp
+    case settingsDefaultAppButton, settingsDefaultAppNote, settingsReset, settingsResetConfirm, settingsDownloadFolder
+    case settingsMaxActive, settingsConnectionsPerServer, settingsConnectionsNote, settingsSpeedLimits
+    case settingsDownloadLimit, settingsUploadLimit, settingsUnlimited, settingsSpeedLimitNote, settingsSeedRatio
+    case settingsSeedRatioValue, settingsNetwork, settingsPeerPort, settingsPeerPortThisSession, settingsRandomPort
+    case settingsRandomPortNote, settingsPortCheck, settingsPortCheckNote, settingsPortCheckButton, settingsPortOpen
+    case settingsPortClosed, settingsPortCheckFailed, settingsPortForwarding, settingsDHT, settingsPEX, settingsLPD
+    case settingsEncryption, settingsUTP, settingsUTPNote, settingsPeerLimitGlobal, settingsPeerLimitPerTorrent
+    case settingsBlocklist, settingsBlocklistEnabled, settingsBlocklistURL, settingsBlocklistInvalid
+    case settingsBlocklistWeekly, settingsBlocklistUpdate, settingsBlocklistRules, settingsBlocklistNever
+    case settingsBlocklistFailed, settingsBlocklistNote, encryptionAllowed, encryptionPreferred, encryptionRequired
+    case settingsTorrentNote, settingsSeeding, settingsIdleSeeding, settingsIdleSeedingMinutes
+    case settingsRemoveFinishedSeeding, settingsRemoveFinishedSeedingNote, settingsQueue, settingsSeedQueue
+    case settingsSeedQueueSize, settingsStalledQueue, settingsStalledMinutes, settingsQueueNote, settingsRcloneConfig
     case settingsRcloneConfigDefault, settingsRcloneConfigNote, settingsConnectionList, settingsNoConnections
     case settingsRcloneSecurity, settingsRcloneEncrypt, settingsRcloneEncrypted, settingsRcloneNotEncrypted
     case settingsRcloneEnterPassword, settingsRclonePasswordTitle, settingsRclonePasswordMessage

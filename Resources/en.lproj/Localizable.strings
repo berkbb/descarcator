@@ -521,6 +521,8 @@
 "settingsNotify" = "Notify when a transfer finishes";
 "settingsMenuBar" = "Show the menu bar icon (torrents keep seeding when the window is closed)";
 "settingsDockProgress" = "Show progress on the Dock icon";
+"settingsDockSpeed" = "Show download and upload speed on the Dock icon";
+"settingsMenuBarSpeed" = "Show download and upload speed in the menu bar";
 "settingsPreventSleep" = "Keep the Mac awake while transferring";
 "settingsPreventSleepNote" = "Only idle sleep is postponed (caffeinate -i); the display may still sleep, and seeding does not keep the Mac awake.";
 "settingsConfirmQuit" = "Ask before quitting while transfers are active";

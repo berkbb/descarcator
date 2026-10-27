@@ -521,6 +521,8 @@
 "settingsNotify" = "Notifică la finalizarea unui transfer";
 "settingsMenuBar" = "Afișează pictograma în bara de meniu (torrentele continuă partajarea când fereastra este închisă)";
 "settingsDockProgress" = "Afișează progresul pe pictograma din Dock";
+"settingsDockSpeed" = "Afișează viteza de descărcare și de încărcare pe pictograma din Dock";
+"settingsMenuBarSpeed" = "Afișează viteza de descărcare și de încărcare în bara de meniu";
 "settingsPreventSleep" = "Menține Mac-ul treaz în timpul transferurilor";
 "settingsPreventSleepNote" = "Doar repausul la inactivitate este amânat (caffeinate -i); ecranul se poate stinge, iar partajarea nu ține Mac-ul treaz.";
 "settingsConfirmQuit" = "Întreabă înainte de închidere dacă există transferuri active";

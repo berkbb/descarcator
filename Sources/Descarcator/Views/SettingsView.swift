@@ -21,7 +21,7 @@ struct SettingsView: View {
     }
 }
 
-private struct GeneralSettings: View {
+struct GeneralSettings: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @State private var confirmReset = false
@@ -50,7 +50,11 @@ private struct GeneralSettings: View {
             Section {
                 Toggle(settings.t(.settingsNotify), isOn: $settings.notifyOnFinish)
                 Toggle(settings.t(.settingsMenuBar), isOn: $settings.showMenuBarIcon)
+                Toggle(settings.t(.settingsMenuBarSpeed), isOn: $settings.showMenuBarSpeed)
+                    .disabled(!settings.showMenuBarIcon)
                 Toggle(settings.t(.settingsDockProgress), isOn: $settings.showDockProgress)
+                Toggle(settings.t(.settingsDockSpeed), isOn: $settings.showDockSpeed)
+                    .disabled(!settings.showDockProgress)
                 Toggle(isOn: $settings.preventSleep) {
                     Text(settings.t(.settingsPreventSleep))
                     Text(settings.t(.settingsPreventSleepNote))
@@ -100,6 +104,7 @@ private struct GeneralSettings: View {
         }
         .onChange(of: settings.showMenuBarIcon) { model.onActivityChange?() }
         .onChange(of: settings.showDockProgress) { model.onActivityChange?() }
+        .onChange(of: settings.showDockSpeed) { model.onActivityChange?() }
         .confirmationDialog(settings.t(.settingsResetConfirm), isPresented: $confirmReset) {
             Button(settings.t(.settingsReset), role: .destructive) {
                 settings.resetAll()

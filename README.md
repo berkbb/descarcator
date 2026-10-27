@@ -40,7 +40,7 @@ Three engines ship inside the app as universal (Apple Silicon + Intel) binaries 
 - **Speed and queue limits** applied to every engine, alternative ("turtle") limits from the toolbar, the menu bar or a schedule, connections per server for aria2.
 - **Network settings for every engine:** the macOS HTTP and HTTPS proxy with its exceptions (off by default; a proxy password comes from the Keychain and never appears on a command line or in an environment variable), and connection timeouts and retries for links and servers.
 - **Logs and statistics:** optional verbose engine logs in `~/Library/Logs/Descarcator` (off by default, size-limited, with passwords, keys, tokens, cookies and tracker passkeys removed from every line), a **Message Log** window with engine filter, search and copy, and a **Statistics** window with what each engine reports and the totals Descarcator keeps for links and server transfers.
-- **Menu bar and Dock:** total speeds and active transfers in the menu bar (the app keeps seeding without a window), progress and a badge on the Dock icon, notifications when transfers finish or fail, sleep prevention while data is moving.
+- **Menu bar and Dock:** live speeds next to the menu bar icon, total speeds and active transfers in the menu bar (the app keeps seeding without a window), live download and upload speeds and a bright progress bar on the Dock icon (macOS shows the drawing only while the badge permission is on in System Settings › Notifications), notifications when transfers finish or fail, sleep prevention while data is moving.
 - **Languages:** Turkish (default), English, Romanian. **Appearance:** Automatic, Light, Dark.
 
 ## Installation

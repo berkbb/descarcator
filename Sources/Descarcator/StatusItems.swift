@@ -170,55 +170,166 @@ struct MenuBarContent: View {
     }
 }
 
-/// Menü çubuğu simgesi: aktarım sürerken dolu ok.
+/// Menü çubuğu simgesi: aktarım sürerken dolu ok; ayar açıksa yanında canlı indirme/yükleme hızı.
 struct MenuBarLabel: View {
     let isActive: Bool
     let title: String
+    var speeds: (download: String?, upload: String?) = (nil, nil)
 
     var body: some View {
-        Image(systemName: isActive ? "arrow.down.circle.fill" : "arrow.down.circle")
-            .accessibilityLabel(title)
+        let text = [speeds.download, speeds.upload].compactMap(\.self).joined(separator: "  ")
+        if text.isEmpty {
+            symbol.accessibilityLabel(title)
+        } else if let image = Self.render(symbol: symbol, text: text) {
+            // Menü çubuğu etiketinde simgeyle metin yan yana çizilmez (metne gömülen simge düşer, 2026-10-27 elle
+            // denemesi): ikisi tek bir şablon resim olarak çizilir, menü çubuğunun rengini ve koyu/açık görünümünü alır.
+            Image(nsImage: image).accessibilityLabel("\(title), \(text)")
+        } else {
+            Text(text).accessibilityLabel("\(title), \(text)")
+        }
+    }
+
+    private var symbol: Image { Image(systemName: isActive ? "arrow.down.circle.fill" : "arrow.down.circle") }
+
+    /// Simge ve hızlar menü çubuğu yazı tipinde, rakamlar eşit genişlikte (metin her saniye kaymaz).
+    @MainActor static func render(symbol: Image, text: String) -> NSImage? {
+        let font = Font(NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular))
+        let content = HStack(spacing: 4) {
+            symbol
+            Text(text).font(font)
+        }
+        .foregroundStyle(.black)
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
+        guard let image = renderer.nsImage else { return nil }
+        image.isTemplate = true
+        return image
     }
 }
 
-/// Dock simgesinde toplam ilerleme çubuğu ve etkin aktarım sayısı (rozet).
-final class DockProgress {
-    private let progress = NSProgressIndicator()
-    private var tileView: NSView?
-    private var lastState: (percent: Int?, badge: Int, active: Bool)?
+/// Dock simgesinin yüzeyi (`NSDockTile`); testlerde sahtesi verilir.
+protocol DockTileSurface: AnyObject {
+    var size: NSSize { get }
+    var badgeLabel: String? { get set }
+    var contentView: NSView? { get set }
+    func display()
+}
 
-    func update(fraction: Double?, active: Bool, badge: Int, enabled: Bool) {
-        let tile = NSApp.dockTile
-        let percent = fraction.map { Int(($0 * 100).rounded()) }
-        let state = (percent: enabled ? percent : nil, badge: enabled ? badge : 0, active: enabled && active)
+extension NSDockTile: DockTileSurface {}
+
+/// Dock simgesinde gösterilenler: toplam ilerleme (nil: belirsiz) ve isteğe bağlı hızlar. Sayı rozeti yoktur
+/// (2026-10-27, kullanıcıyla: kırmızı rozet "bakılacak bir şey var" der ve simgeyi kalabalıklaştırır; etkin aktarım
+/// sayısı menü çubuğu penceresinde ve ana pencerenin başlığındadır). Simgeye çizilen içerik yalnızca bildirim
+/// ayarlarında simge göstergesi açıkken görünür (bkz. `AppModel.notificationOptions`).
+struct DockTileState: Equatable {
+    var showsBar = false
+    var percent: Int?
+    var downloadSpeed: String?
+    var uploadSpeed: String?
+
+    var isEmpty: Bool { !showsBar && downloadSpeed == nil && uploadSpeed == nil }
+}
+
+/// Dock simgesinde toplam ilerleme çubuğu ve indirme/yükleme hızı.
+final class DockProgress {
+    /// Uygulama temsilcisi NSApp hazır olmadan kurulur; gerçek Dock simgesi ilk güncellemede alınır.
+    private let injectedTile: DockTileSurface?
+    private var tileView: DockTileView?
+    private(set) var lastState: DockTileState?
+
+    init(tile: DockTileSurface? = nil) {
+        injectedTile = tile
+    }
+
+    /// - Parameters:
+    ///   - downloadSpeed, uploadSpeed: biçimlendirilmiş hız; nil ise o hız gösterilmez.
+    func update(fraction: Double?, active: Bool, enabled: Bool, downloadSpeed: String? = nil, uploadSpeed: String? = nil) {
+        let tile = injectedTile ?? NSApplication.shared.dockTile
+        let state = enabled
+            ? DockTileState(showsBar: active, percent: active ? fraction.map { Int(($0 * 100).rounded()) } : nil,
+                            downloadSpeed: downloadSpeed, uploadSpeed: uploadSpeed)
+            : DockTileState()
         // Dock simgesi yalnızca görünen bir şey değişince yeniden çizilir.
-        if let lastState, lastState.percent == state.percent, lastState.badge == state.badge, lastState.active == state.active { return }
+        if state == lastState { return }
         lastState = state
-        tile.badgeLabel = state.badge > 0 ? String(state.badge) : nil
-        if state.active {
-            let view = tileView ?? makeTileView(size: tile.size)
-            tileView = view
-            progress.isIndeterminate = state.percent == nil
-            progress.doubleValue = Double(state.percent ?? 0)
-            tile.contentView = view
-        } else {
+        tile.badgeLabel = nil
+        if state.isEmpty {
             tile.contentView = nil
+        } else {
+            let view = tileView ?? DockTileView(frame: NSRect(origin: .zero, size: tile.size))
+            tileView = view
+            view.state = state
+            tile.contentView = view
         }
         tile.display()
     }
+}
 
-    private func makeTileView(size: NSSize) -> NSView {
-        let view = NSView(frame: NSRect(origin: .zero, size: size))
-        let icon = NSImageView(frame: view.bounds)
-        icon.image = NSApp.applicationIconImage
-        icon.imageScaling = .scaleProportionallyUpOrDown
-        view.addSubview(icon)
-        progress.style = .bar
-        progress.minValue = 0
-        progress.maxValue = 100
-        progress.controlSize = .small
-        progress.frame = NSRect(x: size.width * 0.12, y: size.height * 0.08, width: size.width * 0.76, height: size.height * 0.12)
-        view.addSubview(progress)
-        return view
+/// Dock simgesinin içeriği: uygulama simgesi, üstünde hız kutucukları ve altta parlak, kalın bir ilerleme çubuğu.
+/// Koyu zemin ve beyaz kenar, simgenin mavi-mor renkleri üstünde de seçilir; ölçüler 128 pt'lik simgeye göredir.
+final class DockTileView: NSView {
+    var state = DockTileState() { didSet { needsDisplay = true } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let unit = bounds.width / 128
+        NSApplication.shared.applicationIconImage.draw(in: bounds)
+        // Her şey simgenin alt üçte ikisinde kalır (en üst kutucuk 85 pt'de biter): simgenin kendisi seçilir kalır.
+        var nextPillY = 34 * unit
+        if state.showsBar {
+            drawBar(NSRect(x: 8 * unit, y: 8 * unit, width: 112 * unit, height: 22 * unit))
+        } else {
+            nextPillY = 8 * unit
+        }
+        // Aşağıdan yukarı: önce yükleme, üstünde indirme (okurken ↓ üstte, ↑ altta).
+        for (text, color) in [(state.uploadSpeed, Self.uploadColor), (state.downloadSpeed, Self.downloadColor)] {
+            guard let text else { continue }
+            drawPill(text, color: color, frame: NSRect(x: 4 * unit, y: nextPillY, width: 120 * unit, height: 24 * unit))
+            nextPillY += 27 * unit
+        }
+    }
+
+    static let fillStart = NSColor(srgbRed: 0.20, green: 0.90, blue: 0.40, alpha: 1)
+    static let fillEnd = NSColor(srgbRed: 0.65, green: 1.00, blue: 0.40, alpha: 1)
+    static let downloadColor = NSColor(srgbRed: 0.40, green: 1.00, blue: 0.50, alpha: 1)
+    static let uploadColor = NSColor(srgbRed: 1.00, green: 0.75, blue: 0.30, alpha: 1)
+
+    private func drawBar(_ frame: NSRect) {
+        let radius = frame.height / 2
+        let track = NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius)
+        NSColor.black.withAlphaComponent(0.75).setFill()
+        track.fill()
+        NSColor.white.setStroke()
+        track.lineWidth = max(1, frame.height / 10)
+        track.stroke()
+        let inner = frame.insetBy(dx: frame.height * 0.18, dy: frame.height * 0.18)
+        // Toplamı bilinmeyen aktarım: çubuk soluk ve tam boy; %0'da bile dolgunun yuvarlak ucu görünür.
+        let fraction = state.percent.map { min(1, max(0, Double($0) / 100)) }
+        var fill = inner
+        fill.size.width = fraction.map { max(inner.height, inner.width * $0) } ?? inner.width
+        let fillPath = NSBezierPath(roundedRect: fill, xRadius: inner.height / 2, yRadius: inner.height / 2)
+        let alpha: CGFloat = fraction == nil ? 0.45 : 1
+        NSGradient(starting: Self.fillStart.withAlphaComponent(alpha), ending: Self.fillEnd.withAlphaComponent(alpha))?
+            .draw(in: fillPath, angle: 0)
+    }
+
+    private func drawPill(_ text: String, color: NSColor, frame: NSRect) {
+        let radius = frame.height / 2
+        let pill = NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius)
+        NSColor.black.withAlphaComponent(0.8).setFill()
+        pill.fill()
+        color.setStroke()
+        pill.lineWidth = max(1, frame.height / 14)
+        pill.stroke()
+        // Uzun hızlar ("↓ 11,29 MB/sn") kutucuğa sığana kadar küçültülür.
+        var size = frame.height * 0.72
+        var attributes: [NSAttributedString.Key: Any] = [:]
+        var measured = NSSize.zero
+        repeat {
+            attributes = [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .bold), .foregroundColor: NSColor.white]
+            measured = (text as NSString).size(withAttributes: attributes)
+            size -= 1
+        } while measured.width > frame.width - frame.height * 0.6 && size > 6
+        let origin = NSPoint(x: frame.midX - measured.width / 2, y: frame.midY - measured.height / 2)
+        (text as NSString).draw(at: origin, withAttributes: attributes)
     }
 }

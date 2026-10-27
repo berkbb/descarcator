@@ -564,6 +564,8 @@ GROUPS = [
 ("settingsNotify", "Aktarım bitince bildirim göster", "Notify when a transfer finishes", "Notifică la finalizarea unui transfer"),
 ("settingsMenuBar", "Menü çubuğu simgesini göster (pencere kapansa da torrentler gönderilmeye devam eder)", "Show the menu bar icon (torrents keep seeding when the window is closed)", "Afișează pictograma în bara de meniu (torrentele continuă partajarea când fereastra este închisă)"),
 ("settingsDockProgress", "Dock simgesinde ilerlemeyi göster", "Show progress on the Dock icon", "Afișează progresul pe pictograma din Dock"),
+("settingsDockSpeed", "Dock simgesinde indirme ve yükleme hızını göster", "Show download and upload speed on the Dock icon", "Afișează viteza de descărcare și de încărcare pe pictograma din Dock"),
+("settingsMenuBarSpeed", "Menü çubuğunda indirme ve yükleme hızını göster", "Show download and upload speed in the menu bar", "Afișează viteza de descărcare și de încărcare în bara de meniu"),
 ("settingsPreventSleep", "Aktarım sürerken Mac'in uyumasını engelle", "Keep the Mac awake while transferring", "Menține Mac-ul treaz în timpul transferurilor"),
 ("settingsPreventSleepNote", "Yalnızca boşta uyku ertelenir (caffeinate -i); ekran kararabilir, torrent gönderimi Mac'i uyanık tutmaz.", "Only idle sleep is postponed (caffeinate -i); the display may still sleep, and seeding does not keep the Mac awake.", "Doar repausul la inactivitate este amânat (caffeinate -i); ecranul se poate stinge, iar partajarea nu ține Mac-ul treaz."),
 ("settingsConfirmQuit", "Etkin aktarım varken çıkmadan önce sor", "Ask before quitting while transfers are active", "Întreabă înainte de închidere dacă există transferuri active"),

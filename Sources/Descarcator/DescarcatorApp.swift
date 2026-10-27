@@ -62,7 +62,8 @@ struct DescarcatorApp: App {
                 .environment(model)
                 .environment(settings)
         } label: {
-            MenuBarLabel(isActive: model.activeCount > 0, title: settings.t(.appName))
+            MenuBarLabel(isActive: model.activeCount > 0, title: settings.t(.appName),
+                         speeds: settings.showMenuBarSpeed ? model.speedTexts : (download: nil, upload: nil))
         }
         .menuBarExtraStyle(.window)
     }
@@ -87,11 +88,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let model = AppModel.shared
         model.onActivityChange = { [dock, weak model] in
             guard let model else { return }
-            dock.update(fraction: model.combinedFraction, active: model.activeCount > 0, badge: model.activeCount,
-                        enabled: model.settings.showDockProgress)
+            let speeds = model.settings.showDockSpeed ? model.speedTexts : (download: nil, upload: nil)
+            dock.update(fraction: model.combinedFraction, active: model.activeCount > 0,
+                        enabled: model.settings.showDockProgress, downloadSpeed: speeds.download, uploadSpeed: speeds.upload)
         }
         // Pencere açılmadan (Finder'dan bir .torrent ya da magnet bağlantısıyla) başlatılsa da motorlar hazırlanır.
         Task { await model.launch() }
+        // Dock rozeti ve ilerleme çubuğu bildirim ayarlarındaki simge göstergesine bağlıdır.
+        Task { await model.requestBadgePermissionIfNeeded() }
     }
 
     /// Uygulamaya dönülünce (ör. Terminal'de `rclone config` sonrası) bağlantı listesi yenilenir.

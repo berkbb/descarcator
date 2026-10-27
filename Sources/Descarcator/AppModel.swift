@@ -1709,6 +1709,12 @@ final class AppModel {
 
     var combinedFraction: Double? { TransferMath.combinedFraction(transfers) }
 
+    /// Dock simgesi ve menü çubuğu için canlı hızlar ("↓ 7,4 MB/sn"); sıfır olan hız gösterilmez.
+    var speedTexts: (download: String?, upload: String?) {
+        (totalDownloadSpeed > 0 ? "↓ " + settings.speed(totalDownloadSpeed) : nil,
+         totalUploadSpeed > 0 ? "↑ " + settings.speed(totalUploadSpeed) : nil)
+    }
+
     /// Kenar çubuğunda seçili süzgece ya da etikete giren aktarım (arama hariç).
     func inSidebarScope(_ transfer: Transfer) -> Bool {
         switch sidebarSelection {
@@ -2642,6 +2648,21 @@ final class AppModel {
         postNotification(title: title, body: body, userInfo: ["volume": name])
     }
 
+    /// İstenen bildirim izinleri. Rozet de istenir: bildirimlere kaydolmuş bir uygulamanın Dock rozetini ve Dock
+    /// simgesine çizdiği ilerleme çubuğunu macOS 26 yalnızca bildirim ayarlarında "simge göstergesi" açıkken gösterir
+    /// (2026-10-27 elle denemede yalnızca uyarı ve sesle kaydolmuş Descarcator'ın Dock simgesi boş kaldı).
+    static let notificationOptions: UNAuthorizationOptions = [.alert, .sound, .badge]
+
+    /// Bildirim izni daha önce rozetsiz verilmişse açılışta rozet de istenir (yeni bir soru çıkmaz, ayarlara
+    /// "simge göstergesi" eklenir). İzin hiç sorulmamışsa açılışta sorulmaz: kaydolmamış uygulamanın Dock'u kısıtlanmaz.
+    func requestBadgePermissionIfNeeded() async {
+        guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return }
+        let center = UNUserNotificationCenter.current()
+        let current = await center.notificationSettings()
+        guard current.authorizationStatus != .notDetermined, current.badgeSetting == .notSupported else { return }
+        _ = try? await center.requestAuthorization(options: Self.notificationOptions)
+    }
+
     /// Bildirimler yalnızca gerçek uygulama paketinde gösterilir (testlerde ve `swift run`'da değil). Bitiş sesi (madde 24)
     /// bildirimin sesidir (`UNNotificationSound.default`): macOS onu Odak'ta (Rahatsız Etme) ve Descarcator'ın bildirim
     /// ayarlarında ses kapalıyken çalmaz; uygulama hiçbir zaman kendisi ses çalmaz. Testler `notificationSink` ile görür.
@@ -2649,7 +2670,7 @@ final class AppModel {
         notificationSink?(AppNotification(title: title, body: body, userInfo: userInfo, playsSound: sound))
         guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return }
         let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+        center.requestAuthorization(options: Self.notificationOptions) { granted, _ in
             guard granted else { return }
             let content = UNMutableNotificationContent()
             content.title = title

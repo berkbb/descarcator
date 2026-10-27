@@ -521,6 +521,8 @@
 "settingsNotify" = "Aktarım bitince bildirim göster";
 "settingsMenuBar" = "Menü çubuğu simgesini göster (pencere kapansa da torrentler gönderilmeye devam eder)";
 "settingsDockProgress" = "Dock simgesinde ilerlemeyi göster";
+"settingsDockSpeed" = "Dock simgesinde indirme ve yükleme hızını göster";
+"settingsMenuBarSpeed" = "Menü çubuğunda indirme ve yükleme hızını göster";
 "settingsPreventSleep" = "Aktarım sürerken Mac'in uyumasını engelle";
 "settingsPreventSleepNote" = "Yalnızca boşta uyku ertelenir (caffeinate -i); ekran kararabilir, torrent gönderimi Mac'i uyanık tutmaz.";
 "settingsConfirmQuit" = "Etkin aktarım varken çıkmadan önce sor";
