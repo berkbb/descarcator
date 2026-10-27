@@ -23,7 +23,15 @@ NAME="Descarcator-$VERSION"
 
 if [ "$RUN_TESTS" = 1 ]; then
   echo "▸ Testler çalıştırılıyor…"
-  swift test --package-path "$ROOT"
+  # swift test iki test hedefini ayrı çalıştırır ve çıkış kodu yalnızca sonuncusundan gelir (2026-10-27: çekirdek
+  # testlerden biri başarısızken paket yine de hazırlandı); çıktıda başarısız bir koşu da paketi durdurur.
+  TEST_LOG="$(mktemp -t descarcator-tests)"
+  trap 'rm -f "$TEST_LOG"' EXIT
+  swift test --package-path "$ROOT" 2>&1 | tee "$TEST_LOG"
+  if grep -E -q '^✘ Test run with|^Test Suite .* failed at|^error: Exited with' "$TEST_LOG"; then
+    echo "✘ Testlerin bir kısmı başarısız oldu; paket hazırlanmadı." >&2
+    exit 1
+  fi
 fi
 
 "$ROOT/Scripts/build_app.sh"
