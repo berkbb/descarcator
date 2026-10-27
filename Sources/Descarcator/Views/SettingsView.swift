@@ -55,16 +55,26 @@ struct GeneralSettings: View {
                 Toggle(settings.t(.settingsDockProgress), isOn: $settings.showDockProgress)
                 Toggle(settings.t(.settingsDockSpeed), isOn: $settings.showDockSpeed)
                     .disabled(!settings.showDockProgress)
-                Toggle(isOn: $settings.preventSleep) {
-                    Text(settings.t(.settingsPreventSleep))
-                    Text(settings.t(.settingsPreventSleepNote))
-                }
                 Toggle(settings.t(.settingsConfirmQuit), isOn: $settings.confirmQuit)
                 Toggle(isOn: $settings.holdToQuit) {
                     Text(settings.t(.settingsHoldToQuit))
                     Text(settings.t(.settingsHoldToQuitNote))
                 }
                 .accessibilityIdentifier("descarcator.settings.holdToQuit")
+            }
+            // Uyku ve güç (Copiator'dan): değişiklikler aktarımlar sürerken hemen uygulanır.
+            Section(settings.t(.settingsPowerSection)) {
+                Toggle(isOn: $settings.preventSleep) {
+                    Text(settings.t(.settingsPreventSleep))
+                    Text(settings.t(.settingsPreventSleepNote, SleepBadgeText.releaseGraceSeconds))
+                }
+                .accessibilityIdentifier("descarcator.settings.preventSleep")
+                Toggle(isOn: $settings.keepDisplayAwake) {
+                    Text(settings.t(.settingsKeepDisplayAwake))
+                    Text(settings.t(.settingsKeepDisplayAwakeNote))
+                }
+                .disabled(!settings.preventSleep)
+                .accessibilityIdentifier("descarcator.settings.keepDisplayAwake")
             }
             Section {
                 // Gerçek durum macOS'ten okunur (onay bekliyorsa da açık gösterilir).
@@ -111,10 +121,13 @@ struct GeneralSettings: View {
         .onChange(of: settings.showMenuBarIcon) { model.onActivityChange?() }
         .onChange(of: settings.showDockProgress) { model.onActivityChange?() }
         .onChange(of: settings.showDockSpeed) { model.onActivityChange?() }
+        .onChange(of: settings.preventSleep) { model.sleepSettingsChanged() }
+        .onChange(of: settings.keepDisplayAwake) { model.sleepSettingsChanged() }
         .confirmationDialog(settings.t(.settingsResetConfirm), isPresented: $confirmReset) {
             Button(settings.t(.settingsReset), role: .destructive) {
                 settings.resetAll()
                 model.applyEngineSettings()
+                model.sleepSettingsChanged()
             }
             Button(settings.t(.buttonCancel), role: .cancel) {}
         }

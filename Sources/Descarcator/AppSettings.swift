@@ -52,6 +52,7 @@ final class AppSettings {
         static let showDockSpeed = "showDockSpeed"
         static let showMenuBarSpeed = "showMenuBarSpeed"
         static let preventSleep = "preventSleep"
+        static let keepDisplayAwake = "keepDisplayAwake"
         static let confirmQuit = "confirmQuit"
         static let holdToQuit = "holdToQuit"
         static let downloadDirectory = "downloadDirectory"
@@ -139,7 +140,7 @@ final class AppSettings {
         static let finishSound = "finishSound"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, showDockSpeed, showMenuBarSpeed, preventSleep,
-            confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
+            keepDisplayAwake, confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
             seedRatioLimit, peerPort, portForwarding, dht, pex, lpd, encryption, rcloneConfigPath, rcloneEncryptConfig,
             customEnginePaths, remoteStartFolders, confirmDisconnect, discoverNearbyServers, keepRemoteVersions,
             mountFolderPath, mountCachePath, mountReadOnly, mountCacheMaxAgeDays, mountCacheMaxSizeGB, remountAtLaunch,
@@ -188,6 +189,9 @@ final class AppSettings {
     var showMenuBarSpeed: Bool { didSet { defaults.set(showMenuBarSpeed, forKey: Key.showMenuBarSpeed) } }
     /// Aktarım sürerken Mac boşta uyumasın (`caffeinate -i` karşılığı); gönderim (seeding) uyanık tutmaz.
     var preventSleep: Bool { didSet { defaults.set(preventSleep, forKey: Key.preventSleep) } }
+    /// Uyku engeli tutulurken ekran da açık kalsın (`caffeinate -d` karşılığı); varsayılan kapalı. Eski sürümlerde anahtar
+    /// yoktur: kapalı sayılır.
+    var keepDisplayAwake: Bool { didSet { defaults.set(keepDisplayAwake, forKey: Key.keepDisplayAwake) } }
     /// Etkin aktarım varken çıkmadan önce sor.
     var confirmQuit: Bool { didSet { defaults.set(confirmQuit, forKey: Key.confirmQuit) } }
     /// Chrome'daki gibi: ⌘Q yaklaşık bir saniye basılı tutulunca çıkılır (basılı tutmak onay sayılır). Kapalıyken ⌘Q, Çık
@@ -426,6 +430,7 @@ final class AppSettings {
         showDockSpeed = defaults.object(forKey: Key.showDockSpeed) as? Bool ?? true
         showMenuBarSpeed = defaults.object(forKey: Key.showMenuBarSpeed) as? Bool ?? true
         preventSleep = defaults.object(forKey: Key.preventSleep) as? Bool ?? true
+        keepDisplayAwake = defaults.object(forKey: Key.keepDisplayAwake) as? Bool ?? false
         confirmQuit = defaults.object(forKey: Key.confirmQuit) as? Bool ?? true
         holdToQuit = defaults.object(forKey: Key.holdToQuit) as? Bool ?? true
         downloadDirectory = defaults.string(forKey: Key.downloadDirectory).map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -543,6 +548,7 @@ final class AppSettings {
         showDockSpeed = true
         showMenuBarSpeed = true
         preventSleep = true
+        keepDisplayAwake = false
         confirmQuit = true
         holdToQuit = true
         downloadDirectory = Self.systemDownloadsDirectory

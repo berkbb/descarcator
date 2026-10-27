@@ -490,7 +490,25 @@ final class AppModel {
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var pendingOpens: [URL] = []
     @ObservationIgnored private var openWindow: (() -> Void)?
-    @ObservationIgnored private let sleep = SleepAssertion(reason: "Descarcator: downloading")
+    // MARK: Uyku engeli ve güç (Copiator'dan uyarlandı)
+    /// Engel (`caffeinate -i`, isteğe bağlı `-d` karşılığı); testler sahtesini verir.
+    @ObservationIgnored var sleepGuard: any SleepGuarding = SleepGuard(reason: AppModel.sleepReason)
+    /// Engelin ne zaman alınıp bırakılacağı ve duyurulacağı (bekleme süreleri `SleepHoldMachine`'de).
+    @ObservationIgnored var sleepHold = SleepHoldMachine()
+    /// Tutulan engelin sistemde doğrulanan durumu; nil: engel yok (durum çubuğu ve menü çubuğu rozeti).
+    var sleepStatus: SleepGuard.Status?
+    /// Engel tutulurken istenen ekran engeli (ayar değişince engel yenilenir).
+    @ObservationIgnored var sleepKeepsDisplay = false
+    /// Engel tutulurken güç önerileri ve son okunan güç durumu.
+    var powerAdvice: [PowerAdvice] = []
+    var powerSnapshot: PowerSnapshot?
+    /// Güç durumu (testler sahte durum verir).
+    @ObservationIgnored var powerProvider: () -> PowerSnapshot = PowerSnapshot.current
+    /// Engel tutulurken güç durumunun okunma aralığı (yalnızca engel tutulurken okunur).
+    @ObservationIgnored var powerCheckInterval: Duration = .seconds(60)
+    @ObservationIgnored var lastPowerCheck: ContinuousClock.Instant?
+    /// Bekleme ve güç denetimi saatleri (testler saati ilerletir).
+    @ObservationIgnored var sleepClock: () -> ContinuousClock.Instant = { ContinuousClock.now }
     @ObservationIgnored var onActivityChange: (() -> Void)?
     @ObservationIgnored private(set) var isTerminating = false
     @ObservationIgnored private var refreshInFlight = false
@@ -775,7 +793,8 @@ final class AppModel {
         if stoppedJobs > 0 { appLog.info(.app, "Quit: \(stoppedJobs) rclone job(s) stopped in \(AppLog.milliseconds(since: jobsStarted)) ms") }
         saveRecords(force: true)
         saveStatistics(force: true)
-        sleep.release()
+        // Uyku engeli beklemeden ve duyurmadan bırakılır (motorlar dururken Mac'in uyanık kalması gerekmez).
+        stopSleepGuardForQuit()
         settings.lastConnectionShown = isBrowsingRemote
         // Finder birimleri kaldırılır (bekleyen yüklemeler çıkış penceresinde beklendi ya da kullanıcı "Şimdi Çık" dedi:
         // önbellekte kalırlar ve bir sonraki bağlamada yüklenir). Liste korunur: açılışta yeniden bağlanırlar. Her adımın
@@ -1020,9 +1039,10 @@ final class AppModel {
         }
     }
 
-    private func updateActivity() {
-        let active = transfers.contains { $0.status.isActive && $0.status != .queued }
-        if active, settings.preventSleep { sleep.acquire() } else { sleep.release() }
+    /// Veri taşıyan aktarımlar uyku engelini tutar (sırada bekleyen ve gönderilen torrentler tutmaz), Dock güncellenir.
+    /// Çıkarken süren son yenileme engeli yeniden almaz.
+    func updateActivity() {
+        if !isTerminating { updateSleepGuard() }
         onActivityChange?()
     }
 

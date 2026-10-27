@@ -264,6 +264,10 @@ struct StatusBar: View {
                     .help(detail)
                     .accessibilityLabel(detail)
             }
+            // Uyku engeli tutulurken (doğrulandı mı) ve güç uyarısı (Copiator'dan).
+            if let status = model.sleepStatus {
+                SleepStatusBadge(status: status, advice: model.powerAdvice, snapshot: model.powerSnapshot, settings: settings)
+            }
             Spacer()
             // Açılışta ve yeniden başlatmada motorlar birkaç saniye başlar: bu sürede dönen bir gösterge ve kısa bir not.
             if model.isStartingEngines {

@@ -196,7 +196,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsGeneral, settingsTransfers, settingsTorrents, settingsConnections, settingsEngines, settingsLanguage
     case languageSystem, restartWarningTitle, restartMenuBarNotice, settingsAppearance, appearanceSystem
     case appearanceLight, appearanceDark, settingsNotify, settingsMenuBar, settingsDockProgress, settingsDockSpeed
-    case settingsMenuBarSpeed, settingsPreventSleep, settingsPreventSleepNote, settingsConfirmQuit, settingsDefaultApp
+    case settingsMenuBarSpeed, settingsPreventSleep, settingsPreventSleepNote, settingsPowerSection
+    case settingsKeepDisplayAwake, settingsKeepDisplayAwakeNote, settingsConfirmQuit, settingsDefaultApp
     case settingsDefaultAppButton, settingsDefaultAppNote, defaultAppPartlyFailed, settingsReset, settingsResetConfirm
     case settingsDownloadFolder, settingsMaxActive, settingsConnectionsPerServer, settingsConnectionsNote
     case settingsSpeedLimits, settingsDownloadLimit, settingsUploadLimit, settingsUnlimited, settingsSpeedLimitNote
@@ -345,4 +346,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case appLogCategoryVolume, appLogCategoryNetwork, appLogCategorySandbox
     // Çıkmak için ⌘Q'yu basılı tutun
     case quitHoldTitle, quitHoldActive, settingsHoldToQuit, settingsHoldToQuitNote
+    // Uyku ve güç
+    case toastSleepPrevented, toastSleepUnverified, toastSleepRestored, sleepBadge, sleepBadgeUnverified
+    case sleepBadgeHelp, sleepBadgeUnverifiedHelp, sleepBadgeDisplayKept, adviceOnBattery, adviceBatteryLow
+    case adviceBatteryCritical, adviceLowPowerMode, adviceDisplaySleep, adviceLid
 }

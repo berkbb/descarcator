@@ -15,6 +15,9 @@ struct MenuBarContent: View {
                 Label(settings.speed(model.totalUploadSpeed), systemImage: "arrow.up")
             }
             .font(.callout.monospacedDigit())
+            if let status = model.sleepStatus {
+                MenuBarSleepSection(status: status, advice: model.powerAdvice, snapshot: model.powerSnapshot, settings: settings)
+            }
 
             let active = model.transfers.filter { $0.status.isActive }
             if active.isEmpty {
