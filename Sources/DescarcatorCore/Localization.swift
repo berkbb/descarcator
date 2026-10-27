@@ -325,5 +325,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsWatchFolderUnavailable, settingsTrashTorrentFiles, settingsTrashTorrentFilesNote, toastWatchTooLarge
     case toastWatchUnreadable, menuSaveTorrentFile, menuShareTorrentFile, toastTorrentFileSaved
     case toastTorrentTrashFailed, torrentFileErrorTitle, torrentFileNotAvailable, torrentFileUnexpected
-    case settingsLabelsNote
+    case settingsFinishActions, settingsVerifyAfterDownload, settingsVerifyAfterDownloadNote, settingsFinishSound
+    case settingsFinishSoundNote, settingsFinishSoundNeedsNotifications, notifySeedingFinishedTitle
+    case notifyVerifyFailedTitle, detailVerification, verificationRunning, verificationPieces, verificationChecksum
+    case verificationSizes, verificationDamagedBytes, verificationDamagedFiles, verificationUnavailable
+    case verificationFailed, settingsLabelsNote
 }

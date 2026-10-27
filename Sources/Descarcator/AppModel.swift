@@ -26,6 +26,14 @@ enum SidebarItem: Hashable {
     var showsTransfers: Bool { if case .remote = self { false } else { true } }
 }
 
+/// Gönderilen bir macOS bildirimi (testler `AppModel.notificationSink` ile görür; ses yalnızca bildirimle çalar).
+struct AppNotification: Equatable {
+    let title: String
+    let body: String
+    let userInfo: [String: String]
+    let playsSound: Bool
+}
+
 struct Toast: Identifiable, Equatable {
     let id = UUID()
     let message: String
@@ -434,6 +442,10 @@ final class AppModel {
     var watchFolderUnavailable = false
     /// İzleme klasöründen eklenmeyi bekleyen işler (testler bekler).
     @ObservationIgnored var watchAdds: [Task<Void, Never>] = []
+    /// Gönderilen bildirimler (testler; ses hiçbir zaman uygulamadan çalınmaz, bildirimin sesidir).
+    @ObservationIgnored var notificationSink: ((AppNotification) -> Void)?
+    /// Bitince yapılan doğrulamalar (madde 24; testler bekler).
+    @ObservationIgnored var verificationTasks: [TransferID: Task<Void, Never>] = [:]
     /// Adları şu an hedef klasörde denetlenen torrentler (aynı torrent iki kez denetlenmesin).
     @ObservationIgnored var nameChecksInFlight: Set<TransferID> = []
     /// Verisi taşınan torrentler ("Verileri Taşı…", madde 15): taşıma bitene kadar yeniden taşınamaz.
@@ -813,6 +825,8 @@ final class AppModel {
             if transfer.seedLimitReached, transfer.status == .completed, previous.status != .completed, previous.status != .stopped,
                record.nameCheck == nil {
                 finishedSeeding.append(id)
+                // Gönderim bitti (madde 24): bildirim, ayar açıksa sesle.
+                notify(title: settings.t(.notifySeedingFinishedTitle), body: OpenSafety.visibleName(record.name), id: id, sound: true)
             }
             if record != previous { recordsDirty = true }
             records[id] = record
@@ -863,6 +877,8 @@ final class AppModel {
                 if transfer.noteKey == nil, record.note == .waitingForFolderAccess { transfer.noteKey = .waitingForFolderAccess }
                 // aria2 ve rclone etiket bilmez: etiketler kayıttadır (madde 21).
                 if id.engine != .transmission { transfer.labels = record.labels }
+                // Bitince yapılan doğrulama (madde 24) yalnızca kayıttadır.
+                transfer.verification = record.verification
                 if record.nameCheck != nil {
                     // Motor torrenti hazırlık klasöründe görür; gösterilen klasör hedeftir, dosya henüz yoktur.
                     transfer.directory = record.directory.map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -903,9 +919,12 @@ final class AppModel {
         }
         if !record.notified {
             record.notified = true
+            // Bitiş sesi (madde 24) indirmelerde; yüklemeler sessiz bildirilir.
             notify(title: settings.t(record.direction == .upload ? .notifyUploadedTitle : .notifyFinishedTitle),
-                   body: OpenSafety.visibleName(record.name), id: record.id)
+                   body: OpenSafety.visibleName(record.name), id: record.id, sound: record.direction == .download)
         }
+        // Bitince doğrulama (madde 24): yalnızca bu oturumda indirilmiş veri, bir kez (onarılan torrent bir kez daha).
+        if settings.verifyAfterDownload, shouldVerify(record) { startVerification(&record) }
     }
 
     func notifyFailure(_ record: TransferRecord) {
@@ -2577,9 +2596,10 @@ final class AppModel {
         }
     }
 
-    func notify(title: String, body: String, id: TransferID) {
+    /// - Parameter sound: Bitiş sesi (madde 24): ayar açıksa bildirim sesle gelir.
+    func notify(title: String, body: String, id: TransferID, sound: Bool = false) {
         guard settings.notifyOnFinish else { return }
-        postNotification(title: title, body: body, userInfo: ["transfer": id.description])
+        postNotification(title: title, body: body, userInfo: ["transfer": id.description], sound: sound && settings.finishSound)
     }
 
     /// Finder birimlerinin bildirimleri (bağlandı, kaldırıldı, yükleme başarısız; Ayarlar › Birimler).
@@ -2589,8 +2609,11 @@ final class AppModel {
         postNotification(title: title, body: body, userInfo: ["volume": name])
     }
 
-    /// Bildirimler yalnızca gerçek uygulama paketinde gösterilir (testlerde ve `swift run`'da değil).
-    private func postNotification(title: String, body: String, userInfo: [String: String]) {
+    /// Bildirimler yalnızca gerçek uygulama paketinde gösterilir (testlerde ve `swift run`'da değil). Bitiş sesi (madde 24)
+    /// bildirimin sesidir (`UNNotificationSound.default`): macOS onu Odak'ta (Rahatsız Etme) ve Descarcator'ın bildirim
+    /// ayarlarında ses kapalıyken çalmaz; uygulama hiçbir zaman kendisi ses çalmaz. Testler `notificationSink` ile görür.
+    private func postNotification(title: String, body: String, userInfo: [String: String], sound: Bool = false) {
+        notificationSink?(AppNotification(title: title, body: body, userInfo: userInfo, playsSound: sound))
         guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return }
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
@@ -2599,6 +2622,7 @@ final class AppModel {
             content.title = title
             content.body = body
             content.userInfo = userInfo
+            if sound { content.sound = .default }
             center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
         }
     }

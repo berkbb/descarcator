@@ -177,6 +177,8 @@ public struct Transfer: Identifiable, Equatable, Sendable {
     public var labels: [String]
     /// Torrentin parça çubuğu (madde 26; yalnızca bitmemiş torrentlerde, ayar açıkken istenir).
     public var pieces: PieceSummary?
+    /// Bitince yapılan doğrulamanın sonucu (madde 24; kayıttan).
+    public var verification: TransferVerification?
 
     public init(
         id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,
@@ -186,9 +188,10 @@ public struct Transfer: Identifiable, Equatable, Sendable {
         directory: URL? = nil, localPath: URL? = nil, source: String? = nil, errorMessage: String? = nil,
         noteKey: TransferNote? = nil, addedAt: Date? = nil, finishedAt: Date? = nil, queuePosition: Int? = nil,
         files: [TransferFile] = [], isWarning: Bool = false, receivedBytes: Int64 = 0, seedLimitReached: Bool = false,
-        syncSummary: SyncSummary? = nil, labels: [String] = []
+        syncSummary: SyncSummary? = nil, labels: [String] = [], verification: TransferVerification? = nil
     ) {
         self.labels = labels
+        self.verification = verification
         self.id = id
         self.name = name
         self.status = status

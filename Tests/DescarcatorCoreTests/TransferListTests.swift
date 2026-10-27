@@ -139,6 +139,44 @@ struct TransferListTests {
         #expect(PieceSummary(pieces: "", pieceCount: 0) == nil)
     }
 
+    // MARK: Bitiş işleri (madde 24)
+
+    /// rclone v1.75.2 `operations/check` çıktıları (yerel iki klasörle yakalandı): aynı, bozuk, eksik, özetsiz.
+    @Test func rcloneCheckOutputMapsToAnHonestResult() throws {
+        let decode = { (text: String) throws -> RcloneCheckResult in RcloneCheckResult(try JSONValue.decode(Data(text.utf8))) }
+        let same = try decode(#"{"combined": ["= one.bin", "= two.bin", "= sub/three.bin"], "differ": [], "error": [], "hashType": "md5", "missingOnDst": [], "missingOnSrc": [], "status": "OK", "success": true}"#)
+        #expect(same.verification == .checksumMatched("md5"))
+        let corrupt = try decode(#"{"combined": ["= one.bin", "= sub/three.bin", "* two.bin"], "differ": ["two.bin"], "error": [], "hashType": "md5", "missingOnDst": [], "missingOnSrc": [], "status": "1 differences found", "success": false}"#)
+        #expect(corrupt.verification == .damagedFiles(1) && corrupt.verification.isDamaged)
+        let missing = try decode(#"{"combined": ["* two.bin", "= one.bin", "+ sub/three.bin"], "differ": ["two.bin"], "error": [], "hashType": "md5", "missingOnDst": ["sub/three.bin"], "missingOnSrc": [], "status": "2 differences found", "success": false}"#)
+        #expect(missing.verification == .damagedFiles(2))
+        let sizesOnly = try decode(#"{"combined": ["= a.bin"], "differ": [], "error": [], "missingOnDst": [], "missingOnSrc": [], "status": "OK", "success": true}"#)
+        #expect(sizesOnly.verification == .sizesMatched, "özet yoksa yalnızca boyut denendi denir")
+        let unreadable = try decode(#"{"combined": [], "differ": [], "error": ["a.bin"], "missingOnDst": [], "status": "1 errors", "success": false}"#)
+        #expect(unreadable.verification == .failed("a.bin"))
+    }
+
+    /// Sonuç kayıtta saklanır; kapanırken süren doğrulama ("running") ve bilinmeyen değerler yapılmamış sayılır.
+    @Test func verificationIsStoredBackwardCompatibly() throws {
+        var record = TransferRecord(id: TransferID(engine: .rclone, native: "r"), name: "a", status: .completed)
+        #expect(record.verification == nil && record.verificationAttempts == 0)
+        let encoder = JSONEncoder()
+        let decoder = JSONDecoder()
+        for value: TransferVerification in [.piecesMatched, .checksumMatched("sha1"), .sizesMatched, .damagedBytes(16_384),
+                                            .damagedFiles(2), .unavailable, .failed("x")] {
+            record.verification = value
+            record.verificationAttempts = 1
+            let decoded = try decoder.decode(TransferRecord.self, from: try encoder.encode(record))
+            #expect(decoded.verification == value && decoded.verificationAttempts == 1)
+        }
+        record.verification = .running
+        #expect(try decoder.decode(TransferRecord.self, from: try encoder.encode(record)).verification == nil)
+        let unknown = Data(#"{"id":{"engine":"rclone","native":"r"},"verification":{"gelecekte":{}},"verificationAttempts":-3}"#.utf8)
+        let old = try decoder.decode(TransferRecord.self, from: unknown)
+        #expect(old.verification == nil && old.verificationAttempts == 0)
+        #expect(record.transfer.verification == .running)
+    }
+
     // MARK: İzleme klasörü (madde 19)
 
     /// Yalnızca klasörün kendisindeki, gizli olmayan, boş olmayan düzenli .torrent dosyaları; tarayıcıların yarım

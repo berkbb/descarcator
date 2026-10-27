@@ -132,6 +132,8 @@ final class AppSettings {
         static let showPieceBar = "showPieceBar"
         static let watchFolderPath = "watchFolderPath"
         static let trashAddedTorrentFiles = "trashAddedTorrentFiles"
+        static let verifyAfterDownload = "verifyAfterDownload"
+        static let finishSound = "finishSound"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -147,7 +149,7 @@ final class AppSettings {
             altSpeedScheduled, altSpeedDays, altSpeedStart, altSpeedEnd, useSystemProxy,
             aria2ConnectTimeout, aria2Timeout, aria2MaxTries, aria2RetryWait, rcloneConnectTimeout, rcloneTimeout, rcloneRetries,
             rcloneLowLevelRetries, rcloneRetrySleep, verboseEngineLogs, labelGroups, transferSortKey, transferSortAscending,
-            compactRows, showPieceBar, watchFolderPath, trashAddedTorrentFiles,
+            compactRows, showPieceBar, watchFolderPath, trashAddedTorrentFiles, verifyAfterDownload, finishSound,
         ]
     }
 
@@ -228,6 +230,12 @@ final class AppSettings {
     /// Eklenen .torrent dosyaları (kullanıcının açtığı ya da izleme klasörüne konan) eklenince Çöp Sepeti'ne taşınır
     /// (madde 27; varsayılan kapalı; hiçbir zaman silinmez).
     var trashAddedTorrentFiles: Bool { didSet { defaults.set(trashAddedTorrentFiles, forKey: Key.trashAddedTorrentFiles) } }
+    /// İndirme bitince yerel veriyi doğrula (madde 24; varsayılan kapalı): torrentlerde `torrent-verify`, rclone'da özet ya
+    /// da boyut karşılaştırması; aria2'de karşılaştırılacak özet yoktur.
+    var verifyAfterDownload: Bool { didSet { defaults.set(verifyAfterDownload, forKey: Key.verifyAfterDownload) } }
+    /// İndirme ya da gönderim bitince ses (madde 24; varsayılan kapalı): bildirimin sesidir, macOS'in Odak ve bildirim
+    /// ayarları geçerlidir.
+    var finishSound: Bool { didSet { defaults.set(finishSound, forKey: Key.finishSound) } }
 
     var transferSort: TransferSort {
         get { TransferSort(key: transferSortKey, ascending: transferSortAscending) }
@@ -432,6 +440,8 @@ final class AppSettings {
         showPieceBar = defaults.object(forKey: Key.showPieceBar) as? Bool ?? true
         watchFolderPath = defaults.string(forKey: Key.watchFolderPath).flatMap { $0.hasPrefix("/") ? $0 : nil }
         trashAddedTorrentFiles = defaults.object(forKey: Key.trashAddedTorrentFiles) as? Bool ?? false
+        verifyAfterDownload = defaults.object(forKey: Key.verifyAfterDownload) as? Bool ?? false
+        finishSound = defaults.object(forKey: Key.finishSound) as? Bool ?? false
         func stored(_ key: String, _ fallback: Int, _ range: ClosedRange<Int>) -> Int { Self.clamp(defaults.object(forKey: key) as? Int ?? fallback, range) }
         aria2ConnectTimeout = stored(Key.aria2ConnectTimeout, Aria2Timeouts.standard.connectTimeout, Aria2Timeouts.connectTimeoutRange)
         aria2Timeout = stored(Key.aria2Timeout, Aria2Timeouts.standard.timeout, Aria2Timeouts.timeoutRange)
@@ -588,6 +598,8 @@ final class AppSettings {
         showPieceBar = true
         watchFolderPath = nil
         trashAddedTorrentFiles = false
+        verifyAfterDownload = false
+        finishSound = false
         // Bağlı birimlerin listesi (`mountedVolumes`) ve son bağlantı silinmez: birimler hâlâ bağlı olabilir; liste
         // kaldırılınca ve çıkışta güncellenir.
         // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.

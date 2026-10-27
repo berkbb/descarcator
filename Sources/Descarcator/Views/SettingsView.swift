@@ -151,6 +151,7 @@ struct TransferSettings: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            FinishActionsSection(settings: settings)
             AlternativeSpeedSection(model: model, settings: settings)
             LabelGroupsSection(model: model, settings: settings)
             ExclusionsSection(settings: settings)

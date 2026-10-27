@@ -304,7 +304,109 @@ struct TransferListAppTests {
         #expect(shared.path.hasPrefix(model.torrentShareDirectory.path))
         #expect(AppModelTests.posixPermissions(shared.deletingLastPathComponent()) == 0o700 && AppModelTests.posixPermissions(shared) == 0o600)
 
-        // Bilgisi olmayan bir aktarım (aria2) dosya vermez.
+        // Bilgisi olmayan bir aktarım (aria2) dosya vermez (`notificationSink` kullanılmaz).
         #expect(!model.canExportTorrentFile(Transfer(id: TransferID(engine: .aria2, native: "x"), name: "x", status: .completed)))
+    }
+
+    /// Bitiş işleri (madde 24), gerçek indirmelerle: kapalıyken hiçbir şey doğrulanmaz ve bildirim sessizdir. Açıkken eşten
+    /// inen torrent parçalarıyla doğrulanır, yerel bağlantıdan (`alias`) inen dosya MD5 ile, özetsiz HTTP sunucusundan inen
+    /// dosya yalnızca boyutla (ve öyle denir), aria2 indirmesi doğrulanamaz denir; bozulan kopya bozuk bulunur. Ses yalnızca
+    /// bildirimle gelir (`notificationSink`; testte ses çalınmaz), gönderim bitince de.
+    @Test func finishActionsVerifyHonestlyAndRingWithTheNotification() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let settings = fixture.settings
+        settings.notifyOnFinish = true
+        var notifications: [AppNotification] = []
+        model.notificationSink = { notifications.append($0) }
+        #expect(!settings.verifyAfterDownload && !settings.finishSound, "ikisi de varsayılan olarak kapalı")
+        try bindAppTransmissionToLoopback(fixture)
+        await model.launch()
+        let www = fixture.root.appendingPathComponent("www", isDirectory: true)
+        try FileManager.default.createDirectory(at: www, withIntermediateDirectories: true)
+        // Sunucu klasörü listesini önbellekte tutar: bütün dosyalar sunucu başlamadan yazılır.
+        for name in ["web.bin", "web2.bin", "http.bin"] { try Self.payload.write(to: www.appendingPathComponent(name)) }
+        let (_, port) = try await fixture.serve(www)
+
+        // Kapalı: aria2 indirmesi doğrulanmaz, bildirim sessiz.
+        #expect(await model.add([try #require(LinkClassifier.classify("http://127.0.0.1:\(port)/web.bin"))], directory: fixture.downloads).isEmpty)
+        let first = try #require(model.transfers.first { $0.engine == .aria2 })
+        #expect(await waitUntil(model) { model.transfer(first.id)?.status == .completed })
+        #expect(model.records[first.id]?.verification == nil)
+        #expect(notifications.last == AppNotification(title: settings.t(.notifyFinishedTitle), body: "web.bin",
+                                                       userInfo: ["transfer": first.id.description], playsSound: false))
+
+        settings.verifyAfterDownload = true
+        settings.finishSound = true
+        // aria2: karşılaştırılacak özet yok.
+        #expect(await model.add([try #require(LinkClassifier.classify("http://127.0.0.1:\(port)/web2.bin"))], directory: fixture.downloads).isEmpty)
+        let second = try #require(model.transfers.first { $0.engine == .aria2 && $0.id != first.id })
+        #expect(await waitUntil(model) { model.transfer(second.id)?.status == .completed })
+        #expect(model.transfer(second.id)?.verification == .unavailable)
+        #expect(notifications.last?.playsSound == true && notifications.last?.title == settings.t(.notifyFinishedTitle))
+
+        // Torrent: 127.0.0.1'deki gönderenden iner, sonra her parçası doğrulanır.
+        let seeder = try await LocalSeeder(root: fixture.root)
+        defer { await seeder.stop() }
+        let torrent = makeTorrent(name: "eşten.bin", data: Self.payload)
+        let hash = try TorrentNameAppTests.hash(of: torrent)
+        try await seeder.seed(torrent, files: [("eşten.bin", Self.payload)])
+        try seeder.introduce(hash, to: model)
+        let torrentFile = fixture.root.appendingPathComponent("eşten.torrent")
+        try torrent.write(to: torrentFile)
+        _ = await model.add([try #require(LinkClassifier.classify(torrentFile.path))], directory: fixture.downloads)
+        let torrentID = TransferID(engine: .transmission, native: hash)
+        #expect(await waitUntil(model, timeout: 90) { model.transfer(torrentID)?.status == .seeding })
+        await model.waitForVerifications()
+        await model.refresh()
+        #expect(model.transfer(torrentID)?.verification == .piecesMatched)
+        #expect(model.records[torrentID]?.verificationAttempts == 1, "doğrulama bitişi yeniden doğrulatmaz")
+
+        // rclone: yerel bağlantıdan (MD5) ve özetsiz bir HTTP sunucusundan (yalnızca boyut).
+        let server = fixture.root.appendingPathComponent("server", isDirectory: true)
+        try FileManager.default.createDirectory(at: server, withIntermediateDirectories: true)
+        try Self.payload.write(to: server.appendingPathComponent("sunucu.bin"))
+        // Önce HTTP bağlantısı: `alias`ın hedefi rclone'un kum havuzuna girer ve rclone (boşken) yeniden başlar.
+        let setup = try #require(await model.rclone.client)
+        try await setup.createRemote(name: "web", type: "http", parameters: ["url": "http://127.0.0.1:\(port)/"])
+        try await setup.createRemote(name: "yerel", type: "alias", parameters: ["remote": server.path])
+        await model.refreshRemotes()
+        await model.reconcileSandboxGrants()
+        #expect(await waitUntil(model) { model.engineStates[.rclone]?.isRunning == true && model.remotes.count == 2 })
+        var results: [String: TransferVerification] = [:]
+        for (remote, name) in [("yerel", "sunucu.bin"), ("web", "http.bin")] {
+            model.sidebarSelection = .remote(remote)
+            model.selectRemote(remote)
+            #expect(await waitUntil(model, timeout: 15) { model.browser?.remote.name == remote && model.browser?.entries.contains { $0.name == name } == true })
+            let before = Set(model.transfers.map(\.id))
+            model.download(try #require(model.browser?.entries.filter { $0.name == name }))
+            #expect(await waitUntil(model) { model.transfers.contains { !before.contains($0.id) && $0.status == .completed } })
+            let id = try #require(model.transfers.first { !before.contains($0.id) }).id
+            await model.waitForVerifications()
+            results[remote] = model.records[id]?.verification
+        }
+        #expect(results["yerel"] == .checksumMatched("md5"), "\(results)")
+        #expect(results["web"] == .sizesMatched, "\(results)")
+
+        // Bozulan kopya: aynı denetim (rclone) farkı bulur.
+        let copy = try #require(model.transfers.first { $0.engine == .rclone && $0.name == "sunucu.bin" })
+        let local = try #require(copy.localPath)
+        var damaged = Self.payload
+        damaged[10] ^= 0xFF
+        try damaged.write(to: local)
+        let client = try #require(await model.rclone.client)
+        #expect(try await client.verifyFile(sourceFs: "yerel:", path: "sunucu.bin", local: local) == .damagedFiles(1))
+
+        // Gönderim bitince: oran sınırı 0 olan torrent durur, bildirim sesle gelir.
+        model.sidebarSelection = .filter(.all)
+        notifications.removeAll()
+        try await model.transmission.client?.set([hash], ["seedRatioMode": 1, "seedRatioLimit": 0])
+        #expect(await waitUntil(model, timeout: 30) { notifications.contains { $0.title == settings.t(.notifySeedingFinishedTitle) } })
+        #expect(notifications.first { $0.title == settings.t(.notifySeedingFinishedTitle) }?.playsSound == true)
+        // Ses ayarı kapalıyken bildirimler sessizdir.
+        settings.finishSound = false
+        model.notify(title: "x", body: "y", id: torrentID, sound: true)
+        #expect(notifications.last?.playsSound == false)
     }
 }

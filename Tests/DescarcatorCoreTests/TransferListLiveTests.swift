@@ -81,6 +81,29 @@ struct TransferListLiveTests {
         await daemon.stop()
     }
 
+    /// `torrent-verify` gerçekten okur: tam veri 0 eksik bayt verir; tek baytı değişen dosyada o parça (16 KiB) eksik çıkar.
+    @Test func verifyFindsADamagedPiece() async throws {
+        let workspace = try Workspace("verify-live")
+        let daemon = try await TorrentLiveTests.startDaemon(workspace, name: "verify")
+        do {
+            let torrent = TorrentFixture.make(name: "dogrula.bin", data: Self.payload)
+            let file = daemon.downloads.appendingPathComponent("dogrula.bin")
+            try Self.payload.write(to: file)
+            let added = try await daemon.client.add(metainfo: torrent, directory: daemon.downloads, paused: true)
+            #expect(try await daemon.client.verifyAndWait(added.hash, settle: 2) == 0)
+            let handle = try FileHandle(forWritingTo: file)
+            try handle.seek(toOffset: 20_000)
+            try handle.write(contentsOf: Data([Self.payload[20_000] ^ 0xFF]))
+            try handle.close()
+            #expect(try await daemon.client.verifyAndWait(added.hash, settle: 2) == 16_384, "ikinci parça bozuk")
+            #expect(try await daemon.client.verifyAndWait("0000000000000000000000000000000000000000", settle: 0.5) == nil)
+        } catch {
+            await daemon.stop()
+            throw error
+        }
+        await daemon.stop()
+    }
+
     /// Daemon'un doğruladığı parçalar: verinin yalnızca ilk 160 000 baytı diskte (16 KiB'lık 19 parçadan ilk 9'u tam). Bit
     /// alanı ve bulunabilirlik (`availability`: elde olan -1, eşi olmayan 0) paketteki daemon'dan okunur.
     @Test func piecesAndAvailabilityComeFromTheDaemon() async throws {

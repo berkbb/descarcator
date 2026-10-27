@@ -424,6 +424,8 @@ struct TransferRow: View {
         if transfer.isWarning, let message = transfer.errorMessage { parts.append(OpenSafety.visibleName(message)) }
         // Klasör eşitlemesinin özeti (madde 31): kopyalanan, yedeğe taşınan, çakışan.
         if let summary = transfer.syncSummary, transfer.status == .completed { parts.append(model.summaryText(summary)) }
+        // Bitince yapılan doğrulama (madde 24).
+        if let verification = transfer.verification, verification != .unavailable { parts.append(model.verificationText(verification)) }
         // Etiketler (madde 21) satırın sonunda.
         if !transfer.labels.isEmpty { parts.append(transfer.labels.map(OpenSafety.visibleName).joined(separator: ", ")) }
         return parts.joined(separator: " · ")
