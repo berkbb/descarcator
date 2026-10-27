@@ -62,6 +62,59 @@ grep -q "Permission is hereby granted" "$APP/Contents/Resources/rclone-License.t
 /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" "$APP/Contents/Info.plist" 2>/dev/null | grep -qx magnet \
   || fail "Info.plist magnet şemasını bildirmiyor"
 
+# Kestirmeler ve Siri (madde 6): üst veri üç eylemi ve kestirme sağlayıcısını listeler, adları ikilideki türlerdir; her
+# başlık ve parametre adı her dilin Localizable.strings'inde, her Siri cümlesi her dilin AppShortcuts.strings'inde
+# (aynı anahtarlarla ve uygulama adıyla) bulunur.
+ACTIONS="$APP/Contents/Resources/Metadata.appintents/extract.actionsdata"
+meta() { plutil -extract "$1" raw -o - "$ACTIONS" 2>/dev/null; }
+strings_keys() { plutil -convert xml1 -o - "$1" 2>/dev/null | sed -n 's:.*<key>\(.*\)</key>.*:\1:p' | sort; }
+LPROJS=()
+for LPROJ in "$ROOT/Resources/"*.lproj; do LPROJS+=("$(basename "$LPROJ")"); done
+if [ ! -f "$ACTIONS" ]; then
+  fail "Eksik: Contents/Resources/Metadata.appintents/extract.actionsdata (Kestirmeler eylemleri bulamaz)"
+else
+  check_file "$APP/Contents/Resources/Metadata.appintents/version.json"
+  check_file "$APP/Contents/Resources/Metadata.appintents/root.ssu.yaml"
+  LOCALIZED_KEYS=()
+  # Çıktılar bir kez okunur ("| grep -q" pipefail altında SIGPIPE ile başarısız sayılabilir).
+  SYMBOLS_ARM64="$(nm -arch arm64 "$APP/Contents/MacOS/Descarcator" 2>/dev/null)"
+  SYMBOLS_X86_64="$(nm -arch x86_64 "$APP/Contents/MacOS/Descarcator" 2>/dev/null)"
+  for intent in AddLinkIntent PauseAllIntent ResumeAllIntent; do
+    mangled="$(meta "actions.$intent.mangledTypeName")"
+    [[ "$mangled" == 11Descarcator* ]] || { fail "Üst veride eylem yok ya da modülü yanlış: $intent"; continue; }
+    grep -qF " _\$s${mangled}Mn" <<< "$SYMBOLS_ARM64" || fail "Üst verideki tür ikilide yok (arm64): $mangled"
+    grep -qF " _\$s${mangled}Mn" <<< "$SYMBOLS_X86_64" || fail "Üst verideki tür ikilide yok (x86_64): $mangled"
+    LOCALIZED_KEYS+=("$(meta "actions.$intent.title.key")" "$(meta "actions.$intent.descriptionMetadata.descriptionText.key")")
+    count="$(meta "actions.$intent.parameters")"
+    for ((index = 0; index < ${count:-0}; index++)); do LOCALIZED_KEYS+=("$(meta "actions.$intent.parameters.$index.title.key")"); done
+  done
+  [ "$(meta "actions.AddLinkIntent.supportedModes")" = 2 ] || fail "Bağlantı Ekle uygulamayı öne getirmiyor (supportedModes)"
+  [ "$(meta "actions.PauseAllIntent.supportedModes")" = 1 ] || fail "Tümünü Duraklat arka planda çalışmıyor (supportedModes)"
+  [ "$(meta "actions.ResumeAllIntent.supportedModes")" = 1 ] || fail "Tümünü Sürdür arka planda çalışmıyor (supportedModes)"
+  [[ "$(meta autoShortcutProviderMangledName)" == 11Descarcator* ]] || fail "Üst veride kestirme sağlayıcısı yok"
+  SHORTCUTS="$(meta autoShortcuts)"
+  [ "${SHORTCUTS:-0}" = 3 ] || fail "Üst veride 3 kestirme yok (${SHORTCUTS:-0})"
+  PHRASES=()
+  for ((index = 0; index < ${SHORTCUTS:-0}; index++)); do
+    LOCALIZED_KEYS+=("$(meta "autoShortcuts.$index.shortTitle.key")")
+    phrases="$(meta "autoShortcuts.$index.phraseTemplates")"
+    for ((phrase = 0; phrase < ${phrases:-0}; phrase++)); do PHRASES+=("$(meta "autoShortcuts.$index.phraseTemplates.$phrase.key")"); done
+  done
+  EXPECTED_PHRASES="$(strings_keys "$APP/Contents/Resources/en.lproj/AppShortcuts.strings")"
+  [ "$(printf '%s\n' "${PHRASES[@]}" | sort)" = "$EXPECTED_PHRASES" ] || fail "Kodun Siri cümleleri en.lproj/AppShortcuts.strings ile aynı değil"
+  for lproj in "${LPROJS[@]}"; do
+    SHORTCUT_STRINGS="$APP/Contents/Resources/$lproj/AppShortcuts.strings"
+    [ "$(strings_keys "$SHORTCUT_STRINGS")" = "$EXPECTED_PHRASES" ] || fail "$lproj/AppShortcuts.strings anahtarları öbür dillerle aynı değil"
+    [ "$(plutil -convert xml1 -o - "$SHORTCUT_STRINGS" 2>/dev/null | grep -c '<string>.*\${applicationName}.*</string>')" = "${#PHRASES[@]}" ] \
+      || fail "$lproj/AppShortcuts.strings: her cümle \${applicationName} içermeli"
+    [ -d "$APP/Contents/Resources/$lproj/nlu.appintents" ] || fail "Eksik: Contents/Resources/$lproj/nlu.appintents (Siri cümle verisi)"
+    TABLE_KEYS="$(strings_keys "$APP/Contents/Resources/$lproj/Localizable.strings")"
+    for key in "${LOCALIZED_KEYS[@]}"; do
+      grep -qxF "$key" <<< "$TABLE_KEYS" || fail "$lproj/Localizable.strings kestirme anahtarını içermiyor: '$key'"
+    done
+  done
+fi
+
 codesign --verify --deep --strict "$APP" 2>/dev/null || fail "İmza doğrulanamadı"
 
 if [ "$FAILURES" -gt 0 ]; then

@@ -78,6 +78,83 @@ cp "$ROOT/Vendor/rclone/COPYING" "$APP/Contents/Resources/rclone-License.txt"
   done
 } > "$APP/Contents/Resources/transmission-License.txt"
 
+# Kestirmeler ve Siri (madde 6): Kestirmeler uygulamanın eylemlerini Contents/Resources/Metadata.appintents'ten okur. Xcode
+# bu klasörü appintentsmetadataprocessor ile üretir; SwiftPM üretmez. SwiftPM'in derleyicisi (Swift Build) her mimari için
+# sabit değerleri (*.swiftconstvalues: AppIntent ve AppShortcutsProvider uyumları) ve kaynak listesini
+# (Descarcator.SwiftFileList) zaten yazar; işlemci bunlarla, Xcode'un AppIntentsMetadata.xcspec'teki seçenekleriyle
+# burada çalıştırılır. Cümlelerin çevirileri Resources/<dil>.lproj/AppShortcuts.strings'tedir (yukarıda kopyalandı).
+echo "▸ Kestirme üst verisi üretiliyor (Metadata.appintents)…"
+INTENTS_PROCESSOR="$(xcrun --find appintentsmetadataprocessor 2>/dev/null || true)"
+if [ -z "$INTENTS_PROCESSOR" ]; then
+  echo "✘ appintentsmetadataprocessor bulunamadı: Kestirme eylemleri için Xcode gerekir (sudo xcode-select -s /Applications/Xcode.app)." >&2
+  exit 1
+fi
+CONFIG_DIR="$(tr '[:lower:]' '[:upper:]' <<< "${CONFIG:0:1}")${CONFIG:1}"
+OBJECTS_ROOT="$(dirname "$(dirname "$BIN_DIR")")/Intermediates.noindex/Descarcator.build/$CONFIG_DIR/Descarcator-p.build/Objects-normal"
+INTENTS_ARCH=""
+for arch in arm64 x86_64; do
+  if [ -f "$OBJECTS_ROOT/$arch/Descarcator.SwiftFileList" ]; then INTENTS_ARCH="$arch"; break; fi
+done
+if [ -z "$INTENTS_ARCH" ]; then
+  echo "✘ Derleyicinin kaynak listesi bulunamadı: $OBJECTS_ROOT/<mimari>/Descarcator.SwiftFileList" >&2
+  exit 1
+fi
+OBJECTS="$OBJECTS_ROOT/$INTENTS_ARCH"
+INTENTS_WORK="$(mktemp -d "${TMPDIR:-/tmp}/descarcator-intents.XXXXXX")"
+trap 'rm -rf "$INTENTS_WORK"' EXIT
+# Bütün modül derlemesinde (release) tek dosya; artımlı derlemede (debug) kaynak başına bir dosya (yalnızca listedekiler).
+if [ -f "$OBJECTS/Descarcator-primary.swiftconstvalues" ]; then
+  echo "$OBJECTS/Descarcator-primary.swiftconstvalues" > "$INTENTS_WORK/constvalues.txt"
+else
+  while IFS= read -r source; do
+    constvalues="$OBJECTS/$(basename "$source" .swift).swiftconstvalues"
+    if [ -f "$constvalues" ]; then echo "$constvalues"; fi
+  done < "$OBJECTS/Descarcator.SwiftFileList" > "$INTENTS_WORK/constvalues.txt"
+fi
+if [ ! -s "$INTENTS_WORK/constvalues.txt" ]; then
+  echo "✘ Derleyici sabit değer dosyası (*.swiftconstvalues) yazmadı: $OBJECTS" >&2
+  exit 1
+fi
+TOOLCHAIN_DIR="$(dirname "$(dirname "$(dirname "$INTENTS_PROCESSOR")")")"
+XCODE_BUILD="$(xcodebuild -version 2>/dev/null | awk '/Build version/ { print $3 }')"
+DEPLOYMENT_TARGET="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$ROOT/Support/Info.plist")"
+BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$ROOT/Support/Info.plist")"
+if ! "$INTENTS_PROCESSOR" \
+  --toolchain-dir "$TOOLCHAIN_DIR" --module-name Descarcator --sdk-root "$(xcrun --sdk macosx --show-sdk-path)" \
+  --xcode-version "${XCODE_BUILD:-unknown}" --platform-family macOS --deployment-target "$DEPLOYMENT_TARGET" \
+  --bundle-identifier "$BUNDLE_ID" --output "$APP/Contents/Resources" \
+  --target-triple "$INTENTS_ARCH-apple-macos$DEPLOYMENT_TARGET" --binary-file "$APP/Contents/MacOS/Descarcator" \
+  --source-file-list "$OBJECTS/Descarcator.SwiftFileList" --swift-const-vals-list "$INTENTS_WORK/constvalues.txt" \
+  --compile-time-extraction --deployment-aware-processing --force > "$INTENTS_WORK/processor.log" 2>&1; then
+  cat "$INTENTS_WORK/processor.log" >&2
+  echo "✘ appintentsmetadataprocessor başarısız oldu." >&2
+  exit 1
+fi
+if grep -E -i 'error|warning' "$INTENTS_WORK/processor.log" >&2; then
+  echo "✘ appintentsmetadataprocessor uyarı verdi." >&2
+  exit 1
+fi
+if [ ! -f "$APP/Contents/Resources/Metadata.appintents/extract.actionsdata" ]; then
+  echo "✘ Metadata.appintents üretilmedi." >&2
+  exit 1
+fi
+# Siri'nin cümle tanıma verileri (Xcode'un AppIntentsNLTraining.xcspec adımı): her dilin AppShortcuts.strings'i doğrulanır,
+# Metadata.appintents/root.ssu.yaml ve <dil>.lproj/nlu.appintents yazılır.
+SHORTCUT_STRINGS=()
+for strings in "$APP/Contents/Resources/"*.lproj/AppShortcuts.strings; do SHORTCUT_STRINGS+=(--source-file "$strings"); done
+if ! xcrun appintentsnltrainingprocessor --infoplist-path "$APP/Contents/Info.plist" --temp-dir-path "$INTENTS_WORK/ssu" \
+  --bundle-id "$BUNDLE_ID" --product-path "$APP/Contents/Resources" \
+  --extracted-metadata-path "$APP/Contents/Resources/Metadata.appintents" "${SHORTCUT_STRINGS[@]}" --archive-ssu-assets \
+  > "$INTENTS_WORK/training.log" 2>&1; then
+  cat "$INTENTS_WORK/training.log" >&2
+  echo "✘ appintentsnltrainingprocessor başarısız oldu." >&2
+  exit 1
+fi
+if grep -E -i 'error|warning' "$INTENTS_WORK/training.log" >&2; then
+  echo "✘ appintentsnltrainingprocessor uyarı verdi." >&2
+  exit 1
+fi
+
 if [ "$SIGN_IDENTITY" = "-" ]; then echo "▸ Ad-hoc imzalanıyor…"; else echo "▸ İmzalanıyor: $SIGN_IDENTITY"; fi
 codesign "${SIGN_ARGS[@]}" "$APP"
 echo "▸ Mimariler: $(lipo -archs "$APP/Contents/MacOS/Descarcator")"
