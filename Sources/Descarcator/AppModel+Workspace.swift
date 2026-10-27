@@ -15,6 +15,8 @@ extension AppModel {
     /// Kenar çubuğunda seçim değişti: açılışta tarayıcının mı aktarımların mı gösterileceği.
     func sidebarSelectionChanged() {
         if settings.lastConnectionShown != isBrowsingRemote { settings.lastConnectionShown = isBrowsingRemote }
+        // Tarayıcıya geçilince aktarım listesinin Hızlı Bakış'ı kapanır (madde 66).
+        if isBrowsingRemote { endTransferQuickLook() }
     }
 
     /// Açılışta son bağlantı ve klasör tarayıcıda yeniden açılır (Cyberduck'taki "çalışma alanını kaydet"). Klasör

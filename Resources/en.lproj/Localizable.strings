@@ -1156,3 +1156,6 @@
 "adviceLowPowerMode" = "Low Power Mode is on: transfers may be slower.";
 "adviceDisplaySleep" = "The display may turn off; this does not affect transfers. To keep it on: Settings › General › Keep the display awake too.";
 "adviceLid" = "If you close the lid, the Mac sleeps and the transfers stop (unless a power adapter and an external display are connected).";
+"menuQuickLook" = "Quick Look";
+"toastItemMissing" = "“%@” was not found: it was moved or deleted";
+"toastItemsMissing" = "Items moved or deleted: %ld";

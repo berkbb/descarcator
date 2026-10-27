@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import AppKit
 import DescarcatorCore
+import QuickLook
 import SwiftUI
 
 struct SidebarView: View {
@@ -236,6 +237,9 @@ struct TransferListView: View {
                         }
                         .tag(transfer.id)
                         .contextMenu { contextMenu(for: transfer) }
+                        // Finder'a ya da başka bir uygulamaya sürükleme (madde 66): satır düzeyinde, tablo seçili satırların
+                        // hepsini birlikte sürükler; öğesi olmayan satır yalnızca listede taşınır (sıralama bozulmaz).
+                        .itemProvider { model.dragItemProvider(for: transfer.id) }
                     }
                     // Sürükleyerek sıralama (madde 18): görünen listede taşır, motorların sırası da izler. Başka bir
                     // sıralamada (madde 26) kapalıdır: bırakılan yer gösterilen sırayla liste sırası arasında belirsiz kalırdı.
@@ -256,9 +260,19 @@ struct TransferListView: View {
                 } primaryAction: { ids in
                     if let id = ids.first { model.reveal(id) }
                 }
+                // Boşluk: Görünüm › Hızlı Bakış menüsü tuşu önce alır; menü henüz güncellenmediyse tuş buraya gelir.
+                .onKeyPress(.space) {
+                    guard model.canToggleQuickLook else { return .ignored }
+                    model.toggleQuickLook()
+                    return .handled
+                }
             }
         }
+        // QLPreviewPanel (madde 66): birden çok öğe panelde ok tuşlarıyla adımlanır; kapanınca bağlantı nil olur.
+        .quickLookPreview($model.transferPreviewURL, in: model.transferPreviewItems)
     }
+
+    private func transfers(_ ids: Set<TransferID>) -> [Transfer] { model.transfers.filter { ids.contains($0.id) } }
 
     @ViewBuilder
     private func contextMenu(for transfer: Transfer) -> some View {
@@ -278,6 +292,10 @@ struct TransferListView: View {
         QueueMenu(ids: ids, model: model, settings: settings)
         LabelsMenu(ids: ids, model: model, settings: settings)
         Divider()
+        // Hızlı Bakış (madde 66): biten indirmelerin öğeleri; Boşluk da açar.
+        Button(settings.t(.menuQuickLook), systemImage: "eye") { model.quickLookTransfers(ids) }
+            .disabled(!transfers(ids).contains(where: TransferItems.isFinishedDownload))
+            .accessibilityIdentifier("descarcator.transfer.quickLook")
         Button(settings.t(.menuReveal), systemImage: "folder") { model.reveal(transfer.id) }
         if transfer.source != nil {
             Button(settings.t(.menuCopySource), systemImage: "doc.on.clipboard") { model.copySource(transfer.id) }

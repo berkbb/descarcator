@@ -146,18 +146,8 @@ struct RemoteBrowserView: View {
                         return .handled
                     }
                     // Boşluk: Finder'daki gibi Hızlı Bakış (yeniden basınca kapanır).
-                    .onKeyPress(.space) {
-                        guard model.renamingEntry == nil else { return .ignored }
-                        if model.quickLookURL != nil || model.quickLookLoading != nil {
-                            model.endQuickLook()
-                            return .handled
-                        }
-                        guard model.browserSelection.count == 1, let entry = model.selectedBrowserEntries.first, !entry.isDirectory else {
-                            return .ignored
-                        }
-                        model.quickLook(entry)
-                        return .handled
-                    }
+                    // Görünüm › Hızlı Bakış menüsü Boşluk'u önce alır (madde 66); menü devre dışıyken tuş buraya gelir.
+                    .onKeyPress(.space) { model.toggleBrowserQuickLook() ? .handled : .ignored }
                     .onAppear { dragOut.install(model: model) }
                     .onDisappear { dragOut.uninstall() }
 

@@ -1156,3 +1156,6 @@
 "adviceLowPowerMode" = "Düşük Güç Modu açık: aktarımlar yavaşlayabilir.";
 "adviceDisplaySleep" = "Ekran kararabilir; bu aktarımları etkilemez. Açık kalmasını isterseniz: Ayarlar › Genel › Ekranı da açık tut.";
 "adviceLid" = "Kapağı kapatırsanız Mac uyur ve aktarımlar durur (güç adaptörü ve harici ekran bağlı değilse).";
+"menuQuickLook" = "Hızlı Bakış";
+"toastItemMissing" = "“%@” bulunamadı: taşınmış ya da silinmiş";
+"toastItemsMissing" = "Taşınmış ya da silinmiş öğe: %ld";

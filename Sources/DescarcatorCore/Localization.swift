@@ -350,4 +350,6 @@ public enum LKey: String, CaseIterable, Sendable {
     case toastSleepPrevented, toastSleepUnverified, toastSleepRestored, sleepBadge, sleepBadgeUnverified
     case sleepBadgeHelp, sleepBadgeUnverifiedHelp, sleepBadgeDisplayKept, adviceOnBattery, adviceBatteryLow
     case adviceBatteryCritical, adviceLowPowerMode, adviceDisplaySleep, adviceLid
+    // Hızlı Bakış ve listeden sürükleme
+    case menuQuickLook, toastItemMissing, toastItemsMissing
 }

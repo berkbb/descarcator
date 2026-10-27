@@ -350,6 +350,10 @@ final class AppModel {
     @ObservationIgnored var quickLookTask: Task<Void, Never>?
     /// Hızlı Bakış'ın indirdiği en büyük dosya (testler küçültür).
     @ObservationIgnored var quickLookLimit: Int64 = 100 << 20
+    /// Aktarım listesinde Hızlı Bakış'ta gösterilen öğe (madde 66; panel kapanınca nil) ve panelde ok tuşlarıyla
+    /// adımlanan öğeler. Gösterilen öğe her zaman `transferPreviewItems`'tadır; öğeler bir sonraki açılışa kadar kalır.
+    var transferPreviewURL: URL?
+    var transferPreviewItems: [URL] = []
     /// Panoya metin yazar (testler kullanıcının panosuna dokunmadan değiştirir).
     @ObservationIgnored var copyText: (String) -> Void = { text in
         NSPasteboard.general.clearContents()
@@ -1368,8 +1372,16 @@ final class AppModel {
         if !other.isEmpty { addLinksRequest = AddLinksRequest(text: other.joined(separator: "\n"), directory: directory, label: label) }
     }
 
+    /// Pencereye bırakılanlar. Listeden geri bırakılan bir indirmenin kendi öğesi (madde 66) yeniden eklenmez.
     func handleDrop(_ urls: [URL]) {
-        open(urls)
+        let added = droppedURLsToAdd(urls)
+        guard !added.isEmpty else { return }
+        open(added)
+    }
+
+    func droppedURLsToAdd(_ urls: [URL]) -> [URL] {
+        let listed = transfers
+        return urls.filter { !TransferItems.isLocalItem($0, of: listed) }
     }
 
     // MARK: - Denetim

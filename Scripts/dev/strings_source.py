@@ -1242,6 +1242,11 @@ GROUPS = [
 ("adviceDisplaySleep", "Ekran kararabilir; bu aktarımları etkilemez. Açık kalmasını isterseniz: Ayarlar › Genel › Ekranı da açık tut.", "The display may turn off; this does not affect transfers. To keep it on: Settings › General › Keep the display awake too.", "Ecranul se poate stinge; aceasta nu afectează transferurile. Pentru a-l menține aprins: Configurări › General › Menține și ecranul aprins."),
 ("adviceLid", "Kapağı kapatırsanız Mac uyur ve aktarımlar durur (güç adaptörü ve harici ekran bağlı değilse).", "If you close the lid, the Mac sleeps and the transfers stop (unless a power adapter and an external display are connected).", "Dacă închideți capacul, Mac-ul intră în repaus și transferurile se opresc (dacă nu sunt conectate adaptorul și un ecran extern)."),
 ]),
+("Hızlı Bakış ve listeden sürükleme", [
+("menuQuickLook", "Hızlı Bakış", "Quick Look", "Privire rapidă"),
+("toastItemMissing", "“%@” bulunamadı: taşınmış ya da silinmiş", "“%@” was not found: it was moved or deleted", "„%@” nu a fost găsit: a fost mutat sau șters"),
+("toastItemsMissing", "Taşınmış ya da silinmiş öğe: %ld", "Items moved or deleted: %ld", "Elemente mutate sau șterse: %ld"),
+]),
 ]
 
 INFO_PLIST = {

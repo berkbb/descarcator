@@ -1156,3 +1156,6 @@
 "adviceLowPowerMode" = "Modul consum redus este activ: transferurile pot fi mai lente.";
 "adviceDisplaySleep" = "Ecranul se poate stinge; aceasta nu afectează transferurile. Pentru a-l menține aprins: Configurări › General › Menține și ecranul aprins.";
 "adviceLid" = "Dacă închideți capacul, Mac-ul intră în repaus și transferurile se opresc (dacă nu sunt conectate adaptorul și un ecran extern).";
+"menuQuickLook" = "Privire rapidă";
+"toastItemMissing" = "„%@” nu a fost găsit: a fost mutat sau șters";
+"toastItemsMissing" = "Elemente mutate sau șterse: %ld";

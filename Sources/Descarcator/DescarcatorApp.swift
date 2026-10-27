@@ -122,6 +122,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quitHold.requestQuit = { [weak self] confirmed in self?.requestQuit(confirmedByHold: confirmed) }
         quitHold.canHandle = { [weak self] in NSApp.modalWindow == nil && self?.terminating != true }
         quitHold.install()
+        // Boşluk'un Hızlı Bakış kısayolu yalnızca ana pencerenin listelerinde (madde 66).
+        QuickLookKeys.install()
     }
 
     /// Klavyeden gelen çıkış isteği (⌘Q). Basılı tutma onay sayılır; değilse (ayar kapalı, sayfa açık) onay gerekiyorsa
@@ -364,6 +366,9 @@ struct AppCommands: Commands {
         }
 
         CommandGroup(before: .toolbar) {
+            // Boşluk (madde 66): aktarım listesinde biten indirmeler, tarayıcıda seçili dosya.
+            QuickLookCommand(model: model, settings: settings)
+            Divider()
             Button(settings.t(.menuInspector)) { model.toggleInspector() }
                 .keyboardShortcut("i", modifiers: .command)
             // Listenin sıralaması ve satır biçimi (madde 26).
