@@ -1134,3 +1134,7 @@
 "appLogCategoryVolume" = "Birimler";
 "appLogCategoryNetwork" = "Ağ";
 "appLogCategorySandbox" = "Kum havuzu";
+"quitHoldTitle" = "Descarcator'dan çıkmak için ⌘Q'yu basılı tutun";
+"quitHoldActive" = "Etkin aktarım: %ld. İndirmeler ve torrentler Descarcator yeniden açılınca kaldıkları yerden sürer; sunucu aktarımları elle sürdürülür.";
+"settingsHoldToQuit" = "Çıkmak için ⌘Q'yu basılı tut";
+"settingsHoldToQuitNote" = "⌘Q'ya bir kez basmak uygulamayı kapatmaz: yaklaşık bir saniye basılı tutun. Basılı tutmak çıkış onayı yerine geçer. Kapalıyken ⌘Q, Çık menü öğesi gibi davranır.";

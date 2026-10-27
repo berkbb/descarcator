@@ -1134,3 +1134,7 @@
 "appLogCategoryVolume" = "Volume";
 "appLogCategoryNetwork" = "Rețea";
 "appLogCategorySandbox" = "Sandboxul";
+"quitHoldTitle" = "Țineți apăsat ⌘Q pentru a închide Descarcator";
+"quitHoldActive" = "Transferuri active: %ld. Descărcările și torrentele continuă de unde au rămas când redeschideți Descarcator; transferurile de pe servere se reiau manual.";
+"settingsHoldToQuit" = "Țineți apăsat ⌘Q pentru a închide";
+"settingsHoldToQuitNote" = "O singură apăsare pe ⌘Q nu închide aplicația: țineți apăsat aproximativ o secundă. Ținerea apăsată ține loc de confirmare. Când este dezactivat, ⌘Q funcționează ca elementul de meniu Închide.";

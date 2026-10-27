@@ -53,6 +53,7 @@ final class AppSettings {
         static let showMenuBarSpeed = "showMenuBarSpeed"
         static let preventSleep = "preventSleep"
         static let confirmQuit = "confirmQuit"
+        static let holdToQuit = "holdToQuit"
         static let downloadDirectory = "downloadDirectory"
         static let maxActiveDownloads = "maxActiveDownloads"
         static let connectionsPerServer = "connectionsPerServer"
@@ -138,7 +139,7 @@ final class AppSettings {
         static let finishSound = "finishSound"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, showDockSpeed, showMenuBarSpeed, preventSleep,
-            confirmQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
+            confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
             seedRatioLimit, peerPort, portForwarding, dht, pex, lpd, encryption, rcloneConfigPath, rcloneEncryptConfig,
             customEnginePaths, remoteStartFolders, confirmDisconnect, discoverNearbyServers, keepRemoteVersions,
             mountFolderPath, mountCachePath, mountReadOnly, mountCacheMaxAgeDays, mountCacheMaxSizeGB, remountAtLaunch,
@@ -189,6 +190,9 @@ final class AppSettings {
     var preventSleep: Bool { didSet { defaults.set(preventSleep, forKey: Key.preventSleep) } }
     /// Etkin aktarım varken çıkmadan önce sor.
     var confirmQuit: Bool { didSet { defaults.set(confirmQuit, forKey: Key.confirmQuit) } }
+    /// Chrome'daki gibi: ⌘Q yaklaşık bir saniye basılı tutulunca çıkılır (basılı tutmak onay sayılır). Kapalıyken ⌘Q, Çık
+    /// menü öğesi gibi davranır.
+    var holdToQuit: Bool { didSet { defaults.set(holdToQuit, forKey: Key.holdToQuit) } }
     /// Yeni indirmelerin varsayılan klasörü.
     var downloadDirectory: URL { didSet { defaults.set(downloadDirectory.path, forKey: Key.downloadDirectory) } }
     /// Aynı anda en çok kaç indirme (her motorda ayrı uygulanır).
@@ -423,6 +427,7 @@ final class AppSettings {
         showMenuBarSpeed = defaults.object(forKey: Key.showMenuBarSpeed) as? Bool ?? true
         preventSleep = defaults.object(forKey: Key.preventSleep) as? Bool ?? true
         confirmQuit = defaults.object(forKey: Key.confirmQuit) as? Bool ?? true
+        holdToQuit = defaults.object(forKey: Key.holdToQuit) as? Bool ?? true
         downloadDirectory = defaults.string(forKey: Key.downloadDirectory).map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? Self.systemDownloadsDirectory
         maxActiveDownloads = Self.clamp(defaults.object(forKey: Key.maxActiveDownloads) as? Int ?? 5, Self.activeDownloadRange)
@@ -539,6 +544,7 @@ final class AppSettings {
         showMenuBarSpeed = true
         preventSleep = true
         confirmQuit = true
+        holdToQuit = true
         downloadDirectory = Self.systemDownloadsDirectory
         maxActiveDownloads = 5
         connectionsPerServer = 8

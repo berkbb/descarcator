@@ -60,6 +60,11 @@ struct GeneralSettings: View {
                     Text(settings.t(.settingsPreventSleepNote))
                 }
                 Toggle(settings.t(.settingsConfirmQuit), isOn: $settings.confirmQuit)
+                Toggle(isOn: $settings.holdToQuit) {
+                    Text(settings.t(.settingsHoldToQuit))
+                    Text(settings.t(.settingsHoldToQuitNote))
+                }
+                .accessibilityIdentifier("descarcator.settings.holdToQuit")
             }
             Section {
                 // Gerçek durum macOS'ten okunur (onay bekliyorsa da açık gösterilir).

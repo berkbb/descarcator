@@ -342,4 +342,6 @@ public enum LKey: String, CaseIterable, Sendable {
     case appLogColumnMessage, appLogLevelInfo, appLogLevelWarning, appLogLevelError, appLogCategoryApp
     case appLogCategoryEngine, appLogCategoryTransfer, appLogCategoryTorrent, appLogCategoryRemote
     case appLogCategoryVolume, appLogCategoryNetwork, appLogCategorySandbox
+    // Çıkmak için ⌘Q'yu basılı tutun
+    case quitHoldTitle, quitHoldActive, settingsHoldToQuit, settingsHoldToQuitNote
 }

@@ -1134,3 +1134,7 @@
 "appLogCategoryVolume" = "Volumes";
 "appLogCategoryNetwork" = "Network";
 "appLogCategorySandbox" = "Sandbox";
+"quitHoldTitle" = "Hold ⌘Q to quit Descarcator";
+"quitHoldActive" = "Active transfers: %ld. Downloads and torrents continue where they left off when you reopen Descarcator; server transfers are resumed by hand.";
+"settingsHoldToQuit" = "Hold ⌘Q to quit";
+"settingsHoldToQuitNote" = "Pressing ⌘Q once does not quit: hold it for about a second. Holding counts as the confirmation to quit. When off, ⌘Q works like the Quit menu item.";

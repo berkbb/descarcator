@@ -82,6 +82,11 @@ struct DescarcatorApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let dock = DockProgress()
     private var terminating = false
+    /// Çıkmak için ⌘Q'yu basılı tutma (Ayarlar › Genel).
+    private let quitHold = QuitHoldController(settings: AppSettings.shared)
+    /// Çıkış az önce onaylandı (⌘Q basılı tutuldu ya da onay penceresi bizden geldi): `applicationShouldTerminate` yeniden
+    /// sormaz. Yalnızca `NSApp.terminate` çağrısı süresince doğrudur.
+    private var quitConfirmed = false
     /// Finder hizmeti "Descarcator ile İndir" (madde 6); hizmet uygulamayı başlatabildiği için açılış bitmeden kurulur.
     private let finderService = FinderServiceProvider()
 
@@ -106,6 +111,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await model.launch() }
         // Dock rozeti ve ilerleme çubuğu bildirim ayarlarındaki simge göstergesine bağlıdır.
         Task { await model.requestBadgePermissionIfNeeded() }
+        // ⌘Q: basılı tutma göstergesi ve sayfa açıkken çıkış.
+        quitHold.activeTransfers = { [weak model] in model?.activeCount ?? 0 }
+        quitHold.requestQuit = { [weak self] confirmed in self?.requestQuit(confirmedByHold: confirmed) }
+        quitHold.canHandle = { [weak self] in NSApp.modalWindow == nil && self?.terminating != true }
+        quitHold.install()
+    }
+
+    /// Klavyeden gelen çıkış isteği (⌘Q). Basılı tutma onay sayılır; değilse (ayar kapalı, sayfa açık) onay gerekiyorsa
+    /// önce sorulur. Sonra pencerelere bağlı sayfalar kapatılır: AppKit sayfa açıkken `terminate:`'i sessizce reddeder
+    /// (2026-10-27'de AppKit ve SwiftUI sayfalarıyla denendi; sayfa kapatılınca SwiftUI kendi durumunu da günceller).
+    func requestQuit(confirmedByHold: Bool) {
+        let model = AppModel.shared
+        if confirmedByHold {
+            model.appLog.info(.app, "Quit confirmed by holding ⌘Q (\(model.activeCount) active transfer(s))")
+        } else if !confirmQuitIfNeeded() {
+            quitHold.quitDidNotHappen()
+            return
+        }
+        for window in NSApp.windows { Self.endSheets(of: window) }
+        quitConfirmed = true
+        NSApp.terminate(nil)
+        quitConfirmed = false
+        // Çıkış başlamadıysa (ör. reddedildi) sonraki ⌘Q yeniden basılı tutmayla çalışır.
+        if !terminating { quitHold.quitDidNotHappen() }
+    }
+
+    /// Pencerenin sayfasını (ve sayfanın sayfasını) kapatır.
+    static func endSheets(of window: NSWindow) {
+        guard let sheet = window.attachedSheet else { return }
+        endSheets(of: sheet)
+        window.endSheet(sheet)
+    }
+
+    /// Etkin aktarım varken (ayar açıksa) çıkış onayı. - Returns: true: çıkılır.
+    private func confirmQuitIfNeeded() -> Bool {
+        let model = AppModel.shared
+        let settings = AppSettings.shared
+        guard settings.confirmQuit, model.activeCount > 0 else { return true }
+        let alert = NSAlert()
+        alert.messageText = settings.t(.quitConfirmTitle)
+        alert.informativeText = settings.t(.quitConfirmMessage, model.activeCount)
+        alert.addButton(withTitle: settings.t(.quitConfirmButton))
+        alert.addButton(withTitle: settings.t(.buttonCancel))
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = settings.t(.quitConfirmSuppress)
+        model.logSystemAlert(.quitConfirmTitle, detail: alert.messageText + "\n" + alert.informativeText)
+        let response = alert.runModal()
+        if alert.suppressionButton?.state == .on { settings.confirmQuit = false }
+        guard response == .alertFirstButtonReturn else {
+            model.appLog.info(.app, "Quit cancelled in the confirmation")
+            return false
+        }
+        return true
     }
 
     /// Uygulamaya dönülünce (ör. Terminal'de `rclone config` sonrası) bağlantı listesi yenilenir.
@@ -124,22 +182,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if terminating { return .terminateLater }
         let model = AppModel.shared
         let settings = AppSettings.shared
-        if settings.confirmQuit, model.activeCount > 0 {
-            let alert = NSAlert()
-            alert.messageText = settings.t(.quitConfirmTitle)
-            alert.informativeText = settings.t(.quitConfirmMessage, model.activeCount)
-            alert.addButton(withTitle: settings.t(.quitConfirmButton))
-            alert.addButton(withTitle: settings.t(.buttonCancel))
-            alert.showsSuppressionButton = true
-            alert.suppressionButton?.title = settings.t(.quitConfirmSuppress)
-            model.logSystemAlert(.quitConfirmTitle, detail: alert.messageText + "\n" + alert.informativeText)
-            let response = alert.runModal()
-            if alert.suppressionButton?.state == .on { settings.confirmQuit = false }
-            guard response == .alertFirstButtonReturn else {
-                model.appLog.info(.app, "Quit cancelled in the confirmation")
-                return .terminateCancel
-            }
-        }
+        // Menüden, menü çubuğu penceresinden, Dock'tan, oturum kapatılırken ya da koddan gelen çıkış eskisi gibi sorar;
+        // ⌘Q'yu basılı tutmak (ya da `requestQuit`'in kendi onayı) onay sayılır.
+        if !quitConfirmed, !confirmQuitIfNeeded() { return .terminateCancel }
         // Motorlar düzgünce kapatılır (aria2 oturumu, Transmission durum dosyaları); sonra uygulama kapanır. Finder
         // birimlerinin önbelleğinde yüklenmeyi bekleyen dosyalar varsa önce onlar beklenir (ilerleme, "Şimdi Çık" ya da
         // "Vazgeç"): birimler kaldırılınca rclone bekleyen yüklemeleri bir sonraki bağlamaya bırakır.
@@ -150,6 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard await QuitUploadsPanel.run(model: model, settings: settings) else {
                     model.appLog.info(.volume, "Quit cancelled while volume uploads were pending")
                     terminating = false
+                    quitHold.quitDidNotHappen()
                     NSApp.reply(toApplicationShouldTerminate: false)
                     return
                 }

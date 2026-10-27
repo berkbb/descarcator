@@ -1684,6 +1684,12 @@ struct ViewRenderTests {
                name: "\(code)-app-log")
         render(AppLogView(store: AppLogStore(log: AppLog(directory: nil))), model: model, settings: settings,
                size: NSSize(width: AppLogView.minWidth, height: AppLogView.minHeight), name: "\(code)-app-log-empty")
+        // Çıkmak için ⌘Q'yu basılı tutma göstergesi (etkin aktarımla).
+        let hold = QuitHoldDisplay()
+        hold.progress = 0.6
+        hold.activeTransfers = 3
+        render(QuitHoldHUD(display: hold, settings: settings), model: model, settings: settings, size: NSSize(width: 420, height: 320),
+               name: "\(code)-quit-hold")
         render(MenuBarContent(), model: model, settings: settings, size: NSSize(width: 320, height: 360), name: "\(code)-menubar")
         for document in LicenseDocument.allCases {
             render(LicenseViewerSheet(item: LicenseViewerItem(document: document, text: "GNU GENERAL PUBLIC LICENSE\n")),

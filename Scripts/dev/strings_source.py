@@ -1216,6 +1216,12 @@ GROUPS = [
 ("appLogCategoryNetwork", "Ağ", "Network", "Rețea"),
 ("appLogCategorySandbox", "Kum havuzu", "Sandbox", "Sandboxul"),
 ]),
+("Çıkmak için ⌘Q'yu basılı tutun", [
+("quitHoldTitle", "Descarcator'dan çıkmak için ⌘Q'yu basılı tutun", "Hold ⌘Q to quit Descarcator", "Țineți apăsat ⌘Q pentru a închide Descarcator"),
+("quitHoldActive", "Etkin aktarım: %ld. İndirmeler ve torrentler Descarcator yeniden açılınca kaldıkları yerden sürer; sunucu aktarımları elle sürdürülür.", "Active transfers: %ld. Downloads and torrents continue where they left off when you reopen Descarcator; server transfers are resumed by hand.", "Transferuri active: %ld. Descărcările și torrentele continuă de unde au rămas când redeschideți Descarcator; transferurile de pe servere se reiau manual."),
+("settingsHoldToQuit", "Çıkmak için ⌘Q'yu basılı tut", "Hold ⌘Q to quit", "Țineți apăsat ⌘Q pentru a închide"),
+("settingsHoldToQuitNote", "⌘Q'ya bir kez basmak uygulamayı kapatmaz: yaklaşık bir saniye basılı tutun. Basılı tutmak çıkış onayı yerine geçer. Kapalıyken ⌘Q, Çık menü öğesi gibi davranır.", "Pressing ⌘Q once does not quit: hold it for about a second. Holding counts as the confirmation to quit. When off, ⌘Q works like the Quit menu item.", "O singură apăsare pe ⌘Q nu închide aplicația: țineți apăsat aproximativ o secundă. Ținerea apăsată ține loc de confirmare. Când este dezactivat, ⌘Q funcționează ca elementul de meniu Închide."),
+]),
 ]
 
 INFO_PLIST = {

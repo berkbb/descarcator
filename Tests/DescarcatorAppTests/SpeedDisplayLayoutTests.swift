@@ -31,6 +31,8 @@ extension WindowLayoutHarness {
                 settings.showMenuBarSpeed = menuBar
                 settings.showDockProgress = dock
                 settings.showDockSpeed = dock
+                // "Çıkmak için ⌘Q'yu basılı tut" ve açıklaması (açık ve kapalı).
+                settings.holdToQuit = dock
                 for width in widths {
                     let view = AnyView(GeneralSettings().environment(model).environment(settings))
                     let code = fitsWidth(view, width: width, name: "\(language)-settings-general-\(menuBar)-\(dock)-\(width)")
