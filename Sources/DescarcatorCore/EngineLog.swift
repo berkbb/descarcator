@@ -113,14 +113,17 @@ public struct LogScrubber: Sendable {
 
 /// Motor çıktısının bir satırı (İleti Günlüğü'nde gösterilir; metin zaten arındırılmıştır).
 public struct EngineLogLine: Identifiable, Equatable, Sendable {
-    /// Defterdeki sıra numarası (artan).
-    public let id: Int
+    /// Defterdeki sıra numarası (artan; her motorun defteri 1'den başlar).
+    public let sequence: Int
     public let engine: EngineKind
     public let date: Date
     public let text: String
 
-    public init(id: Int, engine: EngineKind, date: Date, text: String) {
-        self.id = id
+    /// Bütün motorlar arasında tek: birleşik listede iki motorun aynı sıra numarası çakışmaz.
+    public var id: String { "\(engine.rawValue):\(sequence)" }
+
+    public init(sequence: Int, engine: EngineKind, date: Date, text: String) {
+        self.sequence = sequence
         self.engine = engine
         self.date = date
         self.text = text
@@ -150,7 +153,7 @@ public final class EngineLogBook: @unchecked Sendable {
         guard !texts.isEmpty else { return }
         let target: RotatingLogFile? = lock.withLock {
             for text in texts {
-                lines.append(EngineLogLine(id: nextID, engine: engine, date: date, text: text))
+                lines.append(EngineLogLine(sequence: nextID, engine: engine, date: date, text: text))
                 nextID += 1
             }
             // Dizi ara sıra kısaltılır (her satırda baştan silmek pahalıdır).
@@ -184,10 +187,10 @@ public final class EngineLogBook: @unchecked Sendable {
 /// birlikte `folderCap`'i aşmaz: her dönüşte en eski arşivler silinir; açık dosyalar en çok `maxFileBytes` olabildiği için
 /// arşivler `folderCap - açık dosya sayısı × maxFileBytes` içinde tutulur. Klasör 0700, dosyalar 0600'dür.
 public final class RotatingLogFile: @unchecked Sendable {
-    public static let defaultMaxFileBytes = 4 << 20
+    public static let defaultMaxFileBytes = 4_000_000
     public static let defaultArchives = 2
     /// Günlük klasörünün toplam üst sınırı (üç motor).
-    public static let defaultFolderCap = 32 << 20
+    public static let defaultFolderCap = 30_000_000
 
     public let directory: URL
     public let name: String

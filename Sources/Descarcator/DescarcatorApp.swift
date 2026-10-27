@@ -32,6 +32,25 @@ struct DescarcatorApp: App {
         .restorationBehavior(.disabled)
         .commandsRemoved()
 
+        // İstatistikler ve İleti Günlüğü (madde 25): Pencere menüsünden açılır.
+        Window(settings.t(.menuStatistics), id: WindowID.statistics) {
+            StatisticsView()
+                .environment(model)
+                .environment(settings)
+        }
+        .defaultSize(StatisticsView.defaultSize)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
+        Window(settings.t(.menuMessageLog), id: WindowID.messageLog) {
+            MessageLogView()
+                .environment(model)
+                .environment(settings)
+        }
+        .defaultSize(MessageLogView.defaultSize)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         Settings {
             SettingsView()
                 .environment(model)
@@ -248,6 +267,13 @@ struct AppCommands: Commands {
             Button(settings.t(.browserUp)) { if let path = model.browser?.path { model.navigate(to: RemotePath.parent(path)) } }
                 .keyboardShortcut(.upArrow, modifiers: .command)
                 .disabled(!model.isBrowsingRemote || model.browser?.path.isEmpty != false)
+        }
+
+        CommandGroup(before: .windowList) {
+            Button(settings.t(.menuStatistics)) { openWindow(id: WindowID.statistics) }
+            Button(settings.t(.menuMessageLog)) { openWindow(id: WindowID.messageLog) }
+                .keyboardShortcut("l", modifiers: [.command, .option])
+            Divider()
         }
 
         CommandGroup(before: .toolbar) {

@@ -85,6 +85,21 @@ extension AppModelTests {
         return try #require(ProcessArguments.read(pid)).arguments
     }
 
+    /// İleti Günlüğü'nün Kopyala'sı defterdeki (arındırılmış) satırları eskiden yeniye, motor adıyla verir.
+    @Test func messageLogCopiesScrubbedLinesOldestFirst() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let book = EngineLogBook(engine: .aria2)
+        let process = EngineProcess(executableURL: URL(fileURLWithPath: "/bin/sh"),
+                                    arguments: ["-c", "echo 'Authorization: Basic QUJDREVGRzEyMw=='; echo 'GET /a?passkey=PK123456'"],
+                                    environment: EngineProcess.baseEnvironment(), logBook: book)
+        try process.start()
+        #expect(await process.waitUntilExit(timeout: 10))
+        #expect(await waitUntil(fixture.model, timeout: 5) { book.snapshot().count == 2 })
+        let text = MessageLogContent.text(of: book.snapshot())
+        #expect(text == "[aria2] Authorization: <redacted>\n[aria2] GET /a?passkey=<redacted>\n", "\(text)")
+    }
+
     /// Finder'da Göster: günlük klasörü (yoksa 0700 oluşturulur) gösterilir.
     @Test func showInFinderRevealsTheLogFolder() async throws {
         let fixture = try Fixture()

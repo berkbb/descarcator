@@ -1626,6 +1626,27 @@ struct ViewRenderTests {
         model.volumesForPreview([])
         settings.connectionHistory = ConnectionHistory()
         render(AboutView(), model: model, settings: settings, size: NSSize(width: 600, height: 560), name: "\(code)-about")
+        // Ayarlar › Motorlar (Günlükler bölümü), İstatistikler ve İleti Günlüğü (grup 10).
+        render(EngineSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 1_400), name: "\(code)-settings-engines")
+        model.engineStatistics = EngineStatisticsSnapshot(
+            transmission: TransmissionSessionStats(current: .init(downloadedBytes: 734_003_200, uploadedBytes: 104_857_600, filesAdded: 2, sessionCount: 1,
+                                                                   secondsActive: 5_400),
+                                                   cumulative: .init(downloadedBytes: 98_765_432_100, uploadedBytes: 45_678_901_234, filesAdded: 87,
+                                                                     sessionCount: 42, secondsActive: 2_000_000),
+                                                   torrentCount: 3, activeTorrentCount: 1, pausedTorrentCount: 2, downloadSpeed: 2_400_000, uploadSpeed: 310_000),
+            aria2: Aria2GlobalStat(downloadSpeed: 18_400_000, numActive: 1, numWaiting: 2, numStopped: 4, numStoppedTotal: 4),
+            rclone: RcloneCoreStats(bytes: 52_428_800, transfers: 14, checks: 120, errors: 1, deletes: 2, elapsedTime: 3_725),
+            updatedAt: Date())
+        model.sessionStatistics = [.aria2: ByteTotals(downloaded: 2_450_000_000), .rclone: ByteTotals(downloaded: 40_000_000, uploaded: 12_428_800)]
+        model.appStatistics = AppStatistics(since: Date(timeIntervalSince1970: 1_792_000_000),
+                                            totals: [.aria2: ByteTotals(downloaded: 31_000_000_000), .rclone: ByteTotals(downloaded: 900_000_000, uploaded: 450_000_000)])
+        render(StatisticsView(), model: model, settings: settings, size: StatisticsView.defaultSize, name: "\(code)-statistics")
+        model.engineLogs[.aria2]?.append(["2026-10-27 08:38:30.684235 [INFO] [HttpConnection.cc:129] CUID#10 - Requesting:",
+                                          "GET /f.bin?passkey=<redacted> HTTP/1.1", "Authorization: <redacted>"])
+        model.engineLogs[.rclone]?.append(["2026/10/27 08:40:03 DEBUG : rc: \"config/create\": with parameters <redacted>"])
+        model.engineLogs[.transmission]?.append(["[2026-10-27T08:39:19.444+0300] inf rpc-server.cc:1023 Password required (rpc-server.cc:1023)"])
+        render(MessageLogContent(model: model, settings: settings), model: model, settings: settings, size: MessageLogView.defaultSize,
+               name: "\(code)-message-log")
         render(MenuBarContent(), model: model, settings: settings, size: NSSize(width: 320, height: 360), name: "\(code)-menubar")
         for document in LicenseDocument.allCases {
             render(LicenseViewerSheet(item: LicenseViewerItem(document: document, text: "GNU GENERAL PUBLIC LICENSE\n")),

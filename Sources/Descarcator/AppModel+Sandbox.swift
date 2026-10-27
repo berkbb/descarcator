@@ -43,7 +43,7 @@ extension AppModel {
         if kind != .rclone { folders += [editingDirectory, quickLookDirectory, stagingDirectory, syncBackupsDirectory] }
         // aria2 ve Transmission bağlı Finder birimlerinden (sunucudaki dosyalar) okuyamaz.
         if kind == .aria2 || kind == .transmission { folders.append(mountRoot) }
-        var files = ["transfers.json", "running-processes.json"].map { supportDirectory.appendingPathComponent($0) }
+        var files = ["transfers.json", "running-processes.json", "statistics.json"].map { supportDirectory.appendingPathComponent($0) }
         // rclone yapılandırması (şifresizse oturum belirteçleri ve gizlenmiş parolalar) yalnızca rclone'undur.
         if kind == .aria2 || kind == .transmission { files.append(settings.rcloneConfigURL) }
         return (folders, files)

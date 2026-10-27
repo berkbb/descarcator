@@ -307,5 +307,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsRetries, settingsRetrySleep, settingsTimeoutsNote, settingsTimeoutsReset
     case settingsNetworkRestartPending
     // Günlükler ve istatistikler
-    case settingsLogs, settingsVerboseLogs, settingsVerboseLogsNote, settingsLogFolder
+    case settingsLogs, settingsVerboseLogs, settingsVerboseLogsNote, settingsLogFolder, settingsOpenMessageLog
+    case menuStatistics, menuMessageLog, statsThisSession, statsAllTime, statsDownloaded, statsUploaded
+    case statsFilesAdded, statsTimeActive, statsSessions, statsReportedBy, statsCountedByApp, statsTorrents
+    case statsDownloads, statsSpeeds, statsSinceStart, statsTransferred, statsFilesTransferred, statsChecks
+    case statsDeletes, statsErrors, statsElapsed, statsNotRunning, statsNote, logEngineFilter, logAllEngines
+    case logSearchPrompt, logCopy, logEmpty, logNoMatches, logShowingNewest, logVerboseOff, logVerboseOn
 }

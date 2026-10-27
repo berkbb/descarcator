@@ -20,6 +20,147 @@ import Testing
         }
         NetworkLayoutTests.report(result)
     }
+
+    /// İstatistikler penceresi: motorlar çalışırken (büyük sayılar, uzun süreler) ve çalışmazken, en küçük boyutunda ve
+    /// birkaç genişlik ve ekran yüksekliğinde istisnasız düzenlenir; içerik en küçük boyuttan fazlasını istemez (küçük
+    /// ekranlara sığar).
+    @Test(arguments: ["tr", "en", "ro"])
+    func statisticsWindowLaysOut(language: String) async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            let code = await MainActor.run { WindowLayoutHarness.runStatisticsWindow(language: language) }
+            exit(code)
+        }
+        NetworkLayoutTests.report(result)
+    }
+
+    /// İleti Günlüğü: her motordan binlerce uzun satır (biri 60 KB), süzgeçli ve aramalı, ayrıntılı günlük açık ve kapalı;
+    /// tembel liste en çok `lineCap` satır tutar, düzen kısa sürer ve pencere küçük ekranlara sığar.
+    @Test(arguments: ["tr", "en", "ro"])
+    func messageLogStaysResponsiveWithLongLogs(language: String) async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            let code = await MainActor.run { WindowLayoutHarness.runMessageLog(language: language) }
+            exit(code)
+        }
+        NetworkLayoutTests.report(result)
+    }
+}
+
+extension WindowLayoutHarness {
+    /// Pencere boyutları (genişlik, ekran yüksekliğine göre içerik yüksekliği): en küçükten geniş ekranlara.
+    static func windowSizes(minWidth: CGFloat, minHeight: CGFloat) -> [(CGFloat, CGFloat)] {
+        [(minWidth, minHeight), (minWidth, 560 - 60), (640, 640 - 60), (860, 760 - 60), (1_200, 1_000)]
+    }
+
+    /// Yeniden boyutlanan, başlıklı bir pencerede görünüm: önce en küçük boyutta (küçük ekranlar), sonra daha büyük
+    /// boyutlarda istisnasız düzenlenir ve her boyutta kalır (içerik pencereyi büyütmez, 8). - Returns: 0 başarı.
+    static func runResizableWindow(_ view: AnyView, minimum: CGSize, name: String, check: ((NSWindow) -> Int32)? = nil) -> Int32 {
+        let controller = NSHostingController(rootView: view.frame(minWidth: minimum.width, minHeight: minimum.height))
+        let window = OffscreenWindow(contentViewController: controller)
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        window.isReleasedWhenClosed = false
+        window.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+        window.orderFrontRegardless()
+        defer { window.close() }
+        settle(window)
+        for (width, height) in windowSizes(minWidth: minimum.width, minHeight: minimum.height) {
+            window.setContentSize(NSSize(width: width, height: height))
+            settle(window)
+            let size = window.contentLayoutRect.size
+            guard abs(size.width - width) <= 1, abs(size.height - height) <= 1 else {
+                FileHandle.standardError.write(Data("\(name): \(Int(size.width))x\(Int(size.height)) for \(Int(width))x\(Int(height))\n".utf8))
+                return 8
+            }
+            if let check {
+                let code = check(window)
+                if code != 0 { return code }
+            }
+            snapshot(window, name: "\(name)-\(Int(width))x\(Int(height))")
+        }
+        return 0
+    }
+
+    /// İstatistikler: 0 motorlar çalışıyor ve sayılar büyük; 1 motorlar çalışmıyor.
+    static func runStatisticsWindow(language: String) -> Int32 {
+        withLogModel(language: language) { model, settings in
+            for variant in 0..<2 {
+                if variant == 0 {
+                    let big: Int64 = 9_876_543_210_123
+                    model.engineStatistics = EngineStatisticsSnapshot(
+                        transmission: TransmissionSessionStats(
+                            current: .init(downloadedBytes: big, uploadedBytes: big / 3, filesAdded: 12_345, sessionCount: 1, secondsActive: 3_599),
+                            cumulative: .init(downloadedBytes: big * 90, uploadedBytes: big * 40, filesAdded: 987_654, sessionCount: 4_321,
+                                              secondsActive: 31_536_000),
+                            torrentCount: 12_345, activeTorrentCount: 1_234, pausedTorrentCount: 11_111, downloadSpeed: 987_654_321,
+                            uploadSpeed: 123_456_789),
+                        aria2: Aria2GlobalStat(downloadSpeed: 987_654_321, uploadSpeed: 12, numActive: 16, numWaiting: 12_345, numStopped: 1_000,
+                                               numStoppedTotal: 99_999),
+                        rclone: RcloneCoreStats(bytes: big, transfers: 123_456, checks: 654_321, errors: 4_242, deletes: 777, elapsedTime: 987_654),
+                        updatedAt: Date())
+                    model.sessionStatistics = [.aria2: ByteTotals(downloaded: big, uploaded: big), .rclone: ByteTotals(downloaded: big, uploaded: big / 7)]
+                    model.appStatistics = AppStatistics(since: Date(timeIntervalSince1970: 1_790_000_000),
+                                                        totals: [.aria2: ByteTotals(downloaded: big * 50, uploaded: big),
+                                                                 .rclone: ByteTotals(downloaded: big * 9, uploaded: big * 8)])
+                } else {
+                    model.engineStates = [.aria2: .stopped, .transmission: .failed(message: "x"), .rclone: .starting]
+                    model.engineStatistics = nil
+                }
+                let view = AnyView(StatisticsContent(model: model, settings: settings))
+                let code = runResizableWindow(view, minimum: CGSize(width: StatisticsView.minWidth, height: StatisticsView.minHeight),
+                                              name: "\(language)-statistics-\(variant)")
+                if code != 0 { return code }
+            }
+            return 0
+        }
+    }
+
+    /// İleti Günlüğü: her motorun defterinde dolu bir geçmiş; süzgeçsiz, motor süzgeçli, aramalı ve eşleşmesiz.
+    static func runMessageLog(language: String) -> Int32 {
+        withLogModel(language: language) { model, settings in
+            let long = String(repeating: "GET /very/long/path/segment?token=<redacted>&a=b ", count: 1_300)
+            for kind in EngineKind.allCases {
+                var lines: [String] = []
+                for index in 0..<EngineLogBook.lineLimit {
+                    lines.append(index == 10 ? long : "2026-10-27 08:38:30.\(index) [DEBUG] [AbstractCommand.cc:184] CUID#\(index) - socket: read:0, "
+                                 + "write:1, hup:0 \(kind.rawValue) with a long tail of text that wraps onto more lines in narrow windows")
+                }
+                model.engineLogs[kind]?.append(lines)
+            }
+            let cases: [(String, EngineKind?, String, Bool)] = [("all", nil, "", true), ("rclone", .rclone, "", false),
+                                                                ("search", nil, "CUID#42", true), ("none", .aria2, "no such text anywhere", false)]
+            for (name, engine, query, verbose) in cases {
+                settings.verboseEngineLogs = verbose
+                let started = Date()
+                let view = AnyView(MessageLogContent(model: model, settings: settings, engine: engine, query: query))
+                let code = runResizableWindow(view, minimum: CGSize(width: MessageLogView.minWidth, height: MessageLogView.minHeight),
+                                              name: "\(language)-messagelog-\(name)") { window in
+                    guard let content = window.contentView else { return 9 }
+                    let rows = tables(in: content).map(\.numberOfRows).max() ?? 0
+                    if rows > MessageLogContent.lineCap {
+                        FileHandle.standardError.write(Data("\(name): \(rows) rows > \(MessageLogContent.lineCap)\n".utf8))
+                        return 10
+                    }
+                    if name == "all", rows < MessageLogContent.lineCap {
+                        FileHandle.standardError.write(Data("\(name): only \(rows) rows\n".utf8))
+                        return 11
+                    }
+                    return 0
+                }
+                if code != 0 { return code }
+                let elapsed = Date().timeIntervalSince(started)
+                if elapsed > 20 {
+                    FileHandle.standardError.write(Data("\(name): layout took \(Int(elapsed)) s\n".utf8))
+                    return 12
+                }
+            }
+            return 0
+        }
+    }
 }
 
 extension WindowLayoutHarness {

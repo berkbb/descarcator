@@ -175,6 +175,11 @@ import Testing
         let book = EngineLogBook(engine: .aria2, lineLimit: 100)
         book.append((0..<250).map { "line \($0)" })
         #expect(book.snapshot().count == 100 && book.snapshot().first?.text == "line 150" && book.lastID == 250)
+        // Birleşik listede (İleti Günlüğü) iki motorun aynı sıra numarası çakışmaz.
+        let other = EngineLogBook(engine: .rclone)
+        other.append(["first"])
+        let merged = book.snapshot() + other.snapshot()
+        #expect(Set(merged.map(\.id)).count == merged.count && other.snapshot().first?.sequence == 1)
         let file = RotatingLogFile(directory: workspace.url("Logs"), name: "aria2")
         book.setFile(file)
         book.append(["written"])

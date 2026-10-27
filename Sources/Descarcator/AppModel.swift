@@ -212,6 +212,19 @@ final class AppModel {
     /// Bir klasörü Finder'da gösterir (testler Finder'ı açmadan kaydeder).
     @ObservationIgnored var revealInFinder: (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
 
+    // MARK: İstatistikler (madde 25)
+    /// Uygulamanın açılışlar arasında saydığı aria2 ve rclone toplamları (`statistics.json`).
+    var appStatistics = AppStatistics()
+    /// Bu açılışta sayılanlar (aria2, rclone).
+    var sessionStatistics: [EngineKind: ByteTotals] = [:]
+    /// Motorların kendi bildirdikleri (İstatistikler penceresi açıkken okunur).
+    var engineStatistics: EngineStatisticsSnapshot?
+    @ObservationIgnored var byteCounter = TransferByteCounter()
+    @ObservationIgnored var statisticsDirty = false
+    @ObservationIgnored var statisticsSavedAt = Date.distantPast
+    /// Açılış anı: bundan sonra eklenen aktarımlar ilk görülüşlerinde baştan sayılır.
+    @ObservationIgnored var launchedAt = Date()
+
     // MARK: Aktarımlar
     private(set) var transfers: [Transfer] = []
     @ObservationIgnored var records: [TransferID: TransferRecord] = [:]
@@ -491,6 +504,8 @@ final class AppModel {
         rebuildTransfers()
         // Ayrıntılı günlük açıksa dosyalar motorlardan önce bağlanır (madde 51).
         applyLogFiles()
+        // aria2 ve rclone'un tüm zamanlar toplamları (madde 25).
+        loadStatistics()
         // Sistem vekil sunucusu (madde 48) motorlar başlamadan okunur.
         await refreshSystemProxy(force: true)
         // Alternatif hız zamanlaması motorlar başlamadan hesaplanır: motorlar ilk açılışta doğru sınırlarla başlar.
@@ -662,6 +677,7 @@ final class AppModel {
             records[id]?.rclone?.jobID = nil
         }
         saveRecords(force: true)
+        saveStatistics(force: true)
         sleep.release()
         settings.lastConnectionShown = isBrowsingRemote
         // Finder birimleri kaldırılır (bekleyen yüklemeler çıkış penceresinde beklendi ya da kullanıcı "Şimdi Çık" dedi:
@@ -724,6 +740,7 @@ final class AppModel {
         }
 
         merge(live: live, liveEngines: liveEngines)
+        countTransferBytes()
         checkPendingNames(live: live)
         moveFinishedFromIncompleteFolder(live: live)
         await reconcileSandboxGrants()
@@ -734,6 +751,7 @@ final class AppModel {
         await updateSessions()
         await refreshVolumes()
         saveRecords()
+        saveStatistics()
         updateActivity()
     }
 
@@ -2583,4 +2601,7 @@ enum AppInfo {
 enum WindowID {
     static let main = "main"
     static let about = "about"
+    /// İstatistikler ve İleti Günlüğü (madde 25).
+    static let statistics = "statistics"
+    static let messageLog = "messageLog"
 }

@@ -8,6 +8,7 @@ import SwiftUI
 struct LogSettingsSection: View {
     let model: AppModel
     @Bindable var settings: AppSettings
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Section(settings.t(.settingsLogs)) {
@@ -33,6 +34,8 @@ struct LogSettingsSection: View {
             HStack {
                 Button(settings.t(.buttonShowInFinder)) { model.revealLogFolder() }
                     .accessibilityIdentifier("descarcator.settings.showLogs")
+                Button(settings.t(.settingsOpenMessageLog)) { openWindow(id: WindowID.messageLog) }
+                    .accessibilityIdentifier("descarcator.settings.openMessageLog")
             }
         }
         .onChange(of: settings.verboseEngineLogs) { model.verboseLoggingChanged() }
