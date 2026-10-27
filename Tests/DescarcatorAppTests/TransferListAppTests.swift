@@ -93,4 +93,73 @@ struct TransferListAppTests {
         #expect(FileManager.default.fileExists(atPath: films.appendingPathComponent("etiketli.bin").path))
         #expect(reopened.model.transfers.count == 2)
     }
+
+    /// Sıralama (madde 26) gerçek indirmelerle: her anahtar gösterilen sırayı değiştirir, liste sırası (madde 18) ve sıra
+    /// taşımaları ondan bağımsızdır, sürükleme yalnızca liste sırasında açıktır; seçim ve satır biçimi yeniden açılışta kalır.
+    /// Bitmemiş torrentin parça çubuğu ikinci, küçük bir istekle gelir ve sık satırlarda istenmez.
+    @Test func sortingAndPieceBarThroughTheModel() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        fixture.settings.startAddedTorrents = false
+        try bindAppTransmissionToLoopback(fixture)
+        await model.launch()
+        let www = fixture.root.appendingPathComponent("www", isDirectory: true)
+        try FileManager.default.createDirectory(at: www, withIntermediateDirectories: true)
+        let files = [("c-üç.bin", 50_000), ("a-bir.bin", 300_000), ("B-iki.bin", 150_000)]
+        for (name, size) in files { try Data(repeating: 3, count: size).write(to: www.appendingPathComponent(name)) }
+        let (server, port) = try await fixture.serve(www)
+        defer { Task { await server.terminate(gracePeriod: 2) } }
+        for (name, _) in files {
+            let link = try #require(LinkClassifier.classify("http://127.0.0.1:\(port)/\(name)"))
+            #expect(await model.add([link], directory: fixture.downloads).isEmpty)
+            // Eklenme zamanları ayrışsın (kayıt saniyenin altını da tutar).
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        #expect(await waitUntil(model) { model.transfers.count == 3 && model.transfers.allSatisfy { $0.status == .completed } })
+        let names = { model.visibleTransfers.map(\.name) }
+        #expect(names() == ["c-üç.bin", "a-bir.bin", "B-iki.bin"], "liste sırası eklenme sırasıdır")
+
+        model.setSortKey(.name)
+        #expect(fixture.settings.transferSort == TransferSort(key: .name, ascending: true))
+        #expect(names() == ["a-bir.bin", "B-iki.bin", "c-üç.bin"])
+        model.setSortAscending(false)
+        #expect(names() == ["c-üç.bin", "B-iki.bin", "a-bir.bin"])
+        model.setSortKey(.dateAdded)
+        #expect(fixture.settings.transferSortAscending == false, "tarih anahtarı en yeniyi önce gösterir")
+        #expect(names() == ["B-iki.bin", "a-bir.bin", "c-üç.bin"])
+
+        // Ad sırasıyla gösterilirken "En Üste Taşı" liste sırasını değiştirir; gösterilen sıra adlara göre kalır.
+        model.setSortKey(.name)
+        let last = try #require(model.transfers.first { $0.name == "B-iki.bin" }).id
+        #expect(model.canMove([last], .top))
+        model.moveInQueue([last], .top)
+        #expect(names() == ["a-bir.bin", "B-iki.bin", "c-üç.bin"])
+        #expect(model.visibleTransfersInQueueOrder.map(\.name) == ["B-iki.bin", "c-üç.bin", "a-bir.bin"])
+        // Başka bir sıralamada sürükleme hiçbir şeyi taşımaz.
+        model.moveVisibleTransfers(fromOffsets: IndexSet(integer: 0), toOffset: 3)
+        #expect(model.visibleTransfersInQueueOrder.map(\.name) == ["B-iki.bin", "c-üç.bin", "a-bir.bin"])
+        model.setSortKey(.queue)
+        #expect(names() == ["B-iki.bin", "c-üç.bin", "a-bir.bin"])
+        model.setSortKey(.name)
+
+        // Parça çubuğu: verisi olmayan, duraklatılmış torrentin bütün parçaları eksik.
+        let torrentFile = fixture.root.appendingPathComponent("parca.torrent")
+        try makeTorrent(name: "parca.bin", data: Self.payload).write(to: torrentFile)
+        _ = await model.add([try #require(LinkClassifier.classify(torrentFile.path))], directory: fixture.downloads)
+        let torrentID = try #require(model.transfers.first { $0.engine == .transmission }).id
+        #expect(await waitUntil(model) { model.transfer(torrentID)?.pieces?.pieceCount == 19 })
+        #expect(model.transfer(torrentID)?.pieces?.have.allSatisfy { $0 == 0 } == true)
+        #expect(model.transfers.filter { $0.engine == .aria2 }.allSatisfy { $0.pieces == nil })
+        fixture.settings.compactRows = true
+        await model.refresh()
+        #expect(model.transfer(torrentID)?.pieces == nil, "sık satırlarda parça istenmez")
+
+        // Yeniden açılış: sıralama ve satır biçimi ayarlarda kalır.
+        await fixture.shutdown()
+        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        defer { await reopened.cleanUp() }
+        #expect(reopened.settings.transferSort == TransferSort(key: .name, ascending: true))
+        #expect(reopened.settings.compactRows && reopened.settings.showPieceBar)
+    }
 }

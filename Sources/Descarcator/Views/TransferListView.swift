@@ -224,16 +224,27 @@ struct TransferListView: View {
             if let empty = model.transferListEmptyState {
                 TransferEmptyStateView(state: empty, model: model, settings: settings)
             } else {
+                let compact = settings.compactRows
                 List(selection: $model.selection) {
                     ForEach(transfers) { transfer in
-                        TransferRow(transfer: transfer, model: model, settings: settings)
-                            .tag(transfer.id)
-                            .contextMenu { contextMenu(for: transfer) }
+                        Group {
+                            if compact {
+                                TransferCompactRow(transfer: transfer, model: model, settings: settings)
+                            } else {
+                                TransferRow(transfer: transfer, model: model, settings: settings)
+                            }
+                        }
+                        .tag(transfer.id)
+                        .contextMenu { contextMenu(for: transfer) }
                     }
-                    // Sürükleyerek sıralama (madde 18): görünen listede taşır, motorların sırası da izler.
-                    .onMove { offsets, destination in model.moveVisibleTransfers(fromOffsets: offsets, toOffset: destination) }
+                    // Sürükleyerek sıralama (madde 18): görünen listede taşır, motorların sırası da izler. Başka bir
+                    // sıralamada (madde 26) kapalıdır: bırakılan yer gösterilen sırayla liste sırası arasında belirsiz kalırdı.
+                    .onMove(perform: settings.transferSort.allowsManualOrder ? { offsets, destination in
+                        model.moveVisibleTransfers(fromOffsets: offsets, toOffset: destination)
+                    } : nil)
                 }
                 .listStyle(.inset(alternatesRowBackgrounds: true))
+                .safeAreaInset(edge: .top, spacing: 0) { TransferListHeader(model: model, settings: settings) }
                 .accessibilityIdentifier("descarcator.transfers")
                 // Satırların menüsü satırın kendisindedir; boş alanın menüsü (seçim boş) listeyi temizler.
                 .contextMenu(forSelectionType: TransferID.self) { ids in
@@ -332,6 +343,11 @@ struct TransferRow: View {
                     StatusBadge(status: transfer.status, isWarning: transfer.isWarning, settings: settings)
                 }
                 progressBar
+                // Bitmemiş torrentin parçaları (madde 26).
+                if settings.showPieceBar, let pieces = transfer.pieces, !transfer.status.isDone {
+                    PieceBar(pieces: pieces, settings: settings)
+                        .frame(height: PieceBar.rowHeight)
+                }
                 Text(detailLine)
                     .font(.caption)
                     .foregroundStyle(transfer.status == .failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))

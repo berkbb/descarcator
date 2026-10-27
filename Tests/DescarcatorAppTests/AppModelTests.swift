@@ -1461,6 +1461,26 @@ struct ViewRenderTests {
         model.searchText = "fedora 45 beta"
         render(ContentView(), model: model, settings: settings, name: "\(code)-empty-search")
         model.searchText = ""
+        // Grup 11: etiketler kenar çubuğunda, ada göre sıralı liste, sık satırlar ve parça çubuklu satırlar, etiket seçimi,
+        // Ayarlar › Aktarımlar'daki gruplar.
+        let labelled = WindowLayoutHarness.labelledTransfers()
+        model.injectForPreview(labelled)
+        settings.labelGroups = [LabelGroup(name: "Filmler", downloadFolder: fixture.downloads.path)]
+        settings.transferSort = TransferSort(key: .name)
+        render(ContentView(), model: model, settings: settings, name: "\(code)-group11-labels")
+        settings.compactRows = true
+        render(ContentView(), model: model, settings: settings, name: "\(code)-group11-compact")
+        render(ContentView(), model: model, settings: settings, name: "\(code)-group11-compact-dark", appearance: .darkAqua)
+        settings.compactRows = false
+        model.sidebarSelection = .label(WindowLayoutHarness.longLabel)
+        render(ContentView(), model: model, settings: settings, name: "\(code)-group11-label-selected")
+        model.sidebarSelection = .label("Filmler")
+        render(ContentView(), model: model, settings: settings, name: "\(code)-group11-label-empty")
+        render(TransferSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 900), name: "\(code)-group11-settings-transfers")
+        model.sidebarSelection = .filter(.all)
+        settings.transferSort = TransferSort()
+        settings.labelGroups = []
+        model.injectForPreview(Self.sampleTransfers(downloads: fixture.downloads))
 
         model.browser = RemoteBrowserState(remote: RemoteConnection(name: "ev-nas", type: "sftp"), path: "Belgeler/2026", entries: [
             RemoteEntry(path: "Belgeler/2026/Faturalar", name: "Faturalar", size: nil, modified: Date(timeIntervalSince1970: 1_790_000_000), isDirectory: true),

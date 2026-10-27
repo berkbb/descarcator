@@ -318,5 +318,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case labelChooseFolder, labelClearFolder, labelRemoveButton, labelRemoveTitle, labelRemoveMessage
     case labelNamePlaceholder, labelProblemComma, labelProblemTooLong, labelProblemInvalid, labelNewTitle
     case labelNewMessage, labelCreate, emptyLabelTitle, emptyLabelMessage, settingsLabels, labelDefaultFolder
-    case labelRemoveGroup, labelAddGroup, settingsLabelsNote
+    case labelRemoveGroup, labelAddGroup, menuSortBy, sortByValue, sortDirection, sortAscending, sortDescending
+    case sortQueue, sortName, sortProgress, sortDateAdded, sortSpeed, sortRatio, menuCompactRows, menuRegularRows
+    case menuShowPieceBar, pieceBarLabel, detailPieces, detailPiecesUnavailable, detailPiecesAvailable
+    case settingsLabelsNote
 }

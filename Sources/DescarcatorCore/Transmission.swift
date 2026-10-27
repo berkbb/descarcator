@@ -25,6 +25,7 @@ public actor TransmissionClient {
     ]
     /// Ayrıntılar: dosyalar ve seçimleri, eşler, izleyiciler ve torrentin kendi ayarları.
     public static let detailFields: [JSONValue] = listFields + ["files", "fileStats", "peers", "trackerStats"] + TorrentOptions.fields
+        + ["pieces", "pieceCount", "availability"]
 
     @discardableResult
     public func call(_ method: String, _ arguments: JSONValue = [:], timeout: TimeInterval = 15) async throws -> JSONValue {

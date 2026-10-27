@@ -12,16 +12,19 @@ import Foundation
 /// rclone'da sıradaki aktarımların başlama sırası. Farklı motorların aktarımları birbirinin yerini kullanmaz.
 extension AppModel {
     /// Seçili aktarımları görünen listede (süzgeç ve arama dahil) taşır.
+    /// Sıra taşımaları gösterimin sıralamasına (madde 26) değil liste sırasına göre yapılır: başka bir anahtarla sıralı
+    /// listede "Yukarı Taşı" aktarımı sırada bir yukarı alır.
     func moveInQueue(_ ids: Set<TransferID>, _ move: QueueMove) {
-        let visible = visibleTransfers.map(\.id)
+        let visible = visibleTransfersInQueueOrder.map(\.id)
         let chosen = ids.intersection(visible)
         guard !chosen.isEmpty else { return }
         applyVisibleOrder(QueueOrder.moving(chosen, in: visible, move), moved: chosen)
     }
 
-    /// Listede sürükleyerek taşıma.
+    /// Listede sürükleyerek taşıma (yalnızca liste sırası artan gösterilirken; `TransferSort.allowsManualOrder`).
     func moveVisibleTransfers(fromOffsets offsets: IndexSet, toOffset destination: Int) {
-        let visible = visibleTransfers.map(\.id)
+        guard settings.transferSort.allowsManualOrder else { return }
+        let visible = visibleTransfersInQueueOrder.map(\.id)
         let moved = Set(offsets.compactMap { visible.indices.contains($0) ? visible[$0] : nil })
         guard !moved.isEmpty else { return }
         applyVisibleOrder(QueueOrder.moving(fromOffsets: offsets, toOffset: destination, in: visible), moved: moved)
@@ -29,7 +32,7 @@ extension AppModel {
 
     /// Taşınabilir mi (menüde Yukarı/Aşağı): görünen listede gidecek yer var.
     func canMove(_ ids: Set<TransferID>, _ move: QueueMove) -> Bool {
-        let visible = visibleTransfers.map(\.id)
+        let visible = visibleTransfersInQueueOrder.map(\.id)
         guard !ids.intersection(visible).isEmpty else { return false }
         return QueueOrder.moving(ids.intersection(visible), in: visible, move) != visible
     }

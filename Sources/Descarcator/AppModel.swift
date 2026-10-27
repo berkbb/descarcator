@@ -738,6 +738,8 @@ final class AppModel {
             if let torrents = try? await client.torrents() {
                 liveEngines.insert(.transmission)
                 for transfer in torrents.compactMap(TransmissionMapper.transfer) { live[transfer.id] = transfer }
+                // Parça çubuğu (madde 26): yalnızca bitmemiş torrentlerin bit alanı, ikinci bir küçük istekle.
+                for (id, summary) in await pieceSummaries(Array(live.values), client: client) { live[id]?.pieces = summary }
             }
             if let id = singleSelectedTorrent { await refreshTorrentDetail(id, client: client) }
         }
@@ -1646,7 +1648,11 @@ final class AppModel {
         }
     }
 
-    var visibleTransfers: [Transfer] {
+    /// Gösterilen aktarımlar, seçili sıralamayla (madde 26).
+    var visibleTransfers: [Transfer] { settings.transferSort.sorted(visibleTransfersInQueueOrder) }
+
+    /// Gösterilen aktarımlar liste sırasıyla: sıra taşımaları (madde 18) gösterim sıralamasından bağımsız buna göre yapılır.
+    var visibleTransfersInQueueOrder: [Transfer] {
         guard sidebarSelection.showsTransfers else { return [] }
         let query = searchText.trimmingCharacters(in: .whitespaces)
         return transfers.filter { inSidebarScope($0) && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) }

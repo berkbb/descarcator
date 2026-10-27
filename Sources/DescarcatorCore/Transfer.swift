@@ -175,6 +175,8 @@ public struct Transfer: Identifiable, Equatable, Sendable {
     public var syncSummary: SyncSummary?
     /// Etiketler (madde 21): torrentlerde Transmission'ın `labels`'ı, öbür motorlarda kayıttakiler.
     public var labels: [String]
+    /// Torrentin parça çubuğu (madde 26; yalnızca bitmemiş torrentlerde, ayar açıkken istenir).
+    public var pieces: PieceSummary?
 
     public init(
         id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,

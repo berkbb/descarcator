@@ -213,9 +213,12 @@ public struct TorrentDetail: Equatable, Sendable {
     public var hasMetadata: Bool
     /// Torrentin kendi ayarları (yanıtta yoksa nil).
     public var options: TorrentOptions?
+    /// Parçalar ve bulunabilirlik (madde 26; `pieces`, `pieceCount`, `availability`).
+    public var pieces: PieceSummary?
 
     public init(files: [TransferFile] = [], peers: [TorrentPeer] = [], trackers: [TorrentTracker] = [], hasMetadata: Bool = true,
-                options: TorrentOptions? = nil) {
+                options: TorrentOptions? = nil, pieces: PieceSummary? = nil) {
+        self.pieces = pieces
         self.files = files
         self.peers = peers
         self.trackers = trackers
@@ -311,6 +314,10 @@ extension TransmissionMapper {
             )
         }
         return TorrentDetail(files: files, peers: peers, trackers: trackers,
-                             hasMetadata: (torrent["metadataPercentComplete"]?.double ?? 1) >= 1, options: TorrentOptions(torrent: torrent))
+                             hasMetadata: (torrent["metadataPercentComplete"]?.double ?? 1) >= 1, options: TorrentOptions(torrent: torrent),
+                             pieces: PieceSummary(torrent: torrent))
     }
+
+    /// Listedeki parça çubuğu için yalnızca bit alanı istenir (`availability` parça sayısı kadar uzundur).
+    public static let pieceFields: [JSONValue] = ["hashString", "pieces", "pieceCount"]
 }

@@ -147,6 +147,24 @@ private struct InfoTab: View {
             }
             .font(.callout)
 
+            // Parçalar ve bulunabilirlik (madde 26): seçili torrentin ayrıntısı `availability`'yi de okur.
+            if let pieces = model.torrentDetails[transfer.id]?.pieces, !transfer.status.isDone {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(settings.t(.detailPieces, pieces.pieceCount))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    PieceBar(pieces: pieces, settings: settings)
+                        .frame(height: PieceBar.detailHeight)
+                    if pieces.unavailable != nil {
+                        Text(settings.t(pieces.hasUnavailablePieces ? .detailPiecesUnavailable : .detailPiecesAvailable))
+                            .font(.caption)
+                            .foregroundStyle(pieces.hasUnavailablePieces ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                            .lineLimit(3)
+                    }
+                }
+                .accessibilityIdentifier("descarcator.detail.pieces")
+            }
+
             HStack {
                 Button(settings.t(.menuReveal), systemImage: "folder") { model.reveal(transfer.id) }
                 if transfer.source != nil {

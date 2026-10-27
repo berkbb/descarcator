@@ -126,6 +126,10 @@ final class AppSettings {
         static let rcloneRetrySleep = "rcloneRetrySleep"
         static let verboseEngineLogs = "verboseEngineLogs"
         static let labelGroups = "labelGroups"
+        static let transferSortKey = "transferSortKey"
+        static let transferSortAscending = "transferSortAscending"
+        static let compactRows = "compactRows"
+        static let showPieceBar = "showPieceBar"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -140,7 +144,8 @@ final class AppSettings {
             transferExclusionsEnabled, transferExclusionPatterns, altSpeedEnabled, altDownloadLimitKB, altUploadLimitKB,
             altSpeedScheduled, altSpeedDays, altSpeedStart, altSpeedEnd, useSystemProxy,
             aria2ConnectTimeout, aria2Timeout, aria2MaxTries, aria2RetryWait, rcloneConnectTimeout, rcloneTimeout, rcloneRetries,
-            rcloneLowLevelRetries, rcloneRetrySleep, verboseEngineLogs, labelGroups,
+            rcloneLowLevelRetries, rcloneRetrySleep, verboseEngineLogs, labelGroups, transferSortKey, transferSortAscending,
+            compactRows, showPieceBar,
         ]
     }
 
@@ -205,6 +210,22 @@ final class AppSettings {
     /// Etiket grupları (madde 21): etiket ve isteğe bağlı indirme klasörü. Ayarlar sıfırlanınca da kalır (kullanıcının
     /// verisidir; aktarımların etiketleri de kalır).
     var labelGroups: [LabelGroup] { didSet { defaults.set(LabelGroup.encode(labelGroups), forKey: Key.labelGroups) } }
+
+    /// Listenin sıralaması (madde 26; varsayılan liste sırası).
+    var transferSortKey: TransferSortKey { didSet { defaults.set(transferSortKey.rawValue, forKey: Key.transferSortKey) } }
+    var transferSortAscending: Bool { didSet { defaults.set(transferSortAscending, forKey: Key.transferSortAscending) } }
+    /// Sık satırlar: tek satırlık ad, durum ve ince ilerleme çubuğu.
+    var compactRows: Bool { didSet { defaults.set(compactRows, forKey: Key.compactRows) } }
+    /// Bitmemiş torrentlerin satırında parça çubuğu (normal satırlarda).
+    var showPieceBar: Bool { didSet { defaults.set(showPieceBar, forKey: Key.showPieceBar) } }
+
+    var transferSort: TransferSort {
+        get { TransferSort(key: transferSortKey, ascending: transferSortAscending) }
+        set {
+            transferSortKey = newValue.key
+            transferSortAscending = newValue.ascending
+        }
+    }
 
     /// Zaman aşımları ve yeniden denemeler (madde 49; saniye). Varsayılanlar motorların önceki değerleridir.
     var aria2ConnectTimeout: Int { didSet { defaults.set(aria2ConnectTimeout, forKey: Key.aria2ConnectTimeout) } }
@@ -395,6 +416,10 @@ final class AppSettings {
         useSystemProxy = defaults.object(forKey: Key.useSystemProxy) as? Bool ?? false
         verboseEngineLogs = defaults.object(forKey: Key.verboseEngineLogs) as? Bool ?? false
         labelGroups = LabelGroup.decode(defaults.data(forKey: Key.labelGroups))
+        transferSortKey = TransferSortKey(rawValue: defaults.string(forKey: Key.transferSortKey) ?? "") ?? .queue
+        transferSortAscending = defaults.object(forKey: Key.transferSortAscending) as? Bool ?? true
+        compactRows = defaults.object(forKey: Key.compactRows) as? Bool ?? false
+        showPieceBar = defaults.object(forKey: Key.showPieceBar) as? Bool ?? true
         func stored(_ key: String, _ fallback: Int, _ range: ClosedRange<Int>) -> Int { Self.clamp(defaults.object(forKey: key) as? Int ?? fallback, range) }
         aria2ConnectTimeout = stored(Key.aria2ConnectTimeout, Aria2Timeouts.standard.connectTimeout, Aria2Timeouts.connectTimeoutRange)
         aria2Timeout = stored(Key.aria2Timeout, Aria2Timeouts.standard.timeout, Aria2Timeouts.timeoutRange)
@@ -545,6 +570,10 @@ final class AppSettings {
         mountSkipDotFiles = false
         reopenLastConnection = true
         connectionHistory = ConnectionHistory()
+        transferSortKey = .queue
+        transferSortAscending = true
+        compactRows = false
+        showPieceBar = true
         // Bağlı birimlerin listesi (`mountedVolumes`) ve son bağlantı silinmez: birimler hâlâ bağlı olabilir; liste
         // kaldırılınca ve çıkışta güncellenir.
         // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.
