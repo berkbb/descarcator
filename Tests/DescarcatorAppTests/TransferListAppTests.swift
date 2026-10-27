@@ -61,8 +61,8 @@ struct TransferListAppTests {
         // Etiket eklemek ve kaldırmak: torrentte Transmission'a, aria2'de kayda yazılır; kenar çubuğu süzer.
         #expect(await model.applyLabels([(torrent.id, ["Filmler", "Seriale"]), (aria2.id, ["Muzică"])]))
         #expect(await daemonLabels() == ["Filmler", "Seriale"])
-        await model.refresh()
-        #expect(model.allLabels == ["Filmler", "Muzică", "Seriale"])
+        // Yazmadan önce başlamış bir yenileme eski etiketleri bir kez gösterebilir: sonraki yenileme beklenir.
+        #expect(await waitUntil(model, timeout: 10) { model.allLabels == ["Filmler", "Muzică", "Seriale"] })
         #expect(model.count(forLabel: "Filmler") == 1 && model.count(forLabel: "Muzică") == 1)
         model.sidebarSelection = .label("Muzică")
         #expect(model.visibleTransfers.map(\.id) == [aria2.id])
@@ -152,8 +152,8 @@ struct TransferListAppTests {
         #expect(model.transfer(torrentID)?.pieces?.have.allSatisfy { $0 == 0 } == true)
         #expect(model.transfers.filter { $0.engine == .aria2 }.allSatisfy { $0.pieces == nil })
         fixture.settings.compactRows = true
-        await model.refresh()
-        #expect(model.transfer(torrentID)?.pieces == nil, "sık satırlarda parça istenmez")
+        // `refresh()` tek seferliktir: arka plandaki yenileme sürüyorsa hemen döner; sonraki yenileme beklenir.
+        #expect(await waitUntil(model, timeout: 10) { model.transfer(torrentID)?.pieces == nil }, "sık satırlarda parça istenmez")
 
         // Yeniden açılış: sıralama ve satır biçimi ayarlarda kalır.
         await fixture.shutdown()
