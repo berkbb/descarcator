@@ -514,6 +514,20 @@ final class AppModel {
     /// Bekleme ve güç denetimi saatleri (testler saati ilerletir).
     @ObservationIgnored var sleepClock: () -> ContinuousClock.Instant = { ContinuousClock.now }
     @ObservationIgnored var onActivityChange: (() -> Void)?
+    // MARK: Hedef disk (madde 67)
+    /// Birimlerin bağlama tablosu, UUID'leri ve boş alanı (testler sahte birimler verir).
+    @ObservationIgnored var diskProbe: any DiskProbing = SystemDiskProbe()
+    /// Bu yenilemenin bağlama tablosu ve okunan boş alanlar.
+    @ObservationIgnored var diskMounts: [MountEntry] = []
+    @ObservationIgnored var diskCapacities: [String: DiskCapacity?] = [:]
+    /// "Çıkarılmak üzere" bildirilen diskler (`willUnmount`) ve bildirim anı.
+    @ObservationIgnored var ejectingVolumes: [String: Date] = [:]
+    /// Birimin son sürdüğü an (aç kapa döngüsünde bildirim yinelenmez).
+    @ObservationIgnored var diskResumedAt: [String: Date] = [:]
+    /// Bu yenilemede beklemeye geçen aktarımlar (bildirim yenilemenin sonunda, birim başına tek).
+    @ObservationIgnored var enteredDiskWaits: [TransferID] = []
+    @ObservationIgnored var startupDiskNameCache: String?
+    @ObservationIgnored var volumeObservers: [NSObjectProtocol] = []
     @ObservationIgnored private(set) var isTerminating = false
     @ObservationIgnored private var refreshInFlight = false
 
@@ -616,6 +630,8 @@ final class AppModel {
             // rcd, tarayıcı ve birimler açılmadan önce yeniden başlatılır.
             await reconcileSandboxGrants()
         }
+        // Diskler takılınca ve çıkarılınca hemen yenilenir (madde 67); ilk yenileme diski olmayanları bekletir.
+        observeVolumes()
         startRefreshing()
         if settings.discoverNearbyServers { startNearbyDiscovery() }
         refreshLoginItemStatus()
@@ -775,6 +791,7 @@ final class AppModel {
         isTerminating = true
         refreshTask?.cancel()
         stopObservingClockChanges()
+        stopObservingVolumes()
         // Süren torrent oluşturma durdurulur (transmission-create sonlandırılır, yarım dosya kalmaz).
         createTorrentTask?.cancel()
         configWatcher?.stop()
@@ -849,6 +866,8 @@ final class AppModel {
         var liveEngines = Set<EngineKind>()
         // Zamanlama saatten yeniden hesaplanır (uyku ve saat değişikliklerinde de doğru kalır).
         updateSpeedSchedule()
+        // Bağlama tablosu (madde 67): birleştirme hata veren aktarımın diskine bakar.
+        refreshDiskMounts()
 
         if engineStates[.aria2]?.isRunning == true, let client = await aria2.client {
             if let statuses = try? await client.statuses() {
@@ -876,6 +895,9 @@ final class AppModel {
         }
 
         merge(live: live, liveEngines: liveEngines)
+        // Diski giden ya da dolan aktarımlar bekler, diski gelenler sürer (madde 67).
+        await checkDisks(live: live)
+        rebuildTransfers(live: live)
         countTransferBytes()
         checkPendingNames(live: live)
         moveFinishedFromIncompleteFolder(live: live)
@@ -896,7 +918,7 @@ final class AppModel {
         return id
     }
 
-    private func merge(live: [TransferID: Transfer], liveEngines: Set<EngineKind>) {
+    func merge(live: [TransferID: Transfer], liveEngines: Set<EngineKind>) {
         let now = Date()
         // Gönderimi bu yenilemede sınırına ulaşıp duran torrentler (madde 16; ayar açıksa listeden kalkar).
         var finishedSeeding: [TransferID] = []
@@ -910,14 +932,31 @@ final class AppModel {
             )
             let wasDone = record.status.isDone && record.finishedAt != nil
             let previous = record
+            // Diski bekleyen aktarım (madde 67): motor onu duraklatılmış, durdurulmuş ya da disk hatasıyla bildirir; durum
+            // değişmez, bitiş ve hata işlenmez (sürdürme `checkDisks`'tedir).
+            if record.diskWait != nil {
+                record.updateWhileWaiting(from: transfer)
+                if record != previous { recordsDirty = true }
+                records[id] = record
+                continue
+            }
             record.update(from: transfer)
+            // Bu yenilemede hata verdi: diski yüzünden mi (takılı değil, dolu)? Öyleyse hata değil bekleme (madde 67).
+            if record.status == .failed, previous.status != .failed,
+               let wait = diskWaitForFailure(record, problem: transfer.diskProblem, completed: previous.completedBytes) {
+                // Hatalı aria2 indirmesi tamamlanan baytı 0 bildirir: önceki ilerleme korunur.
+                record.completedBytes = max(record.completedBytes, previous.completedBytes)
+                records[id] = record
+                markWaiting(id, wait)
+                continue
+            }
             // Ad denetimi bekleyen torrent hazırlık klasöründedir: oradaki veri silinip hedefte yeniden doğrulanır, bitmiş sayılmaz.
             // Yarım indirme klasöründeki torrent hedefine taşındıktan sonra biter (karantina ve bildirim oradaki öğeye; madde 22).
             if transfer.status.isDone, !wasDone, record.nameCheck == nil, record.finalDirectory == nil {
                 record.finishedAt = record.finishedAt ?? transfer.finishedAt ?? now
                 complete(&record, transfer: transfer)
             }
-            if transfer.status == .failed, previous.status != .failed { notifyFailure(record) }
+            if record.status == .failed, previous.status != .failed { notifyFailure(record) }
             // Yalnızca bu oturumda bitmemiş görülen torrent: önceden bitmiş ve öyle bırakılmış torrentler listede kalır.
             if transfer.seedLimitReached, transfer.status == .completed, previous.status != .completed, previous.status != .stopped,
                record.nameCheck == nil {
@@ -936,7 +975,8 @@ final class AppModel {
                 records[id] = nil
                 recordsDirty = true
             case .aria2:
-                if !record.status.isDone, record.status != .failed {
+                // Diski bekleyen indirme sürünce aynı klasöre yeniden eklenir (madde 67).
+                if !record.status.isDone, record.status != .failed, record.diskWait == nil {
                     records[id]?.status = .failed
                     records[id]?.note = .missingInEngine
                     recordsDirty = true
@@ -991,6 +1031,28 @@ final class AppModel {
             } else if id.engine != .transmission || engineStates[.transmission]?.isRunning != true {
                 result.append(record.transfer)
             }
+        }
+        // Diski bekleyen ya da beklerken duraklatılan aktarım (madde 67): durum kayıttandır (motor duraklatılmış ya da disk
+        // hatalı bildirir).
+        for index in result.indices {
+            guard let record = records[result[index].id] else { continue }
+            if record.status == .waitingForDisk {
+                result[index].status = .waitingForDisk
+                result[index].diskWait = record.diskWait
+            } else if record.note == .pausedWhileWaitingForDisk, record.status == .paused {
+                result[index].status = .paused
+                result[index].noteKey = .pausedWhileWaitingForDisk
+            } else {
+                continue
+            }
+            result[index].errorMessage = nil
+            result[index].diskProblem = nil
+            result[index].downloadSpeed = 0
+            result[index].uploadSpeed = 0
+            result[index].etaSeconds = nil
+            result[index].completedBytes = record.completedBytes
+            result[index].totalBytes = result[index].totalBytes ?? record.totalBytes
+            if result[index].status == .waitingForDisk { result[index].noteKey = nil }
         }
         // Listedeki sıra (madde 18): taşınan aktarımların yeri, öbürlerinin eklenme zamanı.
         let key = { (transfer: Transfer) in self.records[transfer.id]?.queueKey ?? (transfer.addedAt ?? .distantPast).timeIntervalSince1970 }
@@ -1057,7 +1119,7 @@ final class AppModel {
         var eta: Int?
     }
 
-    private var rcloneProgress: [TransferID: RcloneProgress] = [:]
+    var rcloneProgress: [TransferID: RcloneProgress] = [:]
     /// Eski işi durdurulmakta olan rclone aktarımları; iş bitmeden yeniden başlatılmaz. rclone yarım dosya adını kaynaktan
     /// ve hedeften türetir (`<ad>.<crc32>.partial`): durdurulan iş kendi yarım dosyasını silerken aynı adla yazmaya
     /// başlayan yeni işin dosyasını da silerdi ("chtimes … .partial: no such file or directory").
@@ -1112,6 +1174,11 @@ final class AppModel {
                     if record.direction == .upload, browser?.remote.fs == record.rclone?.dstFs.prefix(while: { $0 != ":" }).appending(":") {
                         await reloadBrowser()
                     }
+                } else if let current = records[id],
+                          let wait = diskWaitForFailure(current, problem: DiskProblem.from(message: status.error),
+                                                        completed: current.completedBytes) {
+                    // Disk çıkarıldı ya da doldu (madde 67): hata değil bekleme; disk gelince ya da yer açılınca sıraya girer.
+                    markWaiting(id, wait)
                 } else {
                     records[id]?.status = .failed
                     records[id]?.errorMessage = status.error
@@ -1125,7 +1192,7 @@ final class AppModel {
     /// rclone işini durdurur ve gerçekten bitene kadar bekler (en çok 30 sn): sürdürülünce yeni iş aynı yarım dosyaya
     /// yazar. Beklerken aktarım `stoppingRcloneTransfers`'ta tutulur, sıradan başlatılmaz.
     /// - Parameter registered: Durdurma `stoppingRcloneTransfers`'a çağıran tarafından zaten yazıldı (eşzamanlı olarak).
-    private func stopRcloneJob(_ job: Int, for id: TransferID, registered: Bool = false) async {
+    func stopRcloneJob(_ job: Int, for id: TransferID, registered: Bool = false) async {
         if !registered { stoppingRcloneTransfers[id, default: 0] += 1 }
         defer {
             let remaining = (stoppingRcloneTransfers[id] ?? 1) - 1
@@ -1234,23 +1301,26 @@ final class AppModel {
             waits[kind] = await !prepareFolderAccess(directory, for: kind)
         }
         let note: (EngineKind) -> TransferNote? = { waits[$0] == true ? .waitingForFolderAccess : nil }
+        // Klasörün diski takılı değil (madde 67): indirme duraklatılmış eklenir ve diski bekler; disk gelince başlar.
+        refreshDiskMounts()
+        let diskWait = missingDiskWait(for: directory)
+        let addAria2 = { (gid: String, name: String, source: String) in
+            self.insertRecord(TransferRecord(id: TransferID(engine: .aria2, native: gid), name: name, status: .queued, source: source,
+                                             directory: directory.path, note: note(.aria2), sawIncomplete: true, labels: labels))
+            if let diskWait { self.markWaiting(TransferID(engine: .aria2, native: gid), diskWait) }
+        }
         for link in links {
             do {
                 switch link.kind {
                 case .web:
                     guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
-                    let gid = try await client.addURIs([link.text], directory: directory, paused: waits[.aria2] == true)
-                    insertRecord(TransferRecord(id: TransferID(engine: .aria2, native: gid),
-                                                name: Aria2Mapper.nameFromURI(link.text) ?? link.text, status: .queued,
-                                                source: link.text, directory: directory.path, note: note(.aria2), sawIncomplete: true,
-                                                labels: labels))
+                    let gid = try await client.addURIs([link.text], directory: directory, paused: waits[.aria2] == true || diskWait != nil)
+                    addAria2(gid, Aria2Mapper.nameFromURI(link.text) ?? link.text, link.text)
                 case .metalinkFile:
                     guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
                     let data = try Self.readSmallFile(URL(fileURLWithPath: link.text))
-                    for gid in try await client.addMetalink(data, directory: directory, paused: waits[.aria2] == true) {
-                        insertRecord(TransferRecord(id: TransferID(engine: .aria2, native: gid), name: gid, status: .queued,
-                                                    source: link.text, directory: directory.path, note: note(.aria2), sawIncomplete: true,
-                                                    labels: labels))
+                    for gid in try await client.addMetalink(data, directory: directory, paused: waits[.aria2] == true || diskWait != nil) {
+                        addAria2(gid, gid, link.text)
                     }
                 case .magnet, .torrentURL, .torrentFile:
                     // Hazırlık klasörüyle eklenir, adları klasörde denetlenir; ad kullanılıyorsa "ikisini de tut" uygulanır
@@ -1390,7 +1460,10 @@ final class AppModel {
 
     func transfer(_ id: TransferID) -> Transfer? { transfers.first { $0.id == id } }
 
-    static func canPause(_ transfer: Transfer) -> Bool { transfer.status.isActive || transfer.status == .seeding }
+    /// Diski bekleyen aktarım da duraklatılabilir (madde 67): duraklatılınca kendiliğinden sürmez.
+    static func canPause(_ transfer: Transfer) -> Bool {
+        transfer.status.isActive || transfer.status == .seeding || transfer.status == .waitingForDisk
+    }
 
     static func canResume(_ transfer: Transfer) -> Bool {
         switch transfer.status {
@@ -1411,6 +1484,11 @@ final class AppModel {
     /// Duraklatır ve rclone işleri gerçekten durana kadar bekler.
     private func pauseNow(_ ids: Set<TransferID>) async {
         for transfer in transfers where ids.contains(transfer.id) && Self.canPause(transfer) {
+            // Diski bekleyen aktarım motorda zaten durdu: yalnızca kendiliğinden sürmesi kalkar (madde 67).
+            if transfer.status == .waitingForDisk {
+                holdDiskWait(transfer.id)
+                continue
+            }
             do {
                 switch transfer.engine {
                 case .aria2: try await aria2.client?.pause(transfer.id.native)
@@ -1436,18 +1514,36 @@ final class AppModel {
 
     /// Sürdürür ve yenilemeyi bekler.
     func resumeTransfers(_ ids: Set<TransferID>) async {
+        refreshDiskMounts()
         for transfer in transfers where ids.contains(transfer.id) && Self.canResume(transfer) {
+            // Başlamadan önce disk (madde 67): takılı değilse ya da yer yetmiyorsa aktarım bekler, motor hiç başlatılmaz.
+            if let record = records[transfer.id], record.nameCheck == nil, let wait = diskWaitBeforeStart(record) {
+                markWaiting(transfer.id, wait)
+                continue
+            }
+            // Diski beklerken duraklatılan aktarım: motor disk hatasıyla durmuş olabilir.
+            let afterDiskWait = records[transfer.id]?.note == .pausedWhileWaitingForDisk
+            if afterDiskWait { records[transfer.id]?.note = nil }
             do {
                 switch transfer.engine {
                 case .aria2:
                     if transfer.status == .failed {
                         try await retryAria2(transfer)
                     } else if await !mustWaitForFolderAccess(transfer) {
-                        try await aria2.client?.unpause(transfer.id.native)
+                        do {
+                            try await aria2.client?.unpause(transfer.id.native)
+                        } catch where afterDiskWait {
+                            // aria2 indirmeyi disk hatasıyla bıraktı: aynı klasöre yeniden eklenir (`.aria2` ile sürer).
+                            var retry = transfer
+                            retry.status = .failed
+                            try await retryAria2(retry)
+                        }
                     }
                 case .transmission:
                     // Elle sürdürülen torrent klasör izni gelince başlar.
                     records[transfer.id]?.staysPausedAfterFolderAccess = false
+                    // Diski beklerken duraklatılan torrent önce doğrulanır ("No data found!" yerine kaldığı yerden).
+                    if afterDiskWait { try await transmission.client?.verify([transfer.id.native]) }
                     if records[transfer.id]?.nameCheck != nil {
                         // Bilgisini bekleyen magnet hazırlık klasöründe başlar; adları denetlenince de başlatılır.
                         records[transfer.id]?.nameCheck?.starts = true
@@ -1488,9 +1584,15 @@ final class AppModel {
         let directory = transfer.directory ?? settings.downloadDirectory
         try? await client.remove(transfer.id.native)
         let gid = try await client.addURIs([source], directory: directory)
-        var record = records.removeValue(forKey: transfer.id) ?? TransferRecord(id: transfer.id, name: transfer.name, status: .queued)
-        record = TransferRecord(id: TransferID(engine: .aria2, native: gid), name: record.name, status: .queued, source: source,
-                                directory: directory.path, addedAt: record.addedAt, sawIncomplete: true, queueOrder: record.queueOrder)
+        let old = records.removeValue(forKey: transfer.id) ?? TransferRecord(id: transfer.id, name: transfer.name, status: .queued)
+        var record = TransferRecord(id: TransferID(engine: .aria2, native: gid), name: old.name, status: .queued, source: source,
+                                    directory: directory.path, addedAt: old.addedAt, sawIncomplete: true, openWhenDone: old.openWhenDone,
+                                    queueOrder: old.queueOrder, labels: old.labels)
+        // Kaldığı yerden süren indirme (madde 67): ilerleme ve diski korunur.
+        record.completedBytes = old.completedBytes
+        record.totalBytes = old.totalBytes
+        record.volume = old.volume
+        removedTransfers.insert(transfer.id)
         if selection.remove(transfer.id) != nil { selection.insert(record.id) }
         insertRecord(record)
     }
@@ -1505,6 +1607,8 @@ final class AppModel {
         let count = transfers.filter(Self.canPause).count
         try? await aria2.client?.pauseAll()
         try? await transmission.client?.stop(nil)
+        // Diski bekleyenler de duraklatılmış kalır (madde 67): disk gelince kendiliğinden sürmezler.
+        for transfer in transfers where transfer.status == .waitingForDisk { holdDiskWait(transfer.id) }
         await pauseNow(Set(transfers.filter { $0.engine == .rclone && Self.canPause($0) }.map(\.id)))
         await refresh()
         return count
@@ -1518,11 +1622,21 @@ final class AppModel {
     @discardableResult
     func resumeAllNow() async -> Int {
         // Klasör izni bekleyen aktarımlar duraklatılmış kalır (motor onlara henüz yazamaz).
-        let waiting = Set(records.values.filter { $0.note == .waitingForFolderAccess }.map(\.id))
+        var waiting = Set(records.values.filter { $0.note == .waitingForFolderAccess }.map(\.id))
         let count = transfers.filter { transfer in
             !waiting.contains(transfer.id)
                 && (transfer.status == .paused || (transfer.engine == .transmission && transfer.status == .completed))
         }.count
+        // Madde 67: diski bekleyenler kendiliğinden sürer; diski takılı olmayan ya da yeri yetmeyen duraklatılmış aktarımlar
+        // ve diski beklerken duraklatılanlar motorun toplu sürdürmesine girmez, tek tek denetlenerek sürdürülür.
+        refreshDiskMounts()
+        waiting.formUnion(records.values.filter { $0.status == .waitingForDisk }.map(\.id))
+        var checked = Set<TransferID>()
+        for transfer in transfers where transfer.status == .paused || (transfer.engine == .transmission && transfer.status == .completed) {
+            guard let record = records[transfer.id], record.nameCheck == nil else { continue }
+            if record.note == .pausedWhileWaitingForDisk || diskWaitBeforeStart(record) != nil { checked.insert(transfer.id) }
+        }
+        waiting.formUnion(checked)
         // Bilgisini bekleyen magnetler de: adları denetlenince başlarlar.
         for id in records.keys where records[id]?.nameCheck != nil { records[id]?.nameCheck?.starts = true }
         if waiting.contains(where: { $0.engine == .aria2 }) {
@@ -1538,7 +1652,7 @@ final class AppModel {
         } else {
             try? await transmission.client?.start(nil)
         }
-        await resumeTransfers(Set(transfers.filter { $0.engine == .rclone && $0.status == .paused }.map(\.id)))
+        await resumeTransfers(Set(transfers.filter { $0.engine == .rclone && $0.status == .paused }.map(\.id)).union(checked))
         return count
     }
 
@@ -1812,6 +1926,12 @@ final class AppModel {
     // MARK: - Sayılar
 
     func count(for filter: TransferFilter) -> Int { transfers.lazy.filter(filter.matches).count }
+
+    /// Kenar çubuğundaki süzgeçler: "Disk Bekleyenler" (madde 67) yalnızca böyle bir aktarım varken ya da seçiliyken.
+    var sidebarFilters: [TransferFilter] {
+        let waiting = sidebarSelection == .filter(.waitingForDisk) || transfers.contains { $0.status == .waitingForDisk }
+        return waiting ? TransferFilter.allCases : TransferFilter.alwaysShown
+    }
 
     var activeCount: Int { transfers.lazy.filter { $0.status.isActive }.count }
 

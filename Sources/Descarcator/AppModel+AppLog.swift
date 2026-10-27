@@ -134,6 +134,25 @@ extension AppModel {
                        detail: transferDetail(record, error: record.errorMessage))
     }
 
+    /// Disk bekleme (madde 67): özet yalnızca motor, neden ve bayt sayıları; birimin adı (kişisel olabilir) ve yollar
+    /// ayrıntıdadır.
+    func logDiskWait(_ record: TransferRecord, _ wait: DiskWait) {
+        let reason = switch wait.reason {
+        case .diskMissing: "its disk is not connected"
+        case .notEnoughSpace:
+            "not enough free space (needs \(wait.needed.map { "\($0) bytes" } ?? "an unknown size"), \(wait.available ?? 0) bytes free)"
+        }
+        appLog.info(transferCategory(record.id), "Transfer waiting for its disk: \(transferKind(record.id, record.direction)), \(reason)",
+                    detail: "volume: \(wait.volume.name)\n" + transferDetail(record))
+    }
+
+    func logDiskResumed(_ record: TransferRecord, _ wait: DiskWait) {
+        let waited = Int(max(0, clock().timeIntervalSince(wait.since)))
+        appLog.info(transferCategory(record.id),
+                    "Transfer resumed after waiting \(waited) s for its disk: \(transferKind(record.id, record.direction))",
+                    detail: "volume: \(wait.volume.name)\n" + transferDetail(record))
+    }
+
     func logTransfersRemoved(_ chosen: [Transfer], trashData: Bool, stopped: Bool) {
         guard !chosen.isEmpty else { return }
         let verb = stopped ? "stopped" : "removed"

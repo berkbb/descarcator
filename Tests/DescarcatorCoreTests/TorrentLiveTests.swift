@@ -17,7 +17,8 @@ import Testing
         func stop() async { await service.stop() }
     }
 
-    static func startDaemon(_ workspace: Workspace, name: String) async throws -> Daemon {
+    /// - Parameter writable: Daemon'un kum havuzunda ayrıca yazabileceği klasörler (ör. testin disk görüntüsü, madde 67).
+    static func startDaemon(_ workspace: Workspace, name: String, writable: [URL] = []) async throws -> Daemon {
         let downloads = try workspace.mkdir("\(name)/downloads")
         let config = workspace.url("\(name)/config")
         try LocalPeers.bindToLoopback(configDirectory: config)
@@ -25,7 +26,7 @@ import Testing
         let service = TransmissionService(configDirectory: config)
         let settings = TransmissionConfiguration.Settings(peerPort: peerPort, portForwarding: false, dht: false, pex: false, lpd: false)
         _ = try await service.start(executable: try #require(vendoredEngine(.transmission)), downloadDirectory: downloads,
-                                    settings: settings, sandbox: testSandbox(workspace), onExit: { _ in })
+                                    settings: settings, sandbox: testSandbox(workspace, writable: writable), onExit: { _ in })
         return Daemon(service: service, client: try #require(await service.client), peerPort: peerPort, downloads: downloads)
     }
 
@@ -371,10 +372,10 @@ import Testing
     }
 
     /// Gönderen ve alan daemon'u başlatır, gövdeyi çalıştırır ve gövde hata verse de ikisini durdurur (yetim kalmaz).
-    static func withSwarm(_ workspace: Workspace, _ body: (Daemon, Daemon) async throws -> Void) async throws {
+    static func withSwarm(_ workspace: Workspace, leecherWritable: [URL] = [], _ body: (Daemon, Daemon) async throws -> Void) async throws {
         let seeder = try await startDaemon(workspace, name: "seeder")
         let leecher: Daemon
-        do { leecher = try await startDaemon(workspace, name: "leecher") } catch {
+        do { leecher = try await startDaemon(workspace, name: "leecher", writable: leecherWritable) } catch {
             await seeder.stop()
             throw error
         }

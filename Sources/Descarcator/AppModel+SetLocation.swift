@@ -13,7 +13,9 @@ import Foundation
 extension AppModel {
     /// Taşınabilir mi: adları denetlenmiş, bilgisi gelmiş ve şu an taşınmayan bir torrent.
     func canMoveData(_ transfer: Transfer) -> Bool {
+        // Diski bekleyen torrentin verisi takılı olmayan diskte (madde 67): "Başka Klasöre İndir…" kullanılır.
         transfer.engine == .transmission && records[transfer.id]?.nameCheck == nil && transfer.status != .stopped
+            && transfer.status != .waitingForDisk
             && transfer.status != .fetchingMetadata && transfer.totalBytes != nil && !movingTransfers.contains(transfer.id)
     }
 

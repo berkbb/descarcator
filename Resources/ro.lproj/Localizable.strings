@@ -45,6 +45,11 @@
 "menuVerify" = "Verifică datele locale";
 "menuReannounce" = "Cere trackerelor mai mulți parteneri";
 "menuMoveData" = "Mută datele în…";
+"menuDownloadElsewhere" = "Descarcă în alt dosar…";
+"downloadElsewhereConflictTitle" = "Dosarul ales are un element cu același nume";
+"downloadElsewhereConflictMessage" = "„%@” există deja în acest dosar și nu este suprascris. Alegeți alt dosar.";
+"downloadElsewhereMissingMessage" = "Discul dosarului ales nu este conectat. Alegeți alt dosar.";
+"toastDownloadElsewhere" = "„%@” se descarcă acum în noul dosar";
 "panelOpenTorrent" = "Deschide";
 "toolbarAddLinks" = "Adaugă linkuri";
 "toolbarOpenTorrent" = "Deschide torrent";
@@ -63,6 +68,7 @@
 "filterPaused" = "În pauză";
 "filterCompleted" = "Finalizate";
 "filterFailed" = "Eșuate";
+"filterWaitingForDisk" = "Așteaptă discul";
 "sidebarNearby" = "În această rețea";
 "nearbyFind" = "Găsește servere în această rețea";
 "nearbySearching" = "Se caută…";
@@ -94,6 +100,11 @@
 "statusCompleted" = "Finalizat";
 "statusFailed" = "Eșuat";
 "statusStopped" = "Oprit";
+"statusWaitingForDisk" = "Se așteaptă discul";
+"diskWaitMissing" = "Se așteaptă discul „%@”";
+"diskWaitSpace" = "Se așteaptă spațiu liber (necesar %1$@, liber %2$@)";
+"diskWaitSpaceUnknown" = "Se așteaptă spațiu liber pe „%1$@” (liber %2$@)";
+"diskWaitHelp" = "Transferul continuă singur când discul revine sau există suficient spațiu liber.";
 "progressOf" = "%1$@ / %2$@";
 "progressRemaining" = "încă %@";
 "progressPeers" = "Parteneri: %ld";
@@ -104,6 +115,7 @@
 "noteWaitingForFolderAccess" = "Se așteaptă accesul la dosarul său: după ce se termină transferurile în curs ale motorului, motorul repornește cu acces la acest dosar și transferul pornește.";
 "noteQueuedToSeed" = "Așteaptă în coada de partajare";
 "noteStalled" = "Blocat: fără date de ceva timp, nu ocupă un loc în coadă";
+"notePausedWhileWaitingForDisk" = "Întrerupt în timp ce aștepta discul; la reluare, discul este verificat din nou.";
 "detailNoSelection" = "Selectați un transfer pentru a vedea detaliile.";
 "detailEngine" = "Motor";
 "detailDirection" = "Direcție";
@@ -475,6 +487,9 @@
 "notifyFinishedTitle" = "Descărcare finalizată";
 "notifyUploadedTitle" = "Încărcare finalizată";
 "notifyFailedTitle" = "Transfer eșuat";
+"notifyNoSpaceTitle" = "Spațiu liber insuficient pe „%@”";
+"notifyDiskResumedTitle" = "Transferurile continuă pe „%@”";
+"notifyDiskTransfers" = "Transferuri: %ld";
 "toastAdded" = "Adăugate: %ld";
 "toastDuplicate" = "Deja în listă: %ld";
 "toastCopied" = "Link copiat";
@@ -820,6 +835,8 @@
 "emptyCompletedMessage" = "Descărcările și încărcările finalizate apar aici.";
 "emptyFailedTitle" = "Niciun transfer eșuat";
 "emptyFailedMessage" = "Transferurile oprite de o eroare apar aici, de unde le puteți reîncerca.";
+"emptyWaitingForDiskTitle" = "Niciun transfer nu așteaptă un disc";
+"emptyWaitingForDiskMessage" = "Descărcările al căror disc a fost scos sau este plin așteaptă aici și continuă singure când discul revine sau există din nou spațiu.";
 "emptySearchTitle" = "Niciun rezultat pentru „%@”";
 "emptySearchMessage" = "Niciun transfer din „%@” nu corespunde acestei căutări.";
 "emptyShowAll" = "Afișează toate transferurile";

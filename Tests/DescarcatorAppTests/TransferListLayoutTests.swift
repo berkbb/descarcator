@@ -106,7 +106,7 @@ extension WindowLayoutHarness {
             // Kenar çubuğunda süzgeçlerin ardından Etiketler bölümü (başlık ve dört etiket) ve öbür bölümler.
             settle(window)
             guard let sidebar = sidebarTable(in: window),
-                  sidebar.numberOfRows >= 1 + TransferFilter.allCases.count + 1 + model.allLabels.count else {
+                  sidebar.numberOfRows >= 1 + TransferFilter.alwaysShown.count + 1 + model.allLabels.count else {
                 FileHandle.standardError.write(Data("sidebar rows: \(sidebarTable(in: window)?.numberOfRows ?? -1)\n".utf8))
                 return 22
             }

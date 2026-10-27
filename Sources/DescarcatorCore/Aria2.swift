@@ -198,7 +198,9 @@ public enum Aria2Mapper {
                     path: relative(path, to: directory), length: file["length"]?.int64 ?? 0,
                     completed: file["completedLength"]?.int64 ?? 0, isWanted: file["selected"]?.bool ?? true
                 )
-            }
+            },
+            // Disk dolu (9) ya da yazılamadı (15–18): uygulama birime bakıp beklemeye alır (madde 67).
+            diskProblem: transferStatus == .failed ? DiskProblem.aria2(errorCode: errorCode) : nil
         )
     }
 

@@ -89,12 +89,15 @@ public struct MountEntry: Equatable, Sendable {
     public let source: String
     public let type: String
     public let owner: uid_t
+    /// Yerel dosya sistemi (`MNT_LOCAL`; ağ birimlerinde false). Yalnızca yerel birimlerin UUID'si ve boş alanı okunur.
+    public let isLocal: Bool
 
-    public init(path: String, source: String, type: String, owner: uid_t) {
+    public init(path: String, source: String, type: String, owner: uid_t, isLocal: Bool? = nil) {
         self.path = path
         self.source = source
         self.type = type
         self.owner = owner
+        self.isLocal = isLocal ?? !["nfs", "smbfs", "afpfs", "webdav", "cifs", "ftp"].contains(type)
     }
 
     /// rclone'un yerel NFS sunucusundan bağlanmış.
@@ -119,7 +122,8 @@ public enum MountTable {
         return buffer.prefix(Int(filled)).map { item in
             var item = item
             return MountEntry(path: string(&item.f_mntonname), source: string(&item.f_mntfromname),
-                              type: string(&item.f_fstypename), owner: item.f_owner)
+                              type: string(&item.f_fstypename), owner: item.f_owner,
+                              isLocal: item.f_flags & UInt32(MNT_LOCAL) != 0)
         }
     }
 

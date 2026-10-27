@@ -147,6 +147,9 @@ extension AppModel {
         // Kum havuzu için süren bir yeniden başlatma beklenir (motor birkaç saniyede yeniden açılır).
         for _ in 0..<300 where sandboxRestarts.contains(kind) { try? await Task.sleep(for: .milliseconds(100)) }
         guard engineStates[kind]?.isRunning == true, let active = activeSandboxes[kind] else { return true }
+        // Diski takılı olmayan klasör hiç oluşturulmaz (madde 67): boş bağlama noktasında sahte bir klasör başlangıç diskini
+        // doldururdu. Aktarım diski bekler; disk gelince izin yeniden istenir.
+        if isOnMissingDisk(folder) { return true }
         // Seçilen klasör önce uygulama tarafından oluşturulur: kum havuzundaki motor üst klasörlerine yazamaz.
         if !FileManager.default.fileExists(atPath: folder.path) {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

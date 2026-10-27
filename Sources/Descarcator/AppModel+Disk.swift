@@ -1,0 +1,480 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import DescarcatorCore
+import Foundation
+
+// MARK: - Boş alan ve hedef diski bekleme (madde 67; Copiator'daki "disk bekleniyor")
+
+/// Hedef disk çıkarılınca ya da dolunca indirme hata vermez, bekler (`TransferStatus.waitingForDisk`) ve disk geri gelince
+/// ya da yer açılınca kendiliğinden sürer. Kapsam: aria2 indirmeleri, torrentler (inen ve gönderen) ve rclone'un yerel
+/// klasöre indirmeleri. Yüklemeler, klasör eşitlemesi ve Descarcator'ın kendi Finder birimleri (`rclone nfsmount`)
+/// kapsam dışıdır: kendi birimleri hiçbir zaman hedef disk sayılmaz.
+///
+/// Algılama:
+/// - Disk yok: bağlama tablosu (`getfsstat`, yenilemede ve açılışta) ve `NSWorkspace` bağlama bildirimleri. Birim, kayıtta
+///   bağlama noktası, adı ve UUID'siyle tutulur (`TransferRecord.volume`); aynı adla takılmış başka bir disk o değildir.
+///   "Çıkarılmak üzere" (`willUnmount`) bildirilen disk `ejectGrace` boyunca takılı değil sayılır: aktarımlar dosyalarını
+///   kapatır, kullanıcının yeniden denediği çıkarma başarılı olur.
+/// - Yer yok: başlamadan önce ve sürerken kalan boyut (`totalBytes - completedBytes`) birimin boş alanı ve payla
+///   (`DiskSpace.reserve`) karşılaştırılır; boyut bilinmiyorsa payın yarısı alt sınırdır. Motorların kendi hataları da
+///   (aria2 9, Transmission "No space left on device", rclone "no space left on device") hata değil beklemedir.
+///
+/// Bekleyen aktarım motorda duraklatılır (aria2 `forcePause`, Transmission `torrent-stop`, rclone işi durdurulur): motor
+/// takılı olmayan diskin boş bağlama noktasına yazmaz. Sürerken aria2 `.aria2` denetim dosyasıyla kaldığı yerden sürer
+/// (hatalı indirme aynı klasöre yeniden eklenir), Transmission önce doğrular (`torrent-verify`, sonra başlatma), rclone
+/// yeniden sıraya girer.
+extension AppModel {
+    /// "Çıkarılmak üzere" bildirilen disk bu süre boyunca takılı değil sayılır.
+    static let ejectGrace: TimeInterval = 60
+    /// Bir disk sürdükten sonra bu süre içinde yeniden bekleyen aktarımlar bildirilmez (bir aç kapa döngüsü bildirim
+    /// yağmuruna dönmesin).
+    static let diskNotificationQuietPeriod: TimeInterval = 60
+
+    // MARK: Birimler
+
+    /// Bu yenilemenin bağlama tablosu (yenilemenin başında bir kez okunur) ve boş alanlar.
+    func refreshDiskMounts() {
+        diskMounts = diskProbe.mounts()
+        diskCapacities = [:]
+        let now = clock()
+        ejectingVolumes = ejectingVolumes.filter { now.timeIntervalSince($0.value) < Self.ejectGrace }
+    }
+
+    /// Birimin boş alanı (bu yenilemede bir kez okunur; ağ birimlerinde nil).
+    func capacity(ofVolumeAt mountPath: String) -> DiskCapacity? {
+        let key = DiskVolumes.kernelPath(mountPath)
+        if let cached = diskCapacities[key] { return cached }
+        // Birim, bağlama tablosundaki kendi yoluyla sorulur.
+        let entry = diskMounts.first { DiskVolumes.kernelPath($0.path) == key }
+        let value = entry?.isLocal == false ? nil : diskProbe.capacity(ofVolumeAt: entry?.path ?? mountPath)
+        diskCapacities[key] = .some(value)
+        return value
+    }
+
+    /// Başlangıç diskinin adı (yer beklemelerinde gösterilir).
+    var startupDiskName: String {
+        if let name = startupDiskNameCache { return name }
+        let name = diskProbe.identity(ofVolumeAt: "/").name ?? "/"
+        startupDiskNameCache = name
+        return name
+    }
+
+    func isEjecting(_ mountPath: String) -> Bool { ejectingVolumes[DiskVolumes.kernelPath(mountPath)] != nil }
+
+    static func isRemovable(_ volume: DiskVolume) -> Bool {
+        let point = DiskVolumes.kernelPath(volume.mountPath)
+        return point != "/" && !point.hasPrefix("/System/Volumes")
+    }
+
+    /// Aktarımın disk denetimine giren klasörü: indirmeler (torrentler dahil) ve rclone'un yerel klasöre indirmeleri.
+    /// Yüklemeler, klasör eşitlemesi ve bitmiş ya da durdurulmuş aktarımlar nil.
+    func diskFolder(for record: TransferRecord) -> String? {
+        guard record.direction == .download, record.rclone?.sync == nil, record.status != .stopped,
+              let directory = record.directory, !directory.isEmpty else { return nil }
+        if record.status == .completed, record.id.engine != .transmission { return nil }
+        // Descarcator'ın kendi Finder birimleri hiçbir zaman hedef disk değildir.
+        if let mount = DiskVolumes.mount(containing: directory, in: diskMounts), mount.isLocalNFS { return nil }
+        return directory
+    }
+
+    /// Kaydın birimi: kayıtlı birim (klasör hâlâ onun içindeyse), yoksa takılı olmayan `/Volumes/<ad>` için yoldan çıkarılan.
+    func recordedVolume(_ record: TransferRecord, folder: String) -> DiskVolume? {
+        if let volume = record.volume {
+            let point = DiskVolumes.kernelPath(volume.mountPath)
+            let path = DiskVolumes.kernelPath(folder)
+            if path == point || path.hasPrefix(point + "/") { return volume }
+        }
+        return DiskVolumes.inferredVolume(for: folder, mounts: diskMounts)
+    }
+
+    /// Kaydedilmiş bir birimin şu anki durumu.
+    func diskState(of volume: DiskVolume) -> DiskWaitRules.VolumeState? {
+        guard !diskMounts.isEmpty else { return nil }
+        guard Self.isRemovable(volume) else {
+            return .init(volume: volume, isMounted: true, capacity: capacity(ofVolumeAt: volume.mountPath), isRemovable: false)
+        }
+        let mounted = DiskVolumes.isMounted(volume, mounts: diskMounts, probe: diskProbe) && !isEjecting(volume.mountPath)
+        return .init(volume: volume, isMounted: mounted, capacity: mounted ? capacity(ofVolumeAt: volume.mountPath) : nil)
+    }
+
+    /// Klasörün birimi ve durumu; nil: bağlama tablosu okunamadı (hiçbir şey yapılmaz).
+    func diskState(forFolder folder: String, recorded: DiskVolume?) -> DiskWaitRules.VolumeState? {
+        guard !diskMounts.isEmpty else { return nil }
+        if let recorded { return diskState(of: recorded) }
+        guard let location = DiskVolumes.locate(folder, mounts: diskMounts, probe: diskProbe) else { return nil }
+        if let volume = location.volume {
+            let mounted = !isEjecting(volume.mountPath)
+            return .init(volume: volume, isMounted: mounted, capacity: mounted ? capacity(ofVolumeAt: location.mount.path) : nil)
+        }
+        let name = DiskVolumes.kernelPath(location.mount.path) == "/" ? startupDiskName : (location.mount.path as NSString).lastPathComponent
+        return .init(volume: DiskVolume(mountPath: MountPaths.key(location.mount.path), name: name),
+                     isMounted: true, capacity: capacity(ofVolumeAt: location.mount.path), isRemovable: false)
+    }
+
+    func diskState(for record: TransferRecord) -> DiskWaitRules.VolumeState? {
+        guard let folder = diskFolder(for: record) else { return nil }
+        return diskState(forFolder: folder, recorded: recordedVolume(record, folder: folder))
+    }
+
+    /// Klasörün diski takılı değil mi (eklemeden ve klasör oluşturmadan önce: takılı olmayan diskin bağlama noktasında sahte
+    /// bir klasör oluşturulmaz).
+    func isOnMissingDisk(_ folder: URL) -> Bool { missingDiskWait(for: folder) != nil }
+
+    /// Klasörün diski takılı değilse onu bekleme (yoksa nil).
+    func missingDiskWait(for folder: URL) -> DiskWait? {
+        if diskMounts.isEmpty { refreshDiskMounts() }
+        let path = folder.standardizedFileURL.path
+        if let mount = DiskVolumes.mount(containing: path, in: diskMounts), mount.isLocalNFS { return nil }
+        guard let state = diskState(forFolder: path, recorded: DiskVolumes.inferredVolume(for: path, mounts: diskMounts)),
+              state.isRemovable, !state.isMounted else { return nil }
+        return DiskWait(reason: .diskMissing, volume: state.volume, since: clock())
+    }
+
+    /// Başlamadan önce (sürdürme, ekleme, sıradaki rclone aktarımı): disk takılı değilse ya da yer yetmiyorsa bekleme.
+    func diskWaitBeforeStart(_ record: TransferRecord) -> DiskWait? {
+        guard let state = diskState(for: record) else { return nil }
+        let verdict = DiskWaitRules.verdict(status: .queued, total: record.totalBytes, completed: record.completedBytes,
+                                            problem: nil, failedNow: false, state: state)
+        guard case .wait(let reason, let needed, let available) = verdict else { return nil }
+        return DiskWait(reason: reason, volume: state.volume, needed: needed, available: available, since: clock())
+    }
+
+    /// Bu yenilemede hata veren aktarım diski yüzünden mi durdu: disk takılı değil, ya da motor yer kalmadığını söyledi
+    /// (ya da yazamadı ve yer gerçekten az). - Returns: bekleme; nil ise gerçek bir hatadır.
+    func diskWaitForFailure(_ record: TransferRecord, problem: DiskProblem?, completed: Int64) -> DiskWait? {
+        guard let state = diskState(for: record) else { return nil }
+        let verdict = DiskWaitRules.verdict(status: .failed, total: record.totalBytes, completed: completed, problem: problem,
+                                            failedNow: true, state: state)
+        guard case .wait(let reason, let needed, let available) = verdict else { return nil }
+        return DiskWait(reason: reason, volume: state.volume, needed: needed, available: available, since: clock())
+    }
+
+    /// Kaydı bekleme durumuna alır (motora dokunmaz; motor zaten durdu ya da çağıran durdurur).
+    func markWaiting(_ id: TransferID, _ wait: DiskWait) {
+        records[id]?.status = .waitingForDisk
+        records[id]?.diskWait = wait
+        records[id]?.note = nil
+        records[id]?.errorMessage = nil
+        if Self.isRemovable(wait.volume), records[id]?.volume == nil { records[id]?.volume = wait.volume }
+        recordsDirty = true
+        if let record = records[id] { logDiskWait(record, wait) }
+        enteredDiskWaits.append(id)
+    }
+
+    // MARK: Yenileme
+
+    /// Yenilemede (birleştirmeden sonra): diski giden ya da dolan aktarımlar beklemeye alınır, diski gelen ya da yer bulan
+    /// bekleyenler sürer; bekleme ve sürme bildirilir.
+    func checkDisks(live: [TransferID: Transfer]) async {
+        guard !isTerminating, !diskMounts.isEmpty else {
+            announceDiskChanges(resumed: [])
+            return
+        }
+        var claimed: [String: Int64] = [:]
+        var resumed: [ResumedDiskWait] = []
+        let ordered = records.values.sorted { ($0.queueKey, $0.id) < ($1.queueKey, $1.id) }
+        for snapshot in ordered {
+            let id = snapshot.id
+            guard let record = records[id], let folder = diskFolder(for: record) else { continue }
+            if let wait = record.diskWait {
+                let state = diskState(of: wait.volume)
+                let key = DiskVolumes.kernelPath(wait.volume.mountPath)
+                let verdict = DiskWaitRules.resumeVerdict(wait: wait, total: record.totalBytes, completed: record.completedBytes,
+                                                          state: state, claimed: claimed[key] ?? 0)
+                switch verdict {
+                case .proceed:
+                    if let needed = DiskWaitRules.needed(total: record.totalBytes, completed: record.completedBytes) {
+                        claimed[key, default: 0] = claimed[key, default: 0].saturatingAdding(needed)
+                    }
+                    await leaveDiskWait(id, live: live)
+                    resumed.append(ResumedDiskWait(id: records[id]?.id ?? id, name: record.name, wait: wait))
+                case .wait(let reason, let needed, let available):
+                    // Motor bekleyen aktarımı yeniden başlattıysa (ör. açılışta oturum dosyasından) yeniden duraklatılır.
+                    if let status = live[id]?.status, status.isActive || status == .seeding {
+                        await pauseInEngine(id, status: status)
+                    }
+                    var updated = wait
+                    updated.reason = reason
+                    updated.needed = needed
+                    if reason == .notEnoughSpace { updated.available = available }
+                    if updated != wait {
+                        records[id]?.diskWait = updated
+                        recordsDirty = true
+                    }
+                }
+                continue
+            }
+            // Ad denetimi bekleyen torrent hazırlık klasöründedir (hedef diske henüz yazmaz; denetim diski kendisi bekler).
+            guard record.nameCheck == nil else { continue }
+            let recorded = recordedVolume(record, folder: folder)
+            guard let state = diskState(forFolder: folder, recorded: recorded) else { continue }
+            // Disk ilk görüldüğünde kayda yazılır (çıkarılınca hangi diskin beklendiği bilinsin).
+            if recorded == nil, state.isRemovable, state.isMounted, records[id]?.volume == nil {
+                records[id]?.volume = state.volume
+                recordsDirty = true
+            }
+            let status: TransferStatus
+            if id.engine == .rclone {
+                status = record.status
+            } else if let transfer = live[id] {
+                status = transfer.status
+            } else {
+                continue
+            }
+            let verdict = DiskWaitRules.verdict(status: status, total: record.totalBytes, completed: record.completedBytes,
+                                                problem: nil, failedNow: false, state: state)
+            guard case .wait(let reason, let needed, let available) = verdict else { continue }
+            await enterDiskWait(id, DiskWait(reason: reason, volume: state.volume, needed: needed, available: available, since: clock()),
+                                engineStatus: status)
+        }
+        announceDiskChanges(resumed: resumed)
+    }
+
+    /// Aktarımı motorda duraklatır ve bekleme durumuna alır.
+    func enterDiskWait(_ id: TransferID, _ wait: DiskWait, engineStatus: TransferStatus) async {
+        // Kayıt önce işaretlenir: motor beklenirken gelen bir işlem eski durumu görmesin.
+        let job = records[id]?.rclone?.jobID
+        markWaiting(id, wait)
+        switch id.engine {
+        case .aria2, .transmission:
+            if engineStatus.isActive || engineStatus == .seeding { await pauseInEngine(id, status: engineStatus) }
+        case .rclone:
+            records[id]?.rclone?.jobID = nil
+            rcloneProgress[id] = nil
+            if let job { await stopRcloneJob(job, for: id) }
+        }
+    }
+
+    /// Motorda duraklatır: aria2 `forcePause` (dosyaları kapanır; doğrulandı: sonra disk zorlanmadan çıkarılabilir),
+    /// Transmission `torrent-stop`.
+    func pauseInEngine(_ id: TransferID, status: TransferStatus) async {
+        switch id.engine {
+        case .aria2: try? await aria2.client?.pause(id.native)
+        case .transmission: try? await transmission.client?.stop([id.native])
+        case .rclone: break
+        }
+    }
+
+    /// Bekleyen aktarım sürer: aria2 `unpause` (hatalıysa aynı klasöre yeniden eklenir, `.aria2` dosyasıyla sürer),
+    /// Transmission disk gelince önce doğrular sonra başlatır, rclone sıraya girer.
+    func leaveDiskWait(_ id: TransferID, live: [TransferID: Transfer]) async {
+        guard let record = records[id], let wait = record.diskWait else { return }
+        records[id]?.diskWait = nil
+        records[id]?.note = nil
+        recordsDirty = true
+        logDiskResumed(record, wait)
+        let transfer = live[id] ?? record.transfer
+        switch id.engine {
+        case .aria2:
+            records[id]?.status = .queued
+            if live[id]?.status == .paused {
+                if await !mustWaitForFolderAccess(transfer) { try? await aria2.client?.unpause(id.native) }
+            } else if live[id] == nil || live[id]?.status == .failed {
+                var retry = transfer
+                retry.status = .failed
+                try? await retryAria2(retry)
+            }
+        case .transmission:
+            // Adları henüz denetlenmemiş torrent: denetim (bir sonraki yenilemede) torrenti hedefe alır ve başlatır.
+            if record.nameCheck != nil {
+                records[id]?.status = .paused
+                break
+            }
+            records[id]?.status = wait.reason == .diskMissing ? .checking : .queued
+            // Disk yeniden takıldı: Transmission yalnızca başlatılınca veriyi bulamaz ("No data found!"); önce doğrulanır.
+            if wait.reason == .diskMissing { try? await transmission.client?.verify([id.native]) }
+            if await !mustWaitForFolderAccess(transfer) { try? await transmission.client?.start([id.native]) }
+        case .rclone:
+            records[id]?.status = .queued
+            records[id]?.errorMessage = nil
+        }
+    }
+
+    /// Kullanıcı bekleyen aktarımı duraklattı ya da Tümünü Duraklat dedi: aktarım kendiliğinden sürmez. Motor zaten
+    /// durmuştu; motorun disk hatası duraklatılmış gösterilir (`TransferNote.pausedWhileWaitingForDisk`).
+    func holdDiskWait(_ id: TransferID) {
+        guard let record = records[id], record.diskWait != nil else { return }
+        records[id]?.diskWait = nil
+        records[id]?.status = .paused
+        records[id]?.note = .pausedWhileWaitingForDisk
+        recordsDirty = true
+        appLog.info(id.engine == .transmission ? .torrent : .transfer, "Transfer waiting for its disk paused by the user: \(id.engine.rawValue)",
+                    detail: "id: \(id.description)\nname: \(record.name)")
+    }
+
+    // MARK: Bildirimler
+
+    /// Bu yenilemede beklemeye geçen ve süren aktarımlar bildirilir: birim ve neden başına tek bildirim. Bekleme başına bir
+    /// bildirim gider (kayıtta `notified`); bildirilmemiş bekleme sürünce de bildirilmez.
+    func announceDiskChanges(resumed: [ResumedDiskWait]) {
+        let entered = enteredDiskWaits
+        enteredDiskWaits = []
+        let now = clock()
+        let groups = Dictionary(grouping: entered.compactMap { id in records[id]?.diskWait.map { (id, $0) } }) {
+            "\(DiskVolumes.kernelPath($0.1.volume.mountPath))\n\($0.1.reason.rawValue)"
+        }
+        for (_, members) in groups.sorted(by: { $0.key < $1.key }) {
+            let fresh = members.filter { !$0.1.notified }
+            guard let (firstID, wait) = fresh.first else { continue }
+            let key = DiskVolumes.kernelPath(wait.volume.mountPath)
+            // Az önce süren diskte yeniden bekleme (aç kapa): bildirilmez.
+            if let last = diskResumedAt[key], now.timeIntervalSince(last) < Self.diskNotificationQuietPeriod { continue }
+            for (id, _) in fresh { records[id]?.diskWait?.notified = true }
+            recordsDirty = true
+            let name = OpenSafety.visibleName(wait.volume.name)
+            let title = wait.reason == .diskMissing ? settings.t(.diskWaitMissing, name) : settings.t(.notifyNoSpaceTitle, name)
+            let body = fresh.count == 1 ? OpenSafety.visibleName(records[firstID]?.name ?? "") : settings.t(.notifyDiskTransfers, fresh.count)
+            notify(title: title, body: body, id: firstID)
+        }
+        let byVolume = Dictionary(grouping: resumed) { DiskVolumes.kernelPath($0.wait.volume.mountPath) }
+        for (key, members) in byVolume.sorted(by: { $0.key < $1.key }) {
+            diskResumedAt[key] = now
+            let notified = members.filter(\.wait.notified)
+            guard let first = notified.first else { continue }
+            let name = OpenSafety.visibleName(first.wait.volume.name)
+            let body = notified.count == 1 ? OpenSafety.visibleName(first.name) : settings.t(.notifyDiskTransfers, notified.count)
+            notify(title: settings.t(.notifyDiskResumedTitle, name), body: body, id: first.id)
+        }
+    }
+
+    /// Bu yenilemede süren bir bekleme (bildirim için).
+    struct ResumedDiskWait {
+        let id: TransferID
+        let name: String
+        let wait: DiskWait
+    }
+
+    // MARK: Bağlama bildirimleri
+
+    /// `NSWorkspace` bağlama bildirimleri: disk takılınca ya da çıkarılınca hemen yenilenir; çıkarılmak üzere olan
+    /// diskteki aktarımlar hemen duraklatılır (dosyalarını kapatırlar, çıkarma başarılı olur).
+    func observeVolumes() {
+        guard volumeObservers.isEmpty else { return }
+        let center = NSWorkspace.shared.notificationCenter
+        func observe(_ name: Notification.Name, _ handler: @escaping @MainActor (String) -> Void) {
+            volumeObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { note in
+                guard let url = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
+                let path = url.path
+                MainActor.assumeIsolated { handler(path) }
+            })
+        }
+        observe(NSWorkspace.willUnmountNotification) { [weak self] path in self?.volumeWillUnmount(path) }
+        observe(NSWorkspace.didUnmountNotification) { [weak self] path in self?.volumeDidChange(path) }
+        observe(NSWorkspace.didMountNotification) { [weak self] path in self?.volumeDidChange(path) }
+    }
+
+    func stopObservingVolumes() {
+        let center = NSWorkspace.shared.notificationCenter
+        for observer in volumeObservers { center.removeObserver(observer) }
+        volumeObservers = []
+    }
+
+    /// Disk çıkarılmak üzere: o diskteki aktarımlar hemen duraklatılır ve bekler.
+    func volumeWillUnmount(_ path: String) {
+        ejectingVolumes[DiskVolumes.kernelPath(path)] = clock()
+        appLog.info(.volume, "A disk is about to be ejected; its transfers wait for it", detail: path)
+        Task { await refresh() }
+    }
+
+    /// Disk takıldı ya da çıkarıldı: hemen yenilenir.
+    func volumeDidChange(_ path: String) {
+        ejectingVolumes[DiskVolumes.kernelPath(path)] = nil
+        Task { await refresh() }
+    }
+
+    // MARK: Başka klasöre indirme
+
+    /// "Başka Klasöre İndir…": diski gelmeyecek bekleyen aktarım seçilen klasörde (baştan) sürer. Eski diskteki yarım veriye
+    /// dokunulmaz. Torrentte seçilen klasörde aynı adlı bir öğe varsa üzerine yazılmaz, başka bir klasör istenir.
+    func canDownloadElsewhere(_ transfer: Transfer) -> Bool {
+        transfer.status == .waitingForDisk && records[transfer.id]?.nameCheck == nil && !movingTransfers.contains(transfer.id)
+    }
+
+    func requestDownloadElsewhere(_ id: TransferID, to folder: URL) {
+        Task { await downloadElsewhere(id, to: folder) }
+    }
+
+    /// - Returns: Taşındı mı (testler için).
+    @discardableResult
+    func downloadElsewhere(_ id: TransferID, to folder: URL) async -> Bool {
+        guard let transfer = transfer(id), canDownloadElsewhere(transfer), let record = records[id] else { return false }
+        refreshDiskMounts()
+        guard !isOnMissingDisk(folder) else {
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.downloadElsewhereMissingMessage))
+            return false
+        }
+        let name = OpenSafety.visibleName(record.name)
+        do {
+            switch id.engine {
+            case .aria2:
+                guard let client = await aria2.client, let source = record.source else { return false }
+                try? await client.remove(id.native)
+                let gid = try await client.addURIs([source], directory: folder, paused: true)
+                var moved = record
+                moved.id = TransferID(engine: .aria2, native: gid)
+                moved.directory = folder.path
+                moved.localPath = nil
+                moved.volume = nil
+                moved.completedBytes = 0
+                moved.status = .paused
+                moved.diskWait = nil
+                removedTransfers.insert(id)
+                records[id] = nil
+                if selection.remove(id) != nil { selection.insert(moved.id) }
+                insertRecord(moved)
+                if await !mustWaitForFolderAccess(moved.transfer) {
+                    try await client.unpause(gid)
+                    records[moved.id]?.status = .queued
+                }
+            case .transmission:
+                guard let client = await transmission.client,
+                      let torrent = try await client.torrents(fields: ["hashString", "files"], hashes: [id.native]).first else { return false }
+                let paths = TransmissionMapper.detail(from: torrent).files.map(\.path)
+                if let conflict = TorrentNames.conflict(paths: paths, in: folder) {
+                    alert = AlertItem(title: settings.t(.downloadElsewhereConflictTitle),
+                                      message: settings.t(.downloadElsewhereConflictMessage, OpenSafety.visibleName(conflict.name)))
+                    return false
+                }
+                guard await prepareFolderAccess(folder, for: .transmission), let client = await transmission.client else {
+                    alert = AlertItem(title: settings.t(.moveDataTitle), message: settings.t(.moveDataWaitingForAccess))
+                    return false
+                }
+                try await client.setLocation([id.native], to: folder)
+                records[id]?.directory = folder.path
+                records[id]?.finalDirectory = nil
+                records[id]?.volume = nil
+                records[id]?.diskWait = nil
+                records[id]?.status = .checking
+                try await client.verify([id.native])
+                try await client.start([id.native])
+            case .rclone:
+                guard var spec = record.rclone else { return false }
+                let target = UniqueName.available(for: record.localPath.map { ($0 as NSString).lastPathComponent } ?? record.name, in: folder)
+                if spec.isDirectory {
+                    spec.dstFs = target.path
+                } else {
+                    spec.dstFs = target.deletingLastPathComponent().path
+                    spec.dstRemote = target.lastPathComponent
+                }
+                spec.jobID = nil
+                records[id]?.rclone = spec
+                records[id]?.directory = folder.path
+                records[id]?.localPath = target.path
+                records[id]?.volume = nil
+                records[id]?.diskWait = nil
+                records[id]?.completedBytes = 0
+                records[id]?.status = .queued
+            }
+            recordsDirty = true
+            saveRecords(force: true)
+            appLog.info(id.engine == .transmission ? .torrent : .transfer, "Transfer waiting for its disk moved to another folder: \(id.engine.rawValue)",
+                        detail: "id: \(id.description)\nname: \(record.name)\nfolder: \(folder.path)")
+            showToast(settings.t(.toastDownloadElsewhere, name), systemImage: "folder")
+            await refresh()
+            return true
+        } catch {
+            showToast(settings.engineError(error), systemImage: "exclamationmark.triangle")
+            return false
+        }
+    }
+}

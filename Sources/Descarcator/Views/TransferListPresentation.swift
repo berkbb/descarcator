@@ -110,16 +110,27 @@ struct TransferCompactRow: View {
             TransferRowButtons(transfer: transfer, model: model, settings: settings)
         }
         .padding(.vertical, 1)
-        .help(transfer.status == .failed ? [transfer.name, transfer.errorMessage ?? ""].map(OpenSafety.visibleName).joined(separator: "\n")
-              : OpenSafety.visibleName(transfer.name))
+        .help(help)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("descarcator.transfer")
+    }
+
+    /// İpucu: ad; hatalıysa hata, diski bekliyorsa ne beklediği (madde 67).
+    private var help: String {
+        if transfer.status == .failed {
+            return [transfer.name, transfer.errorMessage ?? ""].map(OpenSafety.visibleName).joined(separator: "\n")
+        }
+        if transfer.status == .waitingForDisk, let wait = transfer.diskWait {
+            return [OpenSafety.visibleName(transfer.name), settings.diskWait(wait), settings.t(.diskWaitHelp)].joined(separator: "\n")
+        }
+        return OpenSafety.visibleName(transfer.name)
     }
 
     private var tint: Color {
         switch transfer.status {
         case .seeding, .completed: .green
         case .failed: .red
+        case .waitingForDisk: .orange
         case .paused, .queued, .stopped: .gray
         default: .accentColor
         }
@@ -143,6 +154,9 @@ struct TransferCompactRow: View {
             return settings.status(transfer.status)
         case .completed:
             return transfer.totalBytes.map(settings.bytes) ?? settings.status(.completed)
+        case .waitingForDisk:
+            // Neyi beklediği ipucundadır (madde 67): sık satırda kısa durum.
+            return settings.status(.waitingForDisk)
         }
     }
 }

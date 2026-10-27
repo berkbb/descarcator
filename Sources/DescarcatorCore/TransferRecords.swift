@@ -46,6 +46,11 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     /// bir kez daha doğrulanır, sonra durur).
     public var verification: TransferVerification?
     public var verificationAttempts: Int
+    /// İndirme klasörünün bulunduğu çıkarılabilen disk (madde 67; klasör ilk görüldüğünde yazılır, başlangıç diskinde nil):
+    /// disk çıkarılınca aktarımın beklediği birim, adı aynı başka bir diskle karışmasın diye UUID'siyle.
+    public var volume: DiskVolume?
+    /// Diski bekliyor (madde 67; `status == .waitingForDisk`): nedeni, birimi, gereken ve boş alan.
+    public var diskWait: DiskWait?
 
     public init(id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,
                 source: String? = nil, directory: String? = nil, localPath: String? = nil, totalBytes: Int64? = nil,
@@ -57,6 +62,8 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         self.labels = TransferLabels.normalized(labels)
         verification = nil
         verificationAttempts = 0
+        volume = nil
+        diskWait = nil
         self.id = id
         self.name = name
         self.status = status
@@ -85,7 +92,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, name, status, direction, source, directory, localPath, totalBytes, completedBytes, addedAt, finishedAt
         case errorMessage, note, quarantined, notified, sawIncomplete, rclone, openWhenDone, staysPausedAfterFolderAccess, nameCheck
-        case queueOrder, finalDirectory, syncSummary, labels, verification, verificationAttempts
+        case queueOrder, finalDirectory, syncSummary, labels, verification, verificationAttempts, volume, diskWait
     }
 
     /// Eksik ya da bilinmeyen alanlar varsayılanlarla okunur (geriye dönük uyumluluk).
@@ -118,6 +125,12 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         // Uygulama kapanırken süren doğrulama yarıda kalmıştır: yapılmamış sayılır (bilinmeyen değerler de).
         verification = (try? container.decodeIfPresent(TransferVerification.self, forKey: .verification)).flatMap { $0 == .running ? nil : $0 }
         verificationAttempts = max(0, (try? container.decodeIfPresent(Int.self, forKey: .verificationAttempts)) ?? 0)
+        volume = (try? container.decodeIfPresent(DiskVolume.self, forKey: .volume)) ?? nil
+        diskWait = (try? container.decodeIfPresent(DiskWait.self, forKey: .diskWait)) ?? nil
+        // Bekleme durumu ile nedeni birlikte tutarlıdır: nedeni okunamayan bekleme duraklatılmış sayılır (hiçbir şey
+        // kendiliğinden başlamaz), bekleme durumu olmayan kaydın nedeni atılır.
+        if status == .waitingForDisk, diskWait == nil { status = .paused }
+        if status != .waitingForDisk { diskWait = nil }
     }
 
     /// Listedeki sıranın anahtarı: taşınmış aktarımda yeri, öbürlerinde eklenme zamanı (taşınanların yerleri 0, 1, 2…
@@ -131,12 +144,30 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
             directory: directory.map { URL(fileURLWithPath: $0, isDirectory: true) },
             localPath: localPath.map { URL(fileURLWithPath: $0) }, source: source, errorMessage: errorMessage,
             noteKey: note, addedAt: addedAt, finishedAt: finishedAt, syncSummary: syncSummary, labels: labels,
-            verification: verification
+            verification: verification, diskWait: diskWait
         )
+    }
+
+    /// Disk beklenirken motorun bildirdiği (duraklatılmış, durdurulmuş ya da disk hatalı) aktarım: durum, not ve hata
+    /// değişmez, yalnızca ad, boyut ve etiketler işlenir. Hatalı aria2 indirmesinin tamamlanan baytı 0 görünür (doğrulandı:
+    /// disk zorla çıkarılınca `completedLength` "0"): kayıttaki ilerleme korunur.
+    public mutating func updateWhileWaiting(from transfer: Transfer) {
+        name = transfer.name
+        if let total = transfer.totalBytes { totalBytes = total }
+        if transfer.status != .failed { completedBytes = transfer.completedBytes }
+        if id.engine == .transmission { labels = TransferLabels.normalized(transfer.labels) }
+        if transfer.source != nil, source == nil { source = transfer.source }
     }
 
     /// Motordan gelen güncel durumu kayda işler.
     public mutating func update(from transfer: Transfer) {
+        // Disk beklenirken kullanıcı duraklattı (madde 67): motorun disk hatası (Transmission'ın "No data found!" yerel
+        // hatası) aktarımı "hatalı" yapmaz; motor başka bir durum bildirince not kalkar.
+        if diskWait != nil || (note == .pausedWhileWaitingForDisk && status == .paused
+                                   && (transfer.status == .failed || transfer.status == .paused)) {
+            updateWhileWaiting(from: transfer)
+            return
+        }
         name = transfer.name
         if transfer.status != .completed || status != .completed { status = transfer.status }
         // Ad denetimi bekleyen torrent motorda hazırlık klasöründedir: kayıt hedef klasörü tutar.

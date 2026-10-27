@@ -77,12 +77,15 @@ public enum TransferStatus: String, Codable, CaseIterable, Sendable {
     /// Kullanıcı durdurdu (iptal): motor aktarımı bıraktı, sürmez. Yarım veri, kullanıcı Çöp Sepeti'ne taşımadıkça
     /// yerinde kalır. Kayıt yalnızca uygulamadadır; listeden kaldırılana kadar gösterilir.
     case stopped
+    /// Hedef disk takılı değil ya da dolu (madde 67): motor aktarımı duraklattı, disk geri gelince ya da yer açılınca
+    /// aktarım kendiliğinden sürer. Ayrıntısı `Transfer.diskWait`'tedir. Eski sürümler bu değeri duraklatılmış okur.
+    case waitingForDisk
 
     /// Motor üzerinde çalışan (ilerleyen ya da sırasını bekleyen) durum.
     public var isActive: Bool {
         switch self {
         case .queued, .fetchingMetadata, .checking, .downloading, .uploading: true
-        case .seeding, .paused, .completed, .failed, .stopped: false
+        case .seeding, .paused, .completed, .failed, .stopped, .waitingForDisk: false
         }
     }
 
@@ -179,6 +182,10 @@ public struct Transfer: Identifiable, Equatable, Sendable {
     public var pieces: PieceSummary?
     /// Bitince yapılan doğrulamanın sonucu (madde 24; kayıttan).
     public var verification: TransferVerification?
+    /// Motorun bildirdiği disk sorunu (madde 67; yalnızca hatalı aktarımlarda): uygulama birime bakıp beklemeye alır.
+    public var diskProblem: DiskProblem?
+    /// Diski bekleyen aktarımın nedeni (madde 67; kayıttan, `status == .waitingForDisk` iken).
+    public var diskWait: DiskWait?
 
     public init(
         id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,
@@ -188,8 +195,11 @@ public struct Transfer: Identifiable, Equatable, Sendable {
         directory: URL? = nil, localPath: URL? = nil, source: String? = nil, errorMessage: String? = nil,
         noteKey: TransferNote? = nil, addedAt: Date? = nil, finishedAt: Date? = nil, queuePosition: Int? = nil,
         files: [TransferFile] = [], isWarning: Bool = false, receivedBytes: Int64 = 0, seedLimitReached: Bool = false,
-        syncSummary: SyncSummary? = nil, labels: [String] = [], verification: TransferVerification? = nil
+        syncSummary: SyncSummary? = nil, labels: [String] = [], verification: TransferVerification? = nil,
+        diskProblem: DiskProblem? = nil, diskWait: DiskWait? = nil
     ) {
+        self.diskProblem = diskProblem
+        self.diskWait = diskWait
         self.labels = labels
         self.verification = verification
         self.id = id
@@ -246,6 +256,9 @@ public enum TransferNote: String, Codable, Sendable {
     case queuedToSeed
     /// Torrent bir süredir veri alıp göndermiyor; sıradaysa yerini bekleyen bir torrente bırakır (madde 16).
     case stalled
+    /// Kullanıcı diski bekleyen aktarımı duraklattı (madde 67): motorun disk hatası "hata" değil duraklatılmış gösterilir,
+    /// aktarım kendiliğinden sürmez; Sürdür önce diski denetler.
+    case pausedWhileWaitingForDisk
 }
 
 /// Kenar çubuğundaki süzgeçler (Transmission'daki gibi).
@@ -256,8 +269,13 @@ public enum TransferFilter: String, CaseIterable, Identifiable, Sendable {
     case paused
     case completed
     case failed
+    /// Diski bekleyenler (madde 67); kenar çubuğunda yalnızca böyle bir aktarım varken (ya da seçiliyken) gösterilir.
+    case waitingForDisk
 
     public var id: String { rawValue }
+
+    /// Kenar çubuğunda her zaman gösterilen süzgeçler.
+    public static let alwaysShown: [TransferFilter] = allCases.filter { $0 != .waitingForDisk }
 
     public func matches(_ transfer: Transfer) -> Bool {
         switch self {
@@ -267,6 +285,7 @@ public enum TransferFilter: String, CaseIterable, Identifiable, Sendable {
         case .paused: transfer.status == .paused
         case .completed: transfer.status.isDone
         case .failed: transfer.status == .failed
+        case .waitingForDisk: transfer.status == .waitingForDisk
         }
     }
 }

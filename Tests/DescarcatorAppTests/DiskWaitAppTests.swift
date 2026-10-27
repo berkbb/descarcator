@@ -1,0 +1,378 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+import Testing
+@testable import Descarcator
+@testable import DescarcatorCore
+
+/// Testlerin birimleri (madde 67): bağlama tablosu, UUID'ler ve boş alan sınamanın elindedir. Başlangıç diski ("/") her
+/// zaman takılıdır; "diskler" yalnızca yollardır ya da sınamanın kendi klasörleridir, gerçek bir birime dokunulmaz.
+final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [MountEntry]
+    private var identities: [String: (uuid: String?, name: String?)]
+    private var capacities: [String: DiskCapacity]
+
+    init(startupFree: Int64 = 500_000_000_000) {
+        entries = [MountEntry(path: "/", source: "/dev/disk3s1s1", type: "apfs", owner: 0)]
+        identities = ["/": ("STARTUP-UUID", "Macintosh HD")]
+        capacities = ["/": DiskCapacity(available: startupFree, total: 1_000_000_000_000)]
+    }
+
+    func attach(_ path: String, name: String, uuid: String, free: Int64 = 50_000_000_000, total: Int64 = 100_000_000_000) {
+        lock.withLock {
+            entries.removeAll { $0.path == path }
+            entries.append(MountEntry(path: path, source: "/dev/disk9s1", type: "apfs", owner: getuid()))
+            identities[path] = (uuid, name)
+            capacities[path] = DiskCapacity(available: free, total: total)
+        }
+    }
+
+    func eject(_ path: String) { lock.withLock { entries.removeAll { $0.path == path } } }
+
+    func setFree(_ path: String, _ bytes: Int64) {
+        lock.withLock { capacities[path] = DiskCapacity(available: bytes, total: capacities[path]?.total ?? 100_000_000_000) }
+    }
+
+    func mounts() -> [MountEntry] { lock.withLock { entries } }
+    func identity(ofVolumeAt mountPath: String) -> (uuid: String?, name: String?) { lock.withLock { identities[mountPath] ?? (nil, nil) } }
+    func capacity(ofVolumeAt mountPath: String) -> DiskCapacity? { lock.withLock { capacities[mountPath] } }
+}
+
+/// Gönderilen bildirimler.
+@MainActor final class NotificationBox {
+    var items: [AppNotification] = []
+}
+
+/// Diski bekleyen aktarımların modeldeki akışı (motor gerekmez: kayıtlar ve motorların durumları sınamada verilir).
+@Suite @MainActor struct DiskWaitModelTests {
+    static let disk = "/Volumes/DescFakeUSB-\(UUID().uuidString.prefix(6))"
+
+    struct Setup {
+        let model: AppModel
+        let settings: AppSettings
+        let probe: FakeDiskProbe
+        let notifications: NotificationBox
+        let cleanUp: () -> Void
+    }
+
+    private func makeModel(language: AppLanguage = .en) throws -> Setup {
+        let suite = "DescarcatorDisk-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+        settings.language = language
+        settings.notifyOnFinish = true
+        let model = AppModel(settings: settings, supportDirectory: support,
+                             keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")), appLog: AppLog(directory: nil))
+        let probe = FakeDiskProbe()
+        probe.attach(Self.disk, name: "USB Fake", uuid: "USB-UUID-1")
+        model.diskProbe = probe
+        let box = NotificationBox()
+        model.notificationSink = { box.items.append($0) }
+        return Setup(model: model, settings: settings, probe: probe, notifications: box, cleanUp: {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: support)
+        })
+    }
+
+    private func record(_ engine: EngineKind, _ native: String, _ status: TransferStatus, folder: String = disk + "/İndirilenler",
+                        total: Int64? = 1000, completed: Int64 = 400, order: Double) -> TransferRecord {
+        var record = TransferRecord(id: TransferID(engine: engine, native: native), name: "\(native).bin", status: status,
+                                    source: engine == .aria2 ? "http://127.0.0.1:9/\(native).bin" : nil, directory: folder,
+                                    totalBytes: total, completedBytes: completed, queueOrder: order)
+        if engine == .rclone {
+            record.rclone = RcloneSpec(srcFs: "sunucu:", srcRemote: "\(native).bin", dstFs: folder, dstRemote: "\(native).bin", isDirectory: false)
+        }
+        return record
+    }
+
+    private func live(_ record: TransferRecord, _ status: TransferStatus, problem: DiskProblem? = nil) -> Transfer {
+        Transfer(id: record.id, name: record.name, status: status, totalBytes: record.totalBytes,
+                 completedBytes: status == .failed ? 0 : record.completedBytes,
+                 directory: record.directory.map { URL(fileURLWithPath: $0, isDirectory: true) },
+                 errorMessage: status == .failed ? "Write disk cache flush failure index=0" : nil, diskProblem: problem)
+    }
+
+    private func check(_ model: AppModel, _ live: [Transfer]) async {
+        let map = Dictionary(uniqueKeysWithValues: live.map { ($0.id, $0) })
+        model.refreshDiskMounts()
+        await model.checkDisks(live: map)
+        model.rebuildTransfers(live: map)
+    }
+
+    @Test func ejectedDiskMakesItsTransfersWaitOnceAndResumeWhenItIsBack() async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let aria2 = record(.aria2, "a1", .downloading, order: 0)
+        let seeding = record(.transmission, "h1", .seeding, total: 1000, completed: 1000, order: 1)
+        let rclone = record(.rclone, "r1", .downloading, order: 2)
+        let elsewhere = record(.aria2, "a2", .downloading, folder: "/Users/test/Downloads", order: 3)
+        var upload = record(.rclone, "u1", .uploading, folder: Self.disk + "/Kaynak", order: 4)
+        upload.direction = .upload
+        for item in [aria2, seeding, rclone, elsewhere, upload] { model.records[item.id] = item }
+        let engines = [live(aria2, .downloading), live(seeding, .seeding), live(elsewhere, .downloading)]
+        await check(model, engines)
+        #expect(model.transfers.allSatisfy { $0.status != .waitingForDisk })
+        // Disk ilk görüldüğünde UUID'siyle kayda yazılır (yalnızca diskteki indirmeler).
+        #expect(model.records[aria2.id]?.volume == DiskVolume(mountPath: Self.disk, name: "USB Fake", uuid: "USB-UUID-1"))
+        #expect(model.records[elsewhere.id]?.volume == nil && model.records[upload.id]?.volume == nil)
+
+        setup.probe.eject(Self.disk)
+        await check(model, engines)
+        let waiting = Set([aria2.id, seeding.id, rclone.id])
+        #expect(Set(model.transfers.filter { $0.status == .waitingForDisk }.map(\.id)) == waiting)
+        #expect(model.transfer(elsewhere.id)?.status == .downloading && model.transfer(upload.id)?.status == .uploading)
+        for id in waiting {
+            #expect(model.transfer(id)?.diskWait?.reason == .diskMissing)
+            #expect(model.transfer(id).map { setup.settings.diskWait($0.diskWait!) } == "Waiting for disk “USB Fake”")
+            #expect(model.transfer(id)?.downloadSpeed == 0)
+        }
+        #expect(model.count(for: .waitingForDisk) == 3 && model.count(for: .downloading) == 2)
+        #expect(model.sidebarFilters.last == .waitingForDisk)
+        #expect(AppModel.rowActions(for: try #require(model.transfer(aria2.id))) == TransferRowActions(toggle: .pause, stop: nil, removeAsks: true))
+        // Birim ve neden başına tek bildirim.
+        #expect(setup.notifications.items.map(\.title) == ["Waiting for disk “USB Fake”"])
+        #expect(setup.notifications.items.first?.body == "Transfers: 3")
+        // Günlük: özet birimin adını ve yolları taşımaz, ayrıntı taşır.
+        let entries = model.appLog.entries.filter { $0.message.hasPrefix("Transfer waiting for its disk") }
+        #expect(entries.count == 3)
+        #expect(entries.allSatisfy { !$0.message.contains("USB Fake") && !$0.message.contains("/Volumes") })
+        #expect(entries.allSatisfy { $0.detail?.contains("volume: USB Fake") == true })
+
+        // Beklerken yenilemeler bildirimi yinelemez; adı aynı başka bir disk o disk değildir.
+        let stopped = [live(aria2, .paused), live(seeding, .completed), live(elsewhere, .downloading)]
+        await check(model, stopped)
+        setup.probe.attach(Self.disk, name: "USB Fake", uuid: "OTHER-UUID")
+        await check(model, stopped)
+        #expect(model.count(for: .waitingForDisk) == 3)
+        #expect(setup.notifications.items.count == 1)
+
+        // Disk geri geldi: aria2 sıraya, torrent doğrulamaya, rclone sıraya; tek "sürüyor" bildirimi.
+        setup.probe.attach(Self.disk, name: "USB Fake", uuid: "USB-UUID-1")
+        await check(model, stopped)
+        #expect(model.records[aria2.id]?.status == .queued && model.records[aria2.id]?.diskWait == nil)
+        #expect(model.records[seeding.id]?.status == .checking)
+        #expect(model.records[rclone.id]?.status == .queued)
+        #expect(setup.notifications.items.map(\.title) == ["Waiting for disk “USB Fake”", "Transfers continue on “USB Fake”"])
+        #expect(model.sidebarFilters == TransferFilter.alwaysShown)
+        #expect(model.appLog.entries.filter { $0.message.hasPrefix("Transfer resumed after waiting") }.count == 3)
+    }
+
+    @Test func fullDiskMakesDownloadsWaitAndResumeInListOrderAsRoomAppears() async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        // 100 GB'lık diskte pay 1 GiB; 1,5 GB boş: 200 MB kalan sığar, 1 GB ve 600 MB kalanlar sığmaz.
+        setup.probe.setFree(Self.disk, 1_500_000_000)
+        let fits = record(.aria2, "a1", .downloading, total: 3_000_000_000, completed: 2_800_000_000, order: 0)
+        let big = record(.aria2, "a2", .downloading, total: 3_000_000_000, completed: 2_000_000_000, order: 1)
+        let queued = record(.rclone, "r1", .queued, total: 600_000_000, completed: 0, order: 2)
+        for item in [fits, big, queued] { model.records[item.id] = item }
+        await check(model, [live(fits, .downloading), live(big, .downloading)])
+        #expect(model.transfer(fits.id)?.status == .downloading)
+        #expect(model.transfer(big.id)?.status == .waitingForDisk && model.transfer(queued.id)?.status == .waitingForDisk)
+        let wait = try #require(model.transfer(big.id)?.diskWait)
+        #expect(wait.reason == .notEnoughSpace && wait.needed == 1_000_000_000 && wait.available == 1_500_000_000)
+        #expect(setup.settings.diskWait(wait) == "Waiting for free space (needs 1 GB, 1.5 GB free)")
+        #expect(setup.notifications.items.map(\.title) == ["Not enough free space on “USB Fake”"])
+
+        // 2,5 GB boş (yer 1,43 GB): önce listede üstteki 1 GB'lık indirme sürer, 600 MB'lık rclone bekler.
+        setup.probe.setFree(Self.disk, 2_500_000_000)
+        await check(model, [live(fits, .downloading), live(big, .paused)])
+        #expect(model.records[big.id]?.status == .queued)
+        #expect(model.records[queued.id]?.status == .waitingForDisk)
+        #expect(model.records[queued.id]?.diskWait?.available == 2_500_000_000)
+        setup.probe.setFree(Self.disk, 5_000_000_000)
+        await check(model, [live(fits, .downloading), live(big, .downloading)])
+        #expect(model.records[queued.id]?.status == .queued)
+        // Startup disk: yer beklemesi başlangıç diskinin adıyla.
+        setup.probe.setFree("/", 100_000_000)
+        let home = record(.aria2, "a3", .downloading, folder: "/Users/test/Downloads", total: nil, completed: 5, order: 3)
+        model.records[home.id] = home
+        await check(model, [live(home, .downloading)])
+        let homeWait = try #require(model.transfer(home.id)?.diskWait)
+        #expect(homeWait.reason == .notEnoughSpace && homeWait.volume.name == "Macintosh HD" && homeWait.needed == nil)
+        #expect(setup.settings.diskWait(homeWait) == "Waiting for free space on “Macintosh HD” (100 MB free)")
+    }
+
+    @Test func failuresOnAMissingOrFullDiskBecomeWaitsInsteadOfFailures() async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let gone = record(.aria2, "a1", .downloading, order: 0)
+        let full = record(.transmission, "h1", .downloading, folder: "/Users/test/Torrentler", order: 1)
+        let broken = record(.aria2, "a2", .downloading, folder: "/Users/test/Downloads", order: 2)
+        for item in [gone, full, broken] { model.records[item.id] = item }
+        await check(model, [live(gone, .downloading), live(full, .downloading), live(broken, .downloading)])
+        setup.probe.eject(Self.disk)
+        model.refreshDiskMounts()
+        var engineReport = [gone.id: live(gone, .failed, problem: .writeFailed), full.id: live(full, .failed, problem: .noSpace)]
+        var failure = live(broken, .failed)
+        failure.errorMessage = "Resource not found"
+        engineReport[broken.id] = failure
+        model.merge(live: engineReport, liveEngines: [.aria2, .transmission])
+        #expect(model.records[gone.id]?.status == .waitingForDisk && model.records[gone.id]?.diskWait?.reason == .diskMissing)
+        #expect(model.records[gone.id]?.completedBytes == 400, "aria2'nin hatada bildirdiği 0 ilerlemeyi silmez")
+        #expect(model.records[gone.id]?.errorMessage == nil)
+        // Transmission yer kalmadığını söyledi: yer beklenir (başlangıç diskinde yer olsa da motorun dediği geçerlidir).
+        #expect(model.records[full.id]?.status == .waitingForDisk && model.records[full.id]?.diskWait?.reason == .notEnoughSpace)
+        #expect(model.records[broken.id]?.status == .failed)
+        #expect(setup.notifications.items.map(\.title) == ["Transfer failed"])
+        #expect(model.transfer(gone.id)?.status == .waitingForDisk && model.transfer(gone.id)?.errorMessage == nil)
+        // Bildirim yenilemenin sonunda, disk başına tek.
+        await check(model, Array(engineReport.values))
+        #expect(setup.notifications.items.map(\.title).contains("Waiting for disk “USB Fake”"))
+    }
+
+    @Test func pausingOrRemovingAWaitingTransferEndsTheWait() async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let first = record(.aria2, "a1", .downloading, order: 0)
+        let second = record(.rclone, "r1", .downloading, order: 1)
+        for item in [first, second] { model.records[item.id] = item }
+        setup.probe.eject(Self.disk)
+        await check(model, [live(first, .downloading)])
+        #expect(model.count(for: .waitingForDisk) == 2)
+
+        // Duraklatılan kendiliğinden sürmez; motorun disk hatası "hatalı" göstermez.
+        model.pause([first.id])
+        #expect(await until { model.records[first.id]?.status == .paused })
+        #expect(model.records[first.id]?.note == .pausedWhileWaitingForDisk)
+        setup.probe.attach(Self.disk, name: "USB Fake", uuid: "USB-UUID-1")
+        model.refreshDiskMounts()
+        model.merge(live: [first.id: live(first, .failed, problem: .writeFailed)], liveEngines: [.aria2])
+        #expect(!setup.notifications.items.map(\.title).contains("Transfer failed"), "duraklatılan aktarımın disk hatası bildirilmez")
+        await check(model, [live(first, .failed, problem: .writeFailed)])
+        #expect(model.transfer(first.id)?.status == .paused, "\(String(describing: model.records[first.id]))")
+        #expect(model.transfer(first.id)?.noteKey == .pausedWhileWaitingForDisk)
+        #expect(model.records[second.id]?.status == .queued)
+
+        // Disk yokken sürdürülen yeniden bekler (motor başlatılmaz).
+        setup.probe.eject(Self.disk)
+        await model.resumeTransfers([first.id])
+        #expect(model.records[first.id]?.status == .waitingForDisk)
+
+        // Bekleyen kaldırılır.
+        model.requestRemoveFromList([first.id])
+        #expect(model.alert != nil, "bitmemiş aktarım önce sorulur")
+        model.alert?.action?()
+        #expect(await until { model.records[first.id] == nil })
+    }
+
+    @Test func aDiskAboutToBeEjectedMakesTransfersWaitAtOnce() async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        var now = Date(timeIntervalSince1970: 1_900_000_000)
+        model.clock = { now }
+        let item = record(.aria2, "a1", .downloading, order: 0)
+        model.records[item.id] = item
+        await check(model, [live(item, .downloading)])
+        // Finder diski çıkarmak üzere: disk hâlâ takılıyken aktarım duraklatılır (dosyaları kapanır, çıkarma başarılı olur).
+        model.volumeWillUnmount(Self.disk)
+        await check(model, [live(item, .downloading)])
+        #expect(model.records[item.id]?.status == .waitingForDisk)
+        // Çıkarma olmadı (disk meşguldü): bekleme süresi dolunca aktarım sürer.
+        now += 30
+        await check(model, [live(item, .paused)])
+        #expect(model.records[item.id]?.status == .waitingForDisk)
+        now += AppModel.ejectGrace
+        await check(model, [live(item, .paused)])
+        #expect(model.records[item.id]?.status == .queued)
+        // Disk çıkarıldı bildirimi: işaret kalkar, disk tablodan çıkmıştır.
+        model.volumeWillUnmount(Self.disk)
+        setup.probe.eject(Self.disk)
+        model.volumeDidChange(Self.disk)
+        #expect(model.ejectingVolumes.isEmpty)
+        await check(model, [live(item, .downloading)])
+        #expect(model.records[item.id]?.status == .waitingForDisk)
+    }
+
+    @Test func notificationsAreNotRepeatedWhenADiskComesAndGoes() async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        var now = Date(timeIntervalSince1970: 1_900_000_000)
+        model.clock = { now }
+        let item = record(.aria2, "a1", .downloading, order: 0)
+        model.records[item.id] = item
+        let titles = { setup.notifications.items.map(\.title) }
+        await check(model, [live(item, .downloading)])
+        setup.probe.eject(Self.disk)
+        await check(model, [live(item, .downloading)])
+        setup.probe.attach(Self.disk, name: "USB Fake", uuid: "USB-UUID-1")
+        await check(model, [live(item, .paused)])
+        #expect(titles() == ["Waiting for disk “USB Fake”", "Transfers continue on “USB Fake”"])
+        // Hemen yeniden çıkarıldı ve takıldı (gevşek kablo): bildirim yinelenmez.
+        now += 5
+        setup.probe.eject(Self.disk)
+        await check(model, [live(item, .downloading)])
+        setup.probe.attach(Self.disk, name: "USB Fake", uuid: "USB-UUID-1")
+        await check(model, [live(item, .paused)])
+        #expect(titles().count == 2)
+        // Bir süre sonra yeni bir bekleme yine bildirilir; bildirimler kapalıyken hiçbiri.
+        now += AppModel.diskNotificationQuietPeriod + 1
+        setup.probe.eject(Self.disk)
+        await check(model, [live(item, .downloading)])
+        #expect(titles().count == 3)
+        setup.settings.notifyOnFinish = false
+        setup.probe.attach(Self.disk, name: "USB Fake", uuid: "USB-UUID-1")
+        await check(model, [live(item, .paused)])
+        #expect(titles().count == 3)
+    }
+
+    /// "Başka Klasöre İndir…": diski gelmeyecek bekleyen rclone indirmesi seçilen klasörde baştan sürer; seçilen klasörün
+    /// diski de takılı değilse kabul edilmez.
+    @Test func aWaitingDownloadMovesToAnotherFolder() async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let item = record(.rclone, "r1", .downloading, order: 0)
+        model.records[item.id] = item
+        await check(model, [])
+        setup.probe.eject(Self.disk)
+        await check(model, [])
+        let transfer = try #require(model.transfer(item.id))
+        #expect(transfer.status == .waitingForDisk && model.canDownloadElsewhere(transfer))
+        #expect(await model.downloadElsewhere(item.id, to: URL(fileURLWithPath: Self.disk + "/Başka", isDirectory: true)) == false)
+        #expect(model.alert?.message == setup.settings.t(.downloadElsewhereMissingMessage))
+        model.alert = nil
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DescElsewhere-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(await model.downloadElsewhere(item.id, to: folder))
+        let moved = try #require(model.records[item.id])
+        #expect(moved.status == .queued && moved.diskWait == nil && moved.volume == nil && moved.completedBytes == 0)
+        #expect(moved.directory == folder.path && moved.rclone?.dstFs == folder.path && moved.rclone?.dstRemote == "r1.bin")
+        #expect(model.toast?.message == "“r1.bin” now downloads to the new folder")
+    }
+
+    @Test func waitsAreSavedAndShownInEveryLanguage() async throws {
+        for language in [AppLanguage.tr, .en, .ro] {
+            let setup = try makeModel(language: language)
+            defer { setup.cleanUp() }
+            let model = setup.model
+            let item = record(.aria2, "a1", .downloading, order: 0)
+            model.records[item.id] = item
+            await check(model, [live(item, .downloading)])
+            setup.probe.eject(Self.disk)
+            await check(model, [live(item, .downloading)])
+            model.saveRecords(force: true)
+            guard case .loaded(let saved) = TransferRecordStore(url: model.supportDirectory.appendingPathComponent("transfers.json")).load()
+            else { Issue.record("kayıt okunamadı"); continue }
+            #expect(saved.first?.status == .waitingForDisk && saved.first?.diskWait?.reason == .diskMissing)
+            #expect(saved.first?.diskWait?.notified == true && saved.first?.volume?.name == "USB Fake")
+            let text = setup.settings.diskWait(try #require(saved.first?.diskWait))
+            #expect(text.contains("USB Fake"), "\(language): \(text)")
+            #expect(text != setup.settings.t(.diskWaitMissing), "\(language)")
+            model.sidebarSelection = .filter(.waitingForDisk)
+            #expect(model.transferListEmptyState == nil)
+            model.records = [:]
+            model.rebuildTransfers()
+            #expect(model.transferListEmptyState == .filter(.waitingForDisk))
+            #expect(model.sidebarFilters.contains(.waitingForDisk), "seçili süzgeç boşken de gösterilir")
+        }
+    }
+}

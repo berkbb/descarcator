@@ -740,6 +740,19 @@ final class AppSettings {
 
     func status(_ status: TransferStatus) -> String { t(status.titleKey) }
 
+    /// Diski bekleyen aktarımın satırdaki metni (madde 67): "“USB” diski bekleniyor" ya da "Boş alan bekleniyor (gereken
+    /// 2 GB, boş 1 GB)". Birim adı kullanıcınındır: `OpenSafety.visibleName` ile gösterilir.
+    func diskWait(_ wait: DiskWait) -> String {
+        let name = OpenSafety.visibleName(wait.volume.name)
+        switch wait.reason {
+        case .diskMissing: return t(.diskWaitMissing, name)
+        case .notEnoughSpace:
+            let free = bytes(wait.available ?? 0)
+            guard let needed = wait.needed else { return t(.diskWaitSpaceUnknown, name, free) }
+            return t(.diskWaitSpace, bytes(needed), free)
+        }
+    }
+
     func note(_ note: TransferNote) -> String {
         switch note {
         case .interrupted: t(.noteInterrupted)
@@ -748,6 +761,7 @@ final class AppSettings {
         case .waitingForFolderAccess: t(.noteWaitingForFolderAccess)
         case .queuedToSeed: t(.noteQueuedToSeed)
         case .stalled: t(.noteStalled)
+        case .pausedWhileWaitingForDisk: t(.notePausedWhileWaitingForDisk)
         }
     }
 
@@ -870,6 +884,7 @@ extension TransferStatus {
         case .completed: .statusCompleted
         case .failed: .statusFailed
         case .stopped: .statusStopped
+        case .waitingForDisk: .statusWaitingForDisk
         }
     }
 }
@@ -883,6 +898,7 @@ extension TransferFilter {
         case .paused: .filterPaused
         case .completed: .filterCompleted
         case .failed: .filterFailed
+        case .waitingForDisk: .filterWaitingForDisk
         }
     }
 
@@ -895,6 +911,7 @@ extension TransferFilter {
         case .paused: .emptyPausedTitle
         case .completed: .emptyCompletedTitle
         case .failed: .emptyFailedTitle
+        case .waitingForDisk: .emptyWaitingForDiskTitle
         }
     }
 
@@ -906,6 +923,7 @@ extension TransferFilter {
         case .paused: .emptyPausedMessage
         case .completed: .emptyCompletedMessage
         case .failed: .emptyFailedMessage
+        case .waitingForDisk: .emptyWaitingForDiskMessage
         }
     }
 
@@ -917,6 +935,7 @@ extension TransferFilter {
         case .paused: "pause.circle"
         case .completed: "checkmark.circle"
         case .failed: "exclamationmark.triangle"
+        case .waitingForDisk: "externaldrive.badge.exclamationmark"
         }
     }
 }

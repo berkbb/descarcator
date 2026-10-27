@@ -12,10 +12,11 @@ struct SidebarView: View {
         @Bindable var model = model
         List(selection: Binding<SidebarItem?>(get: { model.sidebarSelection }, set: { model.sidebarSelection = $0 ?? .filter(.all) })) {
             Section(settings.t(.sidebarTransfers)) {
-                ForEach(TransferFilter.allCases) { filter in
+                ForEach(model.sidebarFilters) { filter in
                     Label(settings.t(filter.titleKey), systemImage: filter.systemImage)
                         .badge(model.count(for: filter))
                         .tag(SidebarItem.filter(filter))
+                        .accessibilityIdentifier("descarcator.sidebar.filter.\(filter.rawValue)")
                 }
             }
             // Etiketler ve gruplar (madde 21): seçilen etiketin aktarımları listelenir.
@@ -300,6 +301,16 @@ struct TransferListView: View {
         if transfer.source != nil {
             Button(settings.t(.menuCopySource), systemImage: "doc.on.clipboard") { model.copySource(transfer.id) }
         }
+        // Diski gelmeyecek bekleyen aktarım başka bir klasöre (baştan) indirilir (madde 67).
+        if transfer.status == .waitingForDisk {
+            Button(settings.t(.menuDownloadElsewhere), systemImage: "externaldrive.badge.plus") {
+                if let target = TorrentPanels.chooseFolder(settings: settings, current: settings.downloadDirectory) {
+                    model.requestDownloadElsewhere(transfer.id, to: target)
+                }
+            }
+            .disabled(!model.canDownloadElsewhere(transfer))
+            .accessibilityIdentifier("descarcator.transfer.downloadElsewhere")
+        }
         if transfer.engine == .transmission {
             Divider()
             Button(settings.t(.menuMoveData), systemImage: "folder.badge.gearshape") {
@@ -378,6 +389,16 @@ struct TransferRow: View {
                     .foregroundStyle(transfer.status == .failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
                     .lineLimit(2)
                     .monospacedDigit()
+                // Diski bekleyen aktarım (madde 67): ne beklediği ayrı bir satırda, tek satır; açıklaması ipucunda.
+                if transfer.status == .waitingForDisk, let wait = transfer.diskWait {
+                    Text(settings.diskWait(wait))
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(settings.diskWait(wait) + "\n" + settings.t(.diskWaitHelp))
+                        .accessibilityIdentifier("descarcator.transfer.diskWait")
+                }
             }
             TransferRowButtons(transfer: transfer, model: model, settings: settings)
         }
@@ -399,6 +420,8 @@ struct TransferRow: View {
             ProgressView(value: transfer.fraction ?? 0).tint(.red)
         case .paused, .queued, .stopped:
             ProgressView(value: transfer.fraction ?? 0).tint(.gray)
+        case .waitingForDisk:
+            ProgressView(value: transfer.fraction ?? 0).tint(.orange)
         case .downloading, .uploading:
             if let fraction = transfer.fraction {
                 ProgressView(value: fraction)
@@ -660,7 +683,7 @@ struct StatusBadge: View {
         case .queued, .stopped: return .secondary
         case .fetchingMetadata, .checking, .downloading, .uploading: return .accentColor
         case .seeding: return .teal
-        case .paused: return .orange
+        case .paused, .waitingForDisk: return .orange
         case .completed: return .green
         case .failed: return .red
         }

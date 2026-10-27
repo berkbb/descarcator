@@ -1,0 +1,362 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Darwin
+import Foundation
+
+// MARK: - Boş alan (madde 67; Copiator'daki gibi)
+
+/// Bir birimin boş ve toplam alanı (bayt).
+public struct DiskCapacity: Equatable, Sendable {
+    public var available: Int64
+    public var total: Int64?
+
+    public init(available: Int64, total: Int64? = nil) {
+        self.available = available
+        self.total = total
+    }
+}
+
+/// İndirmeden önce ve indirme sürerken boş alan denetimi.
+public enum DiskSpace {
+    /// Sistemin ve öbür uygulamaların çalışması için bırakılan en büyük pay (1 GiB).
+    public static let maxReserve: Int64 = 1 << 30
+
+    /// Hedef birimde bırakılan pay: en çok 1 GiB, ama birimin %2'sinden fazla değil (Copiator'daki kural). Başlangıç diski
+    /// ve büyük diskler tam payı alır (51 GB'tan büyükler); 16 GB'lık bir USB bellekte pay 320 MB'tır, bellek yalnızca
+    /// pay yüzünden kullanılamaz hâle gelmez. Boyutu bilinmeyen birim tam payı alır.
+    public static func reserve(forVolumeCapacity capacity: Int64?) -> Int64 {
+        guard let capacity, capacity > 0 else { return maxReserve }
+        return min(maxReserve, capacity / 50)
+    }
+
+    /// Kalan boyutu bilinmeyen indirmede (sunucu boyut bildirmedi, magnet bilgisi gelmedi) boş alanın inebileceği en alt
+    /// sınır: payın yarısı.
+    public static func floor(forVolumeCapacity capacity: Int64?) -> Int64 { reserve(forVolumeCapacity: capacity) / 2 }
+
+    /// `needed` bayt, payı bozmadan sığar mı.
+    public static func hasRoom(needed: Int64, available: Int64, reserve: Int64) -> Bool {
+        needed <= max(0, available.saturatingAdding(-reserve))
+    }
+
+    /// Bağlama noktasındaki birimin boş alanı. "Önemli kullanım" için ayrılabilen alan önce okunur; 0 ya da yoksa
+    /// `volumeAvailableCapacity` (doğrulandı, macOS 27.0.1: bağlı bir APFS disk görüntüsünde önemli kullanım değeri 0'dır).
+    public static func capacity(atMountPath path: String) -> DiskCapacity? {
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+        guard let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey,
+                                                             .volumeAvailableCapacityKey, .volumeTotalCapacityKey]) else { return nil }
+        let total = values.volumeTotalCapacity.map(Int64.init)
+        if let important = values.volumeAvailableCapacityForImportantUsage, important > 0 {
+            return DiskCapacity(available: important, total: total)
+        }
+        guard let available = values.volumeAvailableCapacity else { return nil }
+        return DiskCapacity(available: Int64(available), total: total)
+    }
+}
+
+// MARK: - Hedef birim
+
+/// İndirmenin klasörünün bulunduğu, çıkarılabilen birim. Adı aynı iki disk karışmasın diye birimin UUID'si de saklanır
+/// (yerel birimlerde); bağlama noktası değişirse (aynı adlı başka bir disk takılıyken "Ad 1") aktarım beklemeye devam eder.
+public struct DiskVolume: Codable, Hashable, Sendable {
+    /// Bağlama noktası (`/Volumes/USB`).
+    public var mountPath: String
+    /// Birimin adı (Finder'daki ad; yalnızca gösterilir ve günlüğün ayrıntısına yazılır).
+    public var name: String
+    /// `volumeUUIDString`; ağ birimlerinde ve eski kayıtlarda nil.
+    public var uuid: String?
+
+    public init(mountPath: String, name: String, uuid: String? = nil) {
+        self.mountPath = mountPath
+        self.name = name
+        self.uuid = uuid
+    }
+
+    private enum CodingKeys: String, CodingKey { case mountPath, name, uuid }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        mountPath = try container.decode(String.self, forKey: .mountPath)
+        name = (try? container.decodeIfPresent(String.self, forKey: .name)) ?? (mountPath as NSString).lastPathComponent
+        uuid = (try? container.decodeIfPresent(String.self, forKey: .uuid)).flatMap { $0?.isEmpty == false ? $0 : nil }
+    }
+}
+
+/// Birimlerin bilgisi (testler sahtesini verir: bağlama tablosu, UUID ve boş alan).
+public protocol DiskProbing: Sendable {
+    /// Bağlama tablosu (`getfsstat(MNT_NOWAIT)`; ölü bir ağ bağlamasında da beklemez).
+    func mounts() -> [MountEntry]
+    /// Yerel bir birimin UUID'si ve adı (yalnızca yerel bağlamalarda sorulur).
+    func identity(ofVolumeAt mountPath: String) -> (uuid: String?, name: String?)
+    /// Yerel bir birimin boş alanı.
+    func capacity(ofVolumeAt mountPath: String) -> DiskCapacity?
+}
+
+/// Gerçek birimler.
+public struct SystemDiskProbe: DiskProbing {
+    public init() {}
+
+    public func mounts() -> [MountEntry] { MountTable.entries() }
+
+    public func identity(ofVolumeAt mountPath: String) -> (uuid: String?, name: String?) {
+        let values = try? URL(fileURLWithPath: mountPath, isDirectory: true).resourceValues(forKeys: [.volumeUUIDStringKey, .volumeNameKey])
+        return (values?.volumeUUIDString, values?.volumeName)
+    }
+
+    public func capacity(ofVolumeAt mountPath: String) -> DiskCapacity? { DiskSpace.capacity(atMountPath: mountPath) }
+}
+
+/// Klasörlerin birimleri. Yollar dosya sistemine sorulmadan, bağlama tablosundaki bağlama noktalarıyla karşılaştırılır:
+/// takılı olmayan bir diskin klasörüne ya da yanıt vermeyen bir ağ birimine dokunulmaz.
+public enum DiskVolumes {
+    /// Klasörün bulunduğu bağlama.
+    public struct Location: Equatable, Sendable {
+        public var mount: MountEntry
+        /// Çıkarılabilen bir disk (başlangıç diski değil); yoksa nil.
+        public var volume: DiskVolume?
+    }
+
+    /// Çekirdeğin yazdığı biçimde yol: `/tmp`, `/var` ve `/etc` `/private` altındadır; "." ve ".." çözülür. Yalnızca metin
+    /// işlenir, dosya sistemine sorulmaz (`standardizingPath` "/private"ı silmek için `stat` yapar: yanıt vermeyen bir ağ
+    /// biriminde askıda kalırdı).
+    public static func kernelPath(_ path: String) -> String {
+        var parts: [Substring] = []
+        for component in path.split(separator: "/") {
+            if component == "." { continue }
+            if component == ".." {
+                if !parts.isEmpty { parts.removeLast() }
+                continue
+            }
+            parts.append(component)
+        }
+        if let first = parts.first, ["tmp", "var", "etc"].contains(first) { parts.insert("private", at: 0) }
+        return MountPaths.key("/" + parts.joined(separator: "/"))
+    }
+
+    /// Yolu içeren bağlama (en uzun bağlama noktası).
+    public static func mount(containing path: String, in mounts: [MountEntry]) -> MountEntry? {
+        let key = kernelPath(path)
+        return mounts.filter { entry in
+            let point = kernelPath(entry.path)
+            return point == "/" || key == point || key.hasPrefix(point + "/")
+        }.max { kernelPath($0.path).count < kernelPath($1.path).count }
+    }
+
+    /// Takılıp çıkarılabilen hedef disk mi: başlangıç diski (`/` ve `/System/Volumes/…`), Descarcator'ın kendi Finder
+    /// birimleri (rclone'un yerel NFS sunucusu) ve sanal dosya sistemleri değil.
+    public static func isRemovableDestination(_ entry: MountEntry) -> Bool {
+        let point = kernelPath(entry.path)
+        guard point != "/", !point.hasPrefix("/System/Volumes/"), point != "/System/Volumes", !entry.isLocalNFS else { return false }
+        return !["devfs", "autofs", "nullfs", "lifs"].contains(entry.type)
+    }
+
+    /// Klasörün birimi. - Returns: nil: bağlama tablosu boş (okunamadı).
+    public static func locate(_ folder: String, mounts: [MountEntry], probe: any DiskProbing) -> Location? {
+        guard let mount = mount(containing: folder, in: mounts) else { return nil }
+        guard isRemovableDestination(mount) else { return Location(mount: mount, volume: nil) }
+        let identity = mount.isLocal ? probe.identity(ofVolumeAt: mount.path) : (uuid: nil, name: nil)
+        let name = identity.name.flatMap { $0.isEmpty ? nil : $0 } ?? (mount.path as NSString).lastPathComponent
+        return Location(mount: mount, volume: DiskVolume(mountPath: MountPaths.key(mount.path), name: name, uuid: identity.uuid))
+    }
+
+    /// Madde 67'den önce yazılmış kayıtlarda birim bilinmez: `/Volumes/<ad>/…` altındaki bir klasörün diski takılı değilse
+    /// birim yoldan çıkarılır (UUID'siz).
+    public static func inferredVolume(for folder: String, mounts: [MountEntry]) -> DiskVolume? {
+        let components = (kernelPath(folder) as NSString).pathComponents
+        guard components.count >= 3, components[0] == "/", components[1] == "Volumes" else { return nil }
+        let point = "/Volumes/" + components[2]
+        guard !mounts.contains(where: { kernelPath($0.path) == point }) else { return nil }
+        return DiskVolume(mountPath: point, name: components[2])
+    }
+
+    /// Birim şu an kaydedildiği yerde, aynı UUID ile bağlı mı.
+    public static func isMounted(_ volume: DiskVolume, mounts: [MountEntry], probe: any DiskProbing) -> Bool {
+        let point = kernelPath(volume.mountPath)
+        guard let entry = mounts.first(where: { kernelPath($0.path) == point }) else { return false }
+        guard let uuid = volume.uuid, entry.isLocal else { return true }
+        // Aynı adla takılmış başka bir disk o diske yazılmasın: UUID'ler karşılaştırılır (bilinmiyorsa kabul edilir).
+        guard let current = probe.identity(ofVolumeAt: entry.path).uuid else { return true }
+        return current.caseInsensitiveCompare(uuid) == .orderedSame
+    }
+}
+
+// MARK: - Disk bekleme
+
+/// Motorun bildirdiği disk sorunu (motor biçiminden bağımsız; `Aria2Mapper`, `TransmissionMapper`, rclone hatası).
+public enum DiskProblem: String, Sendable, Equatable {
+    /// Disk doldu (aria2 hata kodu 9, `ENOSPC`).
+    case noSpace
+    /// Yazılamadı ya da veri bulunamadı (aria2 16, 17, 18; Transmission "No data found!", G/Ç hatası): diskin çıkarılması
+    /// ya da dolması olabilir, birime bakılarak karar verilir.
+    case writeFailed
+
+    /// aria2 1.37.0'ın `errorCode` değerinden (doğrulandı: disk dolunca 9 "Write disk cache flush failure index=N";
+    /// disk zorla çıkarılınca 17, aynı ileti; klasör oluşturulamayınca 18 "Download aborted.").
+    public static func aria2(errorCode: String?) -> DiskProblem? {
+        switch errorCode {
+        case "9": .noSpace
+        case "15", "16", "17", "18": .writeFailed
+        default: nil
+        }
+    }
+
+    /// Transmission'ın yerel hatasından (`error` 3) ve rclone'un iş hatasından: metin `strerror` iletilerini taşır.
+    /// Transmission 4.1.4'te doğrulandı: disk dolunca "No space left on device"; indirirken disk çıkarılınca "Couldn't get
+    /// '<dosya>': Permission denied (13)"; disk geri gelip yalnızca başlatılınca "No data found! Ensure your drives are
+    /// connected…"; gönderirken disk çıkarılıp doğrulanınca "Paused torrent as no data was found! …".
+    public static func from(message: String?) -> DiskProblem? {
+        guard let text = message?.lowercased(), !text.isEmpty else { return nil }
+        if text.contains("no space left on device") || text.contains("not enough disk space") || text.contains("disk quota exceeded") {
+            return .noSpace
+        }
+        let markers = ["no data found", "no data was found", "no such file or directory", "input/output error", "read-only file system",
+                       "operation not permitted", "permission denied", "device not configured", "not a directory"]
+        return markers.contains { text.contains($0) } ? .writeFailed : nil
+    }
+}
+
+/// Diski bekleyen aktarımın nedeni (kayıtta saklanır, `TransferStatus.waitingForDisk`).
+public struct DiskWait: Codable, Equatable, Sendable {
+    public enum Reason: String, Codable, Sendable {
+        /// Hedef disk takılı değil (çıkarıldı ya da kablosu çekildi).
+        case diskMissing
+        /// Diskte yer yok.
+        case notEnoughSpace
+
+        /// Bilinmeyen değerler disk beklemesi sayılır: disk takılıysa aktarım hemen sürer.
+        public init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = Reason(rawValue: raw) ?? .diskMissing
+        }
+    }
+
+    public var reason: Reason
+    public var volume: DiskVolume
+    /// Kalan indirmenin gerektirdiği alan (bayt; bilinmiyorsa nil) ve son okunan boş alan.
+    public var needed: Int64?
+    public var available: Int64?
+    public var since: Date
+    /// Bekleme bildirildi (bekleme başına bir bildirim; sürünce bir tane daha).
+    public var notified: Bool
+
+    public init(reason: Reason, volume: DiskVolume, needed: Int64? = nil, available: Int64? = nil, since: Date = Date(),
+                notified: Bool = false) {
+        self.reason = reason
+        self.volume = volume
+        self.needed = needed
+        self.available = available
+        self.since = since
+        self.notified = notified
+    }
+
+    private enum CodingKeys: String, CodingKey { case reason, volume, needed, available, since, notified }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        reason = (try? container.decodeIfPresent(Reason.self, forKey: .reason)) ?? .diskMissing
+        volume = try container.decode(DiskVolume.self, forKey: .volume)
+        needed = (try? container.decodeIfPresent(Int64.self, forKey: .needed)).flatMap { $0.map { max(0, $0) } }
+        available = (try? container.decodeIfPresent(Int64.self, forKey: .available)).flatMap { $0.map { max(0, $0) } }
+        since = (try? container.decodeIfPresent(Date.self, forKey: .since)) ?? Date(timeIntervalSince1970: 0)
+        notified = (try? container.decodeIfPresent(Bool.self, forKey: .notified)) ?? false
+    }
+}
+
+/// Disk bekleme kuralları (arayüzden ve motorlardan bağımsız, test edilebilir).
+public enum DiskWaitRules {
+    /// Aktarımın klasörünün bu yenilemedeki durumu.
+    public struct VolumeState: Equatable, Sendable {
+        public var volume: DiskVolume
+        /// Takılı (ve çıkarılmak üzere değil).
+        public var isMounted: Bool
+        /// Boş alan (ağ birimlerinde ve takılı olmayan diskte nil).
+        public var capacity: DiskCapacity?
+        /// Çıkarılabilen bir disk mi (başlangıç diski hiçbir zaman "takılı değil" olmaz).
+        public var isRemovable: Bool
+
+        public init(volume: DiskVolume, isMounted: Bool, capacity: DiskCapacity?, isRemovable: Bool = true) {
+            self.volume = volume
+            self.isMounted = isMounted
+            self.capacity = capacity
+            self.isRemovable = isRemovable
+        }
+
+        public var reserve: Int64 { DiskSpace.reserve(forVolumeCapacity: capacity?.total) }
+        public var floor: Int64 { DiskSpace.floor(forVolumeCapacity: capacity?.total) }
+    }
+
+    public enum Verdict: Equatable, Sendable {
+        /// Sürer (ya da başlar).
+        case proceed
+        /// Bekler.
+        case wait(DiskWait.Reason, needed: Int64?, available: Int64?)
+    }
+
+    /// İndirmenin geri kalanı için gereken alan; toplam bilinmiyorsa nil. Torrentlerde `sizeWhenDone - haveValid`
+    /// (`totalBytes - completedBytes`), aria2'de (`file-allocation=none`, dosya önceden ayrılmaz) ve rclone'da da aynı.
+    public static func needed(total: Int64?, completed: Int64) -> Int64? {
+        guard let total, total > 0 else { return nil }
+        return max(0, total.saturatingAdding(-max(0, completed)))
+    }
+
+    /// Diski kullanan durum: takılı olmayan diskte beklemeye geçer (gönderen torrent de; duraklatılan, biten ve hatalı
+    /// aktarımlara dokunulmaz).
+    public static func usesDisk(_ status: TransferStatus) -> Bool {
+        switch status {
+        case .queued, .fetchingMetadata, .checking, .downloading, .seeding: true
+        case .uploading, .paused, .completed, .failed, .stopped, .waitingForDisk: false
+        }
+    }
+
+    /// Diske yazan (ya da birazdan yazacak) durum: boş alan denetlenir.
+    public static func writes(_ status: TransferStatus) -> Bool { status == .queued || status == .downloading }
+
+    /// Beklemeyen bir aktarım şimdi beklemeli mi.
+    /// - Parameters:
+    ///   - problem: Motorun bildirdiği disk sorunu (yalnızca hatalı aktarımlarda).
+    ///   - failedNow: Aktarım bu yenilemede hata verdi (önceden hatalı olanlar, başka bir nedenle hata vermiş olabilir).
+    ///   - state: Birimin durumu; nil: bilinmiyor (bağlama tablosu okunamadı), hiçbir şey yapılmaz.
+    public static func verdict(status: TransferStatus, total: Int64?, completed: Int64, problem: DiskProblem?, failedNow: Bool,
+                               state: VolumeState?) -> Verdict {
+        guard let state else { return .proceed }
+        let needed = needed(total: total, completed: completed)
+        let available = state.capacity?.available
+        let failedForDisk = status == .failed && (problem != nil || failedNow)
+        if state.isRemovable, !state.isMounted {
+            return usesDisk(status) || failedForDisk ? .wait(.diskMissing, needed: needed, available: nil) : .proceed
+        }
+        // Takılı birim: yalnızca boş alan.
+        if status == .failed {
+            guard problem != nil else { return .proceed }
+            // Motor yer kalmadığını söyledi; ya da yazamadı ve yer gerçekten az.
+            if problem == .noSpace || isLow(needed: needed, state: state) { return .wait(.notEnoughSpace, needed: needed, available: available) }
+            return .proceed
+        }
+        guard writes(status) else { return .proceed }
+        return isLow(needed: needed, state: state) ? .wait(.notEnoughSpace, needed: needed, available: available) : .proceed
+    }
+
+    /// Boş alan yetmiyor mu: kalan boyut biliniyorsa payla birlikte, bilinmiyorsa alt sınırla karşılaştırılır.
+    static func isLow(needed: Int64?, state: VolumeState, claimed: Int64 = 0) -> Bool {
+        guard let available = state.capacity?.available else { return false }
+        let free = available.saturatingAdding(-claimed)
+        if let needed { return !DiskSpace.hasRoom(needed: needed, available: free, reserve: state.reserve) }
+        return free < state.floor
+    }
+
+    /// Bekleyen bir aktarım sürebilir mi.
+    /// - Parameter claimed: Bu yenilemede aynı birimde sürdürülen öbür bekleyenlerin gereken alanı (ikisi birden aynı yere
+    ///   sığmaya kalkmasın).
+    public static func resumeVerdict(wait: DiskWait, total: Int64?, completed: Int64, state: VolumeState?, claimed: Int64 = 0) -> Verdict {
+        guard let state else { return .wait(wait.reason, needed: wait.needed, available: wait.available) }
+        let needed = needed(total: total, completed: completed) ?? wait.needed
+        if state.isRemovable, !state.isMounted { return .wait(.diskMissing, needed: needed, available: nil) }
+        guard let capacity = state.capacity else { return .proceed }
+        if let needed {
+            return DiskSpace.hasRoom(needed: needed, available: capacity.available.saturatingAdding(-claimed), reserve: state.reserve)
+                ? .proceed : .wait(.notEnoughSpace, needed: needed, available: capacity.available)
+        }
+        // Boyutu bilinmeyen indirme: yer yüzünden bekliyorsa tam pay kadar boş alan, disk yüzünden bekliyorsa alt sınır.
+        let required = wait.reason == .notEnoughSpace ? state.reserve : state.floor
+        return capacity.available.saturatingAdding(-claimed) >= required
+            ? .proceed : .wait(.notEnoughSpace, needed: nil, available: capacity.available)
+    }
+}

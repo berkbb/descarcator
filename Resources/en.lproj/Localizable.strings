@@ -45,6 +45,11 @@
 "menuVerify" = "Verify Local Data";
 "menuReannounce" = "Ask Trackers for More Peers";
 "menuMoveData" = "Move Data To…";
+"menuDownloadElsewhere" = "Download to Another Folder…";
+"downloadElsewhereConflictTitle" = "The chosen folder has an item with the same name";
+"downloadElsewhereConflictMessage" = "“%@” already exists in this folder and is not overwritten. Choose another folder.";
+"downloadElsewhereMissingMessage" = "The disk of the chosen folder is not connected. Choose another folder.";
+"toastDownloadElsewhere" = "“%@” now downloads to the new folder";
 "panelOpenTorrent" = "Open";
 "toolbarAddLinks" = "Add Links";
 "toolbarOpenTorrent" = "Open Torrent";
@@ -63,6 +68,7 @@
 "filterPaused" = "Paused";
 "filterCompleted" = "Completed";
 "filterFailed" = "Failed";
+"filterWaitingForDisk" = "Waiting for Disk";
 "sidebarNearby" = "On This Network";
 "nearbyFind" = "Find Servers on This Network";
 "nearbySearching" = "Searching…";
@@ -94,6 +100,11 @@
 "statusCompleted" = "Completed";
 "statusFailed" = "Failed";
 "statusStopped" = "Stopped";
+"statusWaitingForDisk" = "Waiting for disk";
+"diskWaitMissing" = "Waiting for disk “%@”";
+"diskWaitSpace" = "Waiting for free space (needs %1$@, %2$@ free)";
+"diskWaitSpaceUnknown" = "Waiting for free space on “%1$@” (%2$@ free)";
+"diskWaitHelp" = "The transfer continues by itself when the disk is back or there is enough free space.";
 "progressOf" = "%1$@ / %2$@";
 "progressRemaining" = "%@ left";
 "progressPeers" = "Peers: %ld";
@@ -104,6 +115,7 @@
 "noteWaitingForFolderAccess" = "Waiting for access to its folder: when the engine's running transfers finish, the engine restarts with access to this folder and the transfer starts.";
 "noteQueuedToSeed" = "Waiting in the seeding queue";
 "noteStalled" = "Stalled: no data for a while, not holding a queue slot";
+"notePausedWhileWaitingForDisk" = "Paused while waiting for its disk; resuming checks the disk again.";
 "detailNoSelection" = "Select a transfer to see its details.";
 "detailEngine" = "Engine";
 "detailDirection" = "Direction";
@@ -475,6 +487,9 @@
 "notifyFinishedTitle" = "Download finished";
 "notifyUploadedTitle" = "Upload finished";
 "notifyFailedTitle" = "Transfer failed";
+"notifyNoSpaceTitle" = "Not enough free space on “%@”";
+"notifyDiskResumedTitle" = "Transfers continue on “%@”";
+"notifyDiskTransfers" = "Transfers: %ld";
 "toastAdded" = "Added: %ld";
 "toastDuplicate" = "Already in the list: %ld";
 "toastCopied" = "Link copied";
@@ -820,6 +835,8 @@
 "emptyCompletedMessage" = "Finished downloads and uploads appear here.";
 "emptyFailedTitle" = "No failed transfers";
 "emptyFailedMessage" = "Transfers that stop with an error appear here, where you can retry them.";
+"emptyWaitingForDiskTitle" = "No transfers waiting for a disk";
+"emptyWaitingForDiskMessage" = "Downloads whose disk was ejected or is full wait here and continue by themselves when the disk is back or there is room again.";
 "emptySearchTitle" = "No results for “%@”";
 "emptySearchMessage" = "No transfers in “%@” match this search.";
 "emptyShowAll" = "Show All Transfers";

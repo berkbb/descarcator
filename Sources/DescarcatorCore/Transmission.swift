@@ -326,7 +326,9 @@ public enum TransmissionMapper {
             receivedBytes: torrent["downloadedEver"]?.int64 ?? 0,
             // `isFinished`: oran ya da boşta kalma sınırına ulaşıldı; Transmission torrenti durdurdu.
             seedLimitReached: code == 0 && torrent["isFinished"]?.bool == true,
-            labels: TransferLabels.normalized((torrent["labels"]?.array ?? []).compactMap(\.string))
+            labels: TransferLabels.normalized((torrent["labels"]?.array ?? []).compactMap(\.string)),
+            // Yerel hata: veri bulunamadı, yazılamadı ya da disk doldu (madde 67).
+            diskProblem: error == 3 ? DiskProblem.from(message: message) : nil
         )
     }
 

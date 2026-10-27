@@ -140,6 +140,10 @@ private struct InfoTab: View {
                 if let finished = transfer.finishedAt, transfer.status.isDone { row(.detailFinished, settings.date(finished)) }
                 if let message = transfer.errorMessage { row(.detailError, OpenSafety.visibleName(message), lineLimit: nil) }
                 if let note = transfer.noteKey { row(.detailNote, settings.note(note), lineLimit: nil) }
+                // Diski bekleyen aktarım (madde 67): neyi beklediği ve kendiliğinden süreceği.
+                if transfer.status == .waitingForDisk, let wait = transfer.diskWait {
+                    row(.detailNote, settings.diskWait(wait) + "\n" + settings.t(.diskWaitHelp), lineLimit: nil)
+                }
                 if let summary = transfer.syncSummary { row(.sidebarSync, model.summaryText(summary), lineLimit: nil) }
                 if let verification = transfer.verification { row(.detailVerification, model.verificationText(verification), lineLimit: 4) }
                 if !transfer.labels.isEmpty {

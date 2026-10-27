@@ -118,7 +118,8 @@ extension AppModel {
 
     /// Yenilemede: dosya listesi gelen (magnet) ve adları henüz denetlenmemiş torrentler.
     func checkPendingNames(live: [TransferID: Transfer]) {
-        for (id, record) in records where record.nameCheck != nil && !nameChecksInFlight.contains(id) {
+        // Diski bekleyen torrentin adları disk gelince denetlenir (madde 67).
+        for (id, record) in records where record.nameCheck != nil && record.diskWait == nil && !nameChecksInFlight.contains(id) {
             guard let transfer = live[id], transfer.totalBytes != nil else { continue }
             nameChecksInFlight.insert(id)
             Task {
@@ -136,13 +137,24 @@ extension AppModel {
         let staging = URL(fileURLWithPath: check.staging, isDirectory: true)
         do {
             guard let client = await transmission.client,
-                  let torrent = try await client.torrents(fields: ["hashString", "metadataPercentComplete", "files"], hashes: [id.native]).first,
+                  let torrent = try await client.torrents(fields: ["hashString", "metadataPercentComplete", "files", "fileStats"],
+                                                          hashes: [id.native]).first,
                   (torrent["metadataPercentComplete"]?.double ?? 0) >= 1
             else { return .waiting }
             // Bilgi geldi: torrent durdurulur (magnet veriyi hazırlık klasörüne indiriyordu). Durdurma ertelendiği için
             // beklenir; yoksa aşağıdaki başlatma kaybolurdu.
             try await client.stopAndWait([id.native])
-            let paths = TransmissionMapper.detail(from: torrent).files.map(\.path)
+            // Hedefin diski takılı değil (madde 67): adlar orada denetlenemez. Torrent hazırlık klasöründe durur ve diski
+            // bekler; disk gelince denetim yeniden yapılır.
+            let candidates = [directory] + (record.finalDirectory.map { [URL(fileURLWithPath: $0, isDirectory: true)] } ?? [])
+            refreshDiskMounts()
+            if let wait = candidates.lazy.compactMap({ self.missingDiskWait(for: $0) }).first {
+                markWaiting(id, wait)
+                saveRecords(force: true)
+                return .waiting
+            }
+            let files = TransmissionMapper.detail(from: torrent).files
+            let paths = files.map(\.path)
             guard let top = TorrentNames.topLevel(of: paths) else { return .waiting }
             var renamed: NameCheckOutcome.Renamed?
             // Yarım indirme klasöründe inecek torrentin adı hem orada hem bitince taşınacağı hedefte denetlenir (madde 22).
@@ -195,7 +207,19 @@ extension AppModel {
             recordsDirty = true
             // Klasör izni yoksa (motor meşgul) torrent bekler; izin gelince "Hemen başlat" seçiliyse başlar.
             if await prepareFolderAccess(placement, for: .transmission) {
-                if check.starts { try await transmission.client?.start([id.native]) }
+                if check.starts {
+                    // Başlamadan önce boş alan (madde 67): seçilen dosyaların boyutu hedefin boş alanına ve payına sığmıyorsa
+                    // torrent başlamaz, yer açılınca başlar.
+                    if var placed = records[id] {
+                        placed.totalBytes = placed.totalBytes ?? files.filter(\.isWanted).map(\.length).saturatingSum()
+                        if let wait = diskWaitBeforeStart(placed) {
+                            records[id]?.totalBytes = placed.totalBytes
+                            markWaiting(id, wait)
+                        } else {
+                            try await transmission.client?.start([id.native])
+                        }
+                    }
+                }
             } else {
                 records[id]?.note = .waitingForFolderAccess
                 records[id]?.staysPausedAfterFolderAccess = !check.starts

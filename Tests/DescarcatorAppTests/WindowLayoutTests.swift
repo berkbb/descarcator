@@ -828,7 +828,7 @@ enum WindowLayoutHarness {
             }
             // Hiç aktarım yok: her tıklama süzgeci seçer, vurgu izler, ayrıntı alanı değişir.
             var previous = detailImage(window, sidebar: sidebar)
-            for (index, filter) in TransferFilter.allCases.enumerated().dropFirst() + [(0, .all)] {
+            for (index, filter) in TransferFilter.alwaysShown.enumerated().dropFirst() + [(0, .all)] {
                 click(sidebar, row: allRow + index)
                 settle(window)
                 guard model.sidebarSelection == .filter(filter) else {
@@ -844,7 +844,7 @@ enum WindowLayoutHarness {
             }
             // Seçim koddan değişince (ör. "Tüm Aktarımları Göster") vurgu da izler.
             model.injectForPreview([Transfer(id: TransferID(engine: .aria2, native: "p"), name: "paused.iso", status: .paused)])
-            for (index, filter) in TransferFilter.allCases.enumerated().reversed() {
+            for (index, filter) in TransferFilter.alwaysShown.enumerated().reversed() {
                 model.sidebarSelection = .filter(filter)
                 settle(window)
                 guard sidebar.selectedRow == allRow + index else { return fail(12, "highlight \(sidebar.selectedRow) for set \(filter)") }

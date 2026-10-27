@@ -45,6 +45,11 @@
 "menuVerify" = "Yerel Veriyi Doğrula";
 "menuReannounce" = "İzleyicilerden Yeni Eş İste";
 "menuMoveData" = "Verileri Başka Klasöre Taşı…";
+"menuDownloadElsewhere" = "Başka Klasöre İndir…";
+"downloadElsewhereConflictTitle" = "Seçilen klasörde aynı adlı bir öğe var";
+"downloadElsewhereConflictMessage" = "“%@” bu klasörde zaten var ve üzerine yazılmaz. Başka bir klasör seçin.";
+"downloadElsewhereMissingMessage" = "Seçilen klasörün diski takılı değil. Başka bir klasör seçin.";
+"toastDownloadElsewhere" = "“%@” yeni klasöre indiriliyor";
 "panelOpenTorrent" = "Aç";
 "toolbarAddLinks" = "Bağlantı Ekle";
 "toolbarOpenTorrent" = "Torrent Aç";
@@ -63,6 +68,7 @@
 "filterPaused" = "Duraklatıldı";
 "filterCompleted" = "Bitti";
 "filterFailed" = "Hatalı";
+"filterWaitingForDisk" = "Disk Bekleyenler";
 "sidebarNearby" = "Bu ağda";
 "nearbyFind" = "Ağdaki Sunucuları Bul";
 "nearbySearching" = "Aranıyor…";
@@ -94,6 +100,11 @@
 "statusCompleted" = "Bitti";
 "statusFailed" = "Hata";
 "statusStopped" = "Durduruldu";
+"statusWaitingForDisk" = "Disk bekleniyor";
+"diskWaitMissing" = "“%@” diski bekleniyor";
+"diskWaitSpace" = "Boş alan bekleniyor (gereken %1$@, boş %2$@)";
+"diskWaitSpaceUnknown" = "“%1$@” diskinde boş alan bekleniyor (boş %2$@)";
+"diskWaitHelp" = "Disk takılınca ya da yeterli yer açılınca aktarım kendiliğinden sürer.";
 "progressOf" = "%1$@ / %2$@";
 "progressRemaining" = "%@ kaldı";
 "progressPeers" = "Eş: %ld";
@@ -104,6 +115,7 @@
 "noteWaitingForFolderAccess" = "Klasörüne yazma izni bekleniyor: motorun süren aktarımları bitince motor bu klasöre izinle yeniden başlatılır ve aktarım başlar.";
 "noteQueuedToSeed" = "Gönderim sırasında bekliyor";
 "noteStalled" = "Durgun: bir süredir veri gelip gitmiyor, sırada yer tutmuyor";
+"notePausedWhileWaitingForDisk" = "Diski beklerken duraklatıldı; sürdürünce disk yeniden denetlenir.";
 "detailNoSelection" = "Ayrıntıları görmek için bir aktarım seçin.";
 "detailEngine" = "Motor";
 "detailDirection" = "Yön";
@@ -475,6 +487,9 @@
 "notifyFinishedTitle" = "İndirme bitti";
 "notifyUploadedTitle" = "Yükleme bitti";
 "notifyFailedTitle" = "Aktarım başarısız";
+"notifyNoSpaceTitle" = "“%@” diskinde yer yok";
+"notifyDiskResumedTitle" = "“%@” diskinde aktarım sürüyor";
+"notifyDiskTransfers" = "Aktarım: %ld";
 "toastAdded" = "Eklendi: %ld";
 "toastDuplicate" = "Zaten listede: %ld";
 "toastCopied" = "Bağlantı kopyalandı";
@@ -820,6 +835,8 @@
 "emptyCompletedMessage" = "Biten indirmeler ve yüklemeler burada görünür.";
 "emptyFailedTitle" = "Hatalı aktarım yok";
 "emptyFailedMessage" = "Hatayla duran aktarımlar burada görünür; buradan yeniden deneyebilirsiniz.";
+"emptyWaitingForDiskTitle" = "Disk bekleyen aktarım yok";
+"emptyWaitingForDiskMessage" = "Diski çıkarılan ya da dolan indirmeler burada bekler ve disk takılınca ya da yer açılınca kendiliğinden sürer.";
 "emptySearchTitle" = "“%@” için sonuç yok";
 "emptySearchMessage" = "“%@” listesinde bu aramayla eşleşen aktarım yok.";
 "emptyShowAll" = "Tüm Aktarımları Göster";

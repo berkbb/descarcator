@@ -81,14 +81,16 @@ public enum LKey: String, CaseIterable, Sendable {
     case menuTransfer, menuResume, menuPause, menuResumeAll, menuPauseAll, menuRetry, menuResumeNow, menuQueue
     case menuMoveTop, menuMoveUp, menuMoveDown, menuMoveBottom, menuReveal, menuCopySource, menuRemove
     case menuRemoveAndTrash, menuRemoveCompleted, menuClearAll, menuClearFilter, menuClearHelp, menuClearFilterHelp
-    case menuInspector, menuWebsite, menuEngineWebsite, menuVerify, menuReannounce, menuMoveData, panelOpenTorrent
+    case menuInspector, menuWebsite, menuEngineWebsite, menuVerify, menuReannounce, menuMoveData
+    case menuDownloadElsewhere, downloadElsewhereConflictTitle, downloadElsewhereConflictMessage
+    case downloadElsewhereMissingMessage, toastDownloadElsewhere, panelOpenTorrent
     // Araç çubuğu
     case toolbarAddLinks, toolbarOpenTorrent, toolbarNewConnection, toolbarResume, toolbarPause, toolbarRemove
     case toolbarInspector, statusBarDownload, statusBarUpload
     // Kenar çubuğu
     case sidebarTransfers, sidebarConnections, filterAll, filterDownloading, filterSeeding, filterPaused
-    case filterCompleted, filterFailed, sidebarNearby, nearbyFind, nearbySearching, nearbyNoneFound
-    case nearbyListeningHelp, nearbyStop, nearbyHelp, nearbyResolveFailed
+    case filterCompleted, filterFailed, filterWaitingForDisk, sidebarNearby, nearbyFind, nearbySearching
+    case nearbyNoneFound, nearbyListeningHelp, nearbyStop, nearbyHelp, nearbyResolveFailed
     // Karşılama
     case welcomeTitle, welcomeSubtitle, welcomeDropHint
     // Motorlar
@@ -96,9 +98,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case engineStopped, engineFailed, engineRestart, engineStoppedUnexpectedly
     // Aktarım durumu
     case statusQueued, statusFetchingMetadata, statusChecking, statusDownloading, statusUploading, statusSeeding
-    case statusPaused, statusCompleted, statusFailed, statusStopped, progressOf, progressRemaining, progressPeers
+    case statusPaused, statusCompleted, statusFailed, statusStopped, statusWaitingForDisk, diskWaitMissing
+    case diskWaitSpace, diskWaitSpaceUnknown, diskWaitHelp, progressOf, progressRemaining, progressPeers
     case progressRatio, noteInterrupted, noteMissingInEngine, noteRestartsCurrentFile, noteWaitingForFolderAccess
-    case noteQueuedToSeed, noteStalled
+    case noteQueuedToSeed, noteStalled, notePausedWhileWaitingForDisk
     // Ayrıntılar
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
@@ -184,8 +187,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case encryptTitle, encryptMessage, encryptButton, encryptDecline, decryptTitle, decryptMessage, decryptButton
     case encryptedTitle, encryptedMessage
     // Bildirimler
-    case notifyFinishedTitle, notifyUploadedTitle, notifyFailedTitle, toastAdded, toastDuplicate, toastCopied
-    case toastDefaultApp, quitConfirmTitle, quitConfirmMessage, quitConfirmButton, quitConfirmSuppress
+    case notifyFinishedTitle, notifyUploadedTitle, notifyFailedTitle, notifyNoSpaceTitle, notifyDiskResumedTitle
+    case notifyDiskTransfers, toastAdded, toastDuplicate, toastCopied, toastDefaultApp, quitConfirmTitle
+    case quitConfirmMessage, quitConfirmButton, quitConfirmSuppress
     // Hatalar
     case errorTitle, errorAddTitle, errorEngineNotFound, errorEngineLaunch, errorEngineNotResponding
     case errorSandboxUnavailable, errorSandboxFailed, sandboxFailedTitle, sandboxFailedMessage, sandboxRunWithout
@@ -267,8 +271,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case removeAskTrashButton, toastCleared, toastMovedData, toastSeedingFinishedRemoved
     case toastSeedingFinishedRemovedMany, emptyAllTitle, emptyAllMessage, emptyActiveTitle, emptyActiveMessage
     case emptySeedingTitle, emptySeedingMessage, emptyPausedTitle, emptyPausedMessage, emptyCompletedTitle
-    case emptyCompletedMessage, emptyFailedTitle, emptyFailedMessage, emptySearchTitle, emptySearchMessage
-    case emptyShowAll, emptyClearSearch
+    case emptyCompletedMessage, emptyFailedTitle, emptyFailedMessage, emptyWaitingForDiskTitle
+    case emptyWaitingForDiskMessage, emptySearchTitle, emptySearchMessage, emptyShowAll, emptyClearSearch
     // Tarayıcı: arama
     case searchPromptBrowser, browserViewOptions, browserShowHidden, browserSearchSubfolders
     case browserSearchSubfoldersHelp, browserSearching, browserSearchTruncated, browserNoMatchesTitle

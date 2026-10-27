@@ -21,8 +21,10 @@ extension AppModel {
     /// Bitip yarım klasörde bekleyen torrentleri hedeflerine taşır (her yenilemede; taşıma sürerken yeniden başlatılmaz).
     func moveFinishedFromIncompleteFolder(live: [TransferID: Transfer]) {
         for (id, record) in records where record.finalDirectory != nil && record.nameCheck == nil && !movingTransfers.contains(id) {
-            guard let transfer = live[id], transfer.status.isDone, let final = record.finalDirectory else { continue }
+            guard let transfer = live[id], transfer.status.isDone, record.diskWait == nil, let final = record.finalDirectory else { continue }
             let target = URL(fileURLWithPath: final, isDirectory: true)
+            // Hedefin diski takılı değil (madde 67): veri yarım klasörde kalır, disk gelince taşınır.
+            if isOnMissingDisk(target) { continue }
             Task { await moveTorrentData(id, to: target, choice: .keepBoth, automatic: true) }
         }
     }
