@@ -1,0 +1,7 @@
+/* AppShortcuts */
+"Add a link to ${applicationName}" = "Add a link to ${applicationName}";
+"Download a link with ${applicationName}" = "Download a link with ${applicationName}";
+"Pause all downloads in ${applicationName}" = "Pause all downloads in ${applicationName}";
+"Pause ${applicationName}" = "Pause ${applicationName}";
+"Resume all downloads in ${applicationName}" = "Resume all downloads in ${applicationName}";
+"Resume ${applicationName}" = "Resume ${applicationName}";

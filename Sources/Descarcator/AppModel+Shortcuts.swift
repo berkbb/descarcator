@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import DescarcatorCore
+import Foundation
+
+/// Kestirmeler ve Siri (madde 6): "Bağlantı Ekle", "Tümünü Duraklat", "Tümünü Sürdür". Eylemler (`AppIntents.swift`)
+/// yalnızca buradaki işlevleri çağırır; uygulamanın kendi yolları kullanılır: bağlantılar Finder'dan açılan bir magnet
+/// bağlantısı gibi (`open`) ekleme penceresinden ya da doğrudan `add` ile, aynı doğrulama, karantina, yineleme denetimi ve
+/// klasör izni akışıyla eklenir; duraklatma ve sürdürme Aktarımlar menüsünün Tümünü Duraklat / Tümünü Sürdür'üdür.
+///
+/// Girdiye güvenilmez (her yerel otomasyon bir kestirmeyi çalıştırabilir): yalnızca http, https, ftp ve magnet kabul
+/// edilir, klasör `ShortcutInput.folderIsAcceptable`'dan geçmelidir; yanıtlar bağlantıyı değil, kimlik bilgisi taşımayan
+/// adını söyler (`ShortcutInput.displayName`).
+enum ShortcutActions {
+    /// Testlerin modeli; uygulamada `AppModel.shared`.
+    static var modelOverride: AppModel?
+    /// Motorların açılışı en çok bu kadar beklenir (motor başına üç deneme × 20 sn hazır olma süresi ve pay).
+    static let launchTimeout: Duration = .seconds(90)
+
+    /// Kestirmenin kullanıcıya söylediği hata (bağlantıyı içermez).
+    struct Failure: Error, CustomStringConvertible, Equatable {
+        let message: String
+        var description: String { message }
+    }
+
+    /// Eylemin modeli. Uygulama dışında (test paketi) yalnızca testin verdiği model kullanılır.
+    static func model() throws -> AppModel {
+        if let modelOverride { return modelOverride }
+        guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else {
+            throw Failure(message: AppSettings.shared.t(.intentErrorNotRunning))
+        }
+        return AppModel.shared
+    }
+
+    /// Bağlantı Ekle. - Returns: Kestirmenin göstereceği yanıt.
+    static func addLink(_ text: String, folder: URL?, model: AppModel) async throws -> String {
+        let settings = model.settings
+        let link: ClassifiedLink
+        switch ShortcutInput.link(text) {
+        case .success(let classified): link = classified
+        case .failure(.empty): throw Failure(message: settings.t(.intentErrorEmptyLink))
+        case .failure(.unsupported): throw Failure(message: settings.t(.intentErrorUnsupportedLink))
+        }
+        if let folder, !ShortcutInput.folderIsAcceptable(folder, home: FileManager.default.homeDirectoryForCurrentUser,
+                                                         trustedFolders: model.trustedDownloadFolders) {
+            throw Failure(message: settings.t(.intentErrorFolder))
+        }
+        try await waitForEngines(model)
+        let name = ShortcutInput.displayName(of: link)
+        switch await model.addFromShortcut(link, folder: folder.map { EngineSandbox.resolved($0) }) {
+        case .added: return settings.t(.intentAdded, name)
+        case .inAddWindow: return settings.t(.intentInAddWindow, name)
+        case .duplicate: return settings.t(.intentDuplicate, name)
+        case .failed: throw Failure(message: settings.t(.intentErrorAddFailed))
+        }
+    }
+
+    /// Tümünü Duraklat.
+    static func pauseAll(model: AppModel) async throws -> String {
+        try await waitForEngines(model)
+        return model.settings.t(.intentPaused, await model.pauseAllNow())
+    }
+
+    /// Tümünü Sürdür.
+    static func resumeAll(model: AppModel) async throws -> String {
+        try await waitForEngines(model)
+        return model.settings.t(.intentResumed, await model.resumeAllNow())
+    }
+
+    /// Uygulama kestirme için yeni açıldıysa motorlar başlayana kadar beklenir; hiçbiri çalışmıyorsa söylenir.
+    static func waitForEngines(_ model: AppModel) async throws {
+        guard await model.waitForLaunch(timeout: launchTimeout), !model.isTerminating,
+              EngineKind.allCases.contains(where: { model.engineStates[$0]?.isRunning == true }) else {
+            throw Failure(message: model.settings.t(.intentErrorNotRunning))
+        }
+    }
+}
+
+extension AppModel {
+    /// Kestirmeden eklenen bir bağlantının sonucu.
+    enum ShortcutAddOutcome: Equatable {
+        case added, duplicate, inAddWindow, failed
+    }
+
+    /// Kullanıcının kendi seçtiği indirme klasörleri: varsayılan klasör ve etiket gruplarının klasörleri.
+    var trustedDownloadFolders: [URL] {
+        [settings.downloadDirectory] + settings.labelGroups.compactMap(\.folderURL)
+    }
+
+    /// Açılış bitene kadar bekler (gerekirse açılışı başlatır). - Returns: Süre dolmadan bitti.
+    func waitForLaunch(timeout: Duration) async -> Bool {
+        if !launchFinished { Task { await launch() } }
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: timeout)
+        while !launchFinished {
+            guard clock.now < deadline, !isTerminating else { return false }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return true
+    }
+
+    /// Kestirmenin bağlantısı Finder'dan açılan bir bağlantı gibi eklenir (`open` ile aynı kurallar): ana pencere öne gelir,
+    /// kenar çubuğunda seçili etiket ve grubun klasörü uygulanır, "Ekleme penceresini göster" açıksa magnet bağlantıları
+    /// ekleme penceresine gider; öbürleri `add` ile (klasör izni, ad denetimi, karantina ve yineleme denetimiyle) eklenir.
+    func addFromShortcut(_ link: ClassifiedLink, folder: URL?) async -> ShortcutAddOutcome {
+        presentMainWindow()
+        let label = currentSidebarLabel
+        if link.kind == .magnet, settings.showAddTorrentWindow {
+            return beginAddTorrents([link], folder: folder).isEmpty ? .inAddWindow : .failed
+        }
+        let directory = folder ?? downloadFolder(forLabel: label) ?? settings.downloadDirectory
+        let summary = await addCounting([link], directory: directory, labels: label.map { [$0] } ?? [])
+        if summary.added > 0 { return .added }
+        if summary.duplicates > 0 { return .duplicate }
+        return .failed
+    }
+}

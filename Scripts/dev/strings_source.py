@@ -1159,6 +1159,26 @@ GROUPS = [
 ("verificationFailed", "Doğrulama yapılamadı: %@", "Verification could not run: %@", "Verificarea nu a putut rula: %@"),
 ("settingsLabelsNote", "Bir etiketle eklenen bağlantılar ve torrentler grubun klasörüne iner. Torrentlerin etiketlerini Transmission saklar; öbür aktarımlarınkini Descarcator. Grubu kaldırmak etiketi aktarımlardan kaldırmaz.", "Links and torrents added with a label go into the group's folder. Transmission keeps the labels of torrents; Descarcator keeps those of other transfers. Removing a group does not remove its label from the transfers.", "Linkurile și torrentele adăugate cu o etichetă ajung în dosarul grupului. Transmission păstrează etichetele torrentelor; Descarcator le păstrează pe ale celorlalte transferuri. Eliminarea unui grup nu elimină eticheta din transferuri."),
 ]),
+("Kestirmeler ve Finder hizmeti", [
+("intentAddLinkTitle", "Bağlantı Ekle", "Add Link", "Adaugă link"),
+("intentAddLinkDescription", "Descarcator'a bir indirme ya da magnet bağlantısı ekler. http, https, ftp ve magnet bağlantıları kabul edilir; Descarcator öne gelir.", "Adds a download or magnet link to Descarcator. http, https, ftp and magnet links are accepted; Descarcator comes to the front.", "Adaugă în Descarcator un link de descărcare sau magnet. Sunt acceptate linkuri http, https, ftp și magnet; Descarcator trece în prim-plan."),
+("intentLinkParameter", "Bağlantı", "Link", "Legătură"),
+("intentFolderParameter", "İndirme klasörü", "Download folder", "Dosar de descărcare"),
+("intentPauseAllTitle", "Tüm Aktarımları Duraklat", "Pause All Transfers", "Întrerupe toate transferurile"),
+("intentPauseAllDescription", "Descarcator'daki bütün indirmeleri, gönderimleri ve sunucu aktarımlarını duraklatır.", "Pauses every download, seed and server transfer in Descarcator.", "Întrerupe toate descărcările, partajările și transferurile cu servere din Descarcator."),
+("intentResumeAllTitle", "Tüm Aktarımları Sürdür", "Resume All Transfers", "Reia toate transferurile"),
+("intentResumeAllDescription", "Descarcator'da duraklatılmış bütün aktarımları sürdürür. Klasör izni bekleyenler izin gelince başlar.", "Resumes every paused transfer in Descarcator. Transfers waiting for folder access start when access is granted.", "Reia toate transferurile întrerupte din Descarcator. Cele care așteaptă accesul la dosar pornesc când îl primesc."),
+("intentAdded", "Eklendi: %@", "Added: %@", "Adăugat: %@"),
+("intentInAddWindow", "Ekleme penceresinde: %@", "In the add window: %@", "În fereastra de adăugare: %@"),
+("intentDuplicate", "Zaten listede: %@", "Already in the list: %@", "Deja în listă: %@"),
+("intentPaused", "Duraklatılan aktarım: %ld", "Transfers paused: %ld", "Transferuri întrerupte: %ld"),
+("intentResumed", "Sürdürülen aktarım: %ld", "Transfers resumed: %ld", "Transferuri reluate: %ld"),
+("intentErrorEmptyLink", "Bağlantı boş.", "The link is empty.", "Legătura este goală."),
+("intentErrorUnsupportedLink", "Yalnızca tek bir http, https, ftp ya da magnet bağlantısı eklenebilir.", "Only a single http, https, ftp or magnet link can be added.", "Se poate adăuga doar o singură legătură http, https, ftp sau magnet."),
+("intentErrorFolder", "Bu klasöre indirilemez: var olan, korunmayan bir klasör seçin (ör. İndirilenler).", "Cannot download into this folder: choose an existing folder that is not protected (for example Downloads).", "Nu se poate descărca în acest dosar: alegeți un dosar existent, neprotejat (de exemplu Descărcări)."),
+("intentErrorNotRunning", "Descarcator'ın motorları çalışmıyor.", "Descarcator's engines are not running.", "Motoarele Descarcator nu rulează."),
+("intentErrorAddFailed", "Bağlantı eklenemedi; nedeni Descarcator'da gösteriliyor.", "The link could not be added; Descarcator shows why.", "Legătura nu a putut fi adăugată; Descarcator arată motivul."),
+]),
 ]
 
 INFO_PLIST = {
@@ -1175,3 +1195,14 @@ INFO_PLIST = {
            ("NSHumanReadableCopyright", "Babadogan Tech and Edu. GPL-3.0-or-later. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood și alții."),
            ("BitTorrent Document", "Document BitTorrent"), ("Metalink Document", "Document Metalink"), ("Magnet Link", "Link magnet")],
 }
+
+# Siri ve Spotlight kestirmelerinin cümleleri (madde 6): anahtar, Sources/Descarcator/AppIntents.swift'teki İngilizce
+# cümledir; her çeviri "${applicationName}" içermelidir. Resources/<dil>.lproj/AppShortcuts.strings'e yazılır.
+APP_SHORTCUTS = [
+("Add a link to ${applicationName}", "${applicationName} uygulamasına bağlantı ekle", "Add a link to ${applicationName}", "Adaugă o legătură în ${applicationName}"),
+("Download a link with ${applicationName}", "${applicationName} ile bağlantı indir", "Download a link with ${applicationName}", "Descarcă o legătură cu ${applicationName}"),
+("Pause all downloads in ${applicationName}", "${applicationName} indirmelerini duraklat", "Pause all downloads in ${applicationName}", "Întrerupe toate descărcările din ${applicationName}"),
+("Pause ${applicationName}", "${applicationName} uygulamasını duraklat", "Pause ${applicationName}", "Întrerupe ${applicationName}"),
+("Resume all downloads in ${applicationName}", "${applicationName} indirmelerini sürdür", "Resume all downloads in ${applicationName}", "Reia toate descărcările din ${applicationName}"),
+("Resume ${applicationName}", "${applicationName} uygulamasını sürdür", "Resume ${applicationName}", "Reia ${applicationName}"),
+]

@@ -330,4 +330,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case notifyVerifyFailedTitle, detailVerification, verificationRunning, verificationPieces, verificationChecksum
     case verificationSizes, verificationDamagedBytes, verificationDamagedFiles, verificationUnavailable
     case verificationFailed, settingsLabelsNote
+    // Kestirmeler ve Finder hizmeti
+    case intentAddLinkTitle, intentAddLinkDescription, intentLinkParameter, intentFolderParameter, intentPauseAllTitle
+    case intentPauseAllDescription, intentResumeAllTitle, intentResumeAllDescription, intentAdded, intentInAddWindow
+    case intentDuplicate, intentPaused, intentResumed, intentErrorEmptyLink, intentErrorUnsupportedLink
+    case intentErrorFolder, intentErrorNotRunning, intentErrorAddFailed
 }

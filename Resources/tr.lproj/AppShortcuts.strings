@@ -1,0 +1,7 @@
+/* AppShortcuts */
+"Add a link to ${applicationName}" = "${applicationName} uygulamasına bağlantı ekle";
+"Download a link with ${applicationName}" = "${applicationName} ile bağlantı indir";
+"Pause all downloads in ${applicationName}" = "${applicationName} indirmelerini duraklat";
+"Pause ${applicationName}" = "${applicationName} uygulamasını duraklat";
+"Resume all downloads in ${applicationName}" = "${applicationName} indirmelerini sürdür";
+"Resume ${applicationName}" = "${applicationName} uygulamasını sürdür";

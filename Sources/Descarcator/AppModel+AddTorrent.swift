@@ -97,13 +97,14 @@ extension AppModel {
     /// Açılan .torrent dosyalarını ve magnet bağlantılarını pencerenin sırasına ekler.
     /// - Returns: Okunamayan .torrent dosyaları; doğrudan eklenir (daemon kendisi denetler ve hatasını söyler).
     /// - Parameter usesSidebarLabel: İzleme klasöründen gelenler (madde 19) kenar çubuğunun etiketini almaz.
+    /// - Parameter folder: Kestirmenin verdiği klasör (madde 6); verilmezse etiketin ya da varsayılan klasör.
     @discardableResult
-    func beginAddTorrents(_ links: [ClassifiedLink], usesSidebarLabel: Bool = true) -> [ClassifiedLink] {
+    func beginAddTorrents(_ links: [ClassifiedLink], usesSidebarLabel: Bool = true, folder: URL? = nil) -> [ClassifiedLink] {
         var items: [PendingTorrent] = []
         var unreadable: [ClassifiedLink] = []
         // Kenar çubuğunda bir etiket seçiliyse torrentler o etiketi ve grubun klasörünü alır (madde 21).
         let label = usesSidebarLabel ? currentSidebarLabel : nil
-        let destination = downloadFolder(forLabel: label) ?? settings.downloadDirectory
+        let destination = folder ?? downloadFolder(forLabel: label) ?? settings.downloadDirectory
         for link in links {
             switch link.kind {
             case .torrentFile:

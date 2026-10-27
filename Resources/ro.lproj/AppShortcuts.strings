@@ -1,0 +1,7 @@
+/* AppShortcuts */
+"Add a link to ${applicationName}" = "Adaugă o legătură în ${applicationName}";
+"Download a link with ${applicationName}" = "Descarcă o legătură cu ${applicationName}";
+"Pause all downloads in ${applicationName}" = "Întrerupe toate descărcările din ${applicationName}";
+"Pause ${applicationName}" = "Întrerupe ${applicationName}";
+"Resume all downloads in ${applicationName}" = "Reia toate descărcările din ${applicationName}";
+"Resume ${applicationName}" = "Reia ${applicationName}";

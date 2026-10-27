@@ -463,6 +463,9 @@ final class AppModel {
     var restartNoticeVisible = false
 
     @ObservationIgnored private var launched = false
+    /// Açılışın motor kısmı bitti (motorlar başladı ya da başlayamadı, bekleyen açılışlar işlendi); kestirmeler (madde 6) bunu
+    /// bekler.
+    @ObservationIgnored private(set) var launchFinished = false
     /// Açılışta üç motor başlatıldı (kum havuzu hataları ondan sonra tek tek gösterilir).
     @ObservationIgnored private var launchedEngines = false
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
@@ -569,6 +572,7 @@ final class AppModel {
         let opens = pendingOpens
         pendingOpens = []
         open(opens)
+        launchFinished = true
         // İzleme klasörü (madde 19) motorlar hazırken başlar: klasörde bekleyen dosyalar da eklenir.
         startWatchFolder()
         presentConfigEncryptionNotices()
@@ -1110,6 +1114,18 @@ final class AppModel {
     @discardableResult
     /// - Parameter labels: Eklenen aktarımların etiketleri (madde 21).
     func add(_ links: [ClassifiedLink], directory: URL, labels: [String] = []) async -> [ClassifiedLink] {
+        await addCounting(links, directory: directory, labels: labels).failed
+    }
+
+    /// Bir eklemenin sonucu: eklenenler, zaten listede olanlar ve eklenemeyenler.
+    struct AddSummary {
+        var added = 0
+        var duplicates = 0
+        var failed: [ClassifiedLink] = []
+    }
+
+    /// `add` ile aynı; sonucu sayılarla verir (kestirmeler, madde 6).
+    func addCounting(_ links: [ClassifiedLink], directory: URL, labels: [String] = []) async -> AddSummary {
         let labels = TransferLabels.normalized(labels)
         var failed: [ClassifiedLink] = []
         var added = 0
@@ -1184,7 +1200,7 @@ final class AppModel {
         }
         saveRecords(force: true)
         await refresh()
-        return failed
+        return AddSummary(added: added, duplicates: duplicates, failed: failed)
     }
 
     /// Bağlantının motoru (desteklenmeyen bağlantılarda nil).
@@ -1309,39 +1325,42 @@ final class AppModel {
     }
 
     func resume(_ ids: Set<TransferID>) {
-        Task {
-            for transfer in transfers where ids.contains(transfer.id) && Self.canResume(transfer) {
-                do {
-                    switch transfer.engine {
-                    case .aria2:
-                        if transfer.status == .failed {
-                            try await retryAria2(transfer)
-                        } else if await !mustWaitForFolderAccess(transfer) {
-                            try await aria2.client?.unpause(transfer.id.native)
-                        }
-                    case .transmission:
-                        // Elle sürdürülen torrent klasör izni gelince başlar.
-                        records[transfer.id]?.staysPausedAfterFolderAccess = false
-                        if records[transfer.id]?.nameCheck != nil {
-                            // Bilgisini bekleyen magnet hazırlık klasöründe başlar; adları denetlenince de başlatılır.
-                            records[transfer.id]?.nameCheck?.starts = true
-                            recordsDirty = true
-                            try await transmission.client?.start([transfer.id.native])
-                        } else if await !mustWaitForFolderAccess(transfer) {
-                            try await transmission.client?.start([transfer.id.native])
-                        }
-                    case .rclone:
-                        records[transfer.id]?.status = .queued
-                        records[transfer.id]?.errorMessage = nil
-                        records[transfer.id]?.note = nil
-                        recordsDirty = true
+        Task { await resumeTransfers(ids) }
+    }
+
+    /// Sürdürür ve yenilemeyi bekler.
+    func resumeTransfers(_ ids: Set<TransferID>) async {
+        for transfer in transfers where ids.contains(transfer.id) && Self.canResume(transfer) {
+            do {
+                switch transfer.engine {
+                case .aria2:
+                    if transfer.status == .failed {
+                        try await retryAria2(transfer)
+                    } else if await !mustWaitForFolderAccess(transfer) {
+                        try await aria2.client?.unpause(transfer.id.native)
                     }
-                } catch {
-                    showToast(settings.engineError(error), systemImage: "exclamationmark.triangle")
+                case .transmission:
+                    // Elle sürdürülen torrent klasör izni gelince başlar.
+                    records[transfer.id]?.staysPausedAfterFolderAccess = false
+                    if records[transfer.id]?.nameCheck != nil {
+                        // Bilgisini bekleyen magnet hazırlık klasöründe başlar; adları denetlenince de başlatılır.
+                        records[transfer.id]?.nameCheck?.starts = true
+                        recordsDirty = true
+                        try await transmission.client?.start([transfer.id.native])
+                    } else if await !mustWaitForFolderAccess(transfer) {
+                        try await transmission.client?.start([transfer.id.native])
+                    }
+                case .rclone:
+                    records[transfer.id]?.status = .queued
+                    records[transfer.id]?.errorMessage = nil
+                    records[transfer.id]?.note = nil
+                    recordsDirty = true
                 }
+            } catch {
+                showToast(settings.engineError(error), systemImage: "exclamationmark.triangle")
             }
-            await refresh()
         }
+        await refresh()
     }
 
     /// Kum havuzu aktarımın klasörüne henüz yazdırmıyor ve motor meşgul: aktarım duraklatılmış kalır, klasör izni bekler
@@ -1371,36 +1390,50 @@ final class AppModel {
     }
 
     func pauseAll() {
-        Task {
-            try? await aria2.client?.pauseAll()
-            try? await transmission.client?.stop(nil)
-            pause(Set(transfers.filter { $0.engine == .rclone && Self.canPause($0) }.map(\.id)))
-            await refresh()
-        }
+        Task { await pauseAllNow() }
+    }
+
+    /// Tümünü Duraklat; bitince yenilemeyi bekler. - Returns: Duraklatılabilir durumdaki aktarımların sayısı.
+    @discardableResult
+    func pauseAllNow() async -> Int {
+        let count = transfers.filter(Self.canPause).count
+        try? await aria2.client?.pauseAll()
+        try? await transmission.client?.stop(nil)
+        await pauseNow(Set(transfers.filter { $0.engine == .rclone && Self.canPause($0) }.map(\.id)))
+        await refresh()
+        return count
     }
 
     func resumeAll() {
-        Task {
-            // Klasör izni bekleyen aktarımlar duraklatılmış kalır (motor onlara henüz yazamaz).
-            let waiting = Set(records.values.filter { $0.note == .waitingForFolderAccess }.map(\.id))
-            // Bilgisini bekleyen magnetler de: adları denetlenince başlarlar.
-            for id in records.keys where records[id]?.nameCheck != nil { records[id]?.nameCheck?.starts = true }
-            if waiting.contains(where: { $0.engine == .aria2 }) {
-                for transfer in transfers where transfer.engine == .aria2 && transfer.status == .paused && !waiting.contains(transfer.id) {
-                    try? await aria2.client?.unpause(transfer.id.native)
-                }
-            } else {
-                try? await aria2.client?.unpauseAll()
+        Task { await resumeAllNow() }
+    }
+
+    /// Tümünü Sürdür; bitince yenilemeyi bekler. - Returns: Sürdürülen aktarımların sayısı (klasör izni bekleyenler hariç).
+    @discardableResult
+    func resumeAllNow() async -> Int {
+        // Klasör izni bekleyen aktarımlar duraklatılmış kalır (motor onlara henüz yazamaz).
+        let waiting = Set(records.values.filter { $0.note == .waitingForFolderAccess }.map(\.id))
+        let count = transfers.filter { transfer in
+            !waiting.contains(transfer.id)
+                && (transfer.status == .paused || (transfer.engine == .transmission && transfer.status == .completed))
+        }.count
+        // Bilgisini bekleyen magnetler de: adları denetlenince başlarlar.
+        for id in records.keys where records[id]?.nameCheck != nil { records[id]?.nameCheck?.starts = true }
+        if waiting.contains(where: { $0.engine == .aria2 }) {
+            for transfer in transfers where transfer.engine == .aria2 && transfer.status == .paused && !waiting.contains(transfer.id) {
+                try? await aria2.client?.unpause(transfer.id.native)
             }
-            if waiting.contains(where: { $0.engine == .transmission }) {
-                let hashes = transfers.filter { $0.engine == .transmission && !waiting.contains($0.id) }.map(\.id.native)
-                if !hashes.isEmpty { try? await transmission.client?.start(hashes) }
-            } else {
-                try? await transmission.client?.start(nil)
-            }
-            resume(Set(transfers.filter { $0.engine == .rclone && $0.status == .paused }.map(\.id)))
-            await refresh()
+        } else {
+            try? await aria2.client?.unpauseAll()
         }
+        if waiting.contains(where: { $0.engine == .transmission }) {
+            let hashes = transfers.filter { $0.engine == .transmission && !waiting.contains($0.id) }.map(\.id.native)
+            if !hashes.isEmpty { try? await transmission.client?.start(hashes) }
+        } else {
+            try? await transmission.client?.start(nil)
+        }
+        await resumeTransfers(Set(transfers.filter { $0.engine == .rclone && $0.status == .paused }.map(\.id)))
+        return count
     }
 
     /// Seçilenleri listeden kaldırır; `trashData` ise indirilen verileri Çöp Sepeti'ne taşır (yüklemelerde yerel

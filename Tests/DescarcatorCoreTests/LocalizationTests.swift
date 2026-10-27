@@ -53,7 +53,7 @@ func translationsAreNotEnglishFallbacks(code: String) throws {
 @Test func eachSupportedLanguageHasDedicatedFiles() throws {
     var infoKeys: [Set<String>] = []
     for code in AppLanguage.supportedCodes {
-        for name in ["Localizable", "InfoPlist"] {
+        for name in ["Localizable", "InfoPlist", "AppShortcuts"] {
             let url = resources.appendingPathComponent("\(code).lproj/\(name).strings")
             #expect(FileManager.default.fileExists(atPath: url.path), "\(code).lproj/\(name).strings")
         }
@@ -99,4 +99,49 @@ func translationsAreNotEnglishFallbacks(code: String) throws {
     for key in LKey.allCases {
         #expect(source.contains("(\"\(key.rawValue)\", "), "\(key.rawValue) strings_source.py içinde yok")
     }
+}
+
+// MARK: - Kestirmeler ve Finder hizmeti (madde 6)
+
+/// `Sources/Descarcator/AppIntents.swift`'teki dizge değişmezleri: Siri cümleleri (`\(.applicationName)` ile) ve
+/// Kestirmeler'in başlık, açıklama, parametre adı anahtarları.
+private func appIntentsSource() throws -> String {
+    try String(contentsOf: packageRoot.appendingPathComponent("Sources/Descarcator/AppIntents.swift"), encoding: .utf8)
+}
+
+private func literals(_ pattern: String, in source: String) -> [String] {
+    let regex = try! NSRegularExpression(pattern: pattern)
+    return regex.matches(in: source, range: NSRange(source.startIndex..., in: source)).compactMap {
+        Range($0.range(at: 1), in: source).map { String(source[$0]) }
+    }
+}
+
+/// Siri cümleleri her dilde aynı anahtarlarla (koddaki İngilizce cümleler) çevrilir ve uygulamanın adını bir kez içerir.
+@Test func shortcutPhrasesAreTranslated1to1() throws {
+    let phrases = literals(#""([^"]*\\\(\.applicationName\)[^"]*)""#, in: try appIntentsSource())
+        .map { $0.replacingOccurrences(of: "\\(.applicationName)", with: "${applicationName}") }
+    #expect(phrases.count == 6)
+    let english = try table("en", "AppShortcuts")
+    #expect(Set(english.keys) == Set(phrases))
+    for code in AppLanguage.supportedCodes {
+        let shortcuts = try table(code, "AppShortcuts")
+        #expect(Set(shortcuts.keys) == Set(phrases), "\(code)")
+        #expect(shortcuts.values.allSatisfy { $0.components(separatedBy: "${applicationName}").count == 2 }, "\(code)")
+        if code != "en" {
+            #expect(shortcuts.allSatisfy { $0.value != english[$0.key] }, "\(code): çevrilmemiş cümle")
+        }
+    }
+}
+
+/// Kestirmeler'in başlıkları, açıklamaları ve parametre adları dil tablosunun anahtarlarıdır (Kestirmeler onları
+/// `Localizable.strings`'te arar; LKey dışı bir anahtar ekranda anahtar olarak görünürdü).
+@Test func appIntentStringsAreLocalizationKeys() throws {
+    let source = try appIntentsSource()
+    let keys = literals(#"LocalizedStringResource = "([^"]+)""#, in: source)
+        + literals(#"IntentDescription\("([^"]+)"\)"#, in: source)
+        + literals(#"@Parameter\(title: "([^"]+)""#, in: source)
+        + literals(#"shortTitle: "([^"]+)""#, in: source)
+    #expect(keys.count == 3 + 3 + 2 + 3)
+    let known = Set(LKey.allCases.map(\.rawValue))
+    for key in keys { #expect(known.contains(key), "\(key) LKey değil") }
 }

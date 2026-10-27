@@ -4,7 +4,7 @@
 import os, re, sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(__file__))
-from strings_source import GROUPS, INFO_PLIST
+from strings_source import GROUPS, INFO_PLIST, APP_SHORTCUTS
 
 HEADERS = {
     "tr": "/* Descarcator arayüz metinleri — Türkçe (varsayılan dil). Anahtarlar LKey ile birebir aynıdır. */",
@@ -21,6 +21,9 @@ for _, rows in GROUPS:
     for key, *_ in rows:
         if key in seen: sys.exit(f"duplicate key {key}")
         seen.add(key)
+for row in APP_SHORTCUTS:
+    if row[0] != row[2] or any("${applicationName}" not in text for text in row[1:]):
+        sys.exit(f"app shortcut phrase must be its English text and name ${{applicationName}}: {row[0]}")
 
 for index, code in enumerate(["tr", "en", "ro"]):
     lines = [HEADERS[code], ""]
@@ -32,6 +35,10 @@ for index, code in enumerate(["tr", "en", "ro"]):
     open(path, "w").write("\n".join(lines) + "\n")
     info = [INFO_HEADERS[code]] + [f'"{k}" = "{esc(v)}";' for k, v in INFO_PLIST[code]]
     open(os.path.join(ROOT, "Resources", f"{code}.lproj", "InfoPlist.strings"), "w").write("\n".join(info) + "\n")
+    # Kestirme cümleleri (madde 6): anahtar İngilizce metindir.
+    for name, rows in (("AppShortcuts", APP_SHORTCUTS),):
+        body = [f"/* {name} */"] + [f'"{esc(row[0])}" = "{esc(row[1 + index])}";' for row in rows]
+        open(os.path.join(ROOT, "Resources", f"{code}.lproj", f"{name}.strings"), "w").write("\n".join(body) + "\n")
 
 # LKey
 enum = ["/// Tüm arayüz metinlerinin anahtarları. Her anahtar tr/en/ro tablolarında birebir bulunmalıdır (testlerle denetlenir).",
