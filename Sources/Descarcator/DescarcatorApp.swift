@@ -71,8 +71,11 @@ struct DescarcatorApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let dock = DockProgress()
     private var terminating = false
+    /// Finder hizmeti "Descarcator ile İndir" (madde 6); hizmet uygulamayı başlatabildiği için açılış bitmeden kurulur.
+    private let finderService = FinderServiceProvider()
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        NSApp.servicesProvider = finderService
         guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return }
         UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
     }

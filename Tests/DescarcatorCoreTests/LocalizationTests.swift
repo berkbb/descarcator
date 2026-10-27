@@ -53,7 +53,7 @@ func translationsAreNotEnglishFallbacks(code: String) throws {
 @Test func eachSupportedLanguageHasDedicatedFiles() throws {
     var infoKeys: [Set<String>] = []
     for code in AppLanguage.supportedCodes {
-        for name in ["Localizable", "InfoPlist", "AppShortcuts"] {
+        for name in ["Localizable", "InfoPlist", "AppShortcuts", "ServicesMenu"] {
             let url = resources.appendingPathComponent("\(code).lproj/\(name).strings")
             #expect(FileManager.default.fileExists(atPath: url.path), "\(code).lproj/\(name).strings")
         }
@@ -116,8 +116,9 @@ private func literals(_ pattern: String, in source: String) -> [String] {
     }
 }
 
-/// Siri cümleleri her dilde aynı anahtarlarla (koddaki İngilizce cümleler) çevrilir ve uygulamanın adını bir kez içerir.
-@Test func shortcutPhrasesAreTranslated1to1() throws {
+/// Siri cümleleri her dilde aynı anahtarlarla (koddaki İngilizce cümleler) çevrilir ve uygulamanın adını bir kez içerir;
+/// Finder hizmetinin menü adı her dilde çevrilir.
+@Test func shortcutPhrasesAndServiceTitleAreTranslated1to1() throws {
     let phrases = literals(#""([^"]*\\\(\.applicationName\)[^"]*)""#, in: try appIntentsSource())
         .map { $0.replacingOccurrences(of: "\\(.applicationName)", with: "${applicationName}") }
     #expect(phrases.count == 6)
@@ -127,8 +128,11 @@ private func literals(_ pattern: String, in source: String) -> [String] {
         let shortcuts = try table(code, "AppShortcuts")
         #expect(Set(shortcuts.keys) == Set(phrases), "\(code)")
         #expect(shortcuts.values.allSatisfy { $0.components(separatedBy: "${applicationName}").count == 2 }, "\(code)")
+        let services = try table(code, "ServicesMenu")
+        #expect(Array(services.keys) == ["Download with Descarcator"], "\(code)")
         if code != "en" {
             #expect(shortcuts.allSatisfy { $0.value != english[$0.key] }, "\(code): çevrilmemiş cümle")
+            #expect(services.values.allSatisfy { $0 != "Download with Descarcator" }, "\(code)")
         }
     }
 }
@@ -144,4 +148,20 @@ private func literals(_ pattern: String, in source: String) -> [String] {
     #expect(keys.count == 3 + 3 + 2 + 3)
     let known = Set(LKey.allCases.map(\.rawValue))
     for key in keys { #expect(known.contains(key), "\(key) LKey değil") }
+}
+
+/// Info.plist'teki Finder hizmeti: yalnızca BitTorrent belgeleri, iletisi `downloadTorrentFiles`, adı ServicesMenu'de.
+@Test func finderServiceIsDeclaredForTorrentFilesOnly() throws {
+    let data = try Data(contentsOf: packageRoot.appendingPathComponent("Support/Info.plist"))
+    let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+    let services = try #require(plist["NSServices"] as? [[String: Any]])
+    #expect(services.count == 1)
+    let service = try #require(services.first)
+    #expect(service["NSMessage"] as? String == "downloadTorrentFiles")
+    #expect(service["NSPortName"] as? String == "Descarcator")
+    #expect(service["NSSendFileTypes"] as? [String] == ["org.bittorrent.torrent"])
+    #expect(service["NSSendTypes"] == nil && service["NSReturnTypes"] == nil, "metin ya da dönüş türü yok")
+    #expect((service["NSMenuItem"] as? [String: String])?["default"] == "Download with Descarcator")
+    let imported = (plist["UTImportedTypeDeclarations"] as? [[String: Any]] ?? []).compactMap { $0["UTTypeIdentifier"] as? String }
+    #expect(imported.contains("org.bittorrent.torrent"))
 }

@@ -1099,3 +1099,4 @@
 "intentErrorFolder" = "Bu klasöre indirilemez: var olan, korunmayan bir klasör seçin (ör. İndirilenler).";
 "intentErrorNotRunning" = "Descarcator'ın motorları çalışmıyor.";
 "intentErrorAddFailed" = "Bağlantı eklenemedi; nedeni Descarcator'da gösteriliyor.";
+"serviceNoTorrentFiles" = "Seçilenler arasında .torrent dosyası yok.";

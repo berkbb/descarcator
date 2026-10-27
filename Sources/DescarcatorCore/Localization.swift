@@ -334,5 +334,5 @@ public enum LKey: String, CaseIterable, Sendable {
     case intentAddLinkTitle, intentAddLinkDescription, intentLinkParameter, intentFolderParameter, intentPauseAllTitle
     case intentPauseAllDescription, intentResumeAllTitle, intentResumeAllDescription, intentAdded, intentInAddWindow
     case intentDuplicate, intentPaused, intentResumed, intentErrorEmptyLink, intentErrorUnsupportedLink
-    case intentErrorFolder, intentErrorNotRunning, intentErrorAddFailed
+    case intentErrorFolder, intentErrorNotRunning, intentErrorAddFailed, serviceNoTorrentFiles
 }

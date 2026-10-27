@@ -1099,3 +1099,4 @@
 "intentErrorFolder" = "Cannot download into this folder: choose an existing folder that is not protected (for example Downloads).";
 "intentErrorNotRunning" = "Descarcator's engines are not running.";
 "intentErrorAddFailed" = "The link could not be added; Descarcator shows why.";
+"serviceNoTorrentFiles" = "The selection contains no .torrent files.";

@@ -115,6 +115,19 @@ else
   done
 fi
 
+# Finder hizmeti "Descarcator ile İndir" (madde 6): yalnızca BitTorrent belgeleri, menü adı her dilde çevrilmiş.
+[ "$(/usr/libexec/PlistBuddy -c "Print :NSServices:0:NSMessage" "$APP/Contents/Info.plist" 2>/dev/null)" = downloadTorrentFiles ] \
+  || fail "Info.plist Finder hizmetini (NSServices downloadTorrentFiles) bildirmiyor"
+[ "$(/usr/libexec/PlistBuddy -c "Print :NSServices:0:NSSendFileTypes" "$APP/Contents/Info.plist" 2>/dev/null | sed -n 's/^ *//p' | grep -v '[{}]')" = org.bittorrent.torrent ] \
+  || fail "Finder hizmeti yalnızca org.bittorrent.torrent dosyalarını almalı"
+/usr/libexec/PlistBuddy -c "Print :UTImportedTypeDeclarations:0:UTTypeIdentifier" "$APP/Contents/Info.plist" 2>/dev/null | grep -qx org.bittorrent.torrent \
+  || fail "Info.plist org.bittorrent.torrent türünü bildirmiyor"
+SERVICE_TITLE="$(/usr/libexec/PlistBuddy -c "Print :NSServices:0:NSMenuItem:default" "$APP/Contents/Info.plist" 2>/dev/null)"
+for lproj in "${LPROJS[@]}"; do
+  [ "$(strings_keys "$APP/Contents/Resources/$lproj/ServicesMenu.strings")" = "$SERVICE_TITLE" ] \
+    || fail "$lproj/ServicesMenu.strings hizmetin adını ('$SERVICE_TITLE') çevirmiyor"
+done
+
 codesign --verify --deep --strict "$APP" 2>/dev/null || fail "İmza doğrulanamadı"
 
 if [ "$FAILURES" -gt 0 ]; then

@@ -1178,6 +1178,7 @@ GROUPS = [
 ("intentErrorFolder", "Bu klasöre indirilemez: var olan, korunmayan bir klasör seçin (ör. İndirilenler).", "Cannot download into this folder: choose an existing folder that is not protected (for example Downloads).", "Nu se poate descărca în acest dosar: alegeți un dosar existent, neprotejat (de exemplu Descărcări)."),
 ("intentErrorNotRunning", "Descarcator'ın motorları çalışmıyor.", "Descarcator's engines are not running.", "Motoarele Descarcator nu rulează."),
 ("intentErrorAddFailed", "Bağlantı eklenemedi; nedeni Descarcator'da gösteriliyor.", "The link could not be added; Descarcator shows why.", "Legătura nu a putut fi adăugată; Descarcator arată motivul."),
+("serviceNoTorrentFiles", "Seçilenler arasında .torrent dosyası yok.", "The selection contains no .torrent files.", "Selecția nu conține fișiere .torrent."),
 ]),
 ]
 
@@ -1205,4 +1206,9 @@ APP_SHORTCUTS = [
 ("Pause ${applicationName}", "${applicationName} uygulamasını duraklat", "Pause ${applicationName}", "Întrerupe ${applicationName}"),
 ("Resume all downloads in ${applicationName}", "${applicationName} indirmelerini sürdür", "Resume all downloads in ${applicationName}", "Reia toate descărcările din ${applicationName}"),
 ("Resume ${applicationName}", "${applicationName} uygulamasını sürdür", "Resume ${applicationName}", "Reia ${applicationName}"),
+]
+
+# Finder hizmetinin menü adı (Info.plist NSServices › NSMenuItem › default): Resources/<dil>.lproj/ServicesMenu.strings.
+SERVICES_MENU = [
+("Download with Descarcator", "Descarcator ile İndir", "Download with Descarcator", "Descarcă cu Descarcator"),
 ]

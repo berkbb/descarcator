@@ -4,7 +4,7 @@
 import os, re, sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(__file__))
-from strings_source import GROUPS, INFO_PLIST, APP_SHORTCUTS
+from strings_source import GROUPS, INFO_PLIST, APP_SHORTCUTS, SERVICES_MENU
 
 HEADERS = {
     "tr": "/* Descarcator arayüz metinleri — Türkçe (varsayılan dil). Anahtarlar LKey ile birebir aynıdır. */",
@@ -35,8 +35,8 @@ for index, code in enumerate(["tr", "en", "ro"]):
     open(path, "w").write("\n".join(lines) + "\n")
     info = [INFO_HEADERS[code]] + [f'"{k}" = "{esc(v)}";' for k, v in INFO_PLIST[code]]
     open(os.path.join(ROOT, "Resources", f"{code}.lproj", "InfoPlist.strings"), "w").write("\n".join(info) + "\n")
-    # Kestirme cümleleri (madde 6): anahtar İngilizce metindir.
-    for name, rows in (("AppShortcuts", APP_SHORTCUTS),):
+    # Kestirme cümleleri ve Finder hizmetinin menü adı (madde 6): anahtar İngilizce metindir.
+    for name, rows in (("AppShortcuts", APP_SHORTCUTS), ("ServicesMenu", SERVICES_MENU)):
         body = [f"/* {name} */"] + [f'"{esc(row[0])}" = "{esc(row[1 + index])}";' for row in rows]
         open(os.path.join(ROOT, "Resources", f"{code}.lproj", f"{name}.strings"), "w").write("\n".join(body) + "\n")
 
