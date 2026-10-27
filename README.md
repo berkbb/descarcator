@@ -45,7 +45,7 @@ Three engines ship inside the app as universal (Apple Silicon + Intel) binaries 
 
 ## Installation
 
-**Requires:** macOS 26 (Tahoe) or later. Runs on Apple Silicon and Intel Macs.
+**Requires:** macOS 26 (Tahoe) or later. Built as a universal app; tested on Apple Silicon only (the Intel slices are built but have not been run on an Intel Mac).
 
 1. Build the `.dmg` (see Development) or download `Descarcator-<version>.dmg` from the Releases page once it is published.
 2. Optionally verify the download: `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`.

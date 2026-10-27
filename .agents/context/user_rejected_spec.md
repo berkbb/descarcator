@@ -23,4 +23,4 @@
 
 | # | Feature | Rejected on | Notes |
 |---|---------|-------------|-------|
-| — | (none yet) | — | Record rejected proposals here with the date and the user's reason. |
+| 10 | Intel verification (running the universal app and engines on an Intel Mac) | 2026-10-27 | Cancelled: the user has no Intel Mac. The x86_64 slices are still built and linked but untested; do not re-propose unless the user gets access to an Intel Mac. |

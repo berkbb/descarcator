@@ -15,7 +15,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 2. **Editing files on servers (High):** 47 (code shipped; hands-on check of S3 and B2 server versions left). Items 28, 7, 43, 42, 35, 38 and 39 shipped on 2026-10-25.
 3. **Finder mount (High):** 46 after 11. Items 44, 45, 41 and 52 shipped on 2026-10-25.
 4. **Security (High):** item 1 (engine sandbox profiles) shipped on 2026-10-25.
-5. **Distribution (High):** 10 and 12 → 11 → 9; 11 also unblocks 46 and 8.
+5. **Distribution:** cancelled on 2026-10-27 as a group: the user has no Intel Mac, so item 10 (Intel verification) was dropped (see `user_rejected_spec.md`). Item 11 (Developer ID signing and notarization) stays open below on its own, after 12; it still unblocks 9, 46 and 8.
 6. **Torrent inspector and adding (Medium):** items 4, 13, 23 and 5 shipped on 2026-10-26.
 7. **Torrent queue, seeding and network (Medium):** items 16, 18, 17, 15, 20 and 22 shipped on 2026-10-26.
 8. **Remote browser navigation and sync (Medium):** 37 (assessed 2026-10-26 and deferred: it needs per-window browser state; design note in `domain_wiki.md` §6). Items 29, 30, 40, 31 and 34 shipped on 2026-10-26.
@@ -37,9 +37,8 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 9. ⬜ **[High] App and engine updates:** a GitHub release checker with Ed25519-signed `.dmg` files (as in Copiator) and an engine updater that runs the build scripts with verified checksums.
     - **Depends on:** 11, and releases the app can read without credentials (the repository is private, so a public repository or another release host is needed)
-10. ⬜ **[High] Intel verification:** run the universal app and all three engines on an Intel Mac (the x86_64 slices are built and linked but untested).
 11. ⬜ **[High] Developer ID signing and notarization** (`SIGN_IDENTITY` is supported by `build_app.sh`) and `Scripts/release.sh` to publish GitHub releases. Raised from Medium on 2026-10-24: it unblocks items 9, 46 and 8.
-    - **Depends on:** 10 and 12, so the first signed release has been checked · **Unblocks:** 9, 46 and 8
+    - **Depends on:** 12, so the first signed release has been checked by hand (the Intel check, item 10, was cancelled on 2026-10-27; the x86_64 slices stay built but untested) · **Unblocks:** 9, 46 and 8
 12. ⬜ **[Medium] Hands-on check of the installed app:** Finder double-click on `.torrent`, a `magnet:` link from a browser, the menu bar window, Dock progress, notifications and the firewall prompt for the peer port (covered by tests and off-screen rendering only so far).
 
 ### Torrent Features (Transmission parity)
