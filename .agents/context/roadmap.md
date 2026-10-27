@@ -23,7 +23,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 10. **Logs and statistics (Low):** items 51 and 25 shipped on 2026-10-27.
 11. **Transfer list and torrent files (Low):** items 21, 26, 19, 27 and 24 shipped on 2026-10-27.
 12. **Independent (Low):** item 6 shipped on 2026-10-27.
-13. **Ideas from Arhivar and Copiator (Medium):** 67 → 68, one subagent each, decided with the user on 2026-10-27; 69 to 72 later. Item 66 shipped on 2026-10-27.
+13. **Ideas from Arhivar and Copiator (Medium):** 67 → 68 → 69 → 70 → 71 → 72, one subagent each, verified and merged before the next starts (the user asked for all of them on 2026-10-27). Item 66 shipped on 2026-10-27.
 
 ---
 
@@ -64,9 +64,13 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 68. ⬜ **[Medium] Buttons on notifications (as in Copiator):** Open and Show in Finder on "download finished", Retry on "transfer failed". Today notifications have no actions.
     - **Depends on:** 67 (one subagent at a time, in this order)
 69. ⬜ **[Low] SHA-256 check for plain links:** paste a checksum when adding a link; aria2 checks the finished file (`--checksum`) and the row shows it was verified. Metalink files already carry their own hashes.
-70. ⬜ **[Low] Hand archives to Arhivar:** Open with Arhivar or Extract Here for finished archives, optionally extracting automatically when the download finishes (only when Arhivar is installed).
+    - **Depends on:** 68 (one subagent at a time, in this order)
+70. ⬜ **[Low] Hand finished archives to an archive app:** Open or Extract Here for finished archives, optionally extracting automatically when the download finishes. Arhivar is used when it is installed; otherwise the Mac's default app for that archive type (for example Archive Utility) opens it (decided with the user on 2026-10-27), and the menu names the app that will be used.
+    - **Depends on:** 69 (one subagent at a time, in this order)
 71. ⬜ **[Low] Download folder rules by file kind (a small version of Copiator's routines):** choose the download folder automatically by extension or file kind, such as videos to Movies and disk images to a folder of their own.
+    - **Depends on:** 70 (one subagent at a time, in this order)
 72. ⬜ **[Low] Transfer history:** keep a record of finished and removed transfers (when, size, duration, result) that can be searched and cleared.
+    - **Depends on:** 71 (one subagent at a time, in this order)
 
 ### Torrent Features (Transmission parity)
 
