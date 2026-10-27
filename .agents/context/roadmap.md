@@ -21,7 +21,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 8. **Remote browser navigation and sync (Medium):** 37 (assessed 2026-10-26 and deferred: it needs per-window browser state; design note in `domain_wiki.md` §6). Items 29, 30, 40, 31 and 34 shipped on 2026-10-26.
 9. **Speed and network settings for every engine (Medium):** items 14, 48 and 49 shipped on 2026-10-26.
 10. **Logs and statistics (Low):** items 51 and 25 shipped on 2026-10-27.
-11. **Transfer list and torrent files (Low):** 21 → 26; 19 + 27; 24.
+11. **Transfer list and torrent files (Low):** items 21, 26, 19, 27 and 24 shipped on 2026-10-27.
 12. **Independent (Low):** 6.
 
 ---
@@ -45,15 +45,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ### Torrent Features (Transmission parity)
 
-Features of the Transmission app that Descarcator lacks today (audited 2026-10-24 against the code and the user's Transmission screenshots). File selection and priorities, the Files, Peers, Trackers and Options tabs (`torrent-set`), the add-torrent window and Create Torrent shipped on 2026-10-26 (items 4, 13, 23 and 5), and so did seeding and queue controls, queue order, peer port status and limits, Move Data To…, the peer blocklist and the folder for unfinished downloads (items 16, 18, 17, 15, 20 and 22; see the CHANGELOG). Not planned: the web interface and remote control (redline 4 in `user_rejected_spec.md`) and running a script when a download finishes (`script-torrent-done-*`, arbitrary code execution).
-
-19. ⬜ **[Low] Watch folder:** add `.torrent` files that appear in a chosen folder, implemented in the app (FSEvents → `torrent-add`) so quarantine, size limits and duplicate checks still apply; the daemon's own `watch-dir` stays off.
-    - **Unblocks:** 27 (both handle `.torrent` files)
-21. ⬜ **[Low] Labels and groups:** tag transfers and filter the sidebar by tag (`labels` for torrents; stored in `TransferRecord` for aria2 and rclone), optionally with a download folder per group.
-    - **Unblocks:** 26 (both change the transfer list and `TransferRecord`)
-24. ⬜ **[Low] Finish actions:** verify local data after a download completes, and an optional sound when a download or seeding finishes.
-26. ⬜ **[Low] List presentation:** sort transfers (name, progress, date added, speed, ratio, queue order), a compact row style and a piece and availability bar for torrents.
-27. ⬜ **[Low] Torrent file handling:** save or share a torrent's `.torrent` file, and an option to move added `.torrent` files to the Trash (`trash-original-torrent-files`; never deleted, redline 6).
+Features of the Transmission app that Descarcator lacks today (audited 2026-10-24 against the code and the user's Transmission screenshots). File selection and priorities, the Files, Peers, Trackers and Options tabs (`torrent-set`), the add-torrent window and Create Torrent shipped on 2026-10-26 (items 4, 13, 23 and 5), and so did seeding and queue controls, queue order, peer port status and limits, Move Data To…, the peer blocklist and the folder for unfinished downloads (items 16, 18, 17, 15, 20 and 22; see the CHANGELOG). Labels and groups, sorting, compact rows and the piece bar, the watch folder, saving and sharing `.torrent` files with the Trash option, and verification and the finish sound shipped on 2026-10-27 (items 21, 26, 19, 27 and 24). No Transmission-parity item is open. Not planned: the web interface and remote control (redline 4 in `user_rejected_spec.md`) and running a script when a download finishes (`script-torrent-done-*`, arbitrary code execution).
 
 ### Remote Browser Features (Cyberduck parity)
 

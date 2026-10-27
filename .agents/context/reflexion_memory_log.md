@@ -338,3 +338,38 @@
 - **Context:** Item 25 asked for session and cumulative totals from `session-stats`, `getGlobalStat` and `core/stats`.
 - **Root Cause:** only Transmission keeps totals (current and cumulative). aria2 1.37.0 `getGlobalStat` returns speeds and counts only; rclone v1.75.2 `core/stats` sums jobs since rcd started, resets with every restart (sandbox, network or log-level restarts) and has no direction. Showing their numbers as "all time" would be wrong.
 - **Guardrail:** the window labels every block with its source ("reported by …", "counted by Descarcator since …"); the app counts aria2 and rclone bytes from transfer progress (`TransferByteCounter`: new transfers from zero, earlier ones from their first-seen value, restarted rclone files counted again) into `statistics.json`, which keeps unknown keys and defaults missing ones. `StatisticsAppTests` checks the counts against real downloads and a relaunch.
+
+## Episode 68: One Bad Label Rejects the Whole Request
+- **Context:** Item 21 needed to know what Transmission 4.1.4 really stores in `labels` before the app could promise labels on torrents.
+- **Root Cause:** a probe of the bundled daemon showed that a label with a comma or an empty label makes `torrent-set` (and `torrent-add`) fail as a whole ("labels cannot contain comma (,) character", "labels cannot be empty"), while whitespace is trimmed and duplicates are dropped silently. Sending the user's text as typed would either lose every other change in the request or show a label the daemon then stored differently.
+- **Guardrail:** every label goes through `TransferLabels.normalized` (same rules plus no control characters, 64 characters, 32 labels) before it reaches the daemon or a record; the label field explains a comma. `TransferListLiveTests.labelsRoundTripThroughTheDaemon` sends the refused values directly to prove the daemon's behaviour, and the app test checks that a comma label is never sent.
+
+## Episode 69: Queue Moves Would Have Followed the Sorted Display
+- **Context:** Item 26 made `visibleTransfers` sorted by name, progress and so on.
+- **Root Cause:** `moveInQueue`, `canMove` and drag reordering computed the new order from `visibleTransfers`, so with a name sort "Move Up" would have merged the name order into `TransferRecord.queueOrder` and rewritten every engine queue from it.
+- **Guardrail:** sorting is display only. Queue operations use `visibleTransfersInQueueOrder`, drag reordering is offered only while `TransferSort.allowsManualOrder` (ascending queue order), and `sortingAndPieceBarThroughTheModel` moves a transfer to the top while sorted by name and checks both orders.
+
+## Episode 70: The Compact Row Passed Its Width Check With an Unreadable Status
+- **Context:** The first compact row gave the name `layoutPriority(1)` so long names would use the room.
+- **Root Cause:** with long names the short status (percent, speed) was squeezed to a single character. The row still fitted its cell, so the width check passed; only the off-screen snapshot showed it.
+- **Guardrail:** the status has the layout priority and the name is truncated in the middle; failed compact rows show only "Failed" with the error in `.help`. Snapshots of new rows are inspected, not only measured (ui_rules §2).
+
+## Episode 71: A File Event Does Not Mean the File Is Finished
+- **Context:** Item 19 adds `.torrent` files that appear in a folder.
+- **Root Cause:** FSEvents reports a file as soon as it is created; a browser or a slow copy keeps writing it, and a writer that pauses produces no further event. Parsing on the first event would report half-written files as broken, and a plain set of seen paths would add files left in the folder again at every launch.
+- **Guardrail:** events only trigger a scan; `WatchFolderTracker` waits until size, modification time and inode stay the same for 2 s (rescanning every second while a file is pending, and retrying a file that changed while it was read), and keeps handled identities in a 0600 `watch-folder.json`. The app test writes a torrent in six chunks over three seconds and checks that it is added once, after the last chunk.
+
+## Episode 72: rclone Can Check Folders but Not a Single Renamed File
+- **Context:** Item 24 asked for an honest "verify after download" for rclone.
+- **Root Cause:** `operations/check` refuses an `Fs` that points at a file ("is a file not a directory"), a filter applies the same name on both sides, and a downloaded file can have another name than its source (keep both). Comparing sizes and calling it "verified" would also have been a fake check on servers without checksums.
+- **Guardrail:** folders use `operations/check` (`oneWay`), single files `operations/hashsum` on both sides with the first common type from `operations/fsinfo`; without a common checksum only sizes are compared and the result says so (`sizesMatched`); aria2 is shown as not verifiable. Results are typed (`TransferVerification`) and tested against a local alias (MD5), a hash-less HTTP remote and a damaged copy.
+
+## Episode 73: A Re-check Re-runs Completion
+- **Context:** Verification starts in `complete()`, which runs when a transfer turns done.
+- **Root Cause:** `torrent-verify` puts a seeding torrent into `checking`, the record leaves the done state, and the torrent becomes "done" again when the check ends, so `complete()` runs again and would start another verification, forever. Damaged pieces downloaded again cause the same loop with a real reason to verify once more.
+- **Guardrail:** `shouldVerify` allows a new verification only when none ran or the last one found damage, at most `maxVerificationAttempts` (2) per transfer, and never while one runs; `notified` and `quarantined` already keep the other completion side effects single. The app test checks `verificationAttempts == 1` after a clean verification.
+
+## Episode 74: Test-Only Timing: an Alias Remote Restarts rclone
+- **Context:** The finish-actions app test created an `alias` remote and then an `http` remote and failed with "Could not connect to the server".
+- **Root Cause:** an alias target becomes a folder rclone must be able to write, so the sandbox reconciliation restarts the idle rcd right after the configuration changes; the second `config/create` hit the restarting process. Separately, `rclone serve http` caches its folder listing, so files written after it started were "not found" for aria2.
+- **Guardrail:** tests create remotes that need no grant first, reconcile and wait for rclone to run again, fetch the rclone client afterwards (as in episode 56), and write every served file before `serve http` starts. The restart itself is existing, intended behaviour (invariant 14); group 11 did not change it, and whether a user action in that short window needs a retry was not examined here.
