@@ -27,12 +27,15 @@ struct PendingTorrent: Identifiable, Equatable {
     var keptBothName: String?
     /// Yarım indirme klasörü (madde 22; ayar kapalıysa nil): torrent orada iner, adı orada da denetlenir.
     var incompleteDirectory: URL?
+    /// Torrentin etiketi (madde 21); grubun klasörü varsa seçilince hedef o olur.
+    var label: String?
 
-    init(source: Source, destination: URL, startNow: Bool, incompleteDirectory: URL? = nil) {
+    init(source: Source, destination: URL, startNow: Bool, incompleteDirectory: URL? = nil, label: String? = nil) {
         self.source = source
         self.destination = destination
         self.startNow = startNow
         self.incompleteDirectory = incompleteDirectory
+        self.label = label
         let count = if case .file(_, _, let info) = source { info.files.count } else { 0 }
         wanted = Array(repeating: true, count: count)
         priorities = Array(repeating: .normal, count: count)
@@ -97,6 +100,9 @@ extension AppModel {
     func beginAddTorrents(_ links: [ClassifiedLink]) -> [ClassifiedLink] {
         var items: [PendingTorrent] = []
         var unreadable: [ClassifiedLink] = []
+        // Kenar çubuğunda bir etiket seçiliyse torrentler o etiketi ve grubun klasörünü alır (madde 21).
+        let label = currentSidebarLabel
+        let destination = downloadFolder(forLabel: label) ?? settings.downloadDirectory
         for link in links {
             switch link.kind {
             case .torrentFile:
@@ -105,11 +111,13 @@ extension AppModel {
                     unreadable.append(link)
                     continue
                 }
-                items.append(PendingTorrent(source: .file(url, data, info), destination: settings.downloadDirectory,
-                                            startNow: settings.startAddedTorrents, incompleteDirectory: settings.incompleteDirectory))
+                items.append(PendingTorrent(source: .file(url, data, info), destination: destination,
+                                            startNow: settings.startAddedTorrents, incompleteDirectory: settings.incompleteDirectory,
+                                            label: label))
             case .magnet:
-                items.append(PendingTorrent(source: .magnet(link.text, MagnetInfo(link.text)), destination: settings.downloadDirectory,
-                                            startNow: settings.startAddedTorrents, incompleteDirectory: settings.incompleteDirectory))
+                items.append(PendingTorrent(source: .magnet(link.text, MagnetInfo(link.text)), destination: destination,
+                                            startNow: settings.startAddedTorrents, incompleteDirectory: settings.incompleteDirectory,
+                                            label: label))
             default:
                 unreadable.append(link)
             }
@@ -174,7 +182,7 @@ extension AppModel {
                 source = .magnet(link)
             }
             switch try await addTorrentChecked(source, to: item.destination, starts: item.startNow, choice: item.nameChoice,
-                                               files: selection) {
+                                               files: selection, labels: item.label.map { [$0] } ?? []) {
             case .duplicate:
                 showToast(settings.t(.toastDuplicate, 1), systemImage: "doc.on.doc")
             case .added(_, .failed):

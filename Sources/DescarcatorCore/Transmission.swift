@@ -21,7 +21,7 @@ public actor TransmissionClient {
         "hashString", "name", "status", "error", "errorString", "totalSize", "sizeWhenDone", "leftUntilDone",
         "percentDone", "metadataPercentComplete", "rateDownload", "rateUpload", "eta", "uploadedEver", "uploadRatio",
         "peersConnected", "peersSendingToUs", "peersGettingFromUs", "downloadDir", "addedDate", "doneDate",
-        "magnetLink", "queuePosition", "isFinished", "downloadedEver", "isStalled",
+        "magnetLink", "queuePosition", "isFinished", "downloadedEver", "isStalled", "labels",
     ]
     /// Ayrıntılar: dosyalar ve seçimleri, eşler, izleyiciler ve torrentin kendi ayarları.
     public static let detailFields: [JSONValue] = listFields + ["files", "fileStats", "peers", "trackerStats"] + TorrentOptions.fields
@@ -70,23 +70,34 @@ public actor TransmissionClient {
 
     /// Magnet bağlantısı ya da .torrent adresi ekler (adresi daemon indirir).
     /// - Parameter paused: Durdurulmuş eklenir; kum havuzu klasöre henüz izin vermiyorsa.
-    public func add(link: String, directory: URL, paused: Bool = false) async throws -> Added {
-        try Self.added(try await call("torrent-add", Self.addArguments(["filename": .string(link)], directory, paused: paused), timeout: 60))
+    /// - Parameter labels: Etiketler (madde 21); zaten listedeki torrentte değişmez.
+    public func add(link: String, directory: URL, paused: Bool = false, labels: [String] = []) async throws -> Added {
+        try Self.added(try await call("torrent-add", Self.addArguments(["filename": .string(link)], directory, paused: paused,
+                                                                       labels: labels), timeout: 60))
     }
 
     /// .torrent dosyasının içeriğini ekler.
-    public func add(metainfo: Data, directory: URL, paused: Bool = false) async throws -> Added {
+    public func add(metainfo: Data, directory: URL, paused: Bool = false, labels: [String] = []) async throws -> Added {
         try Self.added(try await call(
-            "torrent-add", Self.addArguments(["metainfo": .string(metainfo.base64EncodedString())], directory, paused: paused)
+            "torrent-add", Self.addArguments(["metainfo": .string(metainfo.base64EncodedString())], directory, paused: paused,
+                                             labels: labels)
         ))
     }
 
-    static func addArguments(_ source: [String: JSONValue], _ directory: URL, paused: Bool) -> JSONValue {
+    static func addArguments(_ source: [String: JSONValue], _ directory: URL, paused: Bool, labels: [String] = []) -> JSONValue {
         var arguments = source
         arguments["download-dir"] = .string(directory.path)
         // Her zaman açıkça gönderilir: daemon'un `start-added-torrents` ayarına bırakılmaz.
         arguments["paused"] = .bool(paused)
+        let labels = TransferLabels.normalized(labels)
+        if !labels.isEmpty { arguments["labels"] = .array(labels.map(JSONValue.string)) }
         return .object(arguments)
+    }
+
+    /// Torrentin etiketlerini yazar (madde 21; `torrent-set` `labels`, boş dizi hepsini kaldırır). Etiketler önce daemon'un
+    /// kabul ettiği biçime getirilir: 4.1.4 virgüllü ya da boş etiketi bütün isteğiyle reddeder.
+    public func setLabels(_ hash: String, _ labels: [String]) async throws {
+        try await set([hash], ["labels": .array(TransferLabels.normalized(labels).map(JSONValue.string))])
     }
 
     static func added(_ arguments: JSONValue) throws -> Added {
@@ -313,7 +324,8 @@ public enum TransmissionMapper {
             isWarning: error == 1 || error == 2,
             receivedBytes: torrent["downloadedEver"]?.int64 ?? 0,
             // `isFinished`: oran ya da boşta kalma sınırına ulaşıldı; Transmission torrenti durdurdu.
-            seedLimitReached: code == 0 && torrent["isFinished"]?.bool == true
+            seedLimitReached: code == 0 && torrent["isFinished"]?.bool == true,
+            labels: TransferLabels.normalized((torrent["labels"]?.array ?? []).compactMap(\.string))
         )
     }
 

@@ -17,6 +17,15 @@ struct SidebarView: View {
                         .tag(SidebarItem.filter(filter))
                 }
             }
+            // Etiketler ve gruplar (madde 21): seçilen etiketin aktarımları listelenir.
+            let labels = model.allLabels
+            if !labels.isEmpty {
+                Section(settings.t(.sidebarLabels)) {
+                    ForEach(labels, id: \.self) { label in
+                        SidebarLabelRow(label: label, model: model, settings: settings)
+                    }
+                }
+            }
             Section(settings.t(.sidebarConnections)) {
                 ForEach(model.remotes) { remote in
                     HStack(spacing: 6) {
@@ -256,6 +265,7 @@ struct TransferListView: View {
             Button(settings.t(.menuResumeNow), systemImage: "forward.end.fill") { model.resumeNow(ids) }
         }
         QueueMenu(ids: ids, model: model, settings: settings)
+        LabelsMenu(ids: ids, model: model, settings: settings)
         Divider()
         Button(settings.t(.menuReveal), systemImage: "folder") { model.reveal(transfer.id) }
         if transfer.source != nil {
@@ -391,6 +401,8 @@ struct TransferRow: View {
         if transfer.isWarning, let message = transfer.errorMessage { parts.append(OpenSafety.visibleName(message)) }
         // Klasör eşitlemesinin özeti (madde 31): kopyalanan, yedeğe taşınan, çakışan.
         if let summary = transfer.syncSummary, transfer.status == .completed { parts.append(model.summaryText(summary)) }
+        // Etiketler (madde 21) satırın sonunda.
+        if !transfer.labels.isEmpty { parts.append(transfer.labels.map(OpenSafety.visibleName).joined(separator: ", ")) }
         return parts.joined(separator: " · ")
     }
 }
@@ -408,10 +420,15 @@ struct TransferEmptyStateView: View {
         } description: {
             Text(message)
         } actions: {
-            if case .search = state {
+            switch state {
+            case .search, .labelSearch:
                 Button(settings.t(.emptyClearSearch)) { model.searchText = "" }
-            } else if model.currentFilter != .all, !model.transfers.isEmpty {
-                Button(settings.t(.emptyShowAll)) { model.sidebarSelection = .filter(.all) }
+            case .label:
+                if !model.transfers.isEmpty { Button(settings.t(.emptyShowAll)) { model.sidebarSelection = .filter(.all) } }
+            case .welcome, .filter:
+                if model.currentFilter != .all, !model.transfers.isEmpty {
+                    Button(settings.t(.emptyShowAll)) { model.sidebarSelection = .filter(.all) }
+                }
             }
         }
         .accessibilityIdentifier("descarcator.transfers.empty")
@@ -421,7 +438,8 @@ struct TransferEmptyStateView: View {
         switch state {
         case .welcome: settings.t(.emptyAllTitle)
         case .filter(let filter): settings.t(filter.emptyTitleKey)
-        case .search(let query, _): settings.t(.emptySearchTitle, OpenSafety.visibleName(query))
+        case .search(let query, _), .labelSearch(let query, _): settings.t(.emptySearchTitle, OpenSafety.visibleName(query))
+        case .label(let label): settings.t(.emptyLabelTitle, OpenSafety.visibleName(label))
         }
     }
 
@@ -430,6 +448,8 @@ struct TransferEmptyStateView: View {
         case .welcome: settings.t(.emptyAllMessage)
         case .filter(let filter): settings.t(filter.emptyMessageKey)
         case .search(_, let filter): settings.t(.emptySearchMessage, settings.t(filter.titleKey))
+        case .labelSearch(_, let label): settings.t(.emptySearchMessage, OpenSafety.visibleName(label))
+        case .label: settings.t(.emptyLabelMessage)
         }
     }
 
@@ -437,7 +457,8 @@ struct TransferEmptyStateView: View {
         switch state {
         case .welcome: TransferFilter.all.systemImage
         case .filter(let filter): filter.systemImage
-        case .search: "magnifyingglass"
+        case .search, .labelSearch: "magnifyingglass"
+        case .label: "tag"
         }
     }
 }
@@ -449,13 +470,21 @@ struct ClearListButton: View {
     let settings: AppSettings
 
     var body: some View {
-        let filter = model.currentFilter
-        let name = settings.t(filter.titleKey)
-        Button(filter == .all ? settings.t(.menuClearAll) : settings.t(.menuClearFilter, name), systemImage: "xmark.bin") {
-            model.clearList(filter)
+        if let label = model.currentSidebarLabel {
+            // Etiket seçiliyken (madde 21) yalnızca o etiketin biten aktarımları.
+            let name = OpenSafety.visibleName(label)
+            Button(settings.t(.menuClearFilter, name), systemImage: "xmark.bin") { model.clearList(label: label) }
+                .help(settings.t(.menuClearFilterHelp, name))
+                .disabled(model.clearableTransfers(inLabel: label).isEmpty)
+        } else {
+            let filter = model.currentFilter
+            let name = settings.t(filter.titleKey)
+            Button(filter == .all ? settings.t(.menuClearAll) : settings.t(.menuClearFilter, name), systemImage: "xmark.bin") {
+                model.clearList(filter)
+            }
+            .help(filter == .all ? settings.t(.menuClearHelp) : settings.t(.menuClearFilterHelp, name))
+            .disabled(model.clearableTransfers(in: filter).isEmpty)
         }
-        .help(filter == .all ? settings.t(.menuClearHelp) : settings.t(.menuClearFilterHelp, name))
-        .disabled(model.clearableTransfers(in: filter).isEmpty)
     }
 }
 

@@ -38,11 +38,18 @@ struct AddTorrentSheet: View {
                     if let conflict = item.conflict { conflictSection(item, conflict) }
                     files(item)
                 }
-                Toggle(settings.t(.addTorrentStartNow), isOn: Binding(
-                    get: { item.startNow },
-                    set: { value in model.updateCurrentPendingTorrent { $0.startNow = value } }
-                ))
-                .accessibilityIdentifier("descarcator.addTorrent.startNow")
+                // Etiket (madde 21) "Hemen başlat"la aynı satırdadır: pencerenin yüksekliği değişmez.
+                HStack {
+                    Toggle(settings.t(.addTorrentStartNow), isOn: Binding(
+                        get: { item.startNow },
+                        set: { value in model.updateCurrentPendingTorrent { $0.startNow = value } }
+                    ))
+                    .accessibilityIdentifier("descarcator.addTorrent.startNow")
+                    Spacer(minLength: 12)
+                    LabelPicker(labels: model.allLabels, selection: Binding(get: { item.label }, set: { model.choosePendingLabel($0) }),
+                                settings: settings)
+                        .accessibilityIdentifier("descarcator.addTorrent.label")
+                }
                 buttons(item)
             }
         }

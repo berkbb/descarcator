@@ -39,6 +39,9 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     public var finalDirectory: String?
     /// Klasör eşitlemesi çalışmasının özeti (madde 31; bitince).
     public var syncSummary: SyncSummary?
+    /// Etiketler (madde 21). aria2 ve rclone aktarımlarında tek kaynak budur; torrentlerde Transmission'ın sakladığının
+    /// kopyasıdır (motor çalışmıyorken de gösterilir).
+    public var labels: [String]
 
     public init(id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,
                 source: String? = nil, directory: String? = nil, localPath: String? = nil, totalBytes: Int64? = nil,
@@ -46,7 +49,8 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
                 note: TransferNote? = nil, quarantined: Bool = false, notified: Bool = false, sawIncomplete: Bool = false,
                 rclone: RcloneSpec? = nil, openWhenDone: Bool = false, staysPausedAfterFolderAccess: Bool = false,
                 nameCheck: TorrentNameCheck? = nil, queueOrder: Double? = nil, finalDirectory: String? = nil,
-                syncSummary: SyncSummary? = nil) {
+                syncSummary: SyncSummary? = nil, labels: [String] = []) {
+        self.labels = TransferLabels.normalized(labels)
         self.id = id
         self.name = name
         self.status = status
@@ -75,7 +79,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, name, status, direction, source, directory, localPath, totalBytes, completedBytes, addedAt, finishedAt
         case errorMessage, note, quarantined, notified, sawIncomplete, rclone, openWhenDone, staysPausedAfterFolderAccess, nameCheck
-        case queueOrder, finalDirectory, syncSummary
+        case queueOrder, finalDirectory, syncSummary, labels
     }
 
     /// Eksik ya da bilinmeyen alanlar varsayılanlarla okunur (geriye dönük uyumluluk).
@@ -104,6 +108,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         queueOrder = (try? container.decodeIfPresent(Double.self, forKey: .queueOrder)).flatMap { $0.isFinite ? $0 : nil }
         finalDirectory = (try? container.decodeIfPresent(String.self, forKey: .finalDirectory)).flatMap { $0.isEmpty ? nil : $0 }
         syncSummary = try? container.decodeIfPresent(SyncSummary.self, forKey: .syncSummary)
+        labels = TransferLabels.normalized((try? container.decodeIfPresent([String].self, forKey: .labels)) ?? [])
     }
 
     /// Listedeki sıranın anahtarı: taşınmış aktarımda yeri, öbürlerinde eklenme zamanı (taşınanların yerleri 0, 1, 2…
@@ -116,7 +121,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
             id: id, name: name, status: status, direction: direction, totalBytes: totalBytes, completedBytes: completedBytes,
             directory: directory.map { URL(fileURLWithPath: $0, isDirectory: true) },
             localPath: localPath.map { URL(fileURLWithPath: $0) }, source: source, errorMessage: errorMessage,
-            noteKey: note, addedAt: addedAt, finishedAt: finishedAt, syncSummary: syncSummary
+            noteKey: note, addedAt: addedAt, finishedAt: finishedAt, syncSummary: syncSummary, labels: labels
         )
     }
 
@@ -131,6 +136,8 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         }
         if let total = transfer.totalBytes { totalBytes = total }
         completedBytes = transfer.completedBytes
+        // Torrentlerin etiketlerini Transmission saklar; öbür motorlar etiket bildirmez (kayıttakiler kalır).
+        if id.engine == .transmission { labels = TransferLabels.normalized(transfer.labels) }
         if transfer.source != nil, source == nil { source = transfer.source }
         errorMessage = transfer.status == .failed ? transfer.errorMessage : nil
         // Eksik veri görülen (ya da eşlerden veri alan) indirme bitince karantinaya alınır. Doğrulama (checking) eksik veri

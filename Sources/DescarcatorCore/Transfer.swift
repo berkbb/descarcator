@@ -173,6 +173,8 @@ public struct Transfer: Identifiable, Equatable, Sendable {
     public var seedLimitReached: Bool
     /// Klasör eşitlemesi çalışmasının özeti (madde 31).
     public var syncSummary: SyncSummary?
+    /// Etiketler (madde 21): torrentlerde Transmission'ın `labels`'ı, öbür motorlarda kayıttakiler.
+    public var labels: [String]
 
     public init(
         id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,
@@ -182,8 +184,9 @@ public struct Transfer: Identifiable, Equatable, Sendable {
         directory: URL? = nil, localPath: URL? = nil, source: String? = nil, errorMessage: String? = nil,
         noteKey: TransferNote? = nil, addedAt: Date? = nil, finishedAt: Date? = nil, queuePosition: Int? = nil,
         files: [TransferFile] = [], isWarning: Bool = false, receivedBytes: Int64 = 0, seedLimitReached: Bool = false,
-        syncSummary: SyncSummary? = nil
+        syncSummary: SyncSummary? = nil, labels: [String] = []
     ) {
+        self.labels = labels
         self.id = id
         self.name = name
         self.status = status

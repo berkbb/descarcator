@@ -125,6 +125,7 @@ final class AppSettings {
         static let rcloneLowLevelRetries = "rcloneLowLevelRetries"
         static let rcloneRetrySleep = "rcloneRetrySleep"
         static let verboseEngineLogs = "verboseEngineLogs"
+        static let labelGroups = "labelGroups"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -139,7 +140,7 @@ final class AppSettings {
             transferExclusionsEnabled, transferExclusionPatterns, altSpeedEnabled, altDownloadLimitKB, altUploadLimitKB,
             altSpeedScheduled, altSpeedDays, altSpeedStart, altSpeedEnd, useSystemProxy,
             aria2ConnectTimeout, aria2Timeout, aria2MaxTries, aria2RetryWait, rcloneConnectTimeout, rcloneTimeout, rcloneRetries,
-            rcloneLowLevelRetries, rcloneRetrySleep, verboseEngineLogs,
+            rcloneLowLevelRetries, rcloneRetrySleep, verboseEngineLogs, labelGroups,
         ]
     }
 
@@ -200,6 +201,10 @@ final class AppSettings {
     /// Ayrıntılı motor günlüğü (madde 51; varsayılan kapalı): motorlar ayrıntılı düzeyde çalışır, arındırılmış satırlar
     /// uygulamanın günlük klasörüne yazılır. Değişince motorlar boşaldıklarında yeniden başlar.
     var verboseEngineLogs: Bool { didSet { defaults.set(verboseEngineLogs, forKey: Key.verboseEngineLogs) } }
+
+    /// Etiket grupları (madde 21): etiket ve isteğe bağlı indirme klasörü. Ayarlar sıfırlanınca da kalır (kullanıcının
+    /// verisidir; aktarımların etiketleri de kalır).
+    var labelGroups: [LabelGroup] { didSet { defaults.set(LabelGroup.encode(labelGroups), forKey: Key.labelGroups) } }
 
     /// Zaman aşımları ve yeniden denemeler (madde 49; saniye). Varsayılanlar motorların önceki değerleridir.
     var aria2ConnectTimeout: Int { didSet { defaults.set(aria2ConnectTimeout, forKey: Key.aria2ConnectTimeout) } }
@@ -389,6 +394,7 @@ final class AppSettings {
         altSpeedEnd = Self.clamp(defaults.object(forKey: Key.altSpeedEnd) as? Int ?? SpeedSchedule.defaultEnd, SpeedSchedule.minuteRange)
         useSystemProxy = defaults.object(forKey: Key.useSystemProxy) as? Bool ?? false
         verboseEngineLogs = defaults.object(forKey: Key.verboseEngineLogs) as? Bool ?? false
+        labelGroups = LabelGroup.decode(defaults.data(forKey: Key.labelGroups))
         func stored(_ key: String, _ fallback: Int, _ range: ClosedRange<Int>) -> Int { Self.clamp(defaults.object(forKey: key) as? Int ?? fallback, range) }
         aria2ConnectTimeout = stored(Key.aria2ConnectTimeout, Aria2Timeouts.standard.connectTimeout, Aria2Timeouts.connectTimeoutRange)
         aria2Timeout = stored(Key.aria2Timeout, Aria2Timeouts.standard.timeout, Aria2Timeouts.timeoutRange)
@@ -543,7 +549,9 @@ final class AppSettings {
         // kaldırılınca ve çıkışta güncellenir.
         // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.
         // "AppleLanguages" en sonda silinir: dil atanırken yeniden yazılıyordu.
-        Key.all.filter { ![Key.mountedVolumes, Key.lastConnection, Key.lastConnectionPath, Key.lastConnectionShown].contains($0) }
+        // Etiket grupları da kalır (madde 21): aktarımların etiketleri silinmediği gibi grupların klasörleri de silinmez.
+        Key.all.filter { ![Key.mountedVolumes, Key.lastConnection, Key.lastConnectionPath, Key.lastConnectionShown,
+                           Key.labelGroups].contains($0) }
             .forEach(defaults.removeObject(forKey:))
         defaults.removeObject(forKey: "AppleLanguages")
     }

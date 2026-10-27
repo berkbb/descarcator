@@ -16,10 +16,14 @@ enum EngineState: Equatable {
     var isRunning: Bool { if case .running = self { true } else { false } }
 }
 
-/// Kenar çubuğunda seçilen öğe: bir süzgeç ya da bir uzak bağlantı.
+/// Kenar çubuğunda seçilen öğe: bir süzgeç, bir etiket (madde 21) ya da bir uzak bağlantı.
 enum SidebarItem: Hashable {
     case filter(TransferFilter)
+    case label(String)
     case remote(String)
+
+    /// Aktarım listesini gösteren öğe (süzgeç ya da etiket).
+    var showsTransfers: Bool { if case .remote = self { false } else { true } }
 }
 
 struct Toast: Identifiable, Equatable {
@@ -70,6 +74,10 @@ enum TransferListEmptyState: Equatable {
     case filter(TransferFilter)
     /// Süzgeçte aktarım var ama arama hiçbiriyle eşleşmedi.
     case search(query: String, filter: TransferFilter)
+    /// Etiketi taşıyan aktarım yok (madde 21; etiket bir grupta tanımlı ya da aktarımları kaldırıldı).
+    case label(String)
+    /// Etiketin aktarımları var ama arama hiçbiriyle eşleşmedi.
+    case labelSearch(query: String, label: String)
 }
 
 /// Bağlantı Ekle sayfası (önceden doldurulabilir: yapıştırma, sürükle-bırak).
@@ -77,6 +85,8 @@ struct AddLinksRequest: Identifiable {
     let id = UUID()
     var text: String
     var directory: URL
+    /// Eklenen aktarımların etiketi (madde 21; kenar çubuğunda bir etiket seçiliyken o).
+    var label: String?
 }
 
 /// Bağlantı sayfası; `draft` formu önceden doldurur.
@@ -414,6 +424,8 @@ final class AppModel {
     var addLinksRequest: AddLinksRequest?
     /// Torrent ekleme penceresi (madde 23): sıradaki .torrent dosyaları ve magnet bağlantıları.
     var addTorrentRequest: AddTorrentRequest?
+    /// Yeni etiket penceresi (madde 21).
+    var labelPrompt: LabelPrompt?
     /// Adları şu an hedef klasörde denetlenen torrentler (aynı torrent iki kez denetlenmesin).
     @ObservationIgnored var nameChecksInFlight: Set<TransferID> = []
     /// Verisi taşınan torrentler ("Verileri Taşı…", madde 15): taşıma bitene kadar yeniden taşınamaz.
@@ -834,6 +846,8 @@ final class AppModel {
                 if transfer.source == nil { transfer.source = record.source }
                 if transfer.status == .failed, transfer.noteKey == nil { transfer.noteKey = record.note }
                 if transfer.noteKey == nil, record.note == .waitingForFolderAccess { transfer.noteKey = .waitingForFolderAccess }
+                // aria2 ve rclone etiket bilmez: etiketler kayıttadır (madde 21).
+                if id.engine != .transmission { transfer.labels = record.labels }
                 if record.nameCheck != nil {
                     // Motor torrenti hazırlık klasöründe görür; gösterilen klasör hedeftir, dosya henüz yoktur.
                     transfer.directory = record.directory.map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -1052,12 +1066,17 @@ final class AppModel {
         let clipboard = text.isEmpty ? (NSPasteboard.general.string(forType: .string) ?? "") : text
         // Panodaki metin yalnızca bağlantı içeriyorsa önceden doldurulur.
         let prefill = LinkClassifier.classify(text: clipboard).allSatisfy { $0.kind != .unsupported } ? clipboard : text
-        addLinksRequest = AddLinksRequest(text: String(prefill.prefix(LinkClassifier.maxLength)), directory: settings.downloadDirectory)
+        // Kenar çubuğunda bir etiket seçiliyse eklenenler o etiketi ve grubun klasörünü alır (madde 21).
+        let label: String? = if case .label(let label) = sidebarSelection { label } else { nil }
+        addLinksRequest = AddLinksRequest(text: String(prefill.prefix(LinkClassifier.maxLength)),
+                                          directory: downloadFolder(forLabel: label) ?? settings.downloadDirectory, label: label)
     }
 
     /// Bağlantıları motorlara ekler. - Returns: Eklenemeyen satırlar.
     @discardableResult
-    func add(_ links: [ClassifiedLink], directory: URL) async -> [ClassifiedLink] {
+    /// - Parameter labels: Eklenen aktarımların etiketleri (madde 21).
+    func add(_ links: [ClassifiedLink], directory: URL, labels: [String] = []) async -> [ClassifiedLink] {
+        let labels = TransferLabels.normalized(labels)
         var failed: [ClassifiedLink] = []
         var added = 0
         var duplicates = 0
@@ -1077,13 +1096,15 @@ final class AppModel {
                     let gid = try await client.addURIs([link.text], directory: directory, paused: waits[.aria2] == true)
                     insertRecord(TransferRecord(id: TransferID(engine: .aria2, native: gid),
                                                 name: Aria2Mapper.nameFromURI(link.text) ?? link.text, status: .queued,
-                                                source: link.text, directory: directory.path, note: note(.aria2), sawIncomplete: true))
+                                                source: link.text, directory: directory.path, note: note(.aria2), sawIncomplete: true,
+                                                labels: labels))
                 case .metalinkFile:
                     guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
                     let data = try Self.readSmallFile(URL(fileURLWithPath: link.text))
                     for gid in try await client.addMetalink(data, directory: directory, paused: waits[.aria2] == true) {
                         insertRecord(TransferRecord(id: TransferID(engine: .aria2, native: gid), name: gid, status: .queued,
-                                                    source: link.text, directory: directory.path, note: note(.aria2), sawIncomplete: true))
+                                                    source: link.text, directory: directory.path, note: note(.aria2), sawIncomplete: true,
+                                                    labels: labels))
                     }
                 case .magnet, .torrentURL, .torrentFile:
                     // Hazırlık klasörüyle eklenir, adları klasörde denetlenir; ad kullanılıyorsa "ikisini de tut" uygulanır
@@ -1093,7 +1114,7 @@ final class AppModel {
                     case .magnet: .magnet(link.text)
                     default: .url(link.text)
                     }
-                    switch try await addTorrentChecked(source, to: directory, starts: settings.startAddedTorrents) {
+                    switch try await addTorrentChecked(source, to: directory, starts: settings.startAddedTorrents, labels: labels) {
                     case .duplicate:
                         duplicates += 1
                         continue
@@ -1191,9 +1212,11 @@ final class AppModel {
             links.removeAll { $0.kind == .torrentFile || $0.kind == .magnet }
             links += beginAddTorrents(torrents)
         }
-        let directory = settings.downloadDirectory
-        if !links.isEmpty { Task { await add(links, directory: directory) } }
-        if !other.isEmpty { addLinksRequest = AddLinksRequest(text: other.joined(separator: "\n"), directory: directory) }
+        // Kenar çubuğunda bir etiket seçiliyse eklenenler o etiketi ve grubun klasörünü alır (madde 21).
+        let label = currentSidebarLabel
+        let directory = downloadFolder(forLabel: label) ?? settings.downloadDirectory
+        if !links.isEmpty { Task { await add(links, directory: directory, labels: label.map { [$0] } ?? []) } }
+        if !other.isEmpty { addLinksRequest = AddLinksRequest(text: other.joined(separator: "\n"), directory: directory, label: label) }
     }
 
     func handleDrop(_ urls: [URL]) {
@@ -1544,6 +1567,18 @@ final class AppModel {
         showToast(settings.t(.toastCleared, chosen.count), systemImage: "checkmark.circle")
     }
 
+    /// Etiket seçiliyken (madde 21) yalnızca o etiketi taşıyan biten aktarımlar.
+    func clearableTransfers(inLabel label: String) -> [Transfer] {
+        transfers.filter { $0.status.isFinished && $0.labels.contains(label) }
+    }
+
+    func clearList(label: String) {
+        let chosen = clearableTransfers(inLabel: label)
+        guard !chosen.isEmpty else { return }
+        remove(chosen, trashData: false)
+        showToast(settings.t(.toastCleared, chosen.count), systemImage: "checkmark.circle")
+    }
+
     func verify(_ id: TransferID) {
         guard id.engine == .transmission else { return }
         Task {
@@ -1602,21 +1637,38 @@ final class AppModel {
 
     var combinedFraction: Double? { TransferMath.combinedFraction(transfers) }
 
+    /// Kenar çubuğunda seçili süzgece ya da etikete giren aktarım (arama hariç).
+    func inSidebarScope(_ transfer: Transfer) -> Bool {
+        switch sidebarSelection {
+        case .filter(let filter): filter.matches(transfer)
+        case .label(let label): transfer.labels.contains(label)
+        case .remote: false
+        }
+    }
+
     var visibleTransfers: [Transfer] {
-        guard case .filter(let filter) = sidebarSelection else { return [] }
+        guard sidebarSelection.showsTransfers else { return [] }
         let query = searchText.trimmingCharacters(in: .whitespaces)
-        return transfers.filter { filter.matches($0) && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) }
+        return transfers.filter { inSidebarScope($0) && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) }
     }
 
     /// Aktarım listesinin yerine gösterilen boş hâl; nil: liste gösterilir. Karşılama ekranı yalnızca hiç aktarım yokken
     /// "Tümü"nde çıkar: önceden her süzgeçte çıktığı için süzgeçe tıklamak hiçbir şeyi değiştirmiyor gibiydi.
     var transferListEmptyState: TransferListEmptyState? {
-        guard case .filter(let filter) = sidebarSelection else { return nil }
-        if transfers.isEmpty, filter == .all { return .welcome }
-        guard visibleTransfers.isEmpty else { return nil }
         let query = searchText.trimmingCharacters(in: .whitespaces)
-        if !query.isEmpty, transfers.contains(where: filter.matches) { return .search(query: query, filter: filter) }
-        return .filter(filter)
+        switch sidebarSelection {
+        case .remote:
+            return nil
+        case .label(let label):
+            guard visibleTransfers.isEmpty else { return nil }
+            if !query.isEmpty, transfers.contains(where: inSidebarScope) { return .labelSearch(query: query, label: label) }
+            return .label(label)
+        case .filter(let filter):
+            if transfers.isEmpty, filter == .all { return .welcome }
+            guard visibleTransfers.isEmpty else { return nil }
+            if !query.isEmpty, transfers.contains(where: filter.matches) { return .search(query: query, filter: filter) }
+            return .filter(filter)
+        }
     }
 
     // MARK: - Oturumlar ve bağlantıyı kesme (Cyberduck'taki Disconnect, ⌘Y)

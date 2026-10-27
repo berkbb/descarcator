@@ -67,7 +67,8 @@ extension AppModel {
     ///   - choice: Ad kullanılıyorsa ne yapılacağı (`replace` yalnızca ikinci onaydan sonra).
     ///   - announces: Sonucu (yeni ad, atlama) kendisi söyler; toplu eklemeler kendileri özetler.
     func addTorrentChecked(_ source: TorrentAddSource, to destination: URL, starts: Bool, choice: TorrentNameChoice = .keepBoth,
-                           files selection: TorrentFileSelection? = nil, announces: Bool = false) async throws -> TorrentAddOutcome {
+                           files selection: TorrentFileSelection? = nil, announces: Bool = false,
+                           labels: [String] = []) async throws -> TorrentAddOutcome {
         // Yarım indirme klasörü açıksa (madde 22) torrent orada iner, bitince hedefe taşınır.
         let incomplete = incompleteFolder(for: destination)
         // Klasör izni şimdiden istenir (motor boşsa hemen yeniden başlatılır); sonuç denetimin sonunda yeniden okunur.
@@ -78,14 +79,15 @@ extension AppModel {
         let staging = torrentStagingDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let added: TransmissionClient.Added
         var origin: String?
+        let labels = TransferLabels.normalized(labels)
         switch source {
-        case .metainfo(let data): added = try await client.add(metainfo: data, directory: staging, paused: true)
+        case .metainfo(let data): added = try await client.add(metainfo: data, directory: staging, paused: true, labels: labels)
         case .url(let link):
             origin = link
-            added = try await client.add(link: link, directory: staging, paused: true)
+            added = try await client.add(link: link, directory: staging, paused: true, labels: labels)
         case .magnet(let link):
             origin = link
-            added = try await client.add(link: link, directory: staging, paused: !starts)
+            added = try await client.add(link: link, directory: staging, paused: !starts, labels: labels)
         }
         // Zaten listede: Transmission hiçbir şeyi değiştirmez, torrent yeniden doğrulanmaz.
         if added.isDuplicate { return .duplicate }
@@ -97,7 +99,7 @@ extension AppModel {
         insertRecord(TransferRecord(id: id, name: added.name, status: magnet && starts ? .fetchingMetadata : .paused, source: origin,
                                     directory: (incomplete ?? destination).path,
                                     nameCheck: TorrentNameCheck(choice: choice, starts: starts, staging: staging.path),
-                                    finalDirectory: incomplete == nil ? nil : destination.path))
+                                    finalDirectory: incomplete == nil ? nil : destination.path, labels: labels))
         saveRecords(force: true)
         if let selection, !selection.isDefault {
             do {

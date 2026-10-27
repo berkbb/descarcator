@@ -313,4 +313,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case statsDownloads, statsSpeeds, statsSinceStart, statsTransferred, statsFilesTransferred, statsChecks
     case statsDeletes, statsErrors, statsElapsed, statsNotRunning, statsNote, logEngineFilter, logAllEngines
     case logSearchPrompt, logCopy, logEmpty, logNoMatches, logShowingNewest, logVerboseOff, logVerboseOn
+    // Etiketler ve gruplar (madde 21)
+    case sidebarLabels, menuLabels, menuNewLabel, menuRemoveLabels, labelNone, labelPickerTitle, labelFolderHelp
+    case labelChooseFolder, labelClearFolder, labelRemoveButton, labelRemoveTitle, labelRemoveMessage
+    case labelNamePlaceholder, labelProblemComma, labelProblemTooLong, labelProblemInvalid, labelNewTitle
+    case labelNewMessage, labelCreate, emptyLabelTitle, emptyLabelMessage, settingsLabels, labelDefaultFolder
+    case labelRemoveGroup, labelAddGroup, settingsLabelsNote
 }

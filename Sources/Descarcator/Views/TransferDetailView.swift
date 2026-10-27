@@ -141,6 +141,9 @@ private struct InfoTab: View {
                 if let message = transfer.errorMessage { row(.detailError, OpenSafety.visibleName(message), lineLimit: nil) }
                 if let note = transfer.noteKey { row(.detailNote, settings.note(note), lineLimit: nil) }
                 if let summary = transfer.syncSummary { row(.sidebarSync, model.summaryText(summary), lineLimit: nil) }
+                if !transfer.labels.isEmpty {
+                    row(.sidebarLabels, transfer.labels.map(OpenSafety.visibleName).joined(separator: ", "), lineLimit: 3)
+                }
             }
             .font(.callout)
 

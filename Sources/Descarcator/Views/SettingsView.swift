@@ -152,6 +152,7 @@ struct TransferSettings: View {
                     .foregroundStyle(.secondary)
             }
             AlternativeSpeedSection(model: model, settings: settings)
+            LabelGroupsSection(model: model, settings: settings)
             ExclusionsSection(settings: settings)
         }
         .formStyle(.grouped)

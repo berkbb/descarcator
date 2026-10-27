@@ -12,6 +12,7 @@ struct AddLinksSheet: View {
     @State private var text = ""
     @State private var directory: URL = AppSettings.systemDownloadsDirectory
     @State private var isAdding = false
+    @State private var label: String?
 
     var body: some View {
         let links = LinkClassifier.classify(text: text)
@@ -77,6 +78,12 @@ struct AddLinksSheet: View {
             .font(.callout)
 
             HStack {
+                LabelPicker(labels: model.allLabels, selection: Binding(get: { label }, set: { value in
+                    label = value
+                    // Grubun klasörü varsa (madde 21) hedef o olur.
+                    if let folder = model.downloadFolder(forLabel: value) { directory = folder }
+                }), settings: settings)
+                .accessibilityIdentifier("descarcator.addLinks.label")
                 if links.count > supported.count {
                     Label(settings.t(.addLinksUnsupported, links.count - supported.count), systemImage: "exclamationmark.triangle")
                         .font(.caption)
@@ -88,7 +95,7 @@ struct AddLinksSheet: View {
                 Button(settings.t(.addLinksAdd, supported.count)) {
                     isAdding = true
                     Task {
-                        await model.add(supported, directory: directory)
+                        await model.add(supported, directory: directory, labels: label.map { [$0] } ?? [])
                         isAdding = false
                         dismiss()
                     }
@@ -104,6 +111,7 @@ struct AddLinksSheet: View {
         .onAppear {
             text = request.text
             directory = request.directory
+            label = request.label
         }
     }
 }

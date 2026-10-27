@@ -6,6 +6,7 @@ struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var labelName = ""
 
     var body: some View {
         @Bindable var model = model
@@ -18,6 +19,8 @@ struct ContentView: View {
                 switch model.sidebarSelection {
                 case .remote:
                     RemoteBrowserView()
+                case .label:
+                    TransferListView()
                 case .filter:
                     // Karşılama ekranı yalnızca "Tümü"nde: başka bir süzgeç seçilince onun boş hâli gösterilir.
                     if model.transferListEmptyState == .welcome {
@@ -81,6 +84,19 @@ struct ContentView: View {
         .sheet(item: $model.createTorrentRequest) { _ in CreateTorrentSheet() }
         .sheet(item: $model.newConnectionRequest) { NewConnectionSheet(request: $0) }
         .sheet(item: Binding(get: { model.syncPairRequest }, set: { if $0 == nil { model.closeSyncPairSheet() } })) { _ in SyncPairSheet() }
+        // Yeni etiket (madde 21): ad yazılır, seçili aktarımlara eklenir.
+        .alert(settings.t(.labelNewTitle), isPresented: Binding(get: { model.labelPrompt != nil },
+                                                                 set: { if !$0 { model.labelPrompt = nil } })) {
+            LabelPromptFields(name: $labelName, settings: settings)
+            Button(settings.t(.labelCreate)) {
+                if let prompt = model.labelPrompt { model.createLabel(labelName, for: prompt.ids) }
+                labelName = ""
+            }
+            .disabled(!TransferLabels.isValid(labelName))
+            Button(settings.t(.buttonCancel), role: .cancel) { labelName = "" }
+        } message: {
+            Text(LabelPromptFields.problem(labelName, settings: settings) ?? settings.t(.labelNewMessage))
+        }
         .onChange(of: model.sidebarSelection) { _, selection in
             if case .remote(let name) = selection { model.selectRemote(name) }
             model.sidebarSelectionChanged()
