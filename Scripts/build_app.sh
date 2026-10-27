@@ -36,6 +36,10 @@ if [ ! -f "$ROOT/Resources/AppIcon.icns" ]; then
   echo "▸ Uygulama simgesi çiziliyor…"
   swift "$ROOT/Scripts/make_icon.swift" "$ROOT/Resources/AppIcon.icns"
 fi
+if [ ! -f "$ROOT/Resources/DocumentIcons/torrent.icns" ] || [ ! -f "$ROOT/Resources/DocumentIcons/metalink.icns" ]; then
+  echo "▸ Belge simgeleri çiziliyor…"
+  swift "$ROOT/Scripts/make_document_icons.swift" "$ROOT/Resources/DocumentIcons"
+fi
 
 echo "▸ Paket hazırlanıyor…"
 rm -rf "$APP"
@@ -43,6 +47,9 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Descarcator" "$APP/Contents/MacOS/Descarcator"
 cp "$ROOT/Support/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/"
+# Descarcator varsayılan uygulama olduğunda Finder'ın .torrent ve Metalink dosyalarında gösterdiği belge simgeleri
+# (Info.plist: CFBundleTypeIconFile).
+cp "$ROOT/Resources/DocumentIcons/"*.icns "$APP/Contents/Resources/"
 cp -R "$ROOT/Resources/"*.lproj "$APP/Contents/Resources/"
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/Descarcator-License.txt"
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/Third-Party-Notices.txt"

@@ -59,6 +59,31 @@ for license in "${THIRD_PARTY[@]}"; do
     || fail "Transmission lisansında üçüncü taraf lisansı yok: $(basename "$license" .txt)"
 done
 grep -q "Permission is hereby granted" "$APP/Contents/Resources/rclone-License.txt" 2>/dev/null || fail "rclone lisansı MIT metni değil"
+# Belge simgeleri: her belge türü bir simge dosyası adlandırır, dosya pakette gerçek bir .icns'tir ve 1024 piksellik
+# (512@2x) görüntüyü içerir; BitTorrent ve Metalink ayrı simgeler kullanır.
+DOCUMENT_ICONS=()
+for ((index = 0; ; index++)); do
+  /usr/libexec/PlistBuddy -c "Print :CFBundleDocumentTypes:$index" "$APP/Contents/Info.plist" >/dev/null 2>&1 || break
+  icon="$(/usr/libexec/PlistBuddy -c "Print :CFBundleDocumentTypes:$index:CFBundleTypeIconFile" "$APP/Contents/Info.plist" 2>/dev/null)"
+  type_name="$(/usr/libexec/PlistBuddy -c "Print :CFBundleDocumentTypes:$index:CFBundleTypeName" "$APP/Contents/Info.plist" 2>/dev/null)"
+  if [ -z "$icon" ]; then fail "Belge türünün simgesi yok (CFBundleTypeIconFile): $type_name"; continue; fi
+  DOCUMENT_ICONS+=("$icon")
+  ICNS="$APP/Contents/Resources/${icon%.icns}.icns"
+  if [ ! -f "$ICNS" ]; then fail "Eksik: Contents/Resources/${icon%.icns}.icns ($type_name)"; continue; fi
+  [ "$(head -c 4 "$ICNS")" = icns ] || fail "Belge simgesi .icns değil: ${icon%.icns}.icns"
+  ICON_WORK="$(mktemp -d "${TMPDIR:-/tmp}/descarcator-icon.XXXXXX")"
+  ICONSET="$ICON_WORK/${icon%.icns}.iconset"
+  if iconutil -c iconset "$ICNS" -o "$ICONSET" >/dev/null 2>&1; then
+    for variant in 16x16 32x32 128x128 256x256 512x512 512x512@2x; do
+      [ -f "$ICONSET/icon_$variant.png" ] || fail "${icon%.icns}.icns $variant görüntüsünü içermiyor"
+    done
+  else
+    fail "Belge simgesi okunamadı: ${icon%.icns}.icns"
+  fi
+  rm -rf "$ICON_WORK"
+done
+[ "$(printf '%s\n' "${DOCUMENT_ICONS[@]}" | sort -u | tr '\n' ' ')" = "metalink torrent " ] \
+  || fail "Belge türleri torrent ve metalink simgelerini kullanmıyor (${DOCUMENT_ICONS[*]})"
 /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" "$APP/Contents/Info.plist" 2>/dev/null | grep -qx magnet \
   || fail "Info.plist magnet şemasını bildirmiyor"
 

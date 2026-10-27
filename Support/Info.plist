@@ -41,6 +41,8 @@
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
+			<key>CFBundleTypeIconFile</key>
+			<string>torrent</string>
 			<key>CFBundleTypeName</key>
 			<string>BitTorrent Document</string>
 			<key>CFBundleTypeRole</key>
@@ -53,6 +55,8 @@
 			</array>
 		</dict>
 		<dict>
+			<key>CFBundleTypeIconFile</key>
+			<string>metalink</string>
 			<key>CFBundleTypeName</key>
 			<string>Metalink Document</string>
 			<key>CFBundleTypeRole</key>
