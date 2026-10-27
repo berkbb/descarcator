@@ -4,19 +4,20 @@ import Testing
 @testable import DescarcatorCore
 
 /// Grup 11, paketteki transmission-daemon 4.1.4 ile (testlerin kum havuzunda, geçici klasörlerde, ağa çıkmadan):
-/// etiketlerin saklanması, parça bit alanı, `torrentFile` ve doğrulama.
-@Suite(.serialized, .enabled(if: vendoredEngine(.transmission) != nil))
-struct TransferListLiveTests {
-    static let payload = pseudoRandomData(count: 300_000, seed: 21)
+/// etiketlerin saklanması, parça bit alanı, `torrentFile` ve doğrulama. Sıralı `TorrentLiveTests` içinde çalışır: öbür
+/// torrent testlerinin yanında açılan ek daemon'lar zamanlamaya bakan testleri (alternatif hız sınırı) bozuyordu.
+extension TorrentLiveTests {
+    static let transferListPayload = pseudoRandomData(count: 300_000, seed: 21)
 
     /// Etiketler `torrent-add` ile verilir, `torrent-get` ile okunur, `torrent-set` ile değişir ve daemon yeniden başlayınca
     /// kalır. Daemon virgüllü ve boş etiketi bütün isteğiyle reddeder (uygulama göndermeden önce ayıklar).
-    @Test func labelsRoundTripThroughTheDaemon() async throws {
+    @Test(.enabled(if: vendoredEngine(.transmission) != nil))
+    func labelsRoundTripThroughTheDaemon() async throws {
         let workspace = try Workspace("labels-live")
         var daemon = try await TorrentLiveTests.startDaemon(workspace, name: "labels")
         do {
-            let torrent = TorrentFixture.make(name: "etiket.bin", data: Self.payload)
-            try Self.payload.write(to: daemon.downloads.appendingPathComponent("etiket.bin"))
+            let torrent = TorrentFixture.make(name: "etiket.bin", data: Self.transferListPayload)
+            try Self.transferListPayload.write(to: daemon.downloads.appendingPathComponent("etiket.bin"))
             let added = try await daemon.client.add(metainfo: torrent, directory: daemon.downloads, paused: true,
                                                     labels: ["Filmler", " Muzică ", "a,b"])
             // `#require` olmadan: yeniden başlayan daemon torrenti biraz sonra listeler, `eventually` beklerken sorun kaydedilmez.
@@ -54,11 +55,12 @@ struct TransferListLiveTests {
     /// `torrentFile` daemon'un durum klasöründeki `Torrents/<özet>.torrent`'dir ve eklenen dosyayla bayt bayt aynıdır;
     /// daemon yeniden başlayınca da orada kalır. Daemon'un kendi `trash-original-torrent-files`'ı kapalıdır (uygulama
     /// içeriği RPC ile gönderir; daemon kaynak dosyayı hiç görmez).
-    @Test func torrentFileIsKeptByTheDaemon() async throws {
+    @Test(.enabled(if: vendoredEngine(.transmission) != nil))
+    func torrentFileIsKeptByTheDaemon() async throws {
         let workspace = try Workspace("torrent-file-live")
         var daemon = try await TorrentLiveTests.startDaemon(workspace, name: "files")
         do {
-            let torrent = TorrentFixture.make(name: "kaynak.bin", data: Self.payload)
+            let torrent = TorrentFixture.make(name: "kaynak.bin", data: Self.transferListPayload)
             let added = try await daemon.client.add(metainfo: torrent, directory: daemon.downloads, paused: true)
             let path = { () async throws -> String? in
                 try await daemon.client.torrents(fields: ["hashString", "torrentFile"], hashes: [added.hash]).first?["torrentFile"]?.string
@@ -84,18 +86,19 @@ struct TransferListLiveTests {
     }
 
     /// `torrent-verify` gerçekten okur: tam veri 0 eksik bayt verir; tek baytı değişen dosyada o parça (16 KiB) eksik çıkar.
-    @Test func verifyFindsADamagedPiece() async throws {
+    @Test(.enabled(if: vendoredEngine(.transmission) != nil))
+    func verifyFindsADamagedPiece() async throws {
         let workspace = try Workspace("verify-live")
         let daemon = try await TorrentLiveTests.startDaemon(workspace, name: "verify")
         do {
-            let torrent = TorrentFixture.make(name: "dogrula.bin", data: Self.payload)
+            let torrent = TorrentFixture.make(name: "dogrula.bin", data: Self.transferListPayload)
             let file = daemon.downloads.appendingPathComponent("dogrula.bin")
-            try Self.payload.write(to: file)
+            try Self.transferListPayload.write(to: file)
             let added = try await daemon.client.add(metainfo: torrent, directory: daemon.downloads, paused: true)
             #expect(try await daemon.client.verifyAndWait(added.hash, settle: 2) == 0)
             let handle = try FileHandle(forWritingTo: file)
             try handle.seek(toOffset: 20_000)
-            try handle.write(contentsOf: Data([Self.payload[20_000] ^ 0xFF]))
+            try handle.write(contentsOf: Data([Self.transferListPayload[20_000] ^ 0xFF]))
             try handle.close()
             #expect(try await daemon.client.verifyAndWait(added.hash, settle: 2) == 16_384, "ikinci parça bozuk")
             #expect(try await daemon.client.verifyAndWait("0000000000000000000000000000000000000000", settle: 0.5) == nil)
@@ -108,12 +111,13 @@ struct TransferListLiveTests {
 
     /// Daemon'un doğruladığı parçalar: verinin yalnızca ilk 160 000 baytı diskte (16 KiB'lık 19 parçadan ilk 9'u tam). Bit
     /// alanı ve bulunabilirlik (`availability`: elde olan -1, eşi olmayan 0) paketteki daemon'dan okunur.
-    @Test func piecesAndAvailabilityComeFromTheDaemon() async throws {
+    @Test(.enabled(if: vendoredEngine(.transmission) != nil))
+    func piecesAndAvailabilityComeFromTheDaemon() async throws {
         let workspace = try Workspace("pieces-live")
         let daemon = try await TorrentLiveTests.startDaemon(workspace, name: "pieces")
         do {
-            let torrent = TorrentFixture.make(name: "parca.bin", data: Self.payload)
-            try Self.payload.prefix(160_000).write(to: daemon.downloads.appendingPathComponent("parca.bin"))
+            let torrent = TorrentFixture.make(name: "parca.bin", data: Self.transferListPayload)
+            try Self.transferListPayload.prefix(160_000).write(to: daemon.downloads.appendingPathComponent("parca.bin"))
             let added = try await daemon.client.add(metainfo: torrent, directory: daemon.downloads, paused: true)
             try await daemon.client.verify([added.hash])
             var reply: JSONValue?
