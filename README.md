@@ -17,6 +17,7 @@ Three engines ship inside the app as universal (Apple Silicon + Intel) binaries 
 - **Act on a row directly:** every row has Pause/Resume, Stop and Remove buttons. Stop ends seeding, or cancels an active or queued transfer after asking (its partial data stays, or goes to the Trash if you choose); Remove takes finished transfers off the list at once and asks before removing unfinished ones. **Clear All** (or **Clear “Failed”** and so on for the selected filter) removes completed, failed and stopped transfers from the list and keeps active, seeding and paused ones; files are never touched.
 - **Add links:** paste or drop any number of links (⌘N or ⌘V). Every line is routed to the right engine before you add it: `http`, `https`, `ftp` and Metalink go to aria2; `magnet:`, info hashes and `.torrent` links go to Transmission. Unsupported lines are shown, not silently dropped.
 - **Torrents:** open `.torrent` files (⌘O, Finder or drag and drop) and `magnet:` links from the browser. The add window lets you choose each torrent's folder, its files and their priorities, and whether it starts right away; if the torrent's name is already used in that folder it says so and lets you keep both, skip, use the existing data or replace it. Seeding with optional ratio and idle limits, a seeding queue, stalled torrents leaving the queue and an option to remove torrents from the list when they finish seeding; an optional folder for unfinished downloads; **Move Data To…** another folder; DHT, PEX, local peer discovery, µTP, UPnP/NAT-PMP port forwarding, encryption, peer connection limits, a random port at every launch, a port check on request and a peer blocklist from an `https://` address; verify local data and ask trackers for more peers.
+- **Shortcuts, Siri and Finder:** the actions **Add Link**, **Pause All Transfers** and **Resume All Transfers** for the Shortcuts app, Spotlight and Siri (in all three languages), and the Finder service **Download with Descarcator** for selected `.torrent` files. Both use the same checks as adding a link or opening a file yourself; Add Link accepts only `http`, `https`, `ftp` and `magnet` links and never repeats a password or key from the link in its answer.
 - **Torrent details:** Files (choose files and priorities while downloading), Peers, Trackers and Options tabs (per-torrent speed limits, seeding ratio and idle limits, bandwidth priority, peer connections).
 - **Torrent files:** a watch folder that adds the `.torrent` files put in it (handled by the app, with the same checks as files you open), **Save Torrent File…** and **Share Torrent File…**, and an option to move added `.torrent` files to the Trash.
 - **When a download finishes:** optionally verify the local data (every torrent piece against its checksum; server files against the server's checksum, or by size where the server has none; aria2 links are shown as not verifiable) and play the notification sound when a download or seeding finishes.
@@ -51,6 +52,7 @@ Three engines ship inside the app as universal (Apple Silicon + Intel) binaries 
 3. Open the `.dmg` and drag **Descarcator** into **Applications**.
 4. **First launch:** Descarcator is ad-hoc signed, so macOS warns the first time. Go to **System Settings › Privacy & Security** and click **Open Anyway**. macOS may also ask whether `transmission-daemon` may accept incoming connections; allow it for faster torrents.
 5. To open torrents and magnet links with Descarcator by default, use **Settings › General › Make Default for Torrents and Magnets**.
+6. Shortcuts, Siri and the Finder service pick the app up after its first launch. If **Download with Descarcator** does not appear in Finder's Services menu, turn it on in **System Settings › Keyboard › Keyboard Shortcuts › Services › Files and Folders**.
 
 ### Using the encrypted rclone configuration in Terminal
 
@@ -80,7 +82,7 @@ From the terminal:
 swift test                          # unit, live engine, app model and UI render tests
 ```
 
-The universal rclone binary (≈180 MB) exceeds GitHub's file size limit, so it is not committed; `build_app.sh` fetches and verifies it when missing. Requires Xcode 26 or later and CMake (for Transmission). See [DEVELOPMENT.md](DEVELOPMENT.md) for the architecture, [roadmap.md](.agents/context/roadmap.md) for planned features and [CHANGELOG.md](CHANGELOG.md) for release notes.
+The universal rclone binary (≈180 MB) exceeds GitHub's file size limit, so it is not committed; `build_app.sh` fetches and verifies it when missing. Requires Xcode 26 or later and CMake (for Transmission); `build_app.sh` also uses Xcode's `appintentsmetadataprocessor` and `appintentsnltrainingprocessor` for the Shortcuts metadata, so the Command Line Tools alone are not enough. See [DEVELOPMENT.md](DEVELOPMENT.md) for the architecture, [roadmap.md](.agents/context/roadmap.md) for planned features and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## License
 

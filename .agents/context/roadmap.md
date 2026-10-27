@@ -22,7 +22,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 9. **Speed and network settings for every engine (Medium):** items 14, 48 and 49 shipped on 2026-10-26.
 10. **Logs and statistics (Low):** items 51 and 25 shipped on 2026-10-27.
 11. **Transfer list and torrent files (Low):** items 21, 26, 19, 27 and 24 shipped on 2026-10-27.
-12. **Independent (Low):** 6.
+12. **Independent (Low):** item 6 shipped on 2026-10-27.
 
 ---
 
@@ -30,7 +30,6 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ### Features
 
-6. ⬜ **[Low] Shortcuts and Siri actions** ("Add Link", "Pause All", "Resume All") like the sibling apps, and a Finder service "Download with Descarcator" for selected `.torrent` files.
 8. ⬜ **[Low] Browser integration** for `http(s)` links (a Safari extension that hands links to the app).
     - **Depends on:** 11 (a Safari extension needs a properly signed app)
 

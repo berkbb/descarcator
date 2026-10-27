@@ -1,9 +1,9 @@
 # UI Rules, Localization & SwiftUI Safety Standards
 
 - **Source:** Project UI & Localization Governance (`Descarcator`)
-- **Version:** 1.4.0
+- **Version:** 1.5.0
 - **Last Review Date:** 2026-10-27
-- **Change Summary:** Initial Descarcator UI rules: 1:1 trilingual localization generated from one source, hardcoded string ban, list-row environment safety, accessibility identifiers, restart warning, honest engine status. 2026-10-25: transfer row buttons and empty states (identifiers, explicit model in rows, filter-specific empty states). 2026-10-25: main window column limits with the Details inspector open (§6). 2026-10-26: group 9 identifiers and the 860 pt toolbar rule (§3). 2026-10-27: group 10 identifiers (§3) and the long-log rule for resizable windows (§6). 2026-10-27: group 11 identifiers (§3), labels in the sidebar, the sort strip, compact rows and the honest verification wording (§2, §4).
+- **Change Summary:** Initial Descarcator UI rules: 1:1 trilingual localization generated from one source, hardcoded string ban, list-row environment safety, accessibility identifiers, restart warning, honest engine status. 2026-10-25: transfer row buttons and empty states (identifiers, explicit model in rows, filter-specific empty states). 2026-10-25: main window column limits with the Details inspector open (§6). 2026-10-26: group 9 identifiers and the 860 pt toolbar rule (§3). 2026-10-27: group 10 identifiers (§3) and the long-log rule for resizable windows (§6). 2026-10-27: group 11 identifiers (§3), labels in the sidebar, the sort strip, compact rows and the honest verification wording (§2, §4). 2026-10-27: item 6 strings outside the views (§1: App Intents literals, Siri phrases, the Finder service title; no new views or identifiers).
 
 ---
 
@@ -14,6 +14,7 @@
 - Format specifiers (`%@`, `%ld`, `%1$@`) and argument counts match 1:1. Only product names (`aria2`, `Transmission`, `rclone`, `Descarcator`) and genuinely identical words (`OK`, `General`, `Port`, units) may stay the same across tables (`translationsAreNotEnglishFallbacks`).
 - Plural-sensitive counts use neutral phrasing ("Added: %ld") so Turkish, English and Romanian stay correct for every number.
 - Every engine-provided name (torrent names, file lists, remote entries, error messages) is shown through `OpenSafety.visibleName`.
+- Shortcuts and Siri (item 6): intent titles, descriptions, parameter names and App Shortcut short titles are compile-time string literals that are LKey raw values (the metadata processor reads only literals; Shortcuts looks them up in `Localizable.strings`); `appIntentStringsAreLocalizationKeys` checks them. Siri phrases are English literals with `\(.applicationName)`, translated 1:1 in `APP_SHORTCUTS` → `<lang>.lproj/AppShortcuts.strings`, each translation naming `${applicationName}` once. The Finder service title is translated in `SERVICES_MENU` → `<lang>.lproj/ServicesMenu.strings`. Runtime answers and errors come from `settings.t` in the app's language and never repeat the input link (`ShortcutInput.displayName`). Item 6 adds no view and no accessibility identifier.
 
 ## 2. List Row Environment Safety
 
