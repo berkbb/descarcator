@@ -20,7 +20,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 7. **Torrent queue, seeding and network (Medium):** items 16, 18, 17, 15, 20 and 22 shipped on 2026-10-26.
 8. **Remote browser navigation and sync (Medium):** 37 (assessed 2026-10-26 and deferred: it needs per-window browser state; design note in `domain_wiki.md` §6). Items 29, 30, 40, 31 and 34 shipped on 2026-10-26.
 9. **Speed and network settings for every engine (Medium):** items 14, 48 and 49 shipped on 2026-10-26.
-10. **Logs and statistics (Low):** 51 → 25.
+10. **Logs and statistics (Low):** items 51 and 25 shipped on 2026-10-27.
 11. **Transfer list and torrent files (Low):** 21 → 26; 19 + 27; 24.
 12. **Independent (Low):** 6.
 
@@ -52,8 +52,6 @@ Features of the Transmission app that Descarcator lacks today (audited 2026-10-2
 21. ⬜ **[Low] Labels and groups:** tag transfers and filter the sidebar by tag (`labels` for torrents; stored in `TransferRecord` for aria2 and rclone), optionally with a download folder per group.
     - **Unblocks:** 26 (both change the transfer list and `TransferRecord`)
 24. ⬜ **[Low] Finish actions:** verify local data after a download completes, and an optional sound when a download or seeding finishes.
-25. ⬜ **[Low] Statistics and logs:** a statistics window with session and cumulative totals (`session-stats`) and a message log that shows the engines' output tails.
-    - **Depends on:** 51 (shared log viewer)
 26. ⬜ **[Low] List presentation:** sort transfers (name, progress, date added, speed, ratio, queue order), a compact row style and a piece and availability bar for torrents.
 27. ⬜ **[Low] Torrent file handling:** save or share a torrent's `.torrent` file, and an option to move added `.torrent` files to the Trash (`trash-original-torrent-files`; never deleted, redline 6).
 
@@ -73,13 +71,11 @@ Finder volumes ("Mount in Finder", `rclone nfsmount`), start at login, remountin
 
 ### Connection & Diagnostics Settings (Cyberduck, Mountain Duck and Transmission parity)
 
-Settings seen in the user's screenshots of the three apps (2026-10-24) that Descarcator has no equivalent for yet; every option named below exists in the bundled aria2 1.37.0 and rclone v1.75.2. The system proxy and timeouts and retries shipped on 2026-10-26 (items 48 and 49), and so did the alternative speed mode (item 14).
+Settings seen in the user's screenshots of the three apps (2026-10-24) that Descarcator has no equivalent for yet; every option named below exists in the bundled aria2 1.37.0 and rclone v1.75.2. The system proxy and timeouts and retries shipped on 2026-10-26 (items 48 and 49), and so did the alternative speed mode (item 14); the verbose engine log shipped on 2026-10-27 (item 51), together with the statistics window and the message log (item 25).
 
 47. 🟡 **[High] Previous versions on overwrite:** matches Cyberduck's and Mountain Duck's "track versions" option.
     - **Done:** every replacing write (confirmed uploads, editing sessions, rename onto a file, restore) moves the old file into `.descarcator-versions` next to it with rclone's version name (`BackupDir` + dated `Suffix` through `_config`); **Previous Versions…** lists and restores them, plus S3 and B2 server versions through `remote,versions=true:`; a Settings switch, off by default since 2026-10-25 (decided with the user): on web hosting the `.descarcator-versions` folder may be reachable from the web, where old PHP files stay runnable and other files downloadable. Keeping versions on the Mac instead of the server for file servers (FTP, SFTP, WebDAV, SMB) was considered and not needed for now.
     - **Left:** a hands-on check of server versions against a real versioned S3 bucket and B2 (the local `rclone serve s3` has no `ListObjectVersions`, so only the listing format is tested); browsing a folder as it was at a date (`version_at`) is not offered.
-51. ⬜ **[Low] Debug log:** a Settings switch for verbose engine logging (aria2 `log-level`, transmission-daemon `message-level`, rclone `--log-level DEBUG` with `--log-file`) into the app's own log folder, with "Show in Finder"; off by default, size-limited, and scrubbed so secrets never reach a log (redline 5). The log folder must be writable in each engine's sandbox profile.
-    - **Unblocks:** 25
 
 ### Cloud Accounts (follow-ups to the in-app sign-in)
 

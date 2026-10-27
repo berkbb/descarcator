@@ -318,3 +318,23 @@
 - **Context:** The turtle toggle had to fit the toolbar at 860 pt; the first layout test failed in the remote browser.
 - **Root Cause:** at 860 pt the browser's navigation and secondary buttons already push the transfer buttons (Resume, Pause, Remove, Details) into the overflow menu; the same happened before group 9. In the transfer list every item, the toggle included, fits in all three languages.
 - **Guardrail:** `NetworkLayoutTests.alternativeSpeedToggleStaysInTheToolbar` requires no overflow in the transfer list at 860 pt and the toggle visible in the browser at 1120 pt; the toggle is also in the Transfers menu and the menu bar.
+
+## Episode 64: The Roadmap Said "Writable Log Folder"; Pipes Made It Unnecessary
+- **Context:** Item 51 as written in the roadmap asked for rclone `--log-file` and a log folder writable in each engine's sandbox profile.
+- **Root Cause:** an engine that writes its own debug file writes it raw: aria2 debug prints URIs with `user:pass@` and query keys and every header it sends except `Authorization` and `Cookie`, Transmission debug prints the salted RPC password and `trace` prints full announce URLs with passkeys, rclone DEBUG prints `RCLONE_RC_PASS` and every rc call's parameters and replies (plain passwords given to `config/create`, the whole `config/dump`, OAuth tokens, `core/obscure`'s input). A raw file would hold all of that until the app scrubbed it, in a folder every engine could read.
+- **Guardrail:** probes showed all three engines can log to their pipes (aria2 `log=-` works even with `quiet=true`; Transmission `--foreground` and rclone write to standard error), so no engine ever gets a log file and the log folder is in every engine's `privateItems`. `EngineProcess` scrubs every line before the tail, the log book or a file sees it; `EngineLogLiveTests` runs each engine at debug level and searches every file of the fake support tree for each planted secret.
+
+## Episode 65: Scrubbing per Chunk Would Have Split Secrets
+- **Context:** `EngineProcess` used to append raw pipe chunks to its tail; scrubbing those chunks directly was the obvious first step.
+- **Root Cause:** a read can end in the middle of a line, and a secret split across two chunks matches no rule and no known value. Truncating an overlong line has the same effect: the kept half of a token is no longer recognisable.
+- **Guardrail:** `LineSplitter` buffers until `\n` or `\r` and scrubs whole lines only; a line longer than 64 KiB is dropped whole with a note. The partial line shown in the tail is scrubbed on its own and replaced when the line completes. `processOutputIsScrubbedBeforeItIsKept` splits a secret across two writes.
+
+## Episode 66: Per-Engine Line Numbers Collided in the Merged Message Log
+- **Context:** The first render of the Message Log showed the same Transmission line three times and no rclone line, although each engine had one or three lines.
+- **Root Cause:** `EngineLogLine.id` was each book's own counter (1, 2, 3…), so the merged `List` saw duplicate identities across engines and reused rows. Layout tests passed because they counted rows, not their content.
+- **Guardrail:** the counter is `sequence` and `id` is `"<engine>:<sequence>"`; `bookKeepsTheNewestLinesAndWritesOnlyWithAFile` checks that merged lines have unique ids, and `ViewRenderTests` renders the log with lines from all three engines.
+
+## Episode 67: aria2 and rclone Have No All-Time Totals to Show
+- **Context:** Item 25 asked for session and cumulative totals from `session-stats`, `getGlobalStat` and `core/stats`.
+- **Root Cause:** only Transmission keeps totals (current and cumulative). aria2 1.37.0 `getGlobalStat` returns speeds and counts only; rclone v1.75.2 `core/stats` sums jobs since rcd started, resets with every restart (sandbox, network or log-level restarts) and has no direction. Showing their numbers as "all time" would be wrong.
+- **Guardrail:** the window labels every block with its source ("reported by …", "counted by Descarcator since …"); the app counts aria2 and rclone bytes from transfer progress (`TransferByteCounter`: new transfers from zero, earlier ones from their first-seen value, restarted rclone files counted again) into `statistics.json`, which keeps unknown keys and defaults missing ones. `StatisticsAppTests` checks the counts against real downloads and a relaunch.
