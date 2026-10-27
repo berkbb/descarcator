@@ -100,7 +100,7 @@ stateDiagram-v2
 4a. `reconcileSandboxGrants`: for each running engine whose profile no longer covers its required folders (and, for rclone, the items named in its configuration), restart it if it is idle, then release transfers waiting for folder access.
 5. Start queued rclone records up to `maxActiveDownloads` (not while rclone restarts for its sandbox; records whose folder is not granted yet stay queued with `waitingForFolderAccess`).
 6. Finder volumes: `vfs/queue` of each mounted volume through `RcloneMount.uploads()` (names in `VolumeUploadFilter` are held and left out; each mount also holds them itself every 0.5 s; pending uploads; a file counts as failing after 3 consecutive failed attempts read from `delay`, never from `tries`; one notification per newly failing file, with its own error from the volume's output); a volume whose mount vanished while its process runs is stopped and forgotten.
-7. Save records (≤ every 5 s), update sleep assertion, Dock and menu bar.
+7. Save records (≤ every 5 s); `updateActivity`: `SleepHoldMachine` decides the sleep guard (acquire, announce after 5 s, release 30 s after the last transfer moving data; display option swap; power check every 60 s while held), then the Dock and menu bar.
 
 ## 6. Engine Sandbox Grants (`AppModel+Sandbox.swift`, item 1)
 
