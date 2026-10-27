@@ -290,6 +290,13 @@ struct TransferListView: View {
                 }
             }
             .disabled(!model.canMoveData(transfer))
+            // Torrentin .torrent dosyası (madde 27).
+            Button(settings.t(.menuSaveTorrentFile), systemImage: "doc.badge.arrow.up") {
+                TorrentFilePanels.save(transfer, model: model, settings: settings)
+            }
+            .disabled(!model.canExportTorrentFile(transfer))
+            Button(settings.t(.menuShareTorrentFile), systemImage: "square.and.arrow.up") { TorrentFilePanels.share(transfer, model: model) }
+                .disabled(!model.canExportTorrentFile(transfer))
             Button(settings.t(.menuVerify), systemImage: "checkmark.shield") { model.verify(transfer.id) }
             Button(settings.t(.menuReannounce), systemImage: "antenna.radiowaves.left.and.right") { model.reannounce(transfer.id) }
         }

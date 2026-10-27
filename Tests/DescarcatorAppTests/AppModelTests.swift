@@ -1477,6 +1477,13 @@ struct ViewRenderTests {
         model.sidebarSelection = .label("Filmler")
         render(ContentView(), model: model, settings: settings, name: "\(code)-group11-label-empty")
         render(TransferSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 900), name: "\(code)-group11-settings-transfers")
+        settings.watchFolderPath = fixture.root.appendingPathComponent("a long watch folder name/Torrent files").path
+        settings.trashAddedTorrentFiles = true
+        model.watchFolderUnavailable = true
+        render(TorrentSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 900), name: "\(code)-group11-settings-torrents")
+        model.watchFolderUnavailable = false
+        settings.watchFolderPath = nil
+        settings.trashAddedTorrentFiles = false
         model.sidebarSelection = .filter(.all)
         settings.transferSort = TransferSort()
         settings.labelGroups = []

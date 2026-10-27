@@ -188,6 +188,17 @@ extension WindowLayoutHarness {
                 let code = fitsWidth(view, width: width, name: "\(language)-settings-transfers-labels-\(width)")
                 if code != 0 { return code }
             }
+            // Ayarlar › Torrentler: uzun yollu izleme klasörü, izlenemiyor uyarısı, Çöp Sepeti seçeneği.
+            settings.watchFolderPath = "/Users/someone/Library/Mobile Documents/com~apple~CloudDocs/a very long folder name/Torrent files to add"
+            settings.trashAddedTorrentFiles = true
+            for unavailable in [false, true] {
+                model.watchFolderUnavailable = unavailable
+                for width in [520, 600, 760] {
+                    let view = AnyView(TorrentSettings().environment(model).environment(settings))
+                    let code = fitsWidth(view, width: width, name: "\(language)-settings-torrent-files-\(unavailable)-\(width)")
+                    if code != 0 { return code }
+                }
+            }
             // Ayrıntılar: parçalar ve bulunabilirlik, en dar ve en geniş denetçide.
             let transfer = labelledTransfers().last!
             var bits = Data(repeating: 0xF0, count: 50)

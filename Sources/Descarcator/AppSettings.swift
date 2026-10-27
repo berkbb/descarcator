@@ -130,6 +130,8 @@ final class AppSettings {
         static let transferSortAscending = "transferSortAscending"
         static let compactRows = "compactRows"
         static let showPieceBar = "showPieceBar"
+        static let watchFolderPath = "watchFolderPath"
+        static let trashAddedTorrentFiles = "trashAddedTorrentFiles"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, preventSleep, confirmQuit,
             downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -145,7 +147,7 @@ final class AppSettings {
             altSpeedScheduled, altSpeedDays, altSpeedStart, altSpeedEnd, useSystemProxy,
             aria2ConnectTimeout, aria2Timeout, aria2MaxTries, aria2RetryWait, rcloneConnectTimeout, rcloneTimeout, rcloneRetries,
             rcloneLowLevelRetries, rcloneRetrySleep, verboseEngineLogs, labelGroups, transferSortKey, transferSortAscending,
-            compactRows, showPieceBar,
+            compactRows, showPieceBar, watchFolderPath, trashAddedTorrentFiles,
         ]
     }
 
@@ -218,6 +220,14 @@ final class AppSettings {
     var compactRows: Bool { didSet { defaults.set(compactRows, forKey: Key.compactRows) } }
     /// Bitmemiş torrentlerin satırında parça çubuğu (normal satırlarda).
     var showPieceBar: Bool { didSet { defaults.set(showPieceBar, forKey: Key.showPieceBar) } }
+
+    /// İzleme klasörü (madde 19; nil kapalı): klasöre konan .torrent dosyalarını uygulama ekler (daemon'un `watch-dir`'i
+    /// her zaman kapalıdır).
+    var watchFolderPath: String? { didSet { defaults.set(watchFolderPath, forKey: Key.watchFolderPath) } }
+    var watchFolder: URL? { watchFolderPath.map { URL(fileURLWithPath: $0, isDirectory: true) } }
+    /// Eklenen .torrent dosyaları (kullanıcının açtığı ya da izleme klasörüne konan) eklenince Çöp Sepeti'ne taşınır
+    /// (madde 27; varsayılan kapalı; hiçbir zaman silinmez).
+    var trashAddedTorrentFiles: Bool { didSet { defaults.set(trashAddedTorrentFiles, forKey: Key.trashAddedTorrentFiles) } }
 
     var transferSort: TransferSort {
         get { TransferSort(key: transferSortKey, ascending: transferSortAscending) }
@@ -420,6 +430,8 @@ final class AppSettings {
         transferSortAscending = defaults.object(forKey: Key.transferSortAscending) as? Bool ?? true
         compactRows = defaults.object(forKey: Key.compactRows) as? Bool ?? false
         showPieceBar = defaults.object(forKey: Key.showPieceBar) as? Bool ?? true
+        watchFolderPath = defaults.string(forKey: Key.watchFolderPath).flatMap { $0.hasPrefix("/") ? $0 : nil }
+        trashAddedTorrentFiles = defaults.object(forKey: Key.trashAddedTorrentFiles) as? Bool ?? false
         func stored(_ key: String, _ fallback: Int, _ range: ClosedRange<Int>) -> Int { Self.clamp(defaults.object(forKey: key) as? Int ?? fallback, range) }
         aria2ConnectTimeout = stored(Key.aria2ConnectTimeout, Aria2Timeouts.standard.connectTimeout, Aria2Timeouts.connectTimeoutRange)
         aria2Timeout = stored(Key.aria2Timeout, Aria2Timeouts.standard.timeout, Aria2Timeouts.timeoutRange)
@@ -574,6 +586,8 @@ final class AppSettings {
         transferSortAscending = true
         compactRows = false
         showPieceBar = true
+        watchFolderPath = nil
+        trashAddedTorrentFiles = false
         // Bağlı birimlerin listesi (`mountedVolumes`) ve son bağlantı silinmez: birimler hâlâ bağlı olabilir; liste
         // kaldırılınca ve çıkışta güncellenir.
         // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.

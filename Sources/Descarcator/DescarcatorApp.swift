@@ -245,6 +245,11 @@ struct AppCommands: Commands {
                 }
             }
             .disabled(selected.count != 1 || selected.first.map { !model.canMoveData($0) } ?? true)
+            // Torrentin .torrent dosyası (madde 27).
+            Button(settings.t(.menuSaveTorrentFile)) { if let transfer = selected.first { TorrentFilePanels.save(transfer, model: model, settings: settings) } }
+                .disabled(selected.count != 1 || selected.first.map { !model.canExportTorrentFile($0) } ?? true)
+            Button(settings.t(.menuShareTorrentFile)) { if let transfer = selected.first { TorrentFilePanels.share(transfer, model: model) } }
+                .disabled(selected.count != 1 || selected.first.map { !model.canExportTorrentFile($0) } ?? true)
             Divider()
             Button(settings.t(.menuRemove)) { model.requestRemove(model.selection, trashData: false) }
                 .keyboardShortcut(.delete, modifiers: .command)

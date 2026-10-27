@@ -96,12 +96,13 @@ struct AddTorrentRequest: Identifiable, Equatable {
 extension AppModel {
     /// Açılan .torrent dosyalarını ve magnet bağlantılarını pencerenin sırasına ekler.
     /// - Returns: Okunamayan .torrent dosyaları; doğrudan eklenir (daemon kendisi denetler ve hatasını söyler).
+    /// - Parameter usesSidebarLabel: İzleme klasöründen gelenler (madde 19) kenar çubuğunun etiketini almaz.
     @discardableResult
-    func beginAddTorrents(_ links: [ClassifiedLink]) -> [ClassifiedLink] {
+    func beginAddTorrents(_ links: [ClassifiedLink], usesSidebarLabel: Bool = true) -> [ClassifiedLink] {
         var items: [PendingTorrent] = []
         var unreadable: [ClassifiedLink] = []
         // Kenar çubuğunda bir etiket seçiliyse torrentler o etiketi ve grubun klasörünü alır (madde 21).
-        let label = currentSidebarLabel
+        let label = usesSidebarLabel ? currentSidebarLabel : nil
         let destination = downloadFolder(forLabel: label) ?? settings.downloadDirectory
         for link in links {
             switch link.kind {
@@ -193,8 +194,10 @@ extension AppModel {
             case .added(_, .placed(let renamed?)):
                 showToast(settings.t(.toastTorrentKeptBoth, OpenSafety.visibleName(renamed.old), OpenSafety.visibleName(renamed.new)),
                           systemImage: "doc.on.doc")
+                trashAddedSource(item)
             case .added:
                 showToast(settings.t(.toastAdded, 1), systemImage: "arrow.down.circle.fill")
+                trashAddedSource(item)
             }
             await refresh()
             return true
@@ -203,5 +206,10 @@ extension AppModel {
             await refresh()
             return false
         }
+    }
+
+    /// Eklenen .torrent dosyası istenirse Çöp Sepeti'ne (madde 27; atlanan, yinelenen ve eklenemeyenler kalır).
+    private func trashAddedSource(_ item: PendingTorrent) {
+        if case .file(let url, let data, _) = item.source { trashAddedTorrentFile(url, added: data) }
     }
 }

@@ -50,6 +50,37 @@ struct TransferListLiveTests {
         await daemon.stop()
     }
 
+    /// `torrentFile` daemon'un durum klasöründeki `Torrents/<özet>.torrent`'dir ve eklenen dosyayla bayt bayt aynıdır;
+    /// daemon yeniden başlayınca da orada kalır. Daemon'un kendi `trash-original-torrent-files`'ı kapalıdır (uygulama
+    /// içeriği RPC ile gönderir; daemon kaynak dosyayı hiç görmez).
+    @Test func torrentFileIsKeptByTheDaemon() async throws {
+        let workspace = try Workspace("torrent-file-live")
+        var daemon = try await TorrentLiveTests.startDaemon(workspace, name: "files")
+        do {
+            let torrent = TorrentFixture.make(name: "kaynak.bin", data: Self.payload)
+            let added = try await daemon.client.add(metainfo: torrent, directory: daemon.downloads, paused: true)
+            let path = { () async throws -> String in
+                try #require(try await daemon.client.torrents(fields: ["hashString", "torrentFile"], hashes: [added.hash]).first?["torrentFile"]?.string)
+            }
+            let expected = daemon.configDirectory.appendingPathComponent("Torrents/\(added.hash).torrent")
+            #expect(URL(fileURLWithPath: try await path()).resolvingSymlinksInPath() == expected.resolvingSymlinksInPath())
+            #expect(try Data(contentsOf: URL(fileURLWithPath: try await path())) == torrent)
+            let session = try await daemon.client.call("session-get", ["fields": ["trash-original-torrent-files"]])
+            #expect(session["trash-original-torrent-files"]?.bool == false)
+            // İzleme klasörü daemon'da kapalıdır (RPC bildirmez; settings.json'da yazılıdır).
+            let settings = try JSONValue.decode(try Data(contentsOf: daemon.configDirectory.appendingPathComponent("settings.json")))
+            #expect(settings["watch-dir-enabled"]?.bool == false && settings["trash-original-torrent-files"]?.bool == false)
+
+            await daemon.stop()
+            daemon = try await TorrentLiveTests.startDaemon(workspace, name: "files")
+            #expect(await eventually { (try? await path()).map { (try? Data(contentsOf: URL(fileURLWithPath: $0))) == torrent } == true })
+        } catch {
+            await daemon.stop()
+            throw error
+        }
+        await daemon.stop()
+    }
+
     /// Daemon'un doğruladığı parçalar: verinin yalnızca ilk 160 000 baytı diskte (16 KiB'lık 19 parçadan ilk 9'u tam). Bit
     /// alanı ve bulunabilirlik (`availability`: elde olan -1, eşi olmayan 0) paketteki daemon'dan okunur.
     @Test func piecesAndAvailabilityComeFromTheDaemon() async throws {

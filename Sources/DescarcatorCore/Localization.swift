@@ -321,5 +321,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case labelRemoveGroup, labelAddGroup, menuSortBy, sortByValue, sortDirection, sortAscending, sortDescending
     case sortQueue, sortName, sortProgress, sortDateAdded, sortSpeed, sortRatio, menuCompactRows, menuRegularRows
     case menuShowPieceBar, pieceBarLabel, detailPieces, detailPiecesUnavailable, detailPiecesAvailable
+    case settingsTorrentFiles, settingsWatchFolder, settingsWatchFolderNote, settingsWatchFolderPath
+    case settingsWatchFolderUnavailable, settingsTrashTorrentFiles, settingsTrashTorrentFilesNote, toastWatchTooLarge
+    case toastWatchUnreadable, menuSaveTorrentFile, menuShareTorrentFile, toastTorrentFileSaved
+    case toastTorrentTrashFailed, torrentFileErrorTitle, torrentFileNotAvailable, torrentFileUnexpected
     case settingsLabelsNote
 }

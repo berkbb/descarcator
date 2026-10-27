@@ -138,4 +138,78 @@ struct TransferListTests {
         #expect(PieceSummary(pieces: "///g", pieceCount: 19, availability: [1, 2])?.unavailable == nil)
         #expect(PieceSummary(pieces: "", pieceCount: 0) == nil)
     }
+
+    // MARK: İzleme klasörü (madde 19)
+
+    /// Yalnızca klasörün kendisindeki, gizli olmayan, boş olmayan düzenli .torrent dosyaları; tarayıcıların yarım
+    /// indirmeleri, alt klasörler ve sembolik bağlar alınmaz.
+    @Test func watchScanTakesOnlyPlainTorrentFiles() throws {
+        let workspace = try Workspace("watch-scan")
+        let folder = try workspace.mkdir("izlenen")
+        try workspace.write("izlenen/bir.torrent", Data("d4:infoe".utf8))
+        try workspace.write("izlenen/İKİ.TORRENT", Data("d4:infoe".utf8))
+        try workspace.write("izlenen/.gizli.torrent", Data("x".utf8))
+        try workspace.write("izlenen/yarım.torrent.crdownload", Data("x".utf8))
+        try workspace.write("izlenen/yarım.torrent.part", Data("x".utf8))
+        try workspace.write("izlenen/boş.torrent", Data())
+        try workspace.write("izlenen/alt/derin.torrent", Data("x".utf8))
+        try workspace.mkdir("izlenen/klasör.torrent")
+        let outside = try workspace.write("dışarıda.torrent", Data("gizli".utf8))
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("bağ.torrent"), withDestinationURL: outside)
+        #expect(TorrentWatchScan.candidates(in: folder).map(\.name) == ["bir.torrent", "İKİ.TORRENT"])
+        #expect(TorrentWatchScan.candidates(in: workspace.url("yok")).isEmpty)
+    }
+
+    /// Dosya ancak aynı kimlikle iki saniye görülünce hazırdır; değişen dosya yeniden beklenir, işlenen bir daha hazır
+    /// olmaz (değişince yeni dosyadır), klasörden giden unutulur; saklanan liste bozuksa boştur.
+    @Test func watchTrackerWaitsForStableFiles() throws {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let first = WatchedTorrentFile(path: "/w/a.torrent", size: 100, modified: 1, inode: 7)
+        var tracker = WatchFolderTracker()
+        #expect(tracker.update([first], now: start) == ([], true))
+        #expect(tracker.update([first], now: start.addingTimeInterval(1)) == ([], true))
+        // Yazma sürüyor: boyut değişti, bekleme baştan.
+        let grown = WatchedTorrentFile(path: "/w/a.torrent", size: 200, modified: 2, inode: 7)
+        #expect(tracker.update([grown], now: start.addingTimeInterval(1.5)) == ([], true))
+        #expect(tracker.update([grown], now: start.addingTimeInterval(3)) == ([], true))
+        #expect(tracker.update([grown], now: start.addingTimeInterval(3.6)) == ([grown], false))
+        tracker.markHandled(grown)
+        #expect(tracker.update([grown], now: start.addingTimeInterval(10)) == ([], false), "işlenen dosya bir daha eklenmez")
+        // Aynı adla başka bir dosya (yerine konmuş): yeni dosya.
+        let replaced = WatchedTorrentFile(path: "/w/a.torrent", size: 200, modified: 9, inode: 8)
+        #expect(tracker.update([replaced], now: start.addingTimeInterval(11)) == ([], true))
+        #expect(tracker.update([replaced], now: start.addingTimeInterval(13)) == ([replaced], false))
+        tracker.markHandled(replaced)
+        #expect(tracker.handled == [replaced])
+        tracker.forgetMissing([])
+        #expect(tracker.handled.isEmpty)
+
+        let workspace = try Workspace("watch-state")
+        let state = workspace.url("support/watch-folder.json")
+        tracker.markHandled(first)
+        try tracker.save(state)
+        #expect(WatchFolderTracker.load(state) == [first])
+        #expect(posixPermissions(state) == 0o600)
+        try Data("bozuk".utf8).write(to: state)
+        #expect(WatchFolderTracker.load(state).isEmpty)
+        var many = WatchFolderTracker()
+        for index in 0..<(WatchFolderTracker.handledLimit + 5) {
+            many.markHandled(WatchedTorrentFile(path: "/w/\(index).torrent", size: 1, modified: 0, inode: UInt64(index)))
+        }
+        #expect(many.handled.count == WatchFolderTracker.handledLimit && many.handled.first?.path == "/w/5.torrent")
+    }
+
+    /// FSEvents klasöre konan dosyayı bildirir.
+    @Test func watchFolderStreamReportsNewFiles() async throws {
+        let workspace = try Workspace("watch-stream")
+        let folder = try workspace.mkdir("izlenen")
+        let counter = Counter()
+        let stream = TorrentWatchFolder(folder: folder) { counter.increment() }
+        #expect(stream.start(latency: 0.1))
+        defer { stream.stop() }
+        try await Task.sleep(for: .milliseconds(300))
+        try workspace.write("izlenen/yeni.torrent", Data("d4:infoe".utf8))
+        #expect(await eventually(timeout: 10) { counter.value > 0 })
+        #expect(!TorrentWatchFolder(folder: workspace.url("yok")) {}.start())
+    }
 }

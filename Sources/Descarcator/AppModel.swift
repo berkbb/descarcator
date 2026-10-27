@@ -426,6 +426,14 @@ final class AppModel {
     var addTorrentRequest: AddTorrentRequest?
     /// Yeni etiket penceresi (madde 21).
     var labelPrompt: LabelPrompt?
+    /// İzleme klasörü (madde 19): FSEvents akışı, dosyaların durumu ve hâlâ yazılan dosyalar için yeniden tarama.
+    @ObservationIgnored var watchFolderStream: TorrentWatchFolder?
+    @ObservationIgnored var watchTracker = WatchFolderTracker()
+    @ObservationIgnored var watchRescan: Task<Void, Never>?
+    /// Seçilen izleme klasörü yok ya da izlenemiyor (Ayarlar söyler).
+    var watchFolderUnavailable = false
+    /// İzleme klasöründen eklenmeyi bekleyen işler (testler bekler).
+    @ObservationIgnored var watchAdds: [Task<Void, Never>] = []
     /// Adları şu an hedef klasörde denetlenen torrentler (aynı torrent iki kez denetlenmesin).
     @ObservationIgnored var nameChecksInFlight: Set<TransferID> = []
     /// Verisi taşınan torrentler ("Verileri Taşı…", madde 15): taşıma bitene kadar yeniden taşınamaz.
@@ -549,6 +557,8 @@ final class AppModel {
         let opens = pendingOpens
         pendingOpens = []
         open(opens)
+        // İzleme klasörü (madde 19) motorlar hazırken başlar: klasörde bekleyen dosyalar da eklenir.
+        startWatchFolder()
         presentConfigEncryptionNotices()
         reportStaleMounts(staleReport)
         // Son bağlantı ve klasör (madde 41); açılan dosya ya da bağlantı sayfası varsa o öndedir.
@@ -557,6 +567,8 @@ final class AppModel {
         // önbelleği (yalnızca uygulamanın indirdiği kopyalar) silinir.
         recoverEditingLeftovers()
         try? FileManager.default.removeItem(at: quickLookDirectory)
+        // Paylaşım için yapılan .torrent kopyaları (madde 27; uygulamanın kendi kopyaları).
+        try? FileManager.default.removeItem(at: torrentShareDirectory)
         // Çıkarken bağlı olan birimler en sonda bağlanır (yavaş bir sunucu açılışın geri kalanını bekletmesin).
         await remountVolumes()
     }
@@ -678,6 +690,7 @@ final class AppModel {
         // Süren torrent oluşturma durdurulur (transmission-create sonlandırılır, yarım dosya kalmaz).
         createTorrentTask?.cancel()
         configWatcher?.stop()
+        stopWatchFolder()
         // Yarım kalan oturum açma durdurulur ve bağlantı yapılandırmadan silinir.
         if let remoteSetup { await remoteSetup.cancel() }
         closeEditingSessions()
@@ -1111,10 +1124,13 @@ final class AppModel {
                 case .magnet, .torrentURL, .torrentFile:
                     // Hazırlık klasörüyle eklenir, adları klasörde denetlenir; ad kullanılıyorsa "ikisini de tut" uygulanır
                     // ve söylenir. "Eklenen torrentleri hemen başlat" kapalıysa duraklatılmış kalır (klasör izni gelince de).
-                    let source: TorrentAddSource = switch link.kind {
-                    case .torrentFile: .metainfo(try Self.readSmallFile(URL(fileURLWithPath: link.text)))
-                    case .magnet: .magnet(link.text)
-                    default: .url(link.text)
+                    let fileData = link.kind == .torrentFile ? try Self.readSmallFile(URL(fileURLWithPath: link.text)) : nil
+                    let source: TorrentAddSource = if let fileData {
+                        .metainfo(fileData)
+                    } else if link.kind == .magnet {
+                        .magnet(link.text)
+                    } else {
+                        .url(link.text)
                     }
                     switch try await addTorrentChecked(source, to: directory, starts: settings.startAddedTorrents, labels: labels) {
                     case .duplicate:
@@ -1128,6 +1144,8 @@ final class AppModel {
                     case .added:
                         break
                     }
+                    // Eklendi: istenirse kaynak .torrent dosyası Çöp Sepeti'ne (madde 27).
+                    if let fileData { trashAddedTorrentFile(URL(fileURLWithPath: link.text), added: fileData) }
                 case .unsupported:
                     failed.append(link)
                     continue

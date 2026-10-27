@@ -38,12 +38,16 @@ extension AppModel {
         folders.append(logDirectory)
         // Oluşturulan torrentlerin hazırlık klasörü yalnızca transmission-create'indir (madde 5).
         folders.append(torrentCreationDirectory)
+        // Paylaşılan .torrent kopyaları (madde 27) yalnızca uygulamanındır.
+        folders.append(torrentShareDirectory)
         // Birimlerin önbelleği (sunucudaki dosyaların kopyaları) yalnızca birimlerindir.
         if kind != nil { folders.append(mountCacheDirectory) }
         if kind != .rclone { folders += [editingDirectory, quickLookDirectory, stagingDirectory, syncBackupsDirectory] }
         // aria2 ve Transmission bağlı Finder birimlerinden (sunucudaki dosyalar) okuyamaz.
         if kind == .aria2 || kind == .transmission { folders.append(mountRoot) }
-        var files = ["transfers.json", "running-processes.json", "statistics.json"].map { supportDirectory.appendingPathComponent($0) }
+        // İzleme klasörünün işlenmiş dosyaları (madde 19) kullanıcının yollarını tutar: uygulamanındır.
+        var files = ["transfers.json", "running-processes.json", "statistics.json", "watch-folder.json"]
+            .map { supportDirectory.appendingPathComponent($0) }
         // rclone yapılandırması (şifresizse oturum belirteçleri ve gizlenmiş parolalar) yalnızca rclone'undur.
         if kind == .aria2 || kind == .transmission { files.append(settings.rcloneConfigURL) }
         return (folders, files)

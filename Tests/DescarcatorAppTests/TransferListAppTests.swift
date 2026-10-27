@@ -162,4 +162,149 @@ struct TransferListAppTests {
         #expect(reopened.settings.transferSort == TransferSort(key: .name, ascending: true))
         #expect(reopened.settings.compactRows && reopened.settings.showPieceBar)
     }
+
+    static func torrentNames(_ model: AppModel) -> [String] { model.transfers.filter { $0.engine == .transmission }.map(\.name).sorted() }
+
+    /// İzleme klasörü (madde 19) gerçek Transmission'la: hâlâ yazılan dosya bitene kadar eklenmez, okunamayan dosya bir kez
+    /// söylenir, aynı torrentin kopyası yineleme olarak söylenir, açılışta klasörde duran dosyalar yeniden eklenmez,
+    /// kapalıyken bekleyen dosya açılınca eklenir. "Çöp Sepeti'ne taşı" açıkken (madde 27) yalnızca eklenen dosya testin
+    /// Çöp Sepeti'ne gider; okunamayan ve yinelenen dosyalar yerinde kalır, hiçbir dosya silinmez. Ekleme penceresi
+    /// açıkken dosya pencereye gelir.
+    @Test func watchFolderAddsFinishedTorrentFilesOnce() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        fixture.settings.showAddTorrentWindow = false
+        fixture.settings.startAddedTorrents = false
+        let trash = AppModelTests.FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
+        model.moveToTrash = { try trash.move($0) }
+        try bindAppTransmissionToLoopback(fixture)
+        await model.launch()
+        let folder = fixture.root.appendingPathComponent("izlenen", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Açılmadan önce klasörde duran dosya da eklenir.
+        let first = makeTorrent(name: "önceden.bin", data: Self.payload)
+        try first.write(to: folder.appendingPathComponent("önceden.torrent"))
+        model.setWatchFolder(folder)
+        #expect(!model.watchFolderUnavailable)
+        #expect(await waitUntil(model) { Self.torrentNames(model) == ["önceden.bin"] })
+
+        // Yavaş yazılan dosya: yazma sürerken (her 0,5 sn biraz daha) eklenmez ve "okunamadı" denmez.
+        let slow = makeTorrent(name: "yavaş.bin", data: Data(Self.payload.reversed()))
+        let slowFile = folder.appendingPathComponent("yavaş.torrent")
+        let handle = try { () throws -> FileHandle in
+            FileManager.default.createFile(atPath: slowFile.path, contents: nil)
+            return try FileHandle(forWritingTo: slowFile)
+        }()
+        let chunk = (slow.count + 5) / 6
+        for index in 0..<6 {
+            try handle.write(contentsOf: slow[(index * chunk)..<min(slow.count, (index + 1) * chunk)])
+            try await Task.sleep(for: .milliseconds(500))
+            #expect(Self.torrentNames(model) == ["önceden.bin"], "yazılırken eklenmez")
+        }
+        try handle.close()
+        #expect(model.toast?.message != fixture.settings.t(.toastWatchUnreadable, "yavaş.torrent"))
+        await model.waitForWatchFolderAdds()
+        #expect(await waitUntil(model) { Self.torrentNames(model) == ["yavaş.bin", "önceden.bin"].sorted() })
+
+        // Okunamayan dosya: bir kez söylenir, eklenmez, yerinde kalır.
+        try Data("bu bir torrent değil".utf8).write(to: folder.appendingPathComponent("bozuk.torrent"))
+        #expect(await waitUntil(model) { model.toast?.message == fixture.settings.t(.toastWatchUnreadable, "bozuk.torrent") })
+        // Aynı torrentin kopyası: yineleme.
+        try first.write(to: folder.appendingPathComponent("kopya.torrent"))
+        #expect(await waitUntil(model) { model.toast?.message == fixture.settings.t(.toastDuplicate, 1) })
+        await model.waitForWatchFolderAdds()
+        #expect(Self.torrentNames(model).count == 2)
+
+        // Çöp Sepeti seçeneği: yalnızca eklenen dosya taşınır.
+        fixture.settings.trashAddedTorrentFiles = true
+        let third = makeTorrent(name: "üçüncü.bin", data: Data(repeating: 9, count: 70_000))
+        try third.write(to: folder.appendingPathComponent("üçüncü.torrent"))
+        #expect(await waitUntil(model) { Self.torrentNames(model).contains("üçüncü.bin") })
+        await model.waitForWatchFolderAdds()
+        #expect(trash.items.map(\.lastPathComponent) == ["üçüncü.torrent"])
+        let left = Set((try FileManager.default.contentsOfDirectory(atPath: folder.path)))
+        #expect(left == ["önceden.torrent", "yavaş.torrent", "bozuk.torrent", "kopya.torrent"], "\(left)")
+        let trashed = try #require(try FileManager.default.contentsOfDirectory(at: trash.folder, includingPropertiesForKeys: nil).first)
+        #expect(try Data(contentsOf: trashed) == third, "Çöp Sepeti'nde, olduğu gibi")
+        #expect(AppModelTests.posixPermissions(model.watchFolderStateFile) == 0o600)
+
+        // Yeniden açılış: klasörde duran dosyalar yeniden eklenmez (yineleme bile denmez); kapalıyken konan dosya eklenir.
+        await fixture.shutdown()
+        let fourth = makeTorrent(name: "dördüncü.bin", data: Data(repeating: 4, count: 50_000))
+        try fourth.write(to: folder.appendingPathComponent("dördüncü.torrent"))
+        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        defer { await reopened.cleanUp() }
+        reopened.settings.trashAddedTorrentFiles = false
+        try bindAppTransmissionToLoopback(reopened)
+        await reopened.model.launch()
+        #expect(await waitUntil(reopened.model) { Self.torrentNames(reopened.model).contains("dördüncü.bin") })
+        await reopened.model.waitForWatchFolderAdds()
+        try await Task.sleep(for: .seconds(3))
+        await reopened.model.refresh()
+        #expect(Self.torrentNames(reopened.model) == ["dördüncü.bin", "önceden.bin", "üçüncü.bin", "yavaş.bin"].sorted())
+        #expect(reopened.model.toast?.message != reopened.settings.t(.toastDuplicate, 1))
+        #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("dördüncü.torrent").path), "seçenek kapalı: yerinde")
+
+        // Ekleme penceresi açıkken dosya pencereye gelir.
+        reopened.settings.showAddTorrentWindow = true
+        try makeTorrent(name: "pencere.bin", data: Data(repeating: 5, count: 40_000)).write(to: folder.appendingPathComponent("pencere.torrent"))
+        #expect(await waitUntil(reopened.model) { reopened.model.addTorrentRequest?.items.map(\.displayName) == ["pencere.bin"] })
+
+        // Kapatılınca izleme durur.
+        reopened.model.setWatchFolder(nil)
+        #expect(reopened.model.watchFolderStream == nil && reopened.settings.watchFolderPath == nil)
+    }
+
+    /// Torrent dosyası (madde 27): daemon'un sakladığı dosya kaydedilir (bayt bayt aynı); aynı adlı dosyanın üzerine
+    /// yazılmaz (önce testin Çöp Sepeti'ne); paylaşım kopyası uygulamanın 0700 klasöründe torrentin adıyla. Açılan .torrent
+    /// "Çöp Sepeti'ne taşı" açıkken taşınır, ama yalnızca eklendiyse: zaten listede olanın dosyası yerinde kalır.
+    @Test func torrentFilesAreSavedSharedAndTrashedOnlyWhenAdded() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        fixture.settings.showAddTorrentWindow = false
+        fixture.settings.startAddedTorrents = false
+        fixture.settings.trashAddedTorrentFiles = true
+        let trash = AppModelTests.FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
+        model.moveToTrash = { try trash.move($0) }
+        try bindAppTransmissionToLoopback(fixture)
+        await model.launch()
+        let torrent = makeTorrent(name: "kaydet.bin", data: Self.payload)
+        let opened = fixture.root.appendingPathComponent("açılan.torrent")
+        try torrent.write(to: opened)
+        model.open([opened])
+        #expect(await waitUntil(model) { model.transfers.contains { $0.engine == .transmission } })
+        let transfer = try #require(model.transfers.first { $0.engine == .transmission })
+        #expect(trash.items.map(\.lastPathComponent) == ["açılan.torrent"])
+        // Zaten listede: dosyası yerinde kalır.
+        let again = fixture.root.appendingPathComponent("yine.torrent")
+        try torrent.write(to: again)
+        model.open([again])
+        #expect(await waitUntil(model) { model.toast?.message == fixture.settings.t(.toastDuplicate, 1) })
+        #expect(FileManager.default.fileExists(atPath: again.path) && trash.items.count == 1)
+
+        #expect(model.canExportTorrentFile(transfer))
+        #expect(model.suggestedTorrentFileName(transfer) == "kaydet.bin.torrent")
+        let target = fixture.root.appendingPathComponent("kayıt/kaydet.bin.torrent")
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        #expect(await model.saveTorrentFile(transfer.id, to: target))
+        #expect(try Data(contentsOf: target) == torrent)
+        // Kaydet paneli değiştirmeyi onayladı: eski dosya önce Çöp Sepeti'ne.
+        try Data("eski".utf8).write(to: target)
+        #expect(await model.saveTorrentFile(transfer.id, to: target))
+        #expect(try Data(contentsOf: target) == torrent)
+        #expect(trash.items.map(\.lastPathComponent) == ["açılan.torrent", "kaydet.bin.torrent"])
+        let trashedOld = try FileManager.default.contentsOfDirectory(at: trash.folder, includingPropertiesForKeys: nil)
+            .first { $0.lastPathComponent.hasSuffix("kaydet.bin.torrent") }
+        #expect(try trashedOld.map { try Data(contentsOf: $0) } == Data("eski".utf8))
+
+        let shared = try #require(await model.exportTorrentFileForSharing(transfer.id))
+        #expect(try shared.lastPathComponent == "kaydet.bin.torrent" && Data(contentsOf: shared) == torrent)
+        #expect(shared.path.hasPrefix(model.torrentShareDirectory.path))
+        #expect(AppModelTests.posixPermissions(shared.deletingLastPathComponent()) == 0o700 && AppModelTests.posixPermissions(shared) == 0o600)
+
+        // Bilgisi olmayan bir aktarım (aria2) dosya vermez.
+        #expect(!model.canExportTorrentFile(Transfer(id: TransferID(engine: .aria2, native: "x"), name: "x", status: .completed)))
+    }
 }

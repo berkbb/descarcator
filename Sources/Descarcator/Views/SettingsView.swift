@@ -532,6 +532,7 @@ struct TorrentSettings: View {
                     }
                 }
             }
+            TorrentFilesSection(model: model, settings: settings)
             Section(settings.t(.settingsSeeding)) {
                 Toggle(settings.t(.settingsSeedRatio), isOn: $settings.seedRatioEnabled)
                 if settings.seedRatioEnabled {
