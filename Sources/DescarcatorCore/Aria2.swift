@@ -339,7 +339,10 @@ public enum Aria2Configuration {
         ]
         options += settings.timeouts.options
         options += [
-            ("disk-cache", "16M"),
+            // Disk önbelleği kapalı (2026-10-28, madde 67): disk dolunca önbellek boşaltılamadığı hâlde parçalar denetim
+            // dosyasına (.aria2) bitmiş yazılıyordu; kaldığı yerden süren indirme 1 MiB'lık sıfır dolu bir boşlukla
+            // "tamamlandı" oluyordu (DiskWaitLiveAppTests, 16M ile 4/4 bozuk, 0 ile 4/4 bayt bayt aynı).
+            ("disk-cache", "0"),
             ("save-session", session.path),
             ("save-session-interval", "15"),
             ("force-save", "false"),

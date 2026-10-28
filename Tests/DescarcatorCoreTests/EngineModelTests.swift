@@ -81,7 +81,7 @@ import Testing
         let lines = Set(text.split(separator: "\n").map(String.init))
         for expected in ["rpc-listen-all=false", "rpc-secret=abc", "rpc-listen-port=6800", "dir=/tmp/İndirilenler klasörü",
                          "allow-overwrite=false", "auto-file-renaming=true", "continue=false", "follow-torrent=false",
-                         "check-certificate=true", "stop-with-process=42", "input-file=/tmp/s.session",
+                         "check-certificate=true", "stop-with-process=42", "input-file=/tmp/s.session", "disk-cache=0",
                          "max-concurrent-downloads=50", "max-connection-per-server=16", "max-overall-download-limit=0"] {
             #expect(lines.contains(expected), "\(expected)")
         }
