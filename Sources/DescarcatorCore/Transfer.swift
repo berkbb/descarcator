@@ -259,6 +259,9 @@ public enum TransferNote: String, Codable, Sendable {
     /// Kullanıcı diski bekleyen aktarımı duraklattı (madde 67): motorun disk hatası "hata" değil duraklatılmış gösterilir,
     /// aktarım kendiliğinden sürmez; Sürdür önce diski denetler.
     case pausedWhileWaitingForDisk
+    /// aria2 dosyayı indirdi ama dosya özetine uymadı (madde 69, hata 32; Metalink özetleri de): dosya yerinde kalır,
+    /// karantinaya alınır, açılmaz. Yeniden Dene onu Çöp Sepeti'ne taşıyıp yeniden indirir.
+    case checksumMismatch
 }
 
 /// Kenar çubuğundaki süzgeçler (Transmission'daki gibi).

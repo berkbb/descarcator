@@ -409,7 +409,8 @@ extension AppModel {
             case .aria2:
                 guard let client = await aria2.client, let source = record.source else { return false }
                 try? await client.remove(id.native)
-                let gid = try await client.addURIs([source], directory: folder, paused: true)
+                // Beklenen özet (madde 69) yeni klasörde de denetlenir.
+                let gid = try await client.addURIs([source], directory: folder, paused: true, checksum: record.expectedChecksum)
                 var moved = record
                 moved.id = TransferID(engine: .aria2, native: gid)
                 moved.directory = folder.path
@@ -423,7 +424,9 @@ extension AppModel {
                 if selection.remove(id) != nil { selection.insert(moved.id) }
                 insertRecord(moved)
                 if await !mustWaitForFolderAccess(moved.transfer) {
-                    try await client.unpause(gid)
+                    // Yeni klasör için aria2 kum havuzu genişletilerek yeniden başlatılmış olabilir (yeni kapı ve gizli
+                    // simge): eski istemci "motora ulaşılamıyor" derdi (madde 69 sınanırken bulundu).
+                    try await (await aria2.client ?? client).unpause(gid)
                     records[moved.id]?.status = .queued
                 }
             case .transmission:

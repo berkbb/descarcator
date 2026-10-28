@@ -116,6 +116,7 @@
 "noteQueuedToSeed" = "Waiting in the seeding queue";
 "noteStalled" = "Stalled: no data for a while, not holding a queue slot";
 "notePausedWhileWaitingForDisk" = "Paused while waiting for its disk; resuming checks the disk again.";
+"noteChecksumMismatch" = "The file does not match its checksum. It was left where it is, quarantined and not opened; Retry moves it to the Trash and downloads it again.";
 "detailNoSelection" = "Select a transfer to see its details.";
 "detailEngine" = "Engine";
 "detailDirection" = "Direction";
@@ -137,6 +138,7 @@
 "detailAdded" = "Added";
 "detailFinished" = "Finished";
 "detailError" = "Error";
+"detailExpectedChecksum" = "Expected checksum";
 "detailNote" = "Note";
 "detailFiles" = "Files (%ld)";
 "detailMoreFiles" = "…and %ld more files";
@@ -263,6 +265,14 @@
 "addLinksDestination" = "Save to:";
 "addLinksAdd" = "Add (%ld)";
 "addLinksUnsupported" = "Unsupported lines: %ld";
+"addLinksChecksum" = "Checksum:";
+"addLinksChecksumPrompt" = "Optional: SHA-256";
+"addLinksChecksumHint" = "For a single HTTP, HTTPS or FTP link: aria2 checks the downloaded file against this checksum. A sha256sum line or a whole SHA256SUMS file can be pasted too.";
+"addLinksChecksumValid" = "aria2 will check the downloaded file against this %@ checksum; a file that does not match is not opened.";
+"addLinksChecksumInvalid" = "This is not a SHA-256 checksum: enter 64 hexadecimal characters (0–9, a–f), or 128 for SHA-512.";
+"addLinksChecksumWeak" = "%@ checksums are not accepted: they cannot tell a deliberately altered file apart. Enter the file's SHA-256 checksum.";
+"addLinksChecksumAmbiguous" = "The text holds several checksums and not exactly one line is for this link's file name. Paste only the line for this file.";
+"addLinksChecksumNeedsOneLink" = "A checksum can only be checked for exactly one HTTP, HTTPS or FTP link. Keep one link or clear the checksum.";
 "linkMagnet" = "Magnet link";
 "linkTorrentURL" = "Torrent URL";
 "linkTorrentFile" = "Torrent file";
@@ -1089,7 +1099,7 @@
 "torrentFileUnexpected" = "The file Transmission reported is not this torrent's torrent file; it was not read.";
 "settingsFinishActions" = "When a download finishes";
 "settingsVerifyAfterDownload" = "Verify the local data";
-"settingsVerifyAfterDownloadNote" = "Every piece of a torrent is compared with its checksum (a damaged piece downloads again). Files downloaded from servers are compared with the server's checksum, or only by size when the server reports none (HTTP, FTP). aria2 links have no checksum to compare with.";
+"settingsVerifyAfterDownloadNote" = "Every piece of a torrent is compared with its checksum (a damaged piece downloads again). Files downloaded from servers are compared with the server's checksum, or only by size when the server reports none (HTTP, FTP). aria2 links are compared only when a checksum was entered while adding them (that check always runs).";
 "settingsFinishSound" = "Play a sound when finished";
 "settingsFinishSoundNote" = "The notification for a finished download or finished seeding comes with a sound. Focus (Do Not Disturb) and the sound setting in System Settings › Notifications › Descarcator apply.";
 "settingsFinishSoundNeedsNotifications" = "The sound plays with the notification: turn on notifications in General first.";
@@ -1104,6 +1114,10 @@
 "verificationDamagedFiles" = "Files that differ from the server or are missing: %ld";
 "verificationUnavailable" = "Cannot be verified: there is no checksum to compare with";
 "verificationFailed" = "Verification could not run: %@";
+"verificationExpectedMatched" = "Verified: the %@ checksum matches the one you entered";
+"verificationExpectedMismatch" = "Does not match: the %@ checksum differs from the one you entered";
+"toastChecksumRetryTrashed" = "The file that did not match its checksum was moved to the Trash: %@";
+"checksumRetryTrashFailed" = "Not retried: “%@”, which did not match its checksum, could not be moved to the Trash, and downloading again would overwrite it.";
 "settingsLabelsNote" = "Links and torrents added with a label go into the group's folder. Transmission keeps the labels of torrents; Descarcator keeps those of other transfers. Removing a group does not remove its label from the transfers.";
 "intentAddLinkTitle" = "Add Link";
 "intentAddLinkDescription" = "Adds a download or magnet link to Descarcator. http, https, ftp and magnet links are accepted; Descarcator comes to the front.";

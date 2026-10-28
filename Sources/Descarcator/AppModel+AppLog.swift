@@ -136,7 +136,8 @@ extension AppModel {
 
     func logTransferFailed(_ record: TransferRecord) {
         appLog.warning(transferCategory(record.id), "Transfer failed: \(transferKind(record.id, record.direction))",
-                       detail: transferDetail(record, error: record.errorMessage))
+                       detail: transferDetail(record, error: record.errorMessage
+                           ?? (record.note == .checksumMismatch ? "checksum mismatch (aria2 error 32)" : nil)))
     }
 
     /// Disk bekleme (madde 67): özet yalnızca motor, neden ve bayt sayıları; birimin adı (kişisel olabilir) ve yollar

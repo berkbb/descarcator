@@ -101,12 +101,12 @@ public enum LKey: String, CaseIterable, Sendable {
     case statusPaused, statusCompleted, statusFailed, statusStopped, statusWaitingForDisk, diskWaitMissing
     case diskWaitSpace, diskWaitSpaceUnknown, diskWaitHelp, progressOf, progressRemaining, progressPeers
     case progressRatio, noteInterrupted, noteMissingInEngine, noteRestartsCurrentFile, noteWaitingForFolderAccess
-    case noteQueuedToSeed, noteStalled, notePausedWhileWaitingForDisk
+    case noteQueuedToSeed, noteStalled, notePausedWhileWaitingForDisk, noteChecksumMismatch
     // Ayrıntılar
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
     case detailPeerCounts, detailLocation, detailFinalLocation, detailSource, detailAdded, detailFinished, detailError
-    case detailNote, detailFiles, detailMoreFiles, detailRiskyFile, detailDeceptiveName
+    case detailExpectedChecksum, detailNote, detailFiles, detailMoreFiles, detailRiskyFile, detailDeceptiveName
     // Torrent ayrıntıları
     case inspectorTabs, inspectorTabInfo, inspectorTabFiles, inspectorTabPeers, inspectorTabTrackers, filesSelectAll
     case filesSelectedSummary, filesWaitingForMetadata, filesNone, fileDownloadToggle, fileLastWanted, filePriority
@@ -136,8 +136,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case createTorrentToolMissing, panelSaveTorrent, createTorrentSeedNote, createTorrentSeedIncompleteTitle
     case createTorrentSeedIncomplete, createTorrentSeedChanged, createTorrentSeedBusy, createTorrentSeedNoParent
     // Bağlantı ekleme
-    case addLinksTitle, addLinksSubtitle, addLinksDestination, addLinksAdd, addLinksUnsupported, linkMagnet
-    case linkTorrentURL, linkTorrentFile, linkMetalink, linkWeb, linkUnsupported
+    case addLinksTitle, addLinksSubtitle, addLinksDestination, addLinksAdd, addLinksUnsupported, addLinksChecksum
+    case addLinksChecksumPrompt, addLinksChecksumHint, addLinksChecksumValid, addLinksChecksumInvalid
+    case addLinksChecksumWeak, addLinksChecksumAmbiguous, addLinksChecksumNeedsOneLink, linkMagnet, linkTorrentURL
+    case linkTorrentFile, linkMetalink, linkWeb, linkUnsupported
     // Kaldırma
     case removeTrashTitle, removeTrashMessage, removeTrashButton, toastTrashFailed
     // Uzak dosyalar
@@ -335,7 +337,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsFinishSoundNote, settingsFinishSoundNeedsNotifications, notifySeedingFinishedTitle
     case notifyVerifyFailedTitle, detailVerification, verificationRunning, verificationPieces, verificationChecksum
     case verificationSizes, verificationDamagedBytes, verificationDamagedFiles, verificationUnavailable
-    case verificationFailed, settingsLabelsNote
+    case verificationFailed, verificationExpectedMatched, verificationExpectedMismatch, toastChecksumRetryTrashed
+    case checksumRetryTrashFailed, settingsLabelsNote
     // Kestirmeler ve Finder hizmeti
     case intentAddLinkTitle, intentAddLinkDescription, intentLinkParameter, intentFolderParameter, intentPauseAllTitle
     case intentPauseAllDescription, intentResumeAllTitle, intentResumeAllDescription, intentAdded, intentInAddWindow

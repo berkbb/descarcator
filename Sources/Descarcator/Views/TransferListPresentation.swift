@@ -118,7 +118,9 @@ struct TransferCompactRow: View {
     /// İpucu: ad; hatalıysa hata, diski bekliyorsa ne beklediği (madde 67).
     private var help: String {
         if transfer.status == .failed {
-            return [transfer.name, transfer.errorMessage ?? ""].map(OpenSafety.visibleName).joined(separator: "\n")
+            // Hata metni yoksa uygulamanın notu (ör. özet uymadı, madde 69).
+            let reason = transfer.errorMessage.map(OpenSafety.visibleName) ?? transfer.noteKey.map(settings.note) ?? ""
+            return [OpenSafety.visibleName(transfer.name), reason].joined(separator: "\n")
         }
         if transfer.status == .waitingForDisk, let wait = transfer.diskWait {
             return [OpenSafety.visibleName(transfer.name), settings.diskWait(wait), settings.t(.diskWaitHelp)].joined(separator: "\n")

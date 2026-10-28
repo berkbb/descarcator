@@ -762,6 +762,7 @@ final class AppSettings {
         case .queuedToSeed: t(.noteQueuedToSeed)
         case .stalled: t(.noteStalled)
         case .pausedWhileWaitingForDisk: t(.notePausedWhileWaitingForDisk)
+        case .checksumMismatch: t(.noteChecksumMismatch)
         }
     }
 
@@ -788,6 +789,7 @@ final class AppSettings {
         case RemoteFileError.exists(let name): t(.errorRemoteExists, OpenSafety.visibleName(name))
         case RemoteFileError.tooLarge(let limit): t(.errorRemoteTooLarge, bytes(limit))
         case RemoteFileError.invalidName: t(.errorRemoteInvalidName)
+        case ChecksumRetryError.notMovedToTrash(let name): t(.checksumRetryTrashFailed, OpenSafety.visibleName(name))
         case RcloneConfigError.encryptionFailed(let message):
             message.isEmpty ? t(.errorRcloneEncryption) : t(.errorRcloneEncryption) + "\n" + OpenSafety.visibleName(message)
         default: OpenSafety.visibleName(error.localizedDescription)

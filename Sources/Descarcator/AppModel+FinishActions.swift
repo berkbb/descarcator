@@ -84,6 +84,8 @@ extension AppModel {
         case .damagedFiles(let count): settings.t(.verificationDamagedFiles, count)
         case .unavailable: settings.t(.verificationUnavailable)
         case .failed(let message): settings.t(.verificationFailed, OpenSafety.visibleName(message))
+        case .expectedChecksumMatched(let type): settings.t(.verificationExpectedMatched, type.uppercased())
+        case .expectedChecksumMismatch(let type): settings.t(.verificationExpectedMismatch, type.uppercased())
         }
     }
 }

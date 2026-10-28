@@ -97,6 +97,8 @@ struct AddLinksRequest: Identifiable {
     var directory: URL
     /// Eklenen aktarımların etiketi (madde 21; kenar çubuğunda bir etiket seçiliyken o).
     var label: String?
+    /// Özet alanının ilk metni (madde 69; düzen testleri için).
+    var checksum = ""
 }
 
 /// Bağlantı sayfası; `draft` formu önceden doldurur.
@@ -960,7 +962,11 @@ final class AppModel {
                 record.finishedAt = record.finishedAt ?? transfer.finishedAt ?? now
                 complete(&record, transfer: transfer)
             }
-            if record.status == .failed, previous.status != .failed { notifyFailure(record) }
+            if record.status == .failed, previous.status != .failed {
+                // Özet uymadı (madde 69): dosya yerinde, karantinada kalır, açılmaz; aria2 onu oturumdan yeniden başlatmaz.
+                if id.engine == .aria2, transfer.noteKey == .checksumMismatch { checksumMismatched(&record, transfer: transfer) }
+                notifyFailure(record)
+            }
             // Yalnızca bu oturumda bitmemiş görülen torrent: önceden bitmiş ve öyle bırakılmış torrentler listede kalır.
             if transfer.seedLimitReached, transfer.status == .completed, previous.status != .completed, previous.status != .stopped,
                record.nameCheck == nil {
@@ -1081,6 +1087,10 @@ final class AppModel {
                 if opens { await self?.openAfterDownload(path) }
             }
             record.quarantined = true
+        }
+        // Eklerken verilen özet (madde 69): aria2 indirmeyi ancak özet uyunca "complete" yapar (uymazsa hata 32).
+        if record.id.engine == .aria2, let expected = record.expectedChecksum {
+            record.verification = .expectedChecksumMatched(expected.algorithm.rawValue)
         }
         if !record.notified {
             record.notified = true
@@ -1287,8 +1297,9 @@ final class AppModel {
     /// Bağlantıları motorlara ekler. - Returns: Eklenemeyen satırlar.
     @discardableResult
     /// - Parameter labels: Eklenen aktarımların etiketleri (madde 21).
-    func add(_ links: [ClassifiedLink], directory: URL, labels: [String] = []) async -> [ClassifiedLink] {
-        await addCounting(links, directory: directory, labels: labels).failed
+    /// - Parameter checksum: Beklenen özet (madde 69); yalnızca tek bir http, https ya da ftp bağlantısına verilir.
+    func add(_ links: [ClassifiedLink], directory: URL, labels: [String] = [], checksum: ExpectedChecksum? = nil) async -> [ClassifiedLink] {
+        await addCounting(links, directory: directory, labels: labels, checksum: checksum).failed
     }
 
     /// Bir eklemenin sonucu: eklenenler, zaten listede olanlar ve eklenemeyenler.
@@ -1299,8 +1310,10 @@ final class AppModel {
     }
 
     /// `add` ile aynı; sonucu sayılarla verir (kestirmeler, madde 6).
-    func addCounting(_ links: [ClassifiedLink], directory: URL, labels: [String] = []) async -> AddSummary {
+    func addCounting(_ links: [ClassifiedLink], directory: URL, labels: [String] = [], checksum: ExpectedChecksum? = nil) async -> AddSummary {
         let labels = TransferLabels.normalized(labels)
+        // Özet indirme başına bir aria2 seçeneğidir: birden çok bağlantıda hiçbirine verilmez (sayfa bunu eklemeden önce söyler).
+        let checksum = links.count == 1 && links.first?.kind == .web ? checksum : nil
         var failed: [ClassifiedLink] = []
         var added = 0
         var duplicates = 0
@@ -1315,9 +1328,10 @@ final class AppModel {
         // Klasörün diski takılı değil (madde 67): indirme duraklatılmış eklenir ve diski bekler; disk gelince başlar.
         refreshDiskMounts()
         let diskWait = missingDiskWait(for: directory)
-        let addAria2 = { (gid: String, name: String, source: String) in
+        let addAria2 = { (gid: String, name: String, source: String, checksum: ExpectedChecksum?) in
             self.insertRecord(TransferRecord(id: TransferID(engine: .aria2, native: gid), name: name, status: .queued, source: source,
-                                             directory: directory.path, note: note(.aria2), sawIncomplete: true, labels: labels))
+                                             directory: directory.path, note: note(.aria2), sawIncomplete: true, labels: labels,
+                                             expectedChecksum: checksum))
             if let diskWait { self.markWaiting(TransferID(engine: .aria2, native: gid), diskWait) }
         }
         for link in links {
@@ -1325,13 +1339,14 @@ final class AppModel {
                 switch link.kind {
                 case .web:
                     guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
-                    let gid = try await client.addURIs([link.text], directory: directory, paused: waits[.aria2] == true || diskWait != nil)
-                    addAria2(gid, Aria2Mapper.nameFromURI(link.text) ?? link.text, link.text)
+                    let gid = try await client.addURIs([link.text], directory: directory, paused: waits[.aria2] == true || diskWait != nil,
+                                                       checksum: checksum)
+                    addAria2(gid, Aria2Mapper.nameFromURI(link.text) ?? link.text, link.text, checksum)
                 case .metalinkFile:
                     guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
                     let data = try Self.readSmallFile(URL(fileURLWithPath: link.text))
                     for gid in try await client.addMetalink(data, directory: directory, paused: waits[.aria2] == true || diskWait != nil) {
-                        addAria2(gid, gid, link.text)
+                        addAria2(gid, gid, link.text, nil)
                     }
                 case .magnet, .torrentURL, .torrentFile:
                     // Hazırlık klasörüyle eklenir, adları klasörde denetlenir; ad kullanılıyorsa "ikisini de tut" uygulanır
@@ -1588,17 +1603,22 @@ final class AppModel {
 
     /// Hatalı ya da motorun tanımadığı aria2 indirmesi aynı bağlantıyla yeniden eklenir; yarım dosya (.aria2 denetim
     /// dosyasıyla) kaldığı yerden sürer.
+    /// Özeti uymayan indirme (madde 69): aria2'nin `.aria2` dosyasıyla yeniden eklenen indirme aynı dosyanın üzerine
+    /// baştan yazardı (1.37.0'da ölçüldü); uymayan dosya önce Çöp Sepeti'ne taşınır, taşınamazsa yeniden denenmez.
     func retryAria2(_ transfer: Transfer) async throws {
         guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
         guard let source = records[transfer.id]?.source ?? transfer.source,
               let link = LinkClassifier.classify(source), link.kind == .web else { throw RPCError.invalidResponse }
         let directory = transfer.directory ?? settings.downloadDirectory
+        let trashed = try trashChecksumMismatch(transfer, directory: directory)
         try? await client.remove(transfer.id.native)
-        let gid = try await client.addURIs([source], directory: directory)
+        let checksum = records[transfer.id]?.expectedChecksum
+        let gid = try await client.addURIs([source], directory: directory, checksum: checksum)
         let old = records.removeValue(forKey: transfer.id) ?? TransferRecord(id: transfer.id, name: transfer.name, status: .queued)
         var record = TransferRecord(id: TransferID(engine: .aria2, native: gid), name: old.name, status: .queued, source: source,
                                     directory: directory.path, addedAt: old.addedAt, sawIncomplete: true, openWhenDone: old.openWhenDone,
-                                    queueOrder: old.queueOrder, labels: old.labels)
+                                    queueOrder: old.queueOrder, labels: old.labels, expectedChecksum: checksum)
+        if let trashed { showToast(settings.t(.toastChecksumRetryTrashed, OpenSafety.visibleName(trashed)), systemImage: "trash") }
         // Kaldığı yerden süren indirme (madde 67): ilerleme ve diski korunur.
         record.completedBytes = old.completedBytes
         record.totalBytes = old.totalBytes

@@ -11,7 +11,8 @@ import Foundation
 ///   ortak bir özetini karşılaştırır; sunucu hiçbir özet bildirmiyorsa (HTTP, FTP) yalnızca boyutlar karşılaştırılır ve
 ///   böyle söylenir. Dosya yeniden indirilmez.
 /// - aria2: düz HTTP/FTP indirmesinin karşılaştırılacak bir özeti yoktur (Metalink özetlerini aria2 indirirken kendisi
-///   denetler): doğrulanamaz denir.
+///   denetler): doğrulanamaz denir. Kullanıcı eklerken bir özet verdiyse (madde 69) aria2 dosyayı onunla karşılaştırır:
+///   sonucu `expectedChecksumMatched`/`expectedChecksumMismatch`'tir ve ayardan bağımsız her zaman gösterilir.
 public enum TransferVerification: Codable, Equatable, Sendable {
     case running
     /// Bütün parçalar özetlerine uydu (Transmission).
@@ -28,6 +29,11 @@ public enum TransferVerification: Codable, Equatable, Sendable {
     case unavailable
     /// Doğrulama yapılamadı (motorun hatası; görüntülenmeden önce `OpenSafety.visibleName`).
     case failed(String)
+    /// aria2 indirilen dosyayı kullanıcının eklerken verdiği bu özetle karşılaştırdı ve aynı (madde 69; ör. "sha-256").
+    case expectedChecksumMatched(String)
+    /// aria2 indirilen dosyayı kullanıcının verdiği özetle karşılaştırdı ve farklı (madde 69): aktarım hatalıdır, dosya
+    /// yerinde ve karantinada kalır. Eski sürümler bu değeri okuyamaz ve doğrulanmamış sayar.
+    case expectedChecksumMismatch(String)
 
     public var isDamaged: Bool {
         switch self {

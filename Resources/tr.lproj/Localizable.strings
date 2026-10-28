@@ -116,6 +116,7 @@
 "noteQueuedToSeed" = "Gönderim sırasında bekliyor";
 "noteStalled" = "Durgun: bir süredir veri gelip gitmiyor, sırada yer tutmuyor";
 "notePausedWhileWaitingForDisk" = "Diski beklerken duraklatıldı; sürdürünce disk yeniden denetlenir.";
+"noteChecksumMismatch" = "Dosya özetine uymuyor. Yerinde bırakıldı, karantinaya alındı ve açılmadı; Yeniden Dene onu Çöp Sepeti'ne taşıyıp yeniden indirir.";
 "detailNoSelection" = "Ayrıntıları görmek için bir aktarım seçin.";
 "detailEngine" = "Motor";
 "detailDirection" = "Yön";
@@ -137,6 +138,7 @@
 "detailAdded" = "Eklendi";
 "detailFinished" = "Bitti";
 "detailError" = "Hata";
+"detailExpectedChecksum" = "Beklenen özet";
 "detailNote" = "Not";
 "detailFiles" = "Dosyalar (%ld)";
 "detailMoreFiles" = "…ve %ld dosya daha";
@@ -263,6 +265,14 @@
 "addLinksDestination" = "Kaydedilecek yer:";
 "addLinksAdd" = "Ekle (%ld)";
 "addLinksUnsupported" = "Desteklenmeyen satır: %ld";
+"addLinksChecksum" = "Özet:";
+"addLinksChecksumPrompt" = "İsteğe bağlı: SHA-256";
+"addLinksChecksumHint" = "Tek bir HTTP, HTTPS ya da FTP bağlantısı için: aria2 indirilen dosyayı bu özetle karşılaştırır. Bir sha256sum satırı ya da SHA256SUMS dosyasının tamamı da yapıştırılabilir.";
+"addLinksChecksumValid" = "aria2 indirilen dosyayı bu %@ özetiyle karşılaştıracak; uymayan dosya açılmaz.";
+"addLinksChecksumInvalid" = "Bu bir SHA-256 özeti değil: 64 onaltılık karakter (0–9, a–f) girin; SHA-512 için 128.";
+"addLinksChecksumWeak" = "%@ özetleri kabul edilmez: bilerek değiştirilmiş bir dosyayı ayırt edemezler. Dosyanın SHA-256 özetini girin.";
+"addLinksChecksumAmbiguous" = "Metinde birden çok özet var ve bu bağlantının dosya adına tam olarak bir satır düşmüyor. Yalnızca bu dosyanın satırını yapıştırın.";
+"addLinksChecksumNeedsOneLink" = "Özet yalnızca tek bir HTTP, HTTPS ya da FTP bağlantısı için denetlenebilir. Tek bağlantı bırakın ya da özeti silin.";
 "linkMagnet" = "Magnet bağlantısı";
 "linkTorrentURL" = "Torrent adresi";
 "linkTorrentFile" = "Torrent dosyası";
@@ -1089,7 +1099,7 @@
 "torrentFileUnexpected" = "Transmission'ın bildirdiği dosya bu torrentin .torrent dosyası değil; okunmadı.";
 "settingsFinishActions" = "İndirme bitince";
 "settingsVerifyAfterDownload" = "Yerel veriyi doğrula";
-"settingsVerifyAfterDownloadNote" = "Torrentlerin her parçası özetiyle karşılaştırılır (bozuk parça yeniden iner). Sunuculardan indirilen dosyalar sunucunun özetiyle, sunucu özet bildirmiyorsa (HTTP, FTP) yalnızca boyutuyla karşılaştırılır. aria2 bağlantılarının karşılaştırılacak özeti yoktur.";
+"settingsVerifyAfterDownloadNote" = "Torrentlerin her parçası özetiyle karşılaştırılır (bozuk parça yeniden iner). Sunuculardan indirilen dosyalar sunucunun özetiyle, sunucu özet bildirmiyorsa (HTTP, FTP) yalnızca boyutuyla karşılaştırılır. aria2 bağlantıları yalnızca eklerken bir özet girildiyse karşılaştırılır (bu denetim her zaman yapılır).";
 "settingsFinishSound" = "Bitince ses çal";
 "settingsFinishSoundNote" = "İndirme ya da gönderim bitince bildirim sesle gelir. Odak (Rahatsız Etme) ve Sistem Ayarları › Bildirimler › Descarcator'daki ses ayarı geçerlidir.";
 "settingsFinishSoundNeedsNotifications" = "Ses bildirimle çalar: önce Genel'de bildirimleri açın.";
@@ -1104,6 +1114,10 @@
 "verificationDamagedFiles" = "Sunucudakinden farklı ya da eksik dosya: %ld";
 "verificationUnavailable" = "Doğrulanamaz: karşılaştırılacak özet yok";
 "verificationFailed" = "Doğrulama yapılamadı: %@";
+"verificationExpectedMatched" = "Doğrulandı: %@ özeti girdiğiniz özetle aynı";
+"verificationExpectedMismatch" = "Uymuyor: %@ özeti girdiğiniz özetten farklı";
+"toastChecksumRetryTrashed" = "Özetine uymayan dosya Çöp Sepeti'ne taşındı: %@";
+"checksumRetryTrashFailed" = "Yeniden denenmedi: özetine uymayan “%@” Çöp Sepeti'ne taşınamadı ve yeniden indirme onun üzerine yazardı.";
 "settingsLabelsNote" = "Bir etiketle eklenen bağlantılar ve torrentler grubun klasörüne iner. Torrentlerin etiketlerini Transmission saklar; öbür aktarımlarınkini Descarcator. Grubu kaldırmak etiketi aktarımlardan kaldırmaz.";
 "intentAddLinkTitle" = "Bağlantı Ekle";
 "intentAddLinkDescription" = "Descarcator'a bir indirme ya da magnet bağlantısı ekler. http, https, ftp ve magnet bağlantıları kabul edilir; Descarcator öne gelir.";

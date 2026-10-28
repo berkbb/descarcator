@@ -116,6 +116,7 @@
 "noteQueuedToSeed" = "Așteaptă în coada de partajare";
 "noteStalled" = "Blocat: fără date de ceva timp, nu ocupă un loc în coadă";
 "notePausedWhileWaitingForDisk" = "Întrerupt în timp ce aștepta discul; la reluare, discul este verificat din nou.";
+"noteChecksumMismatch" = "Fișierul nu corespunde sumei sale de control. A fost lăsat pe loc, pus în carantină și nu a fost deschis; Reîncearcă îl mută în Coș și îl descarcă din nou.";
 "detailNoSelection" = "Selectați un transfer pentru a vedea detaliile.";
 "detailEngine" = "Motor";
 "detailDirection" = "Direcție";
@@ -137,6 +138,7 @@
 "detailAdded" = "Adăugat";
 "detailFinished" = "Finalizat";
 "detailError" = "Eroare";
+"detailExpectedChecksum" = "Sumă de control așteptată";
 "detailNote" = "Notă";
 "detailFiles" = "Fișiere (%ld)";
 "detailMoreFiles" = "…și încă %ld fișiere";
@@ -263,6 +265,14 @@
 "addLinksDestination" = "Salvează în:";
 "addLinksAdd" = "Adaugă (%ld)";
 "addLinksUnsupported" = "Linii neacceptate: %ld";
+"addLinksChecksum" = "Sumă de control:";
+"addLinksChecksumPrompt" = "Opțional: SHA-256";
+"addLinksChecksumHint" = "Pentru un singur link HTTP, HTTPS sau FTP: aria2 verifică fișierul descărcat cu această sumă de control. Se poate lipi și o linie sha256sum sau un fișier SHA256SUMS întreg.";
+"addLinksChecksumValid" = "aria2 va verifica fișierul descărcat cu această sumă de control %@; un fișier care nu corespunde nu este deschis.";
+"addLinksChecksumInvalid" = "Aceasta nu este o sumă de control SHA-256: introduceți 64 de caractere hexazecimale (0–9, a–f) sau 128 pentru SHA-512.";
+"addLinksChecksumWeak" = "Sumele de control %@ nu sunt acceptate: nu pot deosebi un fișier modificat intenționat. Introduceți suma de control SHA-256 a fișierului.";
+"addLinksChecksumAmbiguous" = "Textul conține mai multe sume de control și nu există exact o linie pentru numele de fișier al acestui link. Lipiți doar linia pentru acest fișier.";
+"addLinksChecksumNeedsOneLink" = "O sumă de control poate fi verificată doar pentru exact un link HTTP, HTTPS sau FTP. Păstrați un singur link sau ștergeți suma de control.";
 "linkMagnet" = "Link magnet";
 "linkTorrentURL" = "Adresă torrent";
 "linkTorrentFile" = "Fișier torrent";
@@ -1089,7 +1099,7 @@
 "torrentFileUnexpected" = "Fișierul raportat de Transmission nu este fișierul torrent al acestui torrent; nu a fost citit.";
 "settingsFinishActions" = "Când se termină o descărcare";
 "settingsVerifyAfterDownload" = "Verifică datele locale";
-"settingsVerifyAfterDownloadNote" = "Fiecare bucată a unui torrent este comparată cu suma sa de control (o bucată deteriorată se descarcă din nou). Fișierele descărcate de pe servere sunt comparate cu suma de control a serverului sau doar după dimensiune când serverul nu raportează niciuna (HTTP, FTP). Linkurile aria2 nu au o sumă de control cu care să fie comparate.";
+"settingsVerifyAfterDownloadNote" = "Fiecare bucată a unui torrent este comparată cu suma sa de control (o bucată deteriorată se descarcă din nou). Fișierele descărcate de pe servere sunt comparate cu suma de control a serverului sau doar după dimensiune când serverul nu raportează niciuna (HTTP, FTP). Linkurile aria2 sunt comparate doar dacă s-a introdus o sumă de control la adăugare (această verificare se face mereu).";
 "settingsFinishSound" = "Redă un sunet la final";
 "settingsFinishSoundNote" = "Notificarea pentru o descărcare sau o partajare încheiată vine cu un sunet. Se aplică Concentrare (Nu deranja) și setarea de sunet din Configurări sistem › Notificări › Descarcator.";
 "settingsFinishSoundNeedsNotifications" = "Sunetul se redă odată cu notificarea: activați mai întâi notificările în General.";
@@ -1104,6 +1114,10 @@
 "verificationDamagedFiles" = "Fișiere diferite față de server sau lipsă: %ld";
 "verificationUnavailable" = "Nu poate fi verificat: nu există o sumă de control pentru comparație";
 "verificationFailed" = "Verificarea nu a putut rula: %@";
+"verificationExpectedMatched" = "Verificat: suma de control %@ corespunde celei introduse";
+"verificationExpectedMismatch" = "Nu corespunde: suma de control %@ diferă de cea introdusă";
+"toastChecksumRetryTrashed" = "Fișierul care nu corespundea sumei de control a fost mutat în Coș: %@";
+"checksumRetryTrashFailed" = "Nu s-a reîncercat: „%@”, care nu corespundea sumei de control, nu a putut fi mutat în Coș, iar o nouă descărcare l-ar suprascrie.";
 "settingsLabelsNote" = "Linkurile și torrentele adăugate cu o etichetă ajung în dosarul grupului. Transmission păstrează etichetele torrentelor; Descarcator le păstrează pe ale celorlalte transferuri. Eliminarea unui grup nu elimină eticheta din transferuri.";
 "intentAddLinkTitle" = "Adaugă link";
 "intentAddLinkDescription" = "Adaugă în Descarcator un link de descărcare sau magnet. Sunt acceptate linkuri http, https, ftp și magnet; Descarcator trece în prim-plan.";

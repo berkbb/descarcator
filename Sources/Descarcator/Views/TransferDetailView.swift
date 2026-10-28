@@ -136,6 +136,10 @@ private struct InfoTab: View {
                 // Yarım indirme klasöründeki torrent bitince bu klasöre taşınır (madde 22).
                 if let final = model.records[transfer.id]?.finalDirectory { row(.detailFinalLocation, OpenSafety.visibleName(final)) }
                 if let source = transfer.source { row(.detailSource, OpenSafety.visibleName(source), lineLimit: 4) }
+                // Eklerken verilen özet (madde 69): aria2 dosyayı bununla karşılaştırır.
+                if let expected = model.records[transfer.id]?.expectedChecksum {
+                    row(.detailExpectedChecksum, expected.algorithm.displayName + " " + expected.digest, lineLimit: 4)
+                }
                 if let added = transfer.addedAt { row(.detailAdded, settings.date(added)) }
                 if let finished = transfer.finishedAt, transfer.status.isDone { row(.detailFinished, settings.date(finished)) }
                 if let message = transfer.errorMessage { row(.detailError, OpenSafety.visibleName(message), lineLimit: nil) }

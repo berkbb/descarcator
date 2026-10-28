@@ -17,6 +17,9 @@ public struct Aria2Client: Sendable {
     public static let statusKeys: [JSONValue] = [
         "gid", "status", "totalLength", "completedLength", "uploadLength", "downloadSpeed", "uploadSpeed", "connections",
         "errorCode", "errorMessage", "dir", "files", "followedBy", "following", "bittorrent", "numSeeders",
+        // Özet denetimi (madde 69): aria2 dosyayı denetlerken "verifiedLength" (denetlenen bayt), sırasını beklerken
+        // "verifyIntegrityPending" bildirir; ikisi de yalnızca o sırada vardır.
+        "verifiedLength", "verifyIntegrityPending",
     ]
     /// Bir sorguda istenen en çok bekleyen ve bitmiş indirme.
     public static let pageSize = 1000
@@ -44,8 +47,10 @@ public struct Aria2Client: Sendable {
 
     /// Bağlantıları tek bir indirme olarak ekler (aynı dosyanın yansıları). - Returns: GID.
     /// - Parameter paused: Duraklatılmış eklenir (aria2 klasöre dokunmaz); kum havuzu klasöre henüz izin vermiyorsa.
-    public func addURIs(_ uris: [String], directory: URL, paused: Bool = false) async throws -> String {
-        let result = try await call("aria2.addUri", [.array(uris.map(JSONValue.string)), Self.options(directory, paused: paused)])
+    /// - Parameter checksum: Beklenen özet (madde 69): aria2 dosya bitince karşılaştırır; uymazsa hata 32.
+    public func addURIs(_ uris: [String], directory: URL, paused: Bool = false, checksum: ExpectedChecksum? = nil) async throws -> String {
+        let result = try await call("aria2.addUri", [.array(uris.map(JSONValue.string)),
+                                                     Self.options(directory, paused: paused, checksum: checksum)])
         guard let gid = result.string else { throw RPCError.invalidResponse }
         return gid
     }
@@ -57,10 +62,16 @@ public struct Aria2Client: Sendable {
         return result.array?.compactMap(\.string) ?? []
     }
 
-    static func options(_ directory: URL, paused: Bool) -> JSONValue {
+    static func options(_ directory: URL, paused: Bool, checksum: ExpectedChecksum? = nil) -> JSONValue {
         var options: [String: JSONValue] = ["dir": .string(directory.path)]
         if paused { options["pause"] = "true" }
+        if let checksum { options["checksum"] = .string(checksum.aria2Value) }
         return .object(options)
+    }
+
+    /// Bir indirmenin seçenekleri (`aria2.getOption`; değerler metindir).
+    public func options(of gid: String) async throws -> [String: String] {
+        (try await call("aria2.getOption", [.string(gid)]).object ?? [:]).compactMapValues(\.string)
     }
 
     public func pause(_ gid: String) async throws { try await call("aria2.forcePause", [.string(gid)]) }
@@ -159,7 +170,10 @@ public enum Aria2Mapper {
         let paths = files.compactMap { $0["path"]?.string }.filter { !$0.isEmpty }
         let firstURI = files.first?["uris"]?.array?.first?["uri"]?.string
 
+        // Özet denetimi (madde 69, Metalink özetleri de): indirme "active" kalır, `verifiedLength` yalnızca denetlerken vardır.
+        let verifying = status["verifiedLength"] != nil || status["verifyIntegrityPending"]?.bool == true
         let transferStatus: TransferStatus = switch state {
+        case "active" where verifying && status["bittorrent"] == nil: .checking
         case "active": total > 0 && completed >= total && status["bittorrent"] != nil ? .seeding : .downloading
         case "waiting": .queued
         case "paused": .paused
@@ -192,6 +206,8 @@ public enum Aria2Mapper {
             localPath: localPath,
             source: firstURI,
             errorMessage: errorMessage,
+            // Özet uymadı (hata 32; aria2 hata metni vermez, dosya ve `.aria2` yerinde kalır).
+            noteKey: transferStatus == .failed && errorCode == Self.checksumMismatchCode ? .checksumMismatch : nil,
             files: files.compactMap { file -> TransferFile? in
                 guard let path = file["path"]?.string, !path.isEmpty else { return nil }
                 return TransferFile(
@@ -203,6 +219,9 @@ public enum Aria2Mapper {
             diskProblem: transferStatus == .failed ? DiskProblem.aria2(errorCode: errorCode) : nil
         )
     }
+
+    /// aria2'nin "checksum validation failed" çıkış kodu (1.37.0'da ölçüldü: `errorMessage` boş, `completedLength` "0").
+    public static let checksumMismatchCode = "32"
 
     /// Tek dosyada dosyanın kendisi; çok dosyada indirme klasörünün altındaki ortak üst klasör.
     static func topLevelItem(paths: [String], directory: URL?) -> URL? {
