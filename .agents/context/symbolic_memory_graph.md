@@ -96,7 +96,9 @@ stateDiagram-v2
 1. aria2 `system.multicall` → `Aria2Mapper` → live map.
 2. Transmission `torrent-get` → `TransmissionMapper` → live map (+ detail files for the inspected torrent).
 3. rclone: `job/status` + `core/stats` for each active record (skipped if the record changed while awaiting).
-4. `merge`: update/create records, completion handling (quarantine, notification), drop removed torrents, flag missing aria2 downloads.
+0. `refreshDiskMounts`: the mount table (`getfsstat`) for this refresh; free space is read at most once per volume (item 67).
+4. `merge`: update/create records, completion handling (quarantine, notification), drop removed torrents, flag missing aria2 downloads; a failure on a missing or full disk becomes `waitingForDisk` instead (no failure notification); waiting records only take name, size and labels from the engine.
+4b. `checkDisks`: transfers on a missing disk (or one about to be ejected) and downloads that do not fit beside the reserve wait and are paused in their engine; waits whose disk is back or that fit again resume in list order (aria2 unpause or re-add, Transmission verify then start, rclone queued); one notification per disk and reason.
 4a. `reconcileSandboxGrants`: for each running engine whose profile no longer covers its required folders (and, for rclone, the items named in its configuration), restart it if it is idle, then release transfers waiting for folder access.
 5. Start queued rclone records up to `maxActiveDownloads` (not while rclone restarts for its sandbox; records whose folder is not granted yet stay queued with `waitingForFolderAccess`).
 6. Finder volumes: `vfs/queue` of each mounted volume through `RcloneMount.uploads()` (names in `VolumeUploadFilter` are held and left out; each mount also holds them itself every 0.5 s; pending uploads; a file counts as failing after 3 consecutive failed attempts read from `delay`, never from `tries`; one notification per newly failing file, with its own error from the volume's output); a volume whose mount vanished while its process runs is stopped and forgotten.
