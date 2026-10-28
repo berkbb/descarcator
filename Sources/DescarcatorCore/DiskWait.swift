@@ -188,8 +188,9 @@ public enum DiskProblem: String, Sendable, Equatable {
     /// ya da dolması olabilir, birime bakılarak karar verilir.
     case writeFailed
 
-    /// aria2 1.37.0'ın `errorCode` değerinden (doğrulandı: disk dolunca 9 "Write disk cache flush failure index=N";
-    /// disk zorla çıkarılınca 17, aynı ileti; klasör oluşturulamayınca 18 "Download aborted.").
+    /// aria2 1.37.0'ın `errorCode` değerinden (doğrulandı, `disk-cache=0`: disk dolunca 9 "Failed to write into the file
+    /// <yol>, cause: No space left on device"; disk zorla çıkarılınca 17 "No URI available."; klasör oluşturulamayınca 18
+    /// "Download aborted."). İletiye değil koda bakılır.
     public static func aria2(errorCode: String?) -> DiskProblem? {
         switch errorCode {
         case "9": .noSpace

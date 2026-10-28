@@ -153,7 +153,8 @@ extension LiveEngineTests {
             let failed = try #require(try await transfer(second))
             let raw = try #require(try await client.statuses().first { $0["gid"]?.string == second })
             #expect(raw["errorCode"]?.string == "17")
-            #expect(raw["errorMessage"]?.string?.hasPrefix("Write disk cache flush failure index=") == true)
+            // disk-cache=0 (2026-10-28): aria2 yazamadığı bağlantıyı bırakır; ileti artık önbellekten söz etmez.
+            #expect(raw["errorMessage"]?.string == "No URI available.")
             #expect(failed.diskProblem == .writeFailed)
 
             // Takılı olmayan diske ekleme: klasör oluşturulamaz (18).
@@ -178,7 +179,7 @@ extension LiveEngineTests {
             #expect(await eventually(timeout: 20) { (try? await transfer(third))?.status == .failed })
             let fullRaw = try #require(try await client.statuses().first { $0["gid"]?.string == third })
             #expect(fullRaw["errorCode"]?.string == "9")
-            #expect(fullRaw["errorMessage"]?.string?.hasPrefix("Write disk cache flush failure") == true)
+            #expect(fullRaw["errorMessage"]?.string?.hasSuffix("cause: No space left on device") == true)
             #expect(try await transfer(third)?.diskProblem == .noSpace)
             disk.emptyFill()
             try await client.remove(third)
