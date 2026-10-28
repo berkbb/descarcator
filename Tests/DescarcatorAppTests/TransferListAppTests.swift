@@ -146,7 +146,10 @@ struct TransferListAppTests {
         // Parça çubuğu: verisi olmayan, duraklatılmış torrentin bütün parçaları eksik.
         let torrentFile = fixture.root.appendingPathComponent("parca.torrent")
         try makeTorrent(name: "parca.bin", data: Self.payload).write(to: torrentFile)
-        _ = await model.add([try #require(LinkClassifier.classify(torrentFile.path))], directory: fixture.downloads)
+        let failed = await model.add([try #require(LinkClassifier.classify(torrentFile.path))], directory: fixture.downloads)
+        #expect(failed.isEmpty, "\(model.alert?.message ?? "")")
+        // Yük altında torrent listeye bir sonraki yenilemede düşebilir (tam koşularda üç kez üst üste görülmedi).
+        #expect(await waitUntil(model) { model.transfers.contains { $0.engine == .transmission } }, "\(model.alert?.message ?? "")")
         let torrentID = try #require(model.transfers.first { $0.engine == .transmission }).id
         #expect(await waitUntil(model) { model.transfer(torrentID)?.pieces?.pieceCount == 19 })
         #expect(model.transfer(torrentID)?.pieces?.have.allSatisfy { $0 == 0 } == true)
