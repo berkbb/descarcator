@@ -148,15 +148,18 @@ extension AppModel {
     }
 
     /// İndirme bitti ve karantinaya alındı: dosya varsayılan uygulamasıyla, klasör Finder'da açılır. Kod çalıştırabilen
-    /// ya da adı uzantısını gizleyen öğeler açılmaz, Finder'da gösterilir.
-    func openAfterDownload(_ path: URL) {
-        guard FileManager.default.fileExists(atPath: path.path) else { return }
+    /// ya da adı uzantısını gizleyen öğeler açılmaz, Finder'da gösterilir. Bildirimdeki Aç (madde 68) da bu yoldan geçer.
+    /// - Returns: Öğe açıldı (false: yok ya da riskli; riskliyse kısa bildirim söyler).
+    @discardableResult
+    func openAfterDownload(_ path: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: path.path) else { return false }
         if OpenSafety.executableKind(of: path) != nil || OpenSafety.hasDeceptiveCharacters(path.lastPathComponent) {
             showToast(settings.t(.openAfterRisky, OpenSafety.visibleName(path.lastPathComponent)), systemImage: "exclamationmark.shield",
                       reveal: path)
-            return
+            return false
         }
         openDownloaded(path)
+        return true
     }
 
     // MARK: Yükleme

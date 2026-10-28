@@ -356,4 +356,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case adviceBatteryCritical, adviceLowPowerMode, adviceDisplaySleep, adviceLid
     // Hızlı Bakış ve listeden sürükleme
     case menuQuickLook, toastItemMissing, toastItemsMissing
+    // Bildirim düğmeleri
+    case notifyActionOpen, notifyActionShowInFinder, notifyActionRetry, toastNoticeGone, toastNoticeNotFinished
+    case toastNoticeNotFailed, toastNoticeCannotRetry
 }

@@ -155,6 +155,8 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
         #expect(model.records[seeding.id]?.status == .checking)
         #expect(model.records[rclone.id]?.status == .queued)
         #expect(setup.notifications.items.map(\.title) == ["Waiting for disk “USB Fake”", "Transfers continue on “USB Fake”"])
+        // Toplu disk bildirimleri düğmesizdir (madde 68): tek bir aktarımın öğesi ya da yeniden denemesi yok.
+        #expect(setup.notifications.items.allSatisfy { $0.category == nil })
         #expect(model.sidebarFilters == TransferFilter.alwaysShown)
         #expect(model.appLog.entries.filter { $0.message.hasPrefix("Transfer resumed after waiting") }.count == 3)
     }
@@ -219,6 +221,9 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
         #expect(model.records[full.id]?.status == .waitingForDisk && model.records[full.id]?.diskWait?.reason == .notEnoughSpace)
         #expect(model.records[broken.id]?.status == .failed)
         #expect(setup.notifications.items.map(\.title) == ["Transfer failed"])
+        // Gerçek hata Yeniden Dene düğmesiyle gelir (madde 68); bildirim yalnızca kimliği taşır.
+        #expect(setup.notifications.items.first?.category == NotificationActions.failedCategory)
+        #expect(setup.notifications.items.first?.userInfo == ["transfer": broken.id.description])
         #expect(model.transfer(gone.id)?.status == .waitingForDisk && model.transfer(gone.id)?.errorMessage == nil)
         // Bildirim yenilemenin sonunda, disk başına tek.
         await check(model, Array(engineReport.values))

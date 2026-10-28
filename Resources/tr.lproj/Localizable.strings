@@ -1176,3 +1176,10 @@
 "menuQuickLook" = "Hızlı Bakış";
 "toastItemMissing" = "“%@” bulunamadı: taşınmış ya da silinmiş";
 "toastItemsMissing" = "Taşınmış ya da silinmiş öğe: %ld";
+"notifyActionOpen" = "Aç";
+"notifyActionShowInFinder" = "Finder'da Göster";
+"notifyActionRetry" = "Yeniden Dene";
+"toastNoticeGone" = "Bu aktarım artık listede yok";
+"toastNoticeNotFinished" = "“%@” artık bitmiş bir indirme değil";
+"toastNoticeNotFailed" = "“%@” artık başarısız değil";
+"toastNoticeCannotRetry" = "“%@” şu an yeniden denenemiyor";

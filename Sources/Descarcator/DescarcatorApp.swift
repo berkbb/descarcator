@@ -99,7 +99,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSApp.servicesProvider = finderService
         guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return }
-        UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
+        // Bildirim düğmeleri (madde 68): uygulama bir düğmeyle açılsa da tıklama kaybolmasın diye açılış bitmeden kurulur.
+        let center = UNUserNotificationCenter.current()
+        center.delegate = NotificationPresenter.shared
+        center.setNotificationCategories(NotificationActions.categories { AppSettings.shared.t($0) })
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -224,7 +227,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// Uygulama öndeyken de bildirim gösterilir; bildirime tıklanınca ana pencere açılır.
+/// Uygulama öndeyken de bildirim gösterilir; bildirime tıklanınca ana pencere açılır, düğmeye tıklanınca (madde 68)
+/// aktarım yeniden aranıp düğmenin işi yapılır (`AppModel.handleNotificationTap`).
 final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     static let shared = NotificationPresenter()
 
@@ -234,21 +238,20 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, @
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let identifier = response.notification.request.content.userInfo["transfer"] as? String
-        let volume = response.notification.request.content.userInfo["volume"] as? String
-        await MainActor.run {
-            let model = AppModel.shared
-            // Birim bildirimi: bağlıysa birim Finder'da açılır.
-            if let volume, model.isMounted(volume) {
-                model.showVolume(volume)
-                return
-            }
-            model.presentMainWindow()
-            if let identifier, let id = TransferID(string: identifier), model.transfer(id) != nil {
-                model.sidebarSelection = .filter(.all)
-                model.selection = [id]
-            }
+        let content = response.notification.request.content
+        guard let tap = NotificationTap(actionIdentifier: response.actionIdentifier, category: content.categoryIdentifier,
+                                        userInfo: content.userInfo) else { return }
+        // Yanıt hemen biter (Copiator'daki gibi); iş, açılışı beklese de uygulamada sürer.
+        Task { @MainActor in await Self.deliver(tap) }
+    }
+
+    /// Düğme, uygulamayı açtıysa açılış (kayıtlar, motorlar) bitince işlenir; bildirimin kendisi eskisi gibi hemen.
+    @MainActor private static func deliver(_ tap: NotificationTap) async {
+        let model = AppModel.shared
+        if case .button = tap, !model.launchFinished {
+            guard await model.waitForLaunch(timeout: ShortcutActions.launchTimeout), !model.isTerminating else { return }
         }
+        await model.handleNotificationTap(tap)
     }
 }
 

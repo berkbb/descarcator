@@ -32,6 +32,8 @@ struct AppNotification: Equatable {
     let body: String
     let userInfo: [String: String]
     let playsSound: Bool
+    /// Düğmeleri (madde 68): `NotificationActions.finishedCategory` ya da `failedCategory`; öbür bildirimlerde nil.
+    var category: String? = nil
 }
 
 struct Toast: Identifiable, Equatable {
@@ -462,6 +464,8 @@ final class AppModel {
     @ObservationIgnored var watchAdds: [Task<Void, Never>] = []
     /// Gönderilen bildirimler (testler; ses hiçbir zaman uygulamadan çalınmaz, bildirimin sesidir).
     @ObservationIgnored var notificationSink: ((AppNotification) -> Void)?
+    /// Biten indirmelerin süren karantina işaretlemesi: bildirimdeki Aç (madde 68) önce bunu bekler.
+    @ObservationIgnored var quarantineTasks: [TransferID: Task<Void, Never>] = [:]
     /// Bitince yapılan doğrulamalar (madde 24; testler bekler).
     @ObservationIgnored var verificationTasks: [TransferID: Task<Void, Never>] = [:]
     /// Adları şu an hedef klasörde denetlenen torrentler (aynı torrent iki kez denetlenmesin).
@@ -1069,9 +1073,11 @@ final class AppModel {
            let path = transfer.localPath ?? record.localPath.map({ URL(fileURLWithPath: $0) }) {
             let origin = record.source
             let opens = record.openWhenDone
-            // "İndirince aç": dosya ancak karantinaya alındıktan sonra açılır.
-            Task.detached(priority: .utility) { [weak self] in
+            // "İndirince aç" ve bildirimdeki Aç (madde 68): dosya ancak karantinaya alındıktan sonra açılır.
+            let id = record.id
+            quarantineTasks[id] = Task.detached(priority: .utility) { [weak self] in
                 DownloadQuarantine.apply(to: path, agent: "Descarcator", origin: origin)
+                await MainActor.run { _ = self?.quarantineTasks.removeValue(forKey: id) }
                 if opens { await self?.openAfterDownload(path) }
             }
             record.quarantined = true
@@ -1080,8 +1086,10 @@ final class AppModel {
             record.notified = true
             logTransferFinished(record)
             // Bitiş sesi (madde 24) indirmelerde; yüklemeler sessiz bildirilir.
+            // Aç ve Finder'da Göster (madde 68) yalnızca indirmelerde: yüklemenin bu Mac'te açılacak yeni bir öğesi yok.
             notify(title: settings.t(record.direction == .upload ? .notifyUploadedTitle : .notifyFinishedTitle),
-                   body: OpenSafety.visibleName(record.name), id: record.id, sound: record.direction == .download)
+                   body: OpenSafety.visibleName(record.name), id: record.id, sound: record.direction == .download,
+                   category: record.direction == .download ? NotificationActions.finishedCategory : nil)
         }
         // Bitince doğrulama (madde 24): yalnızca bu oturumda indirilmiş veri, bir kez (onarılan torrent bir kez daha).
         if settings.verifyAfterDownload, shouldVerify(record) { startVerification(&record) }
@@ -1089,7 +1097,10 @@ final class AppModel {
 
     func notifyFailure(_ record: TransferRecord) {
         logTransferFailed(record)
-        notify(title: settings.t(.notifyFailedTitle), body: OpenSafety.visibleName(record.name), id: record.id)
+        // Yeniden Dene (madde 68) yalnızca satırın da Yeniden Dene gösterdiği aktarımlarda; tıklanınca yeniden denetlenir.
+        let retryable = record.status == .failed && Self.canResume(record.transfer)
+        notify(title: settings.t(.notifyFailedTitle), body: OpenSafety.visibleName(record.name), id: record.id,
+               category: retryable ? NotificationActions.failedCategory : nil)
     }
 
     func saveRecords(force: Bool = false) {
@@ -2874,16 +2885,18 @@ final class AppModel {
     }
 
     /// - Parameter sound: Bitiş sesi (madde 24): ayar açıksa bildirim sesle gelir.
-    func notify(title: String, body: String, id: TransferID, sound: Bool = false) {
+    /// - Parameter category: Bildirimin düğmeleri (madde 68; `NotificationActions`); bildirim yalnızca aktarımın kimliğini taşır.
+    func notify(title: String, body: String, id: TransferID, sound: Bool = false, category: String? = nil) {
         guard settings.notifyOnFinish else { return }
-        postNotification(title: title, body: body, userInfo: ["transfer": id.description], sound: sound && settings.finishSound)
+        postNotification(title: title, body: body, userInfo: [NotificationActions.transferKey: id.description],
+                         sound: sound && settings.finishSound, category: category)
     }
 
     /// Finder birimlerinin bildirimleri (bağlandı, kaldırıldı, yükleme başarısız; Ayarlar › Birimler).
     func notifyVolume(title: String, body: String, name: String) {
         guard settings.notifyVolumes else { return }
         volumeNotificationObserver?(title, body)
-        postNotification(title: title, body: body, userInfo: ["volume": name])
+        postNotification(title: title, body: body, userInfo: [NotificationActions.volumeKey: name])
     }
 
     /// İstenen bildirim izinleri. Rozet de istenir: bildirimlere kaydolmuş bir uygulamanın Dock rozetini ve Dock
@@ -2906,8 +2919,8 @@ final class AppModel {
     /// Bildirimler yalnızca gerçek uygulama paketinde gösterilir (testlerde ve `swift run`'da değil). Bitiş sesi (madde 24)
     /// bildirimin sesidir (`UNNotificationSound.default`): macOS onu Odak'ta (Rahatsız Etme) ve Descarcator'ın bildirim
     /// ayarlarında ses kapalıyken çalmaz; uygulama hiçbir zaman kendisi ses çalmaz. Testler `notificationSink` ile görür.
-    private func postNotification(title: String, body: String, userInfo: [String: String], sound: Bool = false) {
-        notificationSink?(AppNotification(title: title, body: body, userInfo: userInfo, playsSound: sound))
+    private func postNotification(title: String, body: String, userInfo: [String: String], sound: Bool = false, category: String? = nil) {
+        notificationSink?(AppNotification(title: title, body: body, userInfo: userInfo, playsSound: sound, category: category))
         guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return }
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: Self.notificationOptions) { [weak self] granted, error in
@@ -2920,6 +2933,7 @@ final class AppModel {
             content.title = title
             content.body = body
             content.userInfo = userInfo
+            if let category { content.categoryIdentifier = category }
             if sound { content.sound = .default }
             center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
         }

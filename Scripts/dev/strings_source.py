@@ -1264,6 +1264,15 @@ GROUPS = [
 ("toastItemMissing", "“%@” bulunamadı: taşınmış ya da silinmiş", "“%@” was not found: it was moved or deleted", "„%@” nu a fost găsit: a fost mutat sau șters"),
 ("toastItemsMissing", "Taşınmış ya da silinmiş öğe: %ld", "Items moved or deleted: %ld", "Elemente mutate sau șterse: %ld"),
 ]),
+("Bildirim düğmeleri", [
+("notifyActionOpen", "Aç", "Open", "Deschide"),
+("notifyActionShowInFinder", "Finder'da Göster", "Show in Finder", "Afișează în Finder"),
+("notifyActionRetry", "Yeniden Dene", "Retry", "Reîncearcă"),
+("toastNoticeGone", "Bu aktarım artık listede yok", "This transfer is no longer in the list", "Acest transfer nu mai este în listă"),
+("toastNoticeNotFinished", "“%@” artık bitmiş bir indirme değil", "“%@” is no longer a finished download", "„%@” nu mai este o descărcare finalizată"),
+("toastNoticeNotFailed", "“%@” artık başarısız değil", "“%@” is no longer failed", "„%@” nu mai este eșuat"),
+("toastNoticeCannotRetry", "“%@” şu an yeniden denenemiyor", "“%@” cannot be retried right now", "„%@” nu poate fi reîncercat acum"),
+]),
 ]
 
 INFO_PLIST = {

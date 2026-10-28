@@ -1176,3 +1176,10 @@
 "menuQuickLook" = "Quick Look";
 "toastItemMissing" = "“%@” was not found: it was moved or deleted";
 "toastItemsMissing" = "Items moved or deleted: %ld";
+"notifyActionOpen" = "Open";
+"notifyActionShowInFinder" = "Show in Finder";
+"notifyActionRetry" = "Retry";
+"toastNoticeGone" = "This transfer is no longer in the list";
+"toastNoticeNotFinished" = "“%@” is no longer a finished download";
+"toastNoticeNotFailed" = "“%@” is no longer failed";
+"toastNoticeCannotRetry" = "“%@” cannot be retried right now";

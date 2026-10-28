@@ -82,10 +82,12 @@ final class Fixture {
     }
 
     /// Uygulamanın kendi HTTP sunucusu yerine rclone'un "serve http" komutu (yalnızca 127.0.0.1).
-    func serve(_ directory: URL) async throws -> (EngineProcess, UInt16) {
+    /// - Parameter extra: Sunucuya verilen ek seçenekler (ör. sonradan yazılan dosyaları hemen görmek için
+    ///   `--dir-cache-time 0s`).
+    func serve(_ directory: URL, extra: [String] = []) async throws -> (EngineProcess, UInt16) {
         let port = try #require(LoopbackPort.free())
         let process = EngineProcess(executableURL: try #require(vendoredEngine(.rclone)),
-                                    arguments: ["serve", "http", directory.path, "--addr", "127.0.0.1:\(port)", "--config", "/dev/null"],
+                                    arguments: ["serve", "http", directory.path, "--addr", "127.0.0.1:\(port)", "--config", "/dev/null"] + extra,
                                     environment: EngineProcess.baseEnvironment())
         try process.start()
         helpers.append(process)

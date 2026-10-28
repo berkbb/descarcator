@@ -1176,3 +1176,10 @@
 "menuQuickLook" = "Privire rapidă";
 "toastItemMissing" = "„%@” nu a fost găsit: a fost mutat sau șters";
 "toastItemsMissing" = "Elemente mutate sau șterse: %ld";
+"notifyActionOpen" = "Deschide";
+"notifyActionShowInFinder" = "Afișează în Finder";
+"notifyActionRetry" = "Reîncearcă";
+"toastNoticeGone" = "Acest transfer nu mai este în listă";
+"toastNoticeNotFinished" = "„%@” nu mai este o descărcare finalizată";
+"toastNoticeNotFailed" = "„%@” nu mai este eșuat";
+"toastNoticeCannotRetry" = "„%@” nu poate fi reîncercat acum";

@@ -335,7 +335,8 @@ struct TransferListAppTests {
         #expect(await waitUntil(model) { model.transfer(first.id)?.status == .completed })
         #expect(model.records[first.id]?.verification == nil)
         #expect(notifications.last == AppNotification(title: settings.t(.notifyFinishedTitle), body: "web.bin",
-                                                       userInfo: ["transfer": first.id.description], playsSound: false))
+                                                       userInfo: ["transfer": first.id.description], playsSound: false,
+                                                       category: NotificationActions.finishedCategory))
 
         settings.verifyAfterDownload = true
         settings.finishSound = true

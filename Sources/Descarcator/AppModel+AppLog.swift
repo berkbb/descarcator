@@ -129,6 +129,11 @@ extension AppModel {
         appLog.info(transferCategory(record.id), "Transfer finished: \(transferKind(record.id, record.direction))", detail: transferDetail(record))
     }
 
+    /// Bildirim düğmesi (madde 68): özet yalnızca düğme ve motor, ayrıntı yalnızca kimlik (yol ya da ad yok).
+    func logNotificationButton(_ button: NotificationButton, _ id: TransferID) {
+        appLog.info(transferCategory(id), "Notification button: \(button.logName) (\(id.engine.rawValue))", detail: "id: \(id.description)")
+    }
+
     func logTransferFailed(_ record: TransferRecord) {
         appLog.warning(transferCategory(record.id), "Transfer failed: \(transferKind(record.id, record.direction))",
                        detail: transferDetail(record, error: record.errorMessage))
