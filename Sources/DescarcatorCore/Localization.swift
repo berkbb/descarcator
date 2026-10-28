@@ -362,4 +362,7 @@ public enum LKey: String, CaseIterable, Sendable {
     // Bildirim düğmeleri
     case notifyActionOpen, notifyActionShowInFinder, notifyActionRetry, toastNoticeGone, toastNoticeNotFinished
     case toastNoticeNotFailed, toastNoticeCannotRetry
+    // Arşivler
+    case menuOpenInApp, menuExtractHereWithApp, settingsExtractArchives, settingsExtractArchivesNote
+    case toastArchiveAppFailed, toastArchiveServiceFailed
 }

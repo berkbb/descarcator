@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+import Testing
+import UniformTypeIdentifiers
+@testable import DescarcatorCore
+
+/// Launch Services'in sahtesi (madde 70): kurulu uygulamalar, türlerin işleyicileri ve varsayılanları. Gerçek arama yapılmaz.
+final class FakeArchiveLookup: ArchiveAppLookup {
+    static let arhivar = URL(fileURLWithPath: "/Applications/Arhivar.app")
+    static let archiveUtility = URL(fileURLWithPath: "/System/Library/CoreServices/Applications/Archive Utility.app")
+    static let vlc = URL(fileURLWithPath: "/Applications/VLC.app")
+    static let descarcator = URL(fileURLWithPath: "/Applications/Descarcator.app")
+
+    var installed: [String: URL]
+    /// Uzantı → türü açabilen uygulamalar (tür, kurulu uygulamalardan bağımsız olsun diye uzantısıyla tanınır: Arhivar'ın
+    /// bildirdiği türler onsuz bir Mac'te dinamik türlere çözülür).
+    var handlers: [String: [URL]]
+    /// Uzantı → varsayılan uygulama.
+    var defaults: [String: URL]
+    var names: [URL: String] = [arhivar: "Arhivar", archiveUtility: "Archive Utility", vlc: "VLC", descarcator: "Descarcator"]
+    var identifiers: [URL: String] = [arhivar: "net.babadogan.arhivar", archiveUtility: "com.apple.archiveutility",
+                                      vlc: "org.videolan.vlc", descarcator: "com.babadogantech.descarcator"]
+    private(set) var lookups = 0
+
+    init(arhivar: Bool = true, arhivarHandles: Set<String>? = nil, defaults: [String: URL]? = nil) {
+        installed = arhivar ? ["net.babadogan.arhivar": Self.arhivar] : [:]
+        let types = ["zip", "7z", "rar", "tar", "gz", "tgz", "001"]
+        var handlers: [String: [URL]] = [:]
+        for type in types {
+            var apps = [Self.archiveUtility]
+            if arhivar, arhivarHandles?.contains(type) ?? true { apps.append(Self.arhivar) }
+            handlers[type] = apps
+        }
+        self.handlers = handlers
+        self.defaults = defaults ?? Dictionary(uniqueKeysWithValues: types.map { ($0, Self.archiveUtility) })
+    }
+
+    func application(bundleIdentifier: String) -> URL? {
+        lookups += 1
+        return installed[bundleIdentifier]
+    }
+
+    func applications(toOpen type: UTType) -> [URL] { handlers[type.preferredFilenameExtension ?? ""] ?? [] }
+    func defaultApplication(toOpen type: UTType) -> URL? { defaults[type.preferredFilenameExtension ?? ""] }
+    func displayName(ofApplication url: URL) -> String { names[url] ?? url.deletingPathExtension().lastPathComponent }
+    func bundleIdentifier(ofApplication url: URL) -> String? { identifiers[url] }
+}
+
+@Suite struct ArchiveKindTests {
+    private func url(_ name: String) -> URL { URL(fileURLWithPath: "/Users/test/Downloads/" + name) }
+
+    @Test func archivesAreKnownByTheirRealExtension() {
+        for name in ["a.zip", "b.7z", "c.rar", "d.tar", "e.tar.gz", "f.tgz", "g.tar.bz2", "h.tbz2", "i.tar.xz", "j.txz", "k.tar.zst",
+                     "l.lz4", "m.lzma", "n.Z", "o.cab", "p.cpio", "q.arj", "r.lzh", "s.lha", "T.ZIP", "film.part1.rar",
+                     "film.part01.rar", "yedek.7z.001"] {
+            #expect(ArchiveKinds.isArchive(url(name)), "\(name)")
+        }
+        // Disk görüntüleri, paketler, zip tabanlı belgeler, sonraki parçalar ve sıradan dosyalar arşiv değildir.
+        for name in ["a.dmg", "b.iso", "c.img", "d.pkg", "e.deb", "f.rpm", "g.xip", "h.jar", "i.apk", "j.ipa", "k.docx", "l.epub",
+                     "m.vhdx", "n.wim", "film.part2.rar", "film.part02.rar", "yedek.7z.002", "film.r00", "yedek.z01", "notes.txt",
+                     "zip", "archive.zip.aria2", "archive.zip.part", "x.xar"] {
+            #expect(!ArchiveKinds.isArchive(url(name)), "\(name)")
+        }
+    }
+
+    @Test func splitArchivesAreOfferedButNotExtractedAutomatically() {
+        #expect(ArchiveKinds.isSplitFirstVolume(url("film.part1.rar")) && ArchiveKinds.isSplitFirstVolume(url("yedek.7z.001")))
+        #expect(!ArchiveKinds.isAutoExtractable(url("film.part1.rar")) && !ArchiveKinds.isAutoExtractable(url("yedek.7z.001")))
+        #expect(ArchiveKinds.isAutoExtractable(url("a.zip")) && ArchiveKinds.isAutoExtractable(url("e.tar.gz")))
+        #expect(ArchiveKinds.isAutoExtractable(url("plain.rar")) && !ArchiveKinds.isSplitFirstVolume(url("plain.rar")))
+        #expect(!ArchiveKinds.isAutoExtractable(url("a.dmg")))
+    }
+
+    @Test func diskImagesConformToPublicArchiveSoTheTypeAloneIsNotEnough() throws {
+        // macOS 26: dmg ve iso public.archive'a uyar (ve jar da); bu yüzden açık bir uzantı listesi kullanılır.
+        #expect(try #require(UTType(filenameExtension: "dmg")).conforms(to: .archive))
+        #expect(!ArchiveKinds.isArchive(url("a.dmg")))
+    }
+}
+
+@Suite struct ArchiveAppResolutionTests {
+    private let zip = URL(fileURLWithPath: "/Users/test/Downloads/a.zip")
+    private let rar = URL(fileURLWithPath: "/Users/test/Downloads/c.rar")
+
+    @Test func arhivarIsUsedWhenInstalledAndHandlingTheType() throws {
+        let app = try #require(ArchiveApps.resolve(for: zip, lookup: FakeArchiveLookup(), excluding: "com.babadogantech.descarcator"))
+        #expect(app == ArchiveApp(url: FakeArchiveLookup.arhivar, name: "Arhivar", bundleIdentifier: "net.babadogan.arhivar"))
+        #expect(app.isArhivar && app.canExtractHere && app.opensOneArchiveAtATime && app.extractsWhenDone)
+    }
+
+    @Test func theDefaultAppIsUsedWithoutArhivar() throws {
+        let app = try #require(ArchiveApps.resolve(for: zip, lookup: FakeArchiveLookup(arhivar: false)))
+        #expect(app.name == "Archive Utility" && app.bundleIdentifier == "com.apple.archiveutility")
+        #expect(!app.isArhivar && !app.canExtractHere && !app.opensOneArchiveAtATime && app.extractsWhenDone)
+    }
+
+    @Test func theDefaultAppIsUsedWhenArhivarDoesNotHandleTheType() throws {
+        let lookup = FakeArchiveLookup(arhivarHandles: ["zip"], defaults: ["rar": FakeArchiveLookup.vlc])
+        #expect(try #require(ArchiveApps.resolve(for: zip, lookup: lookup)).isArhivar)
+        let other = try #require(ArchiveApps.resolve(for: rar, lookup: lookup))
+        #expect(other.name == "VLC" && !other.canExtractHere && !other.extractsWhenDone)
+    }
+
+    @Test func noAppMeansNoMenuItem() {
+        let lookup = FakeArchiveLookup(arhivar: false, defaults: [:])
+        #expect(ArchiveApps.resolve(for: zip, lookup: lookup) == nil)
+        // Arhivar kurulu ama türü açmıyor ve varsayılan yok.
+        #expect(ArchiveApps.resolve(for: rar, lookup: FakeArchiveLookup(arhivarHandles: [], defaults: [:])) == nil)
+        // Descarcator kendisi varsayılan olsa da sayılmaz; arşiv olmayan dosyaya hiç bakılmaz.
+        let own = FakeArchiveLookup(arhivar: false, defaults: ["zip": FakeArchiveLookup.descarcator])
+        #expect(ArchiveApps.resolve(for: zip, lookup: own, excluding: "com.babadogantech.descarcator") == nil)
+        let counting = FakeArchiveLookup()
+        #expect(ArchiveApps.resolve(for: URL(fileURLWithPath: "/tmp/a.dmg"), lookup: counting) == nil && counting.lookups == 0)
+    }
+
+    @Test func appNamesDropTheBundleExtension() {
+        #expect(ArchiveApps.appName(fromDisplayName: "Archive Utility.app") == "Archive Utility")
+        #expect(ArchiveApps.appName(fromDisplayName: "Arşiv İzlencesi") == "Arşiv İzlencesi")
+    }
+
+    @Test func actionsGroupByAppInListOrder() {
+        let arhivar = ArchiveApp(url: FakeArchiveLookup.arhivar, name: "Arhivar", bundleIdentifier: "net.babadogan.arhivar")
+        let utility = ArchiveApp(url: FakeArchiveLookup.archiveUtility, name: "Archive Utility", bundleIdentifier: "com.apple.archiveutility")
+        let ids = (1...4).map { TransferID(engine: .aria2, native: "000000000000000\($0)") }
+        // Tek arşiv Arhivar'da: Aç ve Buraya Çıkar.
+        #expect(ArchiveAction.actions(for: [(ids[0], arhivar)]).map(\.kind) == [.open, .extractHere])
+        // Birden çok arşiv Arhivar'da: yalnızca Buraya Çıkar (Arhivar penceresi tek arşiv gösterir), sıra korunur.
+        let several = ArchiveAction.actions(for: [(ids[2], arhivar), (ids[0], arhivar)])
+        #expect(several == [ArchiveAction(kind: .extractHere, app: arhivar, transfers: [ids[2], ids[0]])])
+        // Başka uygulama: yalnızca Aç, hepsiyle; uygulamalar ilk görüldükleri sırayla.
+        let mixed = ArchiveAction.actions(for: [(ids[1], utility), (ids[0], arhivar), (ids[3], utility)])
+        #expect(mixed == [ArchiveAction(kind: .open, app: utility, transfers: [ids[1], ids[3]]),
+                          ArchiveAction(kind: .open, app: arhivar, transfers: [ids[0]]),
+                          ArchiveAction(kind: .extractHere, app: arhivar, transfers: [ids[0]])])
+        #expect(ArchiveAction.actions(for: []).isEmpty)
+        #expect(Set(mixed.map(\.id)).count == mixed.count)
+    }
+
+    @Test func theAutomaticDecisionIsPersistedAndOldRecordsDecodeWithoutIt() throws {
+        var record = TransferRecord(id: TransferID(engine: .aria2, native: "2089b05ecca3d829"), name: "a.zip", status: .completed)
+        #expect(!record.archiveHandled)
+        record.archiveHandled = true
+        let decoded = try JSONDecoder().decode(TransferRecord.self, from: JSONEncoder().encode(record))
+        #expect(decoded.archiveHandled)
+        // Eski sürümün kaydı (alan yok) ve bozuk değer: çıkarılmamış sayılır.
+        var object = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(record)) as? [String: Any])
+        #expect(object["archiveHandled"] as? Bool == true)
+        object["archiveHandled"] = nil
+        let old = try JSONSerialization.data(withJSONObject: object)
+        #expect(try !JSONDecoder().decode(TransferRecord.self, from: old).archiveHandled)
+        object["archiveHandled"] = "yes"
+        let odd = try JSONSerialization.data(withJSONObject: object)
+        #expect(try !JSONDecoder().decode(TransferRecord.self, from: odd).archiveHandled)
+    }
+}

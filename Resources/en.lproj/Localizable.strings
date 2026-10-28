@@ -1197,3 +1197,9 @@
 "toastNoticeNotFinished" = "“%@” is no longer a finished download";
 "toastNoticeNotFailed" = "“%@” is no longer failed";
 "toastNoticeCannotRetry" = "“%@” cannot be retried right now";
+"menuOpenInApp" = "Open in %1$@";
+"menuExtractHereWithApp" = "Extract Here with %1$@";
+"settingsExtractArchives" = "Extract archives";
+"settingsExtractArchivesNote" = "When Arhivar is installed, it extracts finished archives (zip, 7z, rar, tar and others) next to the download; otherwise Archive Utility extracts the archives whose default app on this Mac it is, following its own settings. Torrents are extracted only with Arhivar. Nothing is extracted while Arhivar is set to replace existing items, and split archives, files that failed their checksum and files that could run code are never extracted automatically.";
+"toastArchiveAppFailed" = "%1$@ could not open the archives";
+"toastArchiveServiceFailed" = "%1$@ did not take the archives. Turn on “Extract Here with %1$@” in System Settings › Keyboard › Keyboard Shortcuts › Services.";

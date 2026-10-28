@@ -134,6 +134,21 @@ extension AppModel {
         appLog.info(transferCategory(id), "Notification button: \(button.logName) (\(id.engine.rawValue))", detail: "id: \(id.description)")
     }
 
+    /// Arşiv bir uygulamaya verildi (madde 70): özet yalnızca eylem, uygulamanın türü (Arhivar ya da varsayılan uygulama) ve
+    /// sayı; uygulamanın paket kimliği ayrıntıdadır (dosya adları ve yollar hiç yazılmaz).
+    func logArchiveHandoff(_ kind: ArchiveAction.Kind, app: ArchiveApp, count: Int, automatic: Bool, succeeded: Bool) {
+        let action = kind == .extractHere ? "extract here" : "open"
+        let target = app.isArhivar ? "Arhivar" : "the default app"
+        let summary = "Archives \(automatic ? "extracted automatically" : "handed over"): \(action) with \(target), \(count)"
+            + (succeeded ? "" : ", the app did not take them")
+        appLog.log(succeeded ? .info : .warning, .app, summary, detail: "app: \(app.bundleIdentifier ?? "unknown")")
+    }
+
+    /// İndirme bitince çıkarılmadı (madde 70): özet motor ve neden, ayrıntı yalnızca kimlik.
+    func logAutoExtractSkipped(_ id: TransferID, _ reason: AutoExtractSkip) {
+        appLog.info(transferCategory(id), "Automatic extraction skipped (\(id.engine.rawValue)): \(reason.rawValue)", detail: "id: \(id.description)")
+    }
+
     func logTransferFailed(_ record: TransferRecord) {
         appLog.warning(transferCategory(record.id), "Transfer failed: \(transferKind(record.id, record.direction))",
                        detail: transferDetail(record, error: record.errorMessage

@@ -1197,3 +1197,9 @@
 "toastNoticeNotFinished" = "“%@” artık bitmiş bir indirme değil";
 "toastNoticeNotFailed" = "“%@” artık başarısız değil";
 "toastNoticeCannotRetry" = "“%@” şu an yeniden denenemiyor";
+"menuOpenInApp" = "%1$@ ile Aç";
+"menuExtractHereWithApp" = "%1$@ ile Buraya Çıkar";
+"settingsExtractArchives" = "Arşivleri çıkar";
+"settingsExtractArchivesNote" = "Arhivar kuruluysa biten arşivleri (zip, 7z, rar, tar ve diğerleri) indirmenin yanına çıkarır; değilse türün Mac'teki varsayılan uygulaması Arşiv İzlencesi olan arşivleri Arşiv İzlencesi kendi ayarlarına göre çıkarır. Torrentler yalnızca Arhivar ile çıkarılır. Arhivar var olan öğelerin yerine yazacak biçimde ayarlıysa hiçbir şey çıkarılmaz; çok parçalı arşivler, özeti uymayan ve kod çalıştırabilen dosyalar da hiçbir zaman kendiliğinden çıkarılmaz.";
+"toastArchiveAppFailed" = "%1$@ arşivleri açamadı";
+"toastArchiveServiceFailed" = "%1$@ arşivleri almadı. Sistem Ayarları › Klavye › Klavye Kestirmeleri › Servisler'de “%1$@ ile Buraya Çıkar”ı açın.";

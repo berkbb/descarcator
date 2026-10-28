@@ -2,7 +2,7 @@
 import DescarcatorCore
 import SwiftUI
 
-/// Ayarlar › Aktarımlar › İndirme bitince (madde 24): yerel veriyi doğrulama ve bitiş sesi. Her motorun neyi
+/// Ayarlar › Aktarımlar › İndirme bitince (madde 24): yerel veriyi doğrulama, bitiş sesi ve arşivleri çıkarma (madde 70). Her motorun neyi
 /// doğrulayabildiği notta söylenir; ses bildirimin sesidir, bildirimler kapalıyken seçilemez.
 struct FinishActionsSection: View {
     @Bindable var settings: AppSettings
@@ -20,6 +20,12 @@ struct FinishActionsSection: View {
             }
             .disabled(!settings.notifyOnFinish)
             .accessibilityIdentifier("descarcator.settings.finishSound")
+            // Biten arşivler (madde 70): Arhivar'ın Buraya Çıkar'ı ya da türün varsayılan uygulaması.
+            Toggle(isOn: $settings.extractArchivesWhenDone) {
+                Text(settings.t(.settingsExtractArchives))
+                Text(settings.t(.settingsExtractArchivesNote))
+            }
+            .accessibilityIdentifier("descarcator.settings.extractArchives")
         }
     }
 }

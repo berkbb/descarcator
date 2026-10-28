@@ -1287,6 +1287,14 @@ GROUPS = [
 ("toastNoticeNotFailed", "“%@” artık başarısız değil", "“%@” is no longer failed", "„%@” nu mai este eșuat"),
 ("toastNoticeCannotRetry", "“%@” şu an yeniden denenemiyor", "“%@” cannot be retried right now", "„%@” nu poate fi reîncercat acum"),
 ]),
+("Arşivler", [
+("menuOpenInApp", "%1$@ ile Aç", "Open in %1$@", "Deschide în %1$@"),
+("menuExtractHereWithApp", "%1$@ ile Buraya Çıkar", "Extract Here with %1$@", "Extrage aici cu %1$@"),
+("settingsExtractArchives", "Arşivleri çıkar", "Extract archives", "Extrage arhivele"),
+("settingsExtractArchivesNote", "Arhivar kuruluysa biten arşivleri (zip, 7z, rar, tar ve diğerleri) indirmenin yanına çıkarır; değilse türün Mac'teki varsayılan uygulaması Arşiv İzlencesi olan arşivleri Arşiv İzlencesi kendi ayarlarına göre çıkarır. Torrentler yalnızca Arhivar ile çıkarılır. Arhivar var olan öğelerin yerine yazacak biçimde ayarlıysa hiçbir şey çıkarılmaz; çok parçalı arşivler, özeti uymayan ve kod çalıştırabilen dosyalar da hiçbir zaman kendiliğinden çıkarılmaz.", "When Arhivar is installed, it extracts finished archives (zip, 7z, rar, tar and others) next to the download; otherwise Archive Utility extracts the archives whose default app on this Mac it is, following its own settings. Torrents are extracted only with Arhivar. Nothing is extracted while Arhivar is set to replace existing items, and split archives, files that failed their checksum and files that could run code are never extracted automatically.", "Dacă Arhivar este instalat, extrage arhivele finalizate (zip, 7z, rar, tar și altele) lângă descărcare; altfel Utilitar arhivare extrage arhivele pentru care este aplicația implicită pe acest Mac, după propriile setări. Torrentele sunt extrase doar cu Arhivar. Nu se extrage nimic cât timp Arhivar este setat să înlocuiască elementele existente, iar arhivele în mai multe părți, fișierele care nu s-au potrivit cu suma de control și cele care pot rula cod nu sunt extrase niciodată automat."),
+("toastArchiveAppFailed", "%1$@ arşivleri açamadı", "%1$@ could not open the archives", "%1$@ nu a putut deschide arhivele"),
+("toastArchiveServiceFailed", "%1$@ arşivleri almadı. Sistem Ayarları › Klavye › Klavye Kestirmeleri › Servisler'de “%1$@ ile Buraya Çıkar”ı açın.", "%1$@ did not take the archives. Turn on “Extract Here with %1$@” in System Settings › Keyboard › Keyboard Shortcuts › Services.", "%1$@ nu a preluat arhivele. Activați „Extrage aici cu %1$@” în Configurări sistem › Tastatură › Scurtături de tastatură › Servicii."),
+]),
 ]
 
 INFO_PLIST = {

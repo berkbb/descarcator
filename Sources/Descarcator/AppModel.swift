@@ -346,6 +346,18 @@ final class AppModel {
     var sameNameRequest: SameNameRequest?
     /// İndirilen dosyayı açar ("İndirince aç"; testler uygulama açmadan kaydeder).
     @ObservationIgnored var openDownloaded: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    /// Arşiv uygulamasını bulan Launch Services aramaları (madde 70; testler sahtesini verir).
+    @ObservationIgnored var archiveLookup: any ArchiveAppLookup = WorkspaceArchiveLookup() { didSet { archiveAppCache = [:] } }
+    /// Arşivleri verilen uygulamayla açar (testler uygulama açmadan kaydeder; gerçek açma yalnızca uygulama paketinde).
+    @ObservationIgnored var openWithApplication: @MainActor ([URL], URL, Bool) async throws -> Void = WorkspaceArchiveHandoff.open
+    /// Arhivar'ın "Buraya Çıkar" hizmeti (testler kaydeder; gerçek çağrı yalnızca uygulama paketinde). - Returns: hizmet aldı.
+    @ObservationIgnored var performArchiveService: @MainActor ([URL], ArchiveApp) -> Bool = WorkspaceArchiveHandoff.extractHere
+    /// "Arhivar var olan öğelerin yerine yazar" ayarı (Arhivar'ın kendi tercihi; testler verir).
+    @ObservationIgnored var arhivarReplacesExisting: () -> Bool = WorkspaceArchiveLookup.arhivarReplacesExisting
+    /// Uzantıya göre çözülen arşiv uygulaması, kısa bir süre için (menüler her satırda kurulur).
+    @ObservationIgnored var archiveAppCache: [String: (resolvedAt: Date, app: ArchiveApp?)] = [:]
+    /// İndirme bitince süren arşiv çıkarmaları (testler bekler).
+    @ObservationIgnored var autoExtractTasks: [TransferID: Task<Void, Never>] = [:]
     /// Hızlı Bakış'ta gösterilen önbellek dosyası (panel kapanınca nil olur, önbellek silinir).
     var quickLookURL: URL?
     /// Hızlı Bakış için indirilen öğe.
@@ -1088,6 +1100,8 @@ final class AppModel {
             }
             record.quarantined = true
         }
+        // "Arşivleri çıkar" (madde 70): karantina işaretlemesinden sonra, bir kez.
+        if let path = transfer.localPath ?? record.localPath.map({ URL(fileURLWithPath: $0) }) { scheduleAutoExtract(&record, path: path) }
         // Eklerken verilen özet (madde 69): aria2 indirmeyi ancak özet uyunca "complete" yapar (uymazsa hata 32).
         if record.id.engine == .aria2, let expected = record.expectedChecksum {
             record.verification = .expectedChecksumMatched(expected.algorithm.rawValue)

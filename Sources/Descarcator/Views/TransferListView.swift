@@ -298,6 +298,8 @@ struct TransferListView: View {
             .disabled(!transfers(ids).contains(where: TransferItems.isFinishedDownload))
             .accessibilityIdentifier("descarcator.transfer.quickLook")
         Button(settings.t(.menuReveal), systemImage: "folder") { model.reveal(transfer.id) }
+        // Biten arşivler (madde 70): o anda çözülen uygulamanın adıyla; uygulama yoksa gösterilmez.
+        ArchiveMenuItems(ids: ids, model: model)
         if transfer.source != nil {
             Button(settings.t(.menuCopySource), systemImage: "doc.on.clipboard") { model.copySource(transfer.id) }
         }
@@ -333,6 +335,22 @@ struct TransferListView: View {
         Button(settings.t(.menuRemove), systemImage: "minus.circle") { model.requestRemove(ids, trashData: false) }
         if transfer.direction == .download {
             Button(settings.t(.menuRemoveAndTrash), systemImage: "trash", role: .destructive) { model.requestRemove(ids, trashData: true) }
+        }
+    }
+}
+
+/// Satır menüsünün arşiv eylemleri (madde 70). Ayrı bir görünümdür: menü içeriği her satırın gövdesinde kurulur, eylemler
+/// (Launch Services, disk) yalnızca menü gösterilirken hesaplansın.
+struct ArchiveMenuItems: View {
+    let ids: Set<TransferID>
+    let model: AppModel
+
+    var body: some View {
+        ForEach(model.archiveActions(for: ids)) { action in
+            Button(model.archiveActionTitle(action), systemImage: action.kind == .open ? "archivebox" : "arrow.up.bin") {
+                Task { await model.performArchiveAction(action) }
+            }
+            .accessibilityIdentifier(action.kind == .open ? "descarcator.transfer.openInArchiveApp" : "descarcator.transfer.extractHere")
         }
     }
 }

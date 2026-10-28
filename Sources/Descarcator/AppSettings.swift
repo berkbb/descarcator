@@ -138,6 +138,7 @@ final class AppSettings {
         static let trashAddedTorrentFiles = "trashAddedTorrentFiles"
         static let verifyAfterDownload = "verifyAfterDownload"
         static let finishSound = "finishSound"
+        static let extractArchivesWhenDone = "extractArchivesWhenDone"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, showDockSpeed, showMenuBarSpeed, preventSleep,
             keepDisplayAwake, confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -154,6 +155,7 @@ final class AppSettings {
             aria2ConnectTimeout, aria2Timeout, aria2MaxTries, aria2RetryWait, rcloneConnectTimeout, rcloneTimeout, rcloneRetries,
             rcloneLowLevelRetries, rcloneRetrySleep, verboseEngineLogs, labelGroups, transferSortKey, transferSortAscending,
             compactRows, showPieceBar, watchFolderPath, trashAddedTorrentFiles, verifyAfterDownload, finishSound,
+            extractArchivesWhenDone,
         ]
     }
 
@@ -249,6 +251,9 @@ final class AppSettings {
     /// İndirme ya da gönderim bitince ses (madde 24; varsayılan kapalı): bildirimin sesidir, macOS'in Odak ve bildirim
     /// ayarları geçerlidir.
     var finishSound: Bool { didSet { defaults.set(finishSound, forKey: Key.finishSound) } }
+    /// İndirme bitince arşivleri çıkar (madde 70; varsayılan kapalı): Arhivar kuruluysa onun Buraya Çıkar'ı, değilse türün
+    /// varsayılan uygulaması.
+    var extractArchivesWhenDone: Bool { didSet { defaults.set(extractArchivesWhenDone, forKey: Key.extractArchivesWhenDone) } }
 
     var transferSort: TransferSort {
         get { TransferSort(key: transferSortKey, ascending: transferSortAscending) }
@@ -459,6 +464,7 @@ final class AppSettings {
         trashAddedTorrentFiles = defaults.object(forKey: Key.trashAddedTorrentFiles) as? Bool ?? false
         verifyAfterDownload = defaults.object(forKey: Key.verifyAfterDownload) as? Bool ?? false
         finishSound = defaults.object(forKey: Key.finishSound) as? Bool ?? false
+        extractArchivesWhenDone = defaults.object(forKey: Key.extractArchivesWhenDone) as? Bool ?? false
         func stored(_ key: String, _ fallback: Int, _ range: ClosedRange<Int>) -> Int { Self.clamp(defaults.object(forKey: key) as? Int ?? fallback, range) }
         aria2ConnectTimeout = stored(Key.aria2ConnectTimeout, Aria2Timeouts.standard.connectTimeout, Aria2Timeouts.connectTimeoutRange)
         aria2Timeout = stored(Key.aria2Timeout, Aria2Timeouts.standard.timeout, Aria2Timeouts.timeoutRange)
@@ -621,6 +627,7 @@ final class AppSettings {
         trashAddedTorrentFiles = false
         verifyAfterDownload = false
         finishSound = false
+        extractArchivesWhenDone = false
         // Bağlı birimlerin listesi (`mountedVolumes`) ve son bağlantı silinmez: birimler hâlâ bağlı olabilir; liste
         // kaldırılınca ve çıkışta güncellenir.
         // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.
