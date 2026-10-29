@@ -44,11 +44,15 @@ import Testing
         mutating func pick<T>(_ items: [T]) -> T { items[below(items.count)] }
         mutating func spliced(_ tokens: [String], maxParts: Int) -> String { (0..<below(maxParts + 1)).map { _ in pick(tokens) }.joined() }
 
-        mutating func loop(_ count: Int, _ body: (inout Run) -> Void) {
+        /// Her 10 yinelemede ana aktöre yol verir: tam takımda ana aktörde bekleyen canlı testlerin `waitUntil` süreleri duvar
+        /// saatiyle ölçülür, eşzamanlı bir döngü onu onlarca saniye tutarsa onlar zaman aşımına uğrar. Yol verilince
+        /// işleyicilerin başlattığı görevler de döngü sürerken çalışır ve denetimler onların etkisini de görür.
+        @MainActor mutating func loop(_ count: Int, _ body: (inout Run) -> Void) async {
             for index in 1...(count * Self.scale) where failures < 20 {
                 iteration = index
                 state = seed ^ (UInt64(index) &* 0xD1B5_4A32_D192_ED03)
                 body(&self)
+                if index % 10 == 0 { await Task.yield() }
             }
         }
 
@@ -68,7 +72,7 @@ import Testing
 
     /// Hizmetler menüsü ve tarayıcı eklentisi: panoya rastgele düz metin, adres, HTML ve RTF (bazen UTF-16, bazen bozuk)
     /// konur, işleyici çağrılır, arada rastgele `descarcator:` adresleri açılır; sayfa yalnızca dolar, hiçbir şey eklenmez.
-    @Test func otherAppsOnlyEverFillTheAddLinksSheet() throws {
+    @Test func otherAppsOnlyEverFillTheAddLinksSheet() async throws {
         var run = Run(Self.servicesTest, offset: 210)
         let suite = "DescarcatorFuzz-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -90,7 +94,7 @@ import Testing
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("com.babadogantech.descarcator.tests.fuzz.\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
         var filled = 0
-        run.loop(150) { run in
+        await run.loop(150) { run in
             let text = run.spliced(Self.tokens, maxParts: 30)
             let item = NSPasteboardItem()
             switch run.below(5) {
@@ -125,7 +129,7 @@ import Testing
     }
 
     /// Özet alanının iletisi: rastgele girdilerde her dilde dolu, biçim belirteci kalmamış ve `LKey` adı değil.
-    @Test func checksumMessagesAreAlwaysFilledInEveryLanguage() throws {
+    @Test func checksumMessagesAreAlwaysFilledInEveryLanguage() async throws {
         var run = Run("checksumMessagesAreAlwaysFilledInEveryLanguage", offset: 220)
         let suite = "DescarcatorFuzz-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -133,7 +137,7 @@ import Testing
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
         let digest = String(repeating: "ab", count: 32)
         let tokens = [digest, digest + digest, "md5", "sha1", "SHA256 (a.iso) = ", "  ", "\n", "x", "*", String(repeating: "c", count: 40)]
-        run.loop(300) { run in
+        await run.loop(300) { run in
             let text = run.spliced(tokens, maxParts: 6)
             let links = LinkClassifier.classify(text: run.pick(["", "https://a.example/a.iso", "https://a.example/a\nhttps://b.example/b", "magnet:?xt=urn:btih:\(digest.prefix(40))"]))
             let outcome = ChecksumInput.evaluate(text, links: links)

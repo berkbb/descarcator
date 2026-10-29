@@ -129,7 +129,12 @@ import Testing
     func audit(_ window: NSWindow) async -> Audit {
         // SwiftUI erişilebilirlik ağacını yalnızca "geliştirilmiş erişilebilirlik" açıkken kurar (VoiceOver gibi bir yardımcı
         // teknoloji bağlıyken). Genel API'si yok; AppKit'in anahtarı KVC ile açılır (ölçüldü: açıkken ağaç dolu, kapalıyken boş).
-        NSApp.setValue(true, forKey: "accessibilityEnhancedUserInterface")
+        // Anahtar bütün süreç içindir: açık kalırsa test sürecinin geri kalanında her SwiftUI görünümü ağacını da kurar ve
+        // tam takımda ana aktörü bekleyen canlı testleri yavaşlatır; bu yüzden denetim bitince eski değerine döner.
+        let key = "accessibilityEnhancedUserInterface"
+        let previous = NSApp.responds(to: NSSelectorFromString(key)) ? NSApp.value(forKey: key) as? Bool ?? false : false
+        NSApp.setValue(true, forKey: key)
+        defer { NSApp.setValue(previous, forKey: key) }
         window.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
         window.orderFrontRegardless()
         let audit = Audit(window)
