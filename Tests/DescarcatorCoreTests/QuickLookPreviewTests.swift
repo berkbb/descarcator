@@ -371,6 +371,9 @@ indirect enum BValue {
             let content = QuickLookPreview.content(of: Data(valid.utf8.prefix(count)), kind: .metalink, fileName: "x.meta4")
             #expect(content == .failure(.damaged(.metalink)), "\(count)")
         }
+        // Bir <file> içindeki daha derin bir <file> dıştakini bitirmez.
+        let nested = #"<metalink xmlns="urn:ietf:params:xml:ns:metalink"><file name="a"><size>5</size><x><file name="b"><size>9</size></file></x></file></metalink>"#
+        #expect(try MetalinkDocument.parse(Data(nested.utf8)).files == [MetalinkDocument.File(name: "a", length: 5)])
         let notMetalink = #"<rss><file name="a"/></rss>"#
         #expect(throws: MetalinkDocument.ParseError.invalid) { try MetalinkDocument.parse(Data(notMetalink.utf8)) }
         let deep = "<metalink>" + String(repeating: "<a>", count: 100) + String(repeating: "</a>", count: 100) + "</metalink>"

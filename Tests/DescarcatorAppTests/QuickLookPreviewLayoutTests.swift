@@ -9,8 +9,8 @@ import Testing
 
 /// Madde 123: Finder Hızlı Bakış önizlemesi (eklentinin gerçek görünümü) ekran dışında, Finder'ın varsayılan önizleme
 /// boyutunda, dar bir pencerede, tam ekranda ve aradaki bir boyutta, açık ve koyu görünümde, üç dilde çizilir: zengin bir
-/// özel torrent (uzun ve gizli karakterli adlar, gizlenmiş izleyiciler, web tohumları, 5 000 dosyalık derin bir ağaç), tek
-/// dosyalı izleyicisiz bir torrent, Metalink 4 ve 3 ile okunamayan dosyalar. İçerik pencereden geniş olmamalı, çizim boş
+/// özel torrent (uzun ve gizli karakterli adlar, 40 düzey derin bir yol, gizlenmiş 131 izleyici, web tohumları), 1 200
+/// dosyalık bir ağaç (1 000 satır sınırı), tek dosyalı izleyicisiz bir torrent, Metalink 4 ve 3 ile okunamayan dosyalar. İçerik pencereden geniş olmamalı, çizim boş
 /// olmamalı, arka plan görünüme uymalı. Her dil ve görünüm tek alt süreçte (reflexion episode 45); DESCARCATOR_SNAPSHOT_DIR
 /// verilirse PNG'ler yazılır.
 @Suite struct QuickLookPreviewLayoutTests {
@@ -74,13 +74,17 @@ extension WindowLayoutHarness {
 
     static func quickLookSamples() -> [(name: String, content: QuickLookPreview.Content, fileName: String)] {
         let long = "Çok uzun bir torrent adı — Ünlü Şarkılar Koleksiyonu (1970–2026) [FLAC 24-bit] " + String(repeating: "gerçekten uzun ", count: 8)
-        let files = (0..<5_000).map { index in
-            TorrentMetainfo.File(path: "\(long)/Disc \(index / 500)/\(index % 7 == 0 ? long : "piesa") \(index)\(index == 3 ? "\u{202E}kcap.app" : "").flac",
-                                 length: Int64(index) * 7_340_032)
-        } + [TorrentMetainfo.File(path: "\(long)/" + (1...40).map { "d\($0)" }.joined(separator: "/") + "/derin.txt", length: 12)]
+        // Uzun, gizli karakterli ve 40 düzey derin adlar; 1 000 satır sınırını yalnızca ağaç örneği doldurur (düzen testleri
+        // paket çalışmasında öbür testlerle aynı anda koşar, gereksiz yük bırakmasın).
+        func files(_ count: Int, in folder: String) -> [TorrentMetainfo.File] {
+            (0..<count).map { index in
+                TorrentMetainfo.File(path: "\(folder)/Disc \(index / 500)/\(index % 7 == 0 ? long : "piesa") \(index)\(index == 3 ? "\u{202E}kcap.app" : "").flac",
+                                     length: Int64(index) * 7_340_032)
+            } + [TorrentMetainfo.File(path: "\(folder)/" + (1...40).map { "d\($0)" }.joined(separator: "/") + "/derin.txt", length: 12)]
+        }
         let passkey = "0123456789abcdef0123456789abcdef"
         let rich = TorrentMetainfo(
-            name: long + "\u{202E}", files: files, infoHash: "0123456789abcdef0123456789abcdef01234567", isPrivate: true, pieceLength: 16_777_216,
+            name: long + "\u{202E}", files: files(60, in: long), infoHash: "0123456789abcdef0123456789abcdef01234567", isPrivate: true, pieceLength: 16_777_216,
             pieceCount: 2_190_000, createdAt: Date(timeIntervalSince1970: 1_792_900_000), createdBy: "qBittorrent v5.1.2 (" + String(repeating: "x", count: 300) + ")",
             comment: "Birinci satır: " + String(repeating: "çok uzun yorum ", count: 40) + "\nİkinci satır\n\tsekmeli üçüncü satır",
             trackers: [(0..<130).map { "https://tracker\($0).example-private-tracker-with-a-long-name.org:2053/announce/\(passkey)" },
@@ -89,8 +93,8 @@ extension WindowLayoutHarness {
         let plain = TorrentMetainfo(name: "ubuntu-26.04-desktop-amd64.iso", files: [.init(path: "ubuntu-26.04-desktop-amd64.iso", length: 6_114_656_256)],
                                     infoHash: "fedcba9876543210fedcba9876543210fedcba98", pieceLength: 262_144, pieceCount: 23_326)
         // Dosya ağacı ilk ekranda görünsün diye az bilgili: derin ve uzun adlı klasörler, gizli karakterli bir ad.
-        let tree = TorrentMetainfo(name: "Albüm", files: files.prefix(1_200).map { .init(path: $0.path.replacingOccurrences(of: long, with: "Albüm"), length: $0.length) }
-                                   + [files[files.count - 1]], trackers: [["udp://tracker.opentrackr.org:1337/announce", "https://t.example.org/a/\(passkey)/announce"]])
+        let tree = TorrentMetainfo(name: "Albüm", files: files(1_200, in: "Albüm"),
+                                   trackers: [["udp://tracker.opentrackr.org:1337/announce", "https://t.example.org/a/\(passkey)/announce"]])
         let metalink4 = """
         <metalink xmlns="urn:ietf:params:xml:ns:metalink"><published>2026-10-29T12:23:23Z</published>
         <origin dynamic="true">https://dl.example.org/meta/0123456789abcdef/ubuntu.meta4?token=s3cr3t</origin><generator>MirrorBrain/2.9.2</generator>
@@ -138,10 +142,13 @@ extension WindowLayoutHarness {
         guard NSHostingController(rootView: tooWide).sizeThatFits(in: CGSize(width: 420, height: 10_000)).width > 420 else { return 46 }
         for sample in samples {
             let view = QuickLookPreviewView(content: sample.content, fileName: sample.fileName, strings: strings)
+            // Sütun en çok `maxColumnWidth` genişliğindedir: 1100 ve 1920 noktada aynı genişlik bir kez ölçülür.
+            var measuredWidths = Set<CGFloat>()
             for size in quickLookSizes {
                 let started = Date()
                 let name = "\(language)-quicklook-\(sample.name)-\(dark ? "dark" : "light")-\(Int(size.width))x\(Int(size.height))"
-                let code = renderQuickLook(view, size: size, dark: dark, name: name)
+                let measures = measuredWidths.insert(min(size.width, QuickLookPreviewView.maxColumnWidth)).inserted
+                let code = renderQuickLook(view, size: size, dark: dark, name: name, measuresWidth: measures)
                 if code != 0 { return code }
                 if Date().timeIntervalSince(started) > 8 {
                     FileHandle.standardError.write(Data("\(name): layout took \(Int(Date().timeIntervalSince(started))) s\n".utf8))
@@ -152,16 +159,18 @@ extension WindowLayoutHarness {
         return 0
     }
 
-    static func renderQuickLook(_ view: QuickLookPreviewView, size: CGSize, dark: Bool, name: String) -> Int32 {
+    static func renderQuickLook(_ view: QuickLookPreviewView, size: CGSize, dark: Bool, name: String, measuresWidth: Bool = true) -> Int32 {
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         // Genişlik: bölümler kaydırma alanı ve çerçeveler olmadan, sütunun gerçekten aldığı genişlikle ölçülür.
-        let measuring = NSHostingController(rootView: view.measuredContent.environment(\.locale, view.strings.locale))
-        measuring.view.appearance = appearance
-        let width = min(size.width, QuickLookPreviewView.maxColumnWidth)
-        let wanted = measuring.sizeThatFits(in: CGSize(width: width, height: 200_000))
-        guard wanted.width <= width + 0.5 else {
-            FileHandle.standardError.write(Data("\(name): content wants \(Int(wanted.width)) pt of \(Int(width))\n".utf8))
-            return 40
+        if measuresWidth {
+            let measuring = NSHostingController(rootView: view.measuredContent.environment(\.locale, view.strings.locale))
+            measuring.view.appearance = appearance
+            let width = min(size.width, QuickLookPreviewView.maxColumnWidth)
+            let wanted = measuring.sizeThatFits(in: CGSize(width: width, height: 200_000))
+            guard wanted.width <= width + 0.5 else {
+                FileHandle.standardError.write(Data("\(name): content wants \(Int(wanted.width)) pt of \(Int(width))\n".utf8))
+                return 40
+            }
         }
         // Eklentideki gibi: NSHostingView, Hızlı Bakış penceresini kısıtlamadan verilen boyutu doldurur.
         let host = NSHostingView(rootView: view)

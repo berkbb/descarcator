@@ -108,6 +108,8 @@ public struct MetalinkDocument: Equatable, Sendable {
         /// Açık öğelerin yerel adları (ad alanı öneki atılmış).
         private var stack: [String] = []
         private var current: File?
+        /// `current`'ın `<file>` öğesinin yığındaki derinliği (içindeki başka bir `<file>` onu bitirmesin).
+        private var currentDepth = 0
         private var currentHosts = Set<String>()
         private var inPieces = false
         /// Metni toplanan öğe ve metni.
@@ -135,8 +137,9 @@ public struct MetalinkDocument: Equatable, Sendable {
             switch name {
             case "file" where current == nil && (parent == "metalink" || parent == "files"):
                 current = File(name: attributes["name"] ?? "")
+                currentDepth = stack.count
                 currentHosts = []
-            case "size" where current != nil && parent == "file":
+            case "size" where current != nil && stack.count == currentDepth + 1:
                 begin(name)
             case "pieces" where current != nil:
                 inPieces = true
@@ -175,7 +178,7 @@ public struct MetalinkDocument: Equatable, Sendable {
             }
             switch name {
             case "pieces": inPieces = false
-            case "file" where current != nil && stack.last != "file":
+            case "file" where current != nil && stack.count + 1 == currentDepth:
                 if let file = current, !file.name.isEmpty {
                     document.files.append(file)
                     if document.files.count > MetalinkDocument.maxFiles { return stop(parser, .tooLarge) }
