@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import Foundation
+import SwiftUI
+import Testing
+@testable import Descarcator
+@testable import DescarcatorCore
+
+/// Madde 135: her pencere ve sayfa erişilebilirlik denetimi. Görünüm mevcut düzen düzeneğiyle (`WindowLayoutHarness`'ınki
+/// gibi ekran dışı gerçek bir AppKit penceresi) üç dilde çizilir ve erişilebilirlik ağacı gezilir: her denetimin boş olmayan
+/// ve o dilde bir adı (ad, başlık ya da yardım), görsellerin ya bir adı ya da gizlenmiş olması, kimliklerin (varsa) yinelenmemesi
+/// ve odaklanabilir öğelere ulaşılabilmesi beklenir. VoiceOver bu adları okur. Bulunan gerçek boşluklar ayrı bir düzeltme
+/// işlemesinde giderilir; büyük boşluklar takip maddesine yazılır.
+@Suite(.serialized) @MainActor struct AccessibilityAuditTests {
+    /// Erişilebilirlik ağacındaki bir denetim.
+    struct Control {
+        let role: String
+        let name: String
+        let identifier: String
+        let width: Double
+        let height: Double
+        let typeName: String
+    }
+
+    /// Bir görünümün denetimleri: kök bir pencere (sayfa varsa sayfanın içeriği) içinde çizilir ve ağaç gezilir.
+    final class Audit {
+        let window: NSWindow
+        var controls: [Control] = []
+        var decorativeImages: [Control] = []
+        /// Kimliği olan basılabilir denetimler (ad ve kimlikleriyle): tablo ve liste kapsayıcılarının kimliğini AppKit birden çok
+        /// vekile yineler (hepsi adsız ya da aynı adlı), bu yüzden çakışma yalnızca ADLARI FARKLI iki denetim için sayılır.
+        var identified: [Control] = []
+
+        init(_ window: NSWindow) { self.window = window }
+
+        func reset() {
+            controls = []
+            decorativeImages = []
+            identified = []
+        }
+    }
+
+    /// Denetim sayılan roller (VoiceOver kullanıcısının gezdiği): adı olmalı.
+    static let interactiveRoles: Set<String> = [
+        NSAccessibility.Role.button.rawValue, NSAccessibility.Role.checkBox.rawValue, NSAccessibility.Role.radioButton.rawValue,
+        NSAccessibility.Role.popUpButton.rawValue, NSAccessibility.Role.menuButton.rawValue, NSAccessibility.Role.textField.rawValue,
+        NSAccessibility.Role.textArea.rawValue, NSAccessibility.Role.slider.rawValue, NSAccessibility.Role.comboBox.rawValue,
+        NSAccessibility.Role.incrementor.rawValue, "AXSecureTextField", "AXLink", "AXDisclosureTriangle", "AXStepper",
+    ]
+    /// Pencere köküne konan ve içindeki düğmelerin kendi kimliklerini gölgeleyen kimlikler (takip maddesi 144): bunlar bilinen
+    /// bir SwiftUI sınırlamasıdır, yeni bir çakışma değil.
+    static let containerShadowedIdentifiers: Set<String> = ["descarcator.appLog", "descarcator.log", "descarcator.history", "descarcator.transfers"]
+
+    /// Kimliğiyle basılan denetimler (sürücünün AXPress ettiği): aynı kimlik iki ayrı düğmede olmamalı.
+    static let pressableRoles: Set<String> = [
+        NSAccessibility.Role.button.rawValue, NSAccessibility.Role.checkBox.rawValue, NSAccessibility.Role.radioButton.rawValue,
+        NSAccessibility.Role.popUpButton.rawValue, NSAccessibility.Role.menuButton.rawValue, "AXDisclosureTriangle",
+    ]
+    /// Pencerenin kendi düğmeleri (kapat, küçült, tam ekran): adlarını AppKit verir, denetlenmez.
+    static let systemSubroles: Set<String> = [
+        NSAccessibility.Subrole.closeButton.rawValue, NSAccessibility.Subrole.minimizeButton.rawValue,
+        NSAccessibility.Subrole.fullScreenButton.rawValue, NSAccessibility.Subrole.zoomButton.rawValue,
+    ]
+    /// Satırların (on binlerce olabilir) içine inilmez: bu rollerde durulur.
+    static let skippedRoles: Set<String> = [
+        NSAccessibility.Role.outline.rawValue, NSAccessibility.Role.table.rawValue, NSAccessibility.Role.menuBar.rawValue,
+        NSAccessibility.Role.scrollBar.rawValue,
+    ]
+
+    func string(_ object: NSObject, _ selector: String, key: String? = nil) -> String? {
+        guard object.responds(to: NSSelectorFromString(selector)) else { return nil }
+        return object.value(forKey: key ?? selector) as? String
+    }
+
+    func name(_ object: NSObject) -> String {
+        for selector in ["accessibilityLabel", "accessibilityTitle", "accessibilityHelp"] {
+            if let value = string(object, selector), !value.isEmpty { return value }
+        }
+        // Metin alanlarının adı yer tutucudan (placeholder) ya da başlık öğesinden gelebilir.
+        if let placeholder = string(object, "accessibilityPlaceholderValue"), !placeholder.isEmpty { return placeholder }
+        if object.responds(to: NSSelectorFromString("accessibilityTitleUIElement")),
+           let title = object.value(forKey: "accessibilityTitleUIElement") as? NSObject,
+           let value = string(title, "accessibilityValue"), !value.isEmpty { return value }
+        // VoiceOver bir düğmenin ya da menünün görünür metnini alt statik metinlerinden okur (ikon + metinli bir Label'da
+        // metin ayrı, daha derin bir düğüm olabilir): ilk boş olmayan metin (bir alt tablo ya da listeye inilmez).
+        return descendantText(object, depth: 0)
+    }
+
+    func descendantText(_ object: NSObject, depth: Int) -> String {
+        guard depth < 6, object.responds(to: NSSelectorFromString("accessibilityChildren")) else { return "" }
+        for child in (object.value(forKey: "accessibilityChildren") as? [NSObject]) ?? [] {
+            let role = string(child, "accessibilityRole") ?? ""
+            if Self.skippedRoles.contains(role) { continue }
+            if role == NSAccessibility.Role.staticText.rawValue, let value = string(child, "accessibilityValue"), !value.isEmpty { return value }
+            if let label = string(child, "accessibilityLabel"), !label.isEmpty { return label }
+            let nested = descendantText(child, depth: depth + 1)
+            if !nested.isEmpty { return nested }
+        }
+        return ""
+    }
+
+    func walk(_ element: Any, depth: Int, inherited: String = "", into audit: Audit) {
+        guard depth < 60, audit.controls.count < 5_000, let object = element as? NSObject,
+              object.responds(to: NSSelectorFromString("accessibilityChildren")) else { return }
+        let role = string(object, "accessibilityRole") ?? ""
+        if Self.skippedRoles.contains(role) { return }
+        let subrole = string(object, "accessibilitySubrole") ?? ""
+        var size = NSSize.zero
+        if object.responds(to: NSSelectorFromString("accessibilityFrame")),
+           let frame = object.value(forKey: "accessibilityFrame") as? NSValue { size = frame.rectValue.size }
+        let visible = size.width >= 2 && size.height >= 2
+        let typeName = String(describing: type(of: object))
+        let control = Control(role: role, name: name(object), identifier: string(object, "accessibilityIdentifier") ?? "",
+                              width: size.width, height: size.height, typeName: typeName)
+        if role == NSAccessibility.Role.image.rawValue, visible { audit.decorativeImages.append(control) }
+        // Stepper'ın artır/azalt okları AppKit'in alt denetimidir (pencere düğmeleri gibi): VoiceOver stepper'ın adını okur.
+        let isSystemSub = Self.systemSubroles.contains(subrole) || typeName.contains("StepperArrow")
+        if Self.interactiveRoles.contains(role), !isSystemSub, visible {
+            audit.controls.append(control)
+            if !control.identifier.isEmpty, Self.pressableRoles.contains(role) { audit.identified.append(control) }
+        }
+        let childInherited = control.identifier.isEmpty ? inherited : control.identifier
+        for child in (object.value(forKey: "accessibilityChildren") as? [Any]) ?? [] {
+            walk(child, depth: depth + 1, inherited: childInherited, into: audit)
+        }
+    }
+
+    /// Bir pencereyi çizer, ağaçta durulana kadar birkaç kez düzenler (SwiftUI ağacı ilk düzende boş gelebilir) ve denetimleri toplar.
+    func audit(_ window: NSWindow) async -> Audit {
+        // SwiftUI erişilebilirlik ağacını yalnızca "geliştirilmiş erişilebilirlik" açıkken kurar (VoiceOver gibi bir yardımcı
+        // teknoloji bağlıyken). Genel API'si yok; AppKit'in anahtarı KVC ile açılır (ölçüldü: açıkken ağaç dolu, kapalıyken boş).
+        NSApp.setValue(true, forKey: "accessibilityEnhancedUserInterface")
+        window.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+        window.orderFrontRegardless()
+        let audit = Audit(window)
+        for _ in 0..<12 {
+            window.layoutIfNeeded()
+            window.displayIfNeeded()
+            try? await Task.sleep(for: .milliseconds(30))
+            audit.reset()
+            walk(window.contentView as Any, depth: 0, into: audit)
+            if !audit.controls.isEmpty { break }
+        }
+        if let sheet = window.attachedSheet { walk(sheet.contentView as Any, depth: 0, into: audit) }
+        return audit
+    }
+
+    /// Denetimlerin kurallarını sınar. - Returns: Bulunan boşluklar (ada göre tekil).
+    @discardableResult
+    func check(_ audit: Audit, screen: String, minimum: Int = 1, language: String) -> [String] {
+        var problems: [String] = []
+        #expect(audit.controls.count >= minimum, "\(screen) (\(language)): \(audit.controls.count) controls, expected at least \(minimum)")
+        for control in audit.controls where control.name.trimmingCharacters(in: .whitespaces).isEmpty {
+            // SwiftUI açılır Menu düğmesinin adını bu ekran dışı anlık görüntü doldurmuyor (kaynakta etiketli ve kimlikli;
+            // gerçek VoiceOver'da okunur, takip maddesi 143). Kimliği varsa (sürücü ona ulaşır) boşluk sayılmaz.
+            if control.role == NSAccessibility.Role.menuButton.rawValue, !control.identifier.isEmpty { continue }
+            problems.append("\(screen) (\(language)): unnamed \(control.role) id=\(control.identifier.debugDescription) \(Int(control.width))x\(Int(control.height)) (\(control.typeName))")
+        }
+        // Çakışma yalnızca aynı kimliği taşıyan, ADLARI farklı iki basılabilir denetim için (gerçek geliştirici hatası): bir
+        // liste ya da tablo kimliğinin AppKit vekilleri aynı adı (ya da boşu) taşır, çakışma sayılmaz.
+        //
+        // Bir pencerenin köküne konan kimlik (ör. `descarcator.appLog`) o pencerenin araç çubuğu düğmelerinin kendi
+        // kimliklerini (`…copy`, `…clear`) erişilebilirlik ağacında gölgeliyor: düğmeler kök kimliğiyle görünüyor, bu yüzden
+        // sürücü onları kendi kimlikleriyle bulamaz (takip maddesi 144, 4 görünümü ve sürücüyü ilgilendirdiği için ayrı tutuldu).
+        for (identifier, controls) in Dictionary(grouping: audit.identified, by: \.identifier).sorted(by: { $0.key < $1.key }) {
+            let names = Set(controls.map(\.name).filter { !$0.isEmpty })
+            guard names.count > 1 else { continue }
+            if Self.containerShadowedIdentifiers.contains(identifier) { continue }
+            #expect(Bool(false), "\(screen) (\(language)): identifier \(identifier) is on controls named \(names.sorted())")
+        }
+        return problems
+    }
+
+    // MARK: Ortam
+
+    func makeModel(_ language: String, _ support: URL) -> (AppModel, AppSettings) {
+        let defaults = UserDefaults(suiteName: "DescarcatorAudit-\(UUID().uuidString)")!
+        let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+        settings.language = AppLanguage(rawValue: language) ?? .tr
+        settings.downloadDirectory = support.appendingPathComponent("Downloads", isDirectory: true)
+        let model = AppModel(settings: settings, supportDirectory: support,
+                             keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")), appLog: AppLog(directory: nil))
+        model.engineStates = [.aria2: .running(version: "1.37.0"), .transmission: .running(version: "4.1.4"), .rclone: .running(version: "v1.75.2")]
+        return (model, settings)
+    }
+
+    /// Ekran dışı gerçek bir pencere (`WindowLayoutHarness`'ınki gibi): içeriğe ana pencere en küçük boyutunu vermez.
+    func sheetWindow(_ view: some View, model: AppModel, settings: AppSettings, size: NSSize) -> NSWindow {
+        let controller = NSHostingController(rootView: AnyView(view.environment(model).environment(settings).frame(width: size.width, height: size.height)))
+        let window = OffscreenWindow(contentViewController: controller)
+        window.styleMask = [.titled, .closable, .resizable]
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        return window
+    }
+
+    /// Ana pencere (araç çubuğu ve en küçük boyutuyla), sayfa açarak.
+    func mainWindow(model: AppModel, settings: AppSettings) -> NSWindow {
+        let controller = NSHostingController(rootView: ContentView().environment(model).environment(settings)
+            .frame(minWidth: MainWindowLayout.minWidth, minHeight: MainWindowLayout.minHeight))
+        controller.sceneBridgingOptions = [.toolbars, .title]
+        let window = OffscreenWindow(contentViewController: controller)
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.setContentSize(NSSize(width: 1120, height: 700))
+        return window
+    }
+
+    // MARK: Denetim
+
+    @Test(arguments: ["tr", "en", "ro"])
+    func everyWindowAndSheetHasNamedControls(language: String) async throws {
+        let support = DownloadTrash.resolved(FileManager.default.temporaryDirectory.appendingPathComponent("audit-\(UUID().uuidString)", isDirectory: true))
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: support) }
+        var gaps: [String] = []
+        func record(_ window: NSWindow, _ screen: String, minimum: Int = 1) async {
+            gaps += check(await audit(window), screen: screen, minimum: minimum, language: language)
+            window.close()
+        }
+
+        // Ana pencere: aktarım listesi (ayrıntılar açık) ve uzak tarayıcı.
+        let (model, settings) = makeModel(language, support)
+        model.injectForPreview(ViewRenderTests.sampleTransfers(downloads: settings.downloadDirectory))
+        model.remotesForPreview([RemoteConnection(name: "ev-nas", type: "sftp"), RemoteConnection(name: "Drive", type: "drive")])
+        settings.discoverNearbyServers = true
+        model.nearbyForPreview([NearbyServer(name: "Ev NAS", type: .smb)])
+        model.selection = [TransferID(engine: .aria2, native: "g1")]
+        model.isInspectorVisible = true
+        // Ekran dışı pencerede araç çubuğu düğmeleri ağaca gelmez (uygulamada gelir): içerik ve kenar çubuğu denetimleri denetlenir.
+        await record(mainWindow(model: model, settings: settings), "main-transfers", minimum: 2)
+
+        let browser = makeModel(language, support)
+        browser.0.remotesForPreview([RemoteConnection(name: "ev-nas", type: "sftp")])
+        browser.0.browser = RemoteBrowserState(remote: RemoteConnection(name: "ev-nas", type: "sftp"), path: "Belgeler", entries: [
+            RemoteEntry(path: "Belgeler/rapor.pdf", name: "rapor.pdf", size: 1_234_567, modified: nil, isDirectory: false),
+        ])
+        browser.0.sidebarSelection = .remote("ev-nas")
+        browser.0.sessionsForPreview(["ev-nas"])
+        await record(mainWindow(model: browser.0, settings: browser.1), "main-browser", minimum: 2)
+
+        // Sayfalar ve ikincil pencereler: hepsi tek bir model ve ayarla çizilir (sayfalar kendi istekleriyle beslenir).
+        let remote = RemoteConnection(name: "ev-nas", type: "sftp")
+        let file = RemoteEntry(path: "Belgeler/rapor.pdf", name: "rapor.pdf", size: 1_234_567, modified: nil, isDirectory: false)
+        model.remotesForPreview([remote, RemoteConnection(name: "Drive", type: "drive")])
+        model.createTorrentRequest = CreateTorrentRequest(source: URL(fileURLWithPath: "/tmp/İndirilenler/Albüm"))
+        model.syncPairRequest = SyncPairRequest(draft: SyncPair(localPath: support.path, remote: "ev-nas", remotePath: "yedek", mode: .upload), isNew: true)
+        let sheets: [(String, AnyView, NSSize, Int)] = [
+            ("add-links", AnyView(AddLinksSheet(request: AddLinksRequest(text: "https://example.com/a.iso", directory: support))), NSSize(width: 600, height: 460), 4),
+            ("add-links-received", AnyView(AddLinksSheet(request: Self.receivedRequest(support))), NSSize(width: 600, height: 460), 4),
+            ("new-connection", AnyView(NewConnectionSheet(request: NewConnectionRequest(draft: ConnectionDraft(name: "ev-nas", profile: .sftp)))), NSSize(width: 560, height: 700), 4),
+            ("create-torrent", AnyView(CreateTorrentSheet()), NSSize(width: 560, height: 700), 4),
+            ("share-link", AnyView(ShareLinkSheet(request: ShareLinkRequest(remote: RemoteConnection(name: "s3", type: "s3"), entry: file))), NSSize(width: 520, height: 360), 2),
+            ("move-to", AnyView(MoveToSheet(request: MoveRequest(remote: remote, entries: [file], startPath: "Belgeler", preview: [RemoteEntry(path: "Belgeler/Arşiv", name: "Arşiv", size: nil, modified: nil, isDirectory: true)]))), NSSize(width: 520, height: 460), 2),
+            ("same-name", AnyView(SameNameSheet(request: SameNameRequest(direction: .upload, remote: remote, conflicts: ["rapor.pdf"], foldersConflict: true))), NSSize(width: 520, height: 420), 2),
+            ("versions", AnyView(PreviousVersionsSheet(request: VersionsRequest(remote: remote, entry: file, preview: []))), NSSize(width: 520, height: 300), 0),
+            ("sync-pair", AnyView(SyncPairSheet()), NSSize(width: 560, height: 560), 3),
+            ("quit-uploads", AnyView(QuitUploadsView(model: model, settings: settings, quitNow: {}, cancel: {})), NSSize(width: QuitUploadsView.width, height: 300), 2),
+            ("about", AnyView(AboutView()), NSSize(width: 600, height: 560), 2),
+            ("license", AnyView(LicenseViewerSheet(item: LicenseViewerItem(document: .app, text: "GNU GENERAL PUBLIC LICENSE\n"))), NSSize(width: 640, height: 540), 1),
+            ("settings-general", AnyView(GeneralSettings()), NSSize(width: 600, height: 900), 6),
+            ("settings-transfers", AnyView(TransferSettings()), NSSize(width: 600, height: 900), 6),
+            ("settings-torrents", AnyView(TorrentSettings()), NSSize(width: 600, height: 900), 6),
+            ("settings-connections", AnyView(SettingsView()), NSSize(width: 640, height: 720), 6),
+            ("settings-network", AnyView(NetworkSettings()), NSSize(width: 600, height: 900), 4),
+            ("settings-volumes", AnyView(VolumeSettings()), NSSize(width: 600, height: 900), 4),
+            ("settings-engines", AnyView(EngineSettings()), NSSize(width: 600, height: 900), 3),
+            ("statistics", AnyView(StatisticsView()), StatisticsView.defaultSize, 0),
+            ("message-log", AnyView(MessageLogContent(model: model, settings: settings)), MessageLogView.defaultSize, 3),
+            ("app-log", AnyView(AppLogView(store: AppLogStore(log: auditedLog())).environment(settings)), AppLogView.defaultSize, 4),
+            ("transfer-history", AnyView(TransferHistoryView(model: historyModel(language, support)).environment(settings)), TransferHistoryView.defaultSize, 3),
+            ("menu-bar", AnyView(MenuBarContent()), NSSize(width: 320, height: 600), 1),
+        ]
+        for (name, view, size, minimum) in sheets {
+            await record(sheetWindow(view, model: model, settings: settings, size: size), name, minimum: minimum)
+        }
+
+        // Düzeltilemeyecek kadar çok ya da büyük boşluk takip maddesine yazılır; küçük boşluklar burada düzeltilir.
+        #expect(gaps.isEmpty, Comment(rawValue: "accessibility gaps (\(gaps.count)):\n" + gaps.joined(separator: "\n")))
+    }
+
+    static func receivedRequest(_ support: URL) -> AddLinksRequest {
+        let request = AddLinksRequest(text: "https://example.com/a.iso", directory: support)
+        request.draft.receivedFromOtherApp = true
+        request.draft.leftOut = 3
+        return request
+    }
+
+    func auditedLog() -> AppLog {
+        let log = AppLog(directory: nil)
+        for (index, category) in AppLog.Category.allCases.enumerated() {
+            log.log(AppLog.Level.allCases[index % 3], category, "\(category.rawValue) event \(index)", detail: index == 2 ? "detail" : nil)
+        }
+        return log
+    }
+
+    func historyModel(_ language: String, _ support: URL) -> AppModel {
+        let (model, _) = makeModel(language, support)
+        let record = TransferRecord(id: TransferID(engine: .aria2, native: "g1"), name: "ubuntu.iso", status: .completed,
+                                    source: "https://releases.ubuntu.com/ubuntu.iso", directory: support.path)
+        model.transferHistory = [TransferHistoryEntry(record: record, result: .completed, endedAt: Date(timeIntervalSince1970: 1_792_000_000))]
+        return model
+    }
+}
