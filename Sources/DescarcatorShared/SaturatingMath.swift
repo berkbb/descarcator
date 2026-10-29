@@ -7,6 +7,13 @@ extension Int64 {
         guard overflow else { return sum }
         return other > 0 ? .max : .min
     }
+
+    /// Taşmayan çıkarma (motorların Int64'e sığmayan ya da negatif sayıları; madde 135'in bulanıklık testi).
+    public func saturatingSubtracting(_ other: Int64) -> Int64 {
+        let (difference, overflow) = subtractingReportingOverflow(other)
+        guard overflow else { return difference }
+        return other < 0 ? .max : .min
+    }
 }
 
 extension Sequence where Element == Int64 {

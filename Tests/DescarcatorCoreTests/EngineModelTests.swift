@@ -134,6 +134,19 @@ import Testing
         return .object(base)
     }
 
+    /// Kalan bayt sayısı tamamlanan baytlardan taşmadan çıkarılır (madde 135'in bulanıklık testi buldu): `sizeWhenDone -
+    /// leftUntilDone` doğrudan çıkarılıyordu ve Int64'e sığmayan ya da negatif bir sayı (JSON'da 1e19 ya da -1) uygulamayı
+    /// taşma tuzağıyla çökertiyordu (kırmızı çizgi 8: boyutlarda denetimsiz Int64 işlemi yok).
+    @Test func sizesOutsideInt64NeverTrap() throws {
+        let huge = try #require(TransmissionMapper.transfer(from: torrent(["sizeWhenDone": 1e19, "leftUntilDone": -1])))
+        #expect(huge.completedBytes == .max && huge.totalBytes == .max)
+        let negative = try #require(TransmissionMapper.transfer(from: torrent(["sizeWhenDone": 1000, "leftUntilDone": -1e19])))
+        #expect(negative.completedBytes == .max)
+        let more = try #require(TransmissionMapper.transfer(from: torrent(["sizeWhenDone": -1e19, "leftUntilDone": 1e19])))
+        #expect(more.completedBytes == 0 && more.totalBytes == nil)
+        #expect(Int64.max.saturatingSubtracting(-1) == .max && Int64.min.saturatingSubtracting(1) == .min && Int64(5).saturatingSubtracting(7) == -2)
+    }
+
     @Test func mapsDownloadingTorrent() throws {
         let transfer = try #require(TransmissionMapper.transfer(from: torrent([:])))
         #expect(transfer.id == TransferID(engine: .transmission, native: "abc"))

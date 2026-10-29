@@ -304,7 +304,8 @@ public enum TransmissionMapper {
             name: name,
             status: status,
             totalBytes: metadataDone && sizeWhenDone > 0 ? sizeWhenDone : nil,
-            completedBytes: max(0, sizeWhenDone - left),
+            // Taşmayan çıkarma: Int64'e sığmayan ya da negatif bir sayı uygulamayı çökertmesin (madde 135'in bulanıklık testi).
+            completedBytes: max(0, sizeWhenDone.saturatingSubtracting(left)),
             uploadedBytes: torrent["uploadedEver"]?.int64 ?? 0,
             downloadSpeed: speed,
             uploadSpeed: torrent["rateUpload"]?.int64 ?? 0,
