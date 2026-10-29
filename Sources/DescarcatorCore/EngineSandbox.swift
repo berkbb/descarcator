@@ -408,14 +408,17 @@ public struct RcloneConfigPaths: Codable, Equatable, Sendable {
     }
 
     /// "~/x", "$HOME/x", "${HOME}/x" ve mutlak yollar; kökün kendisi hiçbir zaman (bir alias'ın "/" hedefi bütün diske
-    /// yazma izni olurdu).
+    /// yazma izni olurdu). Kök sadeleştirilmiş ve gerçek yolla denetlenir: yalnızca yazılan metin denetlendiğinde "//", "/.",
+    /// "/../.." ve köke giden bir sembolik bağ geçiyordu (madde 135'in bulanıklık testi buldu).
     static func localPath(_ text: String, home: URL) -> String? {
         var value = text.trimmingCharacters(in: .whitespaces)
         for prefix in ["~/", "$HOME/", "${HOME}/"] where value.hasPrefix(prefix) {
             value = home.path + "/" + value.dropFirst(prefix.count)
         }
-        guard value.hasPrefix("/"), value.count > 1, !value.contains("\n") else { return nil }
-        return URL(fileURLWithPath: value).standardizedFileURL.path
+        guard value.hasPrefix("/"), !value.contains("\n") else { return nil }
+        let url = URL(fileURLWithPath: value).standardizedFileURL
+        guard url.path != "/", EngineSandbox.resolved(url).path != "/" else { return nil }
+        return url.path
     }
 
     /// union ve combine üyeleri: "/yol", "/yol:ro", "ad=/yol".

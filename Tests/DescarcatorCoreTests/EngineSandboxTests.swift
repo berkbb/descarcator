@@ -200,6 +200,27 @@ import Testing
                                         "/Users/kisi/keys/sa.json", "/Users/kisi/.config/gcloud", "/Users/kisi/.oci"])
         #expect(try JSONDecoder().decode(RcloneConfigPaths.self, from: JSONEncoder().encode(paths)) == paths)
     }
+
+    /// Kök hiçbir yazımda hedef olmaz (madde 135'in bulanıklık testi buldu): "/" reddediliyordu ama denetim yol sadeleştirilmeden
+    /// yapıldığı için "//", "/.", "/../..", "$HOME/../../.." ve köke giden bir sembolik bağ, kum havuzundaki rclone'a bütün
+    /// diske yazma izni verirdi.
+    @Test func theRootIsNeverATargetInAnySpelling() throws {
+        let workspace = try Workspace("SandboxRoot")
+        let link = workspace.url("kok-bagi")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: URL(fileURLWithPath: "/"))
+        let home = URL(fileURLWithPath: "/Users/kisi")
+        var dump: [String: JSONValue] = [:]
+        for (index, spelling) in ["/", "//", "/.", "/./", "/../..", "/Users/..", "~/../..", "$HOME/../../..", "${HOME}/../../../..", link.path,
+                                  link.path + "/"].enumerated() {
+            dump["alias\(index)"] = ["type": "alias", "remote": .string(spelling)]
+            dump["union\(index)"] = ["type": "union", "upstreams": .string("u=\(spelling) \(spelling):ro")]
+            dump["key\(index)"] = ["type": "sftp", "key_file": .string(spelling)]
+        }
+        dump["kept"] = ["type": "alias", "remote": "/Volumes/NAS/../NAS/Arşiv/."]
+        let paths = RcloneConfigPaths.from(dump: .object(dump), home: home)
+        #expect(paths.writable == ["/Volumes/NAS/Arşiv"])
+        #expect(paths.readable.isEmpty, "\(paths.readable)")
+    }
 }
 
 /// Üretilen profiller gerçek çekirdekte: motor yerine `/usr/bin/touch` ve `/bin/cat`, `sandbox-exec -f` ile.
