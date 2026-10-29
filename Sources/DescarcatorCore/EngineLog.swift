@@ -94,8 +94,9 @@ public struct LogScrubber: Sendable {
         Rule(#"(?i)\b(basic|bearer|digest)(\s+)(?=[A-Za-z0-9+/=._~-]*[0-9+/=])[A-Za-z0-9+/=._~-]{8,}"#, "$1$2\(redacted)"),
         // Adreslerdeki "kullanıcı:parola@" parolası.
         Rule(#"(?i)\b([a-z][a-z0-9+.-]{0,31}://[^\s/:@"'<>]*):[^\s/@"'<>]*@"#, "$1:\(redacted)@"),
-        // Sorgu parametreleri.
-        Rule(#"(?i)((?:[?&;#]|\\u0026|&amp;)(?:\#(secretQueryKeys))=)[^&\s"'#<>\\]*"#, "$1\(redacted)"),
+        // Sorgu parametreleri. Değer en az bir karakterdir: boş değer eşleşseydi zaten arındırılmış bir satır her geçişte bir
+        // "<redacted>" daha alırdı ("?passkey=<redacted><redacted>"; madde 135'in bulanıklık testi buldu).
+        Rule(#"(?i)((?:[?&;#]|\\u0026|&amp;)(?:\#(secretQueryKeys))=)[^&\s"'#<>\\]+"#, "$1\(redacted)"),
         // İzleyici adreslerinin yolundaki anahtarlar ("/<passkey>/announce", "/announce/<passkey>").
         Rule(#"/[A-Za-z0-9]{16,}(?=/(?:announce|scrape)\b)"#, "/\(redacted)"),
         Rule(#"(?i)(/(?:announce|scrape)(?:\.php)?/)[A-Za-z0-9]{16,}"#, "$1\(redacted)"),

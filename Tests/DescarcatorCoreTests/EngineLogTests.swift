@@ -106,6 +106,20 @@ import Testing
         #expect(scrubber.scrub(line) == "proxy <redacted> and <redacted> ab")
     }
 
+    /// Arındırma kendisiyle aynıdır: arındırılmış bir satır (uygulama günlüğü motorun arındırılmış çıktısını yeniden arındırır)
+    /// ikinci geçişte değişmez. Sorgu kuralı boş değeri de eşleştirdiği için her geçiş bir "<redacted>" daha ekliyordu (madde
+    /// 135'in bulanıklık testi buldu); boş bir değerde gizlenecek bir şey yoktur.
+    @Test func scrubbingTwiceChangesNothing() {
+        let scrubber = LogScrubber(secrets: Self.knownSecrets)
+        for line in [Self.aria2Lines, Self.transmissionLines, Self.rcloneLines].flatMap({ $0.split(separator: "\n").map(String.init) })
+            + ["https://h.example/a?passkey=PK123456789&x=1&token=", "GET /a?X-Amz-Signature=SIG1&sig= HTTP/1.1", "x?code=&state=abc"] {
+            let once = scrubber.scrub(line)
+            #expect(scrubber.scrub(once) == once, "\(once)")
+        }
+        #expect(scrubber.scrub("https://h.example/a?passkey=PK123456789&x=1") == "https://h.example/a?passkey=<redacted>&x=1")
+        #expect(scrubber.scrub("https://h.example/a?passkey=&x=1") == "https://h.example/a?passkey=&x=1")
+    }
+
     /// Desenler en uzun satırda da doğrusal kalır (madde 135'in bulanıklık testi buldu): 16 KiB'lık bir "-----" satırı 14 sn,
     /// "a+a+…://" 1,4 sn sürüyordu ve süre uzunluğun karesiyle büyüyordu (64 KiB'lık satır dakikalar). Her desenin tetiklediği
     /// biçimlerden yapılmış 64 KiB'lık satırlar iki saniyenin çok altında arındırılır; uzun satırın sonundaki gizli değer yine
