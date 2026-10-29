@@ -592,15 +592,28 @@ final class AppModel {
         openWindow = opener
     }
 
+    /// Uygulamayı öne getirir (testler değiştirir: test süreci kullanıcının uygulamasının önüne geçmez).
+    @ObservationIgnored var activateApp: () -> Void = { NSApp.activate() }
+
     func presentMainWindow() {
         // Uygulama nesnesi yoksa (model testleri) gösterilecek pencere de yoktur.
         guard NSApp != nil else { return }
-        NSApp.activate()
+        activateApp()
         if let window = NSApp.windows.first(where: { $0.identifier?.rawValue == WindowID.main && $0.canBecomeMain }) {
+            // Dock'a küçültülmüş pencere de geri gelir (Dock simgesine tıklanınca, madde 88).
+            if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
         } else {
             openWindow?()
         }
+    }
+
+    /// Çıkış sürüyor (onaylandı ya da arayüz gizlendi): son pencere ve Dock kuralı yeni bir şey başlatmaz (madde 88).
+    var isQuitting: Bool { isTerminating || hidesInterfaceForQuit }
+
+    /// Son pencere kapanınca uygulamayı açık tutan işler (madde 88, `LastWindowRule`).
+    var lastWindowWork: LastWindowRule.Work {
+        LastWindowRule.work(statuses: transfers.lazy.map(\.status), volumes: volumes, editingSessions: editingSessions.count)
     }
 
     /// Açılışı başlatır (ya da süren açılışı bekler). Açılış çağıranla birlikte iptal edilmez: ana pencerenin `.task`'ı

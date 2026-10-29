@@ -98,8 +98,13 @@ struct DescarcatorApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let dock = DockProgress()
     private var terminating = false
-    /// Çıkmak için ⌘Q'yu basılı tutma (Ayarlar › Genel).
-    private let quitHold = QuitHoldController(settings: AppSettings.shared)
+    /// Çıkmak için ⌘Q'yu basılı tutma (Ayarlar › Genel). İlk kullanımda kurulur: testlerin kurduğu temsilci paylaşılan
+    /// ayarlara dokunmaz.
+    private lazy var quitHold = QuitHoldController(settings: AppSettings.shared)
+    /// Son pencere ve Dock kuralının (madde 88) okuduğu model ve ayarlar. Testler kendi geçici modelini verir: paylaşılan
+    /// model kullanıcının destek klasörünü kullanır.
+    var currentModel: () -> AppModel = { AppModel.shared }
+    var currentSettings: () -> AppSettings = { AppSettings.shared }
     /// Çıkış az önce onaylandı (⌘Q basılı tutuldu ya da onay penceresi bizden geldi): `applicationShouldTerminate` yeniden
     /// sormaz. Yalnızca `NSApp.terminate` çağrısı süresince doğrudur.
     private var quitConfirmed = false
@@ -232,8 +237,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        // Menü çubuğu simgesi açıkken uygulama (ve torrent gönderimi) pencere kapansa da sürer.
-        !AppSettings.shared.showMenuBarIcon
+        // Menü çubuğu simgesi açıkken uygulama (ve torrent gönderimi) pencere kapansa da sürer. Simge kapalıyken de bir iş
+        // sürüyorsa (madde 88: aktarımlar, gönderim, diski bekleyenler, Finder birimleri, düzenleme oturumları) uygulama
+        // Dock'ta açık kalır; onay penceresi "bir daha sorma" ile kapatılmış olsa da hiçbir aktarım sessizce durmaz.
+        let model = currentModel()
+        let showsMenuBarIcon = currentSettings().showMenuBarIcon
+        let work = model.lastWindowWork
+        let terminates = LastWindowRule.terminatesAfterLastWindowClosed(showsMenuBarIcon: showsMenuBarIcon, isQuitting: model.isQuitting,
+                                                                         work: work)
+        if !terminates, !showsMenuBarIcon, !model.isQuitting {
+            model.appLog.info(.app, "Last window closed; the app keeps running (transfers \(work.transfers), waiting for disk "
+                + "\(work.waitingForDisk), seeding \(work.seeding), volumes \(work.volumes), editing \(work.editingSessions))")
+        }
+        return terminates
+    }
+
+    /// Dock simgesine tıklanınca (madde 88): görünen pencere yoksa ana pencere açılır (son pencere kapatılıp uygulama iş
+    /// sürdüğü için açık kaldıysa da); çıkış sürerken hiçbir pencere geri gelmez.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        let model = currentModel()
+        switch LastWindowRule.reopen(hasVisibleWindows: flag, isQuitting: model.isQuitting) {
+        case .presentMainWindow:
+            model.presentMainWindow()
+            return false
+        case .systemDefault:
+            return true
+        case .ignore:
+            return false
+        }
     }
 }
 

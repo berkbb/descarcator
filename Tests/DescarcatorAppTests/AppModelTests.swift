@@ -492,10 +492,21 @@ struct AppModelTests {
         // Zaten diskte olan veri bu oturumda indirilmedi: karantinaya alınmaz.
         #expect(DownloadQuarantine.value(of: fixture.downloads.appendingPathComponent("seed.bin")) == nil)
 
+        // Madde 88: menü çubuğu simgesi kapalıyken gerçek Transmission'ın gönderdiği torrent son pencere kapanınca uygulamayı
+        // açık tutar; gönderim durunca (duraklatıldı → bitti) son pencere uygulamayı kapatır.
+        let delegate = AppDelegate()
+        delegate.currentModel = { model }
+        delegate.currentSettings = { fixture.settings }
+        fixture.settings.showMenuBarIcon = false
+        #expect(!delegate.applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared))
+
         model.pause([id])
         #expect(await waitUntil(model) { model.transfer(id)?.status == .completed })
+        #expect(delegate.applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared))
         model.resume([id])
         #expect(await waitUntil(model) { model.transfer(id)?.status == .seeding })
+        #expect(!delegate.applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared))
+        fixture.settings.showMenuBarIcon = true
 
         // Aynı torrent ikinci kez eklenmez.
         _ = await model.add([try #require(LinkClassifier.classify(torrentFile.path))], directory: fixture.downloads)
