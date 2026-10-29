@@ -38,7 +38,7 @@ public enum ShortcutInput {
     /// Kestirmenin sonucunda söylenen ad: kullanıcı adı, parola, sorgu (izleyici anahtarları, imzalı adresler) ve parça
     /// hiçbir zaman söylenmez. Dosya adı, yoksa sunucu adı; magnet bağlantısında `dn` adı ya da bilgi özetinin başı.
     public static func displayName(of link: ClassifiedLink) -> String {
-        var name: String
+        let name: String
         if link.kind == .magnet {
             let info = MagnetInfo(link.text)
             name = info.name ?? info.infoHash.map { String($0.prefix(12)) + "…" } ?? "magnet"
@@ -53,9 +53,20 @@ public enum ShortcutInput {
             name = ""
         }
         // Adda kalan bilinen gizli bilgi biçimleri (ör. `user:pass@`, `token=`) de arındırılır; ad kısaltılır.
-        name = LogScrubber().scrub(name)
-        if name.count > 120 { name = String(name.prefix(119)) + "…" }
-        return OpenSafety.visibleName(name)
+        return limited(OpenSafety.visibleName(LogScrubber().scrub(name)))
+    }
+
+    /// Söylenen adın en çok karakteri.
+    public static let maxNameLength = 120
+
+    /// Görünür ad en çok `maxNameLength` karakter. Gizli karakterlerin yer tutucuları (`⟦U+202E⟧`) da sayılır ve hiçbiri
+    /// bölünmez: kısaltma önce yapılıp ad sonra görünür kılındığında yüzde kodlu biçim karakterleriyle dolu bir ad 800
+    /// karakteri aşıyordu (madde 135'in bulanıklık testi buldu).
+    static func limited(_ visible: String) -> String {
+        guard visible.count > maxNameLength else { return visible }
+        var cut = String(visible.prefix(maxNameLength - 1))
+        if let open = cut.lastIndex(of: "⟦"), !cut[open...].contains("⟧") { cut = String(cut[..<open]) }
+        return cut + "…"
     }
 
     /// Kestirmenin verdiği indirme klasörü kabul edilir mi. Var olan bir klasör olmalı ve (simgesel bağlar çözülünce)

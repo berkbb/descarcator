@@ -65,6 +65,20 @@ import Testing
         #expect(ShortcutInput.displayName(of: long).count == 120)
     }
 
+    /// Söylenen ad gizli karakterlerin yer tutucularıyla da en çok 120 karakterdir ve bir yer tutucu bölünmez (madde 135'in
+    /// bulanıklık testi buldu: ad önce kısaltılıp sonra görünür kılındığı için 100 yüzde kodlu U+202E 805 karakter oldu).
+    @Test func displayNamesStayWithinTheirLimitWithHiddenCharacters() throws {
+        let hidden = try ShortcutInput.link("https://x.example/" + String(repeating: "%E2%80%AE", count: 100) + "a.bin").get()
+        let name = ShortcutInput.displayName(of: hidden)
+        #expect(name.count <= ShortcutInput.maxNameLength && name.hasSuffix("⟦U+202E⟧…"), "\(name.count): \(name)")
+        #expect(!OpenSafety.hasDeceptiveCharacters(name))
+        // Kesim bir yer tutucunun ortasına düşerse yer tutucu bütünüyle atılır.
+        let shifted = try ShortcutInput.link("https://x.example/ab" + String(repeating: "%E2%80%AE", count: 100)).get()
+        let cut = ShortcutInput.displayName(of: shifted)
+        #expect(cut.count <= ShortcutInput.maxNameLength && cut.hasPrefix("ab⟦U+202E⟧") && cut.hasSuffix("⟧…"), "\(cut)")
+        #expect(ShortcutInput.limited(String(repeating: "x", count: 120)) == String(repeating: "x", count: 120))
+    }
+
     /// Kestirmenin verdiği bağlantı aria2'nin ayrıntılı günlüğüne düşerse kimlik bilgisi yine arındırılır (madde 51).
     @Test func engineLogsScrubTheLinksCredentials() {
         let line = "2026-10-27 [DEBUG] [HttpConnection.cc:126] CUID#7 - Requesting: GET https://kullanici:gizli-parola-77@files.example.com/a.zip"
