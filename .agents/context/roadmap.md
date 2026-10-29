@@ -25,6 +25,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 12. **Independent (Low):** item 6 shipped on 2026-10-27.
 13. **Ideas from Arhivar and Copiator (Medium):** all shipped (the user asked for all of them on 2026-10-27): items 66 and 67 on 2026-10-27, 68, 69 and 70 on 2026-10-28, 71 and 72 on 2026-10-29. Open follow-ups from this group, for later: 73 (from 67), 75 (from 69), 76 and 77 (from 70), 78 (from 71) and 79 (from 72); their hands-on checks are in item 12. Two more ideas found when comparing again on 2026-10-29 were added as 80 (eject when done) and 81 (ready-made exclude lists), and three more from a closer look as 82 (FAT32 and exFAT destinations), 83 (free space in the add sheets) and 84 (export and import settings), not yet scheduled.
 14. **Bugs found by comparing with Arhivar and Copiator (High):** 85 to 88 shipped on 2026-10-29; 89 to 96 later. Open follow-ups from 85 to 88, for later: 136 (from 86) and 137 (from 87); their hands-on checks are in item 12. The feature ideas 97 to 135 from the same comparison are open and not yet scheduled.
+15. **Next, decided with the user on 2026-10-29 (Medium):** 123 → 8 → 135 → 37, one subagent each, verified and merged before the next starts. 123 is raised to Medium (the user wants torrent and Metalink previews also on Macs without Transmission); 8 is done now for Chrome, Edge and the Services menu, with the Safari extension after 11; 96 (refresh Finder services at launch) is done together with 8; 37 follows the `BrowserSession` plan in `domain_wiki.md` §6.
 
 ---
 
@@ -32,8 +33,8 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ### Features
 
-8. ⬜ **[Low] Browser integration** for `http(s)` links (a Safari extension that hands links to the app).
-    - **Depends on:** 11 (a Safari extension needs a properly signed app)
+8. ⬜ **[Medium] Browser integration** for `http(s)` links, in two parts (decided with the user on 2026-10-29): now, a "Download with Descarcator" Services menu entry for selected links in any browser and a Chrome and Edge extension (Manifest V3, loaded unpacked once) with a link context menu item; both open the Add Links sheet filled in and never start a download without the user confirming it (no remote control surface, redline 4). Later, a Safari extension.
+    - **Depends on:** none open for the Services entry and the Chrome and Edge extension (with 96 done together); 11 for the Safari extension (Safari keeps an extension of an ad-hoc signed app only while "Allow unsigned extensions" is on, and that resets when Safari quits)
 
 ### Engines & Distribution
 
@@ -180,7 +181,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
     - **Depends on:** none open
 122. ⬜ **[Low] Finder-style keys:** ⌘C copies the selected finished downloads as files to paste in Finder, ⌘V uploads files copied in Finder while a server is open (today ⌘V opens Add Links), ⌘↓ opens the selection or enters a server folder, and Show in Finder gets a shortcut (Arhivar `copyCommand`/`pasteCommand`, ⇧⌘R); text fields keep their own behaviour.
     - **Depends on:** none open
-123. ⬜ **[Low] Finder Quick Look for Metalink files (and torrents without Transmission):** on this Mac Transmission.app's `QuickLookExtension.appex` (4.1.3) already previews `.torrent` files in Finder (name, size, creator, comment, web seeds, trackers and an Open with Descarcator button; seen by the user on 2026-10-29), so Descarcator's own extension would add `.metalink`/`.meta4` previews and `.torrent` previews on Macs without Transmission: parsed in-process, tracker passkeys hidden, following the system language (Arhivar `ArhivarQuickLook`). Needs an app extension target in `build_app.sh`.
+123. ⬜ **[Medium] Finder Quick Look for torrents and Metalink files (also without Transmission):** on this Mac Transmission.app's `QuickLookExtension.appex` (4.1.3) already previews `.torrent` files in Finder (name, size, creator, comment, web seeds, trackers and an Open with Descarcator button; seen by the user on 2026-10-29), so Descarcator's own extension would add `.metalink`/`.meta4` previews and `.torrent` previews on Macs without Transmission: parsed in-process, tracker passkeys hidden, following the system language (Arhivar `ArhivarQuickLook`). Needs an app extension target in `build_app.sh`.
     - **Depends on:** none open
 124. ⬜ **[Low] Checksum of a finished download:** a row action that computes the SHA-256 of a finished file, copies it and compares it with a pasted value, for downloads added without an expected checksum (Arhivar Checksums…; complements item 69).
     - **Depends on:** none open
