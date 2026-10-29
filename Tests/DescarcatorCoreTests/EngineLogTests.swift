@@ -106,6 +106,24 @@ import Testing
         #expect(scrubber.scrub(line) == "proxy <redacted> and <redacted> ab")
     }
 
+    /// Satır sonları "anahtar:değer" kuralını durdurmaz (madde 135'in bulanıklık testi buldu): uygulama günlüğü ayrıntının
+    /// tamamını tek metin olarak arındırır ve değerden sonra satır sonu ya da dikey sekme gelince kural hiç eşleşmiyordu, yani
+    /// çok satırlı bir ayrıntıdaki "pass:<parola>" dosyaya yazılırdı.
+    @Test func keyValueSecretsAreRemovedBeforeLineBreaks() throws {
+        let scrubber = LogScrubber()
+        for terminator in ["\n", "\r\n", "\r", "\u{0B}", "\u{0C}", "\u{85}", "\u{2028}", "\u{2029}"] {
+            let detail = "rc error: map[host:h pass:LINESECRET1" + terminator + "next line] token:LINESECRET2" + terminator + "end"
+            let scrubbed = scrubber.scrub(detail)
+            #expect(!scrubbed.contains("LINESECRET1") && !scrubbed.contains("LINESECRET2"), "\(terminator.debugDescription): \(scrubbed)")
+            #expect(scrubbed.hasSuffix(terminator + "end"), "\(scrubbed.debugDescription)")
+        }
+        // Uygulama günlüğünün ayrıntısı: dosyaya ve pencereye arındırılmış hâli gider.
+        let log = AppLog(directory: nil)
+        log.error(.engine, "Engine failed", detail: "secret_access_key:LINESECRET3\npass:LINESECRET4\n")
+        let entry = try #require(log.entries.last)
+        #expect(!(entry.detail ?? "").contains("LINESECRET3") && !(entry.detail ?? "").contains("LINESECRET4"), "\(entry.detail ?? "")")
+    }
+
     /// Arındırma kendisiyle aynıdır: arındırılmış bir satır (uygulama günlüğü motorun arındırılmış çıktısını yeniden arındırır)
     /// ikinci geçişte değişmez. Sorgu kuralı boş değeri de eşleştirdiği için her geçiş bir "<redacted>" daha ekliyordu (madde
     /// 135'in bulanıklık testi buldu); boş bir değerde gizlenecek bir şey yoktur.

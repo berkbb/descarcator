@@ -106,8 +106,10 @@ public struct LogScrubber: Sendable {
         Rule(#"(?i)("(?:\#(secretKeys)|cookie|authorization)"\s*:\s*)"(?:[^"\\]|\\.)*""#, #"$1"\#(redacted)""#),
         // Bir JSON dizesinin içindeki JSON (ör. `"token": "{\"access_token\":\"…\"}"`).
         Rule(#"(?i)(\\"(?:access_token|refresh_token|id_token)\\"\s*:\s*\\")(?:[^"\\]|\\[^"])*(\\")"#, "$1\(redacted)$2"),
-        // Go eşlemeleri ve "anahtar:değer" (rclone'un rc günlükleri): değer bir sonraki "ad:" ya da "]"e kadar.
-        Rule(#"(?i)(^|[\[\s{(,])(\#(secretKeys)):(?=\S)(?:\{[^}]*\}|.*?)(?=\s[A-Za-z0-9_.-]+:|\]|$)"#, "$1$2:\(redacted)"),
+        // Go eşlemeleri ve "anahtar:değer" (rclone'un rc günlükleri): değer bir sonraki "ad:" ya da "]"e, en geç satırın sonuna
+        // kadar. Çok satırlı kip (`m`) şart: uygulama günlüğünün ayrıntısı tek metin olarak arındırılır ve `.` satır sonunu
+        // geçmediği için değerin ardından satır sonu gelince kural eşleşmiyor, parola kalıyordu (madde 135'in bulanıklık testi).
+        Rule(#"(?im)(^|[\[\s{(,])(\#(secretKeys)):(?=\S)(?:\{[^}]*\}|.*?)(?=\s[A-Za-z0-9_.-]+:|\]|$)"#, "$1$2:\(redacted)"),
         // "anahtar=değer" (aria2 seçenekleri, rclone bağlantı dizeleri ":sftp,pass=…:").
         Rule(#"(?i)(^|[\s,;{(\[?&])(\#(secretKeys))=(?:"[^"]*"|'[^']*'|[^\s,;&"'\]]*)"#, "$1$2=\(redacted)"),
         // Tırnaklı değerler: Transmission "setting our salted password to '…'".
