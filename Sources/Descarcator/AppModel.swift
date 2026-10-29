@@ -2809,24 +2809,37 @@ final class AppModel {
                 return settings.engineError(error)
             }
         }
-        await interruptRcloneTransfers()
-        await stopEngine(.rclone)
-        var failure: String?
-        let vault = RcloneConfigVault(executable: executable, config: settings.rcloneConfigURL, keychain: keychain)
-        do {
-            if enabled {
-                // Yedeğin yeri Ayarlar'da ve Yeni Bağlantı sayfasında gösterilir.
-                if let backup = try await vault.encrypt(backupDirectory: configBackupDirectory) { rcloneConfigBackup = backup }
-            } else {
-                try await vault.decrypt()
+        return await holdingRcloneRestarts {
+            await interruptRcloneTransfers()
+            await stopEngine(.rclone)
+            var failure: String?
+            let vault = RcloneConfigVault(executable: executable, config: settings.rcloneConfigURL, keychain: keychain)
+            do {
+                if enabled {
+                    // Yedeğin yeri Ayarlar'da ve Yeni Bağlantı sayfasında gösterilir.
+                    if let backup = try await vault.encrypt(backupDirectory: configBackupDirectory) { rcloneConfigBackup = backup }
+                } else {
+                    try await vault.decrypt()
+                }
+                settings.rcloneEncryptConfig = enabled
+            } catch {
+                failure = settings.engineError(error)
             }
-            settings.rcloneEncryptConfig = enabled
-        } catch {
-            failure = settings.engineError(error)
+            await startEngine(.rclone)
+            await refreshRemotes()
+            return failure
         }
-        await startEngine(.rclone)
-        await refreshRemotes()
-        return failure
+    }
+
+    /// rclone'un yapılandırmasını değiştiren işlem: süren bir kum havuzu yeniden başlatması önce biter, işlem sürerken yenisi
+    /// başlamaz (işlem rclone'u sonunda gereken klasörlerle kendisi başlatır). 2026-10-29: Şifrelemeyi Kaldır sürerken
+    /// her yenilemedeki `reconcileSandboxGrants` rclone'u yeniden başlatıyordu; başlatma düz metne dönen dosyayı ayar henüz
+    /// açıkken görüp yeniden şifreliyordu (`plainConfigIsEncryptedOnlyAfterConsent` ara sıra).
+    func holdingRcloneRestarts<T>(_ operation: () async -> T) async -> T {
+        for _ in 0..<300 where sandboxRestarts.contains(.rclone) { try? await Task.sleep(for: .milliseconds(100)) }
+        let held = sandboxRestarts.insert(.rclone).inserted
+        defer { if held { sandboxRestarts.remove(.rclone) } }
+        return await operation()
     }
 
     /// Şifreli yapılandırmanın parolasını anahtar zincirine yazar (ya da değiştirir) ve rclone'u yeniden başlatır.
@@ -2838,12 +2851,14 @@ final class AppModel {
         } catch {
             return settings.engineError(error)
         }
-        await interruptRcloneTransfers()
-        await stopEngine(.rclone)
-        await startEngine(.rclone)
-        await refreshRemotes()
-        if case .failed(let message) = engineStates[.rclone] { return message }
-        return nil
+        return await holdingRcloneRestarts {
+            await interruptRcloneTransfers()
+            await stopEngine(.rclone)
+            await startEngine(.rclone)
+            await refreshRemotes()
+            if case .failed(let message) = engineStates[.rclone] { return message }
+            return nil
+        }
     }
 
     /// Terminal'de aynı yapılandırmayı kullanmak için kabuk satırları.
