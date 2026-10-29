@@ -1220,6 +1220,21 @@ GROUPS = [
 ("intentErrorAddFailed", "Bağlantı eklenemedi; nedeni Descarcator'da gösteriliyor.", "The link could not be added; Descarcator shows why.", "Legătura nu a putut fi adăugată; Descarcator arată motivul."),
 ("serviceNoTorrentFiles", "Seçilenler arasında .torrent dosyası yok.", "The selection contains no .torrent files.", "Selecția nu conține fișiere .torrent."),
 ]),
+("Başka uygulamalardan gelen bağlantılar ve tarayıcı eklentisi (madde 8)", [
+("serviceNoLinks", "Seçilen metinde eklenebilecek bir http, https, ftp ya da magnet bağlantısı yok (kullanıcı adı ya da parola içeren bağlantılar alınmaz).", "The selection contains no http, https, ftp or magnet link that can be added (links with a user name or password are not taken).", "Selecția nu conține niciun link http, https, ftp sau magnet care poate fi adăugat (linkurile cu nume de utilizator sau parolă nu sunt preluate)."),
+("addLinksReceived", "Bu bağlantılar başka bir uygulamadan geldi. Ekle'ye basana kadar hiçbir şey indirilmez ve hiçbir sunucuya bağlanılmaz.", "These links came from another app. Nothing is downloaded and no server is contacted until you click Add.", "Aceste linkuri au venit de la altă aplicație. Nimic nu se descarcă și niciun server nu este contactat până nu apăsați Adaugă."),
+("addLinksLeftOut", "Alınmayan bağlantı: %1$ld (yalnızca kullanıcı adı ya da parola içermeyen http, https, ftp ve magnet bağlantıları alınır, en çok %2$ld).", "Links left out: %1$ld (only http, https, ftp and magnet links without a user name or password are taken, up to %2$ld).", "Linkuri omise: %1$ld (sunt preluate doar linkuri http, https, ftp și magnet fără nume de utilizator sau parolă, cel mult %2$ld)."),
+("toastBrowserLinksRefused", "Tarayıcıdan gelen istekte eklenebilecek bir bağlantı yoktu; hiçbir şey eklenmedi.", "The browser's request held no link that can be added; nothing was added.", "Cererea browserului nu conținea niciun link care poate fi adăugat; nu s-a adăugat nimic."),
+("settingsBrowserExtension", "Tarayıcı eklentisi", "Browser extension", "Extensie de browser"),
+("settingsBrowserExtensionTitle", "Chrome ve Edge için eklenti", "Extension for Chrome and Edge", "Extensie pentru Chrome și Edge"),
+("settingsBrowserExtensionNote", "Bağlantıların sağ tık menüsüne “Descarcator ile İndir”i ekler. Tarayıcı Descarcator'ı açmadan önce sorar; Ekle'ye basana kadar hiçbir şey indirilmez.", "Adds “Download with Descarcator” to the menu of links. The browser asks before it opens Descarcator, and nothing is downloaded until you click Add.", "Adaugă „Descarcă cu Descarcator” în meniul linkurilor. Browserul întreabă înainte să deschidă Descarcator și nimic nu se descarcă până nu apăsați Adaugă."),
+("settingsBrowserExtensionShow", "Eklenti Klasörünü Göster", "Show Extension Folder", "Afișează dosarul extensiei"),
+("settingsBrowserExtensionSteps", "Kurmak için Chrome'da chrome://extensions, Edge'de edge://extensions sayfasını açın, Geliştirici modunu açın, Paketlenmemiş öğe yükle'ye basın ve Descarcator'ın Finder'da gösterdiği klasörü seçin (ya da klasörü sayfaya sürükleyin). Bir kez yüklemek yeter: daha yeni bir Descarcator klasörü yenileyince eklentinin kartındaki yeniden yükle düğmesine basın.", "To install, open chrome://extensions in Chrome or edge://extensions in Edge, turn on Developer mode, click Load unpacked and choose the folder Descarcator shows in Finder (or drag the folder onto the page). Load it once: when a newer Descarcator refreshes the folder, click the reload button on the extension's card.", "Pentru instalare, deschideți chrome://extensions în Chrome sau edge://extensions în Edge, activați Modul pentru dezvoltatori, apăsați Încarcă extensia neîmpachetată și alegeți dosarul afișat de Descarcator în Finder (sau trageți dosarul pe pagină). Încărcați-o o singură dată: când un Descarcator mai nou reîmprospătează dosarul, apăsați butonul de reîncărcare de pe cardul extensiei."),
+("settingsBrowserExtensionReady", "Sürüm %1$@ şu klasörde hazır: %2$@", "Version %1$@ is ready in: %2$@", "Versiunea %1$@ este pregătită în: %2$@"),
+("settingsBrowserExtensionUpdated", "Sürüm %1$@ olarak yenilendi: %2$@. Eklentiyi tarayıcıda yeniden yükleyin.", "Refreshed to version %1$@ in: %2$@. Reload the extension in the browser.", "Reîmprospătată la versiunea %1$@ în: %2$@. Reîncărcați extensia în browser."),
+("settingsBrowserExtensionFailed", "Eklenti klasörü hazırlanamadı: %@", "The extension folder could not be prepared: %@", "Dosarul extensiei nu a putut fi pregătit: %@"),
+("settingsBrowserExtensionMissing", "Descarcator'ın bu kopyasında eklenti yok; uygulamayı Scripts/build_app.sh ile derleyin.", "This copy of Descarcator does not contain the extension; build the app with Scripts/build_app.sh.", "Această copie Descarcator nu conține extensia; construiți aplicația cu Scripts/build_app.sh."),
+]),
 ("Uygulama günlüğü", [
 ("menuAppLog", "Uygulama Günlüğü", "App Log", "Jurnalul aplicației"),
 ("appLogOpen", "Uygulama Günlüğünü Aç", "Open App Log", "Deschide jurnalul aplicației"),
@@ -1413,15 +1428,18 @@ INFO_PLIST = {
     "tr": [("CFBundleDisplayName", "Descarcator"), ("CFBundleName", "Descarcator"),
            ("NSLocalNetworkUsageDescription", "Descarcator, siz istediğinizde yerel ağınızdaki SFTP, SMB, WebDAV ve FTP sunucularını bulur; böylece onlara tek tıkla bağlanabilirsiniz."),
            ("NSHumanReadableCopyright", "Babadogan Tech and Edu. GPL-3.0-or-later. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood ve diğerleri."),
-           ("BitTorrent Document", "BitTorrent Belgesi"), ("Metalink Document", "Metalink Belgesi"), ("Magnet Link", "Magnet Bağlantısı")],
+           ("BitTorrent Document", "BitTorrent Belgesi"), ("Metalink Document", "Metalink Belgesi"), ("Magnet Link", "Magnet Bağlantısı"),
+           ("Descarcator Link", "Descarcator Bağlantısı")],
     "en": [("CFBundleDisplayName", "Descarcator"), ("CFBundleName", "Descarcator"),
            ("NSLocalNetworkUsageDescription", "Descarcator finds SFTP, SMB, WebDAV and FTP servers on your local network when you ask it to, so you can connect to them with one click."),
            ("NSHumanReadableCopyright", "Babadogan Tech and Edu. GPL-3.0-or-later. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood and others."),
-           ("BitTorrent Document", "BitTorrent Document"), ("Metalink Document", "Metalink Document"), ("Magnet Link", "Magnet Link")],
+           ("BitTorrent Document", "BitTorrent Document"), ("Metalink Document", "Metalink Document"), ("Magnet Link", "Magnet Link"),
+           ("Descarcator Link", "Descarcator Link")],
     "ro": [("CFBundleDisplayName", "Descarcator"), ("CFBundleName", "Descarcator"),
            ("NSLocalNetworkUsageDescription", "Descarcator găsește serverele SFTP, SMB, WebDAV și FTP din rețeaua locală atunci când îi cereți, ca să vă puteți conecta la ele cu un clic."),
            ("NSHumanReadableCopyright", "Babadogan Tech and Edu. GPL-3.0-or-later. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood și alții."),
-           ("BitTorrent Document", "Document BitTorrent"), ("Metalink Document", "Document Metalink"), ("Magnet Link", "Link magnet")],
+           ("BitTorrent Document", "Document BitTorrent"), ("Metalink Document", "Document Metalink"), ("Magnet Link", "Link magnet"),
+           ("Descarcator Link", "Link Descarcator")],
 }
 
 # Finder Hızlı Bakış eklentisinin Info.plist metinleri (madde 123; Sistem Ayarları › Genel › Giriş Öğeleri ve Uzantılar ›
@@ -1444,7 +1462,19 @@ APP_SHORTCUTS = [
 ("Resume ${applicationName}", "${applicationName} uygulamasını sürdür", "Resume ${applicationName}", "Reia ${applicationName}"),
 ]
 
-# Finder hizmetinin menü adı (Info.plist NSServices › NSMenuItem › default): Resources/<dil>.lproj/ServicesMenu.strings.
+# Hizmetler menüsündeki adlar (Info.plist NSServices › NSMenuItem › default): Resources/<dil>.lproj/ServicesMenu.strings.
+# Finder'daki .torrent hizmeti ve seçilen metnin bağlantıları (madde 8) ayrı adlar taşır: ikisi bir menüde aynı adla
+# görünmez.
 SERVICES_MENU = [
 ("Download with Descarcator", "Descarcator ile İndir", "Download with Descarcator", "Descarcă cu Descarcator"),
+("Download Links with Descarcator", "Bağlantıları Descarcator ile İndir", "Download Links with Descarcator", "Descarcă linkurile cu Descarcator"),
+]
+
+# Chrome ve Edge eklentisinin metinleri (madde 8): (anahtar, Türkçe, İngilizce, Romence, çevirmen notu).
+# generate_strings.py BrowserExtension/Chromium/_locales/<dil>/messages.json dosyalarını yazar (aynı anahtarlar, aynı
+# yer tutucular; default_locale "en"). Menüdeki ad Finder hizmetinin adıyla aynıdır.
+BROWSER_EXTENSION = [
+("extensionName", "Descarcator", "Descarcator", "Descarcator", "The extension's name in the browser (the product name, not translated)."),
+("extensionDescription", "Bağlantıların menüsüne Descarcator ile İndir'i ekler; Descarcator bir şey indirmeden önce sorar.", "Adds Download with Descarcator to the menu of links; Descarcator asks before it downloads anything.", "Adaugă Descarcă cu Descarcator în meniul linkurilor; Descarcator întreabă înainte să descarce ceva.", "The extension's description in the browser's extensions page (at most 132 characters)."),
+("menuDownloadLink", "Descarcator ile İndir", "Download with Descarcator", "Descarcă cu Descarcator", "The item in the menu of a link."),
 ]

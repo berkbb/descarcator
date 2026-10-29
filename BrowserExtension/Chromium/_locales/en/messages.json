@@ -1,0 +1,14 @@
+{
+  "extensionDescription": {
+    "description": "The extension's description in the browser's extensions page (at most 132 characters).",
+    "message": "Adds Download with Descarcator to the menu of links; Descarcator asks before it downloads anything."
+  },
+  "extensionName": {
+    "description": "The extension's name in the browser (the product name, not translated).",
+    "message": "Descarcator"
+  },
+  "menuDownloadLink": {
+    "description": "The item in the menu of a link.",
+    "message": "Download with Descarcator"
+  }
+}

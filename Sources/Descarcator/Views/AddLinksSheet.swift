@@ -5,13 +5,18 @@ import SwiftUI
 /// Bağlantı Ekle sayfası: her satır bir bağlantı (http, https, ftp, magnet, .torrent, .metalink). Her satırın hangi
 /// motorla indirileceği eklemeden önce gösterilir. İsteğe bağlı özet (madde 69) yalnızca tek bir http, https ya da ftp
 /// bağlantısı için verilir; geçersizse ya da birden çok bağlantı varsa sayfa söyler ve eklemez, boşsa hiçbir şeyi
-/// engellemez.
+/// engellemez. Sayfa hiçbir sunucuya bağlanmaz: bağlantılar yalnızca sınıflandırılır, Ekle'ye basılınca motorlara verilir.
+/// Hizmetler menüsünden ya da tarayıcı eklentisinden gelen bağlantılar (madde 8) sayfa açıkken metnin sonuna eklenir
+/// (`AddLinksDraft`); sayfa bunu ve alınmayanların sayısını söyler, Ekle sürerken gelenlerle de açık kalır.
 struct AddLinksSheet: View {
     let request: AddLinksRequest
+    /// Düzen testleri false verir: içerik sabit genişlik olmadan, doğal genişliğiyle ölçülür (sabit çerçeve taşan bir satırı
+    /// gizlerdi).
+    var fixedWidth = true
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
+    @Environment(\.sheetScreenHeight) private var screenHeight
     @State private var directory: URL = AppSettings.systemDownloadsDirectory
     @State private var isAdding = false
     @State private var label: String?
@@ -19,12 +24,44 @@ struct AddLinksSheet: View {
     /// Klasör varsayılan klasördür: indirme klasörü kuralları (madde 71) onun yerine geçebilir.
     @State private var followsRules = false
 
+    /// Sayfanın sabit genişliği.
+    static let width: CGFloat = 600
+    /// Metin alanı ve bağlantı listesi dışında kalan her şeyin (başlık, başka uygulamadan gelenlerin notu, klasör, özet,
+    /// düğmeler, boşluklar) en çok yüksekliği.
+    static let chromeHeight: CGFloat = 320
+    /// Metin alanının yüksekliği: metin kendi içinde kayar (sınırsızken sayfa metinle büyüyordu: 30 bağlantıda 844 nk, başka
+    /// bir uygulamadan gelen 1 000 bağlantıda düğmeler ekranın dışında kalırdı).
+    static let editorHeight: ClosedRange<CGFloat> = 130...200
+    static let listHeight: CGFloat = 110
+
+    /// Küçük ekranlarda önce metin alanı, sonra liste kısalır (en az 130 ve 50 nk).
+    private var heights: (editor: CGFloat, list: CGFloat) {
+        let room = SheetHeight.limit(screenHeight: screenHeight, chrome: Self.chromeHeight, minimum: Self.editorHeight.lowerBound + 50)
+        let list = max(50, min(Self.listHeight, room - Self.editorHeight.lowerBound))
+        let editor = min(Self.editorHeight.upperBound, max(Self.editorHeight.lowerBound, room - list))
+        return (editor, list)
+    }
+
     var body: some View {
-        let links = LinkClassifier.classify(text: text)
+        content
+            .frame(width: fixedWidth ? Self.width : nil)
+            .onAppear {
+                directory = request.directory
+                label = request.label
+                checksum = request.checksum
+                followsRules = request.followsRules
+            }
+    }
+
+    /// Sayfanın içeriği, genişliği sabitlenmeden.
+    private var content: some View {
+        @Bindable var draft = request.draft
+        let links = LinkClassifier.classify(text: draft.text)
         let supported = links.filter { $0.kind != .unsupported }
         let checksumOutcome = ChecksumInput.evaluate(checksum, links: supported)
         let plan = model.folderRulePlan(for: supported, directory: directory, followsRules: followsRules)
-        VStack(alignment: .leading, spacing: 14) {
+        let heights = heights
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "link.badge.plus")
                     .font(.title2)
@@ -38,9 +75,19 @@ struct AddLinksSheet: View {
                 }
             }
 
-            TextEditor(text: $text)
+            if draft.receivedFromOtherApp {
+                let note = Self.receivedNote(leftOut: draft.leftOut, settings: settings)
+                Label(note, systemImage: draft.leftOut > 0 ? "exclamationmark.triangle" : "hand.raised")
+                    .font(.caption)
+                    .foregroundStyle(draft.leftOut > 0 ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    .lineLimit(3)
+                    .help(note)
+                    .accessibilityIdentifier("descarcator.addLinks.received")
+            }
+
+            TextEditor(text: $draft.text)
                 .font(.body.monospaced())
-                .frame(minHeight: 130)
+                .frame(minHeight: Self.editorHeight.lowerBound, maxHeight: heights.editor)
                 .scrollContentBackground(.hidden)
                 .padding(6)
                 .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 8))
@@ -50,7 +97,8 @@ struct AddLinksSheet: View {
 
             if !links.isEmpty {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
+                    // Tembel: başka uygulamadan gelen ya da yapıştırılan 1 000 bağlantıda yalnızca görünen satırlar kurulur.
+                    LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(links) { link in
                             HStack(spacing: 6) {
                                 Image(systemName: link.kind.engine?.systemImage ?? "xmark.octagon")
@@ -67,7 +115,7 @@ struct AddLinksSheet: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxHeight: 110)
+                .frame(maxHeight: heights.list)
             }
 
             HStack {
@@ -114,11 +162,20 @@ struct AddLinksSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button(settings.t(.addLinksAdd, supported.count)) {
                     isAdding = true
+                    let current = request.draft
+                    let added = current.text
                     Task {
                         await model.add(supported, directory: directory, labels: label.map { [$0] } ?? [],
                                         checksum: checksumOutcome.checksum, followsRules: followsRules)
                         isAdding = false
-                        dismiss()
+                        // Eklenirken başka bir uygulamadan gelen bağlantılar (madde 8) kaybolmasın: sayfa yalnızca onlarla açık
+                        // kalır, kullanıcı onları da onaylar.
+                        let arrived = IncomingLinks.arrivedLines(since: added, in: current.text)
+                        if arrived.isEmpty {
+                            dismiss()
+                        } else {
+                            current.text = arrived
+                        }
                     }
                 }
                 .keyboardShortcut(.defaultAction)
@@ -128,14 +185,13 @@ struct AddLinksSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 600)
-        .onAppear {
-            text = request.text
-            directory = request.directory
-            label = request.label
-            checksum = request.checksum
-            followsRules = request.followsRules
-        }
+    }
+
+    /// Başka bir uygulamadan gelen bağlantıların notu: hiçbir şeyin Ekle'den önce indirilmediği ve alınmayanların sayısı.
+    static func receivedNote(leftOut: Int, settings: AppSettings) -> String {
+        let received = settings.t(.addLinksReceived)
+        guard leftOut > 0 else { return received }
+        return received + " " + settings.t(.addLinksLeftOut, leftOut, LinkClassifier.maxLinks)
     }
 
     /// Klasör satırının kural etiketi ve açıklaması (madde 71): tek kural, bağlantıların bir kısmı ya da dosya listesi

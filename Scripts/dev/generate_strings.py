@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Dil dosyalarını (Resources/<dil>.lproj/*.strings) ve LKey'i strings_source.py'den üretir.
 # Kullanım: /opt/homebrew/opt/python@3/libexec/bin/python3 -I Scripts/dev/generate_strings.py
-import os, re, sys
+import json, os, re, sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(__file__))
-from strings_source import GROUPS, INFO_PLIST, QUICK_LOOK_INFO_PLIST, APP_SHORTCUTS, SERVICES_MENU
+from strings_source import GROUPS, INFO_PLIST, QUICK_LOOK_INFO_PLIST, APP_SHORTCUTS, SERVICES_MENU, BROWSER_EXTENSION
 
 HEADERS = {
     "tr": "/* Descarcator arayüz metinleri — Türkçe (varsayılan dil). Anahtarlar LKey ile birebir aynıdır. */",
@@ -26,6 +26,16 @@ for _, rows in GROUPS:
 for row in APP_SHORTCUTS:
     if row[0] != row[2] or any("${applicationName}" not in text for text in row[1:]):
         sys.exit(f"app shortcut phrase must be its English text and name ${{applicationName}}: {row[0]}")
+# Tarayıcı eklentisi (madde 8): anahtarlar tek, yer tutucular ($AD$) her dilde aynı, ad ve açıklama Chrome'un sınırlarında.
+extension_keys = [row[0] for row in BROWSER_EXTENSION]
+if len(set(extension_keys)) != len(extension_keys):
+    sys.exit("duplicate browser extension key")
+for key, *texts, note in BROWSER_EXTENSION:
+    if len({tuple(sorted(re.findall(r"\$[A-Za-z0-9_@]+\$", text))) for text in texts}) != 1:
+        sys.exit(f"browser extension placeholders differ between languages: {key}")
+    limit = {"extensionName": 75, "extensionDescription": 132}.get(key)
+    if limit and any(len(text) > limit for text in texts):
+        sys.exit(f"browser extension text longer than {limit} characters: {key}")
 
 for index, code in enumerate(["tr", "en", "ro"]):
     lines = [HEADERS[code], ""]
@@ -46,6 +56,11 @@ for index, code in enumerate(["tr", "en", "ro"]):
     for name, rows in (("AppShortcuts", APP_SHORTCUTS), ("ServicesMenu", SERVICES_MENU)):
         body = [f"/* {name} */"] + [f'"{esc(row[0])}" = "{esc(row[1 + index])}";' for row in rows]
         open(os.path.join(ROOT, "Resources", f"{code}.lproj", f"{name}.strings"), "w").write("\n".join(body) + "\n")
+    # Chrome ve Edge eklentisinin dil dosyaları (madde 8): her dilin kendi messages.json'ı, aynı anahtarlarla.
+    messages = {row[0]: {"message": row[1 + index], "description": row[4]} for row in BROWSER_EXTENSION}
+    locale = os.path.join(ROOT, "BrowserExtension", "Chromium", "_locales", code, "messages.json")
+    os.makedirs(os.path.dirname(locale), exist_ok=True)
+    open(locale, "w", encoding="utf-8").write(json.dumps(messages, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
 
 # LKey
 enum = ["/// Tüm arayüz metinlerinin anahtarları. Her anahtar tr/en/ro tablolarında birebir bulunmalıdır (testlerle denetlenir).",

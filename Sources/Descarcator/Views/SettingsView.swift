@@ -105,6 +105,8 @@ struct GeneralSettings: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            // Chrome ve Edge eklentisi (madde 8).
+            BrowserExtensionSection(model: model, settings: settings)
             Section {
                 Button(settings.t(.settingsReset), role: .destructive) { confirmReset = true }
             }

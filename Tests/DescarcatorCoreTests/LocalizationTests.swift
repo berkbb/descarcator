@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
+import UniformTypeIdentifiers
 import Testing
 @testable import DescarcatorCore
 
@@ -72,7 +73,7 @@ func translationsAreNotEnglishFallbacks(code: String) throws {
     #expect(Set(plist["CFBundleLocalizations"] as? [String] ?? []) == Set(AppLanguage.supportedCodes))
     let documents = (plist["CFBundleDocumentTypes"] as? [[String: Any]] ?? []).compactMap { $0["CFBundleTypeName"] as? String }
     let urls = (plist["CFBundleURLTypes"] as? [[String: Any]] ?? []).compactMap { $0["CFBundleURLName"] as? String }
-    #expect(documents.count == 2 && urls == ["Magnet Link"])
+    #expect(documents.count == 2 && urls == ["Magnet Link", "Descarcator Link"])
     for code in AppLanguage.supportedCodes {
         let info = try table(code, "InfoPlist")
         for name in documents + urls { #expect(info[name] != nil, "\(code): \(name)") }
@@ -117,7 +118,7 @@ private func literals(_ pattern: String, in source: String) -> [String] {
 }
 
 /// Siri cümleleri her dilde aynı anahtarlarla (koddaki İngilizce cümleler) çevrilir ve uygulamanın adını bir kez içerir;
-/// Finder hizmetinin menü adı her dilde çevrilir.
+/// Hizmetler menüsünün iki adı (Finder hizmeti ve seçilen metnin bağlantıları, madde 8) her dilde çevrilir.
 @Test func shortcutPhrasesAndServiceTitleAreTranslated1to1() throws {
     let phrases = literals(#""([^"]*\\\(\.applicationName\)[^"]*)""#, in: try appIntentsSource())
         .map { $0.replacingOccurrences(of: "\\(.applicationName)", with: "${applicationName}") }
@@ -129,10 +130,11 @@ private func literals(_ pattern: String, in source: String) -> [String] {
         #expect(Set(shortcuts.keys) == Set(phrases), "\(code)")
         #expect(shortcuts.values.allSatisfy { $0.components(separatedBy: "${applicationName}").count == 2 }, "\(code)")
         let services = try table(code, "ServicesMenu")
-        #expect(Array(services.keys) == ["Download with Descarcator"], "\(code)")
+        #expect(Set(services.keys) == ["Download with Descarcator", "Download Links with Descarcator"], "\(code)")
+        #expect(Set(services.values).count == services.count, "\(code): iki hizmet aynı adla görünmez")
         if code != "en" {
             #expect(shortcuts.allSatisfy { $0.value != english[$0.key] }, "\(code): çevrilmemiş cümle")
-            #expect(services.values.allSatisfy { $0 != "Download with Descarcator" }, "\(code)")
+            #expect(services.allSatisfy { $0.value != $0.key }, "\(code)")
         }
     }
 }
@@ -155,8 +157,8 @@ private func literals(_ pattern: String, in source: String) -> [String] {
     let data = try Data(contentsOf: packageRoot.appendingPathComponent("Support/Info.plist"))
     let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
     let services = try #require(plist["NSServices"] as? [[String: Any]])
-    #expect(services.count == 1)
-    let service = try #require(services.first)
+    #expect(services.count == 2)
+    let service = try #require(services.first { $0["NSMessage"] as? String == "downloadTorrentFiles" })
     #expect(service["NSMessage"] as? String == "downloadTorrentFiles")
     #expect(service["NSPortName"] as? String == "Descarcator")
     #expect(service["NSSendFileTypes"] as? [String] == ["org.bittorrent.torrent"])
@@ -164,4 +166,44 @@ private func literals(_ pattern: String, in source: String) -> [String] {
     #expect((service["NSMenuItem"] as? [String: String])?["default"] == "Download with Descarcator")
     let imported = (plist["UTImportedTypeDeclarations"] as? [[String: Any]] ?? []).compactMap { $0["UTTypeIdentifier"] as? String }
     #expect(imported.contains("org.bittorrent.torrent"))
+}
+
+// MARK: - Seçilen metnin bağlantıları ve tarayıcı eklentisinin şeması (madde 8)
+
+/// "Bağlantıları Descarcator ile İndir" yalnızca metin türlerini ister: dosya türü yok ve hiçbir türü bir dosya seçimine
+/// uymaz (Finder'ın seçimleri `public.file-url` öğeleridir ve o `public.url`'ye uyar; `public.url` istenseydi hizmet Finder'da
+/// her dosyada torrent hizmetinin yanında görünürdü). Adı torrent hizmetinden farklıdır ve her dilde çevrilir.
+@Test func linkServiceNeverMatchesFileSelections() throws {
+    let data = try Data(contentsOf: packageRoot.appendingPathComponent("Support/Info.plist"))
+    let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+    let services = try #require(plist["NSServices"] as? [[String: Any]])
+    let links = try #require(services.first { $0["NSMessage"] as? String == "downloadLinks" })
+    let torrents = try #require(services.first { $0["NSMessage"] as? String == "downloadTorrentFiles" })
+    #expect(links["NSSendFileTypes"] == nil && links["NSReturnTypes"] == nil && links["NSPortName"] as? String == "Descarcator")
+    #expect(links["NSRequiredContext"] as? [String: Any] != nil, "bağlama duyarlı: Hizmetler menüsünde açık gelir")
+    let sendTypes = try #require(links["NSSendTypes"] as? [String])
+    #expect(sendTypes == ["public.utf8-plain-text", "public.rtf", "public.html"])
+    #expect(UTType.fileURL.conforms(to: .url), "Finder'ın dosya seçimleri public.url'ye uyar")
+    for identifier in sendTypes {
+        let type = try #require(UTType(identifier), "\(identifier)")
+        for selection in [UTType.fileURL, .url, .folder, .item, .data, UTType(importedAs: "org.bittorrent.torrent")] {
+            #expect(!selection.conforms(to: type), "\(selection.identifier) → \(identifier)")
+        }
+        #expect(!type.conforms(to: .url) && ![UTType.item, .data, .content, .url, .fileURL].contains(type), "\(identifier)")
+    }
+    let titles = [links, torrents].compactMap { ($0["NSMenuItem"] as? [String: String])?["default"] }
+    #expect(titles == ["Download Links with Descarcator", "Download with Descarcator"])
+    for code in AppLanguage.supportedCodes {
+        let table = try table(code, "ServicesMenu")
+        #expect(Set(table.keys) == Set(titles), "\(code)")
+        #expect(table["Download Links with Descarcator"] != table["Download with Descarcator"], "\(code)")
+    }
+}
+
+/// Uygulama yalnızca magnet ve descarcator şemalarını üstlenir: http ve https hiçbir zaman (tarayıcıların yerine geçmez).
+@Test func urlSchemesAreMagnetAndDescarcatorOnly() throws {
+    let data = try Data(contentsOf: packageRoot.appendingPathComponent("Support/Info.plist"))
+    let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+    let schemes = (plist["CFBundleURLTypes"] as? [[String: Any]] ?? []).flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
+    #expect(schemes == ["magnet", BrowserLinkRequest.scheme])
 }

@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import DescarcatorCore
+import Foundation
+
+/// Bağlantıların hangi yoldan geldiği (yalnızca günlük satırları için; adres içermez).
+enum LinkOrigin: Sendable {
+    /// Hizmetler menüsü "Bağlantıları Descarcator ile İndir" (seçilen metin).
+    case servicesMenu
+    /// Chrome ve Edge eklentisi (`descarcator:` adresi).
+    case browserExtension
+
+    var logName: String {
+        switch self {
+        case .servicesMenu: "the Services menu"
+        case .browserExtension: "the browser extension"
+        }
+    }
+}
+
+/// Ayarlar › Genel › Tarayıcı eklentisi'nin durum satırı (madde 8).
+enum BrowserExtensionState: Equatable {
+    /// Klasör hazır (kopyalandı, yenilendi ya da zaten güncel).
+    case ready(BrowserExtension.Outcome)
+    /// Klasör hazırlanamadı (ileti kullanıcının dilinde değil, sistemin hatası).
+    case failed(String)
+    /// Bu kopyada eklenti yok (`swift run` ile çalışan bir derleme).
+    case missing
+}
+
+// MARK: - Başka uygulamalardan gelen bağlantılar (madde 8)
+
+/// Hizmetler menüsündeki "Bağlantıları Descarcator ile İndir" ve Chrome ve Edge eklentisinin `descarcator:` adresleri yalnızca
+/// Bağlantı Ekle sayfasını doldurur: kullanıcı Ekle'ye basana kadar hiçbir şey eklenmez, başlatılmaz ve hiçbir sunucuya
+/// bağlanılmaz (sayfa bağlantıları yalnızca sınıflandırır, klasör kuralını adresteki addan seçer). Ana pencere kapalıyken,
+/// menü çubuğu kipinde ve uygulamayı hizmetin ya da adresin kendisi başlattığında da çalışır: açılış bitmeden gelenler bekler
+/// ve açılışın sonunda tek bir sayfada gösterilir. Sayfa açıkken gelenler metnin sonuna eklenir (yinelenenler atlanır, yazılan
+/// metin kalır); art arda gelenler tek sayfada birleşir. Günlüğe yalnızca sayılar yazılır, adres hiçbir zaman.
+extension AppModel {
+    /// Denetlenmiş bağlantıları (`IncomingLinks.batch`) Bağlantı Ekle sayfasına koyar ya da açılışın sonuna bekletir.
+    func receiveLinks(_ batch: IncomingLinks.Batch, from origin: LinkOrigin) {
+        guard !isQuitting else {
+            appLog.info(.transfer, "Links from \(origin.logName) ignored: the app is quitting")
+            return
+        }
+        appLog.info(.transfer, "Links received from \(origin.logName): \(batch.links.count) accepted, \(batch.leftOut) left out")
+        guard !batch.isEmpty else { return }
+        presentMainWindow()
+        guard launchFinished else {
+            // Motorlar başlarken (uygulamayı hizmet başlattıysa da) sayfa açılmaz: Ekle motorsuz çalışmazdı.
+            var pending = pendingIncomingLinks ?? IncomingLinks.Batch()
+            pending.merge(batch)
+            pendingIncomingLinks = pending
+            return
+        }
+        fillAddLinks(with: batch)
+    }
+
+    /// Açılışın sonunda: beklerken gelen bağlantılar tek bir sayfada. - Returns: Sayfa dolduruldu.
+    @discardableResult
+    func presentPendingIncomingLinks() -> Bool {
+        guard let pending = pendingIncomingLinks else { return false }
+        pendingIncomingLinks = nil
+        guard !pending.isEmpty, !isQuitting else { return false }
+        presentMainWindow()
+        fillAddLinks(with: pending)
+        return true
+    }
+
+    /// Açık sayfanın metnine ekler ya da yeni bir sayfa açar (etiket ve klasör `open` ile aynı kurala göre).
+    private func fillAddLinks(with batch: IncomingLinks.Batch) {
+        if let request = addLinksRequest {
+            let merged = IncomingLinks.appending(batch.links, to: request.draft.text)
+            request.draft.text = merged.text
+            request.draft.receivedFromOtherApp = true
+            request.draft.leftOut += batch.leftOut + merged.overLimit
+            appLog.info(.transfer, "Add Links window was open: \(merged.added) link(s) appended, \(merged.overLimit) over the limit")
+            return
+        }
+        // Kenar çubuğunda bir etiket seçiliyse eklenenler o etiketi ve grubun klasörünü alır (madde 21); grubun klasörü yoksa
+        // indirme klasörü kuralları (madde 71) varsayılan klasörün yerine geçebilir.
+        let label = currentSidebarLabel
+        let labelFolder = downloadFolder(forLabel: label)
+        let request = AddLinksRequest(text: batch.links.joined(separator: "\n"), directory: labelFolder ?? settings.downloadDirectory,
+                                      label: label, followsRules: labelFolder == nil)
+        request.draft.receivedFromOtherApp = true
+        request.draft.leftOut = batch.leftOut
+        addLinksRequest = request
+    }
+
+    /// Tarayıcı eklentisinin adresi (`descarcator://add?url=…`): geçersiz ya da hiçbir bağlantısı alınmayan adreste hiçbir
+    /// şey eklenmez, ana pencerede kısa bir bildirim görünür.
+    func openBrowserLink(_ url: URL) {
+        switch BrowserLinkRequest.parse(url) {
+        case .success(let batch) where !batch.isEmpty:
+            receiveLinks(batch, from: .browserExtension)
+        case .success(let batch):
+            appLog.warning(.transfer, "The browser extension sent no acceptable link (\(batch.leftOut) left out)")
+            refuseBrowserLink()
+        case .failure(let failure):
+            appLog.warning(.transfer, "A descarcator: address was refused (\(failure))")
+            refuseBrowserLink()
+        }
+    }
+
+    private func refuseBrowserLink() {
+        guard !isQuitting else { return }
+        presentMainWindow()
+        showToast(settings.t(.toastBrowserLinksRefused), systemImage: "hand.raised")
+    }
+
+    // MARK: Tarayıcı eklentisi
+
+    /// Tarayıcının paketlenmemiş eklentiyi yüklediği kalıcı klasör: `<destek>/Browser Extension`.
+    var browserExtensionFolder: URL {
+        supportDirectory.appendingPathComponent(BrowserExtension.installFolderName, isDirectory: true)
+    }
+
+    /// Ayarlar › Genel › Eklenti Klasörünü Göster: klasörü kopyalar ya da yeniler ve Finder'da gösterir.
+    func showBrowserExtension() {
+        guard let source = bundledBrowserExtension, BrowserExtension.isComplete(source) else {
+            browserExtensionState = .missing
+            appLog.warning(.app, "The browser extension is not in this copy of Descarcator")
+            return
+        }
+        do {
+            let outcome = try BrowserExtension.install(from: source, to: browserExtensionFolder)
+            browserExtensionState = .ready(outcome)
+            appLog.info(.app, "Browser extension folder shown: \(outcome.logDescription)")
+            revealInFinder(browserExtensionFolder)
+        } catch {
+            browserExtensionState = .failed(error.localizedDescription)
+            let (kind, detail) = AppLog.describe(error)
+            appLog.error(.app, "The browser extension folder could not be prepared: \(kind)", detail: detail)
+        }
+    }
+
+    /// Açılışta: var olan daha eski ya da eksik bir kopya paketteki sürümle yenilenir (kopya yoksa hiçbir şey yazılmaz).
+    func refreshBrowserExtensionIfStale() {
+        guard let source = bundledBrowserExtension else { return }
+        do {
+            guard let outcome = try BrowserExtension.refreshIfStale(from: source, at: browserExtensionFolder) else { return }
+            browserExtensionState = .ready(outcome)
+            appLog.info(.app, "Browser extension folder \(outcome.logDescription) at launch")
+        } catch {
+            let (kind, detail) = AppLog.describe(error)
+            appLog.warning(.app, "The browser extension folder could not be refreshed: \(kind)", detail: detail)
+        }
+    }
+}

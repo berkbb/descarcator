@@ -90,18 +90,43 @@ enum TransferListEmptyState: Equatable {
     case labelSearch(query: String, label: String)
 }
 
-/// Bağlantı Ekle sayfası (önceden doldurulabilir: yapıştırma, sürükle-bırak).
+/// Bağlantı Ekle sayfasının metni (madde 8): sayfa düzenler; sayfa açıkken Hizmetler menüsünden ya da tarayıcı eklentisinden
+/// gelen bağlantılar bu metnin sonuna eklenir, kullanıcının yazdığının yerine geçmez.
+@Observable final class AddLinksDraft {
+    var text: String
+    /// Bağlantılar başka bir uygulamadan geldi: sayfa Ekle'ye basılmadan hiçbir şeyin indirilmediğini söyler.
+    var receivedFromOtherApp = false
+    /// Başka uygulamalardan gelip alınmayan bağlantılar (şema, kullanıcı adı ya da parola, gizli karakter, sınır).
+    var leftOut = 0
+
+    init(text: String) { self.text = text }
+}
+
+/// Bağlantı Ekle sayfası (önceden doldurulabilir: yapıştırma, sürükle-bırak, Hizmetler menüsü, tarayıcı eklentisi).
 struct AddLinksRequest: Identifiable {
     let id = UUID()
-    var text: String
+    /// Sayfanın düzenlediği metin; sayfa açıkken gelen bağlantılar buna eklenir (kimlik değişmez, sayfa yeniden açılmaz).
+    let draft: AddLinksDraft
+    var text: String {
+        get { draft.text }
+        nonmutating set { draft.text = newValue }
+    }
     var directory: URL
     /// Eklenen aktarımların etiketi (madde 21; kenar çubuğunda bir etiket seçiliyken o).
     var label: String?
     /// Özet alanının ilk metni (madde 69; düzen testleri için).
-    var checksum = ""
+    var checksum: String
     /// Klasör varsayılan indirme klasörüdür: indirme klasörü kuralları (madde 71) onun yerine geçebilir. Klasör seçilince ya da
     /// etiketin klasörü verilince kapanır.
-    var followsRules = false
+    var followsRules: Bool
+
+    init(text: String, directory: URL, label: String? = nil, checksum: String = "", followsRules: Bool = false) {
+        draft = AddLinksDraft(text: text)
+        self.directory = directory
+        self.label = label
+        self.checksum = checksum
+        self.followsRules = followsRules
+    }
 }
 
 /// Bağlantı sayfası; `draft` formu önceden doldurur.
@@ -479,6 +504,14 @@ final class AppModel {
 
     // MARK: Sayfalar ve bildirimler
     var addLinksRequest: AddLinksRequest?
+    /// Açılış bitmeden Hizmetler menüsünden ya da tarayıcı eklentisinden gelen bağlantılar (madde 8): açılışın sonunda tek bir
+    /// Bağlantı Ekle sayfasında gösterilir (art arda gelenler birleşir).
+    @ObservationIgnored var pendingIncomingLinks: IncomingLinks.Batch?
+    /// Ayarlar › Genel'deki tarayıcı eklentisi klasörünün son durumu (madde 8).
+    var browserExtensionState: BrowserExtensionState?
+    /// Paketteki eklenti (`Contents/Resources/BrowserExtension/Chromium`); testler geçici bir kopya verir.
+    @ObservationIgnored var bundledBrowserExtension: URL? =
+        Bundle.main.resourceURL?.appendingPathComponent(BrowserExtension.resourcePath, isDirectory: true)
     /// Torrent ekleme penceresi (madde 23): sıradaki .torrent dosyaları ve magnet bağlantıları.
     var addTorrentRequest: AddTorrentRequest?
     /// Yeni etiket penceresi (madde 21).
@@ -688,12 +721,16 @@ final class AppModel {
         let opens = pendingOpens
         pendingOpens = []
         open(opens)
+        // Açılış beklenirken Hizmetler menüsünden ya da tarayıcıdan gelen bağlantılar (madde 8): tek bir Bağlantı Ekle sayfası.
+        let receivedLinks = presentPendingIncomingLinks()
+        // Tarayıcı eklentisinin kopyası daha eski bir sürümse paketteki sürümle yenilenir (madde 8; kopya yoksa yazılmaz).
+        refreshBrowserExtensionIfStale()
         // İzleme klasörü (madde 19) motorlar hazırken başlar: klasörde bekleyen dosyalar da eklenir.
         startWatchFolder()
         presentConfigEncryptionNotices()
         reportStaleMounts(staleReport)
         // Son bağlantı ve klasör (madde 41); açılan dosya ya da bağlantı sayfası varsa o öndedir.
-        if opens.isEmpty { restoreWorkspace() }
+        if opens.isEmpty && !receivedLinks { restoreWorkspace() }
         // Önceki oturumdan kalan düzenleme kopyaları (yüklenmemiş değişiklikler) Çöp Sepeti'ne taşınır; Hızlı Bakış
         // önbelleği (yalnızca uygulamanın indirdiği kopyalar) silinir.
         recoverEditingLeftovers()
@@ -1519,8 +1556,14 @@ final class AppModel {
         return try Data(contentsOf: url)
     }
 
-    /// Finder'dan açılan, Dock'a ya da pencereye bırakılan dosyalar ve magnet bağlantıları.
+    /// Finder'dan açılan, Dock'a ya da pencereye bırakılan dosyalar ve magnet bağlantıları; tarayıcı eklentisinin
+    /// `descarcator:` adresleri (madde 8).
     func open(_ urls: [URL]) {
+        // Tarayıcı eklentisinin adresleri yalnızca Bağlantı Ekle sayfasını doldurur: hiçbir şey eklenmez ya da başlatılmaz ve
+        // bilinmeyen bir adres hiçbir zaman sayfaya metin olarak düşmez. Hemen okunurlar; açılış bitmeden gelenler Hizmetler
+        // menüsünden gelenlerle birlikte, geldikleri sırayla bekler (`receiveLinks`).
+        for url in urls where BrowserLinkRequest.isBrowserLink(url) { openBrowserLink(url) }
+        let urls = urls.filter { !BrowserLinkRequest.isBrowserLink($0) }
         // Motorlar başlarken gelen dosyalar ve bağlantılar açılış bitince açılır: ekleme penceresi motorsuz açılmaz.
         guard launchFinished else {
             pendingOpens += urls
@@ -3079,6 +3122,10 @@ final class AppModel {
     }
 
     func remotesForPreview(_ list: [RemoteConnection]) { remotes = list }
+
+    /// Ekran dışı çizim ve motorsuz model testleri: açılış bitmiş sayılır (motorlar başlatılmaz). Açılışı bekleyen yollar
+    /// (`open`, `receiveLinks`) böylece hemen işler.
+    func markLaunchedForPreview() { launchFinished = true }
 
     func sessionsForPreview(_ open: Set<String>, disconnected: String? = nil) {
         openSessions = open

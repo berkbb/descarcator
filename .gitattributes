@@ -1,3 +1,4 @@
 # Üçüncü taraf dosyaları (motor ikilileri, lisanslar) olduğu gibi saklanır; satır sonları değiştirilmez.
 Vendor/** -text
 *.icns binary
+*.png binary

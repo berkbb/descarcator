@@ -71,8 +71,14 @@ final class NamingHTTPServer: @unchecked Sendable {
         receive()
     }
 
+    /// Yanıtlanan istekler (madde 8: başka uygulamadan gelen bağlantılar onaylanmadan hiçbir sunucuya gidilmez).
+    private let requestLock = NSLock()
+    private var answered = 0
+    var requestCount: Int { requestLock.withLock { answered } }
+
     private func respond(to request: Data) -> Data? {
         guard let headerEnd = request.range(of: Data("\r\n\r\n".utf8)) else { return nil }
+        requestLock.withLock { answered += 1 }
         let lines = String(decoding: request[..<headerEnd.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
         let words = (lines.first ?? "").split(separator: " ")
         let method = words.first.map(String.init) ?? "GET"

@@ -108,7 +108,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Çıkış az önce onaylandı (⌘Q basılı tutuldu ya da onay penceresi bizden geldi): `applicationShouldTerminate` yeniden
     /// sormaz. Yalnızca `NSApp.terminate` çağrısı süresince doğrudur.
     private var quitConfirmed = false
-    /// Finder hizmeti "Descarcator ile İndir" (madde 6); hizmet uygulamayı başlatabildiği için açılış bitmeden kurulur.
+    /// Hizmetler menüsünün girdileri: Finder hizmeti "Descarcator ile İndir" (madde 6) ve seçilen metnin bağlantıları
+    /// "Bağlantıları Descarcator ile İndir" (madde 8); hizmet uygulamayı başlatabildiği için açılış bitmeden kurulur.
     private let finderService = FinderServiceProvider()
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -142,6 +143,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quitHold.install()
         // Boşluk'un Hızlı Bakış kısayolu yalnızca ana pencerenin listelerinde (madde 66).
         QuickLookKeys.install()
+        // Hizmetler menüsünün girdileri oturumu kapatıp açmadan görünsün (madde 96; yalnızca gerçek pakette).
+        DynamicServices.refreshAtLaunch()
     }
 
     /// Klavyeden gelen çıkış isteği (⌘Q). Basılı tutma onay sayılır; değilse (ayar kapalı, sayfa açık) onay gerekiyorsa
@@ -199,7 +202,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppModel.shared.refreshLoginItemStatus()
     }
 
-    /// Finder'dan açılan .torrent / .metalink dosyaları ve magnet: bağlantıları.
+    /// Finder'dan açılan .torrent / .metalink dosyaları, magnet: bağlantıları ve tarayıcı eklentisinin descarcator: adresleri
+    /// (madde 8; yalnızca Bağlantı Ekle sayfasını doldurur).
     func application(_ application: NSApplication, open urls: [URL]) {
         AppModel.shared.open(urls)
     }

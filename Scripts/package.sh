@@ -45,10 +45,13 @@ STAGING="$(mktemp -d "${TMPDIR:-/tmp}/descarcator-dmg.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT
 # ditto paket üst verisini ve genişletilmiş öznitelikleri (imza dahil) olduğu gibi korur.
 ditto "$APP" "$STAGING/Descarcator.app"
-# .dmg'ye giren kopya da imzalı ve Hızlı Bakış eklentisini (madde 123) içeriyor olmalı.
+# .dmg'ye giren kopya da imzalı ve Hızlı Bakış eklentisini (madde 123) ve tarayıcı eklentisini (madde 8) içeriyor olmalı.
+STAGED_EXTENSION="$STAGING/Descarcator.app/Contents/Resources/BrowserExtension/Chromium"
 if [ ! -x "$STAGING/Descarcator.app/Contents/PlugIns/DescarcatorQuickLook.appex/Contents/MacOS/DescarcatorQuickLook" ] \
+  || [ "$(plutil -extract version raw -o - "$STAGED_EXTENSION/manifest.json" 2>/dev/null)" != "$VERSION" ] \
+  || [ ! -f "$STAGED_EXTENSION/background.js" ] \
   || ! codesign --verify --deep --strict "$STAGING/Descarcator.app" 2>/dev/null; then
-  echo "✘ .dmg için kopyalanan paket eksik ya da imzası bozuk (Hızlı Bakış eklentisi)." >&2
+  echo "✘ .dmg için kopyalanan paket eksik ya da imzası bozuk (Hızlı Bakış eklentisi, tarayıcı eklentisi)." >&2
   exit 1
 fi
 ln -s /Applications "$STAGING/Applications"

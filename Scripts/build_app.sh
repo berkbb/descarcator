@@ -1,7 +1,8 @@
 #!/bin/bash
 # Descarcator.app paketini derler ve hazırlar (varsayılan: evrensel arm64 + x86_64). Üç motor (aria2c,
 # transmission-daemon, rclone) Contents/MacOS altına konur; eksik olanı önce derlenir ya da doğrulanarak indirilir. Finder
-# Hızlı Bakış eklentisi (DescarcatorQuickLook.appex) Contents/PlugIns altına konur.
+# Hızlı Bakış eklentisi (DescarcatorQuickLook.appex) Contents/PlugIns altına, Chrome ve Edge eklentisi (madde 8)
+# Contents/Resources/BrowserExtension/Chromium altına konur.
 #
 # Ortam değişkenleri:
 #   CONFIG        debug | release (varsayılan: release)
@@ -43,6 +44,13 @@ if [ ! -f "$ROOT/Resources/DocumentIcons/torrent.icns" ] || [ ! -f "$ROOT/Resour
   echo "▸ Belge simgeleri çiziliyor…"
   swift "$ROOT/Scripts/make_document_icons.swift" "$ROOT/Resources/DocumentIcons"
 fi
+for size in 16 32 48 128; do
+  if [ ! -f "$ROOT/BrowserExtension/Chromium/icons/icon$size.png" ]; then
+    echo "▸ Tarayıcı eklentisinin simgeleri uygulama simgesinden üretiliyor…"
+    "$ROOT/Scripts/make_extension_icons.sh"
+    break
+  fi
+done
 
 echo "▸ Paket hazırlanıyor…"
 rm -rf "$APP"
@@ -56,6 +64,11 @@ cp "$ROOT/Resources/DocumentIcons/"*.icns "$APP/Contents/Resources/"
 cp -R "$ROOT/Resources/"*.lproj "$APP/Contents/Resources/"
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/Descarcator-License.txt"
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/Third-Party-Notices.txt"
+# Chrome ve Edge eklentisi (madde 8): yalnızca eklentinin dosyaları, sürümü uygulamanınki (tek kaynak Support/Info.plist).
+# Ayarlar › Genel › Eklenti Klasörünü Göster onu destek klasörüne kopyalar; tarayıcı oradan yükler.
+echo "▸ Tarayıcı eklentisi hazırlanıyor: Contents/Resources/BrowserExtension/Chromium"
+"$ROOT/Scripts/stage-browser-extension.sh" "$ROOT/BrowserExtension/Chromium" "$APP/Contents/Resources/BrowserExtension/Chromium" \
+  "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ROOT/Support/Info.plist")"
 
 add_engine() {
   local kind="$1" binary="$2"

@@ -344,6 +344,11 @@ public enum LKey: String, CaseIterable, Sendable {
     case intentPauseAllDescription, intentResumeAllTitle, intentResumeAllDescription, intentAdded, intentInAddWindow
     case intentDuplicate, intentPaused, intentResumed, intentErrorEmptyLink, intentErrorUnsupportedLink
     case intentErrorFolder, intentErrorNotRunning, intentErrorAddFailed, serviceNoTorrentFiles
+    // Başka uygulamalardan gelen bağlantılar ve tarayıcı eklentisi (madde 8)
+    case serviceNoLinks, addLinksReceived, addLinksLeftOut, toastBrowserLinksRefused, settingsBrowserExtension
+    case settingsBrowserExtensionTitle, settingsBrowserExtensionNote, settingsBrowserExtensionShow
+    case settingsBrowserExtensionSteps, settingsBrowserExtensionReady, settingsBrowserExtensionUpdated
+    case settingsBrowserExtensionFailed, settingsBrowserExtensionMissing
     // Uygulama günlüğü
     case menuAppLog, appLogOpen, appLogAllMessages, appLogProblems, appLogMessageCount, appLogSearchPrompt, appLogCopy
     case appLogClear, appLogShowInFinder, appLogOpenInConsole, appLogEmptyTitle, appLogEmptyMessage, appLogNoMatches

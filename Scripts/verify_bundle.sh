@@ -87,6 +87,12 @@ done
   || fail "Belge türleri torrent ve metalink simgelerini kullanmıyor (${DOCUMENT_ICONS[*]})"
 /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" "$APP/Contents/Info.plist" 2>/dev/null | grep -qx magnet \
   || fail "Info.plist magnet şemasını bildirmiyor"
+# Tarayıcı eklentisinin adresleri (madde 8): descarcator: şeması; uygulama hiçbir zaman http ya da https adreslerini
+# üstlenmez (tarayıcıların yerine geçmez).
+/usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:1:CFBundleURLSchemes:0" "$APP/Contents/Info.plist" 2>/dev/null | grep -qx descarcator \
+  || fail "Info.plist descarcator şemasını bildirmiyor"
+URL_SCHEMES="$(/usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes" "$APP/Contents/Info.plist" 2>/dev/null | sed -n 's/^ *//p' | grep -v '[{}=]' | sort | tr '\n' ' ')"
+[ "$URL_SCHEMES" = "descarcator magnet " ] || fail "Info.plist beklenmeyen adres şemaları bildiriyor: $URL_SCHEMES"
 
 # Kestirmeler ve Siri (madde 6): üst veri üç eylemi ve kestirme sağlayıcısını listeler, adları ikilideki türlerdir; her
 # başlık ve parametre adı her dilin Localizable.strings'inde, her Siri cümlesi her dilin AppShortcuts.strings'inde
@@ -141,18 +147,101 @@ else
   done
 fi
 
-# Finder hizmeti "Descarcator ile İndir" (madde 6): yalnızca BitTorrent belgeleri, menü adı her dilde çevrilmiş.
-[ "$(/usr/libexec/PlistBuddy -c "Print :NSServices:0:NSMessage" "$APP/Contents/Info.plist" 2>/dev/null)" = downloadTorrentFiles ] \
+# Hizmetler menüsü: Finder hizmeti "Descarcator ile İndir" (madde 6) yalnızca BitTorrent belgelerini, "Bağlantıları
+# Descarcator ile İndir" (madde 8) yalnızca metin türlerini alır (dosya türleri ya da public.url değil: Finder'ın dosya
+# seçimleri, public.file-url, public.url'ye uyar); iki girdinin adı farklı ve her dilde çevrilmiş.
+service_value() { /usr/libexec/PlistBuddy -c "Print :NSServices:$1" "$APP/Contents/Info.plist" 2>/dev/null; }
+[ "$(service_value 0:NSMessage)" = downloadTorrentFiles ] \
   || fail "Info.plist Finder hizmetini (NSServices downloadTorrentFiles) bildirmiyor"
-[ "$(/usr/libexec/PlistBuddy -c "Print :NSServices:0:NSSendFileTypes" "$APP/Contents/Info.plist" 2>/dev/null | sed -n 's/^ *//p' | grep -v '[{}]')" = org.bittorrent.torrent ] \
+[ "$(service_value 0:NSSendFileTypes | sed -n 's/^ *//p' | grep -v '[{}]')" = org.bittorrent.torrent ] \
   || fail "Finder hizmeti yalnızca org.bittorrent.torrent dosyalarını almalı"
+service_value 0:NSSendTypes >/dev/null && fail "Finder hizmeti metin türleri (NSSendTypes) almamalı"
+[ "$(service_value 1:NSMessage)" = downloadLinks ] \
+  || fail "Info.plist bağlantı hizmetini (NSServices downloadLinks) bildirmiyor"
+[ "$(service_value 1:NSSendTypes | sed -n 's/^ *//p' | grep -v '[{}]' | sort | tr '\n' ' ')" = "public.html public.rtf public.utf8-plain-text " ] \
+  || fail "Bağlantı hizmeti yalnızca düz metin, RTF ve HTML almalı"
+service_value 1:NSSendFileTypes >/dev/null && fail "Bağlantı hizmeti dosya (NSSendFileTypes) almamalı"
+service_value 2 >/dev/null && fail "Info.plist ikiden çok hizmet bildiriyor"
 /usr/libexec/PlistBuddy -c "Print :UTImportedTypeDeclarations:0:UTTypeIdentifier" "$APP/Contents/Info.plist" 2>/dev/null | grep -qx org.bittorrent.torrent \
   || fail "Info.plist org.bittorrent.torrent türünü bildirmiyor"
-SERVICE_TITLE="$(/usr/libexec/PlistBuddy -c "Print :NSServices:0:NSMenuItem:default" "$APP/Contents/Info.plist" 2>/dev/null)"
+SERVICE_TITLES="$(printf '%s\n%s\n' "$(service_value 0:NSMenuItem:default)" "$(service_value 1:NSMenuItem:default)" | sort)"
+[ "$(sort -u <<< "$SERVICE_TITLES" | grep -c .)" = 2 ] || fail "İki hizmetin adı aynı ya da boş"
 for lproj in "${LPROJS[@]}"; do
-  [ "$(strings_keys "$APP/Contents/Resources/$lproj/ServicesMenu.strings")" = "$SERVICE_TITLE" ] \
-    || fail "$lproj/ServicesMenu.strings hizmetin adını ('$SERVICE_TITLE') çevirmiyor"
+  [ "$(strings_keys "$APP/Contents/Resources/$lproj/ServicesMenu.strings")" = "$SERVICE_TITLES" ] \
+    || fail "$lproj/ServicesMenu.strings hizmetlerin adlarını ($(tr '\n' ' ' <<< "$SERVICE_TITLES")) çevirmiyor"
 done
+
+# Chrome ve Edge eklentisi (madde 8): katı JSON ve Manifest V3; anahtarlar, izinler (yalnızca contextMenus) ve arka plan
+# betiği tam olarak beklenenler (ana makine izni, içerik betiği, externally_connectable, web'e açık kaynak yok); sürüm
+# uygulamanınki; yalnızca eklentinin dosyaları, deponun üretilmiş dil dosyaları ve betiğiyle aynı; üç dil aynı anahtarlarla;
+# betikte ağ isteği, eval ya da uzak adres yok; simgeler doğru boyutta PNG.
+EXTENSION="$APP/Contents/Resources/BrowserExtension/Chromium"
+EXTENSION_SOURCE="$ROOT/BrowserExtension/Chromium"
+MANIFEST="$EXTENSION/manifest.json"
+manifest_value() { plutil -extract "$1" raw -o - "$MANIFEST" 2>/dev/null; }
+top_level_keys() { sed -n 's:^	<key>\(.*\)</key>$:\1:p' | sort | tr '\n' ' '; }
+if [ ! -f "$MANIFEST" ]; then
+  fail "Eksik: Contents/Resources/BrowserExtension/Chromium/manifest.json (tarayıcı eklentisi)"
+else
+  STRICT_JSON="$(mktemp "${TMPDIR:-/tmp}/descarcator-json.XXXXXX")"
+  cat > "$STRICT_JSON" <<'JXA'
+ObjC.import("Foundation");
+function run(argv) {
+  for (const path of argv) {
+    const text = $.NSString.stringWithContentsOfFileEncodingError(path, $.NSUTF8StringEncoding, null);
+    if (!text || text.isNil()) { throw new Error("unreadable: " + path); }
+    JSON.parse(text.js);
+  }
+  return "ok";
+}
+JXA
+  JSON_FILES=("$MANIFEST")
+  for lang in en tr ro; do JSON_FILES+=("$EXTENSION/_locales/$lang/messages.json"); done
+  osascript -l JavaScript "$STRICT_JSON" "${JSON_FILES[@]}" >/dev/null 2>&1 || fail "Tarayıcı eklentisinin JSON dosyaları katı JSON değil ya da eksik"
+  rm -f "$STRICT_JSON"
+  [ "$(manifest_value manifest_version)" = 3 ] || fail "Tarayıcı eklentisi Manifest V3 değil"
+  [ "$(plutil -convert xml1 -o - "$MANIFEST" 2>/dev/null | top_level_keys)" = "background default_locale description icons manifest_version name permissions version " ] \
+    || fail "manifest.json beklenmeyen anahtarlar içeriyor: $(plutil -convert xml1 -o - "$MANIFEST" 2>/dev/null | top_level_keys)"
+  [ "$(plutil -extract permissions json -o - "$MANIFEST" 2>/dev/null)" = '["contextMenus"]' ] \
+    || fail "Tarayıcı eklentisinin izinleri yalnızca contextMenus değil"
+  [ "$(plutil -extract background xml1 -o - "$MANIFEST" 2>/dev/null | top_level_keys)" = "service_worker " ] \
+    && [ "$(manifest_value background.service_worker)" = background.js ] || fail "Tarayıcı eklentisinin arka planı yalnızca background.js değil"
+  [ "$(manifest_value default_locale)" = en ] || fail "Tarayıcı eklentisinin varsayılan dili en değil"
+  [ "$(manifest_value name)" = __MSG_extensionName__ ] && [ "$(manifest_value description)" = __MSG_extensionDescription__ ] \
+    || fail "Tarayıcı eklentisinin adı ve açıklaması dil dosyalarından gelmiyor"
+  APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist" 2>/dev/null)"
+  [ -n "$APP_VERSION" ] && [ "$(manifest_value version)" = "$APP_VERSION" ] \
+    || fail "Tarayıcı eklentisinin sürümü ($(manifest_value version)) uygulamanınki ($APP_VERSION) değil"
+  EXTENSION_FILES="$(cd "$EXTENSION" && find . -type f | sed 's:^\./::' | sort | tr '\n' ' ')"
+  [ "$EXTENSION_FILES" = "_locales/en/messages.json _locales/ro/messages.json _locales/tr/messages.json background.js icons/icon128.png icons/icon16.png icons/icon32.png icons/icon48.png manifest.json " ] \
+    || fail "Tarayıcı eklentisi beklenmeyen dosyalar içeriyor: $EXTENSION_FILES"
+  cmp -s "$EXTENSION_SOURCE/background.js" "$EXTENSION/background.js" || fail "Paketteki background.js depodakiyle aynı değil"
+  diff -q <(sed 's/"version": "[^"]*"/"version": "X"/' "$EXTENSION_SOURCE/manifest.json") <(sed 's/"version": "[^"]*"/"version": "X"/' "$MANIFEST") >/dev/null \
+    || fail "Paketteki manifest.json depodakinden sürümden başka bir yerde ayrılıyor"
+  LOCALE_KEYS=""
+  for lang in en tr ro; do
+    MESSAGES="$EXTENSION/_locales/$lang/messages.json"
+    cmp -s "$EXTENSION_SOURCE/_locales/$lang/messages.json" "$MESSAGES" || fail "Paketteki $lang/messages.json depodakiyle aynı değil"
+    keys="$(plutil -convert xml1 -o - "$MESSAGES" 2>/dev/null | top_level_keys)"
+    [ -n "$keys" ] || fail "Tarayıcı eklentisinin $lang dil dosyası boş"
+    if [ -z "$LOCALE_KEYS" ]; then LOCALE_KEYS="$keys"; elif [ "$keys" != "$LOCALE_KEYS" ]; then fail "Tarayıcı eklentisinin $lang dil dosyası öbür dillerle aynı anahtarları taşımıyor"; fi
+  done
+  for key in extensionName extensionDescription menuDownloadLink; do
+    grep -qw "$key" <<< "$LOCALE_KEYS" || fail "Tarayıcı eklentisinin dil dosyalarında $key yok"
+  done
+  if grep -nE '\b(fetch|XMLHttpRequest|eval|importScripts|WebSocket|EventSource|sendBeacon)\b|new Function|Function\(|import\(' "$EXTENSION/background.js" >&2; then
+    fail "Tarayıcı eklentisinin betiği ağ isteği, eval ya da dışarıdan kod içeriyor"
+  fi
+  if grep -nE "(https?|wss?|ftp)://[^*/\"' ]" "$EXTENSION/background.js" >&2; then fail "Tarayıcı eklentisinin betiğinde uzak bir adres var"; fi
+  for size in 16 32 48 128; do
+    ICON="$EXTENSION/icons/icon$size.png"
+    [ "$(head -c 8 "$ICON" 2>/dev/null | xxd -p)" = 89504e470d0a1a0a ] || { fail "Tarayıcı eklentisinin simgesi PNG değil: icon$size.png"; continue; }
+    [ "$(sips -g pixelWidth "$ICON" 2>/dev/null | awk '/pixelWidth/ { print $2 }')" = "$size" ] \
+      && [ "$(sips -g pixelHeight "$ICON" 2>/dev/null | awk '/pixelHeight/ { print $2 }')" = "$size" ] \
+      || fail "Tarayıcı eklentisinin simgesi $size × $size değil: icon$size.png"
+  done
+  echo "▸ Tarayıcı eklentisi: Manifest V3, sürüm $(manifest_value version), izinler $(plutil -extract permissions json -o - "$MANIFEST" 2>/dev/null)"
+fi
 
 # Finder Hızlı Bakış eklentisi (madde 123): evrensel, uygulamayla aynı kimlikle imzalı, yalnızca kum havuzu yetkileri,
 # Hızlı Bakış önizleme uzantı noktası, uygulamanın .torrent, .metalink ve .meta4 için bildirdiği türlerin tam listesi, aynı

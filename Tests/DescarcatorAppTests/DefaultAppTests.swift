@@ -65,7 +65,10 @@ import UniformTypeIdentifiers
         #expect(Set(DefaultAppTargets.fileExtensions) == Set(extensions.values.flatMap { $0 }))
         let urlTypes = try #require(plist["CFBundleURLTypes"] as? [[String: Any]])
         let schemes = urlTypes.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
-        #expect(Set(DefaultAppTargets.urlSchemes) == Set(schemes))
+        // Tarayıcı eklentisinin şeması (madde 8) uygulamanın kendisinindir, başka bir uygulama onu üstlenmez: Varsayılan Yap
+        // yalnızca torrentleri, Metalink dosyalarını ve magnet bağlantılarını değiştirir.
+        #expect(Set(DefaultAppTargets.urlSchemes) == Set(schemes).subtracting([BrowserLinkRequest.scheme]))
+        #expect(schemes.contains(BrowserLinkRequest.scheme) && !DefaultAppTargets.urlSchemes.contains(BrowserLinkRequest.scheme))
     }
 
     /// Gerçek uygulama dışında (test süreci) gerçek çağrılar hiçbir şeyi değiştirmeden reddedilir; burada yalnızca
