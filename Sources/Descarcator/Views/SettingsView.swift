@@ -211,6 +211,7 @@ struct ExclusionsSection: View {
                 .font(.body.monospaced())
                 .frame(height: 120)
                 .disabled(!settings.transferExclusionsEnabled)
+                .accessibilityLabel(settings.t(.settingsSkippedFiles))
                 .accessibilityIdentifier("descarcator.settings.exclusions")
                 .onChange(of: text) { _, newText in
                     guard loaded else { return }

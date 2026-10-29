@@ -24,7 +24,9 @@ struct FolderRulesSection: View {
             ForEach(Array(rules.enumerated()), id: \.element.id) { index, rule in
                 FolderRuleRow(model: model, settings: settings, rule: rule, isFirst: index == 0, isLast: index == rules.count - 1)
             }
-            Menu {
+            // Başlıklı Menu başlatıcısı: VoiceOver açılır düğmenin adını okur (yalnızca Label veren bir Menu'nün adı erişilebilirlik
+            // ağacında boş kalıyordu, madde 135'in denetimi buldu).
+            Menu(settings.t(.settingsFolderRulesAdd), systemImage: "plus") {
                 ForEach(FileKind.allCases) { kind in
                     Button {
                         add(kind)
@@ -38,10 +40,9 @@ struct FolderRulesSection: View {
                 } label: {
                     Label(settings.t(.folderRuleKindExtensions), systemImage: "textformat.abc")
                 }
-            } label: {
-                Label(settings.t(.settingsFolderRulesAdd), systemImage: "plus")
             }
             .disabled(rules.count >= DownloadFolderRules.maxRules)
+            .accessibilityLabel(settings.t(.settingsFolderRulesAdd))
             .accessibilityIdentifier("descarcator.settings.addFolderRule")
             Text(settings.t(.settingsFolderRulesNote))
                 .font(.caption)
