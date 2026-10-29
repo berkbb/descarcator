@@ -459,35 +459,33 @@ indirect enum BValue {
             #expect(scanned.name == reference.name && scanned.infoHash == reference.infoHash && scanned.isPrivate == reference.isPrivate)
             #expect(scanned.files == reference.files)
         }
-        // Rastgele bozulmalar (tekrarlanabilir).
-        var state: UInt64 = 123_456_789
-        func random(_ bound: Int) -> Int {
-            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-            return Int((state >> 33) % UInt64(bound))
-        }
+        // Rastgele bozulmalar, madde 135'in ortak tohumuyla (`FuzzSeed`, kaydırma `torrentDifferential`; başarısızlık iletisi
+        // tohumu ve yeniden üretme komutunu yazar). Madde 123'ün üç işlemine (değiştir, ekle, sil) parça yineleme, kesme, başka
+        // örnekten parça ekleme, takas, bit çevirme ve sayı, uzunluk ve derinlik bombaları eklendi; örnekler de çoğaldı.
+        samples += FuzzDocumentTests.torrentSamples()
         let alphabet = Array("ldie0123456789:-x".utf8)
+        let donors = samples.map { [UInt8]($0) }
+        let bombs = ["i99999999999999999999e", "i-0e", "i-e", "18446744073709551616:", String(repeating: "l", count: 66), "4:info",
+                     "9:file treed", "12:meta versioni2e", "6:lengthi", "4:path", "10:path.utf-8", "9:name.utf-8"].map { Array($0.utf8) }
+        var run = FuzzRun("scannerMatchesTheTreeReader", .torrentDifferential)
         var agreed = 0
-        for round in 0..<3_000 {
-            var bytes = [UInt8](samples[round % samples.count])
-            for _ in 0..<(1 + random(3)) {
-                let position = random(bytes.count + 1)
-                switch random(3) {
-                case 0 where position < bytes.count: bytes[position] = alphabet[random(alphabet.count)]
-                case 1: bytes.insert(alphabet[random(alphabet.count)], at: position)
-                default: if position < bytes.count { bytes.remove(at: position) }
-                }
-            }
+        run.loop(4_000) { run in
+            let bytes = run.random.mutate(donors[run.iteration % donors.count], alphabet: alphabet, donors: donors, bombs: bombs,
+                                          operations: 1 + run.random.below(3))
             let data = Data(bytes)
             let scanned = try? TorrentMetainfo.parse(data)
             let reference = try? Self.referenceParse(data)
-            #expect((scanned == nil) == (reference == nil), "\(round): \(String(decoding: data, as: UTF8.self))")
-            guard let scanned, let reference else { continue }
+            run.check((scanned == nil) == (reference == nil), "scanner \(scanned == nil ? "refused" : "read"), tree reader "
+                      + "\(reference == nil ? "refused" : "read"): \(fuzzPreview(bytes, limit: 400))")
+            guard let scanned, let reference else { return }
             agreed += 1
-            #expect(scanned.name == reference.name && scanned.infoHash == reference.infoHash && scanned.isPrivate == reference.isPrivate)
-            #expect(scanned.files.sorted { $0.path < $1.path || ($0.path == $1.path && $0.length < $1.length) }
-                    == reference.files.sorted { $0.path < $1.path || ($0.path == $1.path && $0.length < $1.length) }, "\(round)")
+            run.check(scanned.name == reference.name && scanned.infoHash == reference.infoHash && scanned.isPrivate == reference.isPrivate,
+                      "name, hash or private flag: \(fuzzPreview(bytes, limit: 400))")
+            run.check(scanned.files.sorted { $0.path < $1.path || ($0.path == $1.path && $0.length < $1.length) }
+                      == reference.files.sorted { $0.path < $1.path || ($0.path == $1.path && $0.length < $1.length) },
+                      "files: \(fuzzPreview(bytes, limit: 400))")
         }
-        #expect(agreed > 100)
+        #expect(agreed > 100, run.comment("only \(agreed) mutations were read by both"))
     }
 
     /// Ana daldaki `TorrentMetainfo.parse` (değer ağacı kurarak), karşılaştırma için.

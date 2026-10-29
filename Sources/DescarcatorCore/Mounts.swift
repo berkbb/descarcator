@@ -119,15 +119,18 @@ public enum MountTable {
         defer { buffer.deallocate() }
         let filled = getfsstat(buffer.baseAddress, Int32(MemoryLayout<statfs>.stride * capacity), MNT_NOWAIT)
         guard filled > 0 else { return [] }
-        return buffer.prefix(Int(filled)).map { item in
-            var item = item
-            return MountEntry(path: string(&item.f_mntonname), source: string(&item.f_mntfromname),
-                              type: string(&item.f_fstypename), owner: item.f_owner,
-                              isLocal: item.f_flags & UInt32(MNT_LOCAL) != 0)
-        }
+        return buffer.prefix(Int(filled)).map(entry(from:))
     }
 
-    private static func string<T>(_ field: inout T) -> String {
+    /// Bir `statfs` kaydı. Ad alanları sabit uzunluktadır ve sonlarında NUL olmayabilir; bulanıklık testi (madde 135) rastgele
+    /// baytlarla dolu kayıtlarla dener.
+    static func entry(from record: statfs) -> MountEntry {
+        var item = record
+        return MountEntry(path: string(&item.f_mntonname), source: string(&item.f_mntfromname), type: string(&item.f_fstypename),
+                          owner: item.f_owner, isLocal: item.f_flags & UInt32(MNT_LOCAL) != 0)
+    }
+
+    static func string<T>(_ field: inout T) -> String {
         withUnsafeBytes(of: &field) { raw in
             let bytes = raw.prefix { $0 != 0 }
             return String(decoding: bytes, as: UTF8.self)
