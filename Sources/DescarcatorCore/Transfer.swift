@@ -298,7 +298,8 @@ public enum TransferFilter: String, CaseIterable, Identifiable, Sendable {
 public enum TransferMath {
     public static func eta(total: Int64?, completed: Int64, speed: Int64) -> Int? {
         guard let total, total > 0, speed > 0, completed < total else { return nil }
-        let remaining = Double(total - completed) / Double(speed)
+        // Double ile: motorun negatif ya da dev bir `completed`'i Int64 çıkarmasını taşırırdı (madde 135'in bulanıklık testi).
+        let remaining = (Double(total) - Double(completed)) / Double(speed)
         guard remaining.isFinite, remaining < Double(Int32.max) else { return nil }
         return Int(remaining.rounded(.up))
     }

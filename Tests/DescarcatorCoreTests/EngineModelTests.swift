@@ -682,6 +682,17 @@ import Testing
         #expect([Int64.max, 5].saturatingSum() == .max)
     }
 
+    /// Kalan süre motorun negatif ya da dev sayılarında taşma tuzağına düşmez (madde 135'in bulanıklık testi buldu): aria2'nin
+    /// "-9223372036854775808" gibi bir `completedLength`'i `total - completed` çıkarmasını taşırıyordu.
+    @Test func etaNeverTrapsOnEngineNumbers() throws {
+        #expect(TransferMath.eta(total: 100, completed: .min, speed: 1) == nil)
+        #expect(TransferMath.eta(total: .max, completed: -1, speed: .max) == 1)
+        #expect(TransferMath.eta(total: .max, completed: .min, speed: 1) == nil)
+        let status = try JSONValue.decode(Data(#"{"gid":"g","status":"active","totalLength":"100","completedLength":"-9223372036854775808","downloadSpeed":"7","files":[]}"#.utf8))
+        let transfer = try #require(Aria2Mapper.transfer(from: status))
+        #expect(transfer.etaSeconds == nil && transfer.fraction == 0)
+    }
+
     @Test func transferIDRoundTrips() {
         let id = TransferID(engine: .transmission, native: "abc:def")
         #expect(TransferID(string: id.description) == id)
