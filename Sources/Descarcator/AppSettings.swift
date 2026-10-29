@@ -139,6 +139,8 @@ final class AppSettings {
         static let verifyAfterDownload = "verifyAfterDownload"
         static let finishSound = "finishSound"
         static let extractArchivesWhenDone = "extractArchivesWhenDone"
+        static let folderRulesEnabled = "folderRulesEnabled"
+        static let folderRules = "folderRules"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, showDockSpeed, showMenuBarSpeed, preventSleep,
             keepDisplayAwake, confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -155,7 +157,7 @@ final class AppSettings {
             aria2ConnectTimeout, aria2Timeout, aria2MaxTries, aria2RetryWait, rcloneConnectTimeout, rcloneTimeout, rcloneRetries,
             rcloneLowLevelRetries, rcloneRetrySleep, verboseEngineLogs, labelGroups, transferSortKey, transferSortAscending,
             compactRows, showPieceBar, watchFolderPath, trashAddedTorrentFiles, verifyAfterDownload, finishSound,
-            extractArchivesWhenDone,
+            extractArchivesWhenDone, folderRulesEnabled, folderRules,
         ]
     }
 
@@ -254,6 +256,12 @@ final class AppSettings {
     /// İndirme bitince arşivleri çıkar (madde 70; varsayılan kapalı): Arhivar kuruluysa onun Buraya Çıkar'ı, değilse türün
     /// varsayılan uygulaması.
     var extractArchivesWhenDone: Bool { didSet { defaults.set(extractArchivesWhenDone, forKey: Key.extractArchivesWhenDone) } }
+    /// İndirme klasörü kuralları (madde 71; varsayılan kapalı, kural yok): dosya türüne ya da uzantısına göre varsayılan
+    /// klasörün yerine geçen klasör. Kurallar ayarlar sıfırlanınca kalır (etiket grupları gibi), yalnızca kapanır.
+    var folderRulesEnabled: Bool { didSet { defaults.set(folderRulesEnabled, forKey: Key.folderRulesEnabled) } }
+    var folderRules: [DownloadFolderRule] { didSet { defaults.set(DownloadFolderRules.encode(folderRules), forKey: Key.folderRules) } }
+    /// Eklemelerde uygulanan kurallar: ayar kapalıyken hiçbiri.
+    var activeFolderRules: [DownloadFolderRule] { folderRulesEnabled ? folderRules : [] }
 
     var transferSort: TransferSort {
         get { TransferSort(key: transferSortKey, ascending: transferSortAscending) }
@@ -465,6 +473,8 @@ final class AppSettings {
         verifyAfterDownload = defaults.object(forKey: Key.verifyAfterDownload) as? Bool ?? false
         finishSound = defaults.object(forKey: Key.finishSound) as? Bool ?? false
         extractArchivesWhenDone = defaults.object(forKey: Key.extractArchivesWhenDone) as? Bool ?? false
+        folderRulesEnabled = defaults.object(forKey: Key.folderRulesEnabled) as? Bool ?? false
+        folderRules = DownloadFolderRules.decode(defaults.data(forKey: Key.folderRules))
         func stored(_ key: String, _ fallback: Int, _ range: ClosedRange<Int>) -> Int { Self.clamp(defaults.object(forKey: key) as? Int ?? fallback, range) }
         aria2ConnectTimeout = stored(Key.aria2ConnectTimeout, Aria2Timeouts.standard.connectTimeout, Aria2Timeouts.connectTimeoutRange)
         aria2Timeout = stored(Key.aria2Timeout, Aria2Timeouts.standard.timeout, Aria2Timeouts.timeoutRange)
@@ -628,13 +638,15 @@ final class AppSettings {
         verifyAfterDownload = false
         finishSound = false
         extractArchivesWhenDone = false
+        folderRulesEnabled = false
         // Bağlı birimlerin listesi (`mountedVolumes`) ve son bağlantı silinmez: birimler hâlâ bağlı olabilir; liste
         // kaldırılınca ve çıkışta güncellenir.
         // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.
         // "AppleLanguages" en sonda silinir: dil atanırken yeniden yazılıyordu.
         // Etiket grupları da kalır (madde 21): aktarımların etiketleri silinmediği gibi grupların klasörleri de silinmez.
+        // Klasör kuralları da kalır (madde 71); kurallar yukarıda kapatıldı.
         Key.all.filter { ![Key.mountedVolumes, Key.lastConnection, Key.lastConnectionPath, Key.lastConnectionShown,
-                           Key.labelGroups].contains($0) }
+                           Key.labelGroups, Key.folderRules].contains($0) }
             .forEach(defaults.removeObject(forKey:))
         defaults.removeObject(forKey: "AppleLanguages")
     }

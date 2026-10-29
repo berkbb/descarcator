@@ -28,7 +28,11 @@ extension AppModel {
     func choosePendingLabel(_ label: String?) {
         updateCurrentPendingTorrent { item in
             item.label = label
-            if let folder = downloadFolder(forLabel: label) { item.destination = folder }
+            if let folder = downloadFolder(forLabel: label) {
+                // Etiketin klasörü indirme klasörü kurallarından önce gelir (madde 71).
+                item.destination = folder
+                item.automaticFolder = nil
+            }
         }
     }
 

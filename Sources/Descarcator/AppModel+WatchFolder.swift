@@ -96,7 +96,7 @@ extension AppModel {
             beginAddTorrents([link], usesSidebarLabel: false)
         } else {
             let directory = settings.downloadDirectory
-            watchAdds.append(Task { await add([link], directory: directory) })
+            watchAdds.append(Task { await add([link], directory: directory, followsRules: true) })
         }
     }
 

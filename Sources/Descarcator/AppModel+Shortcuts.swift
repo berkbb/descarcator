@@ -84,7 +84,7 @@ extension AppModel {
 
     /// Kullanıcının kendi seçtiği indirme klasörleri: varsayılan klasör ve etiket gruplarının klasörleri.
     var trustedDownloadFolders: [URL] {
-        [settings.downloadDirectory] + settings.labelGroups.compactMap(\.folderURL)
+        [settings.downloadDirectory] + settings.labelGroups.compactMap(\.folderURL) + settings.folderRules.map(\.folderURL)
     }
 
     /// Açılış bitene kadar bekler (gerekirse açılışı başlatır). - Returns: Süre dolmadan bitti.
@@ -108,8 +108,10 @@ extension AppModel {
         if link.kind == .magnet, settings.showAddTorrentWindow {
             return beginAddTorrents([link], folder: folder).isEmpty ? .inAddWindow : .failed
         }
-        let directory = folder ?? downloadFolder(forLabel: label) ?? settings.downloadDirectory
-        let summary = await addCounting([link], directory: directory, labels: label.map { [$0] } ?? [])
+        // Klasör verilmediyse ve etiketin klasörü yoksa indirme klasörü kuralları (madde 71) uygulanır.
+        let chosen = folder ?? downloadFolder(forLabel: label)
+        let directory = chosen ?? settings.downloadDirectory
+        let summary = await addCounting([link], directory: directory, labels: label.map { [$0] } ?? [], followsRules: chosen == nil)
         if summary.added > 0 { return .added }
         if summary.duplicates > 0 { return .duplicate }
         return .failed

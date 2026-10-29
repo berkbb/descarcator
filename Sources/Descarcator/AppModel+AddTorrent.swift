@@ -29,6 +29,11 @@ struct PendingTorrent: Identifiable, Equatable {
     var incompleteDirectory: URL?
     /// Torrentin etiketi (madde 21); grubun klasörü varsa seçilince hedef o olur.
     var label: String?
+    /// Hedef varsayılan indirme klasörü: indirme klasörü kuralları (madde 71) onun yerine geçebilir (.torrent dosyasında
+    /// hemen, magnette dosya listesi gelince). Klasör seçilince ya da etiketin klasörü verilince nil.
+    var automaticFolder: URL?
+    /// Hedefi seçen kural (.torrent dosyasında; sayfa klasör satırında gösterir).
+    var folderRule: DownloadFolderRule?
 
     init(source: Source, destination: URL, startNow: Bool, incompleteDirectory: URL? = nil, label: String? = nil) {
         self.source = source
@@ -104,7 +109,8 @@ extension AppModel {
         var unreadable: [ClassifiedLink] = []
         // Kenar çubuğunda bir etiket seçiliyse torrentler o etiketi ve grubun klasörünü alır (madde 21).
         let label = usesSidebarLabel ? currentSidebarLabel : nil
-        let destination = folder ?? downloadFolder(forLabel: label) ?? settings.downloadDirectory
+        let chosen = folder ?? downloadFolder(forLabel: label)
+        let destination = chosen ?? settings.downloadDirectory
         for link in links {
             switch link.kind {
             case .torrentFile:
@@ -124,6 +130,14 @@ extension AppModel {
                 unreadable.append(link)
             }
         }
+        // Klasör seçilmediyse indirme klasörü kuralları (madde 71) .torrent dosyasının dosyalarıyla klasörü seçer.
+        if chosen == nil {
+            for index in items.indices {
+                items[index].automaticFolder = destination
+                applyFolderRules(to: &items[index])
+                if items[index].destination != destination { items[index].checkNames() }
+            }
+        }
         if !items.isEmpty {
             if addTorrentRequest != nil { addTorrentRequest?.items += items } else { addTorrentRequest = AddTorrentRequest(items: items) }
         }
@@ -137,6 +151,10 @@ extension AppModel {
         guard var request = addTorrentRequest, !request.items.isEmpty else { return }
         let destination = request.items[0].destination
         change(&request.items[0])
+        // Hedefi değiştiren her değişiklik (Seç…, etiketin klasörü, kestirme) kullanıcının seçimidir: kurallar bu torrent için
+        // kapanır. Yoksa dosya seçimi değişince kural yeniden seçilir (seçili dosyaların çoğunu tutan kural; madde 71).
+        if request.items[0].destination != destination { request.items[0].automaticFolder = nil }
+        applyFolderRules(to: &request.items[0])
         if request.items[0].destination != destination { request.items[0].checkNames() }
         addTorrentRequest = request
     }
@@ -183,8 +201,10 @@ extension AppModel {
             case .magnet(let link, _):
                 source = .magnet(link)
             }
+            // Magnetin dosya listesi eklendikten sonra gelir: klasörünü kurallar o zaman seçer (madde 71).
+            let followsRules = item.isMagnet && item.automaticFolder != nil && settings.folderRulesEnabled
             switch try await addTorrentChecked(source, to: item.destination, starts: item.startNow, choice: item.nameChoice,
-                                               files: selection, labels: item.label.map { [$0] } ?? []) {
+                                               files: selection, labels: item.label.map { [$0] } ?? [], followsFolderRules: followsRules) {
             case .duplicate:
                 showToast(settings.t(.toastDuplicate, 1), systemImage: "doc.on.doc")
             case .added(_, .failed):

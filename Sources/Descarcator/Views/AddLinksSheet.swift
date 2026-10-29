@@ -16,11 +16,14 @@ struct AddLinksSheet: View {
     @State private var isAdding = false
     @State private var label: String?
     @State private var checksum = ""
+    /// Klasör varsayılan klasördür: indirme klasörü kuralları (madde 71) onun yerine geçebilir.
+    @State private var followsRules = false
 
     var body: some View {
         let links = LinkClassifier.classify(text: text)
         let supported = links.filter { $0.kind != .unsupported }
         let checksumOutcome = ChecksumInput.evaluate(checksum, links: supported)
+        let plan = model.folderRulePlan(for: supported, directory: directory, followsRules: followsRules)
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "link.badge.plus")
@@ -70,13 +73,21 @@ struct AddLinksSheet: View {
             HStack {
                 Text(settings.t(.addLinksDestination))
                     .foregroundStyle(.secondary)
-                Text(OpenSafety.visibleName(directory.path))
+                Text(OpenSafety.visibleName(plan.folder.path))
                     .lineLimit(1)
                     .truncationMode(.head)
-                    .help(directory.path)
+                    .help(plan.folder.path)
+                if let hint = Self.folderRuleHint(plan, model: model, settings: settings) {
+                    FolderRuleTag(text: hint.tag, help: hint.help)
+                        .accessibilityIdentifier("descarcator.addLinks.folderRule")
+                }
                 Spacer()
                 Button(settings.t(.buttonChoose)) {
-                    if let chosen = TorrentPanels.chooseFolder(settings: settings, current: directory) { directory = chosen }
+                    if let chosen = TorrentPanels.chooseFolder(settings: settings, current: plan.folder) {
+                        // Seçilen klasör kurallardan önce gelir (madde 71).
+                        directory = chosen
+                        followsRules = false
+                    }
                 }
             }
             .font(.callout)
@@ -87,7 +98,10 @@ struct AddLinksSheet: View {
                 LabelPicker(labels: model.allLabels, selection: Binding(get: { label }, set: { value in
                     label = value
                     // Grubun klasörü varsa (madde 21) hedef o olur.
-                    if let folder = model.downloadFolder(forLabel: value) { directory = folder }
+                    if let folder = model.downloadFolder(forLabel: value) {
+                        directory = folder
+                        followsRules = false
+                    }
                 }), settings: settings)
                 .accessibilityIdentifier("descarcator.addLinks.label")
                 if links.count > supported.count {
@@ -102,7 +116,7 @@ struct AddLinksSheet: View {
                     isAdding = true
                     Task {
                         await model.add(supported, directory: directory, labels: label.map { [$0] } ?? [],
-                                        checksum: checksumOutcome.checksum)
+                                        checksum: checksumOutcome.checksum, followsRules: followsRules)
                         isAdding = false
                         dismiss()
                     }
@@ -120,7 +134,20 @@ struct AddLinksSheet: View {
             directory = request.directory
             label = request.label
             checksum = request.checksum
+            followsRules = request.followsRules
         }
+    }
+
+    /// Klasör satırının kural etiketi ve açıklaması (madde 71): tek kural, bağlantıların bir kısmı ya da dosya listesi
+    /// gelince seçilecek torrentler; kural yoksa nil.
+    static func folderRuleHint(_ plan: FolderRulePlan, model: AppModel, settings: AppSettings) -> (tag: String, help: String)? {
+        if let rule = plan.rule {
+            let title = model.folderRuleTitle(rule)
+            return (settings.t(.addFolderRuleTag, title), settings.t(.addFolderRuleHelpOne, title, OpenSafety.visibleName(rule.folder)))
+        }
+        if plan.ruled > 0 { return (settings.t(.addFolderRuleTagSome, plan.ruled, plan.known + plan.later), settings.t(.addFolderRuleHelpSome)) }
+        if plan.later > 0 { return (settings.t(.addFolderRuleTagLater), settings.t(.addFolderRuleHelpLater)) }
+        return nil
     }
 
     /// Özet alanı ve altında durumu: boşken ne işe yaradığı, geçerliyken hangi özetle denetleneceği, geçersizken neden.
@@ -161,6 +188,23 @@ struct AddLinksSheet: View {
             case .needsOneLink: (settings.t(.addLinksChecksumNeedsOneLink), "exclamationmark.triangle", true)
             }
         }
+    }
+}
+
+/// Klasör satırındaki kural etiketi (madde 71): tek satır, yolun yanında; ayrıntısı `.help`'te.
+struct FolderRuleTag: View {
+    let text: String
+    let help: String
+
+    var body: some View {
+        Label(text, systemImage: "wand.and.sparkles")
+            .font(.caption)
+            .foregroundStyle(.tint)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .layoutPriority(1)
+            .help(help)
+            .accessibilityLabel(help)
     }
 }
 

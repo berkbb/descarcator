@@ -173,15 +173,33 @@ struct AddTorrentSheet: View {
                 .lineLimit(1)
                 .truncationMode(.head)
                 .help(item.destination.path)
+            if let hint = folderRuleHint(item) {
+                FolderRuleTag(text: hint.tag, help: hint.help)
+                    .accessibilityIdentifier("descarcator.addTorrent.folderRule")
+            }
             Spacer()
             Button(settings.t(.buttonChoose)) {
                 if let chosen = TorrentPanels.chooseFolder(settings: settings, current: item.destination) {
-                    model.updateCurrentPendingTorrent { $0.destination = chosen }
+                    model.updateCurrentPendingTorrent {
+                        // Seçilen klasör kurallardan önce gelir (madde 71).
+                        $0.automaticFolder = nil
+                        $0.destination = chosen
+                    }
                 }
             }
             .accessibilityIdentifier("descarcator.addTorrent.chooseFolder")
         }
         .font(.callout)
+    }
+
+    /// Klasörü seçen kural (.torrent dosyası) ya da magnette kuralların dosya listesi gelince seçeceği (madde 71).
+    private func folderRuleHint(_ item: PendingTorrent) -> (tag: String, help: String)? {
+        if let rule = item.folderRule {
+            let title = model.folderRuleTitle(rule)
+            return (settings.t(.addFolderRuleTag, title), settings.t(.addFolderRuleHelpOne, title, OpenSafety.visibleName(rule.folder)))
+        }
+        guard item.isMagnet, item.automaticFolder != nil, !settings.activeFolderRules.isEmpty else { return nil }
+        return (settings.t(.addFolderRuleTagLater), settings.t(.addFolderRuleHelpLater))
     }
 
     private func files(_ item: PendingTorrent) -> some View {

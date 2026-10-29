@@ -157,6 +157,7 @@ struct TransferSettings: View {
                     }
                 }
             }
+            FolderRulesSection(model: model, settings: settings)
             Section {
                 Stepper(value: $settings.maxActiveDownloads, in: AppSettings.activeDownloadRange) {
                     LabeledContent(settings.t(.settingsMaxActive), value: String(settings.maxActiveDownloads))

@@ -32,6 +32,8 @@ struct SameNameRequest: Identifiable {
     var entries: [RemoteEntry] = []
     /// İndirme klasörü.
     var directory: URL?
+    /// İndirme klasörü kurallarının (madde 71) başka klasöre gönderdiği dosyalar: uzak yol → klasör.
+    var ruleFolders: [String: URL] = [:]
     var openWhenDone = false
     /// Yüklemede yerel öğeler, uzak klasör ve oradaki öğeler.
     var items: [URL] = []
@@ -56,20 +58,31 @@ extension AppModel {
 
     // MARK: İndirme
 
-    /// Uzak öğeleri indirme klasörüne (ya da seçilen klasöre) indirir. Aynı adlı öğe varsa ne yapılacağı sorulur.
+    /// Uzak öğeleri indirme klasörüne (ya da seçilen klasöre) indirir. Aynı adlı öğe varsa ne yapılacağı sorulur. Klasör
+    /// verilmezse indirme klasörü kuralları (madde 71) dosyaları adlarına göre kendi klasörlerine gönderir; klasörler
+    /// varsayılan klasöre iner.
     func download(_ entries: [RemoteEntry], to directory: URL? = nil, openWhenDone: Bool = false) {
         guard let remote = browser?.remote, !entries.isEmpty else { return }
+        let rules = directory == nil ? settings.activeFolderRules : []
         let directory = directory ?? settings.downloadDirectory
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let conflicting = entries.filter { Self.localItemExists(directory.appendingPathComponent(UniqueName.sanitized($0.name))) }
+        var ruleFolders: [String: URL] = [:]
+        for entry in entries where !entry.isDirectory {
+            if let rule = DownloadFolderRules.firstMatch(for: entry.name, in: rules) { ruleFolders[entry.path] = rule.folderURL }
+        }
+        let folder = { (entry: RemoteEntry) in ruleFolders[entry.path] ?? directory }
+        // Diski takılı olmayan klasör oluşturulmaz (madde 67): aktarım sırası gelince diski bekler.
+        for target in Set([directory] + Array(ruleFolders.values)) where !isOnMissingDisk(target) {
+            try? FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        }
+        let conflicting = entries.filter { Self.localItemExists(folder($0).appendingPathComponent(UniqueName.sanitized($0.name))) }
         guard !conflicting.isEmpty else {
-            startDownloads(entries, from: remote, to: directory, choice: .keepBoth, openWhenDone: openWhenDone)
+            startDownloads(entries, from: remote, to: directory, ruleFolders: ruleFolders, choice: .keepBoth, openWhenDone: openWhenDone)
             return
         }
         sameNameRequest = SameNameRequest(
-            direction: .download, remote: remote, entries: entries, directory: directory, openWhenDone: openWhenDone,
+            direction: .download, remote: remote, entries: entries, directory: directory, ruleFolders: ruleFolders, openWhenDone: openWhenDone,
             conflicts: conflicting.map(\.name),
-            foldersConflict: conflicting.contains { $0.isDirectory && Self.isLocalDirectory(directory.appendingPathComponent(UniqueName.sanitized($0.name))) })
+            foldersConflict: conflicting.contains { $0.isDirectory && Self.isLocalDirectory(folder($0).appendingPathComponent(UniqueName.sanitized($0.name))) })
     }
 
     /// Seçimi uygular. Yerine koyma yalnızca kullanıcı ayrıca onayladıktan sonra yapılır (`replaceConfirmed`).
@@ -79,19 +92,23 @@ extension AppModel {
         switch request.direction {
         case .download:
             guard let directory = request.directory else { return }
-            startDownloads(request.entries, from: request.remote, to: directory, choice: choice, openWhenDone: request.openWhenDone)
+            startDownloads(request.entries, from: request.remote, to: directory, ruleFolders: request.ruleFolders, choice: choice,
+                           openWhenDone: request.openWhenDone)
         case .upload:
             startUploads(request.items, to: request.remote, folder: request.folder, existing: request.existing, choice: choice)
         }
     }
 
-    private func startDownloads(_ entries: [RemoteEntry], from remote: RemoteConnection, to directory: URL, choice: SameNameChoice,
-                                openWhenDone: Bool) {
-        var reserved = Set<String>()
+    private func startDownloads(_ entries: [RemoteEntry], from remote: RemoteConnection, to defaultDirectory: URL,
+                                ruleFolders: [String: URL] = [:], choice: SameNameChoice, openWhenDone: Bool) {
+        // Her klasörde verilen adlar (kurallar dosyaları başka klasörlere gönderebilir).
+        var reservedNames: [String: Set<String>] = [:]
         var added = 0
         var skipped = 0
         var trashFailures = 0
         for entry in entries {
+            let directory = ruleFolders[entry.path] ?? defaultDirectory
+            let reserved = reservedNames[directory.path] ?? []
             let existing = directory.appendingPathComponent(UniqueName.sanitized(entry.name))
             var spec: RcloneSpec
             var target: URL
@@ -114,12 +131,16 @@ extension AppModel {
                 skipped += 1
                 continue
             }
-            reserved.insert(target.lastPathComponent)
+            reservedNames[directory.path, default: []].insert(target.lastPathComponent)
+            let id = TransferID(engine: .rclone, native: UUID().uuidString)
             insertRecord(TransferRecord(
-                id: TransferID(engine: .rclone, native: UUID().uuidString), name: entry.name, status: .queued,
+                id: id, name: entry.name, status: .queued,
                 direction: .download, source: remote.fs + entry.path, directory: directory.path, localPath: target.path,
                 totalBytes: entry.isDirectory ? nil : entry.size, sawIncomplete: true, rclone: spec, openWhenDone: openWhenDone
             ))
+            if ruleFolders[entry.path] != nil, let rule = DownloadFolderRules.firstMatch(for: entry.name, in: settings.activeFolderRules) {
+                logFolderRuleApplied(id, rule)
+            }
             added += 1
         }
         reportStarted(added: added, skipped: skipped, trashFailures: trashFailures, upload: false)

@@ -365,4 +365,12 @@ public enum LKey: String, CaseIterable, Sendable {
     // Arşivler
     case menuOpenInApp, menuExtractHereWithApp, settingsExtractArchives, settingsExtractArchivesNote
     case toastArchiveAppFailed, toastArchiveServiceFailed
+    // İndirme klasörü kuralları
+    case settingsFolderRules, settingsFolderRulesEnabled, settingsFolderRulesEmpty, settingsFolderRulesAdd
+    case settingsFolderRulesNote, folderRuleKindVideo, folderRuleKindAudio, folderRuleKindImage, folderRuleKindArchive
+    case folderRuleKindDiskImage, folderRuleKindDocument, folderRuleKindApplication, folderRuleKindExtensions
+    case folderRuleKindUnknown, folderRuleKind, folderRuleEnabled, folderRuleExtensionsPrompt
+    case folderRuleExtensionsInvalid, folderRuleFolderHelp, folderRuleChooseFolder, folderRuleMoveUp
+    case folderRuleMoveDown, folderRuleRemove, addFolderRuleTag, addFolderRuleTagSome, addFolderRuleTagLater
+    case addFolderRuleHelpOne, addFolderRuleHelpSome, addFolderRuleHelpLater
 }

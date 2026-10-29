@@ -66,9 +66,11 @@ extension AppModel {
     ///   - starts: Denetimden sonra başlatılsın (klasör izni yoksa izin gelince).
     ///   - choice: Ad kullanılıyorsa ne yapılacağı (`replace` yalnızca ikinci onaydan sonra).
     ///   - announces: Sonucu (yeni ad, atlama) kendisi söyler; toplu eklemeler kendileri özetler.
+    ///   - followsFolderRules: `destination` varsayılan klasördür; dosya listesi bilinince klasörü indirme klasörü kuralları
+    ///     seçer (madde 71).
     func addTorrentChecked(_ source: TorrentAddSource, to destination: URL, starts: Bool, choice: TorrentNameChoice = .keepBoth,
                            files selection: TorrentFileSelection? = nil, announces: Bool = false,
-                           labels: [String] = []) async throws -> TorrentAddOutcome {
+                           labels: [String] = [], followsFolderRules: Bool = false) async throws -> TorrentAddOutcome {
         // Yarım indirme klasörü açıksa (madde 22) torrent orada iner, bitince hedefe taşınır.
         let incomplete = incompleteFolder(for: destination)
         // Klasör izni şimdiden istenir (motor boşsa hemen yeniden başlatılır); sonuç denetimin sonunda yeniden okunur.
@@ -98,7 +100,8 @@ extension AppModel {
         let magnet = if case .magnet = source { true } else { false }
         insertRecord(TransferRecord(id: id, name: added.name, status: magnet && starts ? .fetchingMetadata : .paused, source: origin,
                                     directory: (incomplete ?? destination).path,
-                                    nameCheck: TorrentNameCheck(choice: choice, starts: starts, staging: staging.path),
+                                    nameCheck: TorrentNameCheck(choice: choice, starts: starts, staging: staging.path,
+                                                                followsFolderRules: followsFolderRules),
                                     finalDirectory: incomplete == nil ? nil : destination.path, labels: labels))
         saveRecords(force: true)
         if let selection, !selection.isDefault {
@@ -132,8 +135,8 @@ extension AppModel {
     /// Adları hedefte denetler ve torrenti hedefe alır (çağıran `nameChecksInFlight`'ı tutar).
     @discardableResult
     func performNameCheck(_ id: TransferID, announces: Bool) async -> NameCheckOutcome {
-        guard let record = records[id], let check = record.nameCheck, let path = record.directory else { return .placed(renamed: nil) }
-        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        guard var record = records[id], let check = record.nameCheck, var path = record.directory else { return .placed(renamed: nil) }
+        var directory = URL(fileURLWithPath: path, isDirectory: true)
         let staging = URL(fileURLWithPath: check.staging, isDirectory: true)
         do {
             guard let client = await transmission.client,
@@ -144,6 +147,15 @@ extension AppModel {
             // Bilgi geldi: torrent durdurulur (magnet veriyi hazırlık klasörüne indiriyordu). Durdurma ertelendiği için
             // beklenir; yoksa aşağıdaki başlatma kaybolurdu.
             try await client.stopAndWait([id.native])
+            let files = TransmissionMapper.detail(from: torrent).files
+            // İndirme klasörü kuralları (madde 71): dosya listesi artık bilinir, hedefe hiçbir şey yazılmadı (veri yalnızca
+            // hazırlık klasöründe). Kuralın klasörü hedef olur; adlar, disk ve kum havuzu izni aşağıda orada denetlenir.
+            if applyFolderRule(toStaged: id, files: files) != nil, let updated = records[id], let updatedPath = updated.directory {
+                record = updated
+                path = updatedPath
+                directory = URL(fileURLWithPath: path, isDirectory: true)
+                saveRecords(force: true)
+            }
             // Hedefin diski takılı değil (madde 67): adlar orada denetlenemez. Torrent hazırlık klasöründe durur ve diski
             // bekler; disk gelince denetim yeniden yapılır.
             let candidates = [directory] + (record.finalDirectory.map { [URL(fileURLWithPath: $0, isDirectory: true)] } ?? [])
@@ -153,7 +165,6 @@ extension AppModel {
                 saveRecords(force: true)
                 return .waiting
             }
-            let files = TransmissionMapper.detail(from: torrent).files
             let paths = files.map(\.path)
             guard let top = TorrentNames.topLevel(of: paths) else { return .waiting }
             var renamed: NameCheckOutcome.Renamed?

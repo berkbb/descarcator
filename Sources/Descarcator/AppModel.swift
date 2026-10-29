@@ -99,6 +99,9 @@ struct AddLinksRequest: Identifiable {
     var label: String?
     /// Özet alanının ilk metni (madde 69; düzen testleri için).
     var checksum = ""
+    /// Klasör varsayılan indirme klasörüdür: indirme klasörü kuralları (madde 71) onun yerine geçebilir. Klasör seçilince ya da
+    /// etiketin klasörü verilince kapanır.
+    var followsRules = false
 }
 
 /// Bağlantı sayfası; `draft` formu önceden doldurur.
@@ -1304,16 +1307,20 @@ final class AppModel {
         let prefill = LinkClassifier.classify(text: clipboard).allSatisfy { $0.kind != .unsupported } ? clipboard : text
         // Kenar çubuğunda bir etiket seçiliyse eklenenler o etiketi ve grubun klasörünü alır (madde 21).
         let label: String? = if case .label(let label) = sidebarSelection { label } else { nil }
+        let labelFolder = downloadFolder(forLabel: label)
         addLinksRequest = AddLinksRequest(text: String(prefill.prefix(LinkClassifier.maxLength)),
-                                          directory: downloadFolder(forLabel: label) ?? settings.downloadDirectory, label: label)
+                                          directory: labelFolder ?? settings.downloadDirectory, label: label, followsRules: labelFolder == nil)
     }
 
     /// Bağlantıları motorlara ekler. - Returns: Eklenemeyen satırlar.
     @discardableResult
     /// - Parameter labels: Eklenen aktarımların etiketleri (madde 21).
     /// - Parameter checksum: Beklenen özet (madde 69); yalnızca tek bir http, https ya da ftp bağlantısına verilir.
-    func add(_ links: [ClassifiedLink], directory: URL, labels: [String] = [], checksum: ExpectedChecksum? = nil) async -> [ClassifiedLink] {
-        await addCounting(links, directory: directory, labels: labels, checksum: checksum).failed
+    /// - Parameter followsRules: `directory` varsayılan klasördür; indirme klasörü kuralları (madde 71) her bağlantı için onun
+    ///   yerine geçebilir (seçilen klasörde ve etiketin klasöründe false).
+    func add(_ links: [ClassifiedLink], directory: URL, labels: [String] = [], checksum: ExpectedChecksum? = nil,
+             followsRules: Bool = false) async -> [ClassifiedLink] {
+        await addCounting(links, directory: directory, labels: labels, checksum: checksum, followsRules: followsRules).failed
     }
 
     /// Bir eklemenin sonucu: eklenenler, zaten listede olanlar ve eklenemeyenler.
@@ -1324,7 +1331,8 @@ final class AppModel {
     }
 
     /// `add` ile aynı; sonucu sayılarla verir (kestirmeler, madde 6).
-    func addCounting(_ links: [ClassifiedLink], directory: URL, labels: [String] = [], checksum: ExpectedChecksum? = nil) async -> AddSummary {
+    func addCounting(_ links: [ClassifiedLink], directory: URL, labels: [String] = [], checksum: ExpectedChecksum? = nil,
+                     followsRules: Bool = false) async -> AddSummary {
         let labels = TransferLabels.normalized(labels)
         // Özet indirme başına bir aria2 seçeneğidir: birden çok bağlantıda hiçbirine verilmez (sayfa bunu eklemeden önce söyler).
         let checksum = links.count == 1 && links.first?.kind == .web ? checksum : nil
@@ -1333,34 +1341,59 @@ final class AppModel {
         var duplicates = 0
         // Adı klasörde kullanılan ve yeni adla eklenen torrentler.
         var keptBoth: [NameCheckOutcome.Renamed] = []
-        // Kum havuzu klasöre henüz izin vermiyorsa (motor meşgul) aktarım duraklatılmış eklenir ve klasör izni bekler.
-        var waits: [EngineKind: Bool] = [:]
-        for kind in Set(links.compactMap { Self.engine(for: $0.kind) }) {
-            waits[kind] = await !prepareFolderAccess(directory, for: kind)
+        // İndirme klasörü kuralları (madde 71): http/https/ftp bağlantısı adresteki adla, Metalink dosyalarının adlarıyla
+        // kendi klasörünü alır. Torrentlerin klasörünü ad denetimi dosya listesiyle seçer (`followsFolderRules`).
+        let rulesApply = followsRules && settings.folderRulesEnabled && !settings.folderRules.isEmpty
+        var metalinks: [Int: Data] = [:]
+        var targets: [Int: (folder: URL, rule: DownloadFolderRule?)] = [:]
+        for (index, link) in links.enumerated() where link.kind == .web || link.kind == .metalinkFile {
+            if link.kind == .metalinkFile { metalinks[index] = try? Self.readSmallFile(URL(fileURLWithPath: link.text)) }
+            let rule = rulesApply ? folderRule(for: link, metalink: metalinks[index]) : nil
+            targets[index] = (rule?.folderURL ?? directory, rule)
         }
-        let note: (EngineKind) -> TransferNote? = { waits[$0] == true ? .waitingForFolderAccess : nil }
+        // Kum havuzu klasöre henüz izin vermiyorsa (motor meşgul) aktarım duraklatılmış eklenir ve klasör izni bekler. Bütün
+        // klasörler eklemeden önce istenir: motor ilk eklemeden sonra meşgul olurdu.
+        var waits: [String: Bool] = [:]
+        func waitKey(_ folder: URL, _ kind: EngineKind) -> String { kind.rawValue + "|" + folder.standardizedFileURL.path }
+        for (index, link) in links.enumerated() {
+            guard let kind = Self.engine(for: link.kind) else { continue }
+            let folder = targets[index]?.folder ?? directory
+            if waits[waitKey(folder, kind)] == nil { waits[waitKey(folder, kind)] = await !prepareFolderAccess(folder, for: kind) }
+        }
         // Klasörün diski takılı değil (madde 67): indirme duraklatılmış eklenir ve diski bekler; disk gelince başlar.
         refreshDiskMounts()
-        let diskWait = missingDiskWait(for: directory)
-        let addAria2 = { (gid: String, name: String, source: String, checksum: ExpectedChecksum?) in
-            self.insertRecord(TransferRecord(id: TransferID(engine: .aria2, native: gid), name: name, status: .queued, source: source,
-                                             directory: directory.path, note: note(.aria2), sawIncomplete: true, labels: labels,
-                                             expectedChecksum: checksum))
-            if let diskWait { self.markWaiting(TransferID(engine: .aria2, native: gid), diskWait) }
+        var diskWaits: [String: DiskWait?] = [:]
+        func diskWait(for folder: URL) -> DiskWait? {
+            let key = folder.standardizedFileURL.path
+            if let known = diskWaits[key] { return known }
+            let wait = missingDiskWait(for: folder)
+            diskWaits[key] = wait
+            return wait
         }
-        for link in links {
+        func addAria2(_ gid: String, name: String, source: String, checksum: ExpectedChecksum?, folder: URL, rule: DownloadFolderRule?) {
+            let id = TransferID(engine: .aria2, native: gid)
+            insertRecord(TransferRecord(id: id, name: name, status: .queued, source: source, directory: folder.path,
+                                        note: waits[waitKey(folder, .aria2)] == true ? .waitingForFolderAccess : nil, sawIncomplete: true,
+                                        labels: labels, expectedChecksum: checksum))
+            if let rule { logFolderRuleApplied(id, rule) }
+            if let wait = diskWait(for: folder) { markWaiting(id, wait) }
+        }
+        for (index, link) in links.enumerated() {
+            let folder = targets[index]?.folder ?? directory
+            let rule = targets[index]?.rule
+            let holds = waits[waitKey(folder, .aria2)] == true || diskWait(for: folder) != nil
             do {
                 switch link.kind {
                 case .web:
                     guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
-                    let gid = try await client.addURIs([link.text], directory: directory, paused: waits[.aria2] == true || diskWait != nil,
-                                                       checksum: checksum)
-                    addAria2(gid, Aria2Mapper.nameFromURI(link.text) ?? link.text, link.text, checksum)
+                    let gid = try await client.addURIs([link.text], directory: folder, paused: holds, checksum: checksum)
+                    addAria2(gid, name: Aria2Mapper.nameFromURI(link.text) ?? link.text, source: link.text, checksum: checksum, folder: folder,
+                             rule: rule)
                 case .metalinkFile:
                     guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
-                    let data = try Self.readSmallFile(URL(fileURLWithPath: link.text))
-                    for gid in try await client.addMetalink(data, directory: directory, paused: waits[.aria2] == true || diskWait != nil) {
-                        addAria2(gid, gid, link.text, nil)
+                    let data = try metalinks[index] ?? Self.readSmallFile(URL(fileURLWithPath: link.text))
+                    for gid in try await client.addMetalink(data, directory: folder, paused: holds) {
+                        addAria2(gid, name: gid, source: link.text, checksum: nil, folder: folder, rule: rule)
                     }
                 case .magnet, .torrentURL, .torrentFile:
                     // Hazırlık klasörüyle eklenir, adları klasörde denetlenir; ad kullanılıyorsa "ikisini de tut" uygulanır
@@ -1373,7 +1406,8 @@ final class AppModel {
                     } else {
                         .url(link.text)
                     }
-                    switch try await addTorrentChecked(source, to: directory, starts: settings.startAddedTorrents, labels: labels) {
+                    switch try await addTorrentChecked(source, to: directory, starts: settings.startAddedTorrents, labels: labels,
+                                                       followsFolderRules: rulesApply) {
                     case .duplicate:
                         duplicates += 1
                         continue
@@ -1475,11 +1509,16 @@ final class AppModel {
             links.removeAll { $0.kind == .torrentFile || $0.kind == .magnet }
             links += beginAddTorrents(torrents)
         }
-        // Kenar çubuğunda bir etiket seçiliyse eklenenler o etiketi ve grubun klasörünü alır (madde 21).
+        // Kenar çubuğunda bir etiket seçiliyse eklenenler o etiketi ve grubun klasörünü alır (madde 21); grubun klasörü yoksa
+        // indirme klasörü kuralları (madde 71) varsayılan klasörün yerine geçebilir.
         let label = currentSidebarLabel
-        let directory = downloadFolder(forLabel: label) ?? settings.downloadDirectory
-        if !links.isEmpty { Task { await add(links, directory: directory, labels: label.map { [$0] } ?? []) } }
-        if !other.isEmpty { addLinksRequest = AddLinksRequest(text: other.joined(separator: "\n"), directory: directory, label: label) }
+        let labelFolder = downloadFolder(forLabel: label)
+        let directory = labelFolder ?? settings.downloadDirectory
+        if !links.isEmpty { Task { await add(links, directory: directory, labels: label.map { [$0] } ?? [], followsRules: labelFolder == nil) } }
+        if !other.isEmpty {
+            addLinksRequest = AddLinksRequest(text: other.joined(separator: "\n"), directory: directory, label: label,
+                                              followsRules: labelFolder == nil)
+        }
     }
 
     /// Pencereye bırakılanlar. Listeden geri bırakılan bir indirmenin kendi öğesi (madde 66) yeniden eklenmez.

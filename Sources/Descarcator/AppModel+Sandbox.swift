@@ -59,6 +59,9 @@ extension AppModel {
     /// klasörler; rclone'da ayrıca düzenleme ve Hızlı Bakış klasörleri ve yerel klasörlere giden bağlantıların hedefleri.
     func requiredWritableFolders(for kind: EngineKind) -> [URL] {
         var folders = [settings.downloadDirectory]
+        // İndirme klasörü kurallarının klasörleri (madde 71) varsayılan klasör gibi önceden verilir: kurala uyan bir indirme
+        // motor meşgulken de klasör izni beklemesin. Diski takılı olmayanlar disk gelince istenir.
+        folders += folderRuleFolders.filter { !isOnMissingDisk($0) }
         // Yarım indirme klasörü (madde 22) yalnızca Transmission'ındır.
         if kind == .transmission, let incomplete = settings.incompleteDirectory { folders.append(incomplete) }
         for record in records.values where record.id.engine == kind { folders += sandboxFolders(for: record) }

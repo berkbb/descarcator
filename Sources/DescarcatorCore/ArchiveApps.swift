@@ -31,6 +31,18 @@ public enum ArchiveKinds {
         return ext == "rar" && partNumber(url) == 1
     }
 
+    /// Çok parçalı bir arşivin herhangi bir parçası (".part2.rar", ".r00", ".z01", ".7z.002", ".002"). Çıkarılmaz ve menüde
+    /// sunulmaz; indirme klasörü kurallarında (madde 71) arşiv sayılır: bütün parçalar ilk parçayla aynı klasöre iner.
+    public static func isArchiveVolume(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        if ext == "rar", partNumber(url) != nil { return true }
+        let scalars = Array(ext.unicodeScalars)
+        guard scalars.count == 3 else { return false }
+        let digits = scalars.dropFirst().allSatisfy { CharacterSet.decimalDigits.contains($0) && $0.isASCII }
+        if digits, scalars[0] == "r" || scalars[0] == "z" { return true }
+        return digits && CharacterSet.decimalDigits.contains(scalars[0]) && scalars[0].isASCII
+    }
+
     /// İndirme bitince kendiliğinden çıkarılabilecek arşiv: arşiv ve çok parçalı değil.
     public static func isAutoExtractable(_ url: URL) -> Bool {
         isArchive(url) && !isSplitFirstVolume(url)

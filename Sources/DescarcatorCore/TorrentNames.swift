@@ -27,14 +27,18 @@ public struct TorrentNameCheck: Codable, Equatable, Sendable {
     public var starts: Bool
     /// Torrentin beklediği hazırlık klasörü (Transmission ancak veri yazarsa oluşturur).
     public var staging: String
+    /// Klasörü indirme klasörü kuralları seçer (madde 71): torrent varsayılan klasöre eklendi; dosya listesi bilinince
+    /// (magnette bilgi gelince) kurala uyan klasör hedef olur. Bir kez karar verilir; eski kayıtlarda yoktur (false).
+    public var followsFolderRules: Bool
 
-    public init(choice: TorrentNameChoice, starts: Bool, staging: String) {
+    public init(choice: TorrentNameChoice, starts: Bool, staging: String, followsFolderRules: Bool = false) {
         self.choice = choice
         self.starts = starts
         self.staging = staging
+        self.followsFolderRules = followsFolderRules
     }
 
-    private enum CodingKeys: String, CodingKey { case choice, starts, staging }
+    private enum CodingKeys: String, CodingKey { case choice, starts, staging, followsFolderRules }
 
     /// Bilinmeyen seçim "ikisini de tut" olarak okunur (hiçbir zaman var olan veriye dokunmaz).
     public init(from decoder: Decoder) throws {
@@ -42,6 +46,7 @@ public struct TorrentNameCheck: Codable, Equatable, Sendable {
         choice = (try? container.decodeIfPresent(TorrentNameChoice.self, forKey: .choice)) ?? .keepBoth
         starts = (try? container.decodeIfPresent(Bool.self, forKey: .starts)) ?? false
         staging = (try? container.decodeIfPresent(String.self, forKey: .staging)) ?? ""
+        followsFolderRules = (try? container.decodeIfPresent(Bool.self, forKey: .followsFolderRules)) ?? false
     }
 }
 
