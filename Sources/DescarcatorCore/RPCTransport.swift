@@ -47,10 +47,13 @@ public enum JSONValue: Equatable, Sendable, Codable {
         return nil
     }
 
+    /// Sayılar metin olarak: Int64'e tam sığan tam sayılar ondalıksız ("5"), öbürleri Double yazımıyla ("1e+19", "1.5").
+    /// JSON'daki 10000000000000000000 gibi bir sayı Double olarak 1e19'dur; `Int64(value)` ile çevrilseydi uygulama
+    /// çökerdi (madde 135'in bulanıklık testi buldu).
     public var string: String? {
         switch self {
         case .string(let value): value
-        case .number(let value): value.rounded() == value ? String(Int64(value)) : String(value)
+        case .number(let value): Int64(exactly: value).map { String($0) } ?? String(value)
         case .bool(let value): String(value)
         default: nil
         }

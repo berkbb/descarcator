@@ -3,6 +3,29 @@ import Foundation
 import Testing
 @testable import DescarcatorCore
 
+// MARK: - JSON değerleri
+
+@Suite struct JSONValueTests {
+    /// Int64'e sığmayan bir JSON sayısı (Double olarak 1e19) metin olarak okunurken uygulamayı çökertmez (madde 135'in
+    /// bulanıklık testi buldu: `Int64(value)` taşma tuzağına düşüyordu). Sığan tam sayılar ondalıksız kalır.
+    @Test func numbersOutsideInt64BecomeTextWithoutTrapping() throws {
+        #expect(JSONValue.number(1e19).string == "1e+19")
+        #expect(JSONValue.number(-1e300).string == "-1e+300")
+        #expect(JSONValue.number(9_007_199_254_740_992).string == "9007199254740992")
+        #expect(JSONValue.number(9_223_372_036_854_774_784).string == "9223372036854774784")
+        #expect(JSONValue.number(-0.0).string == "0")
+        #expect(JSONValue.number(1.5).string == "1.5")
+        #expect(JSONValue.number(42).string == "42")
+        // Motor yanıtındaki gerçek biçim: JSON metnindeki 20 basamaklı sayılar.
+        let aria2 = try JSONValue.decode(Data(#"{"gid": 18446744073709551615, "status": "active", "files": []}"#.utf8))
+        #expect(Aria2Mapper.transfer(from: aria2)?.id.native == "1.8446744073709552e+19")
+        let step = try RcloneConfigStep(JSONValue.decode(Data(#"{"State": "s", "Option": {"Name": "chunk", "Default": 18446744073709551615}}"#.utf8)))
+        #expect(step.defaultValue == "1.8446744073709552e+19")
+        // Sayılar yine sınıra çekilir.
+        #expect(JSONValue.number(1e19).int64 == .max && JSONValue.number(-1e19).int64 == .min)
+    }
+}
+
 // MARK: - aria2
 
 @Suite struct Aria2MappingTests {
