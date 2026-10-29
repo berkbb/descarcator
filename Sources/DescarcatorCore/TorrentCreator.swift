@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Darwin
+import DescarcatorShared
 import Foundation
 
 /// Dosya ya da klasörden .torrent oluşturma (madde 5). Paketteki `transmission-create` (Transmission 4.1.4'ün aracı,

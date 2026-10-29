@@ -5,7 +5,8 @@ import Testing
 /// Arayüz metinleri yalnızca dil tablolarından gelmelidir (tr/en/ro birebir). Bu bekçi, SwiftUI görünümlerinde
 /// doğrudan yazılmış metni ("Yedekle", "Copy") arar. Simgeler, ayırıcılar ("•", "—") ve yalnızca kod eklemeleri serbesttir.
 @Suite struct HardcodedTextGuardTests {
-    static let sourceFolders = ["Sources/Descarcator"]
+    /// Uygulamanın ve Finder Hızlı Bakış eklentisinin (madde 123) görünümleri.
+    static let sourceFolders = ["Sources/Descarcator", "Sources/DescarcatorQuickLook"]
     /// Her dilde aynı yazılan özel adlar (program ve ürün adları); çevrilmezler.
     static let untranslatableNames: Set<String> = ["aria2", "Transmission", "rclone", "Descarcator"]
 

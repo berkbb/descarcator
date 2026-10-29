@@ -4,7 +4,7 @@
 import os, re, sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(__file__))
-from strings_source import GROUPS, INFO_PLIST, APP_SHORTCUTS, SERVICES_MENU
+from strings_source import GROUPS, INFO_PLIST, QUICK_LOOK_INFO_PLIST, APP_SHORTCUTS, SERVICES_MENU
 
 HEADERS = {
     "tr": "/* Descarcator arayüz metinleri — Türkçe (varsayılan dil). Anahtarlar LKey ile birebir aynıdır. */",
@@ -12,6 +12,8 @@ HEADERS = {
     "ro": "/* Textele interfeței Descarcator — română. Cheile corespund 1:1 cu LKey. */",
 }
 INFO_HEADERS = {"tr": "/* Uygulama Info.plist metinleri */", "en": "/* App Info.plist strings */", "ro": "/* Textele Info.plist ale aplicației */"}
+QUICK_LOOK_INFO_HEADERS = {"tr": "/* Hızlı Bakış eklentisinin Info.plist metinleri */", "en": "/* Quick Look extension Info.plist strings */",
+                           "ro": "/* Textele Info.plist ale extensiei Privire rapidă */"}
 
 def esc(text):
     return text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
@@ -35,6 +37,11 @@ for index, code in enumerate(["tr", "en", "ro"]):
     open(path, "w").write("\n".join(lines) + "\n")
     info = [INFO_HEADERS[code]] + [f'"{k}" = "{esc(v)}";' for k, v in INFO_PLIST[code]]
     open(os.path.join(ROOT, "Resources", f"{code}.lproj", "InfoPlist.strings"), "w").write("\n".join(info) + "\n")
+    # Finder Hızlı Bakış eklentisinin adı (madde 123): eklenti paketinin kendi InfoPlist.strings'i.
+    quick_look = os.path.join(ROOT, "Resources", "QuickLook", f"{code}.lproj", "InfoPlist.strings")
+    os.makedirs(os.path.dirname(quick_look), exist_ok=True)
+    lines = [QUICK_LOOK_INFO_HEADERS[code]] + [f'"{k}" = "{esc(v)}";' for k, v in QUICK_LOOK_INFO_PLIST[code]]
+    open(quick_look, "w").write("\n".join(lines) + "\n")
     # Kestirme cümleleri ve Finder hizmetinin menü adı (madde 6): anahtar İngilizce metindir.
     for name, rows in (("AppShortcuts", APP_SHORTCUTS), ("ServicesMenu", SERVICES_MENU)):
         body = [f"/* {name} */"] + [f'"{esc(row[0])}" = "{esc(row[1 + index])}";' for row in rows]
@@ -56,7 +63,8 @@ for title, rows in GROUPS:
         line += piece
     enum.append(line.rstrip(", "))
 enum.append("}")
-loc = os.path.join(ROOT, "Sources", "DescarcatorCore", "Localization.swift")
+# Uygulama ile Hızlı Bakış eklentisi aynı LKey'i kullanır (madde 123: ortak hedef DescarcatorShared).
+loc = os.path.join(ROOT, "Sources", "DescarcatorShared", "Localization.swift")
 src = open(loc).read()
 start = src.index("/// Tüm arayüz metinlerinin anahtarları.")
 end = src.index("}", src.index("public enum LKey")) + 1

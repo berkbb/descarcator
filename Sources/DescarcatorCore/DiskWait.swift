@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Darwin
+import DescarcatorShared
 import Foundation
 
 // MARK: - Boş alan (madde 67; Copiator'daki gibi)

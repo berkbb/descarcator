@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import DescarcatorShared
 import Foundation
 
 /// Bir torrent dosyasının (ya da torrentin bant genişliğinin) önceliği; Transmission'daki değerler (-1, 0, 1).

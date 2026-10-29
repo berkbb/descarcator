@@ -1,6 +1,7 @@
 #!/bin/bash
 # Descarcator.app paketini derler ve hazırlar (varsayılan: evrensel arm64 + x86_64). Üç motor (aria2c,
-# transmission-daemon, rclone) Contents/MacOS altına konur; eksik olanı önce derlenir ya da doğrulanarak indirilir.
+# transmission-daemon, rclone) Contents/MacOS altına konur; eksik olanı önce derlenir ya da doğrulanarak indirilir. Finder
+# Hızlı Bakış eklentisi (DescarcatorQuickLook.appex) Contents/PlugIns altına konur.
 #
 # Ortam değişkenleri:
 #   CONFIG        debug | release (varsayılan: release)
@@ -30,6 +31,8 @@ fi
 
 echo "▸ Swift paketi derleniyor ($CONFIG, ${ARCHS})…"
 swift build "${BUILD_ARGS[@]}" --product Descarcator
+# Finder Hızlı Bakış eklentisi (madde 123): yalnızca DescarcatorShared'a bağlı ayrı bir yürütülebilir.
+swift build "${BUILD_ARGS[@]}" --product DescarcatorQuickLook
 BIN_DIR="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)"
 
 if [ ! -f "$ROOT/Resources/AppIcon.icns" ]; then
@@ -162,7 +165,28 @@ if grep -E -i 'error|warning' "$INTENTS_WORK/training.log" >&2; then
   exit 1
 fi
 
+# Finder Hızlı Bakış eklentisi (madde 123): .torrent, .metalink ve .meta4 önizlemesi. Eklenti kendi paketinden okur (kum
+# havuzu): uygulamanın dil tabloları ve eklentinin kendi adını taşıyan InfoPlist.strings (Resources/QuickLook) içine
+# kopyalanır. Sürüm uygulamanınkidir (tek kaynak Support/Info.plist). Eklenti uygulamadan önce, aynı kimlikle ve yalnızca
+# Support/QuickLook.entitlements'taki kum havuzu yetkileriyle imzalanır; uygulamanın imzası onu da kapsar.
+echo "▸ Hızlı Bakış eklentisi paketleniyor: DescarcatorQuickLook.appex"
+APPEX="$APP/Contents/PlugIns/DescarcatorQuickLook.appex"
+mkdir -p "$APPEX/Contents/MacOS" "$APPEX/Contents/Resources"
+cp "$BIN_DIR/DescarcatorQuickLook" "$APPEX/Contents/MacOS/DescarcatorQuickLook"
+cp "$ROOT/Support/QuickLook-Info.plist" "$APPEX/Contents/Info.plist"
+for key in CFBundleShortVersionString CFBundleVersion; do
+  value="$(/usr/libexec/PlistBuddy -c "Print :$key" "$ROOT/Support/Info.plist")"
+  /usr/libexec/PlistBuddy -c "Add :$key string $value" "$APPEX/Contents/Info.plist"
+done
+for LPROJ in "$ROOT/Resources/"*.lproj; do
+  LANG_DIR="$APPEX/Contents/Resources/$(basename "$LPROJ")"
+  mkdir -p "$LANG_DIR"
+  cp "$LPROJ/Localizable.strings" "$LANG_DIR/"
+  cp "$ROOT/Resources/QuickLook/$(basename "$LPROJ")/InfoPlist.strings" "$LANG_DIR/"
+done
+codesign "${SIGN_ARGS[@]}" --entitlements "$ROOT/Support/QuickLook.entitlements" "$APPEX"
+
 if [ "$SIGN_IDENTITY" = "-" ]; then echo "▸ Ad-hoc imzalanıyor…"; else echo "▸ İmzalanıyor: $SIGN_IDENTITY"; fi
 codesign "${SIGN_ARGS[@]}" "$APP"
-echo "▸ Mimariler: $(lipo -archs "$APP/Contents/MacOS/Descarcator")"
+echo "▸ Mimariler: $(lipo -archs "$APP/Contents/MacOS/Descarcator") · Hızlı Bakış: $(lipo -archs "$APPEX/Contents/MacOS/DescarcatorQuickLook"), $(du -sh "$APPEX" | cut -f1)"
 echo "✓ Hazır: $APP"

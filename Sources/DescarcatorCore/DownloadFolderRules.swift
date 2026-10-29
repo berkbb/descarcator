@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import DescarcatorShared
 import Foundation
 import UniformTypeIdentifiers
 
@@ -204,62 +205,5 @@ public enum DownloadFolderRules {
     private struct Lenient: Decodable {
         let rule: DownloadFolderRule?
         init(from decoder: Decoder) throws { rule = try? DownloadFolderRule(from: decoder) }
-    }
-}
-
-/// Metalink dosyasındaki dosyalar (madde 71: kural dosya adlarına ve boyutlarına bakar). Metalink 3 (`<files><file
-/// name>`) ve 4 (`<file name>`) aynı biçimde okunur; dış varlıklar çözülmez.
-public enum MetalinkFiles {
-    public struct File: Equatable, Sendable {
-        public var name: String
-        public var length: Int64?
-    }
-
-    public static func parse(_ data: Data) -> [File] {
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
-        let collector = Collector()
-        parser.delegate = collector
-        guard parser.parse() else { return [] }
-        return collector.files
-    }
-
-    private final class Collector: NSObject, XMLParserDelegate {
-        var files: [File] = []
-        private var current: File?
-        private var text = ""
-        private var inSize = false
-
-        func parser(_ parser: XMLParser, didStartElement element: String, namespaceURI: String?, qualifiedName: String?,
-                    attributes: [String: String] = [:]) {
-            switch localName(element) {
-            case "file":
-                current = File(name: attributes["name"] ?? "", length: nil)
-            case "size" where current != nil:
-                inSize = true
-                text = ""
-            default:
-                break
-            }
-        }
-
-        func parser(_ parser: XMLParser, foundCharacters string: String) { if inSize { text += string } }
-
-        func parser(_ parser: XMLParser, didEndElement element: String, namespaceURI: String?, qualifiedName: String?) {
-            switch localName(element) {
-            case "size" where inSize:
-                inSize = false
-                current?.length = Int64(text.trimmingCharacters(in: .whitespacesAndNewlines))
-            case "file":
-                if let current, !current.name.isEmpty { files.append(current) }
-                current = nil
-            default:
-                break
-            }
-        }
-
-        private func localName(_ element: String) -> String {
-            element.split(separator: ":").last.map(String.init) ?? element
-        }
     }
 }

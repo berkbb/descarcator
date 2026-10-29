@@ -387,4 +387,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case folderRuleExtensionsInvalid, folderRuleFolderHelp, folderRuleChooseFolder, folderRuleMoveUp
     case folderRuleMoveDown, folderRuleRemove, addFolderRuleTag, addFolderRuleTagSome, addFolderRuleTagLater
     case addFolderRuleHelpOne, addFolderRuleHelpSome, addFolderRuleHelpLater
+    // Finder Hızlı Bakış eklentisi (madde 123)
+    case qlKindTorrent, qlKindMetalink, qlKindMetalinkVersion, qlFileCount, qlUnknownSizes, qlPrivate, qlPieces
+    case qlPiecesValue, qlCreated, qlCreatedBy, qlInfoHash, qlComment, qlTrackers, qlWebSeeds, qlAddressesHidden
+    case qlMore, qlFiles, qlNoFiles, qlChecksums, qlPieceChecksums, qlMirrors, qlPublished, qlUpdated, qlOrigin
+    case qlGenerator, qlPublisher, qlDeceptiveNames, qlCannotPreview, qlTooLarge, qlUnreadable, qlDamagedTorrent
+    case qlDamagedMetalink
 }

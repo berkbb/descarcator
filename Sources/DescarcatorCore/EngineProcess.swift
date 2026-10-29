@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Darwin
+import DescarcatorShared
 import Foundation
 import Security
 

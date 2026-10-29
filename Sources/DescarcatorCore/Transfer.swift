@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import DescarcatorShared
 import Foundation
 
 /// Uygulamanın içinde gelen üç motor. Her biri ayrı bir süreç olarak çalışır ve yerel (127.0.0.1) RPC ile yönetilir.
@@ -311,17 +312,4 @@ public enum TransferMath {
         guard total > 0 else { return nil }
         return min(1, max(0, Double(done) / Double(total)))
     }
-}
-
-extension Int64 {
-    /// Taşmayan toplama (bkz. .agents/rules/math_rules.md).
-    public func saturatingAdding(_ other: Int64) -> Int64 {
-        let (sum, overflow) = addingReportingOverflow(other)
-        guard overflow else { return sum }
-        return other > 0 ? .max : .min
-    }
-}
-
-extension Sequence where Element == Int64 {
-    public func saturatingSum() -> Int64 { reduce(0) { $0.saturatingAdding($1) } }
 }

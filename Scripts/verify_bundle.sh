@@ -1,6 +1,7 @@
 #!/bin/bash
 # Derlenmiş Descarcator.app paketinin içeriğini denetler: evrensel uygulama ve üç motor, motorların yalnızca macOS
-# sistem kütüphanelerine bağlı olması ve çalışması, lisans ve kaynak dosyaları, dil dosyaları ve imza.
+# sistem kütüphanelerine bağlı olması ve çalışması, lisans ve kaynak dosyaları, dil dosyaları, Finder Hızlı Bakış eklentisi
+# ve imza.
 #
 # Kullanım: verify_bundle.sh [Descarcator.app]   (varsayılan: build/Descarcator.app)
 set -uo pipefail
@@ -152,6 +153,100 @@ for lproj in "${LPROJS[@]}"; do
   [ "$(strings_keys "$APP/Contents/Resources/$lproj/ServicesMenu.strings")" = "$SERVICE_TITLE" ] \
     || fail "$lproj/ServicesMenu.strings hizmetin adını ('$SERVICE_TITLE') çevirmiyor"
 done
+
+# Finder Hızlı Bakış eklentisi (madde 123): evrensel, uygulamayla aynı kimlikle imzalı, yalnızca kum havuzu yetkileri,
+# Hızlı Bakış önizleme uzantı noktası, uygulamanın .torrent, .metalink ve .meta4 için bildirdiği türlerin tam listesi, aynı
+# sürüm, her dilin tablosu ve kendi adı; motor ya da RPC kodu (DescarcatorCore) içermez, yalnızca sistem kütüphanelerine bağlı.
+APPEX="$APP/Contents/PlugIns/DescarcatorQuickLook.appex"
+APPEX_PLIST="$APPEX/Contents/Info.plist"
+APPEX_BINARY="$APPEX/Contents/MacOS/DescarcatorQuickLook"
+appex_value() { /usr/libexec/PlistBuddy -c "Print :$1" "$APPEX_PLIST" 2>/dev/null; }
+app_value() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Contents/Info.plist" 2>/dev/null; }
+plist_items() { sed -n 's/^ *//p' | grep -v '[{}]'; }
+if [ ! -d "$APPEX" ]; then
+  fail "Eksik: Contents/PlugIns/DescarcatorQuickLook.appex (Hızlı Bakış eklentisi)"
+else
+  if [ -x "$APPEX_BINARY" ]; then universal "$APPEX_BINARY"; else fail "Eksik ya da çalıştırılamaz: Hızlı Bakış eklentisinin ikilisi"; fi
+  check_file "$APPEX_PLIST"
+  [ "$(appex_value CFBundlePackageType)" = 'XPC!' ] || fail "Hızlı Bakış eklentisinin paket türü XPC! değil"
+  [ "$(appex_value CFBundleExecutable)" = DescarcatorQuickLook ] || fail "Hızlı Bakış eklentisinin CFBundleExecutable değeri yanlış"
+  [ "$(appex_value CFBundleIdentifier)" = "$(app_value CFBundleIdentifier).QuickLook" ] \
+    || fail "Hızlı Bakış eklentisinin kimliği uygulamanınkinin altında değil ($(appex_value CFBundleIdentifier))"
+  [ "$(appex_value NSExtension:NSExtensionPointIdentifier)" = com.apple.quicklook.preview ] \
+    || fail "Hızlı Bakış eklentisinin NSExtensionPointIdentifier değeri com.apple.quicklook.preview değil"
+  for key in CFBundleShortVersionString CFBundleVersion LSMinimumSystemVersion; do
+    [ -n "$(appex_value "$key")" ] && [ "$(appex_value "$key")" = "$(app_value "$key")" ] \
+      || fail "Hızlı Bakış eklentisinin $key değeri uygulamanınkiyle aynı değil ($(appex_value "$key"))"
+  done
+  PRINCIPAL="$(appex_value NSExtension:NSExtensionPrincipalClass)"
+  if [ -z "$PRINCIPAL" ]; then
+    fail "Hızlı Bakış eklentisinde NSExtensionPrincipalClass yok"
+  elif [ -x "$APPEX_BINARY" ]; then
+    for arch in arm64 x86_64; do
+      grep -qF "_OBJC_CLASS_\$_$PRINCIPAL" <<< "$(nm -arch "$arch" "$APPEX_BINARY" 2>/dev/null)" \
+        || fail "Hızlı Bakış eklentisinin ana sınıfı ($PRINCIPAL) ikilide yok ($arch)"
+    done
+  fi
+  # Önizlenen türler: uygulamanın bildirdiği ya da içe aktardığı türlerden uzantısı torrent, metalink ya da meta4 olanlar,
+  # ne bir eksik ne bir fazla.
+  EXPECTED_TYPES=()
+  for list in UTImportedTypeDeclarations UTExportedTypeDeclarations; do
+    for ((index = 0; ; index++)); do
+      identifier="$(app_value "$list:$index:UTTypeIdentifier")" || break
+      [ -n "$identifier" ] || break
+      extensions="$(app_value "$list:$index:UTTypeTagSpecification:public.filename-extension" | plist_items)"
+      if grep -qxE 'torrent|metalink|meta4' <<< "$extensions"; then EXPECTED_TYPES+=("$identifier"); fi
+    done
+  done
+  for extension in torrent metalink meta4; do
+    covered=0
+    for list in UTImportedTypeDeclarations UTExportedTypeDeclarations; do
+      for ((index = 0; ; index++)); do
+        identifier="$(app_value "$list:$index:UTTypeIdentifier")" || break
+        [ -n "$identifier" ] || break
+        if grep -qx "$extension" <<< "$(app_value "$list:$index:UTTypeTagSpecification:public.filename-extension" | plist_items)"; then
+          covered=1
+        fi
+      done
+    done
+    [ "$covered" = 1 ] || fail "Info.plist .$extension uzantısı için bir tür bildirmiyor"
+  done
+  EXPECTED="$(printf '%s\n' "${EXPECTED_TYPES[@]}" | sort -u)"
+  ACTUAL_LIST="$(appex_value NSExtension:NSExtensionAttributes:QLSupportedContentTypes | plist_items)"
+  [ -n "$EXPECTED" ] && [ "$(sort <<< "$ACTUAL_LIST")" = "$EXPECTED" ] \
+    || fail "QLSupportedContentTypes ($(tr '\n' ' ' <<< "$ACTUAL_LIST")) uygulamanın .torrent/.metalink/.meta4 türleriyle ($(tr '\n' ' ' <<< "$EXPECTED")) aynı değil"
+  # Yetkiler: yalnızca kum havuzu ve kullanıcının seçtiği (Finder'ın verdiği) dosyayı okuma; ağ, başka dosyalar, geçici
+  # istisnalar ya da uygulama grupları yok.
+  ENTITLEMENTS="$(codesign -d --entitlements - --xml "$APPEX" 2>/dev/null | plutil -convert xml1 -o - - 2>/dev/null)"
+  ENTITLEMENT_KEYS="$(sed -n 's:.*<key>\(.*\)</key>.*:\1:p' <<< "$ENTITLEMENTS" | sort | tr '\n' ' ')"
+  [ "$ENTITLEMENT_KEYS" = "com.apple.security.app-sandbox com.apple.security.files.user-selected.read-only " ] \
+    || fail "Hızlı Bakış eklentisinin yetkileri beklenenden farklı: $ENTITLEMENT_KEYS"
+  [ "$(grep -c '<true/>' <<< "$ENTITLEMENTS")" = 2 ] || fail "Hızlı Bakış eklentisinin kum havuzu yetkileri açık değil"
+  codesign --verify --strict "$APPEX" 2>/dev/null || fail "Hızlı Bakış eklentisinin imzası doğrulanamadı"
+  signer() { codesign -dvv "$1" 2>&1 | grep -E '^(Signature|Authority|TeamIdentifier)=' | sort; }
+  [ "$(signer "$APPEX")" = "$(signer "$APP")" ] || fail "Hızlı Bakış eklentisi uygulamayla aynı kimlikle imzalanmamış"
+  if [ -x "$APPEX_BINARY" ]; then
+    while IFS= read -r dep; do
+      [[ "$dep" == /usr/lib/* || "$dep" == /System/Library/Frameworks/* ]] || fail "Hızlı Bakış eklentisi sistem dışı bir kütüphaneye bağlı: $dep"
+    done < <(otool -L -arch all "$APPEX_BINARY" | awk '$0 !~ /:$/ && $1 ~ /^\// { print $1 }' | sort -u)
+    for arch in arm64 x86_64; do
+      [ "$(grep -c '15DescarcatorCore' <<< "$(nm -arch "$arch" "$APPEX_BINARY" 2>/dev/null)")" = 0 ] \
+        || fail "Hızlı Bakış eklentisi DescarcatorCore kodu (motorlar, RPC) içeriyor ($arch)"
+    done
+  fi
+  for LPROJ in "$ROOT/Resources/"*.lproj; do
+    lang="$(basename "$LPROJ")"
+    check_file "$APPEX/Contents/Resources/$lang/Localizable.strings"
+    cmp -s "$LPROJ/Localizable.strings" "$APPEX/Contents/Resources/$lang/Localizable.strings" \
+      || fail "Hızlı Bakış eklentisinin $lang/Localizable.strings dosyası uygulamanınkiyle aynı değil"
+    QL_STRINGS="$APPEX/Contents/Resources/$lang/InfoPlist.strings"
+    check_file "$QL_STRINGS"
+    QL_NAME="$(plutil -extract CFBundleDisplayName raw -o - "$QL_STRINGS" 2>/dev/null || true)"
+    APP_NAME="$(plutil -extract CFBundleDisplayName raw -o - "$APP/Contents/Resources/$lang/InfoPlist.strings" 2>/dev/null || true)"
+    [ -n "$QL_NAME" ] && [ "$QL_NAME" != "$APP_NAME" ] || fail "$lang: Hızlı Bakış eklentisinin adı boş ya da uygulamanınkiyle aynı (\"$QL_NAME\")"
+  done
+  echo "▸ Hızlı Bakış: $(lipo -archs "$APPEX_BINARY" 2>/dev/null) · $(tr '\n' ' ' <<< "$ACTUAL_LIST")· $(du -sk "$APPEX" | cut -f1) KB"
+fi
 
 codesign --verify --deep --strict "$APP" 2>/dev/null || fail "İmza doğrulanamadı"
 

@@ -1510,8 +1510,8 @@ final class AppModel {
         rebuildTransfers(live: Dictionary(uniqueKeysWithValues: transfers.map { ($0.id, $0) }))
     }
 
-    /// .torrent ve .metalink dosyaları küçüktür; daha büyük dosyalar okunmaz.
-    static let maxMetadataFileBytes = 16 << 20
+    /// .torrent ve .metalink dosyaları küçüktür; daha büyük dosyalar okunmaz (Hızlı Bakış eklentisiyle aynı sınır).
+    static let maxMetadataFileBytes = TorrentMetainfo.maxFileBytes
 
     static func readSmallFile(_ url: URL) throws -> Data {
         let size = (try url.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0
