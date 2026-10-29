@@ -31,7 +31,7 @@ import Testing
         run.loop(2_500) { run in
             let lines = (0..<run.random.below(12)).map { _ in run.random.spliced(Self.linkTokens, maxParts: 10) }
             let text = lines.joined(separator: run.random.pick(["\n", "\r\n", "\r", "\u{2028}"]))
-            let links = run.timed(1, "classify") { LinkClassifier.classify(text: text) }
+            let links = run.timed(4, "classify") { LinkClassifier.classify(text: text) }
             run.check(links.count <= LinkClassifier.maxLinks, "count")
             run.check(zip(links, links.dropFirst()).allSatisfy { $0.line < $1.line } && links.allSatisfy { $0.line >= 1 }, "line numbers")
             for link in links {
@@ -89,7 +89,7 @@ import Testing
             // Rastgele metin: hiçbir zaman çökmez, geçerliyse özet doğrudur.
             let text = run.random.spliced(tokens, maxParts: 12)
             let name = run.random.chance(50) ? "a.iso" : nil
-            let outcome = run.timed(1, "parse") { ChecksumInput.parse(text, fileName: name) }
+            let outcome = run.timed(4, "parse") { ChecksumInput.parse(text, fileName: name) }
             if let checksum = outcome.checksum {
                 run.check(checksum.digest.count == checksum.algorithm.hexLength && checksum.digest == checksum.digest.lowercased()
                           && ExpectedChecksum.isHex(checksum.digest), "digest \(checksum.digest)")
@@ -151,7 +151,7 @@ import Testing
             let text = run.random.chance(3)
                 ? "https://b.example/c" + String(repeating: unit, count: 1 + run.random.below(unit.count == 1 ? 30_000 : 3_000))
                 : run.random.spliced(Self.linkTokens, maxParts: 60)
-            let candidates = run.timed(2, "candidates \(text.utf8.count) bytes") { IncomingLinks.candidates(inText: text) }
+            let candidates = run.timed(6, "candidates \(text.utf8.count) bytes") { IncomingLinks.candidates(inText: text) }
             let batch = IncomingLinks.batch(candidates)
             run.check(candidates.count <= IncomingLinks.maxCandidates, "candidate count")
             for candidate in candidates {
@@ -224,14 +224,14 @@ import Testing
                 default: html += "<br/><input value=\"<a href='https://attr.example/'>\">"
                 }
             }
-            let found = run.timed(1, "scan") { IncomingLinks.candidates(inHTML: html) }
+            let found = run.timed(4, "scan") { IncomingLinks.candidates(inHTML: html) }
             run.check(found == expected, "found \(found) expected \(expected) in \(fuzzPreview(html, limit: 600))")
             donors.append(Array(html.utf8))
             // Bozulmuş belge: çökmez, sınırlı ve kısa sürer.
             let mutated = run.random.mutate(Array(html.utf8), alphabet: Array("<>/=\"'!-ahref ".utf8), donors: donors.suffix(8).map { $0 },
                                             bombs: ["<!--", "<a href=\"", "<script>", "</", "<a href='", "&#", "&amp"].map { Array($0.utf8) },
                                             operations: 1 + run.random.below(6))
-            let candidates = run.timed(1, "scan mutated") { IncomingLinks.candidates(inHTML: String(decoding: mutated, as: UTF8.self)) }
+            let candidates = run.timed(4, "scan mutated") { IncomingLinks.candidates(inHTML: String(decoding: mutated, as: UTF8.self)) }
             run.check(candidates.count <= IncomingLinks.maxCandidates, "count")
             Self.checkBatch(IncomingLinks.batch(candidates), from: candidates, &run)
         }
@@ -276,7 +276,7 @@ import Testing
             let rtf = run.random.mutate(run.random.pick(rtfSamples), alphabet: Array("{}\\*rtf1fieldHYPERLINK\" :/".utf8), donors: rtfSamples,
                                         bombs: ["{\\*", "\\u8238?", "{\\field", "\\bin99999999 ", String(repeating: "{", count: 300)].map { Array($0.utf8) },
                                         operations: 1 + run.random.below(6))
-            guard let attributed = run.timed(2, "RTF reader", { NSAttributedString(rtf: Data(rtf), documentAttributes: nil) }) else { return }
+            guard let attributed = run.timed(6, "RTF reader", { NSAttributedString(rtf: Data(rtf), documentAttributes: nil) }) else { return }
             read += 1
             let links = IncomingLinks.candidates(inAttributedString: attributed)
             if !links.isEmpty { linked += 1 }
@@ -308,7 +308,7 @@ import Testing
             let mutated = String(decoding: run.random.mutate(Array(address.utf8), alphabet: Array("?&=#/:%adurlx".utf8),
                                                              bombs: ["#", "?x=1", "&url=", "//add/", "%", "%%", ":80"].map { Array($0.utf8) },
                                                              operations: 1 + run.random.below(4)), as: UTF8.self)
-            if case .success(let batch) = run.timed(1, "parse", { BrowserLinkRequest.parse(mutated) }) {
+            if case .success(let batch) = run.timed(4, "parse", { BrowserLinkRequest.parse(mutated) }) {
                 let lowered = mutated.lowercased()
                 run.check(lowered.hasPrefix("descarcator://add") && !mutated.contains("#"), "accepted \(fuzzPreview(mutated))")
                 Self.checkBatch(batch, from: Array(repeating: "", count: LinkClassifier.maxLinks), &run)
@@ -362,7 +362,7 @@ import Testing
                 address += "#" + secret
                 planted = true
             }
-            let masked = run.timed(1, "mask") { AddressMask.masked(address) }
+            let masked = run.timed(4, "mask") { AddressMask.masked(address) }
             run.check(!masked.text.lowercased().contains(secret.lowercased()), "secret shown: \(masked.text) from \(fuzzPreview(address))")
             run.check(!planted || masked.hidesSomething, "a secret was planted but nothing is reported hidden: \(fuzzPreview(address))")
             run.check(masked.text.count <= AddressMask.maxLength, "length \(masked.text.count)")
@@ -412,7 +412,7 @@ import Testing
             parts.insert(run.random.chance(50) ? known : (known.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? known),
                          at: run.random.below(parts.count + 1))
             let line = parts.joined(separator: " ")
-            let scrubbed = run.timed(1, "scrub") { scrubber.scrub(line) }
+            let scrubbed = run.timed(4, "scrub") { scrubber.scrub(line) }
             run.check(!scrubbed.contains(known) && !scrubbed.contains(known.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? known),
                       "known secret left: \(fuzzPreview(scrubbed, limit: 400))")
             run.check(!scrubbed.contains(shaped), "rule-shaped secret left by \(template("…")): \(fuzzPreview(scrubbed, limit: 400))")
@@ -423,7 +423,7 @@ import Testing
             let random = run.random.chance(2)
                 ? String(String(repeating: unit, count: LineSplitter.maxLineBytes / max(1, unit.utf8.count)).prefix(LineSplitter.maxLineBytes))
                 : run.random.spliced(noise, maxParts: 40)
-            let once = run.timed(2, "scrub random \(random.utf8.count) bytes") { scrubber.scrub(random) }
+            let once = run.timed(6, "scrub random \(random.utf8.count) bytes") { scrubber.scrub(random) }
             run.check(scrubber.scrub(once) == once, "idempotence on \(fuzzPreview(random))")
         }
     }

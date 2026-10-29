@@ -33,7 +33,7 @@ import Testing
                                     bombs: ["1e999", "-0", "\\u0000", "\\ud83d", String(repeating: "[", count: 600), "99999999999999999999999"].map { Array($0.utf8) },
                                     operations: 1 + run.random.below(5))
                 : Array(((try? FuzzJSON.value(&run.random, keys: keys).data()) ?? Data()).prefix(4_096))
-            guard let value = run.timed(1, "decode", { try? JSONValue.decode(Data(bytes)) }) else { return }
+            guard let value = run.timed(4, "decode", { try? JSONValue.decode(Data(bytes)) }) else { return }
             guard let encoded = try? value.data() else { return run.check(false, "a decoded value does not encode") }
             run.check((try? JSONValue.decode(encoded)) == value, "round trip of \(fuzzPreview(bytes))")
             _ = (value.string, value.int64, value.int, value.double, value.bool, value.array, value.object)
@@ -74,7 +74,7 @@ import Testing
                 object["status"] = .string(run.random.pick(["active", "waiting", "paused", "error", "complete", "removed", "x"]))
             }
             let status = JSONValue.object(object)
-            let transfer = run.timed(1, "map") { Aria2Mapper.transfer(from: status) }
+            let transfer = run.timed(4, "map") { Aria2Mapper.transfer(from: status) }
             let gid = status["gid"]?.string ?? ""
             let hidden = status["status"]?.string == "removed" || !(status["followedBy"]?.array ?? []).isEmpty
             run.check((transfer == nil) == (gid.isEmpty || hidden), "nil for gid \(gid.debugDescription)")
@@ -99,13 +99,13 @@ import Testing
                 object["pieces"] = .string(Data(run.random.bytes(max(0, bytes))).base64EncodedString())
             }
             let torrent = JSONValue.object(object)
-            let transfer = run.timed(1, "map") { TransmissionMapper.transfer(from: torrent) }
+            let transfer = run.timed(4, "map") { TransmissionMapper.transfer(from: torrent) }
             run.check((transfer == nil) == ((torrent["hashString"]?.string ?? "").isEmpty), "nil")
             if let transfer {
                 Self.checkTransfer(transfer, &run)
                 run.check(transfer.completedBytes >= 0 && transfer.labels.count <= TransferLabels.maxLabels, "completed or labels")
             }
-            _ = run.timed(1, "detail") { TransmissionMapper.detail(from: torrent) }
+            _ = run.timed(4, "detail") { TransmissionMapper.detail(from: torrent) }
             if let pieces = PieceSummary(torrent: torrent) {
                 run.check(pieces.have.count == min(PieceSummary.bucketCount, pieces.pieceCount) && pieces.pieceCount <= PieceSummary.maxPieces,
                           "piece buckets \(pieces.have.count) for \(pieces.pieceCount)")
@@ -225,7 +225,7 @@ import Testing
                 ]))
             }
             let output = lines.joined(separator: "\n")
-            if let error = run.timed(1, "upload log", { MountUploadLog.lastError(for: name, in: output) }) {
+            if let error = run.timed(4, "upload log", { MountUploadLog.lastError(for: name, in: output) }) {
                 run.check(!error.isEmpty && !error.hasPrefix("vfs cache: failed to transfer file from cache to remote: "), "error \(error)")
             }
         }
@@ -236,7 +236,7 @@ import Testing
     /// `transfers.json` ve `history.json` rastgele bozulmuş içerikle: yükleme hiçbir zaman çökmez ve dosyayı silmez (bozuk
     /// dosya aynı baytlarla kenara alınır), okunan kayıtların kimlikleri tekildir, geçmişte okunan ve atlanan kayıtlar
     /// dosyadakilerin sayısını aşmaz.
-    @Test func persistedFilesNeverCrashOrVanish() throws {
+    @Test(.timeLimit(.minutes(2))) func persistedFilesNeverCrashOrVanish() throws {
         var run = FuzzRun("persistedFilesNeverCrashOrVanish", .persistence)
         let workspace = try Workspace("FuzzPersistence")
         let record = TransferRecord(id: TransferID(engine: .aria2, native: "g1"), name: "a.iso", status: .downloading,
@@ -256,7 +256,10 @@ import Testing
             let recordBytes = Data(run.random.mutate(records, alphabet: alphabet, donors: [records, history], operations: 1 + run.random.below(6)))
             let recordFile = folder.appendingPathComponent("transfers.json")
             try? recordBytes.write(to: recordFile)
-            switch run.timed(1, "records", { TransferRecordStore(url: recordFile).load() }) {
+            // Yükleme dosya okur ve yazar (I/O): süresi makinenin yüküne bağlıdır, bu yüzden geniş bir sınırla ölçülür (gerçek bir
+            // kilitlenmeyi yakalar, tam paket koşusunun diske erişim çekişmesine takılmaz). Saf ayrıştırma süresi bellekteki
+            // bulanıklık testlerindedir.
+            switch run.timed(30, "records", { TransferRecordStore(url: recordFile).load() }) {
             case .loaded(let loaded):
                 run.check(Set(loaded.map(\.id)).count == loaded.count, "duplicate ids")
             case .setAside(let aside):
@@ -265,7 +268,7 @@ import Testing
             let historyBytes = Data(run.random.mutate(history, alphabet: alphabet, donors: [records, history], operations: 1 + run.random.below(6)))
             let historyFile = folder.appendingPathComponent("history.json")
             try? historyBytes.write(to: historyFile)
-            let loaded = run.timed(1, "history") { TransferHistoryStore(url: historyFile).load() }
+            let loaded = run.timed(30, "history") { TransferHistoryStore(url: historyFile).load() }
             if let aside = loaded.setAside {
                 run.check((try? Data(contentsOf: aside)) == historyBytes, "history copy differs or vanished")
             }

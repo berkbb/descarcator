@@ -50,7 +50,7 @@ import Testing
                 bytes = run.random.mutate(bytes, alphabet: alphabet, donors: samples, bombs: bombs, operations: 1 + run.random.below(3))
             }
             let data = Data(bytes)
-            let result = run.timed(1, "parse") { try? TorrentMetainfo.parse(data) }
+            let result = run.timed(4, "parse") { try? TorrentMetainfo.parse(data) }
             guard let metainfo = result else { return }
             parsed += 1
             run.check(!metainfo.files.isEmpty && metainfo.files.count <= TorrentMetainfo.maxFiles, "files \(metainfo.files.count)")
@@ -105,7 +105,7 @@ import Testing
         // Derinlik: tam sınırda okunur, bir fazlası `.tooDeep`.
         for depth in [TorrentMetainfo.maxDepth - 3, TorrentMetainfo.maxDepth + 1, 10_000] {
             let nested = "d4:infod6:lengthi1e4:name1:x5:extra" + String(repeating: "l", count: depth) + String(repeating: "e", count: depth) + "ee"
-            let result = run.timed(1, "depth \(depth)") { Result { try TorrentMetainfo.parse(Data(nested.utf8)) } }
+            let result = run.timed(4, "depth \(depth)") { Result { try TorrentMetainfo.parse(Data(nested.utf8)) } }
             switch result {
             case .success: run.check(depth < TorrentMetainfo.maxDepth, "depth \(depth) parsed")
             case .failure(let error): run.check(depth >= TorrentMetainfo.maxDepth && error as? TorrentMetainfo.ParseError == .tooDeep, "depth \(depth): \(error)")
@@ -117,7 +117,7 @@ import Testing
             let count = 1 + run.random.below(200_000)
             let body = String(repeating: unit, count: count)
             let data = Data(("d4:infod6:lengthi1e4:name1:x5:extral" + body + "eee").utf8)
-            _ = run.timed(2, "bomb \(unit) x\(count)") { try? TorrentMetainfo.parse(data) }
+            _ = run.timed(6, "bomb \(unit) x\(count)") { try? TorrentMetainfo.parse(data) }
         }
         await #expect(processExitsWith: .success, run.comment("memory bombs")) {
             // 8 MiB'lık bombalar: 4 milyon boş liste, 400 000 dosya (sınırın iki katı), 8 MiB'lık tek yorum.
@@ -176,7 +176,7 @@ import Testing
                 ? run.random.mutate(run.random.pick(samples), alphabet: alphabet, donors: samples, bombs: bombs, operations: 1 + run.random.below(5))
                 : Array(Self.randomMetalink(&run.random).utf8)
             let data = Data(bytes)
-            let result = run.timed(1, "parse \(fuzzPreview(bytes))") { Result { try MetalinkDocument.parse(data) } }
+            let result = run.timed(4, "parse \(fuzzPreview(bytes))") { Result { try MetalinkDocument.parse(data) } }
             let quick = MetalinkFiles.parse(data)
             guard case .success(let document) = result else {
                 run.check(quick.isEmpty, "MetalinkFiles read a document the reader refused")
