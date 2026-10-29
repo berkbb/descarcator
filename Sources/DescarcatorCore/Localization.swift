@@ -365,6 +365,20 @@ public enum LKey: String, CaseIterable, Sendable {
     // Arşivler
     case menuOpenInApp, menuExtractHereWithApp, settingsExtractArchives, settingsExtractArchivesNote
     case toastArchiveAppFailed, toastArchiveServiceFailed
+    // Aktarım geçmişi (madde 72)
+    case menuTransferHistory, transferHistorySearchPrompt, transferHistoryFilterAll, transferHistoryResultCompleted
+    case transferHistoryResultFailed, transferHistoryResultStopped, transferHistoryResultRemoved
+    case transferHistoryResultOther, transferHistoryColumnName, transferHistoryColumnResult, transferHistoryColumnSize
+    case transferHistoryColumnDuration, transferHistoryColumnSpeed, transferHistoryColumnSource
+    case transferHistoryColumnEnded, transferHistoryShowInFinder, transferHistoryRemoveEntry, transferHistoryClear
+    case transferHistoryClearTitle, transferHistoryClearMessage, transferHistoryClearButton, transferHistoryEmptyTitle
+    case transferHistoryEmptyMessage, transferHistoryNoMatchesTitle, transferHistoryNoMatchesMessage
+    case transferHistoryEntryCount, transferHistoryKeep, transferHistoryNote, transferHistoryOffNote
+    case transferHistoryRemovedOn, transferHistoryDataTrashed, transferHistoryStartedOn
+    case transferHistoryFailureChecksum, transferHistoryFailureDiskFull, transferHistoryFailureDiskWrite
+    case transferHistoryFailureMissing, transferHistoryFailureEngine, transferHistoryKindLink
+    case transferHistoryKindTorrent, transferHistoryKindServer, transferHistoryKindSync, transferHistoryUpload
+    case transferHistoryFileSetAside
     // İndirme klasörü kuralları
     case settingsFolderRules, settingsFolderRulesEnabled, settingsFolderRulesEmpty, settingsFolderRulesAdd
     case settingsFolderRulesNote, folderRuleKindVideo, folderRuleKindAudio, folderRuleKindImage, folderRuleKindArchive

@@ -61,6 +61,16 @@ struct DescarcatorApp: App {
         .restorationBehavior(.disabled)
         .commandsRemoved()
 
+        // Aktarım geçmişi (madde 72): biten, hata veren, durdurulan ve kaldırılan aktarımlar.
+        Window(settings.t(.menuTransferHistory), id: WindowID.transferHistory) {
+            TransferHistoryView(model: model)
+                .environment(settings)
+                .frame(minWidth: TransferHistoryView.minWidth, minHeight: TransferHistoryView.minHeight)
+        }
+        .defaultSize(TransferHistoryView.defaultSize)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         Settings {
             SettingsView()
                 .environment(model)
@@ -365,6 +375,9 @@ struct AppCommands: Commands {
                 .keyboardShortcut("l", modifiers: [.command, .option])
             Button(settings.t(.menuAppLog)) { openWindow(id: WindowID.appLog) }
                 .keyboardShortcut("l", modifiers: [.command, .option, .shift])
+            // ⇧⌘H (madde 72): ⌘H ve ⌥⌘H macOS'in Gizle komutlarıdır, ⌘Y Bağlantıyı Kes'tir.
+            Button(settings.t(.menuTransferHistory)) { openWindow(id: WindowID.transferHistory) }
+                .keyboardShortcut("h", modifiers: [.command, .shift])
             Divider()
         }
 

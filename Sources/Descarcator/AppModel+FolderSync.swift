@@ -256,6 +256,8 @@ extension AppModel {
                 pair.lastError = nil
             }
             notify(title: settings.t(.notifySyncedTitle), body: OpenSafety.visibleName(record.name) + "\n" + summaryText(summary), id: id)
+            // Geçmiş (madde 72): eşitlemenin her çalışması bir kayıttır.
+            if let finished = records[id] { recordHistory(finished, result: .completed) }
         } else {
             let message = syncErrorMessage(SyncRunError(message: status.error ?? "", output: output), pair: syncPair(run.pairID))
             records[id]?.status = .failed

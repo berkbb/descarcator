@@ -262,6 +262,18 @@ final class AppModel {
     /// Açılış anı: bundan sonra eklenen aktarımlar ilk görülüşlerinde baştan sayılır.
     @ObservationIgnored var launchedAt = Date()
 
+    // MARK: Aktarım geçmişi (madde 72)
+    /// Biten, hata veren, durdurulan ve kaldırılan aktarımlar (`history.json`; Pencere › Aktarım Geçmişi).
+    var transferHistory: [TransferHistoryEntry] = []
+    /// Geçmişin en çok kayıt sayısı (testler küçültür).
+    @ObservationIgnored var historyCapacity = TransferHistory.capacity
+    @ObservationIgnored var historyDirty = false
+    @ObservationIgnored var historySavedAt = Date.distantPast
+    @ObservationIgnored var loggedHistoryTrim = false
+    @ObservationIgnored var loggedHistorySaveFailure = false
+    /// Veri taşıma süresinin son eklendiği yenileme.
+    @ObservationIgnored var lastActiveTick: Date?
+
     // MARK: Aktarımlar
     private(set) var transfers: [Transfer] = []
     @ObservationIgnored var records: [TransferID: TransferRecord] = [:]
@@ -615,6 +627,8 @@ final class AppModel {
         case .setAside(let url):
             alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.errorStoreCorrupt, url.lastPathComponent))
         }
+        // Aktarım geçmişi (madde 72).
+        loadHistory()
         // rclone işleri motorla birlikte kaybolur: kapanırken süren aktarımlar sürdürülmeyi bekler.
         for (id, record) in records where id.engine == .rclone && record.status.isActive {
             records[id]?.status = .paused
@@ -835,6 +849,7 @@ final class AppModel {
         if stoppedJobs > 0 { appLog.info(.app, "Quit: \(stoppedJobs) rclone job(s) stopped in \(AppLog.milliseconds(since: jobsStarted)) ms") }
         saveRecords(force: true)
         saveStatistics(force: true)
+        saveHistory(force: true)
         // Uyku engeli beklemeden ve duyurmadan bırakılır (motorlar dururken Mac'in uyanık kalması gerekmez).
         stopSleepGuardForQuit()
         settings.lastConnectionShown = isBrowsingRemote
@@ -889,6 +904,8 @@ final class AppModel {
         updateSpeedSchedule()
         // Bağlama tablosu (madde 67): birleştirme hata veren aktarımın diskine bakar.
         refreshDiskMounts()
+        // Geçmişin süresi (madde 72): önceki yenilemeden bu yana veri taşıyanlar.
+        creditActiveTime()
 
         if engineStates[.aria2]?.isRunning == true, let client = await aria2.client {
             if let statuses = try? await client.statuses() {
@@ -931,6 +948,7 @@ final class AppModel {
         await refreshVolumes()
         saveRecords()
         saveStatistics()
+        saveHistory()
         updateActivity()
     }
 
@@ -980,7 +998,7 @@ final class AppModel {
             if record.status == .failed, previous.status != .failed {
                 // Özet uymadı (madde 69): dosya yerinde, karantinada kalır, açılmaz; aria2 onu oturumdan yeniden başlatmaz.
                 if id.engine == .aria2, transfer.noteKey == .checksumMismatch { checksumMismatched(&record, transfer: transfer) }
-                notifyFailure(record)
+                notifyFailure(record, diskProblem: transfer.diskProblem)
             }
             // Yalnızca bu oturumda bitmemiş görülen torrent: önceden bitmiş ve öyle bırakılmış torrentler listede kalır.
             if transfer.seedLimitReached, transfer.status == .completed, previous.status != .completed, previous.status != .stopped,
@@ -1112,6 +1130,8 @@ final class AppModel {
         if !record.notified {
             record.notified = true
             logTransferFinished(record)
+            // Geçmiş (madde 72): bir kez, bildirimle birlikte (gönderimin durup başlaması yeni kayıt değildir).
+            recordHistory(record, result: .completed)
             // Bitiş sesi (madde 24) indirmelerde; yüklemeler sessiz bildirilir.
             // Aç ve Finder'da Göster (madde 68) yalnızca indirmelerde: yüklemenin bu Mac'te açılacak yeni bir öğesi yok.
             notify(title: settings.t(record.direction == .upload ? .notifyUploadedTitle : .notifyFinishedTitle),
@@ -1122,8 +1142,10 @@ final class AppModel {
         if settings.verifyAfterDownload, shouldVerify(record) { startVerification(&record) }
     }
 
-    func notifyFailure(_ record: TransferRecord) {
+    /// - Parameter diskProblem: Motorun bildirdiği disk sorunu (geçmişteki hata türü için; aria2 bunu iletide değil kodda verir).
+    func notifyFailure(_ record: TransferRecord, diskProblem: DiskProblem? = nil) {
         logTransferFailed(record)
+        recordHistory(record, result: .failed, failure: TransferHistory.failure(of: record, problem: diskProblem))
         // Yeniden Dene (madde 68) yalnızca satırın da Yeniden Dene gösterdiği aktarımlarda; tıklanınca yeniden denetlenir.
         let retryable = record.status == .failed && Self.canResume(record.transfer)
         notify(title: settings.t(.notifyFailedTitle), body: OpenSafety.visibleName(record.name), id: record.id,
@@ -1678,6 +1700,7 @@ final class AppModel {
         record.volume = old.volume
         removedTransfers.insert(transfer.id)
         if selection.remove(transfer.id) != nil { selection.insert(record.id) }
+        rekeyHistory(from: transfer.id, to: record.id)
         insertRecord(record)
     }
 
@@ -1786,10 +1809,13 @@ final class AppModel {
             var trashProblems = 0
             for transfer in chosen {
                 await detachFromEngine(transfer)
-                if trashData, !moveDownloadedDataToTrash(transfer) { trashProblems += 1 }
+                let trashed = trashData && moveDownloadedDataToTrash(transfer)
+                if trashData, !trashed { trashProblems += 1 }
+                recordRemovalInHistory(transfer.id, dataTrashed: trashed)
                 records[transfer.id] = nil
                 selection.remove(transfer.id)
             }
+            saveHistory(force: true)
             recordsDirty = true
             saveRecords(force: true)
             if trashProblems > 0 { showToast(settings.t(.toastTrashFailed, trashProblems), systemImage: "exclamationmark.triangle") }
@@ -1916,9 +1942,12 @@ final class AppModel {
             var trashProblems = 0
             for transfer in chosen {
                 await detachFromEngine(transfer)
-                if trashData, !moveDownloadedDataToTrash(transfer) { trashProblems += 1 }
+                let trashed = trashData && moveDownloadedDataToTrash(transfer)
+                if trashData, !trashed { trashProblems += 1 }
+                if let record = records[transfer.id] { recordHistory(record, result: .stopped, dataTrashed: trashed) }
             }
             saveRecords(force: true)
+            saveHistory(force: true)
             if trashProblems > 0 { showToast(settings.t(.toastTrashFailed, trashProblems), systemImage: "exclamationmark.triangle") }
             await refresh()
         }
@@ -3088,4 +3117,6 @@ enum WindowID {
     static let messageLog = "messageLog"
     /// Uygulama Günlüğü (uygulamanın kendi olayları; Arhivar'dan uyarlandı).
     static let appLog = "appLog"
+    /// Aktarım geçmişi (madde 72).
+    static let transferHistory = "transferHistory"
 }

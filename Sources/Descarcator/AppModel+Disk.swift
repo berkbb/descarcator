@@ -422,6 +422,7 @@ extension AppModel {
                 removedTransfers.insert(id)
                 records[id] = nil
                 if selection.remove(id) != nil { selection.insert(moved.id) }
+                rekeyHistory(from: id, to: moved.id)
                 insertRecord(moved)
                 if await !mustWaitForFolderAccess(moved.transfer) {
                     // Yeni klasör için aria2 kum havuzu genişletilerek yeniden başlatılmış olabilir (yeni kapı ve gizli

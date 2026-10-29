@@ -141,6 +141,7 @@ final class AppSettings {
         static let extractArchivesWhenDone = "extractArchivesWhenDone"
         static let folderRulesEnabled = "folderRulesEnabled"
         static let folderRules = "folderRules"
+        static let keepTransferHistory = "keepTransferHistory"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, showDockSpeed, showMenuBarSpeed, preventSleep,
             keepDisplayAwake, confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -157,7 +158,7 @@ final class AppSettings {
             aria2ConnectTimeout, aria2Timeout, aria2MaxTries, aria2RetryWait, rcloneConnectTimeout, rcloneTimeout, rcloneRetries,
             rcloneLowLevelRetries, rcloneRetrySleep, verboseEngineLogs, labelGroups, transferSortKey, transferSortAscending,
             compactRows, showPieceBar, watchFolderPath, trashAddedTorrentFiles, verifyAfterDownload, finishSound,
-            extractArchivesWhenDone, folderRulesEnabled, folderRules,
+            extractArchivesWhenDone, folderRulesEnabled, folderRules, keepTransferHistory,
         ]
     }
 
@@ -259,6 +260,9 @@ final class AppSettings {
     /// İndirme klasörü kuralları (madde 71; varsayılan kapalı, kural yok): dosya türüne ya da uzantısına göre varsayılan
     /// klasörün yerine geçen klasör. Kurallar ayarlar sıfırlanınca kalır (etiket grupları gibi), yalnızca kapanır.
     var folderRulesEnabled: Bool { didSet { defaults.set(folderRulesEnabled, forKey: Key.folderRulesEnabled) } }
+    /// Aktarım geçmişi (madde 72; varsayılan açık): kapalıyken geçmişe hiçbir şey yazılmaz, var olan geçmiş görülür ve
+    /// temizlenebilir.
+    var keepTransferHistory: Bool { didSet { defaults.set(keepTransferHistory, forKey: Key.keepTransferHistory) } }
     var folderRules: [DownloadFolderRule] { didSet { defaults.set(DownloadFolderRules.encode(folderRules), forKey: Key.folderRules) } }
     /// Eklemelerde uygulanan kurallar: ayar kapalıyken hiçbiri.
     var activeFolderRules: [DownloadFolderRule] { folderRulesEnabled ? folderRules : [] }
@@ -475,6 +479,7 @@ final class AppSettings {
         extractArchivesWhenDone = defaults.object(forKey: Key.extractArchivesWhenDone) as? Bool ?? false
         folderRulesEnabled = defaults.object(forKey: Key.folderRulesEnabled) as? Bool ?? false
         folderRules = DownloadFolderRules.decode(defaults.data(forKey: Key.folderRules))
+        keepTransferHistory = defaults.object(forKey: Key.keepTransferHistory) as? Bool ?? true
         func stored(_ key: String, _ fallback: Int, _ range: ClosedRange<Int>) -> Int { Self.clamp(defaults.object(forKey: key) as? Int ?? fallback, range) }
         aria2ConnectTimeout = stored(Key.aria2ConnectTimeout, Aria2Timeouts.standard.connectTimeout, Aria2Timeouts.connectTimeoutRange)
         aria2Timeout = stored(Key.aria2Timeout, Aria2Timeouts.standard.timeout, Aria2Timeouts.timeoutRange)
@@ -639,6 +644,7 @@ final class AppSettings {
         finishSound = false
         extractArchivesWhenDone = false
         folderRulesEnabled = false
+        keepTransferHistory = true
         // Bağlı birimlerin listesi (`mountedVolumes`) ve son bağlantı silinmez: birimler hâlâ bağlı olabilir; liste
         // kaldırılınca ve çıkışta güncellenir.
         // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.

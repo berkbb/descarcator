@@ -155,7 +155,7 @@ import Testing
         #expect(decoded[1].kind == .audio && decoded[1].isEnabled && decoded[1].folder == "/k/Music")
         #expect(decoded[2].usesExtensions && decoded[2].isEnabled && decoded[2].folder == "/k/x")
         // Bu sürüm kaydederken bilinmeyen türü silmez.
-        let again = DownloadFolderRules.decode(try #require(DownloadFolderRules.encode(decoded)))
+        let again = DownloadFolderRules.decode(DownloadFolderRules.encode(decoded))
         #expect(again.first?.kindName == "hologram")
     }
 

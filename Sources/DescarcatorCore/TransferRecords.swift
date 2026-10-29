@@ -57,6 +57,9 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     /// "Arşivleri indirme bitince çıkar" (madde 70) bu indirme için bir kez kararlaştırıldı (çıkarıldı ya da atlandı):
     /// yeniden açılışta ve sonraki yenilemelerde bir daha çıkarılmaz.
     public var archiveHandled: Bool
+    /// Uygulamanın gördüğü veri taşıma süresi (madde 72; saniye): indirirken, gönderirken ya da magnet bilgisi alınırken
+    /// geçen yenileme aralıkları. Geçmişin süresi ve ortalama hızı buna göre hesaplanır; eski kayıtlarda 0.
+    public var activeSeconds: Double
 
     public init(id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,
                 source: String? = nil, directory: String? = nil, localPath: String? = nil, totalBytes: Int64? = nil,
@@ -68,6 +71,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         self.labels = TransferLabels.normalized(labels)
         self.expectedChecksum = expectedChecksum
         archiveHandled = false
+        activeSeconds = 0
         verification = nil
         verificationAttempts = 0
         volume = nil
@@ -101,7 +105,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         case id, name, status, direction, source, directory, localPath, totalBytes, completedBytes, addedAt, finishedAt
         case errorMessage, note, quarantined, notified, sawIncomplete, rclone, openWhenDone, staysPausedAfterFolderAccess, nameCheck
         case queueOrder, finalDirectory, syncSummary, labels, verification, verificationAttempts, volume, diskWait, expectedChecksum
-        case archiveHandled
+        case archiveHandled, activeSeconds
     }
 
     /// Eksik ya da bilinmeyen alanlar varsayılanlarla okunur (geriye dönük uyumluluk).
@@ -139,6 +143,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         // Bilinmeyen tür ya da bozuk özet (daha yeni bir sürüm): yok sayılır.
         expectedChecksum = (try? container.decodeIfPresent(ExpectedChecksum.self, forKey: .expectedChecksum)) ?? nil
         archiveHandled = (try? container.decodeIfPresent(Bool.self, forKey: .archiveHandled)) ?? false
+        activeSeconds = (try? container.decodeIfPresent(Double.self, forKey: .activeSeconds)).flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 0
         // Bekleme durumu ile nedeni birlikte tutarlıdır: nedeni okunamayan bekleme duraklatılmış sayılır (hiçbir şey
         // kendiliğinden başlamaz), bekleme durumu olmayan kaydın nedeni atılır.
         if status == .waitingForDisk, diskWait == nil { status = .paused }
