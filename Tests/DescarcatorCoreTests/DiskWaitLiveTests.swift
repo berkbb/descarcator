@@ -24,7 +24,8 @@ extension TorrentLiveTests {
             try workspace.write("seeder/downloads/film.bin", payload)
             _ = try await seeder.client.add(metainfo: torrent, directory: seeder.downloads)
             #expect(await eventually { (try? await seeder.client.torrents())?.compactMap(TransmissionMapper.transfer).first?.status == .seeding })
-            try await seeder.client.setSession(["speed-limit-up": 300, "speed-limit-up-enabled": true])
+            // Yavaş gönderim: yük altında indirme disk çıkarılmadan bitmesin (2026-10-29: bir kez "seeding" görüldü).
+            try await seeder.client.setSession(["speed-limit-up": 150, "speed-limit-up-enabled": true])
             try LocalPeers.introduce(peerPort: seeder.peerPort, hash: hash, configDirectory: leecher.configDirectory)
             let target = try #require(disk.mountPoint).appendingPathComponent("dl", isDirectory: true)
             try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
@@ -38,18 +39,27 @@ extension TorrentLiveTests {
             #expect(await eventually(timeout: 20) { (try? await raw())?["error"]?.int == 3 })
             let ejected = try await raw()
             #expect(ejected["status"]?.int == 0)
-            #expect(ejected["errorString"]?.string == "Couldn't get 'film.bin': Permission denied (13)")
+            // Transmission hatayı diske yazarken (G/Ç hatası) ya da dosyayı /Volumes altında yeniden açarken (izin) görür;
+            // hangisinin önce geldiği zamanlamaya bağlıdır (tam koşularda ikisi de ölçüldü, 2026-10-29). İkisi de yazma hatasıdır.
+            let ejectedText = ejected["errorString"]?.string ?? ""
+            #expect(["Couldn't get 'film.bin': Permission denied (13)", "Input/output error"].contains(ejectedText), "\(ejectedText)")
             let ejectedTransfer = try await mapped()
             #expect(ejectedTransfer.status == .failed && ejectedTransfer.diskProblem == .writeFailed)
 
             // Disk geri geldi: yalnızca başlatmak yetmez ("No data found!"), doğrulayıp başlatmak sürer.
             try disk.attach()
             try await leecher.client.start([hash])
-            try? await Task.sleep(for: .seconds(2))
-            let restarted = try await raw()
-            #expect(restarted["error"]?.int == 3)
-            #expect(restarted["errorString"]?.string?.hasPrefix("No data found! Ensure your drives are connected") == true)
-            #expect(try await mapped().diskProblem == .writeFailed)
+            // Yalnızca başlatılınca Transmission veriyi bulamaz ("No data found!"). G/Ç hatasıyla duran torrentte dosya diskte
+            // kaldığı için bazen hatasız sürer; ikisinde de doğrulayıp başlatmak kaldığı yerden bitirir.
+            let noData = await eventually(timeout: 20) {
+                (try? await raw())?["errorString"]?.string?.hasPrefix("No data found! Ensure your drives are connected") == true
+            }
+            if noData {
+                #expect(try await raw()["error"]?.int == 3)
+                #expect(try await mapped().diskProblem == .writeFailed)
+            } else {
+                #expect(ejectedText == "Input/output error", "yalnızca G/Ç hatasından sonra hatasız sürebilir")
+            }
             try await seeder.client.setSession(["speed-limit-up-enabled": false])
             try await leecher.client.verify([hash])
             try await leecher.client.start([hash])
