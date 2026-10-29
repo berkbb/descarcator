@@ -95,6 +95,42 @@ final class AppTestDiskImage: @unchecked Sendable {
 
 /// Madde 67, gerçek motorlarla: çıkarılan ve dolan hedef disk.
 extension AppModelTests {
+    /// Madde 87, gerçek rclone ile: sunucudaki dosyanın adı "No space left on device.bin" ve yazılamayan (salt okunur) bir
+    /// klasöre indirilir; rclone'un hatası adı da taşır. Yalnızca hata kısmı okunur: bol yerli diskte aktarım "yer bekliyor"
+    /// olmaz (eskiden olurdu, sürer, yeniden hata verir ve dönerdi), hata verir; geçmiş "disk dolu" değil "yazılamadı" der.
+    @Test func aFileNamedLikeAFullDiskNeverWaitsForSpace() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        // Başlangıç diskinde 500 GB boş (sınama gerçek diskin dolu olup olmamasına bağlı değil).
+        model.diskProbe = FakeDiskProbe()
+        await model.launch()
+        let server = fixture.root.appendingPathComponent("sunucu", isDirectory: true)
+        try FileManager.default.createDirectory(at: server, withIntermediateDirectories: true)
+        let name = "No space left on device.bin"
+        try Data(repeating: 5, count: 200_000).write(to: server.appendingPathComponent(name))
+        let client = try #require(await model.rclone.client)
+        try await client.createRemote(name: "sunucu", type: "alias", parameters: ["remote": server.path])
+        await model.refreshRemotes()
+        model.sidebarSelection = .remote("sunucu")
+        model.selectRemote("sunucu")
+        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.map(\.name) == [name] })
+        let locked = fixture.root.appendingPathComponent("salt okunur", isDirectory: true)
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        #expect(chmod(locked.path, 0o555) == 0)
+        defer { chmod(locked.path, 0o755) }
+
+        model.download(try #require(model.browser?.entries), to: locked)
+        #expect(await waitUntil(model, timeout: 60) { model.transfers.first.map { $0.status == .failed || $0.status == .waitingForDisk } == true })
+        let transfer = try #require(model.transfers.first)
+        #expect(transfer.status == .failed && transfer.diskWait == nil, "\(transfer.status) \(String(describing: transfer.diskWait))")
+        let message = model.records[transfer.id]?.errorMessage ?? ""
+        #expect(message.contains(name) && message.hasSuffix(": permission denied"), "\(message)")
+        #expect(DiskProblem.rclone(message: message) == .writeFailed)
+        #expect(model.transferHistory.filter { $0.transferID == transfer.id.description }.map(\.failure) == [.diskWrite])
+        #expect(!FileManager.default.fileExists(atPath: locked.appendingPathComponent(name).path))
+    }
+
     /// aria2 ve rclone indirmeleri: disk çıkarılınca (sahte bağlama tablosu, gerçek motorlar) bekler ve motorda durur;
     /// uygulama disk yokken yeniden açılınca hatalı değil bekliyor görünür; disk gelince kaldıkları yerden biter.
     @Test func downloadsWaitForAnEjectedDiskAcrossARelaunchAndFinish() async throws {

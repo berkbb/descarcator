@@ -199,12 +199,42 @@ public enum DiskProblem: String, Sendable, Equatable {
         }
     }
 
-    /// Transmission'ın yerel hatasından (`error` 3) ve rclone'un iş hatasından: metin `strerror` iletilerini taşır.
-    /// Transmission 4.1.4'te doğrulandı: disk dolunca "No space left on device"; indirirken disk çıkarılınca "Couldn't get
-    /// '<dosya>': Permission denied (13)"; disk geri gelip yalnızca başlatılınca "No data found! Ensure your drives are
-    /// connected…"; gönderirken disk çıkarılıp doğrulanınca "Paused torrent as no data was found! …".
-    public static func from(message: String?) -> DiskProblem? {
-        guard let text = message?.lowercased(), !text.isEmpty else { return nil }
+    /// Transmission'ın yerel hatasından (`error` 3). Yalnızca hata kısmı okunur, dosya adları hiç okunmaz (madde 87: adı "No
+    /// space left on device.bin" olan bir dosya diski dolu gösterirdi): adı tırnak içinde veren iletilerde son "': "
+    /// ayracından sonrası ("Couldn't get '<dosya>': Permission denied (13)" → "Permission denied (13)"; adın kendisinde
+    /// "': " olsa da son ayraç hatanın başıdır, `strerror` metni tırnak taşımaz), adı vermeyen sabit iletilerde iletinin
+    /// tamamı. Transmission 4.1.4'te doğrulandı: disk dolunca "No space left on device"; indirirken disk çıkarılınca
+    /// "Couldn't get '<dosya>': Permission denied (13)" ya da "Input/output error"; disk geri gelip yalnızca başlatılınca "No
+    /// data found! Ensure your drives are connected…"; gönderirken disk çıkarılıp doğrulanınca "Paused torrent as no data was
+    /// found! …".
+    public static func transmission(message: String?) -> DiskProblem? {
+        guard let message else { return nil }
+        return classify(message.range(of: "': ", options: .backwards).map { String(message[$0.upperBound...]) } ?? message)
+    }
+
+    /// rclone'un iş hatasından: yalnızca son ": " ayracından sonrası (madde 87; önündeki yol dosya ve klasör adlarını taşır,
+    /// Go'nun `PathError` biçimi "<işlem> <yol>: <hata>"). rclone v1.75.2'de doğrulandı: disk dolunca "write
+    /// /Volumes/<ad>/<klasör>/<dosya>.<crc32>.partial: no space left on device", disk takılı değilken "mkdir /Volumes/<ad>:
+    /// permission denied". Ayraç yoksa iletinin tamamı.
+    public static func rclone(message: String?) -> DiskProblem? {
+        guard let message else { return nil }
+        return classify(message.range(of: ": ", options: .backwards).map { String(message[$0.upperBound...]) } ?? message)
+    }
+
+    /// Geçmişteki hata türü için motorun iletisinden (madde 72, 87). aria2'nin iletisi okunmaz: disk sorunu yalnızca hata
+    /// kodundadır (`aria2(errorCode:)`), iletisi yolları ve bağlantıları taşır.
+    public static func from(message: String?, engine: EngineKind) -> DiskProblem? {
+        switch engine {
+        case .aria2: nil
+        case .transmission: transmission(message: message)
+        case .rclone: rclone(message: message)
+        }
+    }
+
+    /// Hata kısmının `strerror` iletisi (ve Transmission'ın sabit iletileri).
+    static func classify(_ part: String) -> DiskProblem? {
+        let text = part.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !text.isEmpty else { return nil }
         if text.contains("no space left on device") || text.contains("not enough disk space") || text.contains("disk quota exceeded") {
             return .noSpace
         }

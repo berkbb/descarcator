@@ -1235,7 +1235,7 @@ final class AppModel {
                         await reloadBrowser()
                     }
                 } else if let current = records[id],
-                          let wait = diskWaitForFailure(current, problem: DiskProblem.from(message: status.error),
+                          let wait = diskWaitForFailure(current, problem: DiskProblem.rclone(message: status.error),
                                                         completed: current.completedBytes) {
                     // Disk çıkarıldı ya da doldu (madde 67): hata değil bekleme; disk gelince ya da yer açılınca sıraya girer.
                     markWaiting(id, wait)

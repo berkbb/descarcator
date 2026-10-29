@@ -240,13 +240,13 @@ extension LiveEngineTests {
             // "write /Volumes/<ad>/full/data.bin.<crc32>.partial: no space left on device"
             #expect(full.error?.hasPrefix("write \(mount.path)/full/data.bin.") == true)
             #expect(full.error?.hasSuffix(".partial: no space left on device") == true)
-            #expect(DiskProblem.from(message: full.error) == .noSpace)
+            #expect(DiskProblem.rclone(message: full.error) == .noSpace)
             disk.emptyFill()
             #expect(disk.detach())
             let missing = try await run(to: mount.appendingPathComponent("missing", isDirectory: true))
             #expect(missing.finished && !missing.success)
             #expect(missing.error == "mkdir \(mount.path): permission denied")
-            #expect(DiskProblem.from(message: missing.error) == .writeFailed)
+            #expect(DiskProblem.rclone(message: missing.error) == .writeFailed)
             #expect(!FileManager.default.fileExists(atPath: mount.path), "/Volumes altında sahte bir klasör oluşturulmaz")
         } catch {
             await service.stop()

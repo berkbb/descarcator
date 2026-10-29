@@ -62,12 +62,65 @@ import Testing
     }
 
     @Test func rcloneJobErrorsAreDiskProblems() {
-        #expect(DiskProblem.from(message: "write /Volumes/USB/full/data.bin.84ab2b74.partial: no space left on device") == .noSpace)
-        #expect(DiskProblem.from(message: "mkdir /Volumes/USB: permission denied") == .writeFailed)
-        #expect(DiskProblem.from(message: "open /Volumes/USB/a.bin.partial: input/output error") == .writeFailed)
-        #expect(DiskProblem.from(message: "couldn't connect SSH: dial tcp 127.0.0.1:22: connect: connection refused") == nil)
-        #expect(DiskProblem.from(message: nil) == nil)
-        #expect(DiskProblem.from(message: "") == nil)
+        #expect(DiskProblem.rclone(message: "write /Volumes/USB/full/data.bin.84ab2b74.partial: no space left on device") == .noSpace)
+        #expect(DiskProblem.rclone(message: "mkdir /Volumes/USB: permission denied") == .writeFailed)
+        #expect(DiskProblem.rclone(message: "open /Volumes/USB/a.bin.partial: input/output error") == .writeFailed)
+        #expect(DiskProblem.rclone(message: "couldn't connect SSH: dial tcp 127.0.0.1:22: connect: connection refused") == nil)
+        #expect(DiskProblem.rclone(message: "write /Volumes/USB/a.bin.partial: disk quota exceeded") == .noSpace)
+        #expect(DiskProblem.rclone(message: nil) == nil)
+        #expect(DiskProblem.rclone(message: "") == nil)
+    }
+
+    /// Madde 87: domain wiki'deki gerçek biçimler eskisi gibi eşlenir (Transmission 4.1.4 yerel hataları, rclone v1.75.2 iş
+    /// hataları); Transmission'ın iletisi rclone'unkiyle karışmaz.
+    @Test func recordedErrorShapesMapAsBefore() {
+        #expect(DiskProblem.transmission(message: "Couldn't get 'film.bin': Permission denied (13)") == .writeFailed)
+        #expect(DiskProblem.transmission(message: "Input/output error") == .writeFailed)
+        #expect(DiskProblem.transmission(message: "No data found! Ensure your drives are connected or use \"Set Location\". To re-download, use \"Verify Local Data\" and start the torrent afterwards.") == .writeFailed)
+        #expect(DiskProblem.transmission(message: "Paused torrent as no data was found! Ensure your drives are connected or use \"Set Location\", then use \"Verify Local Data\" again. To re-download, start the torrent.") == .writeFailed)
+        #expect(DiskProblem.transmission(message: "No space left on device") == .noSpace)
+        #expect(DiskProblem.transmission(message: "Couldn't get 'Paket/film.bin': No space left on device (28)") == .noSpace)
+        #expect(DiskProblem.transmission(message: "Couldn't get 'film.bin': Bad file descriptor (9)") == nil)
+        #expect(DiskProblem.transmission(message: "") == nil && DiskProblem.transmission(message: nil) == nil)
+        #expect(DiskProblem.rclone(message: "write /Volumes/USB/full/data.bin.84ab2b74.partial: no space left on device") == .noSpace)
+        #expect(DiskProblem.rclone(message: "mkdir /Volumes/USB: permission denied") == .writeFailed)
+    }
+
+    /// Madde 87: dosya ya da klasör adındaki "No space left on device" (ya da başka bir işaret) hiçbir zaman disk sorunu
+    /// sayılmaz; yalnızca hata kısmı okunur. Adın kendisinde ayraç ("': ", ": ") olsa da.
+    @Test func fileNamesNeverFakeADiskProblem() throws {
+        // Transmission: torrentin dosyası "No space left on device.bin"; gerçek hata izin ya da disk dışı bir hata.
+        #expect(DiskProblem.transmission(message: "Couldn't get 'No space left on device.bin': Permission denied (13)") == .writeFailed)
+        #expect(DiskProblem.transmission(message: "Couldn't get 'Paket/No space left on device.bin': Bad file descriptor (9)") == nil)
+        #expect(DiskProblem.transmission(message: "Couldn't get 'Paket/x': No space left on device (28)': Permission denied (13)") == .writeFailed)
+        #expect(DiskProblem.transmission(message: "Couldn't get 'Permission denied (13).bin': Bad file descriptor (9)") == nil)
+        #expect(DiskProblem.transmission(message: "Couldn't move 'No data found!' to '/Volumes/USB/x': Resource busy (16)") == nil)
+        // rclone: sunucudaki dosya "No space left on device.bin" ya da "x: no space left on device".
+        #expect(DiskProblem.rclone(message: "write /Volumes/USB/No space left on device.bin.84ab2b74.partial: permission denied") == .writeFailed)
+        #expect(DiskProblem.rclone(message: "write /Volumes/USB/x: no space left on device.84ab2b74.partial: input/output error") == .writeFailed)
+        #expect(DiskProblem.rclone(message: "open /srv/x: no space left on device: unexpected EOF") == nil)
+        #expect(DiskProblem.rclone(message: "failed to open source object: open /srv/permission denied/no space left on device.bin: object not found") == nil)
+        // Transmission eşleyicisi de yalnızca hata kısmına bakar: yerel hata (3) disk dolu sayılmaz, aktarım yer beklemez.
+        let crafted = try #require(TransmissionMapper.transfer(from: Self.torrent(error: 3, message:
+            "Couldn't get 'No space left on device.bin': Bad file descriptor (9)")))
+        #expect(crafted.status == .failed && crafted.diskProblem == nil)
+        // Geçmiş: aria2 iletisi okunmaz (sorun yalnızca koddan gelir); rclone ve Transmission iletisinin yalnızca hata kısmı.
+        #expect(DiskProblem.from(message: "Failed to write into the file /x/No space left on device.bin, cause: Permission denied", engine: .aria2) == nil)
+        #expect(DiskProblem.from(message: "write /x/No space left on device.bin.1a2b3c4d.partial: permission denied", engine: .rclone) == .writeFailed)
+        #expect(DiskProblem.from(message: "Couldn't get 'No space left on device.bin': Permission denied (13)", engine: .transmission) == .writeFailed)
+    }
+
+    /// Madde 87: geçmişteki hata türü de adı okumaz (önceden "No space left on device.bin" disk dolu yazılırdı).
+    @Test func historyFailureReadsOnlyTheErrorPart() {
+        func record(_ engine: EngineKind, _ message: String) -> TransferRecord {
+            TransferRecord(id: TransferID(engine: engine, native: "x"), name: "No space left on device.bin", status: .failed,
+                           direction: .download, source: nil, errorMessage: message)
+        }
+        #expect(TransferHistory.failure(of: record(.rclone, "write /x/No space left on device.bin.1a2b3c4d.partial: permission denied")) == .diskWrite)
+        #expect(TransferHistory.failure(of: record(.rclone, "write /x/data.bin.1a2b3c4d.partial: no space left on device")) == .diskFull)
+        #expect(TransferHistory.failure(of: record(.transmission, "Couldn't get 'No space left on device.bin': Bad file descriptor (9)")) == .engineError)
+        #expect(TransferHistory.failure(of: record(.aria2, "Failed to write into the file /x/No space left on device.bin, cause: Bad file descriptor")) == .engineError)
+        #expect(TransferHistory.failure(of: record(.aria2, "anything"), problem: .noSpace) == .diskFull)
     }
 }
 

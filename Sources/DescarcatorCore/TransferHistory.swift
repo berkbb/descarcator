@@ -222,11 +222,11 @@ public enum TransferHistory {
     }
 
     /// Hatanın türü: notlar (özet uymadı, motor tanımıyor), sonra motorun disk sorunu (aria2 hata kodundan, Transmission ve
-    /// rclone iletisinden), yoksa motor hatası.
+    /// rclone iletisinin yalnızca hata kısmından: dosya adları okunmaz, madde 87), yoksa motor hatası.
     public static func failure(of record: TransferRecord, problem: DiskProblem? = nil) -> HistoryFailure {
         if record.note == .checksumMismatch { return .checksumMismatch }
         if record.note == .missingInEngine { return .missingInEngine }
-        switch problem ?? DiskProblem.from(message: record.errorMessage) {
+        switch problem ?? DiskProblem.from(message: record.errorMessage, engine: record.id.engine) {
         case .noSpace: return .diskFull
         case .writeFailed: return .diskWrite
         case nil: return .engineError
