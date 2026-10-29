@@ -23,7 +23,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 10. **Logs and statistics (Low):** items 51 and 25 shipped on 2026-10-27.
 11. **Transfer list and torrent files (Low):** items 21, 26, 19, 27 and 24 shipped on 2026-10-27.
 12. **Independent (Low):** item 6 shipped on 2026-10-27.
-13. **Ideas from Arhivar and Copiator (Medium):** all shipped (the user asked for all of them on 2026-10-27): items 66 and 67 on 2026-10-27, 68, 69 and 70 on 2026-10-28, 71 and 72 on 2026-10-29. Open follow-ups from this group, for later: 73 (from 67), 75 (from 69), 76 and 77 (from 70), 78 (from 71) and 79 (from 72); their hands-on checks are in item 12. Two more ideas found when comparing again on 2026-10-29 were added as 80 (eject when done) and 81 (ready-made exclude lists), not yet scheduled.
+13. **Ideas from Arhivar and Copiator (Medium):** all shipped (the user asked for all of them on 2026-10-27): items 66 and 67 on 2026-10-27, 68, 69 and 70 on 2026-10-28, 71 and 72 on 2026-10-29. Open follow-ups from this group, for later: 73 (from 67), 75 (from 69), 76 and 77 (from 70), 78 (from 71) and 79 (from 72); their hands-on checks are in item 12. Two more ideas found when comparing again on 2026-10-29 were added as 80 (eject when done) and 81 (ready-made exclude lists), and three more from a closer look as 82 (FAT32 and exFAT destinations), 83 (free space in the add sheets) and 84 (export and import settings), not yet scheduled.
 
 ---
 
@@ -82,11 +82,18 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 79. ⬜ **[Low] Folder sync runs fill the transfer history:** every sync run is an entry, so one pair on the 15-minute interval adds about 96 entries a day and pushes downloads out of the 10,000-entry history within months. Options: record only runs that copied, backed up or failed (a run with nothing to do adds nothing), or keep sync runs under a cap of their own.
 
-### More ideas from Copiator (compared again with Arhivar and Copiator on 2026-10-29)
+### More ideas from Copiator (compared again with Arhivar and Copiator on 2026-10-29; 82 to 84 from a closer look at its details)
 
 80. ⬜ **[Low] Eject the destination disk when its downloads are done (as in Copiator's "Eject when done"):** an option (per download folder or per disk, off by default) that ejects a removable disk once every transfer writing to it has finished, as soon as nothing else uses it, so a USB stick can be unplugged right away. Never while a torrent on it is seeding (or only after the user chooses to stop seeding), while a server download, folder sync or mounted volume uses it, or while item 67 has transfers waiting for it; a failed eject (disk busy) is reported once, not retried silently. Reuse item 67's `DiskVolumes`/UUID matching and its Finder `willUnmount` pause path.
     - **Depends on:** none open
 81. ⬜ **[Low] Ready-made exclude lists for folder sync and folder transfers (as in Copiator):** today folder transfers and syncs skip `.DS_Store`, `._*` and `.git` (editable). Add selectable presets: developer folders (`node_modules`, `DerivedData`, `.build`, `Pods`, Python and JavaScript caches), version control (`.git`, `.svn`, `.hg`), caches and temporary files, macOS system folders; shown with what each preset adds, merged into the existing editable list (`TransferExclusions`) and passed to rclone as filters. The compare-first preview must show what is excluded.
+    - **Depends on:** none open
+
+82. ⬜ **[Medium] FAT32 and exFAT destinations (from Copiator's exFAT/FAT handling):** FAT32 stores files of at most 4 GiB, so a larger download to a FAT32 stick fails partway although item 67's free-space check passes; FAT and exFAT also refuse names containing `" * / : < > ? \ |` (and trailing dots or spaces), which torrents often have. Detect the destination's file system (`statfs` `f_fstypename` `msdos`/`exfat`), warn before adding (and wait or fail clearly instead of a generic write error) when a file is over 4 GiB on FAT32, and decide how invalid names are handled per engine (Transmission file renaming before data is written, aria2 output name) without silent overwrites. Folder sync with a local folder on FAT: pass rclone `--modify-window=2s` so runs do not recopy everything (Copiator uses rsync `--modify-window=1`). Measure each engine's real error first (aria2 `EFBIG`, Transmission, rclone) on a small FAT32 and exFAT disk image.
+    - **Depends on:** none open
+83. ⬜ **[Low] Free space in the add sheets (from Copiator's destination overview):** Add Links and Add Torrent show the free space of the chosen folder's disk next to the folder (and the disk's name), and warn before adding when the selected files do not fit with item 67's reserve; today free space appears only once a transfer is already waiting for it. Unknown sizes (links before the server answers) show the free space only.
+    - **Depends on:** none open
+84. ⬜ **[Low] Export and import settings (from Copiator's routine export):** save labels, download folder rules (item 71), speed schedules, network and queue settings to a file and load them on another Mac; folders that do not exist there can be pointed elsewhere before importing. Server connections are left out or exported without passwords and tokens (never secrets in the file); the rclone configuration keeps its own encryption and backup flow.
     - **Depends on:** none open
 
 ### Torrent Features (Transmission parity)
