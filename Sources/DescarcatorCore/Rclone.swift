@@ -665,10 +665,14 @@ public struct RcloneSpec: Codable, Equatable, Sendable {
 
 /// Finder'daki gibi boş ad: "rapor.pdf" varsa "rapor 2.pdf", "rapor 3.pdf"…
 public enum UniqueName {
+    /// - Parameter excluding: Aynı eklemede başka öğelere ayrılmış (henüz diskte olmayan) adlar; büyük küçük harf ayrımı
+    ///   yapılmaz (madde 86): macOS diskleri "Rapor.pdf" ile "rapor.pdf"i aynı dosya sayar, ikinci indirme birincinin
+    ///   üzerine yazardı.
     public static func available(for name: String, in directory: URL, excluding: Set<String> = [],
                                  fileManager: FileManager = .default) -> URL {
         let safe = sanitized(name)
-        func taken(_ url: URL) -> Bool { excluding.contains(url.lastPathComponent) || exists(url, fileManager) }
+        let reserved = Set(excluding.map(caseFolded))
+        func taken(_ url: URL) -> Bool { reserved.contains(caseFolded(url.lastPathComponent)) || exists(url, fileManager) }
         let first = directory.appendingPathComponent(safe)
         if !taken(first) { return first }
         let ext = (safe as NSString).pathExtension

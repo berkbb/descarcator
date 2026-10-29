@@ -80,6 +80,19 @@ import Testing
         #expect(UniqueName.isValidRemoteName("yeni.php"))
         for bad in ["", "  ", ".", "..", "a/b"] { #expect(!UniqueName.isValidRemoteName(bad), "\(bad)") }
     }
+
+    /// Madde 86: yüklemelerin yeni adı büyük küçük harf ayrımsız boştur ("Rapor 2.pdf" alınmışsa "rapor 2.pdf" de alınmış
+    /// sayılır); karşılaştırma dile bağlı değildir (Türkçe "I" da "i" olur).
+    @Test func uploadNamesIgnoreCase() {
+        #expect(UniqueName.free("rapor.pdf", taken: ["Rapor.pdf"]) == "rapor.pdf", "varsayılan ayrımlı")
+        #expect(UniqueName.free("rapor.pdf", taken: ["Rapor.pdf"], ignoringCase: true) == "rapor 2.pdf")
+        #expect(UniqueName.free("rapor.pdf", taken: ["RAPOR.PDF", "Rapor 2.pdf", "rapor 3.PDF"], ignoringCase: true) == "rapor 4.pdf")
+        #expect(UniqueName.free("Klasor", taken: ["klasor", "KLASOR 2"], ignoringCase: true) == "Klasor 3")
+        #expect(UniqueName.caseFolded("IŞIK.txt") == "işik.txt")
+        #expect(UniqueName.caseFolded("Rapor.PDF") == "rapor.pdf")
+        // NFC ile NFD aynı addır (APFS ikisini aynı dosya sayar).
+        #expect(UniqueName.caseFolded("Gu\u{0308}l.txt") == UniqueName.caseFolded("G\u{00FC}l.txt"))
+    }
 }
 
 /// Uzak öğelerin adresleri: bağlantı bölümünden, parolasız.

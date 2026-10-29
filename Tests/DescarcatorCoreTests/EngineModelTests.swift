@@ -237,8 +237,11 @@ import Testing
         let (spec, target) = RcloneSpec.download(file, from: remote, to: workspace.root)
         #expect(target.lastPathComponent == "report 2.pdf")
         #expect(spec == RcloneSpec(srcFs: "nas:", srcRemote: "work/report.pdf", dstFs: workspace.root.path, dstRemote: "report 2.pdf", isDirectory: false))
-        // Aynı eklemede ayrılmış ad atlanır.
+        // Aynı eklemede ayrılmış ad atlanır; büyük küçük harfi farklı ad da (madde 86: macOS diski ikisini aynı dosya sayar).
         #expect(RcloneSpec.download(file, from: remote, to: workspace.root, excluding: ["report 2.pdf"]).target.lastPathComponent == "report 3.pdf")
+        #expect(RcloneSpec.download(file, from: remote, to: workspace.root, excluding: ["REPORT 2.PDF"]).target.lastPathComponent == "report 3.pdf")
+        let other = RemoteEntry(path: "work/Notes.TXT", name: "Notes.TXT", size: 1, modified: nil, isDirectory: false)
+        #expect(RcloneSpec.download(other, from: remote, to: workspace.root, excluding: ["notes.txt"]).target.lastPathComponent == "Notes 2.TXT")
         let folder = RemoteEntry(path: "work/Photos", name: "Photos", size: nil, modified: nil, isDirectory: true)
         let folderSpec = RcloneSpec.download(folder, from: remote, to: workspace.root).spec
         #expect(folderSpec.srcFs == "nas:work/Photos" && folderSpec.dstFs == workspace.root.appendingPathComponent("Photos").path)

@@ -199,7 +199,13 @@ extension AppModel {
         }
         guard !items.isEmpty else { return }
         let existing = Dictionary(state.entries.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        let conflicting = items.filter { existing[$0.lastPathComponent] != nil }
+        // Sayfa yalnızca gerçekten sunucudakiyle karşılaşacak öğeleri sorar (madde 86): bu yüklemede aynı adı taşıyan sonraki
+        // öğeler ve bitmemiş bir yüklemenin adını taşıyanlar her seçimde yeni ad alır (`startUploads`), sorulmaz.
+        var reserved = pendingUploadNames(on: state.remote, folder: state.path)
+        let conflicting = items.filter { item in
+            let key = UniqueName.caseFolded(item.lastPathComponent)
+            return reserved.insert(key).inserted && existing[item.lastPathComponent] != nil
+        }
         guard !conflicting.isEmpty else {
             startUploads(items, to: state.remote, folder: state.path, existing: state.entries, choice: .keepBoth)
             return
@@ -210,9 +216,32 @@ extension AppModel {
             foldersConflict: conflicting.contains { Self.isLocalDirectory($0) && existing[$0.lastPathComponent]?.isDirectory == true })
     }
 
+    /// Bitmemiş (sırada, yüklenen, duraklatılan, diski bekleyen ya da hata veren) yüklemelerin bu uzak klasörde hedeflediği
+    /// adlar, büyük küçük harf ayrımsız anahtarlarıyla (madde 86): sürdürülünce ya da yeniden denenince aynı adı yazarlar.
+    func pendingUploadNames(on remote: RemoteConnection, folder: String) -> Set<String> {
+        let base = RemotePath.normalized(folder)
+        var names = Set<String>()
+        for record in records.values where record.direction == .upload && record.status != .completed && record.status != .stopped {
+            guard let spec = record.rclone, spec.sync == nil, spec.dstFs.hasPrefix(remote.fs) else { continue }
+            let path = String(spec.dstFs.dropFirst(remote.fs.count))
+            if spec.isDirectory {
+                if RemotePath.parent(path) == base { names.insert(UniqueName.caseFolded(RemotePath.lastComponent(path))) }
+            } else if RemotePath.normalized(path) == base, let name = spec.dstRemote {
+                names.insert(UniqueName.caseFolded(name))
+            }
+        }
+        return names
+    }
+
     private func startUploads(_ items: [URL], to remote: RemoteConnection, folder: String, existing: [RemoteEntry], choice: SameNameChoice) {
         let byName = Dictionary(existing.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        var taken = Set(byName.keys)
+        // Yeni ad ne sunucudaki adları ne bu yüklemedeki öğelerin kendi adlarını kullanır.
+        var taken = Set(byName.keys).union(items.map(\.lastPathComponent))
+        // Hedeflenen adlar (madde 86): bitmemiş yüklemelerinki ve bu yüklemede öncekilere verilenler. Aynı adı taşıyan sonraki
+        // öğe, sunucudaki adlar için seçilen ne olursa olsun yeni bir adla yüklenir ("rapor 2.pdf", "Klasör 2"): hiçbir yükleme
+        // bir başkasının üzerine yazmaz ya da onunla birleşmez.
+        var targeted = pendingUploadNames(on: remote, folder: folder)
+        var renamed: [(old: String, new: String)] = []
         var added = 0
         var skipped = 0
         for item in items {
@@ -220,12 +249,16 @@ extension AppModel {
             let size = isDirectory ? nil : (try? item.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
             let name = item.lastPathComponent
             var spec = RcloneSpec.upload(item, isDirectory: isDirectory, to: remote, folder: folder)
-            if let current = byName[name] {
+            var target = name
+            if targeted.contains(UniqueName.caseFolded(name)) {
+                target = UniqueName.free(name, taken: taken.union(targeted), ignoringCase: true)
+                spec = RcloneSpec.upload(item, isDirectory: isDirectory, to: remote, folder: folder, name: target)
+                renamed.append((name, target))
+            } else if let current = byName[name] {
                 switch choice {
                 case .keepBoth:
-                    let free = UniqueName.free(name, taken: taken)
-                    taken.insert(free)
-                    spec = RcloneSpec.upload(item, isDirectory: isDirectory, to: remote, folder: folder, name: free)
+                    target = UniqueName.free(name, taken: taken.union(targeted), ignoringCase: true)
+                    spec = RcloneSpec.upload(item, isDirectory: isDirectory, to: remote, folder: folder, name: target)
                 case .skip:
                     skipped += 1
                     continue
@@ -244,9 +277,9 @@ extension AppModel {
                     spec.replaces = true
                     spec.backup = backup(forItem: name, isDirectory: isDirectory, in: folder, on: remote)
                 }
-            } else {
-                taken.insert(name)
             }
+            taken.insert(target)
+            targeted.insert(UniqueName.caseFolded(target))
             insertRecord(TransferRecord(
                 id: TransferID(engine: .rclone, native: UUID().uuidString), name: spec.dstRemote ?? RemotePath.lastComponent(spec.dstFs),
                 status: .queued, direction: .upload, source: item.path, directory: item.deletingLastPathComponent().path,
@@ -254,12 +287,19 @@ extension AppModel {
             ))
             added += 1
         }
-        reportStarted(added: added, skipped: skipped, trashFailures: 0, upload: true)
+        reportStarted(added: added, skipped: skipped, trashFailures: 0, upload: true, renamed: renamed)
     }
 
-    private func reportStarted(added: Int, skipped: Int, trashFailures: Int, upload: Bool) {
+    /// - Parameter renamed: Adını başka bir yükleme kullandığı için yeni adla yüklenen öğeler (madde 86): kullanıcı sayfada
+    ///   sorulmadığı bu adı bildirimden öğrenir (satır da yeni adı gösterir).
+    private func reportStarted(added: Int, skipped: Int, trashFailures: Int, upload: Bool, renamed: [(old: String, new: String)] = []) {
         if trashFailures > 0 {
             showToast(settings.t(.toastTrashFailed, trashFailures), systemImage: "exclamationmark.triangle")
+        } else if renamed.count == 1, let only = renamed.first {
+            showToast(settings.t(.toastUploadRenamed, OpenSafety.visibleName(only.old), OpenSafety.visibleName(only.new)),
+                      systemImage: "doc.on.doc")
+        } else if renamed.count > 1 {
+            showToast(settings.t(.toastUploadRenamedMany, renamed.count), systemImage: "doc.on.doc")
         } else if added > 0 {
             showToast(settings.t(upload ? .toastUploadAdded : .toastAdded, added),
                       systemImage: upload ? "arrow.up.circle.fill" : "arrow.down.circle.fill")

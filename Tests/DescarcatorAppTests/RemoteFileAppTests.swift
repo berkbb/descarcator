@@ -670,5 +670,147 @@ extension AppModelTests {
         #expect(model.alert?.title == fixture.settings.t(.editRecoveredTitle))
         #expect(!FileManager.default.fileExists(atPath: session.path), "oturumun boşalan klasörü kaldırılır")
     }
+
+    /// Yükleme kayıtlarının hedefleri: uzak klasör → adlar (dosyada `dstRemote`, klasörde `dstFs`'in son bileşeni).
+    static func uploadTargets(_ model: AppModel, in folder: String, on remote: RemoteConnection) -> [String] {
+        model.records.values.filter { $0.direction == .upload }.compactMap { record -> String? in
+            guard let spec = record.rclone else { return nil }
+            let path = String(spec.dstFs.dropFirst(remote.fs.count))
+            if spec.isDirectory { return RemotePath.parent(path) == folder ? RemotePath.lastComponent(path) : nil }
+            return path == folder ? spec.dstRemote : nil
+        }.sorted()
+    }
+
+    /// Madde 86 (model, motorsuz): bir yüklemede aynı adı taşıyan öğeler (iki ayrı klasörden; büyük küçük harfi farklı olan da)
+    /// ve bitmemiş bir yüklemenin adını taşıyanlar hiçbir zaman aynı hedefe gitmez. Sonrakiler, sunucudaki adlar için
+    /// seçilen ne olursa olsun yeni ad alır; sayfa sunucuyla çakışan her adı bir kez sorar; bildirim yeni adı söyler.
+    @Test func uploadBatchesNeverTargetOneNameTwice() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let settings = fixture.settings
+        let remote = RemoteConnection(name: "sunucu", type: "alias")
+        func item(_ path: String, folder: Bool = false) throws -> URL {
+            let url = fixture.root.appendingPathComponent("yerel/" + path, isDirectory: folder)
+            if folder {
+                try FileManager.default.createDirectory(at: url.appendingPathComponent("ic"), withIntermediateDirectories: true)
+                try Data(path.utf8).write(to: url.appendingPathComponent("ic/not.txt"))
+            } else {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(path.utf8).write(to: url)
+            }
+            return url
+        }
+        let a = try item("A/rapor.pdf"), b = try item("B/rapor.pdf"), c = try item("C/Rapor.pdf")
+        let folderA = try item("A/Klasor", folder: true), folderB = try item("B/Klasor", folder: true)
+
+        // Sunucuda aynı ad yok: soru sorulmaz, sonrakiler yeni ad alır ve bildirim kaçının yeni adla yüklendiğini söyler.
+        model.browser = RemoteBrowserState(remote: remote, path: "belgeler")
+        model.requestUpload([a, b, c, folderA, folderB])
+        #expect(model.sameNameRequest == nil)
+        #expect(Self.uploadTargets(model, in: "belgeler", on: remote) == ["Klasor", "Klasor 2", "Rapor 3.pdf", "rapor 2.pdf", "rapor.pdf"])
+        #expect(model.toast?.message == settings.t(.toastUploadRenamedMany, 3))
+        let byTarget = Dictionary(model.records.values.filter { $0.direction == .upload }.map { ($0.name, $0) }, uniquingKeysWith: { $1 })
+        #expect(byTarget["rapor.pdf"]?.localPath == a.path && byTarget["rapor 2.pdf"]?.localPath == b.path)
+        #expect(byTarget["Rapor 3.pdf"]?.localPath == c.path)
+        #expect(byTarget["Klasor"]?.localPath == folderA.path && byTarget["Klasor 2"]?.rclone?.dstFs == "sunucu:belgeler/Klasor 2")
+
+        // Bitmemiş (sıradaki) yüklemenin adı da ayrılmıştır; başka bir klasördeki yüklemeleri etkilemez.
+        model.requestUpload([b])
+        #expect(model.sameNameRequest == nil)
+        #expect(Self.uploadTargets(model, in: "belgeler", on: remote).contains("rapor 4.pdf"))
+        #expect(model.toast?.message == settings.t(.toastUploadRenamed, "rapor.pdf", "rapor 4.pdf"))
+        model.browser = RemoteBrowserState(remote: remote, path: "arsiv")
+        model.requestUpload([a])
+        #expect(Self.uploadTargets(model, in: "arsiv", on: remote) == ["rapor.pdf"])
+        #expect(model.toast?.message == settings.t(.toastUploadAdded, 1))
+
+        // Sunucuda aynı adlar var: her ad bir kez sorulur; seçim yalnızca ilk öğeye uygulanır, sonrakiler yeni ad alır.
+        let onServer = [RemoteEntry(path: "p/rapor.pdf", name: "rapor.pdf", size: 3, modified: nil, isDirectory: false),
+                        RemoteEntry(path: "p/Klasor", name: "Klasor", size: nil, modified: nil, isDirectory: true)]
+        func ask(_ folder: String) throws -> SameNameRequest {
+            model.browser = RemoteBrowserState(remote: remote, path: folder, entries: onServer)
+            model.requestUpload([a, b, folderA, folderB])
+            let request = try #require(model.sameNameRequest)
+            #expect(request.conflicts == ["rapor.pdf", "Klasor"] && request.foldersConflict)
+            return request
+        }
+        model.resolveSameName(try ask("yerine"), choice: .replace, replaceConfirmed: true)
+        #expect(Self.uploadTargets(model, in: "yerine", on: remote) == ["Klasor", "Klasor 2", "rapor 2.pdf", "rapor.pdf"])
+        let replaced = model.records.values.filter { $0.rclone?.dstFs.hasPrefix("sunucu:yerine") == true }
+        #expect(replaced.filter { $0.rclone?.replaces == true }.map(\.name).sorted() == ["Klasor", "rapor.pdf"])
+        #expect(replaced.first { $0.name == "rapor 2.pdf" }?.localPath == b.path)
+        #expect(model.toast?.message == settings.t(.toastUploadRenamedMany, 2))
+
+        model.resolveSameName(try ask("atla"), choice: .skip)
+        #expect(Self.uploadTargets(model, in: "atla", on: remote).isEmpty, "atlanan adı sonraki öğe de atlar")
+        #expect(model.toast?.message == settings.t(.toastSkipped, 4))
+
+        model.resolveSameName(try ask("surdur"), choice: .resume)
+        #expect(Self.uploadTargets(model, in: "surdur", on: remote) == ["Klasor", "Klasor 2"])
+        #expect(model.records.values.first { $0.rclone?.dstFs == "sunucu:surdur/Klasor" }?.rclone?.onlyMissing == true)
+
+        model.resolveSameName(try ask("ikisi"), choice: .keepBoth)
+        #expect(Self.uploadTargets(model, in: "ikisi", on: remote) == ["Klasor 2", "Klasor 3", "rapor 2.pdf", "rapor 3.pdf"])
+        #expect(model.toast?.message == settings.t(.toastUploadAdded, 4), "ikisini de tut seçildi: yeni adlar soruldu")
+    }
+
+    /// Madde 86, gerçek rclone ve yerel bir `alias` sunucusuyla (APFS: büyük küçük harf ayrımsız): iki ayrı yerel klasördeki
+    /// aynı adlı dosyalar, büyük küçük harfi farklı bir dosya ve aynı adlı iki klasör tek yüklemede; sonra sunucudakiyle
+    /// çakışan aynı adlı iki dosya "yerine koy" ile. Sunucudaki her sonuç bayt bayt kendi kaynağıdır.
+    @Test func sameNamedUploadsOfOneBatchAllArriveIntact() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let server = fixture.root.appendingPathComponent("sunucu", isDirectory: true)
+        try FileManager.default.createDirectory(at: server, withIntermediateDirectories: true)
+        let client = try #require(await model.rclone.client)
+        try await client.createRemote(name: "sunucu", type: "alias", parameters: ["remote": server.path])
+        await model.refreshRemotes()
+        model.sidebarSelection = .remote("sunucu")
+        model.selectRemote("sunucu")
+        #expect(await waitUntil(model, timeout: 10) { model.browser?.isLoading == false && model.browser?.remote.name == "sunucu" })
+        func pseudoRandom(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ Int(seed)) }) }
+        func write(_ data: Data, _ path: String) throws -> URL {
+            let url = fixture.root.appendingPathComponent("yerel/" + path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url)
+            return url
+        }
+        let first = pseudoRandom(300_000, seed: 1), second = pseudoRandom(300_001, seed: 2), third = pseudoRandom(299_999, seed: 3)
+        let a = try write(first, "A/rapor.pdf"), b = try write(second, "B/rapor.pdf"), c = try write(third, "C/Rapor.pdf")
+        _ = try write(Data("A klasörü".utf8), "A/Klasor/not.txt")
+        _ = try write(Data("B klasörü".utf8), "B/Klasor/not.txt")
+        let folders = [fixture.root.appendingPathComponent("yerel/A/Klasor"), fixture.root.appendingPathComponent("yerel/B/Klasor")]
+        func completedUploads() -> Int { model.transfers.filter { $0.direction == .upload && $0.status == .completed }.count }
+
+        model.requestUpload([a, b, c] + folders)
+        #expect(model.sameNameRequest == nil)
+        #expect(await waitUntil(model, timeout: 60) { completedUploads() == 5 })
+        #expect(try Data(contentsOf: server.appendingPathComponent("rapor.pdf")) == first)
+        #expect(try Data(contentsOf: server.appendingPathComponent("rapor 2.pdf")) == second)
+        #expect(try Data(contentsOf: server.appendingPathComponent("Rapor 3.pdf")) == third)
+        #expect(Self.text(server.appendingPathComponent("Klasor/not.txt")) == "A klasörü")
+        #expect(Self.text(server.appendingPathComponent("Klasor 2/not.txt")) == "B klasörü")
+        #expect(Self.contents(server) == ["Klasor", "Klasor 2", "Rapor 3.pdf", "rapor 2.pdf", "rapor.pdf"])
+        // Yerel dosyalara dokunulmaz.
+        #expect(try Data(contentsOf: a) == first && Data(contentsOf: b) == second && Data(contentsOf: c) == third)
+
+        // Sunucuda "rapor.pdf" var: bir kez sorulur; "yerine koy" yalnızca ilkini yazar, ikincisi yeni adla gelir.
+        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.count == 5 })
+        let fourth = pseudoRandom(250_000, seed: 4), fifth = pseudoRandom(250_001, seed: 5)
+        let d = try write(fourth, "D/rapor.pdf"), e = try write(fifth, "E/rapor.pdf")
+        model.requestUpload([d, e])
+        let request = try #require(model.sameNameRequest)
+        #expect(request.conflicts == ["rapor.pdf"])
+        model.resolveSameName(request, choice: .replace, replaceConfirmed: true)
+        #expect(model.toast?.message == fixture.settings.t(.toastUploadRenamed, "rapor.pdf", "rapor 4.pdf"))
+        #expect(await waitUntil(model, timeout: 60) { completedUploads() == 7 })
+        #expect(try Data(contentsOf: server.appendingPathComponent("rapor.pdf")) == fourth)
+        #expect(try Data(contentsOf: server.appendingPathComponent("rapor 4.pdf")) == fifth)
+        #expect(try Data(contentsOf: server.appendingPathComponent("rapor 2.pdf")) == second)
+        #expect(try Data(contentsOf: server.appendingPathComponent("Rapor 3.pdf")) == third)
+    }
 }
 

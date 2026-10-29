@@ -340,6 +340,8 @@
 "deleteRemoteButton" = "Delete";
 "uploadReplaceButton" = "Replace";
 "toastUploadAdded" = "Added to uploads: %ld";
+"toastUploadRenamed" = "Another upload uses the name “%1$@”; this item is uploaded as “%2$@”";
+"toastUploadRenamedMany" = "Items uploaded under a new name because another upload uses the name: %ld";
 "connectionTitle" = "New Connection";
 "connectionSubtitle" = "Add a server or storage service (rclone).";
 "connectionKind" = "Type";

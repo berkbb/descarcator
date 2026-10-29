@@ -175,18 +175,25 @@ extension RcloneClient {
 
 extension UniqueName {
     /// Alınmış adlar arasında boş ad: "rapor.pdf" alınmışsa "rapor 2.pdf" (Finder'daki gibi).
-    public static func free(_ name: String, taken: Set<String>) -> String {
+    /// - Parameter ignoringCase: "Rapor.pdf" alınmışsa "rapor.pdf" de alınmış sayılır (yüklemeler, madde 86: yerel diskler ve
+    ///   çoğu bulut sunucusu büyük küçük harfi ayırmaz).
+    public static func free(_ name: String, taken: Set<String>, ignoringCase: Bool = false) -> String {
         let safe = sanitized(name)
-        if !taken.contains(safe) { return safe }
+        let used = ignoringCase ? Set(taken.map(caseFolded)) : taken
+        func isTaken(_ candidate: String) -> Bool { used.contains(ignoringCase ? caseFolded(candidate) : candidate) }
+        if !isTaken(safe) { return safe }
         let ext = (safe as NSString).pathExtension
         let stem = ext.isEmpty || safe.hasPrefix(".") && !safe.dropFirst().contains(".") ? safe : (safe as NSString).deletingPathExtension
         let suffix = stem == safe ? "" : "." + ext
         for number in 2...10_000 {
             let candidate = "\(stem) \(number)\(suffix)"
-            if !taken.contains(candidate) { return candidate }
+            if !isTaken(candidate) { return candidate }
         }
         return "\(stem) \(UUID().uuidString)\(suffix)"
     }
+
+    /// Büyük küçük harf ayrımsız karşılaştırmanın anahtarı (dile bağlı değil: Türkçe "I" da "i" olur, "ı" olmaz).
+    public static func caseFolded(_ name: String) -> String { name.folding(options: [.caseInsensitive], locale: nil) }
 
     /// Kopya adı: "rapor.pdf" → "rapor kopya.pdf" (kopya sözcüğü dile göre verilir), alınmışsa "rapor kopya 2.pdf".
     public static func copyName(of name: String, word: String, taken: Set<String>) -> String {

@@ -153,7 +153,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case disconnectStopTransfers, browserSharedClientSwitch, browserShareLink, shareLinkTitle, shareLinkSignedNote
     case shareLinkPublicNote, shareLinkExpiry, shareLinkHour, shareLinkDay, shareLinkWeek, shareLinkCreate
     case shareLinkCopy, shareLinkCopied, shareLinkExpires, shareLinkNoExpiry, deleteRemoteTitle, deleteRemoteMessage
-    case deleteRemoteButton, uploadReplaceButton, toastUploadAdded
+    case deleteRemoteButton, uploadReplaceButton, toastUploadAdded, toastUploadRenamed, toastUploadRenamedMany
     // Bağlantılar
     case connectionTitle, connectionSubtitle, connectionKind, connectionName, connectionNamePrompt
     case connectionStorageNote, connectionOAuthNote, connectionHelp, connectionSave, connectionEditTitle

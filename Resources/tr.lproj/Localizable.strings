@@ -340,6 +340,8 @@
 "deleteRemoteButton" = "Sil";
 "uploadReplaceButton" = "Üzerine Yaz";
 "toastUploadAdded" = "Yüklemeye eklendi: %ld";
+"toastUploadRenamed" = "“%1$@” adını başka bir yükleme kullanıyor; bu öğe “%2$@” adıyla yükleniyor";
+"toastUploadRenamedMany" = "Adını başka bir yükleme kullandığı için yeni adla yüklenen öğe: %ld";
 "connectionTitle" = "Yeni Bağlantı";
 "connectionSubtitle" = "Bir sunucu ya da depolama hizmeti ekleyin (rclone).";
 "connectionKind" = "Tür";

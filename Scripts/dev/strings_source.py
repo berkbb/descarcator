@@ -371,6 +371,8 @@ GROUPS = [
 ("deleteRemoteButton", "Sil", "Delete", "Șterge"),
 ("uploadReplaceButton", "Üzerine Yaz", "Replace", "Înlocuiește"),
 ("toastUploadAdded", "Yüklemeye eklendi: %ld", "Added to uploads: %ld", "Adăugate la încărcări: %ld"),
+("toastUploadRenamed", "“%1$@” adını başka bir yükleme kullanıyor; bu öğe “%2$@” adıyla yükleniyor", "Another upload uses the name “%1$@”; this item is uploaded as “%2$@”", "Altă încărcare folosește numele „%1$@”; acest element se încarcă drept „%2$@”"),
+("toastUploadRenamedMany", "Adını başka bir yükleme kullandığı için yeni adla yüklenen öğe: %ld", "Items uploaded under a new name because another upload uses the name: %ld", "Elemente încărcate cu un nume nou, deoarece altă încărcare folosește numele: %ld"),
 ]),
 ("Bağlantılar", [
 ("connectionTitle", "Yeni Bağlantı", "New Connection", "Conexiune nouă"),
