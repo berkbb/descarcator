@@ -277,13 +277,24 @@ public enum IncomingLinks {
         scalar.isASCII && (scalar.properties.isAlphabetic || ("0"..."9").contains(scalar) || scalar == "+" || scalar == "-" || scalar == ".")
     }
 
+    /// Sondaki noktalama ve eşi olmayan kapanış ayraçları. Ayraçlar bir kez sayılır: her kırpmada parçanın tamamını yeniden
+    /// saymak, 1 MiB'a kadar uzayabilen "https://a.example)))…" gibi bir parçada kareli zaman alıyordu (16 000 ayraç 11 sn;
+    /// Hizmetler menüsü ana iş parçacığında okur; madde 135'in bulanıklık testi buldu).
     static func trimTrailing(_ scalars: ArraySlice<Unicode.Scalar>) -> ArraySlice<Unicode.Scalar> {
         var result = scalars
+        var counts: [Unicode.Scalar: Int] = [:]
+        for scalar in result {
+            switch scalar {
+            case "(", ")", "[", "]", "{", "}": counts[scalar, default: 0] += 1
+            default: break
+            }
+        }
         while let last = result.last {
             if trailingPunctuation.contains(last) {
                 result.removeLast()
-            } else if let open = closers[last], result.lazy.filter({ $0 == open }).count < result.lazy.filter({ $0 == last }).count {
+            } else if let open = closers[last], counts[open, default: 0] < counts[last, default: 0] {
                 result.removeLast()
+                counts[last, default: 0] -= 1
             } else {
                 break
             }

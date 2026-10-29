@@ -49,6 +49,22 @@ import Testing
         #expect(Date().timeIntervalSince(started) < 30, "doğrusal tarama (kareli zamanlı bir tarama dakikalar sürerdi)")
     }
 
+    /// Sondaki eşi olmayan kapanış ayraçları bir kez sayılarak kırpılır (madde 135'in bulanıklık testi buldu): her kırpmada
+    /// parçayı yeniden saymak 16 000 ayraçta 11 sn sürüyordu, 1 MiB'lık bir seçimde saatler sürerdi ve Hizmetler menüsü metni
+    /// ana iş parçacığında okur. Eşli ayraçlar ve noktalama eskisi gibi kalır.
+    @Test func trailingClosersAreTrimmedInLinearTime() {
+        // 100 000 ayraç: eski kırpma ~7 dakika sürerdi.
+        let started = Date()
+        let closers = String(repeating: ")", count: 100_000)
+        #expect(IncomingLinks.candidates(inText: "https://x.example.com/a" + closers) == ["https://x.example.com/a"])
+        let mixed = String(repeating: ")].}", count: 25_000)
+        #expect(IncomingLinks.candidates(inText: "https://y.example.com/b" + mixed) == ["https://y.example.com/b"])
+        #expect(Date().timeIntervalSince(started) < 10, "\(Date().timeIntervalSince(started)) s")
+        #expect(IncomingLinks.candidates(inText: "(https://z.example.com/a_(b)_(c)).),") == ["https://z.example.com/a_(b)_(c)"])
+        #expect(IncomingLinks.candidates(inText: "https://z.example.com/((a)))]") == ["https://z.example.com/((a))"])
+        #expect(IncomingLinks.candidates(inText: "https://z.example.com/[a]{b}).") == ["https://z.example.com/[a]{b}"])
+    }
+
     // MARK: Kabul
 
     /// Bağlantı Ekle penceresinin aria2'ye ve Transmission'a verdiği bağlantılar alınır; motora verilecek biçim aynıdır.
