@@ -78,6 +78,12 @@ public struct LogScrubber: Sendable {
         "params",
     ].joined(separator: "|")
 
+    /// Desenler her uzunlukta doğrusal kalmalıdır: bir satır 64 KiB olabilir (`LineSplitter.maxLineBytes`) ve satırlar
+    /// uygulama günlüğünde ana iş parçacığında da arındırılır. Başlangıcı bir koşmanın her konumunda olabilen ve sonunda
+    /// başka bir parça bekleyen sınırsız tekrarlar (`[a-z0-9-]*` gibi) kareli zaman alıyordu: 16 KiB'lık bir "-----" satırı
+    /// 14 sn, 64 KiB'lık satır dakikalar sürerdi (madde 135'in bulanıklık testi buldu). Bu yüzden şema, bayrak ve ortam
+    /// değişkeni adları sınırlıdır (32 ve 64 karakter; gerçek adlar çok daha kısadır) ve bir bayrak yalnızca tirelerin
+    /// başında başlar (her tire yeniden denenmez).
     static let rules: [Rule] = [
         // rclone: yapılandırma, seçenek ve gizleme çağrılarının parametreleri ve yanıtları bütünüyle.
         Rule(#"(rc: "(?:config/[^"]*|core/obscure|options/[^"]*)": (?:with parameters|reply) ).*"#, "$1\(redacted)"),
@@ -87,7 +93,7 @@ public struct LogScrubber: Sendable {
         // Satır içindeki Basic, Bearer ve Digest kimlikleri (rakam ya da base64 işareti içeren değerler).
         Rule(#"(?i)\b(basic|bearer|digest)(\s+)(?=[A-Za-z0-9+/=._~-]*[0-9+/=])[A-Za-z0-9+/=._~-]{8,}"#, "$1$2\(redacted)"),
         // Adreslerdeki "kullanıcı:parola@" parolası.
-        Rule(#"(?i)\b([a-z][a-z0-9+.-]*://[^\s/:@"'<>]*):[^\s/@"'<>]*@"#, "$1:\(redacted)@"),
+        Rule(#"(?i)\b([a-z][a-z0-9+.-]{0,31}://[^\s/:@"'<>]*):[^\s/@"'<>]*@"#, "$1:\(redacted)@"),
         // Sorgu parametreleri.
         Rule(#"(?i)((?:[?&;#]|\\u0026|&amp;)(?:\#(secretQueryKeys))=)[^&\s"'#<>\\]*"#, "$1\(redacted)"),
         // İzleyici adreslerinin yolundaki anahtarlar ("/<passkey>/announce", "/announce/<passkey>").
@@ -106,8 +112,9 @@ public struct LogScrubber: Sendable {
         // Tırnaklı değerler: Transmission "setting our salted password to '…'".
         Rule(#"(?i)\b(password|passwd|secret|token)( to |: |=| = )'[^']*'"#, "$1$2'\(redacted)'"),
         // Gizli adlı bayraklar ve ortam değişkenleri: rclone "Setting --rc-pass "…" from environment variable RCLONE_RC_PASS="…"".
-        Rule(#"(?i)(--[a-z0-9-]*(?:pass|password|secret|token|key)[a-z0-9-]*[ =])("[^"]*"|[^\s"]+)"#, "$1\(redacted)"),
-        Rule(#"\b([A-Z][A-Z0-9_]*(?:PASS|PASSWORD|SECRET|TOKEN|KEY)[A-Z0-9_]*=)("[^"]*"|\S+)"#, "$1\(redacted)"),
+        Rule(#"(?i)((?<![a-z0-9-])--[a-z0-9-]{0,64}(?:pass|password|secret|token|key)[a-z0-9-]{0,64}[ =])("[^"]*"|[^\s"]+)"#,
+             "$1\(redacted)"),
+        Rule(#"\b([A-Z][A-Z0-9_]{0,64}(?:PASS|PASSWORD|SECRET|TOKEN|KEY)[A-Z0-9_]{0,64}=)("[^"]*"|\S+)"#, "$1\(redacted)"),
     ]
 }
 

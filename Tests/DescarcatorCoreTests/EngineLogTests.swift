@@ -106,6 +106,30 @@ import Testing
         #expect(scrubber.scrub(line) == "proxy <redacted> and <redacted> ab")
     }
 
+    /// Desenler en uzun satırda da doğrusal kalır (madde 135'in bulanıklık testi buldu): 16 KiB'lık bir "-----" satırı 14 sn,
+    /// "a+a+…://" 1,4 sn sürüyordu ve süre uzunluğun karesiyle büyüyordu (64 KiB'lık satır dakikalar). Her desenin tetiklediği
+    /// biçimlerden yapılmış 64 KiB'lık satırlar iki saniyenin çok altında arındırılır; uzun satırın sonundaki gizli değer yine
+    /// silinir.
+    @Test func everyRuleStaysLinearOnTheLongestLines() {
+        let scrubber = LogScrubber(secrets: ["RPCSECRETXYZ987"])
+        let length = LineSplitter.maxLineBytes
+        func repeated(_ unit: String) -> String { String(String(repeating: unit, count: length / unit.utf8.count + 1).prefix(length)) }
+        let shapes = ["-", "--", "PASS", "pass", "--pass", "A_", "a+", "a.", "x://", "x://u:", "key:{", " key:", "token:", "bearer ",
+                      "basic a", "/", "/a", "\"token:", "&token=", "?pass=", "Authorization: ", #"\"access_token\":\""#, "key=\"", "ab"]
+        for shape in shapes {
+            let started = Date()
+            _ = scrubber.scrub(repeated(shape))
+            let elapsed = Date().timeIntervalSince(started)
+            #expect(elapsed < 2, "\(shape.debugDescription): \(String(format: "%.2f", elapsed)) s")
+        }
+        let padding = String(repeating: "-", count: length - 200)
+        for (line, secret) in [(padding + " --rc-pass=FLAGSECRET1", "FLAGSECRET1"), (padding + " RCLONE_RC_PASS=ENVSECRET2", "ENVSECRET2"),
+                               (padding + " https://bob:URLSECRET3@example.com/a", "URLSECRET3"),
+                               (String(repeating: "a+", count: 4_000) + " ftp://bob:URLSECRET4@example.com/", "URLSECRET4")] {
+            #expect(!scrubber.scrub(line).contains(secret), "\(secret)")
+        }
+    }
+
     /// Satırlara bölme: `\n`, `\r`, `\r\n`; yarım satırlar bekler; çok uzun satır bütünüyle atlanır (bölünmüş bir gizli
     /// değer arındırmadan kaçmasın).
     @Test func splitterKeepsWholeLinesAndDropsOverlongOnes() {
