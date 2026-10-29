@@ -542,7 +542,8 @@ public struct RcloneClient: Sendable {
         return Stats(
             bytes: result["bytes"]?.int64 ?? 0,
             totalBytes: total.flatMap { $0 > 0 ? $0 : nil },
-            speed: Int64(max(0, result["speed"]?.double ?? 0)),
+            // Sınıra çekilen sayı: rclone'un Double hızı Int64'e sığmazsa `Int64(_:)` çökertirdi (madde 135).
+            speed: max(0, result["speed"]?.int64 ?? 0),
             eta: result["eta"]?.int,
             transfers: result["transfers"]?.int ?? 0,
             deletes: result["deletes"]?.int ?? 0,

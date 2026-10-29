@@ -30,6 +30,17 @@ import Testing
         #expect(stats == RcloneCoreStats(bytes: 1_048_576, transfers: 4, checks: 3, errors: 2, deletes: 1, serverSideCopies: 1, elapsedTime: 12.5, speed: 4_096))
     }
 
+    /// rclone'un hızı Int64'e sığmasa da okunur (madde 135'in bulanıklık testi buldu): `core/stats`'ın `speed`'i bir Double'dır ve
+    /// `Int64(_:)` ile çevriliyordu; 1e19 uygulamayı taşma tuzağıyla çökertiyordu. Hız şimdi sınıra çekilir.
+    @Test func rcloneSpeedsOutsideInt64NeverTrap() async throws {
+        #expect(RcloneCoreStats(["speed": 1e19, "bytes": 5]).speed == .max)
+        #expect(RcloneCoreStats(["speed": -3.5]).speed == 0 && RcloneCoreStats(["speed": 1234.9]).speed == 1_234)
+        let transport = FakeTransport([FakeTransport.json(["speed": 1e300, "bytes": 1, "totalBytes": 2])])
+        let client = RcloneClient(port: 1, user: "u", password: "p", transport: transport)
+        let stats = try await client.stats(job: 7)
+        #expect(stats.speed == .max && stats.bytes == 1 && stats.totalBytes == 2)
+    }
+
     /// Yeni aktarım baştan, önceki oturumdan kalan o anki değerden sayılır; düşen değer (rclone dosyayı baştan aktarır)
     /// yeniden aktarılan bayttır; rclone yönü izler; Transmission sayılmaz.
     @Test func counterAddsOnlyNewBytes() {

@@ -132,7 +132,8 @@ public struct RcloneCoreStats: Equatable, Sendable {
         self.init(bytes: max(0, value["bytes"]?.int64 ?? 0), transfers: value["transfers"]?.int ?? 0, checks: value["checks"]?.int ?? 0,
                   errors: value["errors"]?.int ?? 0, deletes: value["deletes"]?.int ?? 0, renames: value["renames"]?.int ?? 0,
                   serverSideCopies: value["serverSideCopies"]?.int ?? 0, serverSideMoves: value["serverSideMoves"]?.int ?? 0,
-                  elapsedTime: max(0, value["elapsedTime"]?.double ?? 0), speed: Int64(max(0, value["speed"]?.double ?? 0)))
+                  // Hız sınıra çekilir: Double hız Int64'e sığmazsa `Int64(_:)` çökertirdi (madde 135'in bulanıklık testi).
+                  elapsedTime: max(0, value["elapsedTime"]?.double ?? 0), speed: max(0, value["speed"]?.int64 ?? 0))
     }
 }
 
