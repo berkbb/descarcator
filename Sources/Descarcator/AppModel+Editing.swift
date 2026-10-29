@@ -287,12 +287,14 @@ extension AppModel {
     /// Açılışta: önceki oturumdan kalan düzenleme klasörleri (yüklenmemiş değişiklikler ya da çökme). Düzenlenen kopyalar
     /// Çöp Sepeti'ne taşınır ve bildirilir; klasörlerin geri kalanı (uygulamanın kendi dosyaları) silinir.
     func recoverEditingLeftovers() {
-        let folders = (try? FileManager.default.contentsOfDirectory(at: editingDirectory, includingPropertiesForKeys: nil)) ?? []
+        // `readdir` ile (madde 85): FileManager "._config" gibi bir kopyayı göstermez; kopya Çöp Sepeti'ne taşınmadan klasörle
+        // birlikte kalıcı olarak silinirdi.
+        let folders = (DirectoryEntries.names(atPath: editingDirectory.path) ?? []).map { editingDirectory.appendingPathComponent($0) }
         var recovered: [String] = []
         for folder in folders where (try? folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
             let edits = folder.appendingPathComponent("edit", isDirectory: true)
             var keep = false
-            for copy in (try? FileManager.default.contentsOfDirectory(at: edits, includingPropertiesForKeys: nil)) ?? [] {
+            for copy in (DirectoryEntries.names(atPath: edits.path) ?? []).map({ edits.appendingPathComponent($0) }) {
                 do {
                     try moveToTrash(copy)
                     recovered.append(copy.lastPathComponent)

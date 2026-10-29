@@ -283,13 +283,9 @@ extension AppModel {
         }
     }
 
+    /// Yedek klasöründeki dosyalar (`readdir`; FileManager "._" ile başlayan dosyaları saymazdı, madde 85).
     nonisolated static func fileCount(_ folder: URL) -> Int {
-        guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey]) else { return 0 }
-        var count = 0
-        for case let url as URL in enumerator where (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
-            count += 1
-        }
-        return count
+        DirectoryEntries.regularFiles(under: folder.standardizedFileURL.path, limit: LocalFolderSnapshot.maxFiles).count
     }
 
     // MARK: Hazırlık

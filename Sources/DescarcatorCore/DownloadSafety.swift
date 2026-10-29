@@ -13,7 +13,8 @@ public enum DownloadQuarantine {
     /// Büyük torrent klasörlerinde yürüyüşün üst sınırı.
     public static let maxItems = 200_000
 
-    /// Öğeyi ve (klasörse) içindekileri işaretler. Sembolik bağlantılar izlenmez.
+    /// Öğeyi ve (klasörse) içindekileri işaretler. Sembolik bağlantılar izlenmez. Klasörler `readdir` ile listelenir
+    /// (`DirectoryEntries`): FileManager "._" ile başlayan sıradan dosyaları göstermez, "._calis.command" işaretsiz kalırdı.
     /// - Returns: İşaretlenen öğe sayısı.
     @discardableResult
     public static func apply(to url: URL, agent: String, origin: String?, isCancelled: () -> Bool = { false }) -> Int {
@@ -28,7 +29,7 @@ public enum DownloadQuarantine {
             let type = info.st_mode & S_IFMT
             guard type == S_IFREG || type == S_IFDIR else { return }
             if mark(URL(fileURLWithPath: path), value: value, agent: agent, origin: origin) { count += 1 }
-            guard type == S_IFDIR, let names = try? FileManager.default.contentsOfDirectory(atPath: path) else { return }
+            guard type == S_IFDIR, let names = DirectoryEntries.names(atPath: path) else { return }
             for name in names { visit((path as NSString).appendingPathComponent(name)) }
         }
         visit(url.path)
@@ -70,6 +71,47 @@ public enum DownloadQuarantine {
         guard chmod(url.path, info.st_mode | S_IWUSR) == 0 else { return false }
         defer { chmod(url.path, info.st_mode & 0o7777) }
         return setxattr(url.path, attributeName, bytes, bytes.count, 0, XATTR_NOFOLLOW) == 0
+    }
+}
+
+/// Klasör listeleri `readdir` ile (madde 85). `FileManager.contentsOfDirectory(atPath:)`, `contentsOfDirectory(at:)`,
+/// `enumerator(atPath:)` ve `enumerator(at:)` "._" ile başlayan sıradan dosyaları hiç listelemez (macOS 27'de ölçüldü,
+/// 2026-10-29; klasörler, bağlantılar ve öbür "." adları listelenir). Bütün öğeleri görmesi gereken yürüyüşler (karantina,
+/// eşitlemeyle gelen dosyalar, "klasör boş mu", Çöp Sepeti'ne taşınacak kopyalar) bunu kullanır.
+public enum DirectoryEntries {
+    /// Klasörün bütün öğelerinin adları ("." ve ".." dışında, sırasız); klasör açılamazsa nil. Bağlantı izlenmez: yol
+    /// bir klasörü gösteren bağlantıysa `opendir` onu açar, bu yüzden çağıran önce `lstat` ile klasör olduğuna bakar.
+    public static func names(atPath path: String) -> [String]? {
+        guard let directory = opendir(path) else { return nil }
+        defer { closedir(directory) }
+        var names: [String] = []
+        while let entry = readdir(directory) {
+            let length = Int(entry.pointee.d_namlen)
+            let name = withUnsafeBytes(of: entry.pointee.d_name) { String(decoding: $0.prefix(length), as: UTF8.self) }
+            if name != "." && name != ".." { names.append(name) }
+        }
+        return names
+    }
+
+    /// Kökün altındaki sıradan dosyalar, köke göre yollarıyla ("alt/._not.txt") ve `lstat` bilgileriyle. Bağlantılar
+    /// izlenmez (bağlantı gösterdiği klasöre inilmez), en çok `limit` dosya okunur.
+    public static func regularFiles(under root: String, limit: Int, isCancelled: () -> Bool = { false }) -> [(path: String, info: stat)] {
+        var files: [(path: String, info: stat)] = []
+        var folders = [""]
+        while let relative = folders.popLast(), files.count < limit, !isCancelled() {
+            let folder = relative.isEmpty ? root : root + "/" + relative
+            for name in names(atPath: folder) ?? [] where files.count < limit {
+                let path = relative.isEmpty ? name : relative + "/" + name
+                var info = stat()
+                guard lstat(root + "/" + path, &info) == 0 else { continue }
+                switch info.st_mode & S_IFMT {
+                case S_IFREG: files.append((path, info))
+                case S_IFDIR: folders.append(path)
+                default: continue
+                }
+            }
+        }
+        return files
     }
 }
 

@@ -147,7 +147,9 @@ extension AppModel {
         }
         var isDirectory: ObjCBool = false
         if FileManager.default.fileExists(atPath: target.path, isDirectory: &isDirectory) {
-            let contents = (try? FileManager.default.contentsOfDirectory(atPath: target.path)) ?? ["?"]
+            // `readdir` ile (madde 85): FileManager "._" ile başlayan dosyaları göstermez, dolu klasör boş sanılıp üzerine
+            // bağlanırdı (içindekiler birim kalkana kadar görünmezdi).
+            let contents = DirectoryEntries.names(atPath: target.path) ?? ["?"]
             if !isDirectory.boolValue || !contents.isEmpty {
                 target = UniqueName.available(for: UniqueName.sanitized(name), in: root)
             }

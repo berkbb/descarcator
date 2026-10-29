@@ -649,5 +649,26 @@ extension AppModelTests {
         let keptCSS = try #require(Self.contents(versions.appendingPathComponent("assets")).first { $0.hasPrefix("a-v") })
         #expect(Self.text(versions.appendingPathComponent("assets/\(keptCSS)")) == "a")
     }
+
+    /// Madde 85: önceki oturumdan kalan düzenleme kopyasının adı "._config" (FileManager klasör listelerinde göstermez): kopya
+    /// Çöp Sepeti'ne taşınır ve söylenir; klasörüyle birlikte kalıcı olarak silinmez.
+    @Test func editingLeftoversNamedLikeAppleDoubleGoToTheTrash() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let trash = FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
+        model.moveToTrash = { try trash.move($0) }
+        let session = model.editingDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let edits = session.appendingPathComponent("edit", isDirectory: true)
+        try FileManager.default.createDirectory(at: edits, withIntermediateDirectories: true)
+        try Data("kullanıcının değişikliği".utf8).write(to: edits.appendingPathComponent("._config"))
+        #expect(!(try FileManager.default.contentsOfDirectory(atPath: edits.path)).contains("._config"), "FileManager göstermez")
+        model.recoverEditingLeftovers()
+        #expect(trash.items.map(\.lastPathComponent) == ["._config"])
+        let kept = try #require(DirectoryEntries.names(atPath: trash.folder.path)?.first)
+        #expect(Self.text(trash.folder.appendingPathComponent(kept)) == "kullanıcının değişikliği")
+        #expect(model.alert?.title == fixture.settings.t(.editRecoveredTitle))
+        #expect(!FileManager.default.fileExists(atPath: session.path), "oturumun boşalan klasörü kaldırılır")
+    }
 }
 

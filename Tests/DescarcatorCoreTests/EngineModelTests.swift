@@ -709,6 +709,56 @@ import Testing
         #expect(DownloadQuarantine.attributeValue(agent: "A;B", date: Date(timeIntervalSince1970: 255)) == "0081;000000ff;AB;")
     }
 
+    /// Madde 85: FileManager "._" ile başlayan sıradan dosyaları klasör listelerinde hiç göstermez (macOS 27'de ölçüldü);
+    /// indirilen bir klasördeki "._calis.command" (kökte de alt klasörde de) yine karantinaya alınır. Bağlantılar izlenmez.
+    @Test func quarantineReachesDotUnderscoreFiles() throws {
+        let workspace = try Workspace("quarantine-appledouble")
+        let script = Data("#!/bin/sh\necho merhaba\n".utf8)
+        try workspace.write("Paket/._run.command", script)
+        try workspace.write("Paket/normal.txt", Data("normal".utf8))
+        try workspace.write("Paket/alt/._ic.command", script)
+        try workspace.mkdir("Paket/._klasor")
+        try workspace.write("Paket/._klasor/._derin.app", script)
+        try FileManager.default.createSymbolicLink(at: workspace.url("Paket/._bag"), withDestinationURL: URL(fileURLWithPath: "/etc/hosts"))
+        chmod(workspace.url("Paket/._run.command").path, 0o555)
+        defer { chmod(workspace.url("Paket/._run.command").path, 0o755) }
+
+        // Ölçülen neden: FileManager'ın listeleri bu dosyaları vermez; `readdir` verir.
+        let listed = try FileManager.default.contentsOfDirectory(atPath: workspace.url("Paket").path)
+        #expect(!listed.contains("._run.command") && listed.contains("normal.txt"), "\(listed)")
+        #expect(DirectoryEntries.names(atPath: workspace.url("Paket").path)?.sorted()
+                == ["._bag", "._klasor", "._run.command", "alt", "normal.txt"])
+        #expect(DirectoryEntries.names(atPath: workspace.url("yok").path) == nil)
+
+        let count = DownloadQuarantine.apply(to: workspace.url("Paket"), agent: "Descarcator", origin: "https://example.com/paket.torrent")
+        // Paket, normal.txt, alt, ._klasor, ._run.command, alt/._ic.command, ._klasor/._derin.app (bağlantı değil).
+        #expect(count == 7)
+        for path in ["Paket", "Paket/._run.command", "Paket/alt/._ic.command", "Paket/._klasor", "Paket/._klasor/._derin.app", "Paket/normal.txt"] {
+            #expect(DownloadQuarantine.value(of: workspace.url(path))?.hasPrefix("00") == true, "\(path)")
+        }
+        #expect(DownloadQuarantine.value(of: workspace.url("Paket/._bag")) == nil)
+    }
+
+    /// Madde 85: eşitlemenin klasör görüntüsü ve yedek sayısı da "._" dosyalarını görür (sunucudan gelen "._calis.command"
+    /// yeni dosya sayılır ve karantinaya alınır); bağlantılar ve bağlantının gösterdiği klasör alınmaz.
+    @Test func folderWalksSeeDotUnderscoreFiles() throws {
+        let workspace = try Workspace("snapshot-appledouble")
+        try workspace.write("Yerel/eski.txt", Data("1".utf8))
+        try workspace.write("Yerel/._eski.txt", Data("2".utf8))
+        try workspace.write("Disarida/._gizli.command", Data("3".utf8))
+        try FileManager.default.createSymbolicLink(at: workspace.url("Yerel/bag"), withDestinationURL: workspace.url("Disarida"))
+        let before = LocalFolderSnapshot.take(workspace.url("Yerel"))
+        #expect(Set(before.files.keys) == ["eski.txt", "._eski.txt"])
+        try workspace.write("Yerel/._run.command", Data("#!/bin/sh\n".utf8))
+        try workspace.write("Yerel/alt/._ic.command", Data("#!/bin/sh\n".utf8))
+        let changed = before.changedFiles(in: LocalFolderSnapshot.take(workspace.url("Yerel")))
+        #expect(changed.map { $0.path.replacingOccurrences(of: workspace.url("Yerel").path + "/", with: "") } == ["._run.command", "alt/._ic.command"])
+        let regular = DirectoryEntries.regularFiles(under: workspace.url("Yerel").path, limit: 2)
+        #expect(regular.count == 2, "sınır")
+        #expect(DirectoryEntries.regularFiles(under: workspace.url("Yerel").path, limit: 100).map(\.path).sorted()
+                == ["._eski.txt", "._run.command", "alt/._ic.command", "eski.txt"])
+    }
+
     @Test func trashCandidatesIncludePartialFiles() {
         let item = URL(fileURLWithPath: "/tmp/dl/file.iso")
         #expect(DownloadTrash.candidates(for: item, engine: .aria2).map(\.lastPathComponent) == ["file.iso", "file.iso.aria2"])

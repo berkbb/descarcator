@@ -202,4 +202,37 @@ struct TorrentAppTests {
         let plainID = TransferID(engine: .transmission, native: plainHash)
         #expect(await waitUntil(model) { model.transfer(plainID)?.status == .paused })
     }
+
+    /// Madde 85: yerel bir gönderenden indirilen çok dosyalı torrentin klasöründeki "._run.command" (kökte) ve
+    /// "alt/._ic.command" karantinaya alınır. FileManager bu adları klasör listelerinde göstermez (ölçülen neden; karantina
+    /// yürüyüşü artık `readdir` kullanır). İşaret özniteliğin kendisiyle okunur; veriler bayt bayt karşılaştırılır.
+    @Test func dotUnderscoreFilesOfADownloadedTorrentFolderAreQuarantined() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        try bindAppTransmissionToLoopback(fixture)
+        await model.launch()
+        let seeder = try await LocalSeeder(root: fixture.root)
+        defer { await seeder.stop() }
+        let script = Data("#!/bin/sh\necho merhaba\n".utf8)
+        let files: [(path: String, data: Data)] = [("._run.command", script), ("normal.txt", Self.first),
+                                                   ("alt/._ic.command", script), ("alt/beni-oku.txt", Self.second)]
+        let (torrent, hash) = makeMultiFileTorrent(name: "Paket", files: files)
+        try await seeder.seed(torrent, files: files.map { ("Paket/" + $0.path, $0.data) })
+        try seeder.introduce(hash, to: model)
+        let file = fixture.root.appendingPathComponent("paket.torrent")
+        try torrent.write(to: file)
+        #expect(await model.add([try #require(LinkClassifier.classify(file.path))], directory: fixture.downloads).isEmpty)
+        let id = TransferID(engine: .transmission, native: hash)
+        #expect(await waitUntil(model, timeout: 60) { model.transfer(id)?.status == .seeding })
+        let folder = fixture.downloads.appendingPathComponent("Paket", isDirectory: true)
+        for (path, data) in files { #expect(try Data(contentsOf: folder.appendingPathComponent(path)) == data, "\(path)") }
+        #expect(!(try FileManager.default.contentsOfDirectory(atPath: folder.path)).contains("._run.command"), "FileManager göstermez")
+        let marked = await waitUntil(model, timeout: 10) {
+            files.allSatisfy { DownloadQuarantine.value(of: folder.appendingPathComponent($0.path)) != nil }
+        }
+        #expect(marked, "\(files.map { "\($0.path): \(DownloadQuarantine.value(of: folder.appendingPathComponent($0.path)) ?? "-")" })")
+        #expect(DownloadQuarantine.value(of: folder)?.hasPrefix("00") == true)
+        #expect(DownloadQuarantine.value(of: folder.appendingPathComponent("._run.command"))?.hasPrefix("00") == true)
+    }
 }

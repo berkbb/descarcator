@@ -545,13 +545,11 @@ public struct LocalFolderSnapshot: Equatable, Sendable {
         self.files = files
     }
 
+    /// Klasör `readdir` ile yürünür (madde 85): FileManager'ın numaralandırıcısı "._" ile başlayan sıradan dosyaları
+    /// göstermez, sunucudan gelen "._calis.command" karantinasız kalırdı.
     public static func take(_ root: URL) -> LocalFolderSnapshot {
         var files: [String: Stamp] = [:]
-        let base = root.standardizedFileURL.path
-        guard let enumerator = FileManager.default.enumerator(atPath: base) else { return LocalFolderSnapshot(root: root, files: [:]) }
-        while let relative = enumerator.nextObject() as? String, files.count < maxFiles {
-            var info = stat()
-            guard lstat(base + "/" + relative, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { continue }
+        for (relative, info) in DirectoryEntries.regularFiles(under: root.standardizedFileURL.path, limit: maxFiles) {
             let modified = Int64(info.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(info.st_mtimespec.tv_nsec)
             files[relative] = Stamp(size: Int64(info.st_size), modified: modified, inode: UInt64(info.st_ino))
         }
