@@ -189,6 +189,62 @@ import Testing
         await daemon.stop()
     }
 
+    /// `AppModel.performNameCheck`'in sırası doğrulama işçisi meşgulken: duraklatılmış eklenen torrent eklenirken denetlenir
+    /// ve işçi başka bir denetimdeyken bu denetim sırada bekler (durum 1). O sırada gönderilen `torrent-stop` ertelenir; denetim
+    /// bitince durum durdurma uygulanmadan 0 olur, sonraki `torrent-start` ile torrent bir an gönderir ve bekleyen durdurma onu
+    /// yeniden durdurur ("var olan veriyi kullan": veri tam, torrent durmuş; tam test koşularında
+    /// `TorrentQueueAppTests.finishedSeedingLeavesTheListAndKeepsTheData` ve `AppModelTests.torrentLifecycleThroughTheModel`
+    /// böyle kaldı). Ölçüldü: eski `stopAndWait` ile 12 eklemenin 8'i durmuş kaldı, biri yarım doğrulanmış; işçi boşken 0.
+    /// `stopAndWait` denetimdeki torrente durdurma göndermez, denetimin bitmesini bekler: her ekleme gönderir ve öyle kalır.
+    @Test(.enabled(if: vendoredEngine(.transmission) != nil))
+    func aStopSentDuringTheAddCheckNeverCancelsTheStart() async throws {
+        let workspace = try Workspace("torrent-stop-check")
+        let daemon = try await Self.startDaemon(workspace, name: "tek")
+        do {
+            let client = daemon.client
+            // İşçiyi meşgul tutan torrent: 256 MB seyrek dosya, özetleri tutmaz (her denetim yine bütün parçaları okur).
+            let ballastFolder = try workspace.mkdir("tek/downloads/yuk")
+            let (ballast, ballastHash) = TorrentFixture.makeUnchecked(name: "yuk.bin", length: 256 << 20)
+            let ballastFile = ballastFolder.appendingPathComponent("yuk.bin")
+            FileManager.default.createFile(atPath: ballastFile.path, contents: nil)
+            let handle = try FileHandle(forWritingTo: ballastFile)
+            try handle.truncate(atOffset: 256 << 20)
+            try handle.close()
+            _ = try await client.add(metainfo: ballast, directory: ballastFolder, paused: true)
+            var checkedWhileQueued = 0
+            for index in 0..<6 {
+                let payload = pseudoRandomData(count: 294_912, seed: UInt64(200 + index))
+                let target = try workspace.mkdir("tek/downloads/hedef-\(index)")
+                try payload.write(to: target.appendingPathComponent("film-\(index).bin"))
+                let staging = daemon.configDirectory.appendingPathComponent("adding/\(UUID().uuidString)", isDirectory: true)
+                try await client.verify([ballastHash])
+                let added = try await client.add(metainfo: TorrentFixture.make(name: "film-\(index).bin", data: payload),
+                                                 directory: staging, paused: true)
+                let early = try await client.torrents(fields: ["hashString", "status"], hashes: [added.hash]).first?["status"]?.int
+                if early == 1 || early == 2 { checkedWhileQueued += 1 }
+                // performNameCheck: durdur, hedefe al (taşımadan), doğrula, başlat.
+                try await client.stopAndWait([added.hash])
+                try await client.setLocation([added.hash], to: target)
+                try await client.verify([added.hash])
+                try await client.start([added.hash])
+                #expect(await eventually(timeout: 30) {
+                    (try? await client.torrents(fields: ["hashString", "status"], hashes: [added.hash]).first?["status"]?.int) == 6
+                }, "ekleme \(index) göndermeye başlamadı")
+                // Bekleyen bir durdurma bir sonraki 500 ms'lik turda gelirdi: birkaç tur sonra da gönderir.
+                try await Task.sleep(for: .milliseconds(1_500))
+                let final = try #require(try await client.torrents(fields: ["hashString", "status", "percentDone"], hashes: [added.hash]).first)
+                #expect(final["status"]?.int == 6 && final["percentDone"]?.double == 1, "ekleme \(index): \(final)")
+                try await client.remove([added.hash])
+            }
+            // Sınama gerçekten yarışı kurdu: eklemelerin çoğunda denetim işçinin arkasında bekliyordu.
+            #expect(checkedWhileQueued >= 3, "the add check was queued in only \(checkedWhileQueued) of 6 adds")
+        } catch {
+            await daemon.stop()
+            throw error
+        }
+        await daemon.stop()
+    }
+
     /// Madde 22: Transmission'ın kendi yarım klasörü (`incomplete-dir`) kullanıcının dosyalarına dokunur, bu yüzden uygulama
     /// onu kapalı tutar ve yarım klasörü kendisi yönetir:
     /// eklenen torrentin dosyaları yarım klasörde de aranır (`tr_torrent::find_file`): hazırlık klasörüyle duraklatılmış

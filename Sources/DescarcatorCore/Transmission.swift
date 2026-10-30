@@ -116,18 +116,35 @@ public actor TransmissionClient {
     public func stop(_ hashes: [String]?) async throws { try await call("torrent-stop", Self.ids(hashes)) }
     public func verify(_ hashes: [String]) async throws { try await call("torrent-verify", Self.ids(hashes)) }
 
-    /// Durdurur ve torrent gerçekten durana kadar bekler. Transmission 4.1.4 çalışan torrenti hemen durdurmaz (durum bir
-    /// süre "indiriyor" kalır); bu arada gönderilen `torrent-start` önce işlenir, ardından bekleyen durdurma torrenti yine
-    /// durdurur ve başlatma kaybolur (reflexion episode 46).
+    /// Durdurur ve torrent gerçekten durana kadar bekler. Transmission 4.1.4'te `torrent-stop` ertelenir (`stop_soon`): durdurma
+    /// bir sonraki 500 ms'lik turda uygulanır (`do_idle_work` → `tr_torrentStop`, `start_when_stable_` da silinir). Bu arada
+    /// gönderilen `torrent-start` önce işlenir, ardından bekleyen durdurma torrenti yine durdurur ve başlatma kaybolur
+    /// (reflexion episode 46).
+    ///
+    /// Çalışan ya da sırada bekleyen torrentin (durum 3–6) durumu ancak durdurma uygulanınca 0 olur. Denetimdeki torrent
+    /// (1, 2) hiçbir zaman çalışmıyordur (`tr_torrentVerify` önce durdurur), ama ona gönderilen durdurma da bekler: denetim
+    /// bitince durum durdurma uygulanmadan 0 olur ve sonraki `torrent-start`'ı bir sonraki tur siler. Duraklatılmış eklenen
+    /// torrent eklenirken denetlenir; doğrulama işçisi meşgulken bu denetim sırada beklediği için `performNameCheck`'in
+    /// durdurması ona denk geliyordu ve "var olan veriyi kullan" ile eklenen torrent bir an gönderip verisi tam, durmuş
+    /// kaldı (tam test koşularında görüldü; işçi büyük bir denetimle meşgulken 12 eklemenin 8'inde yeniden üretildi:
+    /// `TorrentLiveTests.aStopSentDuringTheAddCheckNeverCancelsTheStart`, reflexion episode 98). Bu yüzden denetimdeki
+    /// torrente durdurma gönderilmez, denetimin bitmesi beklenir; bitince `start_when_stable_` ile yeniden başlayan torrent
+    /// 3–6 olur ve o zaman durdurulur. Süre dolarsa kalanlara yine durdurma gönderilir (eski yol).
     public func stopAndWait(_ hashes: [String], timeout: TimeInterval = 10) async throws {
         guard !hashes.isEmpty else { return }
-        try await stop(hashes)
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            let statuses = try await torrents(fields: ["hashString", "status"], hashes: hashes).map { $0["status"]?.int ?? 0 }
-            if statuses.allSatisfy({ $0 == 0 }) { return }
+            let listed = try await torrents(fields: ["hashString", "status"], hashes: hashes)
+            let statuses = Dictionary(listed.compactMap { torrent in torrent["hashString"]?.string.map { ($0, torrent["status"]?.int ?? 0) } },
+                                      uniquingKeysWith: { first, _ in first })
+            if statuses.values.allSatisfy({ $0 == 0 }) { return }
+            let active = hashes.filter { (3...6).contains(statuses[$0] ?? 0) }
+            if !active.isEmpty { try await stop(active) }
             try await Task.sleep(for: .milliseconds(100))
         }
+        let remaining = try await torrents(fields: ["hashString", "status"], hashes: hashes)
+            .filter { ($0["status"]?.int ?? 0) != 0 }.compactMap { $0["hashString"]?.string }
+        if !remaining.isEmpty { try await stop(remaining) }
     }
     public func reannounce(_ hashes: [String]) async throws { try await call("torrent-reannounce", Self.ids(hashes)) }
 

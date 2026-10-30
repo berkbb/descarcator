@@ -143,6 +143,23 @@ enum TorrentFixture {
         return (torrent, Insecure.SHA1.hash(data: info).map { String(format: "%02x", $0) }.joined())
     }
 
+    /// Parça özetleri tutmayan tek dosyalı torrent ve bilgi özeti: veri bellekte üretilmez. Denetimi yine her parçayı okuyup
+    /// özetler; doğrulama işçisini bir süre meşgul tutmak için (`length` bayt seyrek bir dosyayla).
+    static func makeUnchecked(name: String, length: Int, pieceLength: Int = 4 << 20) -> (torrent: Data, hash: String) {
+        let count = (length + pieceLength - 1) / pieceLength
+        var info = Data("d".utf8)
+        info += string("length") + integer(length)
+        info += string("name") + string(name)
+        info += string("piece length") + integer(pieceLength)
+        info += string("pieces") + bytes(Data(repeating: 0xA5, count: count * 20))
+        info += Data("e".utf8)
+        var torrent = Data("d".utf8)
+        torrent += string("created by") + string("DescarcatorTests")
+        torrent += string("info") + info
+        torrent += Data("e".utf8)
+        return (torrent, Insecure.SHA1.hash(data: info).map { String(format: "%02x", $0) }.joined())
+    }
+
     private static func string(_ text: String) -> Data { bytes(Data(text.utf8)) }
     private static func bytes(_ data: Data) -> Data { Data("\(data.count):".utf8) + data }
     private static func integer(_ value: Int) -> Data { Data("i\(value)e".utf8) }
