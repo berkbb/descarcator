@@ -278,6 +278,9 @@ extension TransferActionsAppTests {
             #expect(await waitUntil(model) { model.transfers.first { $0.name == name }?.status == .completed }, "\(name)")
             let file = fixture.downloads.appendingPathComponent(name)
             #expect(try Data(contentsOf: file) == payload)
+            // Karantina bitişte arka planda işaretlenir (`quarantineTasks`): tam takımın yükünde "bitti" görüldüğünde henüz
+            // yazılmamış olabilir (2026-10-30'da bir kez görüldü); işaretleme beklenir, sonra denetlenir.
+            for task in Array(model.quarantineTasks.values) { await task.value }
             #expect(getxattr(file.path, "com.apple.quarantine", nil, 0, 0, 0) > 0, "karantina")
         }
         #expect(server.requestCount >= 2)
