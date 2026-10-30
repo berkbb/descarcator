@@ -61,6 +61,9 @@ stateDiagram-v2
     uploading --> paused: pause (rclone job stopped)
     paused --> queued: resume
     downloading --> failed: engine error
+    downloading --> checking: aria2 no longer lists it (item 59, file examined off the main thread)
+    checking --> completed: complete file, no .aria2 control file (checksum matches if given)
+    checking --> failed: anything less (missingInEngine) or checksum mismatch
     failed --> queued: retry (aria2 re-add, rclone restart)
     completed --> [*]: remove
     seeding --> completed: Stop Seeding (row button, no question)
@@ -97,7 +100,7 @@ stateDiagram-v2
 2. Transmission `torrent-get` → `TransmissionMapper` → live map (+ detail files for the inspected torrent).
 3. rclone: `job/status` + `core/stats` for each active record (skipped if the record changed while awaiting).
 0. `refreshDiskMounts`: the mount table (`getfsstat`) for this refresh; free space is read at most once per volume (item 67).
-4. `merge`: update/create records, completion handling (quarantine, notification), drop removed torrents, flag missing aria2 downloads; a failure on a missing or full disk becomes `waitingForDisk` instead (no failure notification); waiting records only take name, size and labels from the engine.
+4. `merge`: update/create records, completion handling (quarantine, notification), drop removed torrents, examine unfinished aria2 records aria2 no longer lists (`checkUnlistedAria2Download`, item 59: `checking`, then completed through `complete` or failed `missingInEngine`; never a record waiting for its disk, never while quitting); a failure on a missing or full disk becomes `waitingForDisk` instead (no failure notification); waiting records only take name, size and labels from the engine.
 4b. `checkDisks`: transfers on a missing disk (or one about to be ejected) and downloads that do not fit beside the reserve wait and are paused in their engine; waits whose disk is back or that fit again resume in list order (aria2 unpause or re-add, Transmission verify then start, rclone queued); one notification per disk and reason.
 4a. `reconcileSandboxGrants`: for each running engine whose profile no longer covers its required folders (and, for rclone, the items named in its configuration), restart it if it is idle, then release transfers waiting for folder access.
 5. Start queued rclone records up to `maxActiveDownloads` (not while rclone restarts for its sandbox; records whose folder is not granted yet stay queued with `waitingForFolderAccess`).
