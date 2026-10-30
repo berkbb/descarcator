@@ -160,9 +160,13 @@ enum QuickLookPanelHarness {
     // MARK: Döngü ve pencere
 
     /// Bekleme: ana döngü döner (SwiftUI güncellemeleri, panelin zamanlayıcıları, olaylar ve `onMainRunLoop` sayesinde ana
-    /// aktörün görevleri, tarayıcının indirmesi gibi).
+    /// aktörün görevleri, tarayıcının indirmesi gibi). `run(until:)` ilk işlenen kaynakta erken döner; süre dolana dek
+    /// yeniden çağrılır, böylece "en çok N sn" bekleyen döngüler gerçekten o kadar bekler.
     static func pause(_ milliseconds: Int) {
-        RunLoop.main.run(until: Date().addingTimeInterval(Double(milliseconds) / 1000))
+        let end = Date().addingTimeInterval(Double(milliseconds) / 1000)
+        repeat {
+            RunLoop.main.run(until: end)
+        } while Date() < end
     }
 
     /// Testi ana kuyruğun bir işi olarak değil, ana döngünün kendisinden çalıştırır. Ana aktörün görevleri ana kuyruktadır:
