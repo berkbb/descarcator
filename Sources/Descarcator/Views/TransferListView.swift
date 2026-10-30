@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import AppKit
 import DescarcatorCore
-import QuickLook
 import SwiftUI
 
 struct SidebarView: View {
@@ -269,8 +268,8 @@ struct TransferListView: View {
                 }
             }
         }
-        // QLPreviewPanel (madde 66): birden çok öğe panelde ok tuşlarıyla adımlanır; kapanınca bağlantı nil olur.
-        .quickLookPreview($model.transferPreviewURL, in: model.transferPreviewItems)
+        // Hızlı Bakış paneli (madde 66) ana pencerenin kökündedir (`QuickLookPanelHost`, madde 89): birden çok öğe panelde
+        // ok tuşlarıyla adımlanır; panel kapanınca `transferPreviewURL` nil olur.
     }
 
     private func transfers(_ ids: Set<TransferID>) -> [Transfer] { model.transfers.filter { ids.contains($0.id) } }

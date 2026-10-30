@@ -31,7 +31,8 @@ struct QuickLookCommand: View {
 /// olay izleyicisi bu yüzden Boşluk'u, ana pencerede sayfa açık değilken bir tablo (aktarım listesi, tarayıcı, kenar
 /// çubuğu) odakta olmadıkça doğrudan pencereye verir: `NSWindow.sendEvent` tuşu ilk yanıtlayıcının `keyDown`'una
 /// iletir (metin alanında giriş yöntemleri dahil, menü kısayolu aranmadan sonra AppKit'in de izlediği yol). Hızlı Bakış
-/// paneline (`QLPreviewPanel`) basılan Boşluk menüye gider ve paneli kapatır.
+/// paneline (`QLPreviewPanel`) basılan Boşluk paneli kapatır: menüden ya da panelin temsilcisinden
+/// (`QuickLookPanelController`, madde 89).
 enum QuickLookKeys {
     @MainActor private static var monitor: Any?
     /// Boşluk şu anda doğrudan pencereye veriliyor. İlk yanıtlayıcı tuşu almazsa `NSWindow.keyDown` menü kısayollarını

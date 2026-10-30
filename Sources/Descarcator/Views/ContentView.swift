@@ -101,6 +101,8 @@ struct ContentView: View {
             if case .remote(let name) = selection { model.selectRemote(name) }
             model.sidebarSelectionChanged()
         }
+        // Tek paylaşılan Hızlı Bakış paneli (madde 89): liste ile tarayıcı arasında geçmek onu değiştirmez.
+        .modifier(QuickLookPanelHost(model: model))
         .alert(
             model.alert?.title ?? "",
             isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } }),

@@ -146,11 +146,17 @@ extension AppModel {
         quickLookFolder = folder
         quickLookTask = Task {
             do {
-                guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
+                let fetch = quickLookFetch
+                let client = fetch == nil ? await rclone.client : nil
+                if fetch == nil, client == nil { throw EngineError.notFound(.rclone) }
                 try PrivateFiles.directory(quickLookDirectory)
                 try PrivateFiles.directory(folder)
                 let file = folder.appendingPathComponent(UniqueName.sanitized(entry.name))
-                try await client.download(remote, path: entry.path, to: file, maxBytes: limit)
+                if let fetch {
+                    try await fetch(entry, file)
+                } else if let client {
+                    try await client.download(remote, path: entry.path, to: file, maxBytes: limit)
+                }
                 try Task.checkCancellation()
                 DownloadQuarantine.apply(to: file, agent: "Descarcator", origin: nil)
                 touchSession(remote.name)

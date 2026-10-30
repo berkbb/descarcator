@@ -49,13 +49,38 @@ extension AppModel {
         let (items, missing) = TransferItems.resolve(ordered)
         reportMissingItems(missing)
         guard let first = items.first else { return }
-        // Önce öğeler, sonra gösterilen: gösterilen öğe her zaman öğelerin içindedir (SwiftUI'ın paneli dizinini arar).
+        // Önce öğeler, sonra gösterilen: gösterilen öğe her zaman öğelerin içindedir (`quickLookPresentation` ve panel dizini arar).
         transferPreviewItems = items
         transferPreviewURL = first
     }
 
     func endTransferQuickLook() {
         if transferPreviewURL != nil { transferPreviewURL = nil }
+    }
+
+    /// Paylaşılan Hızlı Bakış panelinde şimdi gösterilmesi gereken (madde 89; `QuickLookPanelHost` panele uygular):
+    /// bağlantı gösterilirken tarayıcının indirdiği dosya, yoksa aktarım listesinin öğeleri.
+    var quickLookPresentation: QuickLookPresentation? {
+        if isBrowsingRemote {
+            guard let url = quickLookURL else { return nil }
+            return QuickLookPresentation(owner: .browser, items: [url], current: url)
+        }
+        guard let url = transferPreviewURL, transferPreviewItems.contains(url) else { return nil }
+        return QuickLookPresentation(owner: .transfers, items: transferPreviewItems, current: url)
+    }
+
+    /// Panel kendisi kapandı (Esc, kapat düğmesi, panelde Boşluk): gösterenin durumu biter (tarayıcıda önbellek silinir).
+    func quickLookPanelClosed(_ owner: QuickLookPresentation.Owner) {
+        switch owner {
+        case .transfers: endTransferQuickLook()
+        case .browser: endQuickLook()
+        }
+    }
+
+    /// Panelde oklarla adımlandı: aktarım listesinin gösterilen öğesi izler (yalnızca açık önizlemenin öğelerinden biriyse).
+    func quickLookPanelStepped(to url: URL, owner: QuickLookPresentation.Owner) {
+        guard owner == .transfers, transferPreviewURL != nil, transferPreviewURL != url, transferPreviewItems.contains(url) else { return }
+        transferPreviewURL = url
     }
 
     /// Satırı sürükleme başlarken (SwiftUI satır başına sorar; seçim birlikte sürüklenir): öğe yerindeyse dosya bağlantısı

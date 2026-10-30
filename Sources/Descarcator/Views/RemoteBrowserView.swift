@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import AppKit
 import DescarcatorCore
-import QuickLook
 import SwiftUI
 
 /// Uzak dosya tarayıcısı (Cyberduck'taki gibi): klasörlerde gezinme, indirme, yükleme, klasör oluşturma ve silme.
@@ -170,8 +169,8 @@ struct RemoteBrowserView: View {
             .sheet(item: $model.versionsRequest) { PreviousVersionsSheet(request: $0) }
             .sheet(item: $model.moveRequest) { MoveToSheet(request: $0) }
             .sheet(item: $model.sameNameRequest) { SameNameSheet(request: $0) }
-            // QLPreviewPanel; panel kapanınca bağlantı nil olur ve önbellek silinir.
-            .quickLookPreview($model.quickLookURL)
+            // Hızlı Bakış paneli ana pencerenin kökündedir (`QuickLookPanelHost`, madde 89); önizleme bitince (panel kapandı,
+            // Boşluk, başka bir dosya) gösterilen dosyanın önbelleği silinir.
             .onChange(of: model.quickLookURL) { closed, url in
                 if url == nil, let closed { model.quickLookClosed(closed) }
             }

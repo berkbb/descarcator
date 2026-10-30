@@ -124,6 +124,59 @@ import UniformTypeIdentifiers
         #expect(model.transferPreviewURL == nil)
     }
 
+    /// Madde 89: paylaşılan panelin göstermesi gereken, gösterilen görünüme göre (`quickLookPresentation`); panel kendisi
+    /// kapanınca ya da adımlanınca model izler; görünümler arasında geçmek öbürünün önizlemesini bitirir (tarayıcıda
+    /// önbellek silinir). Panel yaratılmaz (görünüm yok).
+    @Test func presentationFollowsTheShownViewAndThePanel() throws {
+        let fixture = try QuickLookFixture()
+        let (model, _, cleanUp) = try QuickLookFixture.makeModel()
+        defer { cleanUp() }
+        model.injectForPreview(fixture.transfers)
+        let remote = RemoteConnection(name: "sunucu", type: "sftp")
+        model.remotesForPreview([remote])
+        model.browser = RemoteBrowserState(remote: remote, path: "", entries: [])
+        model.sidebarSelection = .filter(.all)
+        #expect(model.quickLookPresentation == nil)
+        model.selection = Set(fixture.items.keys)
+        model.toggleQuickLook()
+        let items = model.visibleTransfers.compactMap { fixture.items[$0.id] }
+        #expect(model.quickLookPresentation == QuickLookPresentation(owner: .transfers, items: items, current: items[0]))
+        // Oklar: yalnızca öğelerden birine; panel kapanınca biter.
+        model.quickLookPanelStepped(to: items[2], owner: .transfers)
+        #expect(model.quickLookPresentation?.current == items[2])
+        model.quickLookPanelStepped(to: fixture.root.appendingPathComponent("baska.iso"), owner: .transfers)
+        model.quickLookPanelStepped(to: items[1], owner: .browser)
+        #expect(model.transferPreviewURL == items[2])
+        model.quickLookPanelClosed(.transfers)
+        #expect(model.transferPreviewURL == nil && model.quickLookPresentation == nil)
+        // Kapalıyken adım gelmez; gelirse yok sayılır.
+        model.quickLookPanelStepped(to: items[1], owner: .transfers)
+        #expect(model.transferPreviewURL == nil)
+
+        // Tarayıcının önizlemesi (önbellekteki dosya) yalnızca bağlantı gösterilirken istenir.
+        model.toggleQuickLook()
+        model.sidebarSelection = .remote(remote.name)
+        model.sidebarSelectionChanged()
+        #expect(model.transferPreviewURL == nil)
+        let folder = model.quickLookDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("not.txt")
+        try Data("x".utf8).write(to: file)
+        model.quickLookFolder = folder
+        model.quickLookURL = file
+        #expect(model.quickLookPresentation == QuickLookPresentation(owner: .browser, items: [file], current: file))
+        model.quickLookPanelClosed(.browser)
+        #expect(model.quickLookURL == nil && !FileManager.default.fileExists(atPath: folder.path))
+        // Aktarımlara dönmek tarayıcının önizlemesini bitirir ve önbelleğini siler.
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: file)
+        model.quickLookFolder = folder
+        model.quickLookURL = file
+        model.sidebarSelection = .filter(.all)
+        model.sidebarSelectionChanged()
+        #expect(model.quickLookURL == nil && model.quickLookPresentation == nil && !FileManager.default.fileExists(atPath: folder.path))
+    }
+
     @Test func runningFailedAndUploadSelectionsDoNothing() throws {
         let fixture = try QuickLookFixture()
         let (model, _, cleanUp) = try QuickLookFixture.makeModel()

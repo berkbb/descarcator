@@ -420,6 +420,9 @@ final class AppModel {
     @ObservationIgnored var quickLookTask: Task<Void, Never>?
     /// Hızlı Bakış'ın indirdiği en büyük dosya (testler küçültür).
     @ObservationIgnored var quickLookLimit: Int64 = 100 << 20
+    /// Hızlı Bakış'ın indirmesi yerine (madde 89: pencere testleri rclone olmadan önbelleğe geçici bir dosya yazar); nil:
+    /// rclone indirir.
+    @ObservationIgnored var quickLookFetch: (@MainActor (RemoteEntry, URL) async throws -> Void)?
     /// Aktarım listesinde Hızlı Bakış'ta gösterilen öğe (madde 66; panel kapanınca nil) ve panelde ok tuşlarıyla
     /// adımlanan öğeler. Gösterilen öğe her zaman `transferPreviewItems`'tadır; öğeler bir sonraki açılışa kadar kalır.
     var transferPreviewURL: URL?

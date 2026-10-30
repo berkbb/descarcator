@@ -53,6 +53,10 @@ enum FuzzOffset: UInt64 {
     case textInputs = 200
     case servicesPasteboard = 210
     case addLinksSheet = 220
+    /// Madde 89, uygulama tarafı (`QuickLookPanelTests`): aktarım listesi, tarayıcı ve tarayıcının sahte indirme süreleri.
+    case quickLookTransfers = 230
+    case quickLookBrowser = 240
+    case quickLookBrowserFetches = 245
 }
 
 /// SplitMix64: hızlı, tohumlanabilir; `Int.random`/`Date` kullanılmaz.
