@@ -281,7 +281,7 @@ enum QuickLookPanelHarness {
 
     static func prepareBrowser(_ model: AppModel) {
         model.remotesForPreview([remote])
-        model.browser = RemoteBrowserState(remote: remote, path: "Belgeler", entries: entries)
+        model.mainBrowser.browser = RemoteBrowserState(remote: remote, path: "Belgeler", entries: entries)
     }
 
     static func showTransfers(_ model: AppModel, _ window: NSWindow) {
@@ -538,11 +538,11 @@ enum QuickLookPanelHarness {
             @MainActor func cached() -> [String] {
                 ((try? FileManager.default.contentsOfDirectory(atPath: model.quickLookDirectory.path)) ?? []).sorted()
             }
-            @MainActor func isOpen() -> Bool { model.quickLookURL != nil || model.quickLookLoading != nil }
+            @MainActor func isOpen() -> Bool { model.mainBrowser.quickLookURL != nil || model.mainBrowser.quickLookLoading != nil }
             /// İndirme bitene ya da duruncaya dek bekler (en çok 5 sn; yük altında).
             @MainActor func settled() -> Bool {
-                for _ in 0..<200 where model.quickLookLoading != nil { pause(25) }
-                return model.quickLookLoading == nil
+                for _ in 0..<200 where model.mainBrowser.quickLookLoading != nil { pause(25) }
+                return model.mainBrowser.quickLookLoading == nil
             }
             /// Durdurulan indirmeler klasörlerini kendileri siler, görev durunca (`quickLook(_:)`'un `catch`'i): Boşluk'tan
             /// sonra bir an kalabilirler (2026-10-30'da ölçüldü: son iki çiftin klasörleri). En çok 5 sn beklenir.
@@ -565,13 +565,13 @@ enum QuickLookPanelHarness {
                 let isSettled = settled()
                 let isEmpty = cacheEmptied()
                 if let code = expect(isSettled && isEmpty && !isOpen(), run, step: step, code,
-                                     "\(what): \(String(describing: model.quickLookURL)) loading \(String(describing: model.quickLookLoading)) cache \(cached())") {
+                                     "\(what): \(String(describing: model.mainBrowser.quickLookURL)) loading \(String(describing: model.mainBrowser.quickLookLoading)) cache \(cached())") {
                     return code
                 }
                 return matches(code, what)
             }
             select(entries[0])
-            guard model.browserSelection == [entries[0].id] else { return fail(run, step: 0, 4, "selection \(model.browserSelection)") }
+            guard model.mainBrowser.selection == [entries[0].id] else { return fail(run, step: 0, 4, "selection \(model.mainBrowser.selection)") }
 
             // 1. Boşluk'a çok kez hızlıca basılır: indirilirken ya da açıkken kapatır, kapalıyken indirip açar.
             var opened = 0
@@ -583,7 +583,7 @@ enum QuickLookPanelHarness {
                 run.state = run.seed ^ UInt64(step)
                 // Çoğu basış hemen ardından gelir (indirme durur); arada bir indirme bitecek kadar beklenir (açıkken basış).
                 pause(run.below(3) == 0 ? 150 + run.below(100) : run.below(31))
-                if let url = model.quickLookURL {
+                if let url = model.mainBrowser.quickLookURL {
                     opened += 1
                     if let code = expect(url.lastPathComponent == entries[0].name && FileManager.default.fileExists(atPath: url.path), run,
                                          step: step, 20, "press \(press): shows \(url.path)") {
@@ -598,9 +598,9 @@ enum QuickLookPanelHarness {
             // 2. İndirme bitince açılır; panelin Boşluk'u kapatır ve önbellek silinir.
             step += 1
             space(window)
-            for _ in 0..<200 where model.quickLookURL == nil { pause(25) }
-            if let code = expect(model.quickLookURL?.lastPathComponent == entries[0].name, run, step: step, 22,
-                                 "did not open: \(String(describing: model.quickLookURL)) \(panelState())") {
+            for _ in 0..<200 where model.mainBrowser.quickLookURL == nil { pause(25) }
+            if let code = expect(model.mainBrowser.quickLookURL?.lastPathComponent == entries[0].name, run, step: step, 22,
+                                 "did not open: \(String(describing: model.mainBrowser.quickLookURL)) \(panelState())") {
                 return code
             }
             if let code = matches(22, "browser open") { return code }
@@ -625,9 +625,9 @@ enum QuickLookPanelHarness {
             select(entries[1])
             space(window)
             space(window)
-            for _ in 0..<200 where model.quickLookURL == nil { pause(25) }
-            if let code = expect(model.quickLookURL?.lastPathComponent == entries[1].name && cached().count == 1, run, step: step, 24,
-                                 "selection change: \(String(describing: model.quickLookURL)) cache \(cached())") {
+            for _ in 0..<200 where model.mainBrowser.quickLookURL == nil { pause(25) }
+            if let code = expect(model.mainBrowser.quickLookURL?.lastPathComponent == entries[1].name && cached().count == 1, run, step: step, 24,
+                                 "selection change: \(String(describing: model.mainBrowser.quickLookURL)) cache \(cached())") {
                 return code
             }
             if let code = matches(24, "selection change") { return code }
@@ -638,13 +638,13 @@ enum QuickLookPanelHarness {
             step += 1
             select(entries[2])
             space(window)
-            model.browser?.entries = entries.filter { $0 != entries[2] }
+            model.mainBrowser.browser?.entries = entries.filter { $0 != entries[2] }
             pause(run.below(31))
             _ = settled()
             if let code = matches(25, "removed entry") { return code }
             if isOpen() { space(window) }
             if let code = closedAndClean(25, "removed entry closed") { return code }
-            model.browser?.entries = entries
+            model.mainBrowser.browser?.entries = entries
             WindowLayoutHarness.settle(window)
 
             // 6. Açıkken aktarım listesine geçilir: tarayıcının önizlemesi biter (önbellek silinir); listenin Hızlı Bakış'ı
@@ -652,7 +652,7 @@ enum QuickLookPanelHarness {
             step += 1
             select(entries[0])
             space(window)
-            for _ in 0..<200 where model.quickLookURL == nil { pause(25) }
+            for _ in 0..<200 where model.mainBrowser.quickLookURL == nil { pause(25) }
             showTransfers(model, window)
             if let code = closedAndClean(26, "transfers shown") { return code }
             guard focusList(window) != nil else { return fail(run, step: step, 26, "transfer list not focused") }
@@ -666,11 +666,11 @@ enum QuickLookPanelHarness {
             if let code = matches(26, "transfer preview closed") { return code }
             showBrowser(model, window)
             guard let browserTable = focusList(window) else { return fail(run, step: step, 26, "browser not focused again") }
-            if model.browserSelection != [entries[0].id] { click(browserTable, row: 1) }
+            if model.mainBrowser.selection != [entries[0].id] { click(browserTable, row: 1) }
             space(window)
-            for _ in 0..<200 where model.quickLookURL == nil { pause(25) }
-            if let code = expect(model.quickLookURL?.lastPathComponent == entries[0].name, run, step: step, 26,
-                                 "browser preview after switching back: \(String(describing: model.quickLookURL))") {
+            for _ in 0..<200 where model.mainBrowser.quickLookURL == nil { pause(25) }
+            if let code = expect(model.mainBrowser.quickLookURL?.lastPathComponent == entries[0].name, run, step: step, 26,
+                                 "browser preview after switching back: \(String(describing: model.mainBrowser.quickLookURL))") {
                 return code
             }
             if let code = matches(26, "browser preview after switching back") { return code }
@@ -689,14 +689,14 @@ enum QuickLookPanelHarness {
                     space(window)
                     space(window)
                 case 4:
-                    if let panel = Self.panel, model.quickLookURL != nil { spaceInPanel(panel, isOpen: isOpen) }
+                    if let panel = Self.panel, model.mainBrowser.quickLookURL != nil { spaceInPanel(panel, isOpen: isOpen) }
                 case 5:
                     if browserTable.numberOfRows > 0 { click(browserTable, row: run.below(browserTable.numberOfRows)) }
                 default:
-                    model.browser?.entries = run.below(2) == 0 ? entries : entries.filter { $0 != entries[1] }
+                    model.mainBrowser.browser?.entries = run.below(2) == 0 ? entries : entries.filter { $0 != entries[1] }
                 }
                 pause(run.below(31))
-                if let url = model.quickLookURL, let code = expect(url.path.hasPrefix(model.quickLookDirectory.path + "/")
+                if let url = model.mainBrowser.quickLookURL, let code = expect(url.path.hasPrefix(model.quickLookDirectory.path + "/")
                                                                    && FileManager.default.fileExists(atPath: url.path), run, step: step, 27,
                                                                    "mix \(index) action \(action): shows \(url.path)") {
                     return code

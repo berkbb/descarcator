@@ -66,8 +66,9 @@ extension AppModel {
     /// Uzak öğeleri indirme klasörüne (ya da seçilen klasöre) indirir. Aynı adlı öğe varsa ne yapılacağı sorulur. Klasör
     /// verilmezse indirme klasörü kuralları (madde 71) dosyaları adlarına göre kendi klasörlerine gönderir; klasörler
     /// varsayılan klasöre iner.
-    func download(_ entries: [RemoteEntry], to directory: URL? = nil, openWhenDone: Bool = false) {
-        guard let remote = browser?.remote, !entries.isEmpty else { return }
+    func download(_ entries: [RemoteEntry], to directory: URL? = nil, openWhenDone: Bool = false, in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard let remote = session.browser?.remote, !entries.isEmpty else { return }
         let rules = directory == nil ? settings.activeFolderRules : []
         let directory = directory ?? settings.downloadDirectory
         var ruleFolders: [String: URL] = [:]
@@ -84,7 +85,7 @@ extension AppModel {
             startDownloads(entries, from: remote, to: directory, ruleFolders: ruleFolders, choice: .keepBoth, openWhenDone: openWhenDone)
             return
         }
-        sameNameRequest = SameNameRequest(
+        session.sameNameRequest = SameNameRequest(
             direction: .download, remote: remote, entries: entries, directory: directory, ruleFolders: ruleFolders, openWhenDone: openWhenDone,
             conflicts: conflicting.map(\.name),
             foldersConflict: conflicting.contains { $0.isDirectory && Self.isLocalDirectory(folder($0).appendingPathComponent(UniqueName.sanitized($0.name))) })
@@ -92,7 +93,8 @@ extension AppModel {
 
     /// Seçimi uygular. Yerine koyma yalnızca kullanıcı ayrıca onayladıktan sonra yapılır (`replaceConfirmed`).
     func resolveSameName(_ request: SameNameRequest, choice: SameNameChoice, replaceConfirmed: Bool = false) {
-        if sameNameRequest?.id == request.id { sameNameRequest = nil }
+        // Sayfa onu soran oturumdadır (madde 37).
+        for session in browserSessions where session.sameNameRequest?.id == request.id { session.sameNameRequest = nil }
         guard choice != .replace || replaceConfirmed else { return }
         switch request.direction {
         case .download:
@@ -154,14 +156,15 @@ extension AppModel {
 
     /// "Farklı İndir…": tek öğe tam bu yola indirilir. Kayıt panelinde "Değiştir" onaylandıysa var olan öğe önce Çöp
     /// Sepeti'ne taşınır (hiçbir şey kalıcı olarak silinmez).
-    func download(_ entry: RemoteEntry, as target: URL, openWhenDone: Bool) {
-        guard let remote = browser?.remote else { return }
+    func download(_ entry: RemoteEntry, as target: URL, openWhenDone: Bool, in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard let remote = session.browser?.remote else { return }
         let directory = target.deletingLastPathComponent()
         if Self.localItemExists(target) {
             do {
                 try moveToTrash(target)
             } catch {
-                alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.toastTrashFailed, 1))
+                showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.t(.toastTrashFailed, 1)), in: session)
                 return
             }
         }
@@ -194,16 +197,18 @@ extension AppModel {
     /// Yerel öğeleri tarayıcıdaki klasöre yükler. Uzak klasörde aynı adlı öğe varsa ne yapılacağı sorulur. Sunucu büyük küçük
     /// harfi ayırmıyorsa (ya da bu bilinmiyorsa) adı yalnızca harfleriyle ayrılan öğe de aynı adlıdır (madde 136): rclone
     /// "Rapor.pdf"i yüklerken sunucudaki "rapor.pdf"nin içeriğini değiştirir, "klasor" sunucudaki "Klasor"a yazılır.
-    func requestUpload(_ urls: [URL]) {
-        guard let state = browser else { return }
+    /// Her tarayıcı penceresi kendi klasörüne yükler ve sorusunu kendisi gösterir (madde 37).
+    func requestUpload(_ urls: [URL], in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard let state = session.browser else { return }
         var items = urls.filter(\.isFileURL)
         // Kişisel veri klasörlerindeki öğeleri rclone'un kum havuzu okumaz (madde 1): yükleme yarıda kalmasın, baştan söylenir.
         let protected = protectedUploads(items)
         if let first = protected.first {
             items.removeAll { item in protected.contains { $0.item == item } }
-            alert = AlertItem(title: settings.t(.uploadProtectedTitle),
-                              message: settings.t(.uploadProtectedMessage, OpenSafety.visibleName(first.item.lastPathComponent),
-                                                  OpenSafety.visibleName(first.folder)))
+            showAlert(AlertItem(title: settings.t(.uploadProtectedTitle),
+                                message: settings.t(.uploadProtectedMessage, OpenSafety.visibleName(first.item.lastPathComponent),
+                                                    OpenSafety.visibleName(first.folder))), in: session)
         }
         guard !items.isEmpty else { return }
         let ignoresCase = uploadNamesIgnoreCase(on: state.remote)
@@ -225,7 +230,7 @@ extension AppModel {
                 serverNames[item.lastPathComponent] = current.name
             }
         }
-        sameNameRequest = SameNameRequest(
+        session.sameNameRequest = SameNameRequest(
             direction: .upload, remote: state.remote, items: items, folder: state.path, existing: state.entries,
             conflicts: conflicting.map(\.lastPathComponent),
             foldersConflict: conflicting.contains { Self.isLocalDirectory($0) && server.entry(named: $0.lastPathComponent)?.isDirectory == true },
@@ -346,7 +351,7 @@ enum DownloadPanels {
         return button
     }
 
-    static func chooseFolder(for entries: [RemoteEntry], model: AppModel) {
+    static func chooseFolder(for entries: [RemoteEntry], model: AppModel, session: BrowserSession) {
         let settings = model.settings
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -359,10 +364,10 @@ enum DownloadPanels {
         panel.accessoryView = option
         panel.isAccessoryViewDisclosed = true
         guard panel.runModal() == .OK, let folder = panel.url else { return }
-        model.download(entries, to: folder, openWhenDone: option.state == .on)
+        model.download(entries, to: folder, openWhenDone: option.state == .on, in: session)
     }
 
-    static func chooseName(for entry: RemoteEntry, model: AppModel) {
+    static func chooseName(for entry: RemoteEntry, model: AppModel, session: BrowserSession) {
         let settings = model.settings
         let panel = NSSavePanel()
         panel.directoryURL = settings.downloadDirectory
@@ -377,6 +382,6 @@ enum DownloadPanels {
         panel.accessoryView = option
         // Panel aynı adlı öğe için kendisi "Değiştir?" diye sorar; onaylanırsa var olan öğe Çöp Sepeti'ne taşınır.
         guard panel.runModal() == .OK, let target = panel.url else { return }
-        model.download(entry, as: target, openWhenDone: option.state == .on)
+        model.download(entry, as: target, openWhenDone: option.state == .on, in: session)
     }
 }

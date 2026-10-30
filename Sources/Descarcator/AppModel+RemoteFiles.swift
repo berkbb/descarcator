@@ -17,55 +17,56 @@ struct MoveRequest: Identifiable {
 /// Uzak öğelerde yeniden adlandırma, taşıma ve çoğaltma (madde 7). İşlemler sunucuda yapılır (rclone `movefile`,
 /// `copyfile`, `sync/move`, `sync/copy`); hiçbir ad sormadan üzerine yazılmaz.
 extension AppModel {
-    /// Tarayıcıda seçili öğeler (listedeki sırayla).
-    var selectedBrowserEntries: [RemoteEntry] {
-        listedBrowserEntries.filter { browserSelection.contains($0.id) }
-    }
-
     // MARK: Yeniden adlandırma
 
-    func beginRename(_ entry: RemoteEntry) {
-        guard listedBrowserEntries.contains(where: { $0.id == entry.id }) else { return }
-        browserSelection = [entry.id]
-        renamingEntry = entry.id
+    func beginRename(_ entry: RemoteEntry, in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard session.listedEntries.contains(where: { $0.id == entry.id }) else { return }
+        session.selection = [entry.id]
+        session.renamingEntry = entry.id
     }
 
     /// Öğeyi yeniden adlandırır (Enter ya da odak kaybı). Aynı adlı dosya varsa önce sorulur; yerine yazılırsa eski dosya
     /// (ayar açıksa) önceki sürüm olarak saklanır. Aynı adlı klasörün ya da dosya-klasör çakışmasının üzerine yazılmaz.
-    func rename(_ entry: RemoteEntry, to newName: String) {
-        renamingEntry = nil
-        guard let state = browser else { return }
+    func rename(_ entry: RemoteEntry, to newName: String, in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        session.renamingEntry = nil
+        guard let state = session.browser else { return }
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard name != entry.name else { return }
         guard UniqueName.isValidRemoteName(name) else {
-            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(RemoteFileError.invalidName))
+            showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(RemoteFileError.invalidName)), in: session)
             return
         }
         let folder = RemotePath.parent(entry.path)
         let destination = RemotePath.join(folder, name)
         // Alt klasörlerde aramanın sonucu başka bir klasörde olabilir: aynı adlı öğe o klasörde aranır.
-        let siblings = listedBrowserEntries.filter { RemotePath.parent($0.path) == RemotePath.normalized(folder) }
+        let siblings = session.listedEntries.filter { RemotePath.parent($0.path) == RemotePath.normalized(folder) }
         if let existing = siblings.first(where: { $0.name == name }) {
             guard !existing.isDirectory, !entry.isDirectory else {
-                alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(RemoteFileError.exists(name)))
+                showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(RemoteFileError.exists(name))), in: session)
                 return
             }
-            alert = AlertItem(
+            showAlert(AlertItem(
                 title: settings.t(.renameReplaceTitle, OpenSafety.visibleName(name)),
                 message: settings.t(settings.keepRemoteVersions ? .uploadReplaceKeptNote : .uploadReplaceLostNote),
                 actionTitle: settings.t(.uploadReplaceButton),
-                action: { [weak self] in Task { await self?.performRename(entry, to: destination, in: state.remote, replacing: existing) } },
+                action: { [weak self] in
+                    Task { await self?.performRename(entry, to: destination, in: state.remote, replacing: existing, session: session) }
+                },
                 isDestructive: true
-            )
+            ), in: session)
             return
         }
-        Task { await performRename(entry, to: destination, in: state.remote, replacing: nil) }
+        Task { await performRename(entry, to: destination, in: state.remote, replacing: nil, session: session) }
     }
 
     /// - Parameter replacing: Kullanıcının yerine yazılmasını onayladığı dosya: önce önceki sürüm olarak saklanır (ayar
     ///   kapalıysa silinir), sonra ad boşalınca taşınır. rclone'un kendi üzerine yazmasına bırakılmaz: aynı boyutlu hedefi
     ///   (FTP) aynı dosya sayıp kaynağı silerdi.
-    func performRename(_ entry: RemoteEntry, to destination: String, in remote: RemoteConnection, replacing existing: RemoteEntry?) async {
+    func performRename(_ entry: RemoteEntry, to destination: String, in remote: RemoteConnection, replacing existing: RemoteEntry?,
+                       session: BrowserSession? = nil) async {
+        let session = session ?? mainBrowser
         do {
             guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
             if let existing {
@@ -80,11 +81,11 @@ extension AppModel {
             try await client.move(remote, from: entry.path, to: destination, isDirectory: entry.isDirectory)
             touchSession(remote.name)
             retargetEditingSessions(on: remote.name, from: entry.path, to: destination)
-            await reloadBrowser()
-            browserSelection = [RemotePath.normalized(destination)]
+            await reloadBrowser(in: session)
+            session.selection = [RemotePath.normalized(destination)]
         } catch {
-            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
-            await reloadBrowser()
+            showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error)), in: session)
+            await reloadBrowser(in: session)
         }
     }
 
@@ -105,11 +106,12 @@ extension AppModel {
     // MARK: Boş dosya (madde 43)
 
     /// Geçerli klasörde boş bir dosya oluşturur. Aynı adlı öğe varsa oluşturulmaz (üzerine yazılmaz).
-    func makeFile(named name: String) async {
-        guard let state = browser else { return }
+    func makeFile(named name: String, in session: BrowserSession? = nil) async {
+        let session = session ?? mainBrowser
+        guard let state = session.browser else { return }
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard UniqueName.isValidRemoteName(clean) else {
-            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(RemoteFileError.invalidName))
+            showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(RemoteFileError.invalidName)), in: session)
             return
         }
         let path = RemotePath.join(state.path, clean)
@@ -119,10 +121,10 @@ extension AppModel {
             try await client.createEmptyFile(state.remote, path: path,
                                              staging: supportDirectory.appendingPathComponent("staging", isDirectory: true))
             touchSession(state.remote.name)
-            await reloadBrowser()
-            if browser?.remote.name == state.remote.name { browserSelection = [path] }
+            await reloadBrowser(in: session)
+            if session.browser?.remote.name == state.remote.name { session.selection = [path] }
         } catch {
-            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+            showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error)), in: session)
         }
     }
 
@@ -133,18 +135,24 @@ extension AppModel {
 
     /// Dosyayı boyut sınırıyla uygulamanın önbelleğine indirir (karantinayla) ve Hızlı Bakış'ta gösterir. Boyutu
     /// bilinmeyen dosyalar da sınırı aşamaz (rclone `MaxTransfer`).
-    func quickLook(_ entry: RemoteEntry) {
-        guard let remote = browser?.remote, !entry.isDirectory else { return }
-        endQuickLook()
+    /// Panel tektir (madde 89): önizleme isteyen oturumundur; başka pencerelerin ve (tarayıcı penceresinden istenince) aktarım
+    /// listesinin önizlemesi biter (madde 37).
+    func quickLook(_ entry: RemoteEntry, in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard let remote = session.browser?.remote, !entry.isDirectory else { return }
+        for other in browserSessions where other !== session { endQuickLook(in: other) }
+        if !session.isMain { endTransferQuickLook() }
+        endQuickLook(in: session)
         if let size = entry.size, size > quickLookLimit {
-            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(RemoteFileError.tooLarge(quickLookLimit)))
+            showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(RemoteFileError.tooLarge(quickLookLimit))),
+                      in: session)
             return
         }
-        quickLookLoading = entry.id
+        session.quickLookLoading = entry.id
         let limit = quickLookLimit
         let folder = quickLookDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        quickLookFolder = folder
-        quickLookTask = Task {
+        session.quickLookFolder = folder
+        session.quickLookTask = Task {
             do {
                 let fetch = quickLookFetch
                 let client = fetch == nil ? await rclone.client : nil
@@ -160,67 +168,71 @@ extension AppModel {
                 try Task.checkCancellation()
                 DownloadQuarantine.apply(to: file, agent: "Descarcator", origin: nil)
                 touchSession(remote.name)
-                guard quickLookFolder == folder else { throw CancellationError() }
-                quickLookLoading = nil
-                quickLookURL = file
+                guard session.quickLookFolder == folder else { throw CancellationError() }
+                session.quickLookLoading = nil
+                session.quickLookURL = file
             } catch {
                 try? FileManager.default.removeItem(at: folder)
-                guard !(error is CancellationError), quickLookFolder == folder else { return }
-                quickLookFolder = nil
-                quickLookLoading = nil
-                alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+                guard !(error is CancellationError), session.quickLookFolder == folder else { return }
+                session.quickLookFolder = nil
+                session.quickLookLoading = nil
+                showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error)), in: session)
             }
         }
     }
 
     /// Hızlı Bakış kapandı (ya da iptal edildi): süren indirme durur, önbellek silinir.
-    func endQuickLook() {
-        quickLookTask?.cancel()
-        quickLookTask = nil
-        quickLookLoading = nil
-        if quickLookURL != nil { quickLookURL = nil }
-        if let folder = quickLookFolder { try? FileManager.default.removeItem(at: folder) }
-        quickLookFolder = nil
+    func endQuickLook(in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        session.quickLookTask?.cancel()
+        session.quickLookTask = nil
+        if session.quickLookLoading != nil { session.quickLookLoading = nil }
+        if session.quickLookURL != nil { session.quickLookURL = nil }
+        if let folder = session.quickLookFolder { try? FileManager.default.removeItem(at: folder) }
+        session.quickLookFolder = nil
     }
 
     /// Panel kapandı: gösterilen dosyanın önbellek klasörü silinir (bu arada başlayan başka bir Hızlı Bakış'a dokunulmaz).
-    func quickLookClosed(_ file: URL) {
+    func quickLookClosed(_ file: URL, in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
         let folder = file.deletingLastPathComponent()
         guard folder.deletingLastPathComponent().standardizedFileURL == quickLookDirectory.standardizedFileURL else { return }
         try? FileManager.default.removeItem(at: folder)
-        if quickLookFolder == folder { quickLookFolder = nil }
+        if session.quickLookFolder == folder { session.quickLookFolder = nil }
     }
 
     // MARK: Adres (madde 42)
 
     /// Öğenin adresini (`sftp://…`, `https://…`; parola olmadan) panoya kopyalar.
-    func copyAddress(_ entry: RemoteEntry) async {
-        guard let remote = browser?.remote else { return }
+    func copyAddress(_ entry: RemoteEntry, in session: BrowserSession? = nil) async {
+        let session = session ?? mainBrowser
+        guard let remote = session.browser?.remote else { return }
         do {
             guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
             guard let url = try await client.address(of: entry.path, on: remote) else {
-                alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.errorNoAddress))
+                showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.t(.errorNoAddress)), in: session)
                 return
             }
             copyText(url.absoluteString)
             showToast(settings.t(.toastAddressCopied), systemImage: "doc.on.clipboard")
         } catch {
-            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+            showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error)), in: session)
         }
     }
 
     /// Öğenin rclone yolunu ("ad:yol") panoya kopyalar.
-    func copyRclonePath(_ entry: RemoteEntry) {
-        guard let remote = browser?.remote else { return }
+    func copyRclonePath(_ entry: RemoteEntry, in session: BrowserSession? = nil) {
+        guard let remote = (session ?? mainBrowser).browser?.remote else { return }
         copyText(RemoteAddress.rclonePath(of: entry.path, on: remote))
         showToast(settings.t(.toastAddressCopied), systemImage: "doc.on.clipboard")
     }
 
     // MARK: Taşıma
 
-    func requestMove(_ entries: [RemoteEntry]) {
-        guard let state = browser, !entries.isEmpty else { return }
-        moveRequest = MoveRequest(remote: state.remote, entries: entries, startPath: state.path)
+    func requestMove(_ entries: [RemoteEntry], in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard let state = session.browser, !entries.isEmpty else { return }
+        session.moveRequest = MoveRequest(remote: state.remote, entries: entries, startPath: state.path)
     }
 
     /// Hedef seçiminde gösterilecek klasörler.
@@ -257,9 +269,10 @@ extension AppModel {
         }
         touchSession(request.remote.name)
         if moved > 0 { showToast(settings.t(.toastMoved, moved), systemImage: "folder") }
-        if browser?.remote.name == request.remote.name {
-            browserSelection = []
-            await reloadBrowser()
+        // Bu bağlantıyı gösteren her tarayıcı (madde 37) yeniden listelenir.
+        for session in browserSessions where session.browser?.remote.name == request.remote.name {
+            session.selection = []
+            await reloadBrowser(in: session)
         }
         return failures
     }
@@ -267,12 +280,13 @@ extension AppModel {
     // MARK: Çoğaltma
 
     /// Öğelerin kopyasını aynı klasörde "ad kopya.uzantı" adıyla oluşturur (sunucuda kopyalayabilen arka uçlarda sunucuda).
-    func duplicate(_ entries: [RemoteEntry]) {
-        guard let state = browser, !entries.isEmpty else { return }
+    func duplicate(_ entries: [RemoteEntry], in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard let state = session.browser, !entries.isEmpty else { return }
         Task {
             guard let client = await rclone.client else { return }
             // Alınmış adlar klasöre göre (alt klasörlerde aramanın sonuçları başka klasörlerde olabilir).
-            var taken = Dictionary(grouping: listedBrowserEntries, by: { RemotePath.parent($0.path) }).mapValues { Set($0.map(\.name)) }
+            var taken = Dictionary(grouping: session.listedEntries, by: { RemotePath.parent($0.path) }).mapValues { Set($0.map(\.name)) }
             var failures: [String] = []
             var copies: [String] = []
             for entry in entries {
@@ -289,9 +303,11 @@ extension AppModel {
             }
             touchSession(state.remote.name)
             if !copies.isEmpty { showToast(settings.t(.toastDuplicated, copies.count), systemImage: "plus.square.on.square") }
-            await reloadBrowser()
-            if browser?.remote.name == state.remote.name { browserSelection = Set(copies) }
-            if !failures.isEmpty { alert = AlertItem(title: settings.t(.errorTitle), message: failures.joined(separator: "\n")) }
+            await reloadBrowser(in: session)
+            if session.browser?.remote.name == state.remote.name { session.selection = Set(copies) }
+            if !failures.isEmpty {
+                showAlert(AlertItem(title: settings.t(.errorTitle), message: failures.joined(separator: "\n")), in: session)
+            }
         }
     }
 

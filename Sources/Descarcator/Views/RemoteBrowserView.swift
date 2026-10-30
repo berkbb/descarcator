@@ -5,6 +5,8 @@ import SwiftUI
 
 /// Uzak dosya tarayıcısı (Cyberduck'taki gibi): klasörlerde gezinme, indirme, yükleme, klasör oluşturma ve silme.
 struct RemoteBrowserView: View {
+    /// Bu görünümün tarayıcısı: ana pencerede `AppModel.mainBrowser`, tarayıcı penceresinde kendi oturumu (madde 37).
+    @Bindable var session: BrowserSession
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @State private var sortOrder = [KeyPathComparator(\RemoteEntry.name, comparator: .localizedStandard)]
@@ -13,8 +15,16 @@ struct RemoteBrowserView: View {
     @State private var dragOut = RemoteDragOut()
 
     var body: some View {
-        @Bindable var model = model
-        if let state = model.browser {
+        // Tarayıcı penceresinin kendi uyarısı (madde 37); ana pencerenin tarayıcısının uyarıları `AppModel.alert`'tedir.
+        browserContent
+            .alertItem($session.alert, settings: settings)
+            // Finder'a sürükleme yalnızca bu görünümün penceresinde başlar (her pencerenin kendi oturumu vardır).
+            .background(HostWindowReader { dragOut.window = $0 })
+    }
+
+    @ViewBuilder
+    private var browserContent: some View {
+        if let state = session.browser {
             VStack(spacing: 0) {
                 pathBar(state)
                 Divider()
@@ -26,17 +36,17 @@ struct RemoteBrowserView: View {
                     Divider()
                 }
                 ZStack {
-                    Table(sorted(model.displayedBrowserEntries), selection: $model.browserSelection, sortOrder: $sortOrder) {
+                    Table(sorted(session.displayedEntries), selection: $session.selection, sortOrder: $sortOrder) {
                         TableColumn(settings.t(.browserName), value: \.name, comparator: .localizedStandard) { entry in
                             Label {
-                                if model.renamingEntry == entry.id {
-                                    RenameField(entry: entry, model: model)
+                                if session.renamingEntry == entry.id {
+                                    RenameField(entry: entry, model: model, session: session)
                                 } else {
                                     // Alt klasörlerde aramada geçerli klasöre göre yol gösterilir ("alt/dosya.txt").
-                                    Text(OpenSafety.visibleName(model.displayedName(entry)))
+                                    Text(OpenSafety.visibleName(session.displayedName(entry)))
                                         .lineLimit(1)
-                                        .truncationMode(model.isSearchingSubfolders ? .middle : .tail)
-                                        .help(model.isSearchingSubfolders ? OpenSafety.visibleName(model.displayedName(entry)) : "")
+                                        .truncationMode(session.isSearchingSubfolders ? .middle : .tail)
+                                        .help(session.isSearchingSubfolders ? OpenSafety.visibleName(session.displayedName(entry)) : "")
                                 }
                             } icon: {
                                 Image(nsImage: icon(for: entry))
@@ -57,34 +67,34 @@ struct RemoteBrowserView: View {
                         .width(min: 120, ideal: 160, max: 220)
                     }
                     .contextMenu(forSelectionType: RemoteEntry.ID.self) { ids in
-                        let entries = model.listedBrowserEntries.filter { ids.contains($0.id) }
+                        let entries = session.listedEntries.filter { ids.contains($0.id) }
                         if !entries.isEmpty {
-                            Button(settings.t(.browserDownload), systemImage: "arrow.down.circle") { model.download(entries) }
+                            Button(settings.t(.browserDownload), systemImage: "arrow.down.circle") { model.download(entries, in: session) }
                             Button(settings.t(.browserDownloadTo), systemImage: "folder.badge.arrow.down") {
-                                DownloadPanels.chooseFolder(for: entries, model: model)
+                                DownloadPanels.chooseFolder(for: entries, model: model, session: session)
                             }
                             if entries.count == 1, let entry = entries.first {
                                 Button(settings.t(.browserDownloadAs), systemImage: "square.and.arrow.down") {
-                                    DownloadPanels.chooseName(for: entry, model: model)
+                                    DownloadPanels.chooseName(for: entry, model: model, session: session)
                                 }
                             }
                             if entries.count == 1, let entry = entries.first, entry.isDirectory {
-                                Button(settings.t(.browserOpen), systemImage: "folder") { model.navigate(to: entry.path) }
+                                Button(settings.t(.browserOpen), systemImage: "folder") { model.navigate(to: entry.path, in: session) }
                                 // Klasör eşitleme (madde 31).
                                 Button(settings.t(.syncNew), systemImage: "arrow.triangle.2.circlepath") {
                                     model.beginSyncPair(remote: state.remote.name, path: entry.path)
                                 }
                             }
                             if entries.count == 1, let entry = entries.first, !entry.isDirectory {
-                                Button(settings.t(.browserQuickLook), systemImage: "eye") { model.quickLook(entry) }
+                                Button(settings.t(.browserQuickLook), systemImage: "eye") { model.quickLook(entry, in: session) }
                                     .disabled(model.engineStates[.rclone]?.isRunning != true)
                                 Divider()
-                                Button(settings.t(.browserEdit), systemImage: "pencil") { model.edit(entry) }
+                                Button(settings.t(.browserEdit), systemImage: "pencil") { model.edit(entry, in: session) }
                                     .disabled(model.engineStates[.rclone]?.isRunning != true)
                                 Menu(settings.t(.browserEditWith)) {
                                     ForEach(EditorApps.applications(forName: entry.name), id: \.self) { application in
                                         Button {
-                                            model.edit(entry, with: application)
+                                            model.edit(entry, with: application, in: session)
                                         } label: {
                                             Label {
                                                 Text(EditorApps.displayName(application))
@@ -96,7 +106,7 @@ struct RemoteBrowserView: View {
                                     Divider()
                                     Button(settings.t(.browserEditWithOther)) {
                                         if let application = EditorApps.chooseOther(prompt: settings.t(.buttonChoose)) {
-                                            model.edit(entry, with: application)
+                                            model.edit(entry, with: application, in: session)
                                         }
                                     }
                                 }
@@ -104,56 +114,56 @@ struct RemoteBrowserView: View {
                                 Divider()
                             }
                             if entries.count == 1, let entry = entries.first {
-                                Button(settings.t(.browserGetInfo), systemImage: "info.circle") { model.showInfo(entry) }
-                                Button(settings.t(.browserRename), systemImage: "pencil.and.list.clipboard") { model.beginRename(entry) }
+                                Button(settings.t(.browserGetInfo), systemImage: "info.circle") { model.showInfo(entry, in: session) }
+                                Button(settings.t(.browserRename), systemImage: "pencil.and.list.clipboard") { model.beginRename(entry, in: session) }
                             }
-                            Button(settings.t(.browserMoveTo), systemImage: "folder") { model.requestMove(entries) }
-                            Button(settings.t(.browserDuplicate), systemImage: "plus.square.on.square") { model.duplicate(entries) }
+                            Button(settings.t(.browserMoveTo), systemImage: "folder") { model.requestMove(entries, in: session) }
+                            Button(settings.t(.browserDuplicate), systemImage: "plus.square.on.square") { model.duplicate(entries, in: session) }
                             Divider()
                             if entries.count == 1, let entry = entries.first {
                                 if RemoteAddress.hasURL(type: state.remote.type) {
                                     Button(settings.t(.browserCopyAddress), systemImage: "doc.on.clipboard") {
-                                        Task { await model.copyAddress(entry) }
+                                        Task { await model.copyAddress(entry, in: session) }
                                     }
                                 }
-                                Button(settings.t(.browserCopyRclonePath), systemImage: "terminal") { model.copyRclonePath(entry) }
+                                Button(settings.t(.browserCopyRclonePath), systemImage: "terminal") { model.copyRclonePath(entry, in: session) }
                             }
-                            if entries.count == 1, let entry = entries.first, model.canShareLink(entry) {
-                                Button(settings.t(.browserShareLink), systemImage: "link") { model.requestShareLink(entry) }
+                            if entries.count == 1, let entry = entries.first, model.canShareLink(entry, in: session) {
+                                Button(settings.t(.browserShareLink), systemImage: "link") { model.requestShareLink(entry, in: session) }
                             }
                             if entries.count == 1, let entry = entries.first, !entry.isDirectory {
-                                Button(settings.t(.browserVersions), systemImage: "clock.arrow.circlepath") { model.requestVersions(entry) }
+                                Button(settings.t(.browserVersions), systemImage: "clock.arrow.circlepath") { model.requestVersions(entry, in: session) }
                             }
                             Divider()
-                            Button(settings.t(.browserDelete), systemImage: "trash", role: .destructive) { model.requestDeleteRemote(entries) }
+                            Button(settings.t(.browserDelete), systemImage: "trash", role: .destructive) { model.requestDeleteRemote(entries, in: session) }
                         } else {
                             // Boş alanda: geçerli klasörde yeni klasör ya da boş dosya.
-                            Button(settings.t(.browserNewFolder), systemImage: "folder.badge.plus") { model.newFolderPrompt = true }
-                            Button(settings.t(.browserNewFile), systemImage: "doc.badge.plus") { model.newFilePrompt = true }
+                            Button(settings.t(.browserNewFolder), systemImage: "folder.badge.plus") { session.newFolderPrompt = true }
+                            Button(settings.t(.browserNewFile), systemImage: "doc.badge.plus") { session.newFilePrompt = true }
                         }
                     } primaryAction: { ids in
                         // Enter yeniden adlandırmayı başlattıysa (ya da ad değiştiriliyorsa) açılmaz.
-                        guard model.renamingEntry == nil else { return }
-                        if let entry = model.listedBrowserEntries.first(where: { ids.contains($0.id) }) { model.open(entry) }
+                        guard session.renamingEntry == nil else { return }
+                        if let entry = session.listedEntries.first(where: { ids.contains($0.id) }) { model.open(entry, in: session) }
                     }
                     .accessibilityIdentifier(RemoteDragOut.tableIdentifier)
                     // Enter: seçili öğenin adı yerinde değiştirilir (Cyberduck ve Finder'daki gibi).
                     .onKeyPress(.return) {
-                        guard model.renamingEntry == nil, model.browserSelection.count == 1,
-                              let entry = model.selectedBrowserEntries.first else { return .ignored }
-                        model.beginRename(entry)
+                        guard session.renamingEntry == nil, session.selection.count == 1,
+                              let entry = session.selectedEntries.first else { return .ignored }
+                        model.beginRename(entry, in: session)
                         return .handled
                     }
                     // Boşluk: Finder'daki gibi Hızlı Bakış (yeniden basınca kapanır).
                     // Görünüm › Hızlı Bakış menüsü Boşluk'u önce alır (madde 66); menü devre dışıyken tuş buraya gelir.
-                    .onKeyPress(.space) { model.toggleBrowserQuickLook() ? .handled : .ignored }
-                    .onAppear { dragOut.install(model: model) }
+                    .onKeyPress(.space) { model.toggleBrowserQuickLook(in: session) ? .handled : .ignored }
+                    .onAppear { dragOut.install(model: model, session: session) }
                     .onDisappear { dragOut.uninstall() }
 
-                    if let empty = model.browserEmptyState { emptyView(empty) }
+                    if let empty = session.emptyState { emptyView(empty) }
                 }
                 // Alt klasörlerde aramanın sınırı aşıldı: yalnızca ilk sonuçlar gösteriliyor (tek satır, yüksekliği sabit).
-                if model.browserSearchTruncated {
+                if session.searchTruncated {
                     Divider()
                     Text(settings.t(.browserSearchTruncated, RemoteEntryFilter.searchResultLimit))
                         .font(.callout)
@@ -165,47 +175,57 @@ struct RemoteBrowserView: View {
                 }
             }
             .toolbar { browserToolbar(state) }
-            .sheet(item: $model.shareLinkRequest) { ShareLinkSheet(request: $0) }
-            .sheet(item: $model.versionsRequest) { PreviousVersionsSheet(request: $0) }
-            .sheet(item: $model.moveRequest) { MoveToSheet(request: $0) }
-            .sheet(item: $model.sameNameRequest) { SameNameSheet(request: $0) }
+            .sheet(item: $session.shareLinkRequest) { ShareLinkSheet(request: $0) }
+            .sheet(item: $session.versionsRequest) { PreviousVersionsSheet(request: $0) }
+            .sheet(item: $session.moveRequest) { MoveToSheet(request: $0) }
+            .sheet(item: $session.sameNameRequest) { SameNameSheet(request: $0) }
             // Hızlı Bakış paneli ana pencerenin kökündedir (`QuickLookPanelHost`, madde 89); önizleme bitince (panel kapandı,
             // Boşluk, başka bir dosya) gösterilen dosyanın önbelleği silinir.
-            .onChange(of: model.quickLookURL) { closed, url in
-                if url == nil, let closed { model.quickLookClosed(closed) }
+            .onChange(of: session.quickLookURL) { closed, url in
+                if url == nil, let closed { model.quickLookClosed(closed, in: session) }
             }
-            .alert(settings.t(.browserNewFolderTitle), isPresented: $model.newFolderPrompt) {
+            .alert(settings.t(.browserNewFolderTitle), isPresented: $session.newFolderPrompt) {
                 TextField(settings.t(.browserNewFolderPlaceholder), text: $newFolderName)
                 Button(settings.t(.browserNewFolderCreate)) {
                     let name = newFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
                     newFolderName = ""
-                    if !name.isEmpty { model.makeFolder(named: name) }
+                    if !name.isEmpty { model.makeFolder(named: name, in: session) }
                 }
                 Button(settings.t(.buttonCancel), role: .cancel) { newFolderName = "" }
             }
-            .alert(settings.t(.browserNewFileTitle), isPresented: $model.newFilePrompt) {
+            .alert(settings.t(.browserNewFileTitle), isPresented: $session.newFilePrompt) {
                 TextField(settings.t(.browserNewFilePlaceholder), text: $newFileName)
                 Button(settings.t(.browserNewFolderCreate)) {
                     let name = newFileName
                     newFileName = ""
-                    if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { Task { await model.makeFile(named: name) } }
+                    if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { Task { await model.makeFile(named: name, in: session) } }
                 }
                 Button(settings.t(.buttonCancel), role: .cancel) { newFileName = "" }
             }
-        } else if let name = model.disconnectedRemote, model.selectedRemoteName == name {
+        } else if let name = session.disconnectedRemote, !session.isMain || model.selectedRemoteName == name {
             ContentUnavailableView {
                 Label(settings.t(.browserDisconnectedTitle), systemImage: "eject.circle")
             } description: {
                 Text(settings.t(.browserDisconnectedMessage, OpenSafety.visibleName(name)))
             } actions: {
-                Button(settings.t(.browserConnect)) { model.reconnect(name) }
+                Button(settings.t(.browserConnect)) { model.reconnect(name, in: session) }
                     .disabled(model.engineStates[.rclone]?.isRunning != true)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
+        } else if session.isMain {
             ContentUnavailableView(settings.t(.browserNoConnection), systemImage: "server.rack",
                                    description: Text(settings.t(.browserNoConnectionHint)))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            // Tarayıcı penceresinde kenar çubuğu yok: bağlantı buradan seçilir (madde 37).
+            ContentUnavailableView {
+                Label(settings.t(.browserNoConnection), systemImage: "server.rack")
+            } description: {
+                Text(settings.t(.browserWindowNoConnectionHint))
+            } actions: {
+                BrowserConnectionMenu(session: session)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -221,7 +241,7 @@ struct RemoteBrowserView: View {
             } description: {
                 Text(error)
             } actions: {
-                Button(settings.t(.browserReload)) { Task { await model.reloadBrowser() } }
+                Button(settings.t(.browserReload)) { Task { await model.reloadBrowser(in: session) } }
             }
         case .empty:
             ContentUnavailableView(settings.t(.browserEmpty), systemImage: "folder")
@@ -235,9 +255,9 @@ struct RemoteBrowserView: View {
             ContentUnavailableView {
                 Label(settings.t(.browserNoMatchesTitle, OpenSafety.visibleName(query)), systemImage: "magnifyingglass")
             } description: {
-                Text(settings.t(model.isSearchingSubfolders ? .browserNoMatchesSubfoldersMessage : .browserNoMatchesMessage))
+                Text(settings.t(session.isSearchingSubfolders ? .browserNoMatchesSubfoldersMessage : .browserNoMatchesMessage))
             } actions: {
-                Button(settings.t(.emptyClearSearch)) { model.setBrowserQuery("") }
+                Button(settings.t(.emptyClearSearch)) { model.setBrowserQuery("", in: session) }
                     .accessibilityIdentifier("descarcator.browser.clearSearch")
             }
         }
@@ -261,7 +281,7 @@ struct RemoteBrowserView: View {
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
                 Button {
-                    model.navigate(to: "")
+                    model.navigate(to: "", in: session)
                 } label: {
                     Label(OpenSafety.visibleName(state.remote.name), systemImage: RemoteIcon.systemImage(for: state.remote.type))
                 }
@@ -272,11 +292,11 @@ struct RemoteBrowserView: View {
                         .foregroundStyle(.tertiary)
                         .accessibilityHidden(true)
                     Button(OpenSafety.visibleName(component)) {
-                        model.navigate(to: components.prefix(index + 1).joined(separator: "/"))
+                        model.navigate(to: components.prefix(index + 1).joined(separator: "/"), in: session)
                     }
                     .buttonStyle(.borderless)
                 }
-                if state.isLoading || model.quickLookLoading != nil || model.browserSearch.isRunning {
+                if state.isLoading || session.quickLookLoading != nil || session.search.isRunning {
                     ProgressView().controlSize(.small).padding(.leading, 6)
                 }
             }
@@ -329,29 +349,29 @@ struct RemoteBrowserView: View {
 
     @ToolbarContentBuilder
     private func browserToolbar(_ state: RemoteBrowserState) -> some ToolbarContent {
-        let selected = model.displayedBrowserEntries.filter { model.browserSelection.contains($0.id) }
+        let selected = session.displayedEntries.filter { session.selection.contains($0.id) }
         ToolbarItemGroup(placement: .navigation) {
             // Geri ve İleri (madde 34; ⌘[ ve ⌘]).
             Button {
-                model.goBack()
+                model.goBack(in: session)
             } label: {
                 Label(settings.t(.browserBack), systemImage: "chevron.left")
             }
             .help(settings.t(.browserBack))
-            .disabled(!model.canGoBack)
+            .disabled(!session.canGoBack)
             .accessibilityIdentifier("descarcator.browser.back")
 
             Button {
-                model.goForward()
+                model.goForward(in: session)
             } label: {
                 Label(settings.t(.browserForward), systemImage: "chevron.right")
             }
             .help(settings.t(.browserForward))
-            .disabled(!model.canGoForward)
+            .disabled(!session.canGoForward)
             .accessibilityIdentifier("descarcator.browser.forward")
 
             Button {
-                model.navigate(to: RemotePath.parent(state.path))
+                model.navigate(to: RemotePath.parent(state.path), in: session)
             } label: {
                 Label(settings.t(.browserUp), systemImage: "chevron.up")
             }
@@ -359,7 +379,7 @@ struct RemoteBrowserView: View {
             .disabled(state.path.isEmpty)
 
             Button {
-                Task { await model.reloadBrowser() }
+                Task { await model.reloadBrowser(in: session) }
             } label: {
                 Label(settings.t(.browserReload), systemImage: "arrow.clockwise")
             }
@@ -369,8 +389,8 @@ struct RemoteBrowserView: View {
             Menu {
                 Toggle(settings.t(.browserShowHidden), isOn: Binding(get: { settings.browserShowsHiddenFiles },
                                                                      set: { if $0 != settings.browserShowsHiddenFiles { model.toggleHiddenFiles() } }))
-                Toggle(settings.t(.browserSearchSubfolders), isOn: Binding(get: { model.browserSearchesSubfolders },
-                                                                           set: { model.setSearchesSubfolders($0) }))
+                Toggle(settings.t(.browserSearchSubfolders), isOn: Binding(get: { session.searchesSubfolders },
+                                                                           set: { model.setSearchesSubfolders($0, in: session) }))
                     .help(settings.t(.browserSearchSubfoldersHelp))
             } label: {
                 Label(settings.t(.browserViewOptions), systemImage: "eye")
@@ -379,7 +399,7 @@ struct RemoteBrowserView: View {
             .accessibilityIdentifier("descarcator.browser.viewOptions")
 
             Button {
-                model.requestDisconnect(state.remote.name)
+                model.requestDisconnect(state.remote.name, in: session)
             } label: {
                 Label(settings.t(.browserDisconnect), systemImage: "eject")
             }
@@ -408,7 +428,7 @@ struct RemoteBrowserView: View {
         }
         ToolbarItemGroup(placement: .secondaryAction) {
             Button {
-                model.download(selected)
+                model.download(selected, in: session)
             } label: {
                 Label(settings.t(.browserDownload), systemImage: "arrow.down.circle")
             }
@@ -417,21 +437,21 @@ struct RemoteBrowserView: View {
             .accessibilityIdentifier("descarcator.browser.download")
 
             Button {
-                model.chooseUpload()
+                model.chooseUpload(in: session)
             } label: {
                 Label(settings.t(.browserUpload), systemImage: "arrow.up.circle")
             }
             .help(settings.t(.browserUploadHelp))
 
             Button {
-                model.newFolderPrompt = true
+                session.newFolderPrompt = true
             } label: {
                 Label(settings.t(.browserNewFolder), systemImage: "folder.badge.plus")
             }
             .help(settings.t(.browserNewFolder))
 
             Button {
-                model.newFilePrompt = true
+                session.newFilePrompt = true
             } label: {
                 Label(settings.t(.browserNewFile), systemImage: "doc.badge.plus")
             }
@@ -449,7 +469,7 @@ struct RemoteBrowserView: View {
             .accessibilityIdentifier("descarcator.browser.sync")
 
             Button(role: .destructive) {
-                model.requestDeleteRemote(selected)
+                model.requestDeleteRemote(selected, in: session)
             } label: {
                 Label(settings.t(.browserDelete), systemImage: "trash")
             }
@@ -465,14 +485,16 @@ struct RenameField: View {
     let entry: RemoteEntry
     /// Model açıkça verilir: tablo hücreleri ayrı barındırıldığından ortamdaki model hücrenin alt görünümlerine ulaşmaz.
     let model: AppModel
+    let session: BrowserSession
     @State private var text: String
     @State private var selection: TextSelection?
     @State private var finished = false
     @FocusState private var focused: Bool
 
-    init(entry: RemoteEntry, model: AppModel) {
+    init(entry: RemoteEntry, model: AppModel, session: BrowserSession) {
         self.entry = entry
         self.model = model
+        self.session = session
         _text = State(initialValue: entry.name)
     }
 
@@ -489,7 +511,7 @@ struct RenameField: View {
             .onSubmit { commit() }
             .onExitCommand {
                 finished = true
-                model.renamingEntry = nil
+                session.renamingEntry = nil
             }
             .onChange(of: focused) { _, isFocused in
                 if !isFocused { commit() }
@@ -500,7 +522,7 @@ struct RenameField: View {
     private func commit() {
         guard !finished else { return }
         finished = true
-        model.rename(entry, to: text)
+        model.rename(entry, to: text, in: session)
     }
 }
 

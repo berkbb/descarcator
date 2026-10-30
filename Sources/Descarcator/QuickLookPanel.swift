@@ -8,7 +8,8 @@ import SwiftUI
 struct QuickLookPresentation: Equatable {
     enum Owner: Equatable {
         case transfers
-        case browser
+        /// Tarayıcının (madde 37: hangi tarayıcının, `BrowserSession.id`) önbelleğe indirdiği dosya.
+        case browser(UUID)
     }
 
     let owner: Owner
@@ -128,11 +129,14 @@ final class QuickLookPanelController: NSObject, QLPreviewPanelDataSource, QLPrev
     }
 }
 
-/// Ana pencerenin Hızlı Bakış'ı (madde 89): modelin istediği gösterim her değiştiğinde tek paylaşılan panele uygulanır.
-/// Pencerenin kökündedir; liste ile tarayıcı, süzgeçler, etiketler ya da Karşılama ekranı arasında geçmek onu değiştirmez.
-/// Pencere kapanınca önizlemeler biter.
+/// Pencerenin Hızlı Bakış'ı (madde 89): modelin istediği gösterim her değiştiğinde tek paylaşılan panele uygulanır.
+/// Ana pencerenin ve her tarayıcı penceresinin (madde 37) kökündedir; aynı gösterimi uygulamak paneli değiştirmez. Liste
+/// ile tarayıcı, süzgeçler, etiketler ya da Karşılama ekranı arasında geçmek onu değiştirmez. Ana pencere kapanınca onun
+/// önizlemeleri biter (tarayıcı penceresininki `AppModel.closeBrowserWindow` ile); panel kalan gösterime uyar.
 struct QuickLookPanelHost: ViewModifier {
     let model: AppModel
+    /// true: ana pencere (kaybolunca aktarım listesinin ve ana tarayıcının önizlemesi biter).
+    var endsMainPreviews = true
 
     func body(content: Content) -> some View {
         content
@@ -140,9 +144,10 @@ struct QuickLookPanelHost: ViewModifier {
                 QuickLookPanelController.shared.show(presentation, for: model)
             }
             .onDisappear {
+                guard endsMainPreviews else { return }
                 model.endTransferQuickLook()
                 model.endQuickLook()
-                QuickLookPanelController.shared.close()
+                QuickLookPanelController.shared.show(model.quickLookPresentation, for: model)
             }
     }
 }

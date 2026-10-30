@@ -9,15 +9,17 @@ import SwiftUI
 struct QuickLookCommand: View {
     let model: AppModel
     let settings: AppSettings
+    /// Öndeki tarayıcı penceresinin oturumu (madde 37); nil: ana pencere.
+    var focused: BrowserSession?
 
     var body: some View {
         Button(settings.t(.menuQuickLook)) {
             // Pencereye verilen Boşluk'u kimse almadıysa AppKit menüyü yeniden dener (`NSWindow.keyDown`): yok sayılır.
             guard !QuickLookKeys.isDeliveringToWindow else { return }
-            model.toggleQuickLook()
+            model.toggleQuickLook(focused: focused)
         }
             .keyboardShortcut(.space, modifiers: [])
-            .disabled(!model.canToggleQuickLook)
+            .disabled(!model.canToggleQuickLook(focused: focused))
             .accessibilityIdentifier("descarcator.menu.quickLook")
     }
 }

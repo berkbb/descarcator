@@ -53,6 +53,13 @@ struct SidebarView: View {
                         .help(remote.type)
                         .tag(SidebarItem.remote(remote.name))
                         .contextMenu {
+                            // Bağlantı ayrı bir tarayıcı penceresinde (madde 37): iki sunucu yan yana.
+                            Button(settings.t(.browserOpenInNewWindow), systemImage: "macwindow.badge.plus") {
+                                model.openBrowserWindow(remote.name)
+                            }
+                            .disabled(model.engineStates[.rclone]?.isRunning != true)
+                            .accessibilityIdentifier("descarcator.sidebar.openInNewWindow")
+                            Divider()
                             Button(settings.t(.menuEditConnection), systemImage: "pencil") {
                                 Task { await model.beginEditConnection(remote.name) }
                             }

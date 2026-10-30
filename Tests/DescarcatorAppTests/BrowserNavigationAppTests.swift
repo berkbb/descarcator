@@ -22,49 +22,49 @@ extension AppModelTests {
             "site/assets/logo.svg": "<svg/>", "site/assets/eski/logo-2025.png": "p", "site/.git/logo.txt": "g",
             "gizli/.yalnizca": "x",
         ])
-        #expect(await Self.browse(model, "yerel", path: "site") { model.browser?.entries.count == 6 })
+        #expect(await Self.browse(model, "yerel", path: "site") { model.mainBrowser.browser?.entries.count == 6 })
         #expect(model.settings.browserShowsHiddenFiles, "varsayılan: gizli öğeler görünür (önceki davranış)")
-        #expect(model.displayedBrowserEntries.count == 6)
+        #expect(model.mainBrowser.displayedEntries.count == 6)
 
         // Aktarım listesinin araması ayrı kalır.
         model.searchText = "aktarım araması"
         model.setBrowserQuery("rapor")
-        #expect(model.displayedBrowserEntries.map(\.name) == ["Rapor.pdf"])
+        #expect(model.mainBrowser.displayedEntries.map(\.name) == ["Rapor.pdf"])
         #expect(model.searchText == "aktarım araması")
         model.setBrowserQuery("sirket")
-        #expect(model.displayedBrowserEntries.map(\.name) == ["Şirket notları.txt"], "aksan duyarsız")
+        #expect(model.mainBrowser.displayedEntries.map(\.name) == ["Şirket notları.txt"], "aksan duyarsız")
         model.setBrowserQuery("yok-boyle-bir-sey")
-        #expect(model.browserEmptyState == .noMatches("yok-boyle-bir-sey"))
+        #expect(model.mainBrowser.emptyState == .noMatches("yok-boyle-bir-sey"))
 
         // Gizli öğeler: seçili gizli öğe gizlenince seçimden çıkar.
         model.setBrowserQuery("")
-        model.browserSelection = ["site/.htaccess", "site/index.php"]
+        model.mainBrowser.selection = ["site/.htaccess", "site/index.php"]
         model.toggleHiddenFiles()
         #expect(!model.settings.browserShowsHiddenFiles)
-        #expect(!model.displayedBrowserEntries.contains { $0.name.hasPrefix(".") } && model.displayedBrowserEntries.count == 4)
-        #expect(model.browserSelection == ["site/index.php"])
+        #expect(!model.mainBrowser.displayedEntries.contains { $0.name.hasPrefix(".") } && model.mainBrowser.displayedEntries.count == 4)
+        #expect(model.mainBrowser.selection == ["site/index.php"])
 
         // Alt klasörlerde arama: gizli klasörün içi (".git") gizliyken bulunmaz.
         model.setSearchesSubfolders(true)
         model.setBrowserQuery("logo")
-        #expect(await waitUntil(model, timeout: 15) { if case .done = model.browserSearch { true } else { false } })
-        #expect(model.displayedBrowserEntries.map(\.path).sorted() == ["site/assets/eski/logo-2025.png", "site/assets/logo.svg"])
-        let nested = try #require(model.displayedBrowserEntries.first { $0.name == "logo-2025.png" })
-        #expect(model.displayedName(nested) == "assets/eski/logo-2025.png")
+        #expect(await waitUntil(model, timeout: 15) { if case .done = model.mainBrowser.search { true } else { false } })
+        #expect(model.mainBrowser.displayedEntries.map(\.path).sorted() == ["site/assets/eski/logo-2025.png", "site/assets/logo.svg"])
+        let nested = try #require(model.mainBrowser.displayedEntries.first { $0.name == "logo-2025.png" })
+        #expect(model.mainBrowser.displayedName(nested) == "assets/eski/logo-2025.png")
         model.toggleHiddenFiles()
-        #expect(await waitUntil(model, timeout: 15) { model.displayedBrowserEntries.count == 3 })
+        #expect(await waitUntil(model, timeout: 15) { model.mainBrowser.displayedEntries.count == 3 })
         // Sonuçlar seçilip işlenebilir (başka klasördeki öğe de).
-        model.browserSelection = [nested.id]
-        #expect(model.selectedBrowserEntries.map(\.path) == [nested.path])
+        model.mainBrowser.selection = [nested.id]
+        #expect(model.mainBrowser.selectedEntries.map(\.path) == [nested.path])
 
         // Başka klasöre geçmek aramayı temizler.
         model.navigate(to: "gizli")
-        #expect(model.browserQuery.isEmpty && model.browserSearch == .idle)
-        #expect(await waitUntil(model, timeout: 15) { model.browser?.path == "gizli" && model.browser?.isLoading == false })
+        #expect(model.mainBrowser.query.isEmpty && model.mainBrowser.search == .idle)
+        #expect(await waitUntil(model, timeout: 15) { model.mainBrowser.browser?.path == "gizli" && model.mainBrowser.browser?.isLoading == false })
         model.toggleHiddenFiles()
-        #expect(model.browserEmptyState == .onlyHidden)
+        #expect(model.mainBrowser.emptyState == .onlyHidden)
         model.toggleHiddenFiles()
-        #expect(model.displayedBrowserEntries.map(\.name) == [".yalnizca"])
+        #expect(model.mainBrowser.displayedEntries.map(\.name) == [".yalnizca"])
         #expect(model.searchText == "aktarım araması")
     }
 
@@ -77,12 +77,12 @@ extension AppModelTests {
         await model.launch()
         let text = "Descarcator bilgi paneli\n"
         _ = try await Self.localServer(fixture, files: ["Belgeler/not.txt": text])
-        #expect(await Self.browse(model, "yerel", path: "Belgeler") { model.browser?.entries.count == 1 })
-        let entry = try #require(model.browser?.entries.first)
+        #expect(await Self.browse(model, "yerel", path: "Belgeler") { model.mainBrowser.browser?.entries.count == 1 })
+        let entry = try #require(model.mainBrowser.browser?.entries.first)
         model.showInfo(entry)
-        #expect(model.isInspectorVisible && model.selectedBrowserEntries == [entry])
+        #expect(model.isInspectorVisible && model.mainBrowser.selectedEntries == [entry])
         await model.loadRemoteInfo(entry)
-        let state = try #require(model.remoteInfo)
+        let state = try #require(model.mainBrowser.remoteInfo)
         #expect(state.error == nil && !state.isLoading)
         let info = try #require(state.info)
         #expect(info.entry.size == Int64(text.utf8.count) && info.entry.mimeType?.hasPrefix("text/plain") == true)
@@ -91,23 +91,23 @@ extension AppModelTests {
         #expect(model.remoteHashSupport["yerel"]?.isSlow == true)
 
         model.computeChecksums()
-        #expect(await waitUntil(model, timeout: 20) { model.remoteInfo?.checksums == .shown })
-        let hashes = try #require(model.remoteInfo?.info?.hashes)
+        #expect(await waitUntil(model, timeout: 20) { model.mainBrowser.remoteInfo?.checksums == .shown })
+        let hashes = try #require(model.mainBrowser.remoteInfo?.info?.hashes)
         #expect(hashes["sha256"] == Self.sha256(Data(text.utf8)) && hashes["md5"] != nil && hashes["sha1"] != nil)
 
         // FTP: özet yok, SHA-256 dosya indirilerek hesaplanır.
         let (_, remote) = try await Self.hosting(fixture, files: ["public_html/index.php": "<?php echo 1;"])
-        #expect(await Self.browse(model, remote, path: "public_html") { model.browser?.entries.count == 1 })
-        let php = try #require(model.browser?.entries.first)
+        #expect(await Self.browse(model, remote, path: "public_html") { model.mainBrowser.browser?.entries.count == 1 })
+        let php = try #require(model.mainBrowser.browser?.entries.first)
         model.showInfo(php)
         await model.loadRemoteInfo(php)
         #expect(model.remoteHashSupport[remote]?.types.isEmpty == true)
-        #expect(model.remoteInfo?.info?.permissions == nil && model.remoteInfo?.checksums == .notRequested)
+        #expect(model.mainBrowser.remoteInfo?.info?.permissions == nil && model.mainBrowser.remoteInfo?.checksums == .notRequested)
         model.computeChecksums()
-        #expect(await waitUntil(model, timeout: 20) { model.remoteInfo?.checksums == .shown })
-        #expect(model.remoteInfo?.info?.hashes == ["sha256": Self.sha256(Data("<?php echo 1;".utf8))])
+        #expect(await waitUntil(model, timeout: 20) { model.mainBrowser.remoteInfo?.checksums == .shown })
+        #expect(model.mainBrowser.remoteInfo?.info?.hashes == ["sha256": Self.sha256(Data("<?php echo 1;".utf8))])
         model.clearRemoteInfo()
-        #expect(model.remoteInfo == nil)
+        #expect(model.mainBrowser.remoteInfo == nil)
     }
 
     /// Madde 40: klasör yüklemesi ve indirmesi `.DS_Store`, `._*` ve `.git`'i (içiyle) atlar, `.htaccess` gibi adlar
@@ -121,7 +121,7 @@ extension AppModelTests {
             "uzak/index.html": "i", "uzak/.DS_Store": "d", "uzak/._index.html": "a", "uzak/.git/HEAD": "h", "uzak/.htaccess": "x",
             "uzak/alt/.DS_Store": "d", "uzak/alt/resim.png": "p",
         ])
-        #expect(await Self.browse(model, "yerel", path: "") { model.browser?.entries.map(\.name) == ["uzak"] })
+        #expect(await Self.browse(model, "yerel", path: "") { model.mainBrowser.browser?.entries.map(\.name) == ["uzak"] })
         let local = fixture.root.appendingPathComponent("yerel-site", isDirectory: true)
         for (path, text) in ["index.php": "<?php", ".DS_Store": "d", "._index.php": "a", ".git/config": "c", ".git/objects/1": "o",
                              ".htaccess": "x", "css/.DS_Store": "d", "css/site.css": "s"] {
@@ -135,23 +135,23 @@ extension AppModelTests {
         #expect(await waitUntil(model) { model.transfers.contains { $0.direction == .upload && $0.status == .completed } })
         #expect(tree(server.appendingPathComponent("yerel-site")) == [".htaccess", "css", "css/site.css", "index.php"])
 
-        let folder = try #require(model.browser?.entries.first { $0.name == "uzak" })
+        let folder = try #require(model.mainBrowser.browser?.entries.first { $0.name == "uzak" })
         model.download([folder])
         #expect(await waitUntil(model) { model.transfers.contains { $0.direction == .download && $0.status == .completed } })
         #expect(tree(fixture.downloads.appendingPathComponent("uzak")) == [".htaccess", "alt", "alt/resim.png", "index.html"])
 
         // Tek tek seçilen dosya süzülmez.
         model.navigate(to: "uzak")
-        #expect(await waitUntil(model, timeout: 15) { model.browser?.entries.contains { $0.name == ".DS_Store" } == true })
-        model.download([try #require(model.browser?.entries.first { $0.name == ".DS_Store" })])
+        #expect(await waitUntil(model, timeout: 15) { model.mainBrowser.browser?.entries.contains { $0.name == ".DS_Store" } == true })
+        model.download([try #require(model.mainBrowser.browser?.entries.first { $0.name == ".DS_Store" })])
         #expect(await waitUntil(model) { FileManager.default.fileExists(atPath: fixture.downloads.appendingPathComponent(".DS_Store").path) })
 
         // Süzgeç kapalı: her şey aktarılır.
         fixture.settings.transferExclusionsEnabled = false
         model.navigate(to: "")
-        #expect(await waitUntil(model, timeout: 15) { model.browser?.entries.contains { $0.name == "uzak" } == true })
-        model.download([try #require(model.browser?.entries.first { $0.name == "uzak" })])
-        model.resolveSameName(try #require(model.sameNameRequest), choice: .keepBoth)
+        #expect(await waitUntil(model, timeout: 15) { model.mainBrowser.browser?.entries.contains { $0.name == "uzak" } == true })
+        model.download([try #require(model.mainBrowser.browser?.entries.first { $0.name == "uzak" })])
+        model.resolveSameName(try #require(model.mainBrowser.sameNameRequest), choice: .keepBoth)
         #expect(await waitUntil(model) { model.transfers.filter { $0.direction == .download && $0.status == .completed }.count == 3 })
         #expect(tree(fixture.downloads.appendingPathComponent("uzak 2")).contains(".git/HEAD"))
         #expect(tree(fixture.downloads.appendingPathComponent("uzak 2")).contains("._index.html"))
@@ -166,24 +166,24 @@ extension AppModelTests {
         let one = RemoteConnection(name: "bir", type: "sftp")
         model.remotesForPreview([one, RemoteConnection(name: "iki", type: "ftp")])
         model.selectRemote("bir")
-        #expect(!model.canGoBack && !model.canGoForward)
+        #expect(!model.mainBrowser.canGoBack && !model.mainBrowser.canGoForward)
         model.navigate(to: "a")
         model.navigate(to: "a/b")
         model.navigate(to: "a/b")
-        #expect(model.browser?.back == ["", "a"])
+        #expect(model.mainBrowser.browser?.back == ["", "a"])
         model.setBrowserQuery("arama")
         model.goBack()
-        #expect(model.browser?.path == "a" && model.browser?.forward == ["a/b"] && model.browserQuery.isEmpty)
+        #expect(model.mainBrowser.browser?.path == "a" && model.mainBrowser.browser?.forward == ["a/b"] && model.mainBrowser.query.isEmpty)
         model.goBack()
-        #expect(model.browser?.path == "" && !model.canGoBack && model.browser?.forward == ["a/b", "a"])
+        #expect(model.mainBrowser.browser?.path == "" && !model.mainBrowser.canGoBack && model.mainBrowser.browser?.forward == ["a/b", "a"])
         model.goForward()
-        #expect(model.browser?.path == "a" && model.canGoBack && model.canGoForward)
+        #expect(model.mainBrowser.browser?.path == "a" && model.mainBrowser.canGoBack && model.mainBrowser.canGoForward)
         model.navigate(to: "c")
-        #expect(model.browser?.back == ["", "a"] && !model.canGoForward, "yeni klasör İleri'yi temizler")
+        #expect(model.mainBrowser.browser?.back == ["", "a"] && !model.mainBrowser.canGoForward, "yeni klasör İleri'yi temizler")
         for index in 0..<(AppModel.browserHistoryLimit + 10) { model.navigate(to: "d/\(index)") }
-        #expect(model.browser?.back.count == AppModel.browserHistoryLimit)
+        #expect(model.mainBrowser.browser?.back.count == AppModel.browserHistoryLimit)
         model.selectRemote("iki")
-        #expect(!model.canGoBack && !model.canGoForward && model.browser?.remote == RemoteConnection(name: "iki", type: "ftp"))
+        #expect(!model.mainBrowser.canGoBack && !model.mainBrowser.canGoForward && model.mainBrowser.browser?.remote == RemoteConnection(name: "iki", type: "ftp"))
         _ = one
     }
 

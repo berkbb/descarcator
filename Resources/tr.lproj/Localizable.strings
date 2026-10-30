@@ -16,6 +16,7 @@
 "menuAddLinks" = "Bağlantı Ekle…";
 "menuOpenTorrent" = "Torrent Dosyası Aç…";
 "menuNewConnection" = "Yeni Bağlantı…";
+"menuNewBrowserWindow" = "Yeni Tarayıcı Penceresi";
 "menuEditConnection" = "Bağlantıyı Düzenle…";
 "menuDuplicateConnection" = "Bağlantıyı Çoğalt…";
 "menuTransfer" = "Aktarımlar";
@@ -314,6 +315,10 @@
 "browserDisconnectedTitle" = "Bağlantı kesildi";
 "browserDisconnectedMessage" = "“%@” ile oturum kapatıldı.";
 "browserConnect" = "Bağlan";
+"browserOpenInNewWindow" = "Yeni Pencerede Aç";
+"browserWindowTitle" = "Tarayıcı";
+"browserWindowConnection" = "Bağlantı Aç";
+"browserWindowNoConnectionHint" = "Bu pencerede gezinmek için bir bağlantı seçin.";
 "sessionOpen" = "Oturum açık";
 "disconnectConfirmTitle" = "“%@” bağlantısı kesilsin mi?";
 "disconnectConfirmMessage" = "Sunucuyla açık bağlantılar kapanır; tarayıcıda yeniden açınca yeniden bağlanılır.";

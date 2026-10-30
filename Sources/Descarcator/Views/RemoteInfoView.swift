@@ -6,18 +6,20 @@ import SwiftUI
 /// Tarayıcıda Ayrıntılar (madde 30): seçili uzak öğenin bilgisi. Her şey tek bir kaydırma görünümünün içindedir:
 /// denetçinin en küçük yüksekliği genişliğine bağlı olmaz (ui_rules.md §6). En dar denetçi 270 nk'dir.
 struct RemoteInfoView: View {
+    /// Bilgisi gösterilen tarayıcı (madde 37: ana pencerenin ya da tarayıcı penceresinin oturumu).
+    let session: BrowserSession
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
-        let selected = model.selectedBrowserEntries
-        if selected.count == 1, let entry = selected.first, let remote = model.browser?.remote {
+        let selected = session.selectedEntries
+        if selected.count == 1, let entry = selected.first, let remote = session.browser?.remote {
             ScrollView {
-                RemoteInfoContent(entry: entry, remote: remote)
+                RemoteInfoContent(entry: entry, remote: remote, session: session)
             }
             // Seçim değişince önceki okuma (ve rclone'daki işi) iptal edilir.
-            .task(id: "\(remote.name)\u{0}\(entry.path)") { await model.loadRemoteInfo(entry) }
-            .onDisappear { model.clearRemoteInfo() }
+            .task(id: "\(remote.name)\u{0}\(entry.path)") { await model.loadRemoteInfo(entry, in: session) }
+            .onDisappear { model.clearRemoteInfo(in: session) }
         } else if selected.count > 1 {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
@@ -42,11 +44,12 @@ struct RemoteInfoView: View {
 struct RemoteInfoContent: View {
     let entry: RemoteEntry
     let remote: RemoteConnection
+    let session: BrowserSession
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
-        let state = model.remoteInfo.flatMap { $0.remote == remote.name && $0.path == entry.path ? $0 : nil }
+        let state = session.remoteInfo.flatMap { $0.remote == remote.name && $0.path == entry.path ? $0 : nil }
         let info = state?.info ?? RemoteItemInfo(entry: entry)
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
@@ -145,7 +148,7 @@ struct RemoteInfoContent: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Button(settings.t(support.types.isEmpty ? .infoComputeByDownloading : .infoComputeChecksums), systemImage: "number") {
-                        model.computeChecksums()
+                        model.computeChecksums(in: session)
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)

@@ -232,37 +232,37 @@ extension WindowLayoutHarness {
                             modified: Date(timeIntervalSince1970: 1_792_900_000), isDirectory: false, mimeType: "application/pdf")
             }
             entries.append(RemoteEntry(path: "\(longFolder)/.htaccess", name: ".htaccess", size: 120, modified: nil, isDirectory: false))
-            model.browser = RemoteBrowserState(remote: remote, path: longFolder, entries: entries)
+            model.mainBrowser.browser = RemoteBrowserState(remote: remote, path: longFolder, entries: entries)
             model.sidebarSelection = .remote(remote.name)
             model.isInspectorVisible = state.showsInspector
             switch state {
-            case .infoFile, .infoComputing, .infoDownloadHash: model.browserSelection = [entries[3].id]
-            case .infoMultiple: model.browserSelection = Set(entries.prefix(5).map(\.id))
+            case .infoFile, .infoComputing, .infoDownloadHash: model.mainBrowser.selection = [entries[3].id]
+            case .infoMultiple: model.mainBrowser.selection = Set(entries.prefix(5).map(\.id))
             default: break
             }
             switch state {
             case .filtered:
-                model.browserQuery = "Belge 1"
+                model.mainBrowser.query = "Belge 1"
             case .noMatches:
-                model.browserQuery = "a search that matches nothing at all in this folder, written out at length"
+                model.mainBrowser.query = "a search that matches nothing at all in this folder, written out at length"
             case .onlyHidden:
-                model.browser?.entries = [entries.last!]
+                model.mainBrowser.browser?.entries = [entries.last!]
                 settings.browserShowsHiddenFiles = false
             case .searchingSubfolders:
-                model.browserSearchesSubfolders = true
-                model.browserQuery = "logo"
-                model.browserSearch = .searching(path: longFolder, query: "logo")
+                model.mainBrowser.searchesSubfolders = true
+                model.mainBrowser.query = "logo"
+                model.mainBrowser.search = .searching(path: longFolder, query: "logo")
             case .subfolderResults:
-                model.browserSearchesSubfolders = true
-                model.browserQuery = "logo"
+                model.mainBrowser.searchesSubfolders = true
+                model.mainBrowser.query = "logo"
                 let results = (0..<40).map { index in
                     RemoteEntry(path: "\(longFolder)/themes/a theme with a long name/assets/images/\(index)/logo-\(index).png",
                                 name: "logo-\(index).png", size: 2_048, modified: nil, isDirectory: false)
                 }
-                model.browserSearch = .done(path: longFolder, query: "logo", results: results, truncated: true)
+                model.mainBrowser.search = .done(path: longFolder, query: "logo", results: results, truncated: true)
             case .history:
-                model.browser?.back = ["", "public_html", "public_html/wp-content"]
-                model.browser?.forward = ["public_html/wp-content/uploads/2026/10/an extremely long folder name/deeper"]
+                model.mainBrowser.browser?.back = ["", "public_html", "public_html/wp-content"]
+                model.mainBrowser.browser?.forward = ["public_html/wp-content/uploads/2026/10/an extremely long folder name/deeper"]
             default:
                 break
             }
@@ -271,8 +271,8 @@ extension WindowLayoutHarness {
             guard let content = window.contentView,
                   RemoteDragOut.browserTable(in: content, columnTitles: RemoteDragOut.columnTitles(settings)) != nil else { return 5 }
             // Görünümün okuması (rclone yok) bittikten sonra panelin durumu örnek verilerle kurulur.
-            if let entry = model.selectedBrowserEntries.first, model.browserSelection.count == 1 {
-                model.remoteInfo = sampleInfo(state, entry: entry, remote: remote)
+            if let entry = model.mainBrowser.selectedEntries.first, model.mainBrowser.selection.count == 1 {
+                model.mainBrowser.remoteInfo = sampleInfo(state, entry: entry, remote: remote)
                 model.remoteHashSupport[remote.name] = RemoteHashSupport(types: state == .infoDownloadHash ? [] : ["md5", "sha1", "sha256"],
                                                                          isSlow: true)
                 settle(window)
@@ -288,15 +288,15 @@ extension WindowLayoutHarness {
             snapshot(window, name: "\(language)-browser-\(state.rawValue)")
             // Panelin içeriği en dar denetçiye sığar.
             if state.showsInspector {
-                let host = NSHostingController(rootView: RemoteInfoView().environment(model).environment(settings))
+                let host = NSHostingController(rootView: RemoteInfoView(session: model.mainBrowser).environment(model).environment(settings))
                 let minimum = host.sizeThatFits(in: CGSize(width: 1, height: 10_000)).width
                 guard minimum <= MainWindowLayout.inspector.min else {
                     FileHandle.standardError.write(Data("info panel needs \(minimum)\n".utf8))
                     return 21
                 }
-                if let directory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"], let entry = model.selectedBrowserEntries.first,
-                   model.browserSelection.count == 1 {
-                    let renderer = ImageRenderer(content: RemoteInfoContent(entry: entry, remote: remote)
+                if let directory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"], let entry = model.mainBrowser.selectedEntries.first,
+                   model.mainBrowser.selection.count == 1 {
+                    let renderer = ImageRenderer(content: RemoteInfoContent(entry: entry, remote: remote, session: model.mainBrowser)
                         .frame(width: MainWindowLayout.inspector.min).environment(model).environment(settings))
                     renderer.scale = 2
                     if let image = renderer.nsImage, let tiff = image.tiffRepresentation,

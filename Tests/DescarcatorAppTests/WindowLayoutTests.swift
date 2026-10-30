@@ -349,7 +349,7 @@ enum WindowLayoutHarness {
         // `client_id` yok: uyarı şeridi gösterilir.
         let drive = RemoteConnection(name: "tst-google", type: "drive")
         model.remotesForPreview([drive])
-        model.browser = RemoteBrowserState(remote: drive, path: "", entries: (0..<12).map {
+        model.mainBrowser.browser = RemoteBrowserState(remote: drive, path: "", entries: (0..<12).map {
             RemoteEntry(path: "Belge \($0).pdf", name: "Belge \($0).pdf", size: 1_000_000, modified: nil, isDirectory: false)
         })
         model.sidebarSelection = .remote(drive.name)
@@ -371,8 +371,8 @@ enum WindowLayoutHarness {
             settings.connectionHistory = history
         }
         if scenario == .renaming {
-            model.browserSelection = ["Belge 3.pdf"]
-            model.renamingEntry = "Belge 3.pdf"
+            model.mainBrowser.selection = ["Belge 3.pdf"]
+            model.mainBrowser.renamingEntry = "Belge 3.pdf"
         }
         if scenario == .browserSwitchClient || scenario == .reauthorization {
             model.oauthRegistrations = OAuthRegistrations(clients: [.google: OAuthClient(id: "descarcator-duzen", secret: "")])
@@ -400,7 +400,7 @@ enum WindowLayoutHarness {
         if scenario == .shareLinkCreated {
             let file = RemoteEntry(path: "Belge 1.pdf", name: "Belge 1.pdf", size: 1_000_000, modified: nil, isDirectory: false)
             let url = URL(string: "https://kova.s3.eu-west-1.amazonaws.com/Belge%201.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEXAMPLE%2F20261024%2Feu-west-1%2Fs3%2Faws4_request&X-Amz-Date=20261024T182457Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")!
-            model.shareLinkRequest = ShareLinkRequest(remote: RemoteConnection(name: "s3", type: "s3"), entry: file,
+            model.mainBrowser.shareLinkRequest = ShareLinkRequest(remote: RemoteConnection(name: "s3", type: "s3"), entry: file,
                                                       preview: RemoteShareLink(url: url, expires: Date(timeIntervalSince1970: 1_792_900_000)))
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
             guard window.attachedSheet != nil else { return 3 }
@@ -1343,15 +1343,15 @@ enum WindowLayoutHarness {
                               path: "public_html/.descarcator-versions/index-v\(index).php", size: Int64(4_000 + index),
                               date: start.addingTimeInterval(Double(-index) * 3_600), source: index.isMultiple(of: 3) ? .server : .descarcator)
             }
-            model.versionsRequest = VersionsRequest(remote: remote, entry: file, preview: versions)
+            model.mainBrowser.versionsRequest = VersionsRequest(remote: remote, entry: file, preview: versions)
         case .moveTo:
             let folders = (0..<20).map { RemoteEntry(path: "Klasör \($0)", name: "Klasör \($0) with a fairly long folder name", size: nil,
                                                      modified: nil, isDirectory: true) }
-            model.moveRequest = MoveRequest(remote: remote, entries: [file, file], startPath: "public_html/assets/images/2026", preview: folders)
+            model.mainBrowser.moveRequest = MoveRequest(remote: remote, entries: [file, file], startPath: "public_html/assets/images/2026", preview: folders)
         case .sameName:
             let names = (0..<10).map { "a rather long theme template file name number \($0).php" }
             // Madde 136: adı yalnızca büyük küçük harfle ayrılanlar sunucudaki adla ve açıklamayla gösterilir.
-            model.sameNameRequest = SameNameRequest(direction: .upload, remote: remote, folder: "public_html", conflicts: names, foldersConflict: true,
+            model.mainBrowser.sameNameRequest = SameNameRequest(direction: .upload, remote: remote, folder: "public_html", conflicts: names, foldersConflict: true,
                                                     serverNames: [names[0]: names[0].uppercased(), names[1]: names[1].capitalized])
         default:
             break

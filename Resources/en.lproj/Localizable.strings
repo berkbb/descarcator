@@ -16,6 +16,7 @@
 "menuAddLinks" = "Add Links…";
 "menuOpenTorrent" = "Open Torrent File…";
 "menuNewConnection" = "New Connection…";
+"menuNewBrowserWindow" = "New Browser Window";
 "menuEditConnection" = "Edit Connection…";
 "menuDuplicateConnection" = "Duplicate Connection…";
 "menuTransfer" = "Transfers";
@@ -314,6 +315,10 @@
 "browserDisconnectedTitle" = "Disconnected";
 "browserDisconnectedMessage" = "The session with “%@” was closed.";
 "browserConnect" = "Connect";
+"browserOpenInNewWindow" = "Open in New Window";
+"browserWindowTitle" = "Browser";
+"browserWindowConnection" = "Open Connection";
+"browserWindowNoConnectionHint" = "Choose a connection to browse in this window.";
 "sessionOpen" = "Session open";
 "disconnectConfirmTitle" = "Disconnect from “%@”?";
 "disconnectConfirmMessage" = "Open connections to the server are closed; opening it in the browser again reconnects.";

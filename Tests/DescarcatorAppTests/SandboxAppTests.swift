@@ -142,8 +142,8 @@ extension AppModelTests {
         model.applyEngineSettings()
         model.sidebarSelection = .remote("sunucu")
         model.selectRemote("sunucu")
-        #expect(await waitUntil(model, timeout: 15) { model.browser?.entries.count == 2 })
-        let entries = try #require(model.browser?.entries)
+        #expect(await waitUntil(model, timeout: 15) { model.mainBrowser.browser?.entries.count == 2 })
+        let entries = try #require(model.mainBrowser.browser?.entries)
         let rclonePID = await model.rclone.pid
 
         model.download(entries.filter { $0.name == "buyuk.bin" })
@@ -240,7 +240,7 @@ extension AppModelTests {
         let server = try await Self.localServer(fixture, name: "sunucu")
         model.sidebarSelection = .remote("sunucu")
         model.selectRemote("sunucu")
-        #expect(await waitUntil(model, timeout: 15) { model.browser?.entries != nil })
+        #expect(await waitUntil(model, timeout: 15) { model.mainBrowser.browser?.entries != nil })
 
         model.requestUpload([key, notes])
         let alert = try #require(model.alert)

@@ -56,18 +56,20 @@ extension AppModel {
 
     /// Dosyayı düzenlemeye başlar; aynı dosya zaten düzenleniyorsa düzenleyicide yeniden açılır.
     /// - Parameter application: Seçilen düzenleyici ("Şununla Düzenle"); nil ise varsayılan düzenleyici.
-    func edit(_ entry: RemoteEntry, with application: URL? = nil) {
-        guard let remote = browser?.remote, !entry.isDirectory else { return }
+    /// - Parameter browserSession: Dosyanın seçildiği tarayıcı (madde 37); açılamazsa hata onda gösterilir.
+    func edit(_ entry: RemoteEntry, with application: URL? = nil, in browserSession: BrowserSession? = nil) {
+        let browserSession = browserSession ?? mainBrowser
+        guard let remote = browserSession.browser?.remote, !entry.isDirectory else { return }
         if let existing = editingSessions.first(where: { $0.remote.name == remote.name && $0.path == entry.path }) {
             if let application { updateSession(existing.id) { $0.application = application } }
             if !existing.isBusy { openEditingSession(existing.id) }
             return
         }
-        Task { await startEditing(entry, on: remote, with: application) }
+        Task { await startEditing(entry, on: remote, with: application, from: browserSession) }
     }
 
     /// Dosyayı indirir (karantinayla), izlemeye başlar ve düzenleyicide açar.
-    func startEditing(_ entry: RemoteEntry, on remote: RemoteConnection, with application: URL?) async {
+    func startEditing(_ entry: RemoteEntry, on remote: RemoteConnection, with application: URL?, from browserSession: BrowserSession? = nil) async {
         let id = UUID()
         let folder = editingDirectory.appendingPathComponent(id.uuidString, isDirectory: true)
         let file = folder.appendingPathComponent("edit", isDirectory: true).appendingPathComponent(UniqueName.sanitized(entry.name))
@@ -101,7 +103,7 @@ extension AppModel {
         } catch {
             editingSessions.removeAll { $0.id == id }
             try? FileManager.default.removeItem(at: folder)
-            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+            showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error)), in: browserSession ?? mainBrowser)
         }
     }
 
@@ -196,7 +198,8 @@ extension AppModel {
                 $0.keptVersion = $0.keptVersion || backup != nil
             }
             showToast(settings.t(.editUploaded, OpenSafety.visibleName(session.name)), systemImage: "arrow.up.circle.fill")
-            if browser?.remote.name == session.remote.name, browser?.path == RemotePath.parent(session.path) { await reloadBrowser() }
+            // Dosyanın klasörünü gösteren her tarayıcı yeniden listelenir (madde 37).
+            await reloadSessions(showing: session.remote.name, folder: RemotePath.parent(session.path))
         } catch {
             updateSession(id) { $0.state = .failed(self.settings.engineError(error)) }
             showToast(settings.t(.editStateFailed, settings.engineError(error)), systemImage: "exclamationmark.triangle")
@@ -270,7 +273,7 @@ extension AppModel {
         sidebarSelection = .remote(session.remote.name)
         selectRemote(session.remote.name)
         navigate(to: RemotePath.parent(session.path))
-        browserSelection = [session.path]
+        mainBrowser.selection = [session.path]
     }
 
     /// Çıkarken: değişikliği olmayan oturumların kopyaları silinir; yüklenmemiş değişikliği olanlar bırakılır ve bir

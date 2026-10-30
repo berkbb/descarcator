@@ -144,7 +144,7 @@ extension TransferActionsAppTests {
         _ = await model.add([try Self.torrent(fixture, "t1.bin", seeded: false)], directory: fixture.downloads)
         let served = try Self.folder(fixture, "server", files: ["r1.bin": 12_000_000])
         try await Self.browse(fixture, served, count: 1)
-        model.download(try #require(model.browser?.entries))
+        model.download(try #require(model.mainBrowser.browser?.entries))
         let running = {
             Self.status(model, "a1.bin") == .downloading && Self.status(model, "t1.bin") == .downloading
                 && Self.status(model, "r1.bin") == .downloading && Self.status(model, "seed.bin") == .seeding

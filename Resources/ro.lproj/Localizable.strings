@@ -16,6 +16,7 @@
 "menuAddLinks" = "Adaugă linkuri…";
 "menuOpenTorrent" = "Deschide fișier torrent…";
 "menuNewConnection" = "Conexiune nouă…";
+"menuNewBrowserWindow" = "Fereastră nouă de browser";
 "menuEditConnection" = "Editează conexiunea…";
 "menuDuplicateConnection" = "Duplică conexiunea…";
 "menuTransfer" = "Transferuri";
@@ -314,6 +315,10 @@
 "browserDisconnectedTitle" = "Deconectat";
 "browserDisconnectedMessage" = "Sesiunea cu „%@” a fost închisă.";
 "browserConnect" = "Conectează";
+"browserOpenInNewWindow" = "Deschide într-o fereastră nouă";
+"browserWindowTitle" = "Browser";
+"browserWindowConnection" = "Deschide conexiunea";
+"browserWindowNoConnectionHint" = "Alegeți o conexiune pentru a naviga în această fereastră.";
 "sessionOpen" = "Sesiune deschisă";
 "disconnectConfirmTitle" = "Vă deconectați de la „%@”?";
 "disconnectConfirmMessage" = "Conexiunile deschise către server se închid; redeschiderea în browser reconectează.";

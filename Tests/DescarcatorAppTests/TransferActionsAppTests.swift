@@ -127,7 +127,7 @@ struct TransferActionsAppTests {
         await model.refreshRemotes()
         model.sidebarSelection = .remote("sunucu")
         model.selectRemote("sunucu")
-        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.count == count })
+        #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.count == count })
     }
 
     static func link(_ port: UInt16, _ name: String) throws -> ClassifiedLink {
@@ -219,7 +219,7 @@ struct TransferActionsAppTests {
         for name in ["t1.bin", "t2.bin"] { _ = await model.add([try Self.torrent(fixture, name, seeded: false)], directory: fixture.downloads) }
         let served = try Self.folder(fixture, "server", files: ["r1.bin": 12_000_000, "r2.bin": 12_000_000])
         try await Self.browse(fixture, served, count: 2)
-        model.download(try #require(model.browser?.entries))
+        model.download(try #require(model.mainBrowser.browser?.entries))
 
         let ready = await waitUntil(model, timeout: 40) {
             Self.status(model, "a1.bin") == .downloading && (model.transfers.first { $0.name == "a1.bin" }?.completedBytes ?? 0) > 0
@@ -352,7 +352,7 @@ struct TransferActionsAppTests {
         // rclone: biten indirme ve duraklatılmış indirme.
         let served = try Self.folder(fixture, "server", files: ["uzak-bitti.bin": 30_000, "uzak-duraklat.bin": 12_000_000])
         try await Self.browse(fixture, served, count: 2)
-        model.download(try #require(model.browser?.entries))
+        model.download(try #require(model.mainBrowser.browser?.entries))
         #expect(await waitUntil(model) {
             Self.status(model, "uzak-bitti.bin") == .completed
                 && (model.transfers.first { $0.name == "uzak-duraklat.bin" }?.completedBytes ?? 0) > 0

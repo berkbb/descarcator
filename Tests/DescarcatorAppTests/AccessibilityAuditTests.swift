@@ -258,7 +258,7 @@ import Testing
             record(mainWindow(model: model, settings: settings), "main-transfers", minimum: 2)
             guard let (browser, browserSettings) = makeModel() else { return 2 }
             browser.remotesForPreview([RemoteConnection(name: "ev-nas", type: "sftp")])
-            browser.browser = RemoteBrowserState(remote: RemoteConnection(name: "ev-nas", type: "sftp"), path: "Belgeler", entries: [
+            browser.mainBrowser.browser = RemoteBrowserState(remote: RemoteConnection(name: "ev-nas", type: "sftp"), path: "Belgeler", entries: [
                 RemoteEntry(path: "Belgeler/rapor.pdf", name: "rapor.pdf", size: 1_234_567, modified: nil, isDirectory: false),
             ])
             browser.sidebarSelection = .remote("ev-nas")

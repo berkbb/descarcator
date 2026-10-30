@@ -28,10 +28,11 @@ struct RemoteInfoState: Equatable {
 /// olabilir: yalnızca sunucunun hazır sakladığı özetler kendiliğinden istenir.
 extension AppModel {
     /// Ayrıntılar'da tek seçili öğenin bilgisini okur (görünüm `task(id:)` ile çağırır; seçim değişince iptal edilir).
-    func loadRemoteInfo(_ entry: RemoteEntry) async {
-        guard let remote = browser?.remote else { return }
-        remoteChecksumTask?.cancel()
-        remoteInfo = RemoteInfoState(remote: remote.name, path: entry.path, info: RemoteItemInfo(entry: entry))
+    func loadRemoteInfo(_ entry: RemoteEntry, in session: BrowserSession? = nil) async {
+        let session = session ?? mainBrowser
+        guard let remote = session.browser?.remote else { return }
+        session.checksumTask?.cancel()
+        session.remoteInfo = RemoteInfoState(remote: remote.name, path: entry.path, info: RemoteItemInfo(entry: entry))
         do {
             guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
             let support: RemoteHashSupport
@@ -44,28 +45,29 @@ extension AppModel {
             let types = entry.isDirectory ? [] : support.freeTypes
             let info = try await client.info(remote, path: entry.path, hashTypes: types)
             touchSession(remote.name)
-            guard !Task.isCancelled, isShowingInfo(remote: remote.name, path: entry.path) else { return }
-            remoteInfo?.info = info ?? RemoteItemInfo(entry: entry)
-            remoteInfo?.isLoading = false
-            if info == nil { remoteInfo?.error = settings.t(.infoItemMissing) }
-            if !types.isEmpty { remoteInfo?.checksums = .shown }
+            guard !Task.isCancelled, isShowingInfo(remote: remote.name, path: entry.path, in: session) else { return }
+            session.remoteInfo?.info = info ?? RemoteItemInfo(entry: entry)
+            session.remoteInfo?.isLoading = false
+            if info == nil { session.remoteInfo?.error = settings.t(.infoItemMissing) }
+            if !types.isEmpty { session.remoteInfo?.checksums = .shown }
         } catch is CancellationError {
             return
         } catch {
-            guard !Task.isCancelled, isShowingInfo(remote: remote.name, path: entry.path) else { return }
-            remoteInfo?.isLoading = false
-            remoteInfo?.error = settings.engineError(error)
+            guard !Task.isCancelled, isShowingInfo(remote: remote.name, path: entry.path, in: session) else { return }
+            session.remoteInfo?.isLoading = false
+            session.remoteInfo?.error = settings.engineError(error)
         }
     }
 
     /// Kullanıcı istedi: özetler hesaplanır. Arka uç özet bildirebiliyorsa sunucuda ya da dosya okunarak (yaygın türler),
     /// bildiremiyorsa dosya indirilerek SHA-256.
-    func computeChecksums() {
-        guard let state = remoteInfo, let remote = browser?.remote, remote.name == state.remote,
+    func computeChecksums(in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard let state = session.remoteInfo, let remote = session.browser?.remote, remote.name == state.remote,
               let entry = state.info?.entry, !entry.isDirectory else { return }
-        remoteChecksumTask?.cancel()
-        remoteInfo?.checksums = .computing
-        remoteChecksumTask = Task { [weak self] in
+        session.checksumTask?.cancel()
+        session.remoteInfo?.checksums = .computing
+        session.checksumTask = Task { [weak self] in
             guard let self else { return }
             do {
                 guard let client = await self.rclone.client else { throw EngineError.notFound(.rclone) }
@@ -77,32 +79,34 @@ extension AppModel {
                 } else if let info = try await client.info(remote, path: entry.path, hashTypes: support.onDemandTypes) {
                     hashes.merge(info.hashes) { $1 }
                 }
-                guard !Task.isCancelled, self.isShowingInfo(remote: remote.name, path: entry.path), let current = self.remoteInfo?.info else { return }
-                self.remoteInfo?.info = RemoteItemInfo(entry: current.entry, hashes: hashes, metadata: current.metadata)
-                self.remoteInfo?.checksums = .shown
+                guard !Task.isCancelled, self.isShowingInfo(remote: remote.name, path: entry.path, in: session), let current = session.remoteInfo?.info else { return }
+                session.remoteInfo?.info = RemoteItemInfo(entry: current.entry, hashes: hashes, metadata: current.metadata)
+                session.remoteInfo?.checksums = .shown
             } catch is CancellationError {
                 return
             } catch {
-                guard !Task.isCancelled, self.isShowingInfo(remote: remote.name, path: entry.path) else { return }
-                self.remoteInfo?.checksums = .failed(self.settings.engineError(error))
+                guard !Task.isCancelled, self.isShowingInfo(remote: remote.name, path: entry.path, in: session) else { return }
+                session.remoteInfo?.checksums = .failed(self.settings.engineError(error))
             }
         }
     }
 
     /// Seçim değişti ya da panel kapandı: süren özet hesaplaması durdurulur (rclone'daki iş de).
-    func clearRemoteInfo() {
-        remoteChecksumTask?.cancel()
-        remoteChecksumTask = nil
-        remoteInfo = nil
+    func clearRemoteInfo(in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        session.checksumTask?.cancel()
+        session.checksumTask = nil
+        session.remoteInfo = nil
     }
 
     /// "Bilgi Al": öğe seçilir ve Ayrıntılar açılır.
-    func showInfo(_ entry: RemoteEntry) {
-        browserSelection = [entry.id]
-        isInspectorVisible = true
+    func showInfo(_ entry: RemoteEntry, in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        session.selection = [entry.id]
+        if session.isMain { isInspectorVisible = true } else { session.isInspectorVisible = true }
     }
 
-    private func isShowingInfo(remote: String, path: String) -> Bool {
-        remoteInfo?.remote == remote && remoteInfo?.path == path
+    private func isShowingInfo(remote: String, path: String, in session: BrowserSession) -> Bool {
+        session.remoteInfo?.remote == remote && session.remoteInfo?.path == path
     }
 }

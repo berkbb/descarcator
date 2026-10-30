@@ -384,9 +384,9 @@ struct TransferListAppTests {
         for (remote, name) in [("yerel", "sunucu.bin"), ("web", "http.bin")] {
             model.sidebarSelection = .remote(remote)
             model.selectRemote(remote)
-            #expect(await waitUntil(model, timeout: 15) { model.browser?.remote.name == remote && model.browser?.entries.contains { $0.name == name } == true })
+            #expect(await waitUntil(model, timeout: 15) { model.mainBrowser.browser?.remote.name == remote && model.mainBrowser.browser?.entries.contains { $0.name == name } == true })
             let before = Set(model.transfers.map(\.id))
-            model.download(try #require(model.browser?.entries.filter { $0.name == name }))
+            model.download(try #require(model.mainBrowser.browser?.entries.filter { $0.name == name }))
             #expect(await waitUntil(model) { model.transfers.contains { !before.contains($0.id) && $0.status == .completed } })
             let id = try #require(model.transfers.first { !before.contains($0.id) }).id
             await model.waitForVerifications()

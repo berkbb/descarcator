@@ -134,7 +134,7 @@ import UniformTypeIdentifiers
         model.injectForPreview(fixture.transfers)
         let remote = RemoteConnection(name: "sunucu", type: "sftp")
         model.remotesForPreview([remote])
-        model.browser = RemoteBrowserState(remote: remote, path: "", entries: [])
+        model.mainBrowser.browser = RemoteBrowserState(remote: remote, path: "", entries: [])
         model.sidebarSelection = .filter(.all)
         #expect(model.quickLookPresentation == nil)
         model.selection = Set(fixture.items.keys)
@@ -145,7 +145,7 @@ import UniformTypeIdentifiers
         model.quickLookPanelStepped(to: items[2], owner: .transfers)
         #expect(model.quickLookPresentation?.current == items[2])
         model.quickLookPanelStepped(to: fixture.root.appendingPathComponent("baska.iso"), owner: .transfers)
-        model.quickLookPanelStepped(to: items[1], owner: .browser)
+        model.quickLookPanelStepped(to: items[1], owner: .browser(model.mainBrowser.id))
         #expect(model.transferPreviewURL == items[2])
         model.quickLookPanelClosed(.transfers)
         #expect(model.transferPreviewURL == nil && model.quickLookPresentation == nil)
@@ -162,19 +162,19 @@ import UniformTypeIdentifiers
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent("not.txt")
         try Data("x".utf8).write(to: file)
-        model.quickLookFolder = folder
-        model.quickLookURL = file
-        #expect(model.quickLookPresentation == QuickLookPresentation(owner: .browser, items: [file], current: file))
-        model.quickLookPanelClosed(.browser)
-        #expect(model.quickLookURL == nil && !FileManager.default.fileExists(atPath: folder.path))
+        model.mainBrowser.quickLookFolder = folder
+        model.mainBrowser.quickLookURL = file
+        #expect(model.quickLookPresentation == QuickLookPresentation(owner: .browser(model.mainBrowser.id), items: [file], current: file))
+        model.quickLookPanelClosed(.browser(model.mainBrowser.id))
+        #expect(model.mainBrowser.quickLookURL == nil && !FileManager.default.fileExists(atPath: folder.path))
         // Aktarımlara dönmek tarayıcının önizlemesini bitirir ve önbelleğini siler.
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("x".utf8).write(to: file)
-        model.quickLookFolder = folder
-        model.quickLookURL = file
+        model.mainBrowser.quickLookFolder = folder
+        model.mainBrowser.quickLookURL = file
         model.sidebarSelection = .filter(.all)
         model.sidebarSelectionChanged()
-        #expect(model.quickLookURL == nil && model.quickLookPresentation == nil && !FileManager.default.fileExists(atPath: folder.path))
+        #expect(model.mainBrowser.quickLookURL == nil && model.quickLookPresentation == nil && !FileManager.default.fileExists(atPath: folder.path))
     }
 
     @Test func runningFailedAndUploadSelectionsDoNothing() throws {

@@ -18,9 +18,10 @@ extension AppModel {
         settings.keepRemoteVersions ? RemoteBackup.item(named: name, isDirectory: isDirectory, in: folder, on: remote) : nil
     }
 
-    func requestVersions(_ entry: RemoteEntry) {
-        guard let remote = browser?.remote, !entry.isDirectory else { return }
-        versionsRequest = VersionsRequest(remote: remote, entry: entry)
+    func requestVersions(_ entry: RemoteEntry, in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard let remote = session.browser?.remote, !entry.isDirectory else { return }
+        session.versionsRequest = VersionsRequest(remote: remote, entry: entry)
     }
 
     /// Dosyanın önceki sürümleri, en yeniden en eskiye.
@@ -40,7 +41,8 @@ extension AppModel {
                                  backup: backup(forItem: request.entry.name, isDirectory: false, in: folder, on: request.remote))
         touchSession(request.remote.name)
         showToast(settings.t(.versionsRestored, OpenSafety.visibleName(request.entry.name)), systemImage: "clock.arrow.circlepath")
-        if browser?.remote.name == request.remote.name { await reloadBrowser() }
+        // Bu bağlantıyı gösteren her tarayıcı yeniden listelenir (madde 37).
+        await reloadSessions(showing: request.remote.name)
     }
 
     /// Sürümü indirme klasörüne indirir (sürümün adıyla; aynı adlı öğe varsa yeni ad seçilir).

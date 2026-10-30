@@ -5,10 +5,13 @@ import Foundation
 // MARK: - Çalışma alanı ve geçmiş (madde 41, 52)
 
 extension AppModel {
-    /// Tarayıcıda bir klasör listelendi: son bağlantı ve geçmiş güncellenir.
-    func browserOpened(_ remote: String, path: String) {
-        if settings.lastConnection != remote { settings.lastConnection = remote }
-        if settings.lastConnectionPath != path { settings.lastConnectionPath = path }
+    /// Tarayıcıda bir klasör listelendi: geçmiş ve (yalnızca ana pencerede; madde 37) son bağlantı güncellenir. Açılışta
+    /// yalnızca ana pencerenin tarayıcısı geri gelir; tarayıcı pencereleri geri yüklenmez.
+    func browserOpened(_ remote: String, path: String, in session: BrowserSession? = nil) {
+        if (session ?? mainBrowser).isMain {
+            if settings.lastConnection != remote { settings.lastConnection = remote }
+            if settings.lastConnectionPath != path { settings.lastConnectionPath = path }
+        }
         settings.connectionHistory.record(remote: remote, path: path)
     }
 
@@ -23,10 +26,10 @@ extension AppModel {
     /// Açılışta son bağlantı ve klasör tarayıcıda yeniden açılır (Cyberduck'taki "çalışma alanını kaydet"). Klasör
     /// listelenemezse başlangıç klasörüne dönülür.
     func restoreWorkspace() {
-        guard settings.reopenLastConnection, browser == nil, let name = settings.lastConnection,
+        guard settings.reopenLastConnection, mainBrowser.browser == nil, let name = settings.lastConnection,
               remotes.contains(where: { $0.name == name }) else { return }
         let path = RemotePath.normalized(settings.lastConnectionPath ?? settings.startFolder(for: name))
-        restoringPath = (name, path)
+        mainBrowser.restoringPath = (name, path)
         selectRemote(name, path: path)
         if settings.lastConnectionShown { sidebarSelection = .remote(name) }
     }

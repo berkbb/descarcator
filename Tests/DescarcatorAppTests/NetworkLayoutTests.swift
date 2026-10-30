@@ -60,7 +60,7 @@ extension WindowLayoutHarness {
             for (browsing, on, width) in [(false, false, 860), (false, true, 860), (true, true, 860), (true, false, 1120)] {
                 settings.altSpeedEnabled = on
                 if browsing {
-                    model.browser = RemoteBrowserState(remote: remote, path: "public_html", entries: [])
+                    model.mainBrowser.browser = RemoteBrowserState(remote: remote, path: "public_html", entries: [])
                     model.sidebarSelection = .remote(remote.name)
                 }
                 layOut(window, width: width)

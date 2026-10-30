@@ -21,6 +21,18 @@ struct DescarcatorApp: App {
         .defaultSize(width: 1120, height: 700)
         .commands { AppCommands(model: model, settings: settings) }
 
+        // Tarayıcı pencereleri (madde 37): değer oturumun kimliğidir; Finder'daki gibi sekmelerde birleşebilir. Açılışta geri
+        // yüklenmez (yalnızca ana pencerenin tarayıcısı geri gelir).
+        WindowGroup(settings.t(.browserWindowTitle), id: WindowID.browser, for: UUID.self) { $id in
+            BrowserWindow(id: $id)
+                .environment(model)
+                .environment(settings)
+                .frame(minWidth: BrowserWindowLayout.minWidth, minHeight: BrowserWindowLayout.minHeight)
+        }
+        .defaultSize(BrowserWindowLayout.defaultSize)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         Window(settings.t(.menuAbout), id: WindowID.about) {
             AboutView()
                 .environment(model)
@@ -305,10 +317,15 @@ struct AppCommands: Commands {
     let model: AppModel
     let settings: AppSettings
     @Environment(\.openWindow) private var openWindow
+    /// Öndeki tarayıcı penceresinin oturumu (madde 37); nil: komutlar ana pencerenin tarayıcısında çalışır.
+    @FocusedValue(\.browserSession) private var focusedBrowser: BrowserSession?
 
     var body: some Commands {
         // Uygulama Finder'dan bir dosyayla başlatıldığında SwiftUI ana pencereyi açmayabilir; açma eylemi modele verilir.
         let _ = model.registerWindowOpener { [openWindow] in openWindow(id: WindowID.main) }
+        let _ = model.registerBrowserWindowOpener { [openWindow] id in openWindow(id: WindowID.browser, value: id) }
+        // Git menüsü, Hızlı Bakış ve Bağlantıyı Kes öndeki tarayıcıda çalışır.
+        let browsing = focusedBrowser ?? (model.isBrowsingRemote ? model.mainBrowser : nil)
         CommandGroup(replacing: .appInfo) {
             Button(settings.t(.menuAbout)) { openWindow(id: WindowID.about) }
         }
@@ -320,6 +337,12 @@ struct AppCommands: Commands {
                 .keyboardShortcut("o", modifiers: .command)
             Button(settings.t(.menuCreateTorrent)) { model.beginCreateTorrent() }
             Divider()
+            // ⇧⌘N (madde 37): öndeki tarayıcının bağlantısı ve klasörü yeni bir pencerede (Finder'daki gibi sekme olabilir).
+            Button(settings.t(.menuNewBrowserWindow)) {
+                model.openBrowserWindow(browsing?.browser?.remote.name, path: browsing?.browser?.path)
+            }
+            .keyboardShortcut("n", modifiers: [.command, .shift])
+            .accessibilityIdentifier("descarcator.menu.newBrowserWindow")
             Button(settings.t(.menuNewConnection)) { model.beginNewConnection() }
                 .keyboardShortcut("k", modifiers: .command)
             // Cyberduck'taki gibi ⌘E: kenar çubuğunda seçili bağlantıyı düzenler.
@@ -333,9 +356,9 @@ struct AppCommands: Commands {
             }
             .disabled(model.selectedRemoteName == nil || model.engineStates[.rclone]?.isRunning != true)
             // Cyberduck'taki gibi ⌘Y: tarayıcıda açık bağlantının oturumunu kapatır.
-            Button(settings.t(.browserDisconnect)) { model.requestDisconnect() }
+            Button(settings.t(.browserDisconnect)) { model.requestDisconnect(in: focusedBrowser) }
                 .keyboardShortcut("y", modifiers: .command)
-                .disabled(model.disconnectTarget() == nil)
+                .disabled(model.disconnectTarget(in: focusedBrowser) == nil)
             // Kenar çubuğunda seçili bağlantıyı Finder'da bağlar ya da kaldırır (madde 44).
             let selectedRemote = model.selectedRemoteName
             Button(settings.t(.volumeMount)) { if let selectedRemote { model.mount(selectedRemote) } }
@@ -394,15 +417,17 @@ struct AppCommands: Commands {
 
         // Finder'daki menü gibi (madde 34): uzak tarayıcıda Geri, İleri ve Üst Klasör.
         CommandMenu(settings.t(.menuGo)) {
-            Button(settings.t(.browserBack)) { model.goBack() }
+            Button(settings.t(.browserBack)) { if let browsing { model.goBack(in: browsing) } }
                 .keyboardShortcut("[", modifiers: .command)
-                .disabled(!model.isBrowsingRemote || !model.canGoBack)
-            Button(settings.t(.browserForward)) { model.goForward() }
+                .disabled(browsing?.canGoBack != true)
+            Button(settings.t(.browserForward)) { if let browsing { model.goForward(in: browsing) } }
                 .keyboardShortcut("]", modifiers: .command)
-                .disabled(!model.isBrowsingRemote || !model.canGoForward)
-            Button(settings.t(.browserUp)) { if let path = model.browser?.path { model.navigate(to: RemotePath.parent(path)) } }
+                .disabled(browsing?.canGoForward != true)
+            Button(settings.t(.browserUp)) {
+                if let browsing, let path = browsing.browser?.path { model.navigate(to: RemotePath.parent(path), in: browsing) }
+            }
                 .keyboardShortcut(.upArrow, modifiers: .command)
-                .disabled(!model.isBrowsingRemote || model.browser?.path.isEmpty != false)
+                .disabled(browsing?.browser?.path.isEmpty != false)
         }
 
         CommandGroup(before: .windowList) {
@@ -419,9 +444,11 @@ struct AppCommands: Commands {
 
         CommandGroup(before: .toolbar) {
             // Boşluk (madde 66): aktarım listesinde biten indirmeler, tarayıcıda seçili dosya.
-            QuickLookCommand(model: model, settings: settings)
+            QuickLookCommand(model: model, settings: settings, focused: focusedBrowser)
             Divider()
-            Button(settings.t(.menuInspector)) { model.toggleInspector() }
+            Button(settings.t(.menuInspector)) {
+                if let focusedBrowser { focusedBrowser.isInspectorVisible.toggle() } else { model.toggleInspector() }
+            }
                 .keyboardShortcut("i", modifiers: .command)
             // Listenin sıralaması ve satır biçimi (madde 26).
             Menu(settings.t(.menuSortBy)) { SortMenuContent(model: model, settings: settings) }

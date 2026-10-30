@@ -18,7 +18,7 @@ struct ContentView: View {
             ZStack {
                 switch model.sidebarSelection {
                 case .remote:
-                    RemoteBrowserView()
+                    RemoteBrowserView(session: model.mainBrowser)
                 case .label:
                     TransferListView()
                 case .filter:
@@ -42,7 +42,7 @@ struct ContentView: View {
             .inspector(isPresented: Binding(get: { model.isInspectorVisible }, set: { model.isInspectorVisible = $0 })) {
                 Group {
                     if model.isBrowsingRemote {
-                        RemoteInfoView()
+                        RemoteInfoView(session: model.mainBrowser)
                     } else {
                         TransferDetailView()
                     }
@@ -103,28 +103,12 @@ struct ContentView: View {
         }
         // Tek paylaşılan Hızlı Bakış paneli (madde 89): liste ile tarayıcı arasında geçmek onu değiştirmez.
         .modifier(QuickLookPanelHost(model: model))
-        .alert(
-            model.alert?.title ?? "",
-            isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } }),
-            presenting: model.alert
-        ) { alert in
-            if let actionTitle = alert.actionTitle, let action = alert.action {
-                Button(actionTitle, role: alert.isDestructive ? .destructive : nil, action: action)
-                if let secondaryTitle = alert.secondaryTitle, let secondaryAction = alert.secondaryAction {
-                    Button(secondaryTitle, role: alert.secondaryIsDestructive ? .destructive : nil, action: secondaryAction)
-                }
-                Button(alert.cancelTitle ?? settings.t(.buttonCancel), role: .cancel) { alert.cancelAction?() }
-            } else {
-                Button(settings.t(.buttonOK)) {}
-            }
-        } message: { alert in
-            Text(alert.message)
-        }
+        .alertItem($model.alert, settings: settings)
     }
 
     /// Aramanın yazıldığı yer: tarayıcı gösterilirken klasörün araması, yoksa aktarım listesininki (ikisi ayrı tutulur).
     private var searchBinding: Binding<String> {
-        Binding(get: { model.isBrowsingRemote ? model.browserQuery : model.searchText },
+        Binding(get: { model.isBrowsingRemote ? model.mainBrowser.query : model.searchText },
                 set: { text in
                     if model.isBrowsingRemote { model.setBrowserQuery(text) } else { model.searchText = text }
                 })

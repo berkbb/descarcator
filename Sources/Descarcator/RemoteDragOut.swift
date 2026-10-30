@@ -14,11 +14,17 @@ final class RemoteDragOut: NSObject {
     static let tableIdentifier = "descarcator.browser"
 
     private weak var model: AppModel?
+    /// Sürüklenen öğelerin tarayıcısı (madde 37; verilmezse ana pencereninki).
+    private weak var session: BrowserSession?
+    /// Görünümün penceresi: izleyici uygulamanın bütün pencerelerinin olaylarını görür; yalnızca bu penceredeki tablo
+    /// sürüklenir (iki tarayıcı penceresi birbirinin seçimini sürüklemez).
+    weak var window: NSWindow?
     private var monitor: Any?
     private weak var table: NSTableView?
 
-    func install(model: AppModel) {
+    func install(model: AppModel, session: BrowserSession? = nil) {
         self.model = model
+        self.session = session ?? model.mainBrowser
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             self?.handle(event) ?? event
@@ -46,7 +52,8 @@ final class RemoteDragOut: NSObject {
 
     private func handle(_ event: NSEvent) -> NSEvent? {
         guard event.clickCount == 1, event.modifierFlags.intersection([.command, .shift, .control, .option]).isEmpty,
-              let window = event.window, let model, model.renamingEntry == nil, let remote = model.browser?.remote else { return event }
+              let window = event.window, window === self.window, let model, let session, session.renamingEntry == nil,
+              let remote = session.browser?.remote else { return event }
         if table?.window !== window || table?.tableColumns.first?.title != model.settings.t(.browserName), let content = window.contentView {
             table = Self.browserTable(in: content, columnTitles: Self.columnTitles(model.settings))
         }
@@ -54,7 +61,7 @@ final class RemoteDragOut: NSObject {
         let point = table.convert(event.locationInWindow, from: nil)
         let row = table.row(at: point)
         guard row >= 0, table.bounds.contains(point), table.isRowSelected(row) else { return event }
-        let entries = model.selectedBrowserEntries
+        let entries = session.selectedEntries
         guard !entries.isEmpty else { return event }
         // Sürükleme mi tıklama mı: fare bırakılana ya da yeterince sürüklenene kadar beklenir.
         while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp], until: .distantFuture, inMode: .eventTracking,

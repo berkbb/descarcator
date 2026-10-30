@@ -536,19 +536,19 @@ struct AppModelTests {
 
         model.sidebarSelection = .remote("sunucu")
         model.selectRemote("sunucu")
-        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.count == 2 })
-        #expect(model.browser?.entries.first?.name == "Belgeler", "klasörler önce")
+        #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.count == 2 })
+        #expect(model.mainBrowser.browser?.entries.first?.name == "Belgeler", "klasörler önce")
 
         // Klasöre gir, dosyayı indir.
         model.navigate(to: "Belgeler")
-        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.map(\.name) == ["not.txt"] })
-        model.download(try #require(model.browser?.entries))
+        #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.map(\.name) == ["not.txt"] })
+        model.download(try #require(model.mainBrowser.browser?.entries))
         #expect(await waitUntil(model) { model.transfers.contains { $0.engine == .rclone && $0.status == .completed } })
         #expect(try String(contentsOf: fixture.downloads.appendingPathComponent("not.txt"), encoding: .utf8) == "merhaba")
 
         // Aynı dosya ikinci kez indirilince sorulur; varsayılan "ikisini de tut" üzerine yazmaz.
-        model.download(try #require(model.browser?.entries))
-        let sameName = try #require(model.sameNameRequest)
+        model.download(try #require(model.mainBrowser.browser?.entries))
+        let sameName = try #require(model.mainBrowser.sameNameRequest)
         #expect(sameName.direction == .download && sameName.conflicts == ["not.txt"] && !sameName.foldersConflict)
         model.resolveSameName(sameName, choice: .keepBoth)
         #expect(await waitUntil(model) { model.transfers.filter { $0.status == .completed }.count == 2 })
@@ -561,19 +561,19 @@ struct AppModelTests {
         #expect(await waitUntil(model) { model.transfers.contains { $0.direction == .upload && $0.status == .completed } })
         #expect(try String(contentsOf: remoteRoot.appendingPathComponent("Belgeler/yeni.md"), encoding: .utf8) == "# yeni")
         model.makeFolder(named: "Arşiv")
-        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.contains { $0.name == "Arşiv" && $0.isDirectory } == true })
+        #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.contains { $0.name == "Arşiv" && $0.isDirectory } == true })
 
         // Aynı adlı öğe yüklenirken önce sorulur.
         model.requestUpload([local])
-        #expect(model.sameNameRequest?.direction == .upload && model.sameNameRequest?.conflicts == ["yeni.md"])
-        model.sameNameRequest = nil
+        #expect(model.mainBrowser.sameNameRequest?.direction == .upload && model.mainBrowser.sameNameRequest?.conflicts == ["yeni.md"])
+        model.mainBrowser.sameNameRequest = nil
 
         // Silme onay ister; onaylanınca silinir.
-        let archive = try #require(model.browser?.entries.first { $0.name == "Arşiv" })
+        let archive = try #require(model.mainBrowser.browser?.entries.first { $0.name == "Arşiv" })
         model.requestDeleteRemote([archive])
         let action = try #require(model.alert?.action)
         action()
-        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.contains { $0.name == "Arşiv" } == false })
+        #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.contains { $0.name == "Arşiv" } == false })
 
         // Duraklatılan rclone aktarımı sürdürülmeyi bekler; motor yeniden başlayınca da kesilmiş olarak kalır.
         let big = remoteRoot.appendingPathComponent("buyuk.bin")
@@ -581,8 +581,8 @@ struct AppModelTests {
         fixture.settings.downloadLimitKB = 200
         model.applyEngineSettings()
         model.navigate(to: "")
-        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.contains { $0.name == "buyuk.bin" } == true })
-        model.download([try #require(model.browser?.entries.first { $0.name == "buyuk.bin" })])
+        #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.contains { $0.name == "buyuk.bin" } == true })
+        model.download([try #require(model.mainBrowser.browser?.entries.first { $0.name == "buyuk.bin" })])
         #expect(await waitUntil(model) { model.transfers.contains { $0.name == "buyuk.bin" && $0.status == .downloading } })
         let bigID = try #require(model.transfers.first { $0.name == "buyuk.bin" }?.id)
         model.pause([bigID])
@@ -962,8 +962,8 @@ struct AppModelTests {
                                     values: [.host: "127.0.0.1", .port: String(port), .user: "berk", .password: "test-parolasi"],
                                     startFolder: "/Belgeler/")
         try await model.saveConnection(draft, mode: .new)
-        #expect(model.browser?.path == "Belgeler" && fixture.settings.startFolder(for: "ftp-sunucu") == "Belgeler")
-        #expect(await waitUntil(model, timeout: 15) { model.browser?.entries.map(\.name) == ["not.txt"] })
+        #expect(model.mainBrowser.browser?.path == "Belgeler" && fixture.settings.startFolder(for: "ftp-sunucu") == "Belgeler")
+        #expect(await waitUntil(model, timeout: 15) { model.mainBrowser.browser?.entries.map(\.name) == ["not.txt"] })
         let stored = try await client.section("ftp-sunucu")
         #expect(stored["pass"]?.isEmpty == false && stored["pass"] != "test-parolasi")
 
@@ -985,7 +985,7 @@ struct AppModelTests {
         #expect(try await client.section("ftp-yeni")["pass"] == stored["pass"])
         #expect(fixture.settings.startFolder(for: "ftp-yeni") == "Belgeler" && fixture.settings.remoteStartFolders["ftp-sunucu"] == nil)
         #expect(model.sidebarSelection == .remote("ftp-yeni"))
-        #expect(await waitUntil(model, timeout: 15) { model.browser?.remote.name == "ftp-yeni" && model.browser?.entries.map(\.name) == ["not.txt"] })
+        #expect(await waitUntil(model, timeout: 15) { model.mainBrowser.browser?.remote.name == "ftp-yeni" && model.mainBrowser.browser?.entries.map(\.name) == ["not.txt"] })
 
         // Yazılan parola rclone'da gizlenir: yanlış parolayla listelenemez, doğrusuyla listelenir.
         var password = try #require(ConnectionDraft.editing(name: "ftp-yeni", section: try await client.section("ftp-yeni"),
@@ -1004,7 +1004,7 @@ struct AppModelTests {
         fixture.settings.uploadLimitKB = 300
         model.applyEngineSettings()
         await model.reloadBrowser()
-        model.download([try #require(model.browser?.entries.first { $0.name == "buyuk.bin" })])
+        model.download([try #require(model.mainBrowser.browser?.entries.first { $0.name == "buyuk.bin" })])
         #expect(await waitUntil(model) { model.transfers.contains { $0.name == "buyuk.bin" && $0.status == .downloading } })
         let id = try #require(model.transfers.first { $0.name == "buyuk.bin" }?.id)
         #expect(model.hasActiveTransfers(on: "ftp-yeni"))
@@ -1016,7 +1016,7 @@ struct AppModelTests {
         #expect(await waitUntil(model) { model.transfer(id)?.status == .paused })
         renamed.startFolder = ""
         try await model.saveConnection(renamed, mode: .edit(name: "ftp-yeni", section: try await client.section("ftp-yeni")))
-        #expect(model.remotes.map(\.name) == ["ftp-son"] && model.browser?.path == "")
+        #expect(model.remotes.map(\.name) == ["ftp-son"] && model.mainBrowser.browser?.path == "")
         #expect(model.transfer(id)?.source?.hasPrefix("ftp-son:") == true)
         fixture.settings.downloadLimitKB = 0
         fixture.settings.uploadLimitKB = 0
@@ -1103,7 +1103,7 @@ struct AppModelTests {
         func browse(_ name: String) async -> Bool {
             model.sidebarSelection = .remote(name)
             model.reconnect(name)
-            return await waitUntil(model, timeout: 15) { model.browser?.remote.name == name && model.browser?.entries.count == 2 }
+            return await waitUntil(model, timeout: 15) { model.mainBrowser.browser?.remote.name == name && model.mainBrowser.browser?.entries.count == 2 }
         }
 
         try await model.saveConnection(ConnectionDraft(name: "ftp", profile: .ftp, values: [
@@ -1119,7 +1119,7 @@ struct AppModelTests {
         // Aktarım yok, onay kapalı: hemen kesilir; yalnızca bu sunucunun bağlantıları kapanır.
         model.requestDisconnect()
         #expect(await waitUntil(model, timeout: 10) { open(server, port) == 0 })
-        #expect(model.browser == nil && model.disconnectedRemote == "ftp" && model.alert == nil)
+        #expect(model.mainBrowser.browser == nil && model.mainBrowser.disconnectedRemote == "ftp" && model.alert == nil)
         #expect(!model.openSessions.contains("ftp") && model.disconnectTarget() == nil)
         #expect(open(otherServer, otherPort) >= 1 && model.openSessions.contains("diger"), "başka bağlantının oturumu açık kalır")
 
@@ -1129,17 +1129,17 @@ struct AppModelTests {
         fixture.settings.confirmDisconnect = true
         model.requestDisconnect("ftp")
         let confirmation = try #require(model.alert)
-        #expect(confirmation.secondaryAction == nil && model.browser != nil)
+        #expect(confirmation.secondaryAction == nil && model.mainBrowser.browser != nil)
         let confirm = try #require(confirmation.action)
         model.alert = nil
         confirm()
-        #expect(await waitUntil(model, timeout: 10) { open(server, port) == 0 && model.browser == nil })
+        #expect(await waitUntil(model, timeout: 10) { open(server, port) == 0 && model.mainBrowser.browser == nil })
         fixture.settings.confirmDisconnect = false
 
         // Süren aktarım, "Sürsünler": aktarım biter, bağlantı ancak sonra kapanır.
         #expect(await browse("ftp"))
         await throttle(400)
-        model.download([try #require(model.browser?.entries.first { $0.name == "buyuk.bin" })])
+        model.download([try #require(model.mainBrowser.browser?.entries.first { $0.name == "buyuk.bin" })])
         #expect(await waitUntil(model) { model.transfers.contains { $0.name == "buyuk.bin" && $0.status == .downloading } })
         let kept = try #require(model.transfers.first { $0.name == "buyuk.bin" }?.id)
         model.requestDisconnect("ftp")
@@ -1148,7 +1148,7 @@ struct AppModelTests {
         let keepRunning = try #require(question.action)
         model.alert = nil
         keepRunning()
-        #expect(await waitUntil(model, timeout: 10) { model.browser == nil && model.pendingDisconnects.contains("ftp") })
+        #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser == nil && model.pendingDisconnects.contains("ftp") })
         #expect(model.transfer(kept)?.status == .downloading && open(server, port) >= 1, "aktarım sürerken bağlantı açık kalır")
         #expect(model.openSessions.contains("ftp"))
         await throttle(0)
@@ -1159,9 +1159,9 @@ struct AppModelTests {
         // "Duraklat ve Bağlantıyı Kes": aktarım duraklatılır (sonra sürdürülebilir), bağlantı hemen kapanır.
         #expect(await browse("ftp"))
         await throttle(400)
-        model.download([try #require(model.browser?.entries.first { $0.name == "buyuk.bin" })])
+        model.download([try #require(model.mainBrowser.browser?.entries.first { $0.name == "buyuk.bin" })])
         // İlk indirme bitti: aynı ad sorulur, ikisi de tutulur.
-        model.resolveSameName(try #require(model.sameNameRequest), choice: .keepBoth)
+        model.resolveSameName(try #require(model.mainBrowser.sameNameRequest), choice: .keepBoth)
         #expect(await waitUntil(model) { model.transfers.contains { $0.name == "buyuk.bin" && $0.id != kept && $0.status == .downloading } })
         let stopped = try #require(model.transfers.first { $0.name == "buyuk.bin" && $0.id != kept }?.id)
         #expect(open(otherServer, otherPort) >= 1, "başka bağlantının oturumu açık kalır")
@@ -1169,7 +1169,7 @@ struct AppModelTests {
         let stop = try #require(model.alert?.secondaryAction)
         model.alert = nil
         stop()
-        #expect(await waitUntil(model, timeout: 10) { model.browser == nil && model.transfer(stopped)?.status == .paused })
+        #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser == nil && model.transfer(stopped)?.status == .paused })
         // rclone işi durunca (en çok 30 sn beklenir) arka uç bırakılır ve oturum kapanır.
         #expect(await waitUntil(model, timeout: 60) { !model.openSessions.contains("ftp") && model.pendingDisconnects.isEmpty })
         #expect(model.transfer(stopped).map(AppModel.canResume) == true)
@@ -1339,20 +1339,20 @@ struct AppModelTests {
         // Takma ad (yerel klasör) bağlantısı paylaşım bağlantısı vermez.
         model.sidebarSelection = .remote("yerel")
         model.selectRemote("yerel")
-        #expect(await waitUntil(model, timeout: 15) { model.remoteFeatures["yerel"] != nil && model.browser?.entries.count == 1 })
-        #expect(!model.canShareLink(try #require(model.browser?.entries.first)))
+        #expect(await waitUntil(model, timeout: 15) { model.remoteFeatures["yerel"] != nil && model.mainBrowser.browser?.entries.count == 1 })
+        #expect(!model.canShareLink(try #require(model.mainBrowser.browser?.entries.first)))
 
         model.sidebarSelection = .remote("yerel-s3")
         model.selectRemote("yerel-s3")
         #expect(await waitUntil(model, timeout: 15) { model.remoteFeatures["yerel-s3"]?.contains("PublicLink") == true })
-        let bucket = try #require(model.browser?.entries.first { $0.name == "kova" })
+        let bucket = try #require(model.mainBrowser.browser?.entries.first { $0.name == "kova" })
         #expect(!model.canShareLink(bucket), "ön imzalı bağlantı klasöre verilmez")
         model.navigate(to: "kova")
-        #expect(await waitUntil(model, timeout: 15) { model.browser?.entries.map(\.name) == ["rapor.txt"] })
-        let file = try #require(model.browser?.entries.first)
+        #expect(await waitUntil(model, timeout: 15) { model.mainBrowser.browser?.entries.map(\.name) == ["rapor.txt"] })
+        let file = try #require(model.mainBrowser.browser?.entries.first)
         #expect(model.canShareLink(file))
         model.requestShareLink(file)
-        let request = try #require(model.shareLinkRequest)
+        let request = try #require(model.mainBrowser.shareLinkRequest)
         let before = Date()
         let link = try await model.createShareLink(request, expiry: .hour)
         #expect(link.url.host == "127.0.0.1" && link.url.path == "/kova/rapor.txt")
@@ -1388,8 +1388,8 @@ struct AppModelTests {
         model.applyEngineSettings()
         model.sidebarSelection = .remote("sunucu")
         model.selectRemote("sunucu")
-        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.count == 1 })
-        model.download(try #require(model.browser?.entries))
+        #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.count == 1 })
+        model.download(try #require(model.mainBrowser.browser?.entries))
         #expect(await waitUntil(model) { model.transfers.contains { $0.name == "parca.bin" && $0.status == .downloading } })
         let id = try #require(model.transfers.first { $0.name == "parca.bin" }?.id)
 
@@ -1516,7 +1516,7 @@ struct ViewRenderTests {
         settings.labelGroups = []
         model.injectForPreview(Self.sampleTransfers(downloads: fixture.downloads))
 
-        model.browser = RemoteBrowserState(remote: RemoteConnection(name: "ev-nas", type: "sftp"), path: "Belgeler/2026", entries: [
+        model.mainBrowser.browser = RemoteBrowserState(remote: RemoteConnection(name: "ev-nas", type: "sftp"), path: "Belgeler/2026", entries: [
             RemoteEntry(path: "Belgeler/2026/Faturalar", name: "Faturalar", size: nil, modified: Date(timeIntervalSince1970: 1_790_000_000), isDirectory: true),
             RemoteEntry(path: "Belgeler/2026/rapor.pdf", name: "rapor.pdf", size: 1_234_567, modified: Date(timeIntervalSince1970: 1_791_000_000), isDirectory: false),
         ])
@@ -1565,16 +1565,16 @@ struct ViewRenderTests {
                                                       serverNames: ["dosya 1.txt": "Dosya 1.txt"])),
                model: model, settings: settings, size: NSSize(width: 520, height: 520), name: "\(code)-samename-upload")
         // Bağlantısı kesilen bağlantı: "Bağlantı kesildi" ve Bağlan düğmesi.
-        let browsing = model.browser
-        model.browser = nil
+        let browsing = model.mainBrowser.browser
+        model.mainBrowser.browser = nil
         model.sessionsForPreview([], disconnected: "ev-nas")
         render(ContentView(), model: model, settings: settings, name: "\(code)-browser-disconnected")
-        model.browser = browsing
+        model.mainBrowser.browser = browsing
         model.sessionsForPreview(["ev-nas"])
         // rclone'un paylaşılan Google istemci kimliğini kullanan Drive bağlantısı uyarı şeridi gösterir.
         let sharedDrive = RemoteConnection(name: "Drive", type: "drive")
         #expect(sharedDrive.usesSharedGoogleClient)
-        model.browser = RemoteBrowserState(remote: sharedDrive, path: "", entries: [])
+        model.mainBrowser.browser = RemoteBrowserState(remote: sharedDrive, path: "", entries: [])
         model.sidebarSelection = .remote("Drive")
         render(ContentView(), model: model, settings: settings, name: "\(code)-browser-shared-google")
         // Hizmetin Descarcator kaydı varken aynı bağlantı tek tıkla yeniden oturum açmayı önerir.
@@ -1670,7 +1670,7 @@ struct ViewRenderTests {
         history.record(remote: "Drive", path: "Belgeler/Projeler/2026")
         history.record(remote: "ev-nas", path: "")
         settings.connectionHistory = history
-        model.browser = RemoteBrowserState(remote: RemoteConnection(name: "ev-nas", type: "sftp"), path: "", entries: [])
+        model.mainBrowser.browser = RemoteBrowserState(remote: RemoteConnection(name: "ev-nas", type: "sftp"), path: "", entries: [])
         model.sidebarSelection = .remote("ev-nas")
         render(ContentView(), model: model, settings: settings, name: "\(code)-browser-volumes")
         render(MenuBarContent(), model: model, settings: settings, size: NSSize(width: 320, height: 620), name: "\(code)-menubar-volumes")

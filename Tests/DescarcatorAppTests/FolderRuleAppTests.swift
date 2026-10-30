@@ -556,9 +556,9 @@ extension AppModelTests {
         await model.refreshRemotes()
         model.sidebarSelection = .remote("sunucu")
         model.selectRemote("sunucu")
-        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.count == 3 })
+        #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.count == 3 })
 
-        model.download(try #require(model.browser?.entries))
+        model.download(try #require(model.mainBrowser.browser?.entries))
         #expect(await waitUntil(model, timeout: 60) { model.transfers.filter { $0.engine == .rclone && $0.status == .completed }.count == 3 })
         #expect(try Data(contentsOf: movies.appendingPathComponent("film.mkv")) == film)
         #expect(try Data(contentsOf: fixture.downloads.appendingPathComponent("kitap.pdf")) == book)
@@ -567,9 +567,9 @@ extension AppModelTests {
         #expect(model.appLog.entries.contains { $0.message == "Folder rule chose the download folder (rclone): video" })
 
         // Aynı ad kuralın klasöründe: sorulur, "ikisini de tut" orada.
-        let filmEntry = try #require(model.browser?.entries.first { $0.name == "film.mkv" })
+        let filmEntry = try #require(model.mainBrowser.browser?.entries.first { $0.name == "film.mkv" })
         model.download([filmEntry])
-        let request = try #require(model.sameNameRequest)
+        let request = try #require(model.mainBrowser.sameNameRequest)
         #expect(request.conflicts == ["film.mkv"] && request.ruleFolders[filmEntry.path] == movies.standardizedFileURL)
         model.resolveSameName(request, choice: .keepBoth)
         #expect(await waitUntil(model, timeout: 60) { model.transfers.filter { $0.engine == .rclone && $0.status == .completed }.count == 4 })

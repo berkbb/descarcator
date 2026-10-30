@@ -77,11 +77,11 @@ public enum LKey: String, CaseIterable, Sendable {
     case appName, appTagline, unknown, buttonCancel, buttonOK, buttonChoose, buttonClose, buttonShowInFinder
     case speedFormat, unitKBps, searchPrompt, subtitleActive
     // Menüler
-    case menuAbout, menuAddLinks, menuOpenTorrent, menuNewConnection, menuEditConnection, menuDuplicateConnection
-    case menuTransfer, menuResume, menuPause, menuResumeAll, menuPauseAll, menuRetry, menuResumeNow, menuQueue
-    case menuMoveTop, menuMoveUp, menuMoveDown, menuMoveBottom, menuReveal, menuCopySource, menuRemove
-    case menuRemoveAndTrash, menuRemoveCompleted, menuClearAll, menuClearFilter, menuClearHelp, menuClearFilterHelp
-    case menuInspector, menuWebsite, menuEngineWebsite, menuVerify, menuReannounce, menuMoveData
+    case menuAbout, menuAddLinks, menuOpenTorrent, menuNewConnection, menuNewBrowserWindow, menuEditConnection
+    case menuDuplicateConnection, menuTransfer, menuResume, menuPause, menuResumeAll, menuPauseAll, menuRetry
+    case menuResumeNow, menuQueue, menuMoveTop, menuMoveUp, menuMoveDown, menuMoveBottom, menuReveal, menuCopySource
+    case menuRemove, menuRemoveAndTrash, menuRemoveCompleted, menuClearAll, menuClearFilter, menuClearHelp
+    case menuClearFilterHelp, menuInspector, menuWebsite, menuEngineWebsite, menuVerify, menuReannounce, menuMoveData
     case menuDownloadElsewhere, downloadElsewhereConflictTitle, downloadElsewhereConflictMessage
     case downloadElsewhereMissingMessage, toastDownloadElsewhere, panelOpenTorrent
     // Araç çubuğu
@@ -148,12 +148,14 @@ public enum LKey: String, CaseIterable, Sendable {
     case browserNewFileTitle, browserNewFilePlaceholder, browserCopyAddress, browserCopyRclonePath, toastAddressCopied
     case errorNoAddress, browserQuickLook, browserDelete, browserOpen, browserUp, browserReload, browserEmpty
     case browserErrorTitle, browserNoConnection, browserNoConnectionHint, browserSharedGoogleClient, browserDisconnect
-    case browserDisconnectedTitle, browserDisconnectedMessage, browserConnect, sessionOpen, disconnectConfirmTitle
-    case disconnectConfirmMessage, disconnectTransfersTitle, disconnectTransfersMessage, disconnectKeepTransfers
-    case disconnectStopTransfers, browserSharedClientSwitch, browserShareLink, shareLinkTitle, shareLinkSignedNote
-    case shareLinkPublicNote, shareLinkExpiry, shareLinkHour, shareLinkDay, shareLinkWeek, shareLinkCreate
-    case shareLinkCopy, shareLinkCopied, shareLinkExpires, shareLinkNoExpiry, deleteRemoteTitle, deleteRemoteMessage
-    case deleteRemoteButton, uploadReplaceButton, toastUploadAdded, toastUploadRenamed, toastUploadRenamedMany
+    case browserDisconnectedTitle, browserDisconnectedMessage, browserConnect, browserOpenInNewWindow
+    case browserWindowTitle, browserWindowConnection, browserWindowNoConnectionHint, sessionOpen
+    case disconnectConfirmTitle, disconnectConfirmMessage, disconnectTransfersTitle, disconnectTransfersMessage
+    case disconnectKeepTransfers, disconnectStopTransfers, browserSharedClientSwitch, browserShareLink, shareLinkTitle
+    case shareLinkSignedNote, shareLinkPublicNote, shareLinkExpiry, shareLinkHour, shareLinkDay, shareLinkWeek
+    case shareLinkCreate, shareLinkCopy, shareLinkCopied, shareLinkExpires, shareLinkNoExpiry, deleteRemoteTitle
+    case deleteRemoteMessage, deleteRemoteButton, uploadReplaceButton, toastUploadAdded, toastUploadRenamed
+    case toastUploadRenamedMany
     // Bağlantılar
     case connectionTitle, connectionSubtitle, connectionKind, connectionName, connectionNamePrompt
     case connectionStorageNote, connectionOAuthNote, connectionHelp, connectionSave, connectionEditTitle

@@ -322,21 +322,14 @@ final class AppModel {
 
     // MARK: Uzak bağlantılar
     private(set) var remotes: [RemoteConnection] = []
-    var browser: RemoteBrowserState?
-    var browserSelection: Set<RemoteEntry.ID> = []
-    /// Tarayıcıdaki arama (madde 29): tarayıcı gösterilirken araç çubuğundaki arama alanı buna yazar; aktarım listesinin
-    /// araması (`searchText`) ayrı kalır. Başka bir klasöre geçilince temizlenir.
-    var browserQuery = ""
-    /// Arama alt klasörleri de kapsar (geçerli klasörün özyinelemeli listesi).
-    var browserSearchesSubfolders = false
-    /// Alt klasörlerde aramanın durumu.
-    var browserSearch: RemoteSearchState = .idle
-    @ObservationIgnored var browserSearchTask: Task<Void, Never>?
-    /// Bilgi panelinde gösterilen uzak öğe (madde 30; tarayıcıda Ayrıntılar açıkken).
-    var remoteInfo: RemoteInfoState?
+    /// Ana pencerenin tarayıcısı (madde 37): bağlantı, klasör, seçim, arama, geçmiş, bilgi paneli ve tarayıcının sayfaları.
+    let mainBrowser: BrowserSession
+    /// Açık tarayıcı pencerelerinin oturumları (`WindowGroup("Browser", for: UUID.self)`); ana pencereninki burada değildir.
+    var browserWindows: [UUID: BrowserSession] = [:]
+    /// Tarayıcı penceresi açar (`AppCommands` kaydeder; model testlerinde nil: oturum yalnızca kaydedilir).
+    @ObservationIgnored var openBrowserWindowScene: ((UUID) -> Void)?
     /// Bağlantıların özet desteği (`operations/fsinfo`), bilgi paneli açılınca bir kez okunur.
     var remoteHashSupport: [String: RemoteHashSupport] = [:]
-    @ObservationIgnored var remoteChecksumTask: Task<Void, Never>?
 
     // MARK: Klasör eşitleme (madde 31)
     /// Yerel ve uzak klasör çiftleri (`<destek>/sync-pairs.json`).
@@ -389,15 +382,6 @@ final class AppModel {
     @ObservationIgnored var readFeatures: (RcloneClient, RemoteConnection) async throws -> RemoteFeatureSet = { client, remote in
         try await client.featureSet(remote)
     }
-    var shareLinkRequest: ShareLinkRequest?
-    /// Önceki sürümler sayfası.
-    var versionsRequest: VersionsRequest?
-    /// Tarayıcıda adı yerinde değiştirilen öğe (Enter, Cyberduck'taki gibi).
-    var renamingEntry: RemoteEntry.ID?
-    /// "Taşı…" sayfası.
-    var moveRequest: MoveRequest?
-    /// Aynı adlı öğeler için seçim sayfası (indirme ya da yükleme).
-    var sameNameRequest: SameNameRequest?
     /// İndirilen dosyayı açar ("İndirince aç"; testler uygulama açmadan kaydeder).
     @ObservationIgnored var openDownloaded: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// Arşiv uygulamasını bulan Launch Services aramaları (madde 70; testler sahtesini verir).
@@ -412,12 +396,6 @@ final class AppModel {
     @ObservationIgnored var archiveAppCache: [String: (resolvedAt: Date, app: ArchiveApp?)] = [:]
     /// İndirme bitince süren arşiv çıkarmaları (testler bekler).
     @ObservationIgnored var autoExtractTasks: [TransferID: Task<Void, Never>] = [:]
-    /// Hızlı Bakış'ta gösterilen önbellek dosyası (panel kapanınca nil olur, önbellek silinir).
-    var quickLookURL: URL?
-    /// Hızlı Bakış için indirilen öğe.
-    var quickLookLoading: RemoteEntry.ID?
-    @ObservationIgnored var quickLookFolder: URL?
-    @ObservationIgnored var quickLookTask: Task<Void, Never>?
     /// Hızlı Bakış'ın indirdiği en büyük dosya (testler küçültür).
     @ObservationIgnored var quickLookLimit: Int64 = 100 << 20
     /// Hızlı Bakış'ın indirmesi yerine (madde 89: pencere testleri rclone olmadan önbelleğe geçici bir dosya yazar); nil:
@@ -446,10 +424,6 @@ final class AppModel {
     @ObservationIgnored var listFolder: (RcloneClient, RemoteConnection, String) async throws -> [RemoteEntry] = { client, remote, path in
         try await client.list(remote, path: path)
     }
-    /// Son başlayan tarayıcı listelemesinin sırası (`reloadBrowser`).
-    @ObservationIgnored private var browserListing = 0
-    /// Bağlantısı kesilip tarayıcıda seçili kalan bağlantı ("Bağlantı kesildi" ve Bağlan düğmesi gösterilir).
-    private(set) var disconnectedRemote: String?
     @ObservationIgnored private var sessionUse: [String: Date] = [:]
     /// Bağlantısı kesilen ama aktarımları sürsün denen bağlantılar: aktarımlar bitince rclone'un önbelleğinden bırakılır.
     @ObservationIgnored private(set) var pendingDisconnects: Set<String> = []
@@ -496,8 +470,6 @@ final class AppModel {
     /// Varsayılan uygulama çağrıları (madde 63); testler sahtesini verir.
     @ObservationIgnored var defaultApp: any DefaultAppControl = WorkspaceDefaultApp()
     var loginItemStatus: SMAppService.Status = .notRegistered
-    /// Açılışta geri yüklenen klasör; listelenemezse başlangıç klasörüne dönülür.
-    @ObservationIgnored var restoringPath: (remote: String, path: String)?
 
     // MARK: Motor kum havuzu (madde 1)
     /// Kişisel verileri korunan ev klasörü (testler sahte bir ev klasörü verebilir).
@@ -562,8 +534,6 @@ final class AppModel {
     /// Süren oluşturma (pencerenin İptal düğmesi durdurur).
     @ObservationIgnored var createTorrentTask: Task<Void, Never>?
     var newConnectionRequest: NewConnectionRequest?
-    var newFolderPrompt = false
-    var newFilePrompt = false
     /// Gösterilen uyarı; her yeni uyarı uygulama günlüğüne yazılır (`logAlert`).
     var alert: AlertItem? {
         didSet { if let alert, alert.id != oldValue?.id { logAlert(alert) } }
@@ -632,6 +602,7 @@ final class AppModel {
         self.settings = settings
         self.keychain = keychain
         self.appLog = appLog
+        mainBrowser = BrowserSession(isMain: true, settings: settings)
         let base = supportDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Descarcator", isDirectory: true)
         self.supportDirectory = base
@@ -1318,8 +1289,8 @@ final class AppModel {
                         complete(&updated, transfer: updated.transfer)
                         records[id] = updated
                     }
-                    if record.direction == .upload, browser?.remote.fs == record.rclone?.dstFs.prefix(while: { $0 != ":" }).appending(":") {
-                        await reloadBrowser()
+                    if record.direction == .upload, let fs = record.rclone?.dstFs.prefix(while: { $0 != ":" }).appending(":") {
+                        for session in browserSessions where session.browser?.remote.fs == fs { await reloadBrowser(in: session) }
                     }
                 } else if let current = records[id],
                           let wait = diskWaitForFailure(current, problem: DiskProblem.rclone(message: status.error),
@@ -2227,7 +2198,7 @@ final class AppModel {
     }
 
     /// Oturum işaretlerini günceller; aktarımları biten, bağlantısı kesilmiş bağlantılar rclone'un önbelleğinden bırakılır.
-    private func updateSessions() async {
+    func updateSessions() async {
         for record in records.values where record.status.isActive {
             if let spec = record.rclone { remoteNames(of: spec).forEach { touchSession($0) } }
         }
@@ -2246,7 +2217,9 @@ final class AppModel {
         let now = Date()
         var open = Set<String>()
         for (name, used) in sessionUse {
-            if pendingDisconnects.contains(name) || browser?.remote.name == name || now.timeIntervalSince(used) < Self.sessionLifetime {
+            // Açık oturumlar bütün tarayıcılarınkidir (madde 37).
+            if pendingDisconnects.contains(name) || browserSessions.contains(where: { $0.browser?.remote.name == name })
+                || now.timeIntervalSince(used) < Self.sessionLifetime {
                 open.insert(name)
             } else {
                 sessionUse[name] = nil
@@ -2264,30 +2237,35 @@ final class AppModel {
         }
     }
 
-    /// Kesilebilecek bağlantı: verilen ad, yoksa tarayıcıda açık ya da kenar çubuğunda seçili olan.
-    func disconnectTarget(_ name: String? = nil) -> String? {
-        let candidate = name ?? browser?.remote.name ?? selectedRemoteName
-        guard let candidate, browser?.remote.name == candidate || openSessions.contains(candidate) else { return nil }
+    /// Kesilebilecek bağlantı: verilen ad, yoksa tarayıcıda açık ya da (ana pencerede) kenar çubuğunda seçili olan.
+    func disconnectTarget(_ name: String? = nil, in session: BrowserSession? = nil) -> String? {
+        let session = session ?? mainBrowser
+        let candidate = name ?? session.browser?.remote.name ?? (session.isMain ? selectedRemoteName : nil)
+        guard let candidate, browserSessions.contains(where: { $0.browser?.remote.name == candidate }) || openSessions.contains(candidate)
+        else { return nil }
         return candidate
     }
 
     /// Bağlantıyı keser. Süren aktarımlar sessizce kesilmez: sürsünler mi, duraklatılsınlar mı diye sorulur (ikisinde de veri
     /// kaybolmaz). Ayarlarda istenmişse aktarım yokken de onay alınır.
-    func requestDisconnect(_ name: String? = nil) {
-        guard let name = disconnectTarget(name) else { return }
+    /// - Parameter session: Soran tarayıcı (madde 37); soru onda gösterilir.
+    func requestDisconnect(_ name: String? = nil, in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard let name = disconnectTarget(name, in: session) else { return }
         let active = records.values.filter { record in
             record.status.isActive && record.rclone.map { remoteNames(of: $0).contains(name) } == true
         }.count
         if active > 0 {
-            alert = AlertItem(
+            showAlert(AlertItem(
                 title: settings.t(.disconnectTransfersTitle, OpenSafety.visibleName(name)), message: settings.t(.disconnectTransfersMessage, active),
                 actionTitle: settings.t(.disconnectKeepTransfers), action: { [weak self] in Task { await self?.disconnect(name, stopTransfers: false) } },
                 secondaryTitle: settings.t(.disconnectStopTransfers),
-                secondaryAction: { [weak self] in Task { await self?.disconnect(name, stopTransfers: true) } })
+                secondaryAction: { [weak self] in Task { await self?.disconnect(name, stopTransfers: true) } }), in: session)
         } else if settings.confirmDisconnect {
-            alert = AlertItem(
+            showAlert(AlertItem(
                 title: settings.t(.disconnectConfirmTitle, OpenSafety.visibleName(name)), message: settings.t(.disconnectConfirmMessage),
-                actionTitle: settings.t(.browserDisconnect), action: { [weak self] in Task { await self?.disconnect(name, stopTransfers: false) } })
+                actionTitle: settings.t(.browserDisconnect), action: { [weak self] in Task { await self?.disconnect(name, stopTransfers: false) } }),
+                      in: session)
         } else {
             Task { await disconnect(name, stopTransfers: false) }
         }
@@ -2297,11 +2275,12 @@ final class AppModel {
     /// SMB bağlantıları kapanır; başka bağlantılara ve onların işlerine dokunulmaz). `stopTransfers` ise bu bağlantının
     /// aktarımları önce duraklatılır; değilse sürer ve arka uç onlar bitince bırakılır.
     func disconnect(_ name: String, stopTransfers: Bool) async {
-        // Tarayıcı oturumu hemen biter; aktarımların durması (rclone işi bitene kadar) ardından beklenir.
-        if browser?.remote.name == name {
-            browser = nil
-            browserSelection = []
-            disconnectedRemote = name
+        // Tarayıcı oturumu hemen biter (bu bağlantıyı gösteren her pencerede, madde 37; başka bağlantılara dokunulmaz);
+        // aktarımların durması (rclone işi bitene kadar) ardından beklenir.
+        for session in browserSessions where session.browser?.remote.name == name {
+            session.browser = nil
+            session.selection = []
+            session.disconnectedRemote = name
         }
         if stopTransfers {
             let ids = Set(records.values.filter { record in
@@ -2321,8 +2300,8 @@ final class AppModel {
     }
 
     /// Bağlantısı kesilen bağlantıyı tarayıcıda yeniden açar.
-    func reconnect(_ name: String) {
-        selectRemote(name)
+    func reconnect(_ name: String, in session: BrowserSession? = nil) {
+        selectRemote(name, in: session)
     }
 
     // MARK: - Yerel ağdaki sunucular (Bonjour)
@@ -2377,14 +2356,15 @@ final class AppModel {
 
     /// Öğe için paylaşım bağlantısı oluşturulabilir: arka uç `PublicLink` destekler; imzalı bağlantılar (S3, B2, Azure)
     /// klasörler için verilmez.
-    func canShareLink(_ entry: RemoteEntry) -> Bool {
-        guard let remote = browser?.remote, remoteFeatures[remote.name]?.contains("PublicLink") == true else { return false }
+    func canShareLink(_ entry: RemoteEntry, in session: BrowserSession? = nil) -> Bool {
+        guard let remote = (session ?? mainBrowser).browser?.remote, remoteFeatures[remote.name]?.contains("PublicLink") == true else { return false }
         return !(entry.isDirectory && RemoteShareLink.signsLinks(type: remote.type))
     }
 
-    func requestShareLink(_ entry: RemoteEntry) {
-        guard let remote = browser?.remote, canShareLink(entry) else { return }
-        shareLinkRequest = ShareLinkRequest(remote: remote, entry: entry)
+    func requestShareLink(_ entry: RemoteEntry, in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard let remote = session.browser?.remote, canShareLink(entry, in: session) else { return }
+        session.shareLinkRequest = ShareLinkRequest(remote: remote, entry: entry)
     }
 
     /// Bağlantıyı oluşturur ve panoya kopyalar.
@@ -2465,14 +2445,20 @@ final class AppModel {
             let hidden = removingRemotes.union(settingUp.map { [$0] } ?? [])
             let updated = list.filter { !hidden.contains($0.name) }
             if updated != remotes { remotes = updated }
-            // Açık tarayıcıdaki bağlantının bilgileri (ör. yeniden oturum açınca istemci kimliği) güncel tutulur.
-            if let open = browser?.remote, let current = updated.first(where: { $0.name == open.name }), current != open {
-                browser?.remote = current
+            // Açık tarayıcılardaki bağlantının bilgileri (ör. yeniden oturum açınca istemci kimliği) güncel tutulur.
+            for session in browserSessions {
+                if let open = session.browser?.remote, let current = updated.first(where: { $0.name == open.name }), current != open {
+                    session.browser?.remote = current
+                }
             }
         }
         if case .remote(let name) = sidebarSelection, !remotes.contains(where: { $0.name == name }) {
             sidebarSelection = .filter(.all)
-            browser = nil
+            mainBrowser.browser = nil
+        }
+        // Silinen bağlantıyı gösteren tarayıcı pencereleri boşalır.
+        for session in browserWindows.values {
+            if let open = session.browser?.remote.name, !remotes.contains(where: { $0.name == open }) { session.browser = nil }
         }
         // rclone boştaysa kum havuzu hemen genişletilir (bağlantı listesi yenilenip tarayıcı açılmadan önce).
         if pathsChanged, !sandboxRestarts.contains(.rclone) { await reconcileSandboxGrants() }
@@ -2480,17 +2466,18 @@ final class AppModel {
 
     /// Bağlantıyı tarayıcıda açar. - Parameter path: Açılacak klasör (geçmiş, son bağlantı); verilmezse tarayıcı bu
     /// bağlantıda zaten açıksa olduğu yerde kalır, değilse başlangıç klasöründe açılır.
-    func selectRemote(_ name: String, path: String? = nil) {
+    func selectRemote(_ name: String, path: String? = nil, in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
         guard let remote = remotes.first(where: { $0.name == name }) else { return }
-        disconnectedRemote = nil
+        session.disconnectedRemote = nil
         pendingDisconnects.remove(name)
         let folder = path.map(RemotePath.normalized)
-        if browser?.remote.name != remote.name || (folder != nil && folder != browser?.path) {
-            browser = RemoteBrowserState(remote: remote, path: folder ?? settings.startFolder(for: name))
-            browserSelection = []
-            renamingEntry = nil
-            resetBrowserSearch()
-            Task { await reloadBrowser() }
+        if session.browser?.remote.name != remote.name || (folder != nil && folder != session.browser?.path) {
+            session.browser = RemoteBrowserState(remote: remote, path: folder ?? settings.startFolder(for: name))
+            session.selection = []
+            session.renamingEntry = nil
+            resetBrowserSearch(in: session)
+            Task { await reloadBrowser(in: session) }
         }
     }
 
@@ -2506,8 +2493,9 @@ final class AppModel {
 
     /// Klasörü açar. - Parameter recordsHistory: Geçerli klasör Geri geçmişine eklenir ve İleri geçmişi temizlenir
     /// (Finder'daki gibi); Geri, İleri ve açılıştaki geri dönüş eklemez.
-    func navigate(to path: String, recordsHistory: Bool = true) {
-        guard var state = browser else { return }
+    func navigate(to path: String, recordsHistory: Bool = true, in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard var state = session.browser else { return }
         let target = RemotePath.normalized(path)
         if recordsHistory, target != state.path {
             state.back.append(state.path)
@@ -2517,127 +2505,130 @@ final class AppModel {
         state.path = target
         state.entries = []
         state.error = nil
-        browser = state
-        browserSelection = []
-        renamingEntry = nil
-        resetBrowserSearch()
-        Task { await reloadBrowser() }
+        session.browser = state
+        session.selection = []
+        session.renamingEntry = nil
+        resetBrowserSearch(in: session)
+        Task { await reloadBrowser(in: session) }
     }
 
     /// Geri ve İleri geçmişinin en çok uzunluğu.
     static let browserHistoryLimit = 100
 
-    var canGoBack: Bool { browser?.back.isEmpty == false }
-    var canGoForward: Bool { browser?.forward.isEmpty == false }
-
     /// Geri (⌘[): önceki klasör; geçerli klasör İleri geçmişine girer.
-    func goBack() {
-        guard var state = browser, let previous = state.back.popLast() else { return }
+    func goBack(in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard var state = session.browser, let previous = state.back.popLast() else { return }
         state.forward.append(state.path)
-        browser = state
-        navigate(to: previous, recordsHistory: false)
+        session.browser = state
+        navigate(to: previous, recordsHistory: false, in: session)
     }
 
     /// İleri (⌘]).
-    func goForward() {
-        guard var state = browser, let next = state.forward.popLast() else { return }
+    func goForward(in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard var state = session.browser, let next = state.forward.popLast() else { return }
         state.back.append(state.path)
-        browser = state
-        navigate(to: next, recordsHistory: false)
+        session.browser = state
+        navigate(to: next, recordsHistory: false, in: session)
     }
 
-    func open(_ entry: RemoteEntry) {
-        if entry.isDirectory { navigate(to: entry.path) } else { download([entry]) }
+    func open(_ entry: RemoteEntry, in session: BrowserSession? = nil) {
+        if entry.isDirectory { navigate(to: entry.path, in: session) } else { download([entry], in: session) }
     }
 
     /// Tarayıcıdaki klasörü yeniden listeler. Listelemeler üst üste binebilir (yeniden adlandırma, yükleme bitişi, Yenile):
     /// yalnızca en son başlayan listeleme tarayıcıya yazılır. Önce başlayıp sonra biten eski bir liste (ör. değişiklikten
     /// önce başlamış olan) yenisinin üzerine yazmaz ve yükleniyor göstergesini yenisi sürerken kapatmaz.
-    func reloadBrowser() async {
+    func reloadBrowser(in session: BrowserSession? = nil) async {
+        let session = session ?? mainBrowser
         // Durum rclone beklendikten sonra okunur: bu arada açılan başka bir klasör eski durumla geri alınmaz.
         guard let client = await rclone.client else {
-            if browser != nil { browser?.error = settings.t(.errorEngineUnreachable) }
+            if session.browser != nil { session.browser?.error = settings.t(.errorEngineUnreachable) }
             return
         }
-        guard let state = browser else { return }
-        browserListing += 1
-        let listing = browserListing
-        browser?.isLoading = true
+        guard let state = session.browser else { return }
+        session.listing += 1
+        let listing = session.listing
+        session.browser?.isLoading = true
         func isCurrent() -> Bool {
-            listing == browserListing && browser?.remote.name == state.remote.name && browser?.path == state.path
+            listing == session.listing && session.browser?.remote.name == state.remote.name && session.browser?.path == state.path
         }
         do {
             let entries = try await listFolder(client, state.remote, state.path)
             touchSession(state.remote.name)
             await loadRemoteFeatures(state.remote, client: client)
             guard isCurrent() else { return }
-            browser?.entries = entries.sorted { lhs, rhs in
+            session.browser?.entries = entries.sorted { lhs, rhs in
                 if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
                 return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
             }
-            browser?.error = nil
-            // Çalışma alanı (madde 41) ve geçmiş (madde 52): açılan klasör hatırlanır.
-            restoringPath = nil
-            browserOpened(state.remote.name, path: state.path)
+            session.browser?.error = nil
+            // Çalışma alanı (madde 41) ve geçmiş (madde 52): açılan klasör hatırlanır (son bağlantı yalnızca ana pencerede).
+            session.restoringPath = nil
+            if !session.isClosed { browserOpened(state.remote.name, path: state.path, in: session) }
         } catch {
             guard isCurrent() else { return }
             // Açılışta geri yüklenen klasör artık yoksa (silindi, taşındı) başlangıç klasörüne dönülür.
-            if let restoring = restoringPath, restoring.remote == state.remote.name, restoring.path == state.path {
-                restoringPath = nil
+            if let restoring = session.restoringPath, restoring.remote == state.remote.name, restoring.path == state.path {
+                session.restoringPath = nil
                 let start = settings.startFolder(for: state.remote.name)
                 if start != state.path {
-                    browser?.isLoading = false
-                    navigate(to: start, recordsHistory: false)
+                    session.browser?.isLoading = false
+                    navigate(to: start, recordsHistory: false, in: session)
                     return
                 }
             }
-            browser?.entries = []
-            browser?.error = settings.engineError(error)
+            session.browser?.entries = []
+            session.browser?.error = settings.engineError(error)
         }
-        browser?.isLoading = false
+        session.browser?.isLoading = false
     }
 
-    func chooseUpload() {
-        guard browser != nil else { return }
+    func chooseUpload(in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard session.browser != nil else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
         panel.prompt = settings.t(.browserUpload)
         guard panel.runModal() == .OK else { return }
-        requestUpload(panel.urls)
+        requestUpload(panel.urls, in: session)
     }
 
-    func makeFolder(named name: String) {
-        guard let state = browser else { return }
+    func makeFolder(named name: String, in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard let state = session.browser else { return }
         let clean = UniqueName.sanitized(name)
         Task {
             do {
                 guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
                 try await client.makeDirectory(state.remote, path: RemotePath.join(state.path, clean))
-                await reloadBrowser()
+                await reloadBrowser(in: session)
             } catch {
-                alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+                showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error)), in: session)
             }
         }
     }
 
     /// Uzak öğeleri siler (çoğu sunucuda kalıcıdır; önce onay istenir).
-    func requestDeleteRemote(_ entries: [RemoteEntry]) {
-        guard let state = browser, !entries.isEmpty else { return }
-        alert = AlertItem(
+    func requestDeleteRemote(_ entries: [RemoteEntry], in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard let state = session.browser, !entries.isEmpty else { return }
+        showAlert(AlertItem(
             title: settings.t(.deleteRemoteTitle, entries.count),
             message: settings.t(.deleteRemoteMessage, state.remote.name) + "\n"
                 + entries.prefix(5).map { OpenSafety.visibleName($0.name) }.joined(separator: "\n"),
             actionTitle: settings.t(.deleteRemoteButton),
             action: { [weak self] in
-                Task { await self?.deleteRemote(entries, in: state.remote) }
+                Task { await self?.deleteRemote(entries, in: state.remote, session: session) }
             },
             isDestructive: true
-        )
+        ), in: session)
     }
 
-    private func deleteRemote(_ entries: [RemoteEntry], in remote: RemoteConnection) async {
+    private func deleteRemote(_ entries: [RemoteEntry], in remote: RemoteConnection, session: BrowserSession) async {
         guard let client = await rclone.client else { return }
         var failures: [String] = []
         for entry in entries where !RemotePath.normalized(entry.path).isEmpty {
@@ -2647,9 +2638,9 @@ final class AppModel {
                 failures.append(settings.engineError(error))
             }
         }
-        browserSelection = []
-        await reloadBrowser()
-        if let first = failures.first { alert = AlertItem(title: settings.t(.errorTitle), message: first) }
+        session.selection = []
+        await reloadBrowser(in: session)
+        if let first = failures.first { showAlert(AlertItem(title: settings.t(.errorTitle), message: first), in: session) }
     }
 
     func beginNewConnection() {
@@ -2734,16 +2725,22 @@ final class AppModel {
                 // Bağlı birimin süreci eski adı kullanır; birim önce kaldırılmalı.
                 if name != previous, volume(previous) != nil { throw ConnectionChangeError.mounted }
                 // Liste yenilenince eski ad seçimden düşer; açık olduğu önceden bilinmeli.
-                let wasOpen = browser?.remote.name == previous || selectedRemoteName == previous
+                let wasOpen = mainBrowser.browser?.remote.name == previous || selectedRemoteName == previous
+                let openWindows = browserWindows.values.filter { $0.browser?.remote.name == previous }
                 try await client.saveRemote(name: name, edit: draft.edit(of: section), replacing: previous)
                 settings.setStartFolder(nil, for: previous)
                 settings.setStartFolder(draft.startFolder, for: name)
                 if name != previous { moveReferences(from: previous, to: name) }
                 await refreshRemotes()
                 if wasOpen {
-                    browser = nil
+                    mainBrowser.browser = nil
                     sidebarSelection = .remote(name)
                     selectRemote(name)
+                }
+                // Tarayıcı pencereleri de bağlantıyı yeni adıyla açar (madde 37).
+                for session in openWindows {
+                    session.browser = nil
+                    selectRemote(name, in: session)
                 }
             case .duplicate(let section):
                 try await client.saveRemote(name: name, edit: draft.edit(of: section))
@@ -2881,7 +2878,7 @@ final class AppModel {
         await refreshRemotes()
         if setup.mode.isReauthorization {
             showToast(settings.t(.toastReauthorized, OpenSafety.visibleName(setup.name)), systemImage: "checkmark.circle.fill")
-            if browser?.remote.name == setup.name { await reloadBrowser() }
+            await reloadSessions(showing: setup.name)
         } else {
             settings.setStartFolder(pendingStartFolders.removeValue(forKey: setup.name), for: setup.name)
             sidebarSelection = .remote(setup.name)
@@ -3212,7 +3209,7 @@ final class AppModel {
 
     func sessionsForPreview(_ open: Set<String>, disconnected: String? = nil) {
         openSessions = open
-        disconnectedRemote = disconnected
+        mainBrowser.disconnectedRemote = disconnected
     }
 
     func connectionSetupForPreview(_ setup: RemoteSetup?, configState: RcloneConfigState) {
@@ -3262,4 +3259,6 @@ enum WindowID {
     static let appLog = "appLog"
     /// Aktarım geçmişi (madde 72).
     static let transferHistory = "transferHistory"
+    /// Tarayıcı pencereleri (madde 37; `WindowGroup(for: UUID.self)`, değer oturumun kimliği).
+    static let browser = "browser"
 }
