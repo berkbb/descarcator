@@ -95,7 +95,8 @@ public struct Aria2Client: Sendable {
     }
 
     /// Etkin, bekleyen ve bitmiş tüm indirmelerin durumu (tek istek: system.multicall).
-    public func statuses() async throws -> [JSONValue] {
+    /// - Parameter timeout: Çıkıştaki son okuma (madde 59) daha kısa bekler.
+    public func statuses(timeout: TimeInterval = 10) async throws -> [JSONValue] {
         func entry(_ method: String, _ extra: [JSONValue]) -> JSONValue {
             ["methodName": .string(method), "params": .array([.string("token:\(secret)")] + extra)]
         }
@@ -106,7 +107,7 @@ public struct Aria2Client: Sendable {
             entry("aria2.tellStopped", [0, .number(Double(Self.pageSize)), keys]),
         ]
         let body: JSONValue = ["jsonrpc": "2.0", "id": .string(UUID().uuidString), "method": "system.multicall", "params": [calls]]
-        let response = try await transport.post(endpoint, headers: [:], body: try body.data(), timeout: 10)
+        let response = try await transport.post(endpoint, headers: [:], body: try body.data(), timeout: timeout)
         guard let json = try? JSONValue.decode(response.body) else { throw RPCError.http(response.status) }
         if let error = json["error"] {
             let message = error["message"]?.string ?? ""

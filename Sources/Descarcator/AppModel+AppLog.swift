@@ -129,6 +129,16 @@ extension AppModel {
         appLog.info(transferCategory(record.id), "Transfer finished: \(transferKind(record.id, record.direction))", detail: transferDetail(record))
     }
 
+    /// aria2'nin listelemediği bitmemiş kaydın kararı (madde 59): özet yalnızca sonuç ve neden (yol ya da ad yok).
+    func logUnlistedDownload(_ record: TransferRecord, _ decision: Aria2Leftover.Decision) {
+        let outcome = switch decision {
+        case .finished: "finished (complete file, no control file\(record.expectedChecksum == nil ? "" : ", checksum matches"))"
+        case .checksumMismatch: "failed (complete file, checksum does not match)"
+        case .unfinished(let reason): "missing in engine (\(reason.rawValue))"
+        }
+        appLog.info(.transfer, "aria2 no longer lists an unfinished download: \(outcome)", detail: transferDetail(record))
+    }
+
     /// Bildirim düğmesi (madde 68): özet yalnızca düğme ve motor, ayrıntı yalnızca kimlik (yol ya da ad yok).
     func logNotificationButton(_ button: NotificationButton, _ id: TransferID) {
         appLog.info(transferCategory(id), "Notification button: \(button.logName) (\(id.engine.rawValue))", detail: "id: \(id.description)")

@@ -544,6 +544,8 @@ final class AppModel {
     @ObservationIgnored var quarantineTasks: [TransferID: Task<Void, Never>] = [:]
     /// Bitince yapılan doğrulamalar (madde 24; testler bekler).
     @ObservationIgnored var verificationTasks: [TransferID: Task<Void, Never>] = [:]
+    /// aria2'nin listelemediği bitmemiş kayıtların dosya denetimleri (madde 59; `checkUnlistedAria2Download`).
+    @ObservationIgnored var leftoverChecks: [TransferID: Task<Void, Never>] = [:]
     /// Adları şu an hedef klasörde denetlenen torrentler (aynı torrent iki kez denetlenmesin).
     @ObservationIgnored var nameChecksInFlight: Set<TransferID> = []
     /// Verisi taşınan torrentler ("Verileri Taşı…", madde 15): taşıma bitene kadar yeniden taşınamaz.
@@ -609,7 +611,8 @@ final class AppModel {
     @ObservationIgnored var startupDiskNameCache: String?
     @ObservationIgnored var volumeObservers: [NSObjectProtocol] = []
     @ObservationIgnored private(set) var isTerminating = false
-    @ObservationIgnored private var refreshInFlight = false
+    /// Süren bir yenileme var (aynı anda tek yenileme; çıkıştaki son aria2 okuması da bunu tutar, madde 59).
+    @ObservationIgnored var refreshInFlight = false
 
     /// Yenileme aralıkları: etkin aktarım varken sık, yoksa seyrek.
     static let activeInterval: Duration = .seconds(1)
@@ -899,6 +902,10 @@ final class AppModel {
         if let remoteSetup { await remoteSetup.cancel() }
         closeEditingSessions()
         endQuickLook()
+        // Madde 59: açılışta başlayan dosya denetimleri durur (kayıt "denetleniyor" kalır, bir sonraki açılış yeniden bakar);
+        // son yenilemeden sonra biten aria2 indirmeleri, aria2 durdurulmadan önce bir kez daha okunup bitirilir.
+        cancelLeftoverChecks()
+        await finishAria2BeforeQuit()
         let jobsStarted = ContinuousClock.now
         var stoppedJobs = 0
         for (id, record) in records where id.engine == .rclone && record.status.isActive {
@@ -954,6 +961,14 @@ final class AppModel {
                 try? await Task.sleep(for: interval)
             }
         }
+    }
+
+    /// Testler: yenileme döngüsü durur ve süren yenileme biter (madde 59: bir indirme hiçbir yenileme görmeden biter).
+    func stopRefreshLoop() async {
+        let task = refreshTask
+        refreshTask = nil
+        task?.cancel()
+        await task?.value
     }
 
     /// Üç motorun durumunu okur, kayıtlarla birleştirir ve bitişleri işler. Aynı anda tek yenileme çalışır: bekleme
@@ -1083,11 +1098,11 @@ final class AppModel {
                 recordsDirty = true
             case .aria2:
                 // Diski bekleyen indirme sürünce aynı klasöre yeniden eklenir (madde 67).
-                if !record.status.isDone, record.status != .failed, record.diskWait == nil {
-                    records[id]?.status = .failed
-                    records[id]?.note = .missingInEngine
-                    recordsDirty = true
-                }
+                guard !record.status.isDone, record.status != .failed, record.diskWait == nil else { break }
+                // aria2 bitmiş indirmeleri oturumuna yazmaz (madde 59): dosya bitmiş görünüyorsa olağan bitiş yolu çalışır,
+                // değilse eskisi gibi "motorda yok". Kapanırken karar verilmez; bir sonraki açılış dosyaya bakar.
+                guard !isTerminating, leftoverChecks[id] == nil else { break }
+                checkUnlistedAria2Download(id)
             case .rclone:
                 break
             }
@@ -1171,7 +1186,7 @@ final class AppModel {
     }
 
     /// Bitişte: karantina (yalnızca bu oturumda ya da önceden bitmemiş görülen indirmeler), bildirim.
-    private func complete(_ record: inout TransferRecord, transfer: Transfer) {
+    func complete(_ record: inout TransferRecord, transfer: Transfer) {
         if record.direction == .download, record.sawIncomplete, !record.quarantined,
            let path = transfer.localPath ?? record.localPath.map({ URL(fileURLWithPath: $0) }) {
             let origin = record.source
@@ -1663,6 +1678,8 @@ final class AppModel {
                 holdDiskWait(transfer.id)
                 continue
             }
+            // aria2'nin listelemediği indirmenin dosyası denetleniyor (madde 59): motorda duraklatılacak bir şey yok.
+            if leftoverChecks[transfer.id] != nil { continue }
             do {
                 switch transfer.engine {
                 case .aria2: try await aria2.client?.pause(transfer.id.native)

@@ -1,0 +1,442 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+import Testing
+@testable import Descarcator
+@testable import DescarcatorCore
+
+/// Madde 59, gerçek aria2 ve yerel sunucuyla: aria2 bitmiş indirmeleri oturum dosyasına (`aria2.session`) yazmaz. Son
+/// yenilemeden sonra biten indirmenin kaydı hâlâ "iniyor" der; eskiden yeniden açılışta "motorda yok" diye hatalı
+/// gösteriliyordu (dosya tamamken). `AppModelTests` ile aynı sırada çalışır.
+extension AppModelTests {
+    /// İndirme, uygulamanın yenileme döngüsü durdurulduktan sonra aria2'de biter: hiçbir yenileme bitişi görmez.
+    /// "İndirince aç" istenir (bitişte bir kez açılmalı). - Returns: Aktarım, verisi ve dosyası.
+    static func downloadFinishingUnseen(_ fixture: Fixture, name: String, seed: UInt64) async throws -> (TransferID, Data, URL) {
+        let model = fixture.model
+        let www = fixture.root.appendingPathComponent("www-\(seed)", isDirectory: true)
+        try FileManager.default.createDirectory(at: www, withIntermediateDirectories: true)
+        let payload = pseudoRandom(count: 2_400_000, seed: seed)
+        try payload.write(to: www.appendingPathComponent(name))
+        // Yavaş sunucu: ilk yenileme indirmeyi yarıda görür, kalanı birkaç saniye sürer.
+        let (_, port) = try await fixture.serve(www, extra: ["--bwlimit", "800k"])
+        #expect(await model.add([try #require(LinkClassifier.classify("http://127.0.0.1:\(port)/\(name)"))],
+                                directory: fixture.downloads).isEmpty)
+        let id = try #require(model.transfers.first { $0.name == name }?.id)
+        model.records[id]?.openWhenDone = true
+        let file = fixture.downloads.appendingPathComponent(name).standardizedFileURL
+        #expect(await waitUntil(model, timeout: 30) {
+            let record = model.records[id]
+            return record?.status == .downloading && (record?.completedBytes ?? 0) > 0 && record?.totalBytes == Int64(payload.count)
+                && record?.localPath.map { URL(fileURLWithPath: $0).standardizedFileURL } == file
+        })
+        await model.stopRefreshLoop()
+        let seen = try #require(model.records[id])
+        #expect(seen.status == .downloading && seen.completedBytes < Int64(payload.count), "\(seen.status) \(seen.completedBytes)")
+        // aria2 indirmeyi bitirir; uygulama bakmaz.
+        let client = try #require(await model.aria2.client)
+        var complete = false
+        let deadline = Date().addingTimeInterval(30)
+        while !complete, Date() < deadline {
+            complete = ((try? await client.statuses()) ?? []).contains {
+                $0["gid"]?.string == id.native && $0["status"]?.string == "complete"
+            }
+            if !complete { try await Task.sleep(for: .milliseconds(100)) }
+        }
+        #expect(complete, "aria2 indirmeyi bitirdi")
+        #expect(model.records[id]?.status == .downloading, "hiçbir yenileme bitişi görmedi")
+        #expect(try Data(contentsOf: file) == payload)
+        #expect(!FileManager.default.fileExists(atPath: file.path + ".aria2"), "aria2 denetim dosyasını sildi")
+        #expect(DownloadQuarantine.value(of: file) == nil, "henüz karantinada değil")
+        return (id, payload, file)
+    }
+
+    private static func finishedNotifications(_ list: [AppNotification], _ settings: AppSettings) -> [AppNotification] {
+        list.filter { $0.title == settings.t(.notifyFinishedTitle) }
+    }
+
+    /// Olağan çıkış: aria2 durdurulmadan önce durumları bir kez daha okunur ve olağan bitiş yolu çalışır (karantina çıkış
+    /// bitmeden, tek bildirim, geçmiş, "İndirince aç" bir kez). Yeniden açılışta hiçbiri yinelenmez.
+    @Test func aDownloadFinishedJustBeforeQuittingIsCompletedOnceAtQuit() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let settings = fixture.settings
+        settings.notifyOnFinish = true
+        settings.language = .en
+        var notifications: [AppNotification] = []
+        model.notificationSink = { notifications.append($0) }
+        var opened: [URL] = []
+        model.openDownloaded = { opened.append($0) }
+        await model.launch()
+        #expect(model.engineStates[.aria2]?.isRunning == true)
+        let (id, payload, file) = try await Self.downloadFinishingUnseen(fixture, name: "kitap.bin", seed: 591)
+
+        await model.prepareForTermination()
+        let atQuit = model.records[id]
+        #expect(atQuit?.status == .completed && atQuit?.note == nil,
+                "çıkışta: \(String(describing: atQuit?.status)) \(String(describing: atQuit?.note))")
+        #expect(atQuit?.completedBytes == Int64(payload.count) && atQuit?.finishedAt != nil)
+        #expect(DownloadQuarantine.value(of: file) != nil, "çıkış bitmeden karantinada")
+        let finished = Self.finishedNotifications(notifications, settings)
+        #expect(finished.count == 1 && finished.first?.body == "kitap.bin" && finished.first?.userInfo == ["transfer": id.description]
+                && finished.first?.category == NotificationActions.finishedCategory, "\(notifications)")
+        #expect(opened.map(\.standardizedFileURL) == [file], "İndirince aç bir kez")
+        #expect(model.transferHistory.filter { $0.transferID == id.description }.map(\.result) == [.completed])
+
+        // Yeniden açılış: kayıt tamamlanmış; bildirim, açma ya da yeni geçmiş kaydı yok.
+        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        defer { await reopened.cleanUp() }
+        let second = reopened.model
+        reopened.settings.notifyOnFinish = true
+        var later: [AppNotification] = []
+        second.notificationSink = { later.append($0) }
+        var openedLater: [URL] = []
+        second.openDownloaded = { openedLater.append($0) }
+        await second.launch()
+        // Açılışın yenileme döngüsü durur (süren yenilemesi biter); sonraki yenilemeler bütünüyle çalışır.
+        await second.stopRefreshLoop()
+        for _ in 0..<3 { await second.refresh() }
+        let relaunched = second.records[id]
+        #expect(relaunched?.status == .completed && relaunched?.note == nil,
+                "yeniden açılışta: \(String(describing: relaunched?.status)) \(String(describing: relaunched?.note))")
+        #expect(later.isEmpty && openedLater.isEmpty, "\(later) \(openedLater)")
+        #expect(second.transferHistory.filter { $0.transferID == id.description }.map(\.result) == [.completed])
+        #expect(try Data(contentsOf: file) == payload)
+        #expect(DownloadQuarantine.value(of: file) != nil)
+    }
+
+    /// Çıkış aria2'ye soramadı: uygulama çöker ya da zorla kapatılırsa aria2 kendiliğinden kapanır (`stop-with-process`,
+    /// bitmiş indirme oturumda yok), olağan çıkışta da son okuma ile durdurma arasında bitebilir. Burada aria2 önce durdurulur,
+    /// kayıt "iniyor" diye yazılır. Yeniden açılışta dosya tam boyutta ve `.aria2` dosyası yok: olağan bitiş yolu bir kez
+    /// çalışır (karantina, bildirim, geçmiş, "İndirince aç").
+    @Test func aDownloadFinishedAfterAria2StoppedIsCompletedAtTheNextLaunch() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let settings = fixture.settings
+        settings.notifyOnFinish = true
+        settings.language = .en
+        var notifications: [AppNotification] = []
+        model.notificationSink = { notifications.append($0) }
+        var opened: [URL] = []
+        model.openDownloaded = { opened.append($0) }
+        await model.launch()
+        let (id, payload, file) = try await Self.downloadFinishingUnseen(fixture, name: "harita.bin", seed: 592)
+        await model.stopEngine(.aria2)
+        await model.prepareForTermination()
+        #expect(model.records[id]?.status == .downloading, "çıkış aria2'ye soramadı")
+        #expect(notifications.isEmpty && opened.isEmpty)
+
+        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        defer { await reopened.cleanUp() }
+        let second = reopened.model
+        reopened.settings.notifyOnFinish = true
+        reopened.settings.language = .en
+        var later: [AppNotification] = []
+        second.notificationSink = { later.append($0) }
+        var openedLater: [URL] = []
+        second.openDownloaded = { openedLater.append($0) }
+        await second.launch()
+        #expect(await waitUntil(second, timeout: 15) { second.records[id]?.status == .completed })
+        let relaunched = second.records[id]
+        #expect(relaunched?.status == .completed && relaunched?.note == nil,
+                "yeniden açılışta: \(String(describing: relaunched?.status)) \(String(describing: relaunched?.note))")
+        #expect(relaunched?.completedBytes == Int64(payload.count) && relaunched?.finishedAt != nil)
+        #expect(await waitUntil(second, timeout: 10) { DownloadQuarantine.value(of: file) != nil && !openedLater.isEmpty },
+                "karantina, sonra İndirince aç")
+        await second.stopRefreshLoop()
+        for _ in 0..<3 { await second.refresh() }
+        let finished = Self.finishedNotifications(later, reopened.settings)
+        #expect(finished.count == 1 && finished.first?.body == "harita.bin" && finished.first?.userInfo == ["transfer": id.description]
+                && finished.first?.category == NotificationActions.finishedCategory, "\(later)")
+        #expect(openedLater.map(\.standardizedFileURL) == [file], "İndirince aç bir kez")
+        #expect(second.transferHistory.filter { $0.transferID == id.description }.map(\.result) == [.completed])
+        #expect(try Data(contentsOf: file) == payload)
+    }
+
+    /// Bugünkü davranış korunur: oturum dosyası indirmeyi kaybetmişse (aria2 kaydetmeden öldü) yarım dosya `.aria2` denetim
+    /// dosyasıyla yerindedir; yeniden açılışta aktarım "motorda yok" hatası olur (bildirim, karantina, geçmiş yok), Yeniden
+    /// Dene denetim dosyasıyla kaldığı yerden sürer ve aynı dosyayı bitirir ("ad.1.uzantı" değil).
+    @Test func aPartialDownloadLostFromTheSessionStaysFailedAndRetryResumesIt() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let www = fixture.root.appendingPathComponent("www-593", isDirectory: true)
+        try FileManager.default.createDirectory(at: www, withIntermediateDirectories: true)
+        let payload = Self.pseudoRandom(count: 2_400_000, seed: 593)
+        try payload.write(to: www.appendingPathComponent("yarim.bin"))
+        let (_, port) = try await fixture.serve(www, extra: ["--bwlimit", "500k"])
+        #expect(await model.add([try #require(LinkClassifier.classify("http://127.0.0.1:\(port)/yarim.bin"))],
+                                directory: fixture.downloads).isEmpty)
+        let id = try #require(model.transfers.first { $0.name == "yarim.bin" }?.id)
+        #expect(await waitUntil(model, timeout: 30) {
+            model.records[id]?.status == .downloading && (model.records[id]?.completedBytes ?? 0) > 100_000
+        })
+        await model.prepareForTermination()
+        let file = fixture.downloads.appendingPathComponent("yarim.bin")
+        let kept = try Data(contentsOf: file)
+        #expect(FileManager.default.fileExists(atPath: file.path + ".aria2"), "aria2 çıkarken denetim dosyasını yazdı")
+        // aria2'nin oturum dosyası indirmeyi kaybetti.
+        let session = fixture.root.appendingPathComponent("support/aria2/aria2.session")
+        #expect(try String(contentsOf: session, encoding: .utf8).contains("yarim.bin"))
+        try Data().write(to: session)
+
+        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        defer { await reopened.cleanUp() }
+        let second = reopened.model
+        reopened.settings.notifyOnFinish = true
+        var later: [AppNotification] = []
+        second.notificationSink = { later.append($0) }
+        await second.launch()
+        #expect(await waitUntil(second, timeout: 15) { second.records[id]?.status == .failed })
+        await second.waitForLeftoverChecks()
+        #expect(second.records[id]?.note == .missingInEngine && second.transfer(id)?.noteKey == .missingInEngine)
+        #expect(later.isEmpty, "\(later)")
+        #expect(second.transferHistory.allSatisfy { $0.transferID != id.description })
+        #expect(DownloadQuarantine.value(of: file) == nil)
+        #expect(try Data(contentsOf: file) == kept && FileManager.default.fileExists(atPath: file.path + ".aria2"))
+        #expect(AppModel.rowActions(for: try #require(second.transfer(id))).toggle == .retry)
+
+        await second.resumeTransfers([id])
+        let retried = try #require(second.transfers.first { $0.name == "yarim.bin" })
+        #expect(retried.id != id)
+        #expect(await waitUntil(second, timeout: 60) { second.transfer(retried.id)?.status == .completed })
+        #expect(try Data(contentsOf: file) == payload)
+        let names = try FileManager.default.contentsOfDirectory(atPath: fixture.downloads.path).sorted()
+        #expect(names == ["yarim.bin"], "kaldığı yerden aynı dosyaya: \(names)")
+    }
+}
+
+// MARK: - Motorsuz: kanıtın her biçimi (madde 59)
+
+/// Uygulama modeli motor başlatmadan: aria2 çalışıyor ve kaydı listelemiyor (`merge(live: [:], liveEngines: [.aria2])`).
+/// Dosyalar geçici bir klasörde gerçek biçimlidir; bildirimler `notificationSink`'e, açmalar `openDownloaded`'a gider.
+@MainActor final class UnlistedDownloadFixture {
+    let store: TestDefaults
+    let support: URL
+    let folder: URL
+    let settings: AppSettings
+    let model: AppModel
+    var notifications: [AppNotification] = []
+    var opened: [URL] = []
+
+    init() throws {
+        store = try TestDefaults("DescarcatorUnlisted")
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("DescarcatorUnlisted-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: base.appendingPathComponent("Descarcari"), withIntermediateDirectories: true)
+        support = base.resolvingSymlinksInPath()
+        folder = support.appendingPathComponent("Descarcari", isDirectory: true)
+        settings = AppSettings(defaults: store.defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+        settings.language = .en
+        settings.notifyOnFinish = true
+        model = AppModel(settings: settings, supportDirectory: support.appendingPathComponent("support", isDirectory: true),
+                         keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")), appLog: AppLog(directory: nil))
+        model.notificationSink = { [unowned self] in notifications.append($0) }
+        model.openDownloaded = { [unowned self] in opened.append($0) }
+    }
+
+    func cleanUp() {
+        store.remove()
+        try? FileManager.default.removeItem(at: support)
+    }
+
+    @discardableResult
+    func write(_ name: String, _ data: Data, control: Bool = false) throws -> URL {
+        let file = folder.appendingPathComponent(name)
+        try data.write(to: file)
+        if control { try Data([0x41, 0x32]).write(to: Aria2Leftover.controlFile(for: file)) }
+        return file
+    }
+
+    /// Son yenilemenin gördüğü hâliyle kayıt: iniyor, yolu ve boyutu aria2'nin bildirdiği.
+    @discardableResult
+    func record(_ gid: String, file: URL, total: Int64?, completed: Int64 = 100_000,
+                change: ((inout TransferRecord) -> Void)? = nil) -> TransferID {
+        let id = TransferID(engine: .aria2, native: gid)
+        var record = TransferRecord(id: id, name: file.lastPathComponent, status: .downloading, source: "https://example.invalid/\(file.lastPathComponent)",
+                                    directory: folder.path, localPath: file.path, totalBytes: total, completedBytes: completed,
+                                    addedAt: Date().addingTimeInterval(-120), sawIncomplete: true)
+        change?(&record)
+        model.records[id] = record
+        return id
+    }
+
+    /// aria2 kaydı listelemeyen bir yenileme; denetimler, karantina ("İndirince aç" dahil) ve arşiv çıkarma biter.
+    func refreshWithoutTheRecord() async {
+        model.merge(live: [:], liveEngines: [.aria2])
+        await model.waitForLeftoverChecks()
+        for task in Array(model.quarantineTasks.values) { await task.value }
+        await model.waitForAutoExtractions()
+    }
+
+    func finished(_ id: TransferID) -> [AppNotification] {
+        notifications.filter { $0.title == settings.t(.notifyFinishedTitle) && $0.userInfo == ["transfer": id.description] }
+    }
+
+    func failed(_ id: TransferID) -> [AppNotification] {
+        notifications.filter { $0.title == settings.t(.notifyFailedTitle) && $0.userInfo == ["transfer": id.description] }
+    }
+}
+
+@Suite @MainActor struct UnlistedDownloadModelTests {
+    static func bytes(_ count: Int, seed: UInt64) -> Data { AppModelTests.pseudoRandom(count: count, seed: seed) }
+
+    /// Tam dosya, denetim dosyası yok: olağan bitiş yolu bir kez (karantina yalnızca bu dosyaya, bildirim, geçmiş,
+    /// "İndirince aç"); kendiliğinden yeniden adlandırılan "rapor.1.pdf"in yanındaki başka "rapor.pdf"e dokunulmaz. Sonraki
+    /// yenilemeler, kaydın yeniden okunması ve çıkışta yarıda kalan bir denetim hiçbir şeyi yinelemez.
+    @Test func aCompleteFileFinishesOnceThroughTheNormalPath() async throws {
+        let fixture = try UnlistedDownloadFixture()
+        defer { fixture.cleanUp() }
+        let model = fixture.model
+        let data = Self.bytes(300_000, seed: 5901)
+        let other = try fixture.write("rapor.pdf", Self.bytes(300_000, seed: 5902))
+        let file = try fixture.write("rapor.1.pdf", data)
+        let id = fixture.record("g-finished", file: file, total: 300_000) { $0.openWhenDone = true }
+
+        model.merge(live: [:], liveEngines: [.aria2])
+        // Dosya arka planda denetlenir: bu arada "denetleniyor".
+        #expect(model.records[id]?.status == .checking && model.transfer(id)?.status == .checking)
+        await fixture.refreshWithoutTheRecord()
+        let record = try #require(model.records[id])
+        #expect(record.status == .completed && record.note == nil && record.completedBytes == 300_000)
+        #expect(record.quarantined && record.notified)
+        let finishedAt = try #require(record.finishedAt)
+        #expect(finishedAt >= record.addedAt && finishedAt <= Date())
+        #expect(model.transfer(id)?.status == .completed)
+        #expect(DownloadQuarantine.value(of: file) != nil)
+        #expect(DownloadQuarantine.value(of: other) == nil, "aynı adlı başka dosyaya dokunulmadı")
+        #expect(fixture.finished(id).count == 1 && fixture.finished(id).first?.category == NotificationActions.finishedCategory)
+        #expect(fixture.opened.map(\.path) == [file.path])
+        #expect(model.transferHistory.filter { $0.transferID == id.description }.map(\.result) == [.completed])
+        #expect(model.transferHistory.first { $0.transferID == id.description }?.size == 300_000)
+        #expect(model.appLog.entries.contains { $0.message == "aria2 no longer lists an unfinished download: finished (complete file, no control file)" })
+        #expect(!model.appLog.entries.contains { $0.message.contains("rapor") || $0.message.contains("/") })
+
+        for _ in 0..<2 { await fixture.refreshWithoutTheRecord() }
+        let saved = try JSONDecoder().decode(TransferRecord.self, from: JSONEncoder().encode(try #require(model.records[id])))
+        model.records[id] = saved
+        await fixture.refreshWithoutTheRecord()
+        #expect(model.records[id]?.status == .completed)
+        #expect(fixture.finished(id).count == 1 && fixture.opened.count == 1, "bir kez")
+        #expect(model.transferHistory.filter { $0.transferID == id.description }.count == 1)
+        #expect(try Data(contentsOf: file) == data)
+
+        // Çıkışta yarıda kalan denetim: kayıt "denetleniyor" kalır, sonraki açılış yeniden bakar ve bir kez bitirir.
+        let second = try fixture.write("harita.bin", Self.bytes(200_000, seed: 5903))
+        let secondID = fixture.record("g-cancelled", file: second, total: 200_000)
+        model.merge(live: [:], liveEngines: [.aria2])
+        model.cancelLeftoverChecks()
+        await Task.yield()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.records[secondID]?.status == .checking && fixture.finished(secondID).isEmpty)
+        let reloaded = try JSONDecoder().decode(TransferRecord.self, from: JSONEncoder().encode(try #require(model.records[secondID])))
+        #expect(reloaded.status == .checking)
+        model.records[secondID] = reloaded
+        await fixture.refreshWithoutTheRecord()
+        #expect(model.records[secondID]?.status == .completed && fixture.finished(secondID).count == 1)
+    }
+
+    /// Bugünkü davranış: yarım dosya (denetim dosyasıyla), tam boyuta önceden ayrılmış ya da son parçası önce yazılmış yarım
+    /// dosya (denetim dosyasıyla), dosyası olmayan, boyutu bilinmeyen, klasör ya da bağlantı olan kayıt "motorda yok" hatası
+    /// olur: bildirim, karantina, geçmiş yok, dosyalara dokunulmaz, Yeniden Dene sunulur.
+    @Test func anythingShortOfACompleteFileStaysMissingInEngine() async throws {
+        let fixture = try UnlistedDownloadFixture()
+        defer { fixture.cleanUp() }
+        let model = fixture.model
+        let full = Self.bytes(300_000, seed: 5904)
+        let partial = try fixture.write("yarim.bin", full.prefix(120_000), control: true)
+        let preallocated = try fixture.write("ayrilmis.bin", full.prefix(150_000) + Data(count: 150_000), control: true)
+        let complete = try fixture.write("boyutsuz.bin", full)
+        let directory = fixture.folder.appendingPathComponent("klasor.bin", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let link = fixture.folder.appendingPathComponent("baglanti.bin")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: complete)
+        let ids = [
+            fixture.record("g-partial", file: partial, total: 300_000),
+            fixture.record("g-prealloc", file: preallocated, total: 300_000, completed: 150_000),
+            fixture.record("g-missing", file: fixture.folder.appendingPathComponent("silinmis.bin"), total: 300_000),
+            fixture.record("g-nosize", file: complete, total: nil, completed: 0),
+            fixture.record("g-folder", file: directory, total: 300_000),
+            fixture.record("g-link", file: link, total: 300_000),
+            // Diski takılı olmayan klasör: dosya bulunamaz, bugünkü gibi.
+            fixture.record("g-nodisk", file: URL(fileURLWithPath: "/Volumes/DescFakeNoDisk-\(UUID().uuidString.prefix(6))/x.bin"), total: 300_000),
+        ]
+        await fixture.refreshWithoutTheRecord()
+        for id in ids {
+            let record = try #require(model.records[id])
+            #expect(record.status == .failed && record.note == .missingInEngine, "\(id): \(record.status) \(String(describing: record.note))")
+            #expect(!record.quarantined && !record.notified && record.finishedAt == nil, "\(id)")
+            #expect(AppModel.rowActions(for: try #require(model.transfer(id))).toggle == .retry, "\(id)")
+        }
+        #expect(fixture.notifications.isEmpty && fixture.opened.isEmpty)
+        #expect(model.transferHistory.isEmpty)
+        for file in [partial, preallocated, complete] { #expect(DownloadQuarantine.value(of: file) == nil) }
+        #expect(try Data(contentsOf: partial) == full.prefix(120_000) && FileManager.default.fileExists(atPath: partial.path + ".aria2"))
+        #expect(try Data(contentsOf: preallocated).count == 300_000 && FileManager.default.fileExists(atPath: preallocated.path + ".aria2"))
+        #expect(model.appLog.entries.contains { $0.message == "aria2 no longer lists an unfinished download: missing in engine (control file present)" })
+        // Bir kez karar verilir: hatalı kayda bir daha bakılmaz.
+        await fixture.refreshWithoutTheRecord()
+        #expect(model.leftoverChecks.isEmpty && ids.allSatisfy { model.records[$0]?.status == .failed })
+    }
+
+    /// Madde 67 önce gelir: diski bekleyen kayda (dosyası tam olsa da) bakılmaz; durumu, beklemesi ve notu değişmez.
+    @Test func aDownloadWaitingForItsDiskIsLeftAlone() async throws {
+        let fixture = try UnlistedDownloadFixture()
+        defer { fixture.cleanUp() }
+        let model = fixture.model
+        let file = try fixture.write("bekleyen.bin", Self.bytes(300_000, seed: 5905))
+        let wait = DiskWait(reason: .diskMissing, volume: DiskVolume(mountPath: "/Volumes/DescFakeWait", name: "USB", uuid: "FAKE-59"),
+                            needed: 200_000, since: Date().addingTimeInterval(-30), notified: true)
+        let id = fixture.record("g-wait", file: file, total: 300_000) { record in
+            record.status = .waitingForDisk
+            record.diskWait = wait
+        }
+        let before = try #require(model.records[id])
+        await fixture.refreshWithoutTheRecord()
+        #expect(model.records[id] == before)
+        #expect(model.leftoverChecks.isEmpty)
+        #expect(model.transfer(id)?.status == .waitingForDisk && model.transfer(id)?.diskWait == wait)
+        #expect(fixture.notifications.isEmpty && DownloadQuarantine.value(of: file) == nil)
+    }
+
+    /// Madde 69: beklenen özeti olan indirme yalnızca dosya okunup özeti uyunca biter ("doğrulandı" satırıyla); uymazsa
+    /// özeti uymayan indirme gibi hatalıdır (not, doğrulama satırı, karantina, Yeniden Dene'li hata bildirimi, açılmaz).
+    @Test func anExpectedChecksumIsVerifiedBeforeTheDownloadCountsAsFinished() async throws {
+        let fixture = try UnlistedDownloadFixture()
+        defer { fixture.cleanUp() }
+        let model = fixture.model
+        let right = Self.bytes(1_500_000, seed: 5906)
+        let wrong = Self.bytes(1_500_000, seed: 5907)
+        let good = try fixture.write("dogru.iso", right)
+        let bad = try fixture.write("yanlis.iso", wrong)
+        let goodID = fixture.record("g-good", file: good, total: 1_500_000) { $0.expectedChecksum = AppModelTests.expectedSHA256(right) }
+        let badID = fixture.record("g-bad", file: bad, total: 1_500_000) { record in
+            record.expectedChecksum = AppModelTests.expectedSHA256(right)
+            record.openWhenDone = true
+        }
+        await fixture.refreshWithoutTheRecord()
+
+        let verified = try #require(model.records[goodID])
+        #expect(verified.status == .completed && verified.verification == .expectedChecksumMatched("sha-256"))
+        #expect(model.transfer(goodID)?.verification == .expectedChecksumMatched("sha-256"))
+        #expect(fixture.finished(goodID).count == 1 && DownloadQuarantine.value(of: good) != nil)
+        #expect(model.appLog.entries.contains {
+            $0.message == "aria2 no longer lists an unfinished download: finished (complete file, no control file, checksum matches)"
+        })
+
+        let mismatched = try #require(model.records[badID])
+        #expect(mismatched.status == .failed && mismatched.note == .checksumMismatch)
+        #expect(mismatched.verification == .expectedChecksumMismatch("sha-256"))
+        #expect(model.transfer(badID)?.noteKey == .checksumMismatch)
+        #expect(fixture.failed(badID).count == 1 && fixture.failed(badID).first?.category == NotificationActions.failedCategory)
+        #expect(fixture.finished(badID).isEmpty && fixture.opened.isEmpty, "uymayan dosya açılmaz")
+        #expect(DownloadQuarantine.value(of: bad) != nil, "uymayan dosya da karantinada")
+        #expect(try Data(contentsOf: bad) == wrong)
+        #expect(model.transferHistory.first { $0.transferID == badID.description }?.result == .failed)
+        // Yeniden Dene, madde 69'daki gibi önce uymayan dosyayı Çöp Sepeti'ne taşır.
+        var trashed: [String] = []
+        model.moveToTrash = { trashed.append($0.lastPathComponent) }
+        #expect(try model.trashChecksumMismatch(try #require(model.transfer(badID)), directory: fixture.folder) == "yanlis.iso")
+        #expect(trashed == ["yanlis.iso"])
+    }
+}
