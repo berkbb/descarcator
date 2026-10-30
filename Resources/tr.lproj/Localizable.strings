@@ -316,7 +316,7 @@
 "browserDisconnectedMessage" = "“%@” ile oturum kapatıldı.";
 "browserConnect" = "Bağlan";
 "browserOpenInNewWindow" = "Yeni Pencerede Aç";
-"browserWindowTitle" = "Tarayıcı";
+"browserWindowTitle" = "Tarayıcı Penceresi";
 "browserWindowConnection" = "Bağlantı Aç";
 "browserWindowNoConnectionHint" = "Bu pencerede gezinmek için bir bağlantı seçin.";
 "sessionOpen" = "Oturum açık";

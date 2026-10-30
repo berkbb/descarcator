@@ -316,7 +316,7 @@
 "browserDisconnectedMessage" = "The session with “%@” was closed.";
 "browserConnect" = "Connect";
 "browserOpenInNewWindow" = "Open in New Window";
-"browserWindowTitle" = "Browser";
+"browserWindowTitle" = "Browser Window";
 "browserWindowConnection" = "Open Connection";
 "browserWindowNoConnectionHint" = "Choose a connection to browse in this window.";
 "sessionOpen" = "Session open";

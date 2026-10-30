@@ -347,7 +347,7 @@ GROUPS = [
 ("browserDisconnectedMessage", "“%@” ile oturum kapatıldı.", "The session with “%@” was closed.", "Sesiunea cu „%@” a fost închisă."),
 ("browserConnect", "Bağlan", "Connect", "Conectează"),
 ("browserOpenInNewWindow", "Yeni Pencerede Aç", "Open in New Window", "Deschide într-o fereastră nouă"),
-("browserWindowTitle", "Tarayıcı", "Browser", "Browser"),
+("browserWindowTitle", "Tarayıcı Penceresi", "Browser Window", "Fereastră de browser"),
 ("browserWindowConnection", "Bağlantı Aç", "Open Connection", "Deschide conexiunea"),
 ("browserWindowNoConnectionHint", "Bu pencerede gezinmek için bir bağlantı seçin.", "Choose a connection to browse in this window.", "Alegeți o conexiune pentru a naviga în această fereastră."),
 ("sessionOpen", "Oturum açık", "Session open", "Sesiune deschisă"),
