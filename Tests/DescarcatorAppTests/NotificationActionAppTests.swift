@@ -10,11 +10,11 @@ import UserNotifications
 /// uygulamalarda açılmaz ve Finder açılmaz (`openDownloaded`, `revealInFinder` kaydedilir).
 @Suite @MainActor struct NotificationActionsTests {
     private static func settings(_ language: String) throws -> (AppSettings, () -> Void) {
-        let suite = "DescarcatorNotificationActions-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let store = try TestDefaults("DescarcatorNotificationActions")
+        let defaults = store.defaults
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
         settings.language = AppLanguage(rawValue: language) ?? .tr
-        return (settings, { defaults.removePersistentDomain(forName: suite) })
+        return (settings, { store.remove() })
     }
 
     @Test(arguments: ["tr", "en", "ro"])
@@ -75,16 +75,16 @@ import UserNotifications
 
     private static func model(_ fixture: QuickLookFixture, language: String = "tr", extra: [Transfer] = [])
         throws -> (AppModel, AppSettings, Seams, () -> Void) {
-        let suite = "DescarcatorNotificationModel-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        let store = try TestDefaults("DescarcatorNotificationModel")
+        let defaults = store.defaults
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
         settings.language = AppLanguage(rawValue: language) ?? .tr
         // Kendi günlüğü: paralel testlerin kayıtları karışmaz.
         let model = AppModel(settings: settings, supportDirectory: support,
                              keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")), appLog: AppLog(directory: nil))
         let cleanUp = {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: support)
         }
         let seams = Seams()

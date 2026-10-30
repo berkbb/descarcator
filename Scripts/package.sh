@@ -26,10 +26,22 @@ if [ "$RUN_TESTS" = 1 ]; then
   # swift test iki test hedefini ayrı çalıştırır ve çıkış kodu yalnızca sonuncusundan gelir (2026-10-27: çekirdek
   # testlerden biri başarısızken paket yine de hazırlandı); çıktıda başarısız bir koşu da paketi durdurur.
   TEST_LOG="$(mktemp -t descarcator-tests)"
-  trap 'rm -f "$TEST_LOG"' EXIT
-  swift test --package-path "$ROOT" 2>&1 | tee "$TEST_LOG"
+  # Testler kullanıcının ~/Library/Preferences klasörüne ayar dosyası bırakmamalı (TestDefaults): koşudan önceki ve
+  # sonraki test biçimli adlar karşılaştırılır (2026-10-30'a dek ~40 000 boş plist birikmişti).
+  PREFS_BEFORE="$(mktemp -t descarcator-prefs)"
+  trap 'rm -f "$TEST_LOG" "$PREFS_BEFORE"' EXIT
+  "$ROOT/Scripts/dev/test-preferences.sh" snapshot "$PREFS_BEFORE"
+  # Başarısız koşu da ayar dosyası denetiminden geçer (set -e burada çıkmaz).
+  TESTS_FAILED=0
+  swift test --package-path "$ROOT" 2>&1 | tee "$TEST_LOG" || TESTS_FAILED=1
   if grep -E -q '^✘ Test run with|^Test Suite .* failed at|^error: Exited with' "$TEST_LOG"; then
-    echo "✘ Testlerin bir kısmı başarısız oldu; paket hazırlanmadı." >&2
+    TESTS_FAILED=1
+  fi
+  PREFS_LEFT=0
+  "$ROOT/Scripts/dev/test-preferences.sh" check "$PREFS_BEFORE" || PREFS_LEFT=1
+  if [ "$TESTS_FAILED" = 1 ] || [ "$PREFS_LEFT" = 1 ]; then
+    [ "$TESTS_FAILED" = 1 ] && echo "✘ Testlerin bir kısmı başarısız oldu; paket hazırlanmadı." >&2
+    [ "$PREFS_LEFT" = 1 ] && echo "✘ Testler ~/Library/Preferences içinde ayar dosyası bıraktı; paket hazırlanmadı." >&2
     exit 1
   fi
 fi

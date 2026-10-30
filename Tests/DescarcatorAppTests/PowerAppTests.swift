@@ -38,9 +38,9 @@ final class FakeSleepGuard: SleepGuarding, @unchecked Sendable {
     /// Engelsiz bir model (motorlar başlatılmaz); saat `advance` ile ilerler.
     @MainActor
     final class Harness {
-        let suite = "DescarcatorPower-\(UUID().uuidString)"
+        let store: TestDefaults
         let support: URL
-        let defaults: UserDefaults
+        var defaults: UserDefaults { store.defaults }
         let settings: AppSettings
         let model: AppModel
         let log = AppLog(directory: nil)
@@ -51,9 +51,9 @@ final class FakeSleepGuard: SleepGuarding, @unchecked Sendable {
         private(set) var powerReads = 0
 
         init() throws {
-            support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
-            defaults = try #require(UserDefaults(suiteName: suite))
-            settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+            store = try TestDefaults("DescarcatorPower")
+            support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
+            settings = AppSettings(defaults: store.defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
             settings.language = .en
             settings.notifyOnFinish = false
             #expect(settings.preventSleep && !settings.keepDisplayAwake)
@@ -69,7 +69,7 @@ final class FakeSleepGuard: SleepGuarding, @unchecked Sendable {
         }
 
         func cleanUp() {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: support)
         }
 
@@ -309,9 +309,9 @@ final class FakeSleepGuard: SleepGuarding, @unchecked Sendable {
 
     /// Eski sürümlerin ayarlarında anahtar yoktur: kapalı; kalıcıdır; sıfırlama kapatır.
     @Test func keepDisplayAwakeIsBackwardCompatible() throws {
-        let suite = "DescarcatorPowerSetting-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = try TestDefaults("DescarcatorPowerSetting")
+        let defaults = store.defaults
+        defer { store.remove() }
         defaults.set(false, forKey: "preventSleep")
         let old = AppSettings(defaults: defaults, bundle: .main)
         #expect(!old.preventSleep && !old.keepDisplayAwake)

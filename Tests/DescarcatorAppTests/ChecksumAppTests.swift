@@ -197,11 +197,11 @@ extension AppModelTests {
 /// (yalnızca özeti uymamış aktarımda, yalnızca indirme klasörünün içinde; taşınamazsa hata).
 @Suite @MainActor struct ChecksumModelTests {
     @Test func textsAndTheTrashStepBeforeARetry() throws {
-        let suite = "DescarcatorChecksum-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        let store = try TestDefaults("DescarcatorChecksum")
+        let defaults = store.defaults
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         defer {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: support)
         }
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)

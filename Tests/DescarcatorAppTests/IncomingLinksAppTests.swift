@@ -14,11 +14,11 @@ import Testing
     struct Setup {
         let model: AppModel
         let settings: AppSettings
-        let defaults: UserDefaults
-        let suite: String
+        let store: TestDefaults
+        var defaults: UserDefaults { store.defaults }
         let root: URL
         func cleanUp() {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: root)
         }
     }
@@ -30,9 +30,9 @@ import Testing
     }
 
     private func makeModel(launched: Bool = true, calls: Calls = Calls()) throws -> Setup {
-        let suite = "DescarcatorIncoming-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        let root = DownloadTrash.resolved(FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true))
+        let store = try TestDefaults("DescarcatorIncoming")
+        let defaults = store.defaults
+        let root = DownloadTrash.resolved(FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true))
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
         settings.language = .en
@@ -45,7 +45,7 @@ import Testing
         model.revealInFinder = { calls.revealed.append($0) }
         if launched { model.markLaunchedForPreview() }
         _ = NSApplication.shared
-        return Setup(model: model, settings: settings, defaults: defaults, suite: suite, root: root)
+        return Setup(model: model, settings: settings, store: store, root: root)
     }
 
     private static func privatePasteboard() -> NSPasteboard {

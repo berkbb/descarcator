@@ -44,11 +44,11 @@ import Testing
     }
 
     @Test func theMenuBarExtraFollowsTheSettingUntilQuitting() throws {
-        let suite = "DescarcatorQuitFlow-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = try TestDefaults("DescarcatorQuitFlow")
+        let defaults = store.defaults
+        defer { store.remove() }
         let settings = AppSettings(defaults: defaults, bundle: .main)
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: support) }
         let model = AppModel(settings: settings, supportDirectory: support,
                              keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")), appLog: AppLog(directory: nil))
@@ -98,11 +98,11 @@ import Testing
     /// kapalıyken süren bir indirme, gönderilen bir torrent, diski bekleyen bir aktarım, bağlı bir Finder birimi ya da bir
     /// düzenleme oturumu varken son pencere uygulamayı kapatmaz; hepsi bitince kapatır. Dock simgesi ana pencereyi açar.
     @Test func theDelegateKeepsTheAppOpenWhileWorkRuns() throws {
-        let suite = "DescarcatorLastWindow-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = try TestDefaults("DescarcatorLastWindow")
+        let defaults = store.defaults
+        defer { store.remove() }
         let settings = AppSettings(defaults: defaults, bundle: .main)
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: support) }
         let log = AppLog(directory: nil)
         let model = AppModel(settings: settings, supportDirectory: support,
@@ -179,10 +179,10 @@ import Testing
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
         app.finishLaunching()
-        let suite = "DescarcatorQuitHide-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        guard let store = try? TestDefaults("DescarcatorQuitHide") else { return 2 }
+        let defaults = store.defaults
+        defer { store.remove() }
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: support) }
         let log = AppLog(directory: nil)
         let model = AppModel(settings: AppSettings(defaults: defaults, bundle: .main), supportDirectory: support,

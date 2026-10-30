@@ -20,23 +20,23 @@ final class SystemLogCapture: Sendable {
 @Suite(.serialized)
 @MainActor
 struct AppLogViewTests {
-    let suiteName = "DescarcatorAppLogViewTests-\(UUID().uuidString)"
+    let store: TestDefaults
     let directory: URL
-    let defaults: UserDefaults
+    var defaults: UserDefaults { store.defaults }
     let settings: AppSettings
 
     init() throws {
         _ = NSApplication.shared
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent(suiteName, isDirectory: true)
-        defaults = try #require(UserDefaults(suiteName: suiteName))
-        settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+        store = try TestDefaults("DescarcatorAppLogViewTests")
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
+        settings = AppSettings(defaults: store.defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
         settings.language = .en
     }
 
     private func cleanUp(_ window: NSWindow?) {
         window?.close()
         try? FileManager.default.removeItem(at: directory)
-        defaults.removePersistentDomain(forName: suiteName)
+        store.remove()
     }
 
     private func render(_ window: NSWindow) async {

@@ -16,19 +16,18 @@ import Testing
         let settings: AppSettings
         let support: URL
         let downloads: URL
-        let suite: String
-        let defaults: UserDefaults
+        let store: TestDefaults
+        var defaults: UserDefaults { store.defaults }
         var revealed: [URL] = []
         var trashed: [String] = []
 
         init() throws {
-            suite = "DescarcatorHistory-\(UUID().uuidString)"
-            defaults = try #require(UserDefaults(suiteName: suite))
-            let root = DownloadTrash.resolved(FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true))
+            store = try TestDefaults("DescarcatorHistory")
+            let root = DownloadTrash.resolved(FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true))
             support = root.appendingPathComponent("support", isDirectory: true)
             downloads = root.appendingPathComponent("downloads", isDirectory: true)
             try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
-            settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+            settings = AppSettings(defaults: store.defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
             settings.language = .en
             settings.notifyOnFinish = false
             settings.downloadDirectory = downloads
@@ -48,7 +47,7 @@ import Testing
         }
 
         func cleanUp() {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: support.deletingLastPathComponent())
         }
 

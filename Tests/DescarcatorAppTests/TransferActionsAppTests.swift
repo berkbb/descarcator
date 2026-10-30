@@ -33,15 +33,15 @@ import Testing
 /// Süzgeçlerin boş hâlleri (motor gerekmez; aktarımlar modele doğrudan verilir).
 @Suite @MainActor struct TransferEmptyStateTests {
     private func makeModel(_ language: String = "tr") throws -> (AppModel, AppSettings, () -> Void) {
-        let suite = "DescarcatorEmpty-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        let store = try TestDefaults("DescarcatorEmpty")
+        let defaults = store.defaults
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
         settings.language = AppLanguage(rawValue: language) ?? .tr
         let model = AppModel(settings: settings, supportDirectory: support,
                              keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")))
         return (model, settings, {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: support)
         })
     }

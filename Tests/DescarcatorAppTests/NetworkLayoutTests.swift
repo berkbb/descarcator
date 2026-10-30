@@ -91,11 +91,11 @@ extension WindowLayoutHarness {
     /// Ayarlar › Aktarımlar (alternatif hız bölümü, zamanlama açık; günsüz uyarı) ve Ayarlar › Ağ'ın durumları birkaç
     /// genişlikte. - Returns: 0 başarı; 2 ayarlar açılamadı; 6 genişlik aşıldı ya da görünüm boş.
     static func runNetworkSettings(language: String, widths: [Int]) -> Int32 {
-        let suite = "DescarcatorLayout-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        guard let store = try? TestDefaults("DescarcatorLayout") else { return 2 }
+        let defaults = store.defaults
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         defer {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: support)
         }
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)

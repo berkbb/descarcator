@@ -74,12 +74,12 @@ import Testing
     /// konur, işleyici çağrılır, arada rastgele `descarcator:` adresleri açılır; sayfa yalnızca dolar, hiçbir şey eklenmez.
     @Test func otherAppsOnlyEverFillTheAddLinksSheet() async throws {
         var run = Run(Self.servicesTest, offset: 210)
-        let suite = "DescarcatorFuzz-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        let root = DownloadTrash.resolved(FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true))
+        let store = try TestDefaults("DescarcatorFuzz")
+        let defaults = store.defaults
+        let root = DownloadTrash.resolved(FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true))
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: root)
         }
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
@@ -131,9 +131,9 @@ import Testing
     /// Özet alanının iletisi: rastgele girdilerde her dilde dolu, biçim belirteci kalmamış ve `LKey` adı değil.
     @Test func checksumMessagesAreAlwaysFilledInEveryLanguage() async throws {
         var run = Run("checksumMessagesAreAlwaysFilledInEveryLanguage", offset: 220)
-        let suite = "DescarcatorFuzz-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = try TestDefaults("DescarcatorFuzz")
+        let defaults = store.defaults
+        defer { store.remove() }
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
         let digest = String(repeating: "ab", count: 32)
         let tokens = [digest, digest + digest, "md5", "sha1", "SHA256 (a.iso) = ", "  ", "\n", "x", "*", String(repeating: "c", count: 40)]

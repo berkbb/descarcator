@@ -123,25 +123,25 @@ final class NamingHTTPServer: @unchecked Sendable {
     struct Setup {
         let model: AppModel
         let settings: AppSettings
-        let defaults: UserDefaults
-        let suite: String
+        let store: TestDefaults
+        var defaults: UserDefaults { store.defaults }
         let root: URL
         func cleanUp() {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: root)
         }
     }
 
     private func makeModel() throws -> Setup {
-        let suite = "DescarcatorRules-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        let store = try TestDefaults("DescarcatorRules")
+        let defaults = store.defaults
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
         settings.language = .en
         settings.downloadDirectory = root.appendingPathComponent("Downloads", isDirectory: true)
         let model = AppModel(settings: settings, supportDirectory: root.appendingPathComponent("support", isDirectory: true),
                              keychain: RcloneKeychain(keychain: root.appendingPathComponent("unused.keychain")), appLog: AppLog(directory: nil))
-        return Setup(model: model, settings: settings, defaults: defaults, suite: suite, root: root)
+        return Setup(model: model, settings: settings, store: store, root: root)
     }
 
     @Test func rulesAreOffByDefaultPersistAndSurviveAReset() throws {

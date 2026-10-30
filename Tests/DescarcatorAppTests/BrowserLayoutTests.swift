@@ -142,11 +142,11 @@ extension WindowLayoutHarness {
     /// Ayarlar › Aktarımlar, atlanan dosyalar bölümüyle (uzun desenler, iki geçersiz satır). - Returns: 0 başarı; 2 ayarlar;
     /// 6 genişliği aştı.
     static func runTransferSettings(language: String, widths: [Int]) -> Int32 {
-        let suite = "DescarcatorLayout-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        guard let store = try? TestDefaults("DescarcatorLayout") else { return 2 }
+        let defaults = store.defaults
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         defer {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: support)
         }
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)

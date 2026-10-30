@@ -159,9 +159,9 @@ import Testing
     /// Eski ayarlarla açılan uygulama: yeni anahtarların varsayılanları (kapalı, 50 KB/sn, 09.00–17.00, her gün), bozuk
     /// değerler sınırlara oturtulur; eski anahtarlar silinmez.
     @Test func alternativeSpeedSettingsHaveDefaultsAndRanges() throws {
-        let suite = "DescarcatorTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = try TestDefaults("DescarcatorTests")
+        let defaults = store.defaults
+        defer { store.remove() }
         defaults.set(700, forKey: "downloadLimitKB")
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
         #expect(!settings.altSpeedEnabled && !settings.altSpeedScheduled)

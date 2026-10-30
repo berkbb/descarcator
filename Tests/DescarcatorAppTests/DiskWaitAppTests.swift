@@ -56,9 +56,9 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
     }
 
     private func makeModel(language: AppLanguage = .en) throws -> Setup {
-        let suite = "DescarcatorDisk-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        let store = try TestDefaults("DescarcatorDisk")
+        let defaults = store.defaults
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
         settings.language = language
         settings.notifyOnFinish = true
@@ -70,7 +70,7 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
         let box = NotificationBox()
         model.notificationSink = { box.items.append($0) }
         return Setup(model: model, settings: settings, probe: probe, notifications: box, cleanUp: {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: support)
         })
     }

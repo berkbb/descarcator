@@ -143,9 +143,9 @@ final class ArchiveLookupStub: ArchiveAppLookup {
     func url(_ transfer: Transfer) -> URL { transfer.localPath!.standardizedFileURL }
 
     static func makeModel(_ language: String = "en") throws -> (AppModel, AppSettings, () -> Void) {
-        let suite = "DescarcatorArchives-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        let store = try TestDefaults("DescarcatorArchives")
+        let defaults = store.defaults
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
         settings.language = AppLanguage(rawValue: language) ?? .tr
         settings.notifyOnFinish = false
@@ -153,7 +153,7 @@ final class ArchiveLookupStub: ArchiveAppLookup {
                              keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")), appLog: AppLog(directory: nil))
         model.notificationSink = { _ in }
         return (model, settings, {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: support)
         })
     }

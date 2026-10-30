@@ -69,8 +69,8 @@ import Testing
     }
 
     private func controller(holdToQuit: Bool = true) throws -> (QuitHoldController, Clock, () -> [Bool], () -> Void) {
-        let suite = "DescarcatorQuitHold-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let store = try TestDefaults("DescarcatorQuitHold")
+        let defaults = store.defaults
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
         #expect(settings.holdToQuit, "varsayılan olarak açık")
         settings.holdToQuit = holdToQuit
@@ -83,7 +83,7 @@ import Testing
         controller.requestQuit = { requests.append($0) }
         controller.hasAttachedSheet = { false }
         controller.canHandle = { true }
-        return (controller, clock, { requests }, { defaults.removePersistentDomain(forName: suite) })
+        return (controller, clock, { requests }, { store.remove() })
     }
 
     @Test func holdingCommandQQuitsAfterAboutASecondAndConsumesTheKey() throws {
@@ -183,9 +183,9 @@ import Testing
     }
 
     @Test func settingIsBackwardCompatible() throws {
-        let suite = "DescarcatorQuitHoldSetting-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = try TestDefaults("DescarcatorQuitHoldSetting")
+        let defaults = store.defaults
+        defer { store.remove() }
         // Eski sürümün ayarları (anahtar yok): açık.
         defaults.set(false, forKey: "confirmQuit")
         let old = AppSettings(defaults: defaults, bundle: .main)
@@ -230,9 +230,9 @@ import Testing
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         app.finishLaunching()
-        let suite = "DescarcatorQuitHoldQueue-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
-        defer { defaults.removePersistentDomain(forName: suite) }
+        guard let store = try? TestDefaults("DescarcatorQuitHoldQueue") else { return 2 }
+        let defaults = store.defaults
+        defer { store.remove() }
         let settings = AppSettings(defaults: defaults, bundle: .main)
         let controller = QuitHoldController(settings: settings)
         controller.showsPanel = false

@@ -218,17 +218,16 @@ import Testing
         NSApp.setValue(true, forKey: "accessibilityEnhancedUserInterface")
         let support = DownloadTrash.resolved(FileManager.default.temporaryDirectory.appendingPathComponent("audit-\(UUID().uuidString)", isDirectory: true))
         guard (try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)) != nil else { return 2 }
-        // Ayar alanları denetimden sonra silinir (silinmezse her model ~/Library/Preferences'ta bir alan bırakır).
-        var suites: [(UserDefaults, String)] = []
+        // Ayar alanları geçici klasördedir (`TestDefaults`) ve denetimden sonra silinir.
+        var stores: [TestDefaults] = []
         defer {
-            for (defaults, suite) in suites { defaults.removePersistentDomain(forName: suite) }
+            for store in stores { store.remove() }
             try? FileManager.default.removeItem(at: support)
         }
         func makeModel() -> (AppModel, AppSettings)? {
-            let suite = "DescarcatorAudit-\(UUID().uuidString)"
-            guard let defaults = UserDefaults(suiteName: suite) else { return nil }
-            suites.append((defaults, suite))
-            let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+            guard let store = try? TestDefaults("DescarcatorAudit") else { return nil }
+            stores.append(store)
+            let settings = AppSettings(defaults: store.defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
             settings.language = AppLanguage(rawValue: language) ?? .tr
             settings.downloadDirectory = support.appendingPathComponent("Downloads", isDirectory: true)
             let model = AppModel(settings: settings, supportDirectory: support,

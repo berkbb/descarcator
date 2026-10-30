@@ -23,8 +23,10 @@ let allEnginesAvailable = EngineKind.allCases.allSatisfy { vendoredEngine($0) !=
 @MainActor
 final class Fixture {
     let root: URL
+    /// Ayar alanının adı (`TestDefaults`: geçici klasörde mutlak bir yol); yeniden açılış `Fixture(suite:)` ile aynı alanı okur.
     let suite: String
-    let defaults: UserDefaults
+    let store: TestDefaults
+    var defaults: UserDefaults { store.defaults }
     let settings: AppSettings
     let model: AppModel
     /// rclone yapılandırma parolası bu geçici anahtar zincirine yazılır (giriş anahtar zincirine dokunulmaz).
@@ -38,8 +40,9 @@ final class Fixture {
         root = existing ?? DownloadTrash.resolved(FileManager.default.temporaryDirectory
             .appendingPathComponent("DescarcatorApp-\(UUID().uuidString)", isDirectory: true))
         try FileManager.default.createDirectory(at: root.appendingPathComponent("downloads"), withIntermediateDirectories: true)
-        suite = existingSuite ?? "DescarcatorTests-\(UUID().uuidString)"
-        defaults = try #require(UserDefaults(suiteName: suite))
+        store = try existingSuite.map(TestDefaults.init(reopening:)) ?? TestDefaults("DescarcatorTests")
+        suite = store.suite
+        let defaults = store.defaults
         // Dil tabloları projenin Resources klasöründen okunur (test paketi uygulama paketi değildir).
         settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
         settings.downloadDirectory = root.appendingPathComponent("downloads", isDirectory: true)
@@ -77,7 +80,7 @@ final class Fixture {
         // zorla kaldırılır.
         _ = await MountRecovery.recoverStale(roots: [root], points: [])
         keychain.delete()
-        defaults.removePersistentDomain(forName: suite)
+        store.remove()
         try? FileManager.default.removeItem(at: root)
     }
 

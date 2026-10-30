@@ -333,11 +333,11 @@ enum WindowLayoutHarness {
     /// - Parameter sheetScreenHeight: Verilirse sayfa bu ekran yüksekliğine sığmalıdır.
     /// - Returns: Çıkış kodu (0 başarı; 3 sayfa açılmadı; 4 sayfa ekran yüksekliğini aştı; 5 tarayıcı tablosu bulunamadı).
     static func run(language: String, scenario: Scenario, widths: [Int], sheetScreenHeight: CGFloat? = nil) -> Int32 {
-        let suite = "DescarcatorLayout-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        guard let store = try? TestDefaults("DescarcatorLayout") else { return 2 }
+        let defaults = store.defaults
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         defer {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: support)
         }
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
@@ -482,11 +482,11 @@ enum WindowLayoutHarness {
 
     /// Ayarlar › Birimler ve menü çubuğu penceresi, birimler ve geçmişle. - Returns: 0 başarı; 6 görünüm genişliğini aştı.
     static func runFixedWidthViews(language: String) -> Int32 {
-        let suite = "DescarcatorLayout-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        guard let store = try? TestDefaults("DescarcatorLayout") else { return 2 }
+        let defaults = store.defaults
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         defer {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: support)
         }
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
@@ -541,11 +541,11 @@ enum WindowLayoutHarness {
     /// kum havuzunda başlatılamamış (uzun hata), uzun motor yolları ve kum havuzu notu; birkaç genişlikte istisnasız
     /// düzenlenir ve genişliği aşmaz.
     static func runEngineSettings(language: String, widths: [Int]) -> Int32 {
-        let suite = "DescarcatorLayout-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        guard let store = try? TestDefaults("DescarcatorLayout") else { return 2 }
+        let defaults = store.defaults
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         defer {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: support)
         }
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
@@ -594,11 +594,11 @@ enum WindowLayoutHarness {
 
     /// Ayarlar › Torrentler (grup 7): her seçenek açık; birkaç genişlikte istisnasız düzenlenir ve genişliği aşmaz (6).
     static func runTorrentSettings(language: String, widths: [Int]) -> Int32 {
-        let suite = "DescarcatorLayout-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        guard let store = try? TestDefaults("DescarcatorLayout") else { return 2 }
+        let defaults = store.defaults
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         defer {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: support)
         }
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
@@ -669,11 +669,11 @@ enum WindowLayoutHarness {
 
     /// Çıkış bekleme penceresi uygulamadaki gibi bir panelde: ekran yüksekliğine sığmalı (4) ve düzen istisnasız bitmeli.
     static func runQuitPanel(language: String, screenHeight: CGFloat) -> Int32 {
-        let suite = "DescarcatorLayout-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        guard let store = try? TestDefaults("DescarcatorLayout") else { return 2 }
+        let defaults = store.defaults
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         defer {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: support)
         }
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
@@ -715,11 +715,11 @@ enum WindowLayoutHarness {
     static func withMainWindow(language: String, restoredWidth: Int? = nil, sheetScreenHeight: CGFloat? = nil,
                                prepare: (AppModel, AppSettings) -> Void,
                                body: (NSWindow, AppModel, AppSettings) -> Int32) -> Int32 {
-        let suite = "DescarcatorLayout-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        guard let store = try? TestDefaults("DescarcatorLayout") else { return 2 }
+        let defaults = store.defaults
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         defer {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: support)
         }
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
@@ -1131,11 +1131,11 @@ enum WindowLayoutHarness {
 
     static func runAddTorrentSheet(language: String, kind: AddTorrentCase, screenHeight: CGFloat, widths: [Int]) -> Int32 {
         let magnet = kind == .magnet
-        let suite = "DescarcatorLayout-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        guard let store = try? TestDefaults("DescarcatorLayout") else { return 2 }
+        let defaults = store.defaults
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         defer {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: support)
         }
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
@@ -1214,11 +1214,11 @@ enum WindowLayoutHarness {
     /// Torrent oluşturma penceresi açık ana pencere. - Returns: 0 başarı; 2 ayarlar; 3 sayfa açılmadı; 4 sayfa ekrandan
     /// yüksek; 6 sayfa ya da içeriği sabit genişliğinden geniş.
     static func runCreateTorrentSheet(language: String, creating: Bool, screenHeight: CGFloat, widths: [Int]) -> Int32 {
-        let suite = "DescarcatorLayout-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else { return 2 }
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        guard let store = try? TestDefaults("DescarcatorLayout") else { return 2 }
+        let defaults = store.defaults
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         defer {
-            defaults.removePersistentDomain(forName: suite)
+            store.remove()
             try? FileManager.default.removeItem(at: support)
         }
         let settings = AppSettings(defaults: defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
