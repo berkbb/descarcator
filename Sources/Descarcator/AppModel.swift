@@ -1557,7 +1557,10 @@ final class AppModel {
     }
 
     /// Finder'dan açılan, Dock'a ya da pencereye bırakılan dosyalar ve magnet bağlantıları; tarayıcı eklentisinin
-    /// `descarcator:` adresleri (madde 8).
+    /// `descarcator:` adresleri (madde 8); pencereye bırakılan bağlantılar (kullanıcının kendi eylemi: hemen eklenir), Aç paneli
+    /// ve Finder hizmetinin .torrent dosyaları. Başka uygulamaların açtırdıkları `openFromOtherApp`'ten gelir: oradan buraya
+    /// yalnızca dosyalar, magnet bağlantıları ve `descarcator:` adresleri ulaşır; http, https ve ftp adresleri yalnızca Bağlantı
+    /// Ekle sayfasını doldurur (madde 140).
     func open(_ urls: [URL]) {
         // Tarayıcı eklentisinin adresleri yalnızca Bağlantı Ekle sayfasını doldurur: hiçbir şey eklenmez ya da başlatılmaz ve
         // bilinmeyen bir adres hiçbir zaman sayfaya metin olarak düşmez. Hemen okunurlar; açılış bitmeden gelenler Hizmetler

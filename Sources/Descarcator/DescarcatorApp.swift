@@ -101,8 +101,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Çıkmak için ⌘Q'yu basılı tutma (Ayarlar › Genel). İlk kullanımda kurulur: testlerin kurduğu temsilci paylaşılan
     /// ayarlara dokunmaz.
     private lazy var quitHold = QuitHoldController(settings: AppSettings.shared)
-    /// Son pencere ve Dock kuralının (madde 88) okuduğu model ve ayarlar. Testler kendi geçici modelini verir: paylaşılan
-    /// model kullanıcının destek klasörünü kullanır.
+    /// Son pencere ve Dock kuralının (madde 88) okuduğu ve başka uygulamaların açtırdıklarını (`application(_:open:)`, madde
+    /// 140) alan model ve ayarlar. Testler kendi geçici modelini verir: paylaşılan model kullanıcının destek klasörünü kullanır.
     var currentModel: () -> AppModel = { AppModel.shared }
     var currentSettings: () -> AppSettings = { AppSettings.shared }
     /// Çıkış az önce onaylandı (⌘Q basılı tutuldu ya da onay penceresi bizden geldi): `applicationShouldTerminate` yeniden
@@ -202,10 +202,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppModel.shared.refreshLoginItemStatus()
     }
 
-    /// Finder'dan açılan .torrent / .metalink dosyaları, magnet: bağlantıları ve tarayıcı eklentisinin descarcator: adresleri
-    /// (madde 8; yalnızca Bağlantı Ekle sayfasını doldurur).
+    /// Finder'dan açılan .torrent / .metalink dosyaları, magnet: bağlantıları, tarayıcı eklentisinin descarcator: adresleri
+    /// (madde 8) ve Descarcator'ı adıyla seçen bir uygulamanın açtırdığı http, https ve ftp adresleri (madde 140); son ikisi
+    /// yalnızca Bağlantı Ekle sayfasını doldurur (`AppModel.openFromOtherApp`).
     func application(_ application: NSApplication, open urls: [URL]) {
-        AppModel.shared.open(urls)
+        currentModel().openFromOtherApp(urls)
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

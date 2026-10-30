@@ -1144,6 +1144,7 @@
 "addLinksReceived" = "Bu bağlantılar başka bir uygulamadan geldi. Ekle'ye basana kadar hiçbir şey indirilmez ve hiçbir sunucuya bağlanılmaz.";
 "addLinksLeftOut" = "Alınmayan bağlantı: %1$ld (yalnızca kullanıcı adı ya da parola içermeyen http, https, ftp ve magnet bağlantıları alınır, en çok %2$ld).";
 "toastBrowserLinksRefused" = "Tarayıcıdan gelen istekte eklenebilecek bir bağlantı yoktu; hiçbir şey eklenmedi.";
+"toastOpenedLinksRefused" = "Başka bir uygulamanın Descarcator ile açtığı adreslerde eklenebilecek bir bağlantı yoktu; hiçbir şey eklenmedi.";
 "settingsBrowserExtension" = "Tarayıcı eklentisi";
 "settingsBrowserExtensionTitle" = "Chrome ve Edge için eklenti";
 "settingsBrowserExtensionNote" = "Bağlantıların sağ tık menüsüne “Descarcator ile İndir”i ekler. Tarayıcı Descarcator'ı açmadan önce sorar; Ekle'ye basana kadar hiçbir şey indirilmez.";

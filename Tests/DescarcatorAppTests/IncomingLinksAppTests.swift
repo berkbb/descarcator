@@ -140,6 +140,59 @@ import Testing
         #expect(model.transfers.isEmpty && model.records.isEmpty)
     }
 
+    /// Madde 140: Descarcator'ı adıyla seçen bir uygulamanın (`open -a Descarcator https://…`) açtırdığı http, https ve ftp
+    /// adresleri, uzak .torrent ve .metalink adresleri dahil, `application(_:open:)`'ın kendisinden (testin modeliyle kurulan
+    /// uygulama temsilcisi) yalnızca Bağlantı Ekle sayfasını doldurur, `IncomingLinks`'ten geçer ve açık sayfaya eklenir;
+    /// hiçbiri alınmazsa yalnızca kısa bir bildirim görünür. Aynı yoldan gelen magnet bağlantısı ve yerel .torrent dosyası
+    /// eskisi gibi ekleme penceresine gider (ayar açık). Hiçbir aktarım eklenmez.
+    @Test func addressesOpenedByNameOnlyFillTheAddLinksSheet() throws {
+        let calls = Calls()
+        let setup = try makeModel(calls: calls)
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let delegate = AppDelegate()
+        delegate.currentModel = { model }
+        delegate.currentSettings = { setup.settings }
+        func open(_ urls: [URL]) { delegate.application(NSApplication.shared, open: urls) }
+        func addresses(_ texts: [String]) throws -> [URL] { try texts.map { try #require(URL(string: $0)) } }
+
+        try open(addresses(["https://example.com/a.iso", "ftp://ftp.example.org/b.tar.gz", "https://example.com/c.torrent",
+                            "http://example.com/d.metalink", "https://user:pw@example.com/e.bin", "sftp://example.com/f.bin"]))
+        let request = try #require(model.addLinksRequest)
+        #expect(request.text == "https://example.com/a.iso\nftp://ftp.example.org/b.tar.gz\nhttps://example.com/c.torrent\nhttp://example.com/d.metalink")
+        #expect(request.draft.receivedFromOtherApp && request.draft.leftOut == 2, "kullanıcı adlı ve sftp adresleri alınmaz")
+        #expect(request.directory == setup.settings.downloadDirectory && request.followsRules && request.label == nil)
+        #expect(calls.activations == 1 && calls.windows == 1, "ana pencere açılır")
+        #expect(model.transfers.isEmpty && model.records.isEmpty && model.addTorrentRequest == nil, "hiçbir şey eklenmez")
+
+        // Sayfa açıkken: yazılan satır kalır, yinelenen atlanır, aynı sayfa (yeniden açılmaz).
+        request.draft.text += "\nhttps://typed.example/g.dmg"
+        try open(addresses(["https://EXAMPLE.com/a.iso", "https://example.org/h.zip"]))
+        #expect(model.addLinksRequest?.id == request.id)
+        let filled = "https://example.com/a.iso\nftp://ftp.example.org/b.tar.gz\nhttps://example.com/c.torrent\nhttp://example.com/d.metalink\n"
+            + "https://typed.example/g.dmg\nhttps://example.org/h.zip"
+        #expect(model.addLinksRequest?.text == filled)
+
+        // Hiçbiri alınmaz: yalnızca bildirim; sayfa değişmez, adres metin olarak düşmez.
+        model.toast = nil
+        try open(addresses(["https://user@example.net/i.bin", "sftp://example.net/j.bin", "javascript:alert(1)"]))
+        #expect(model.toast?.message == setup.settings.t(.toastOpenedLinksRefused))
+        #expect(model.addLinksRequest?.id == request.id && model.addLinksRequest?.text == filled)
+        #expect(model.transfers.isEmpty && model.records.isEmpty && model.addTorrentRequest == nil)
+
+        // Magnet ve Finder'dan açılan .torrent eskisi gibi: ekleme penceresi (ayar açık); Bağlantı Ekle sayfası değişmez.
+        #expect(setup.settings.showAddTorrentWindow)
+        let torrent = setup.root.appendingPathComponent("yerel.torrent")
+        try makeTorrent(name: "yerel.bin", data: Data(repeating: 5, count: 40_000)).write(to: torrent)
+        let magnet = try #require(URL(string: "magnet:?xt=urn:btih:\(String(repeating: "cd", count: 20))&dn=Film"))
+        open([magnet, torrent])
+        #expect(model.addTorrentRequest?.items.map(\.displayName) == ["Film", "yerel.bin"])
+        #expect(model.addLinksRequest?.id == request.id && model.addLinksRequest?.text == filled)
+        #expect(model.transfers.isEmpty && model.records.isEmpty)
+        #expect(!AppModel.fillsAddLinksWhenOpened(magnet) && !AppModel.fillsAddLinksWhenOpened(torrent))
+        #expect(!AppModel.fillsAddLinksWhenOpened(try #require(URL(string: BrowserLinkRequest.address(for: ["https://example.com/a.iso"])))))
+    }
+
     /// Açılış bitmeden gelenler (hizmet uygulamayı başlattığında) bekler ve birleşir; açılışın sonunda tek bir sayfa açılır.
     /// Sayfa kapandıktan sonra gelen yeni bir sayfa açar; çıkış sürerken hiçbir şey açılmaz.
     @Test func linksWaitForTheLaunchAndCoalesce() throws {
@@ -284,6 +337,85 @@ extension TransferActionsAppTests {
             #expect(getxattr(file.path, "com.apple.quarantine", nil, 0, 0, 0) > 0, "karantina")
         }
         #expect(server.requestCount >= 2)
+    }
+
+    /// Madde 140: uygulamayı Descarcator'ı adıyla seçen bir uygulama başlatmış gibi (`open -a Descarcator http://…`), uygulama
+    /// temsilcisinin `application(_:open:)` yolundan. Açılış beklenir, adres yalnızca Bağlantı Ekle sayfasını doldurur; sayfa
+    /// açıkken gelen https, ftp, uzak .torrent ve .metalink adresleri ona eklenir. Onaydan önce hiçbir şey eklenmez ya da
+    /// başlatılmaz ve testin sunucusuna tek bir TCP bağlantısı bile kurulmaz (bütün adresler aynı kapıyı gösterir); sayfanın
+    /// ekleme yoluyla onaylanınca indirilir. Pencereye bırakılan bağlantı, aynı yoldan gelen magnet ve yerel .torrent (ekleme
+    /// penceresi kapalı) eskisi gibi hemen eklenir.
+    @Test func addressesOpenedByNameWaitForTheLaunchAndAreAddedOnlyWhenConfirmed() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let settings = fixture.settings
+        model.activateApp = {}
+        model.registerWindowOpener {}
+        let delegate = AppDelegate()
+        delegate.currentModel = { model }
+        delegate.currentSettings = { settings }
+        let payload = Data((0..<250_000).map { UInt8(truncatingIfNeeded: $0 &* 13 &+ 7) })
+        let server = try NamingHTTPServer(files: ["acilan.bin": payload, "birakilan.bin": payload], redirects: [:], dispositions: [:])
+        try await server.start()
+        defer { server.stop() }
+        try bindAppTransmissionToLoopback(fixture)
+        func open(_ urls: [URL]) { delegate.application(NSApplication.shared, open: urls) }
+        let opened = server.url("files/acilan.bin")
+        let host = "127.0.0.1:\(server.port)"
+        let more = ["https://\(host)/files/guvenli.bin", "ftp://\(host)/files/ftp.bin", "http://\(host)/files/uzak.torrent",
+                    "http://\(host)/files/liste.metalink"]
+
+        // Uygulamayı açan adres motorlar başlarken gelir.
+        #expect(!model.launchFinished)
+        open([try #require(URL(string: opened))])
+        #expect(model.addLinksRequest == nil, "motorlar başlamadan sayfa açılmaz")
+        await model.launch()
+        open(try more.map { try #require(URL(string: $0)) })
+
+        // Sayfa dolu dururken: hiçbir şey eklenmez, başlatılmaz, sunucuya hiçbir bağlantı kurulmaz.
+        try await Task.sleep(for: .seconds(1))
+        await model.refresh()
+        #expect(model.transfers.isEmpty, "\(model.transfers.map { "\($0.engine) \($0.status)" })")
+        #expect(model.records.isEmpty)
+        let aria2 = try #require(await model.aria2.client)
+        #expect(try await aria2.statuses().count == 0)
+        let transmission = try #require(await model.transmission.client)
+        #expect(try await transmission.torrents().count == 0)
+        #expect(server.connectionCount == 0)
+        #expect(server.requestCount == 0)
+        let request = try #require(model.addLinksRequest)
+        #expect(request.text == ([opened] + more).joined(separator: "\n"))
+        #expect(request.draft.receivedFromOtherApp && request.draft.leftOut == 0)
+        #expect(request.directory == settings.downloadDirectory && request.followsRules)
+
+        // Onay: kullanıcı yalnızca açılan bağlantıyı bırakır ve Ekle'ye basar (sayfanın Ekle düğmesinin yaptığı gibi).
+        request.draft.text = opened
+        let links = LinkClassifier.classify(text: request.text).filter { $0.kind != .unsupported }
+        #expect(links.count == 1)
+        let failed = await model.add(links, directory: request.directory, labels: request.label.map { [$0] } ?? [],
+                                     checksum: nil, followsRules: request.followsRules)
+        #expect(failed.isEmpty)
+        model.addLinksRequest = nil
+        #expect(await waitUntil(model) { model.transfers.first { $0.name == "acilan.bin" }?.status == .completed })
+        #expect(try Data(contentsOf: fixture.downloads.appendingPathComponent("acilan.bin")) == payload)
+        #expect(server.requestCount >= 1)
+
+        // Pencereye bırakılan bağlantı kullanıcının kendi eylemidir: eskisi gibi sorulmadan eklenir.
+        model.handleDrop([try #require(URL(string: server.url("files/birakilan.bin")))])
+        #expect(await waitUntil(model) { model.transfers.first { $0.name == "birakilan.bin" }?.status == .completed })
+        #expect(model.addLinksRequest == nil)
+
+        // Ekleme penceresi kapalıyken magnet ve Finder'dan açılan .torrent eskisi gibi hemen eklenir (eşsiz: ağa çıkılmaz).
+        settings.showAddTorrentWindow = false
+        let hash = "fedcba9876543210fedcba9876543210fedcba98"
+        let torrent = fixture.root.appendingPathComponent("yerel.torrent")
+        try makeTorrent(name: "yerel.bin", data: Data(repeating: 9, count: 40_000)).write(to: torrent)
+        open([try #require(URL(string: "magnet:?xt=urn:btih:\(hash)&dn=Acilan")), torrent])
+        #expect(await waitUntil(model) {
+            model.transfer(TransferID(engine: .transmission, native: hash)) != nil && model.transfers.contains { $0.name == "yerel.bin" }
+        })
+        #expect(model.addLinksRequest == nil && model.addTorrentRequest == nil)
     }
 }
 

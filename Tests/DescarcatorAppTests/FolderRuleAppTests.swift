@@ -54,6 +54,7 @@ final class NamingHTTPServer: @unchecked Sendable {
     private final class Buffer: @unchecked Sendable { var data = Data() }
 
     private func serve(_ connection: NWConnection, queue: DispatchQueue) {
+        requestLock.withLock { accepted += 1 }
         connection.start(queue: queue)
         let buffer = Buffer()
         @Sendable func receive() {
@@ -75,6 +76,10 @@ final class NamingHTTPServer: @unchecked Sendable {
     private let requestLock = NSLock()
     private var answered = 0
     var requestCount: Int { requestLock.withLock { answered } }
+    /// Kabul edilen TCP bağlantıları, HTTP konuşmayanlar dahil (madde 140: https ve ftp istemcileri de aynı kapıya gelir; tam
+    /// bir HTTP isteği göndermeseler de sayılırlar).
+    private var accepted = 0
+    var connectionCount: Int { requestLock.withLock { accepted } }
 
     private func respond(to request: Data) -> Data? {
         guard let headerEnd = request.range(of: Data("\r\n\r\n".utf8)) else { return nil }

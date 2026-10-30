@@ -1144,6 +1144,7 @@
 "addLinksReceived" = "Aceste linkuri au venit de la altă aplicație. Nimic nu se descarcă și niciun server nu este contactat până nu apăsați Adaugă.";
 "addLinksLeftOut" = "Linkuri omise: %1$ld (sunt preluate doar linkuri http, https, ftp și magnet fără nume de utilizator sau parolă, cel mult %2$ld).";
 "toastBrowserLinksRefused" = "Cererea browserului nu conținea niciun link care poate fi adăugat; nu s-a adăugat nimic.";
+"toastOpenedLinksRefused" = "Adresele deschise de altă aplicație cu Descarcator nu conțineau niciun link care poate fi adăugat; nu s-a adăugat nimic.";
 "settingsBrowserExtension" = "Extensie de browser";
 "settingsBrowserExtensionTitle" = "Extensie pentru Chrome și Edge";
 "settingsBrowserExtensionNote" = "Adaugă „Descarcă cu Descarcator” în meniul linkurilor. Browserul întreabă înainte să deschidă Descarcator și nimic nu se descarcă până nu apăsați Adaugă.";

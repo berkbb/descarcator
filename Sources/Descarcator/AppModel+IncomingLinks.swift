@@ -8,11 +8,14 @@ enum LinkOrigin: Sendable {
     case servicesMenu
     /// Chrome ve Edge eklentisi (`descarcator:` adresi).
     case browserExtension
+    /// Descarcator'ı adıyla seçip ona bir http, https ya da ftp adresi açtıran bir uygulama (`application(_:open:)`, madde 140).
+    case openedByAnotherApp
 
     var logName: String {
         switch self {
         case .servicesMenu: "the Services menu"
         case .browserExtension: "the browser extension"
+        case .openedByAnotherApp: "another app that opened them with Descarcator"
         }
     }
 }
@@ -29,7 +32,8 @@ enum BrowserExtensionState: Equatable {
 
 // MARK: - Başka uygulamalardan gelen bağlantılar (madde 8)
 
-/// Hizmetler menüsündeki "Bağlantıları Descarcator ile İndir" ve Chrome ve Edge eklentisinin `descarcator:` adresleri yalnızca
+/// Hizmetler menüsündeki "Bağlantıları Descarcator ile İndir", Chrome ve Edge eklentisinin `descarcator:` adresleri ve
+/// Descarcator'ı adıyla seçen bir uygulamanın açtırdığı http, https ve ftp adresleri (madde 140) yalnızca
 /// Bağlantı Ekle sayfasını doldurur: kullanıcı Ekle'ye basana kadar hiçbir şey eklenmez, başlatılmaz ve hiçbir sunucuya
 /// bağlanılmaz (sayfa bağlantıları yalnızca sınıflandırır, klasör kuralını adresteki addan seçer). Ana pencere kapalıyken,
 /// menü çubuğu kipinde ve uygulamayı hizmetin ya da adresin kendisi başlattığında da çalışır: açılış bitmeden gelenler bekler
@@ -87,6 +91,37 @@ extension AppModel {
         addLinksRequest = request
     }
 
+    /// `application(_:open:)`'ın tek girişi (madde 140): Finder'ın, tarayıcının ya da başka bir uygulamanın Descarcator'a
+    /// açtırdıkları. Dosyalar (Finder'dan açılan .torrent ve .metalink), `magnet:` bağlantıları (uygulamanın üstlendiği şema;
+    /// ekleme penceresi ayarı sorulup sorulmayacağını seçer) ve `descarcator:` adresleri eskisi gibi `open`'a gider. Geri
+    /// kalan her adres (http, https, ftp; uzak .torrent ve .metalink adresleri dahil) Hizmetler menüsünden ve tarayıcı
+    /// eklentisinden gelenler gibi `IncomingLinks`'ten geçer ve yalnızca Bağlantı Ekle sayfasını doldurur: uygulama bu şemaları
+    /// üstlenmez, onları yalnızca Descarcator'ı adıyla seçen bir uygulama açabilir (`open -a Descarcator https://…`,
+    /// `NSWorkspace.open(_:withApplicationAt:configuration:)`), kullanıcı Ekle'ye basana kadar hiçbir şey eklenmez, başlatılmaz
+    /// ve hiçbir sunucuya bağlanılmaz. Pencereye bırakılanlar kullanıcının kendi eylemidir ve doğrudan `open`'a gider
+    /// (`handleDrop`). Günlüğe yalnızca sayılar yazılır.
+    func openFromOtherApp(_ urls: [URL]) {
+        let links = urls.filter(Self.fillsAddLinksWhenOpened)
+        let direct = urls.filter { !Self.fillsAddLinksWhenOpened($0) }
+        if !direct.isEmpty { open(direct) }
+        guard !links.isEmpty else { return }
+        let batch = IncomingLinks.batch(links.map(\.absoluteString))
+        guard !batch.isEmpty else {
+            appLog.warning(.transfer, "Another app opened \(links.count) address(es) with Descarcator; none could be taken "
+                           + "(\(batch.leftOut) left out)")
+            refuseIncomingLinks(.toastOpenedLinksRefused)
+            return
+        }
+        receiveLinks(batch, from: .openedByAnotherApp)
+    }
+
+    /// Başka bir uygulamanın açtırdığı adres yalnızca Bağlantı Ekle sayfasını doldurur mu: dosya, `magnet:` ya da
+    /// `descarcator:` değilse evet.
+    static func fillsAddLinksWhenOpened(_ url: URL) -> Bool {
+        guard !url.isFileURL, !BrowserLinkRequest.isBrowserLink(url) else { return false }
+        return url.scheme?.lowercased() != "magnet"
+    }
+
     /// Tarayıcı eklentisinin adresi (`descarcator://add?url=…`): geçersiz ya da hiçbir bağlantısı alınmayan adreste hiçbir
     /// şey eklenmez, ana pencerede kısa bir bildirim görünür.
     func openBrowserLink(_ url: URL) {
@@ -95,17 +130,17 @@ extension AppModel {
             receiveLinks(batch, from: .browserExtension)
         case .success(let batch):
             appLog.warning(.transfer, "The browser extension sent no acceptable link (\(batch.leftOut) left out)")
-            refuseBrowserLink()
+            refuseIncomingLinks(.toastBrowserLinksRefused)
         case .failure(let failure):
             appLog.warning(.transfer, "A descarcator: address was refused (\(failure))")
-            refuseBrowserLink()
+            refuseIncomingLinks(.toastBrowserLinksRefused)
         }
     }
 
-    private func refuseBrowserLink() {
+    private func refuseIncomingLinks(_ message: LKey) {
         guard !isQuitting else { return }
         presentMainWindow()
-        showToast(settings.t(.toastBrowserLinksRefused), systemImage: "hand.raised")
+        showToast(settings.t(message), systemImage: "hand.raised")
     }
 
     // MARK: Tarayıcı eklentisi
