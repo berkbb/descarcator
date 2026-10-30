@@ -12,6 +12,11 @@ import Testing
         return process
     }
 
+    /// Sürecin çıkış durumu (sinyalle bittiyse sinyalin numarası): hangi sinyalin bitirdiği yükten bağımsız denetlenir.
+    private func exitStatus(_ process: EngineProcess) async -> Int32 {
+        await withCheckedContinuation { continuation in process.onExit { continuation.resume(returning: $0) } }
+    }
+
     /// İlk SIGTERM'i yakalayıp sürer (yanıt vermeyen izleyiciyi bekleyen daemon gibi), ikincisinde çıkar.
     @Test func aSecondSignalEndsAProcessThatWaitsAfterTheFirst() async throws {
         let process = try shell("trap 'trap - TERM; echo first' TERM; echo ready; while :; do sleep 0.05; done")
@@ -20,7 +25,11 @@ import Testing
         await process.terminate(gracePeriod: 5, repeatAfter: 0.5)
         let elapsed = AppLog.milliseconds(since: start)
         #expect(!process.isRunning)
-        #expect(elapsed >= 450 && elapsed < 2_500, "\(elapsed) ms")
+        // İkinci SIGTERM bitirdi, 5 sn'lik süreden sonraki SIGKILL değil. Süre yalnızca ilk sinyalin yakalandığını gösterir:
+        // tam takımın yükünde ikinci sinyalden sonra `sh`'nin bitmesi 2,5 sn'yi aştı (2 598 ms, 2026-10-30), çıkış durumu
+        // ise yükten bağımsızdır.
+        #expect(await exitStatus(process) == SIGTERM)
+        #expect(elapsed >= 450 && elapsed < 5_000, "\(elapsed) ms")
         #expect(!ChildProcessGuard.registeredPIDs.contains(process.pid))
     }
 
@@ -32,7 +41,10 @@ import Testing
         await process.terminate(gracePeriod: 0.5, repeatAfter: 0.3)
         let elapsed = AppLog.milliseconds(since: start)
         #expect(!process.isRunning)
-        #expect(elapsed >= 750 && elapsed < 3_000, "\(elapsed) ms")
+        // SIGKILL bitirdi (iki SIGTERM'den ve sürenin dolmasından sonra); üst sınır yalnızca takılmayı yakalar (tam takımın
+        // yükünde 3 sn'yi aştığı görüldü, 2026-10-28).
+        #expect(await exitStatus(process) == SIGKILL)
+        #expect(elapsed >= 750 && elapsed < 10_000, "\(elapsed) ms")
     }
 
     /// İlk SIGTERM'de çıkan süreç beklenmez.

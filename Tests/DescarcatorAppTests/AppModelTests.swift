@@ -1087,10 +1087,18 @@ struct AppModelTests {
         let (server, port) = try await fixture.serveFTP(served, user: "berk", password: "test-parolasi")
         let (otherServer, otherPort) = try await fixture.serveFTP(served)
         func open(_ process: EngineProcess, _ port: UInt16) -> Int { fixture.ftpConnections(to: port, from: process.pid) ?? -1 }
-        func throttle(_ limit: Int) {
+        func throttle(_ limit: Int) async {
             fixture.settings.downloadLimitKB = limit
             fixture.settings.uploadLimitKB = limit
             model.applyEngineSettings()
+            // Sınır rclone'a arka planda ulaşır: indirme ondan önce başlarsa tam takımın yükünde sınırsız bitiyor ve "Sürsünler"
+            // adımı onu bitmiş buluyordu (roadmap 74). rclone sınırı bildirene kadar beklenir.
+            let expected: Int64 = limit > 0 ? Int64(limit) * 1_000 : -1
+            let deadline = Date().addingTimeInterval(15)
+            while Date() < deadline, (try? await model.rclone.client?.bandwidth().download) != expected {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            #expect((try? await model.rclone.client?.bandwidth().download) == expected, "rclone sınırı \(limit) KB/sn almadı")
         }
         func browse(_ name: String) async -> Bool {
             model.sidebarSelection = .remote(name)
@@ -1130,7 +1138,7 @@ struct AppModelTests {
 
         // Süren aktarım, "Sürsünler": aktarım biter, bağlantı ancak sonra kapanır.
         #expect(await browse("ftp"))
-        throttle(400)
+        await throttle(400)
         model.download([try #require(model.browser?.entries.first { $0.name == "buyuk.bin" })])
         #expect(await waitUntil(model) { model.transfers.contains { $0.name == "buyuk.bin" && $0.status == .downloading } })
         let kept = try #require(model.transfers.first { $0.name == "buyuk.bin" }?.id)
@@ -1143,14 +1151,14 @@ struct AppModelTests {
         #expect(await waitUntil(model, timeout: 10) { model.browser == nil && model.pendingDisconnects.contains("ftp") })
         #expect(model.transfer(kept)?.status == .downloading && open(server, port) >= 1, "aktarım sürerken bağlantı açık kalır")
         #expect(model.openSessions.contains("ftp"))
-        throttle(0)
+        await throttle(0)
         #expect(await waitUntil(model, timeout: 60) { model.transfer(kept)?.status == .completed })
         #expect(await waitUntil(model, timeout: 10) { open(server, port) == 0 && !model.pendingDisconnects.contains("ftp") })
         #expect(!model.openSessions.contains("ftp"))
 
         // "Duraklat ve Bağlantıyı Kes": aktarım duraklatılır (sonra sürdürülebilir), bağlantı hemen kapanır.
         #expect(await browse("ftp"))
-        throttle(400)
+        await throttle(400)
         model.download([try #require(model.browser?.entries.first { $0.name == "buyuk.bin" })])
         // İlk indirme bitti: aynı ad sorulur, ikisi de tutulur.
         model.resolveSameName(try #require(model.sameNameRequest), choice: .keepBoth)
@@ -1168,7 +1176,7 @@ struct AppModelTests {
         // Bağlantı çoğu zaman hemen kapanır. Aktarım rclone dosyayı açarken duraklatıldıysa rclone o bağlantıyı bırakılmış
         // arka uca sonradan geri koyabilir; o zaman rclone'un boşta kalma süresiyle (1 dk) kapanır.
         #expect(await waitUntil(model, timeout: 90) { open(server, port) == 0 })
-        throttle(0)
+        await throttle(0)
     }
 
     /// Yeni bağlantı türleri yapılandırmaya rclone'un seçenek adlarıyla yazılır (parolalar gizlenir) ve yazılan bölümden

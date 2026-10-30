@@ -279,7 +279,9 @@ struct TransferListAppTests {
         model.open([opened])
         #expect(await waitUntil(model) { model.transfers.contains { $0.engine == .transmission } })
         let transfer = try #require(model.transfers.first { $0.engine == .transmission })
-        #expect(trash.items.map(\.lastPathComponent) == ["açılan.torrent"])
+        // Dosya, ekleme (adların denetimi dahil) bitince taşınır; aktarım listede ondan önce görünür (tam takımın yükünde
+        // denetim sürerken bakılınca Çöp Sepeti boştu, 2026-10-30).
+        #expect(await waitUntil(model) { trash.items.map(\.lastPathComponent) == ["açılan.torrent"] })
         // Zaten listede: dosyası yerinde kalır.
         let again = fixture.root.appendingPathComponent("yine.torrent")
         try torrent.write(to: again)
