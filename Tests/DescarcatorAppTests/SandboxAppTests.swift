@@ -163,6 +163,37 @@ extension AppModelTests {
         #expect(await model.rclone.pid != rclonePID)
     }
 
+    /// rclone'da uçuşta kısa bir rc çağrısı varken (burada hız sınırıyla ~2 sn süren eşzamanlı bir kopya; gerçekte yenilemenin
+    /// kendi çağrıları ya da aynı bekleyen klasörü gören `reconcileSandboxGrants`'in `job/list` yoklaması) istenen yeni klasör
+    /// "rclone meşgul" diye reddedilmez: çağrı bitince rclone o klasörle yeniden başlatılır, süren çağrı kesilmez. Önceden
+    /// tek yoklama hemen false dönüyordu ve iki yönlü eşitlemenin Karşılaştır'ı tam test koşularında böyle başarısız oldu
+    /// (`twoWaySyncNeverDeletesOrOverwritesForGood`).
+    @Test func rcloneFolderAccessWaitsForAShortCallInsteadOfFailing() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let client = try #require(await model.rclone.client)
+        let rclonePID = await model.rclone.pid
+        let payload = Data(repeating: 7, count: 300_000)
+        try payload.write(to: fixture.downloads.appendingPathComponent("kaynak.bin"))
+        _ = try await client.call("core/bwlimit", ["rate": "100k"])
+        let source = fixture.downloads.path
+        let copy = Task {
+            try await client.call("operations/copyfile", ["srcFs": .string(source), "srcRemote": "kaynak.bin", "dstFs": .string(source),
+                                                          "dstRemote": "kopya.bin"], timeout: 60)
+        }
+        let deadline = Date().addingTimeInterval(10)
+        while model.rclone.callsInFlight == 0, Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.rclone.callsInFlight > 0, "the copy is in flight")
+        let folder = fixture.root.appendingPathComponent("yeni klasör", isDirectory: true)
+        #expect(await model.prepareFolderAccess(folder, for: .rclone))
+        #expect(model.activeSandboxes[.rclone]?.allowsWriting(into: folder) == true)
+        _ = try await copy.value
+        #expect(try Data(contentsOf: fixture.downloads.appendingPathComponent("kopya.bin")) == payload, "süren çağrı kesilmedi")
+        #expect(await model.rclone.pid != rclonePID, "rclone klasörle yeniden başlatıldı")
+    }
+
     /// `sandbox-exec` yoksa motorlar sessizce kum havuzu olmadan çalıştırılmaz: başlamazlar ve tek bir uyarı kum havuzu
     /// olmadan çalıştırmayı önerir. Kullanıcı seçince çalışırlar; Ayarlar'dan kum havuzu yeniden açılabilir.
     @Test func aMissingSandboxIsReportedAndRunningWithoutItIsTheUsersChoice() async throws {

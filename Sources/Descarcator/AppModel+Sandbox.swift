@@ -146,6 +146,13 @@ extension AppModel {
 
     /// Motor bu klasöre şimdi yazabilir mi; değilse ve motor boştaysa onu bu klasöre izinle hemen yeniden başlatır.
     /// - Returns: false: aktarım beklemeli (motor meşgul; boşalınca `reconcileSandboxGrants` yeniden başlatır).
+    ///
+    /// rclone uçuşta bir rc çağrısı varken boş sayılmaz; yenilemenin kendi kısa çağrıları da sayılır (aynı bekleyen klasörü
+    /// gören `reconcileSandboxGrants`'in `job/list` yoklaması da: iki yoklama aynı anda birbirini "meşgul" görür). Veri
+    /// taşıyan aktarım ya da bağlantı kurulumu yoksa böyle bir çağrı kısa sürer: motor `folderAccessIdleAttempts` kez (100 ms
+    /// arayla) yeniden yoklanır, başkasının başlattığı yeniden başlatma beklenir. Önceden tek yoklama yanlış zamana denk
+    /// gelince iki yönlü eşitlemenin Karşılaştır'ı "rclone şu anda aktarım yapıyor" diye başarısız oluyordu (tam test
+    /// koşularında `twoWaySyncNeverDeletesOrOverwritesForGood`; `rcloneFolderAccessWaitsForAShortCallInsteadOfFailing`).
     func prepareFolderAccess(_ folder: URL, for kind: EngineKind) async -> Bool {
         // Kum havuzu için süren bir yeniden başlatma beklenir (motor birkaç saniyede yeniden açılır).
         for _ in 0..<300 where sandboxRestarts.contains(kind) { try? await Task.sleep(for: .milliseconds(100)) }
@@ -159,10 +166,23 @@ extension AppModel {
         }
         if active.allowsWriting(into: folder) { return true }
         pendingFolderGrants[kind, default: []].insert(folder.standardizedFileURL.path)
-        guard !sandboxRestarts.contains(kind), await engineIsIdle(kind) else { return false }
-        await restartForSandbox(kind, reason: "a new folder needs sandbox access", detail: folder.path)
+        for attempt in 1...Self.folderAccessIdleAttempts {
+            if sandboxRestarts.contains(kind) { break }
+            if await engineIsIdle(kind) {
+                await restartForSandbox(kind, reason: "a new folder needs sandbox access", detail: folder.path)
+                break
+            }
+            // Veri taşıyan bir aktarım uzun sürer: yeniden yoklamak yalnızca bekletirdi (aria2 ve Transmission'da hep böyledir).
+            guard attempt < Self.folderAccessIdleAttempts, !engineMovesData(kind) else { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        // Yenilemenin başlattığı yeniden başlatma bu klasörü de kapsar (bekleyen izinlerdedir).
+        for _ in 0..<300 where sandboxRestarts.contains(kind) { try? await Task.sleep(for: .milliseconds(100)) }
         return activeSandboxes[kind]?.allowsWriting(into: folder) ?? engineStates[kind]?.isRunning == true
     }
+
+    /// `prepareFolderAccess`'in motoru yoklama sayısı (100 ms arayla, en çok 5 sn): yalnızca veri taşıyan aktarım yokken.
+    static let folderAccessIdleAttempts = 50
 
     /// Kum havuzu motorun şu an gereken klasörlerini kapsıyor mu; kapsamıyorsa ve motor boştaysa yeniden başlatır, sonra
     /// bekleyen aktarımları başlatır. Her yenilemede çağrılır.
@@ -198,15 +218,18 @@ extension AppModel {
 
     /// Motor boşta mı: yeniden başlatma hiçbir aktarımı kesmez.
     func engineIsIdle(_ kind: EngineKind) async -> Bool {
+        guard !engineMovesData(kind) else { return false }
+        return kind == .rclone ? await rclone.isIdle() : true
+    }
+
+    /// Motorun veri taşıyan bir aktarımı (rclone'da bağlantı kurulumu da) var mı; rclone'un rc çağrıları ve işleri sayılmaz.
+    func engineMovesData(_ kind: EngineKind) -> Bool {
         let moving: Set<TransferStatus> = [.downloading, .uploading, .checking, .fetchingMetadata]
         switch kind {
         case .aria2, .transmission:
-            return !transfers.contains { $0.engine == kind && moving.contains($0.status) }
+            return transfers.contains { $0.engine == kind && moving.contains($0.status) }
         case .rclone:
-            guard remoteSetup == nil, !records.values.contains(where: { $0.id.engine == .rclone && moving.contains($0.status) }) else {
-                return false
-            }
-            return await rclone.isIdle()
+            return remoteSetup != nil || records.values.contains { $0.id.engine == .rclone && moving.contains($0.status) }
         }
     }
 
