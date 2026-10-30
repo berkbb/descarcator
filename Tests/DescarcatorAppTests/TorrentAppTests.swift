@@ -71,8 +71,9 @@ struct TorrentAppTests {
             model.torrentDetails[id]?.files.map(\.isWanted) == [true, false] && model.torrentDetails[id]?.files.first?.priority == .low
         }
         #expect(applied)
-        let daemon = TransmissionMapper.detail(from: try #require(try await client.torrents(fields: TransmissionClient.detailFields,
-                                                                                             hashes: [hash]).first))
+        let daemon = try await Self.daemonDetail(client, hash) {
+            $0.files.map(\.isWanted) == [true, false] && $0.files.map(\.priority) == [.low, .normal]
+        }
         #expect(daemon.files.map(\.isWanted) == [true, false] && daemon.files.map(\.priority) == [.low, .normal])
 
         // Son seçili dosya: değişmez, daemon'a hiçbir şey gönderilmez.
@@ -92,9 +93,20 @@ struct TorrentAppTests {
         #expect(model.torrentDetails[id]?.options?.uploadLimitKB == 1, "hemen gösterilir")
         options.uploadLimitKB = 1
         #expect(await waitUntil(model) { model.torrentDetails[id]?.options == options })
-        let stored = TransmissionMapper.detail(from: try #require(try await client.torrents(fields: TransmissionClient.detailFields,
-                                                                                             hashes: [hash]).first))
+        let stored = try await Self.daemonDetail(client, hash) { $0.options == options }
         #expect(stored.options == options)
+    }
+
+    /// Daemon'un bildirdiği ayrıntı, koşul tutana dek (en çok 30 sn) yeniden okunur; sonra son okuma döner ve test onu
+    /// denetler. Model dosya, öncelik ve ayar değişikliklerini hemen gösterir, `torrent-set` ardından bir görevde gider:
+    /// modeli beklemek hemen doğrudur ve daemon okuması o çağrıyı yük altında geçebiliyordu (madde 74, 2026-10-30).
+    static func daemonDetail(_ client: TransmissionClient, _ hash: String,
+                             until condition: (TorrentDetail) -> Bool) async throws -> TorrentDetail {
+        func read() async throws -> TorrentDetail? {
+            try await client.torrents(fields: TransmissionClient.detailFields, hashes: [hash]).first.map(TransmissionMapper.detail(from:))
+        }
+        _ = await TorrentQueueAppTests.eventually(timeout: 30) { (try? await read()).map(condition) ?? false }
+        return try #require(try await read())
     }
 
     /// Ekleme penceresi (madde 23): Finder'dan açılan .torrent pencerede gösterilir; kum havuzunun dışındaki yeni bir
