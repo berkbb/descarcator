@@ -25,7 +25,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent, \.standardErrorContent]) {
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + QuickLookPanelHarness.watchdog) { _exit(97) }
             let code = await QuickLookPanelHarness.onMainRunLoop { QuickLookPanelHarness.runTransferList() }
             QuickLookPanelHarness.finished(code)
         }
@@ -39,7 +39,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent, \.standardErrorContent]) {
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + QuickLookPanelHarness.watchdog) { _exit(97) }
             let code = await QuickLookPanelHarness.onMainRunLoop { QuickLookPanelHarness.runBrowser() }
             QuickLookPanelHarness.finished(code)
         }
@@ -53,20 +53,32 @@ enum QuickLookPanelHarness {
     static let browserTest = "rapidQuickLookTogglesInTheBrowserNeverCrash"
     static let started = Date()
 
-    /// Son adıma dek koşan alt süreç bunu yazar: alt sürecin ana döngüsü durdurulursa süreç yarıda `exit(0)` ile biter
-    /// (`onMainRunLoop`); başarı yalnızca bu satırla sayılır.
-    nonisolated static let endMarker = "descarcator-quicklook-panel-test-finished"
+    /// Sonuç çıkış koduyla bildirilmez (`#expect(processExitsWith:)` başarısız olunca sonucu `nil` döndürür, alt sürecin
+    /// iletisi kaybolur; takip maddesi 145, `AccessibilityAudit.report` gibi): test bitince alt süreç sapmayı (`findingMarker`
+    /// satırı) ve bitiş satırını kodla yazar ve 0 ile çıkar; çökme ve bekçi (97) çıkış durumunu yine bozar. Alt sürecin ana
+    /// döngüsü durdurulursa süreç yarıda `exit(0)` ile biter (`onMainRunLoop`): bitiş satırı yoksa test başarısızdır.
+    /// Alt sürecin bekçisi: tek başına 12 ve 17-20 sn süren testler (her adım bir pencere güncellemesi) tam takım yükü
+    /// altında birkaç kat uzar; düzen testlerinin 60 sn'si yerine 120 sn (yalnızca bir askıda kalmayı yakalar).
+    nonisolated static let watchdog: DispatchTimeInterval = .seconds(120)
+    nonisolated static let endMarker = "descarcator-quicklook-panel-test-finished "
+    nonisolated static let findingMarker = "descarcator-quicklook-panel-test-finding "
 
     nonisolated static func finished(_ code: Int32) -> Never {
-        if code == 0 { FileHandle.standardOutput.write(Data("\(endMarker)\n".utf8)) }
-        exit(code)
+        FileHandle.standardOutput.write(Data("\(endMarker)\(code)\n".utf8))
+        exit(0)
     }
 
     nonisolated static func check(_ result: ExitTest.Result?, sourceLocation: SourceLocation = #_sourceLocation) {
-        NetworkLayoutTests.report(result)
-        guard let result, result.exitStatus == .exitCode(0) else { return }
-        #expect(String(decoding: result.standardOutputContent, as: UTF8.self).contains(endMarker),
-                "the child exited with 0 before its last step", sourceLocation: sourceLocation)
+        guard let result else { return }
+        let lines = String(decoding: result.standardOutputContent, as: UTF8.self).split(separator: "\n")
+        guard let end = lines.last(where: { $0.hasPrefix(endMarker) }), let code = Int32(end.dropFirst(endMarker.count)) else {
+            Issue.record("the child exited with 0 before its last step", sourceLocation: sourceLocation)
+            return
+        }
+        let findings = lines.filter { $0.hasPrefix(findingMarker) }.map { $0.dropFirst(findingMarker.count) }
+        if code != 0 || !findings.isEmpty {
+            Issue.record(Comment(rawValue: "exit code \(code): " + findings.joined(separator: "\n")), sourceLocation: sourceLocation)
+        }
     }
 
     // MARK: Günlük ve sapmalar
@@ -86,6 +98,7 @@ enum QuickLookPanelHarness {
         let text = String(format: "seed 0x%016llX, step %d; reproduce: DESCARCATOR_FUZZ_SEED=0x%016llX swift test --filter %@ — ",
                           run.seed, step, run.master, run.test) + message
         note("FAIL \(code): \(text)")
+        FileHandle.standardOutput.write(Data("\(findingMarker)\(text)\n".utf8))
         return QuickLookHarness.fail(code, text)
     }
 
@@ -199,8 +212,9 @@ enum QuickLookPanelHarness {
 
     // MARK: Tuşlar ve tıklamalar
 
-    /// Görünüm › Hızlı Bakış (gerçek `QuickLookCommand`).
+    /// Görünüm › Hızlı Bakış (gerçek `QuickLookCommand`) ve testin modeli.
     static var menuItem: NSMenuItem?
+    static weak var model: AppModel?
 
     /// Boşluk, listede. Panel görünmezken tuş gerçek yoldan gider (`NSApplication.sendEvent`, `QuickLookKeys`, menü
     /// kısayolu). Panel görünürken uygulama tuşları panele verir (`-[NSApplication sendEvent:]` → `QLPreviewPanel.sendEvent`,
@@ -208,8 +222,17 @@ enum QuickLookPanelHarness {
     /// yapılır: menü güncellenir ve öğe etkinse eylemi çalışır (devre dışı öğenin tuşu listenin `onKeyPress`'ine düşer, o
     /// da `canToggleQuickLook` yanlışken bir şey yapmaz).
     static func space(_ window: NSWindow) {
-        // Uygulamada SwiftUI menüsü modeli izler; testin `NSHostingMenu`'sü güncellenince izler (`QuickLookHarness` gibi).
-        menuItem?.menu?.update()
+        // Uygulamada SwiftUI menüsü modeli izler; testin `NSHostingMenu`'sü güncellenince izler (`QuickLookHarness` gibi),
+        // yük altında birkaç döngü turu sonra: menü modele yetişene dek beklenir (en çok 0,5 sn).
+        if let item = menuItem, let menu = item.menu {
+            menu.update()
+            if let model {
+                for _ in 0..<50 where item.isEnabled != model.canToggleQuickLook {
+                    pause(10)
+                    menu.update()
+                }
+            }
+        }
         guard let panel, panel.isVisible, let item = menuItem, let menu = item.menu else {
             NSApplication.shared.sendEvent(QuickLookHarness.space(window))
             return
@@ -292,6 +315,7 @@ enum QuickLookPanelHarness {
             QuickLookKeys.install()
             defer { QuickLookKeys.uninstall() }
             menuItem = QuickLookHarness.installMenu(model: model, settings: settings)
+            Self.model = model
             guard menuItem != nil else { return fail(run, step: 0, 3, "no menu item") }
             hidePanel()
             guard let table = focusList(window) else { return fail(run, step: 0, 4, "transfer list not focused") }
@@ -300,8 +324,13 @@ enum QuickLookPanelHarness {
             var step = 0
             /// Panel modelin istediğini gösteriyor mu (kısa bir beklemeden sonra: SwiftUI bir sonraki turda uygular).
             @MainActor func matches(_ code: Int32, _ what: String) -> Int32? {
-                pause(60)
-                guard let problem = mismatch(model) else { return nil }
+                // SwiftUI uygular bir sonraki güncellemede; yük altında birkaç tur sürebilir (en çok 3 sn).
+                var problem = mismatch(model)
+                for _ in 0..<150 where problem != nil {
+                    pause(20)
+                    problem = mismatch(model)
+                }
+                guard let problem else { return nil }
                 return expect(false, run, step: step, code, "\(what): \(problem)")
             }
 
@@ -342,7 +371,7 @@ enum QuickLookPanelHarness {
             for index in 1..<shown.count {
                 step += 1
                 rightArrow(panel)
-                pause(80)
+                for _ in 0..<100 where model.transferPreviewURL != shown[index] { pause(20) }
                 note("after arrow \(index): model \(model.transferPreviewURL?.lastPathComponent ?? "nil") \(panelState())")
                 if let code = expect(model.transferPreviewURL == shown[index], run, step: step, 13,
                                      "arrow \(index): preview \(String(describing: model.transferPreviewURL)) \(panelState())") {
@@ -481,6 +510,7 @@ enum QuickLookPanelHarness {
             QuickLookKeys.install()
             defer { QuickLookKeys.uninstall() }
             menuItem = QuickLookHarness.installMenu(model: model, settings: settings)
+            Self.model = model
             guard menuItem != nil else { return fail(run, step: 0, 3, "no menu item") }
             hidePanel()
             // İndirme yerine: kısa ve değişen bir beklemeden sonra önbelleğe geçici bir dosya yazılır.
@@ -505,20 +535,25 @@ enum QuickLookPanelHarness {
                 ((try? FileManager.default.contentsOfDirectory(atPath: model.quickLookDirectory.path)) ?? []).sorted()
             }
             @MainActor func isOpen() -> Bool { model.quickLookURL != nil || model.quickLookLoading != nil }
-            /// İndirme bitene ya da duruncaya dek bekler (en çok 1 sn).
+            /// İndirme bitene ya da duruncaya dek bekler (en çok 5 sn; yük altında).
             @MainActor func settled() -> Bool {
-                for _ in 0..<40 where model.quickLookLoading != nil { pause(25) }
+                for _ in 0..<200 where model.quickLookLoading != nil { pause(25) }
                 return model.quickLookLoading == nil
             }
             /// Durdurulan indirmeler klasörlerini kendileri siler, görev durunca (`quickLook(_:)`'un `catch`'i): Boşluk'tan
-            /// sonra bir an kalabilirler (2026-10-30'da ölçüldü: son iki çiftin klasörleri). En çok 2 sn beklenir.
+            /// sonra bir an kalabilirler (2026-10-30'da ölçüldü: son iki çiftin klasörleri). En çok 5 sn beklenir.
             @MainActor func cacheEmptied() -> Bool {
-                for _ in 0..<80 where !cached().isEmpty { pause(25) }
+                for _ in 0..<200 where !cached().isEmpty { pause(25) }
                 return cached().isEmpty
             }
             @MainActor func matches(_ code: Int32, _ what: String) -> Int32? {
-                pause(60)
-                guard let problem = mismatch(model) else { return nil }
+                // SwiftUI uygular bir sonraki güncellemede; yük altında birkaç tur sürebilir (en çok 3 sn).
+                var problem = mismatch(model)
+                for _ in 0..<150 where problem != nil {
+                    pause(20)
+                    problem = mismatch(model)
+                }
+                guard let problem else { return nil }
                 return expect(false, run, step: step, code, "\(what): \(problem)")
             }
             /// Önizleme kapalı, indirme yok, önbellek boş ve panel kapalı.
@@ -559,7 +594,7 @@ enum QuickLookPanelHarness {
             // 2. İndirme bitince açılır; panelin Boşluk'u kapatır ve önbellek silinir.
             step += 1
             space(window)
-            for _ in 0..<40 where model.quickLookURL == nil { pause(25) }
+            for _ in 0..<200 where model.quickLookURL == nil { pause(25) }
             if let code = expect(model.quickLookURL?.lastPathComponent == entries[0].name, run, step: step, 22,
                                  "did not open: \(String(describing: model.quickLookURL)) \(panelState())") {
                 return code
@@ -586,7 +621,7 @@ enum QuickLookPanelHarness {
             select(entries[1])
             space(window)
             space(window)
-            for _ in 0..<40 where model.quickLookURL == nil { pause(25) }
+            for _ in 0..<200 where model.quickLookURL == nil { pause(25) }
             if let code = expect(model.quickLookURL?.lastPathComponent == entries[1].name && cached().count == 1, run, step: step, 24,
                                  "selection change: \(String(describing: model.quickLookURL)) cache \(cached())") {
                 return code
@@ -613,7 +648,7 @@ enum QuickLookPanelHarness {
             step += 1
             select(entries[0])
             space(window)
-            for _ in 0..<40 where model.quickLookURL == nil { pause(25) }
+            for _ in 0..<200 where model.quickLookURL == nil { pause(25) }
             showTransfers(model, window)
             if let code = closedAndClean(26, "transfers shown") { return code }
             guard focusList(window) != nil else { return fail(run, step: step, 26, "transfer list not focused") }
@@ -629,7 +664,7 @@ enum QuickLookPanelHarness {
             guard let browserTable = focusList(window) else { return fail(run, step: step, 26, "browser not focused again") }
             if model.browserSelection != [entries[0].id] { click(browserTable, row: 1) }
             space(window)
-            for _ in 0..<40 where model.quickLookURL == nil { pause(25) }
+            for _ in 0..<200 where model.quickLookURL == nil { pause(25) }
             if let code = expect(model.quickLookURL?.lastPathComponent == entries[0].name, run, step: step, 26,
                                  "browser preview after switching back: \(String(describing: model.quickLookURL))") {
                 return code
