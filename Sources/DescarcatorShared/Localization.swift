@@ -247,9 +247,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case moveNoFolders, toastMoved, toastDuplicated
     // Aynı ad ve indirme yeri
     case browserDownloadTo, browserDownloadAs, openAfterDownload, openAfterRisky, sameNameTitle
-    case sameNameDownloadSubtitle, sameNameUploadSubtitle, sameNameMore, sameNameKeepBoth, sameNameSkip
-    case sameNameResume, sameNameReplaceLocal, sameNameReplaceRemote, sameNameReplaceRemoteUnkept, sameNameContinue
-    case sameNameReplaceButton, sameNameConfirmTitle, toastSkipped
+    case sameNameDownloadSubtitle, sameNameUploadSubtitle, sameNameMore, sameNameOnServer, sameNameCaseNote
+    case sameNameKeepBoth, sameNameSkip, sameNameResume, sameNameReplaceLocal, sameNameReplaceRemote
+    case sameNameReplaceRemoteUnkept, sameNameContinue, sameNameReplaceButton, sameNameConfirmTitle, toastSkipped
     // Finder birimleri, oturum açınca başlatma ve geçmiş
     case sidebarVolumes, sidebarRecent, volumeMount, volumeMountHelp, volumeUnmount, volumeUnmountHelp
     case volumeMountedHelp, volumeMounting, volumeUnmounting, volumeWaiting, volumePendingHelp, volumeFailingHelp

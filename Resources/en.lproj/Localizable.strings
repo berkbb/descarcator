@@ -736,6 +736,8 @@
 "sameNameDownloadSubtitle" = "Items with the same name in the download folder: %ld";
 "sameNameUploadSubtitle" = "Items with the same name in the folder on the server: %ld";
 "sameNameMore" = "…and %ld more";
+"sameNameOnServer" = "%1$@ (on the server: “%2$@”)";
+"sameNameCaseNote" = "This server does not tell upper and lower case apart, or that is not known: an item whose name differs only in case counts as the item on the server.";
 "sameNameKeepBoth" = "Keep both: the incoming item is saved under a new name (“name 2”)";
 "sameNameSkip" = "Skip: items with the same name are not transferred";
 "sameNameResume" = "Resume: in folders only missing files are transferred; existing files are left as they are";

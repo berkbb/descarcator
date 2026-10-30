@@ -375,6 +375,20 @@ final class AppModel {
     private(set) var openSessions: Set<String> = []
     /// Bağlantıların rclone özellikleri (`operations/fsinfo`; ör. `PublicLink`), tarayıcıda açılınca bir kez okunur.
     private(set) var remoteFeatures: [String: Set<String>] = [:]
+    /// Sunucuların adları nasıl karşılaştırdığı (`operations/fsinfo` `CaseInsensitive`, madde 136): yüklemeler sunucudaki
+    /// adlarla buna göre karşılaştırılır. Okunamayan ya da henüz okunmamış bağlantı ayrımsız sayılır (`uploadNamesIgnoreCase`).
+    /// Yapılandırmada bir bölüm değişince hepsi unutulur (alias gibi bağlantılar başkalarına bağlıdır).
+    @ObservationIgnored private(set) var remoteNameCases: [String: RemoteNameCase] = [:]
+    /// `config/dump` bölümlerinin son parmak izleri (`refreshRemotes`); nil: henüz okunmadı.
+    @ObservationIgnored private var remoteConfigFingerprints: [String: Int]?
+    /// Ad kuralları her unutuluşta artar: unutulmadan önce başlamış bir okuma eski yanıtı yazmaz.
+    @ObservationIgnored private var remoteNameCaseGeneration = 0
+    /// Özellikleri okunamayan bağlantılar (uygulama günlüğüne bir kez yazılır).
+    @ObservationIgnored private var featureReadFailures: Set<String> = []
+    /// Bağlantının özelliklerini okur (testler başarısız ya da sahte bir yanıt verir).
+    @ObservationIgnored var readFeatures: (RcloneClient, RemoteConnection) async throws -> RemoteFeatureSet = { client, remote in
+        try await client.featureSet(remote)
+    }
     var shareLinkRequest: ShareLinkRequest?
     /// Önceki sürümler sayfası.
     var versionsRequest: VersionsRequest?
@@ -2354,6 +2368,37 @@ final class AppModel {
 
     func featuresForPreview(_ remote: String, _ features: Set<String>) { remoteFeatures[remote] = features }
 
+    /// Bağlantının özelliklerini ve ad kuralını bir kez okur (tarayıcı listelediğinde; başarısız okuma bir sonraki
+    /// listelemede yeniden denenir). Okunamazsa yüklemeler sunucudaki adları büyük küçük harf ayrımsız karşılaştırır.
+    private func loadRemoteFeatures(_ remote: RemoteConnection, client: RcloneClient) async {
+        guard remoteFeatures[remote.name] == nil || remoteNameCases[remote.name] == nil else { return }
+        let generation = remoteNameCaseGeneration
+        do {
+            let features = try await readFeatures(client, remote)
+            remoteFeatures[remote.name] = features.enabled
+            featureReadFailures.remove(remote.name)
+            guard generation == remoteNameCaseGeneration else { return }
+            remoteNameCases[remote.name] = features.nameCase
+            if features.nameCase == .unreported {
+                appLog.info(.remote, "rclone did not report whether a server tells upper and lower case apart; uploads treat it as one that does not")
+            }
+        } catch {
+            // Her listelemede yeniden denenir; günlüğe bir kez yazılır.
+            guard featureReadFailures.insert(remote.name).inserted else { return }
+            let (kind, detail) = AppLog.describe(error)
+            appLog.warning(.remote, "Could not read a server's features (\(kind)); uploads treat its names as case-insensitive", detail: detail)
+        }
+    }
+
+    /// Yüklemeler bu bağlantıda sunucudaki adları büyük küçük harf ayrımsız karşılaştırır (madde 136): rclone açıkça
+    /// ayrımlı demedikçe (`CaseInsensitive: false`) evet.
+    func uploadNamesIgnoreCase(on remote: RemoteConnection) -> Bool {
+        remoteNameCases[remote.name]?.ignoresCase ?? true
+    }
+
+    /// Testler ve ekran dışı çizim için.
+    func nameCaseForPreview(_ remote: String, _ nameCase: RemoteNameCase?) { remoteNameCases[remote] = nameCase }
+
     /// Kenar çubuğunda seçili bağlantının adı.
     var selectedRemoteName: String? {
         if case .remote(let name) = sidebarSelection { return name }
@@ -2375,9 +2420,16 @@ final class AppModel {
     func refreshRemotes() async {
         guard let client = await rclone.client else { return }
         var pathsChanged = false
-        if let (list, paths) = try? await client.remotesAndPaths(home: FileManager.default.homeDirectoryForCurrentUser) {
+        if let (list, paths, fingerprints) = try? await client.remotesAndPaths(home: FileManager.default.homeDirectoryForCurrentUser) {
             // Yapılandırma kum havuzunun kapsamadığı bir yerel klasör ya da anahtar dosyası adlandırıyor olabilir.
             pathsChanged = rcloneConfigPathsChanged(paths)
+            // Bir bölüm eklendi, silindi ya da değişti (ör. alias başka bir yere gösteriyor): sunucuların ad kuralları
+            // yeniden okunur (madde 136); o zamana dek yüklemeler adları ayrımsız karşılaştırır.
+            if remoteConfigFingerprints != fingerprints {
+                remoteConfigFingerprints = fingerprints
+                remoteNameCases = [:]
+                remoteNameCaseGeneration += 1
+            }
             // Kurulumu süren yeni bağlantı gizlenir; yeniden oturum açılan bağlantı listede kalır.
             let settingUp = remoteSetup.flatMap { $0.mode == .create ? $0.name : nil }
             let hidden = removingRemotes.union(settingUp.map { [$0] } ?? [])
@@ -2487,9 +2539,7 @@ final class AppModel {
         do {
             let entries = try await listFolder(client, state.remote, state.path)
             touchSession(state.remote.name)
-            if remoteFeatures[state.remote.name] == nil, let features = try? await client.features(state.remote) {
-                remoteFeatures[state.remote.name] = features
-            }
+            await loadRemoteFeatures(state.remote, client: client)
             guard isCurrent() else { return }
             browser?.entries = entries.sorted { lhs, rhs in
                 if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }

@@ -24,6 +24,12 @@ struct SameNameSheet: View {
         return settings.t(settings.keepRemoteVersions ? .sameNameReplaceRemote : .sameNameReplaceRemoteUnkept)
     }
 
+    /// Adı sunucudakinden yalnızca büyük küçük harfle ayrılan öğede sunucudaki ad da gösterilir (madde 136).
+    private func shownName(_ name: String) -> String {
+        guard let server = request.serverNames[name] else { return OpenSafety.visibleName(name) }
+        return settings.t(.sameNameOnServer, OpenSafety.visibleName(name), OpenSafety.visibleName(server))
+    }
+
     private func title(_ choice: SameNameChoice) -> String {
         switch choice {
         case .keepBoth: settings.t(.sameNameKeepBoth)
@@ -50,7 +56,7 @@ struct SameNameSheet: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(Array(request.conflicts.prefix(Self.shownNames).enumerated()), id: \.offset) { _, name in
-                    Text(OpenSafety.visibleName(name))
+                    Text(shownName(name))
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
@@ -63,6 +69,13 @@ struct SameNameSheet: View {
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 8))
+            if !request.serverNames.isEmpty {
+                Text(settings.t(.sameNameCaseNote))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("descarcator.sameName.caseNote")
+            }
             Picker(settings.t(.sameNameTitle), selection: $choice) {
                 ForEach(choices) { option in
                     // Sayfanın genişliği sabittir (520): sarılan seçeneklerin yüksekliği genişliğe geri beslenemez.

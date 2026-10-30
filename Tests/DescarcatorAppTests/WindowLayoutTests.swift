@@ -1350,7 +1350,9 @@ enum WindowLayoutHarness {
             model.moveRequest = MoveRequest(remote: remote, entries: [file, file], startPath: "public_html/assets/images/2026", preview: folders)
         case .sameName:
             let names = (0..<10).map { "a rather long theme template file name number \($0).php" }
-            model.sameNameRequest = SameNameRequest(direction: .upload, remote: remote, folder: "public_html", conflicts: names, foldersConflict: true)
+            // Madde 136: adı yalnızca büyük küçük harfle ayrılanlar sunucudaki adla ve açıklamayla gösterilir.
+            model.sameNameRequest = SameNameRequest(direction: .upload, remote: remote, folder: "public_html", conflicts: names, foldersConflict: true,
+                                                    serverNames: [names[0]: names[0].uppercased(), names[1]: names[1].capitalized])
         default:
             break
         }

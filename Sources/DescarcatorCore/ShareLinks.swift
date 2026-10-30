@@ -56,12 +56,6 @@ public struct RemoteShareLink: Equatable, Sendable {
 }
 
 extension RcloneClient {
-    /// Arka ucun desteklediği özellikler (`operations/fsinfo` → `Features` içinde `true` olanlar, ör. `PublicLink`).
-    public func features(_ remote: RemoteConnection) async throws -> Set<String> {
-        let features = try await call("operations/fsinfo", ["fs": .string(remote.fs)], timeout: 60)["Features"]?.object ?? [:]
-        return Set(features.compactMap { $0.value.bool == true ? $0.key : nil })
-    }
-
     /// Öğenin paylaşım bağlantısı (`operations/publiclink`). Süre yalnızca imzalı bağlantı veren arka uçlara gönderilir.
     public func publicLink(_ remote: RemoteConnection, path: String, expire: ShareLinkExpiry?) async throws -> RemoteShareLink {
         var parameters: [String: JSONValue] = ["fs": .string(remote.fs), "remote": .string(RemotePath.normalized(path))]

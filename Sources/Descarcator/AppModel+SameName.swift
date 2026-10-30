@@ -43,6 +43,11 @@ struct SameNameRequest: Identifiable {
     let conflicts: [String]
     /// Aynı adlı öğelerden biri iki tarafta da klasör: "Sürdür" anlamlıdır.
     let foldersConflict: Bool
+    /// Yüklemede adı sunucudakinden yalnızca büyük küçük harfle ayrılan öğeler: yüklenen ad → sunucudaki ad (madde 136;
+    /// sayfa ikisini de gösterir).
+    var serverNames: [String: String] = [:]
+    /// Yüklemede sunucudaki adlar büyük küçük harf ayrımsız karşılaştırıldı (madde 136): seçim de aynı kuralla uygulanır.
+    var ignoresCase = true
 }
 
 /// İndirme ve yüklemelerde aynı adlı öğeler (madde 39), "Şuraya İndir…", "Farklı İndir…" ve "İndirince aç" (madde 38).
@@ -95,7 +100,8 @@ extension AppModel {
             startDownloads(request.entries, from: request.remote, to: directory, ruleFolders: request.ruleFolders, choice: choice,
                            openWhenDone: request.openWhenDone)
         case .upload:
-            startUploads(request.items, to: request.remote, folder: request.folder, existing: request.existing, choice: choice)
+            startUploads(request.items, to: request.remote, folder: request.folder, existing: request.existing, choice: choice,
+                         ignoringCase: request.ignoresCase)
         }
     }
 
@@ -185,7 +191,9 @@ extension AppModel {
 
     // MARK: Yükleme
 
-    /// Yerel öğeleri tarayıcıdaki klasöre yükler. Uzak klasörde aynı adlı öğe varsa ne yapılacağı sorulur.
+    /// Yerel öğeleri tarayıcıdaki klasöre yükler. Uzak klasörde aynı adlı öğe varsa ne yapılacağı sorulur. Sunucu büyük küçük
+    /// harfi ayırmıyorsa (ya da bu bilinmiyorsa) adı yalnızca harfleriyle ayrılan öğe de aynı adlıdır (madde 136): rclone
+    /// "Rapor.pdf"i yüklerken sunucudaki "rapor.pdf"nin içeriğini değiştirir, "klasor" sunucudaki "Klasor"a yazılır.
     func requestUpload(_ urls: [URL]) {
         guard let state = browser else { return }
         var items = urls.filter(\.isFileURL)
@@ -198,22 +206,30 @@ extension AppModel {
                                                   OpenSafety.visibleName(first.folder)))
         }
         guard !items.isEmpty else { return }
-        let existing = Dictionary(state.entries.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        let ignoresCase = uploadNamesIgnoreCase(on: state.remote)
+        let server = RemoteNameIndex(state.entries, ignoringCase: ignoresCase)
         // Sayfa yalnızca gerçekten sunucudakiyle karşılaşacak öğeleri sorar (madde 86): bu yüklemede aynı adı taşıyan sonraki
         // öğeler ve bitmemiş bir yüklemenin adını taşıyanlar her seçimde yeni ad alır (`startUploads`), sorulmaz.
         var reserved = pendingUploadNames(on: state.remote, folder: state.path)
         let conflicting = items.filter { item in
             let key = UniqueName.caseFolded(item.lastPathComponent)
-            return reserved.insert(key).inserted && existing[item.lastPathComponent] != nil
+            return reserved.insert(key).inserted && server.entry(named: item.lastPathComponent) != nil
         }
         guard !conflicting.isEmpty else {
-            startUploads(items, to: state.remote, folder: state.path, existing: state.entries, choice: .keepBoth)
+            startUploads(items, to: state.remote, folder: state.path, existing: state.entries, choice: .keepBoth, ignoringCase: ignoresCase)
             return
+        }
+        var serverNames: [String: String] = [:]
+        for item in conflicting {
+            if let current = server.entry(named: item.lastPathComponent), current.name != item.lastPathComponent {
+                serverNames[item.lastPathComponent] = current.name
+            }
         }
         sameNameRequest = SameNameRequest(
             direction: .upload, remote: state.remote, items: items, folder: state.path, existing: state.entries,
             conflicts: conflicting.map(\.lastPathComponent),
-            foldersConflict: conflicting.contains { Self.isLocalDirectory($0) && existing[$0.lastPathComponent]?.isDirectory == true })
+            foldersConflict: conflicting.contains { Self.isLocalDirectory($0) && server.entry(named: $0.lastPathComponent)?.isDirectory == true },
+            serverNames: serverNames, ignoresCase: ignoresCase)
     }
 
     /// Bitmemiş (sırada, yüklenen, duraklatılan, diski bekleyen ya da hata veren) yüklemelerin bu uzak klasörde hedeflediği
@@ -233,10 +249,14 @@ extension AppModel {
         return names
     }
 
-    private func startUploads(_ items: [URL], to remote: RemoteConnection, folder: String, existing: [RemoteEntry], choice: SameNameChoice) {
-        let byName = Dictionary(existing.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        // Yeni ad ne sunucudaki adları ne bu yüklemedeki öğelerin kendi adlarını kullanır.
-        var taken = Set(byName.keys).union(items.map(\.lastPathComponent))
+    /// - Parameter ignoringCase: Sunucudaki adlarla karşılaştırma büyük küçük harf ayrımsız (madde 136). Sunucudaki öğe
+    ///   adı yalnızca harfleriyle ayrılarak karşılanırsa yerine koyma ve sürdürme sunucudaki adı hedefler: rclone var olan
+    ///   öğeyi her arka uçta tam adıyla bulur, önceki sürümü saklar ve ad sunucudaki gibi kalır.
+    private func startUploads(_ items: [URL], to remote: RemoteConnection, folder: String, existing: [RemoteEntry], choice: SameNameChoice,
+                              ignoringCase: Bool) {
+        let server = RemoteNameIndex(existing, ignoringCase: ignoringCase)
+        // Yeni ad ne sunucudaki adları ne bu yüklemedeki öğelerin kendi adlarını kullanır (büyük küçük harf ayrımsız).
+        var taken = server.names.union(items.map(\.lastPathComponent))
         // Hedeflenen adlar (madde 86): bitmemiş yüklemelerinki ve bu yüklemede öncekilere verilenler. Aynı adı taşıyan sonraki
         // öğe, sunucudaki adlar için seçilen ne olursa olsun yeni bir adla yüklenir ("rapor 2.pdf", "Klasör 2"): hiçbir yükleme
         // bir başkasının üzerine yazmaz ya da onunla birleşmez.
@@ -254,7 +274,7 @@ extension AppModel {
                 target = UniqueName.free(name, taken: taken.union(targeted), ignoringCase: true)
                 spec = RcloneSpec.upload(item, isDirectory: isDirectory, to: remote, folder: folder, name: target)
                 renamed.append((name, target))
-            } else if let current = byName[name] {
+            } else if let current = server.entry(named: name) {
                 switch choice {
                 case .keepBoth:
                     target = UniqueName.free(name, taken: taken.union(targeted), ignoringCase: true)
@@ -267,6 +287,10 @@ extension AppModel {
                         skipped += 1
                         continue
                     }
+                    if current.name != name {
+                        target = current.name
+                        spec = RcloneSpec.upload(item, isDirectory: isDirectory, to: remote, folder: folder, name: target)
+                    }
                     spec.onlyMissing = true
                 case .replace:
                     // Bir klasör dosyanın (ya da dosya klasörün) yerine konmaz.
@@ -274,8 +298,12 @@ extension AppModel {
                         skipped += 1
                         continue
                     }
+                    if current.name != name {
+                        target = current.name
+                        spec = RcloneSpec.upload(item, isDirectory: isDirectory, to: remote, folder: folder, name: target)
+                    }
                     spec.replaces = true
-                    spec.backup = backup(forItem: name, isDirectory: isDirectory, in: folder, on: remote)
+                    spec.backup = backup(forItem: target, isDirectory: isDirectory, in: folder, on: remote)
                 }
             }
             taken.insert(target)

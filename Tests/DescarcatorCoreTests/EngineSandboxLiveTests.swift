@@ -266,7 +266,7 @@ import Testing
         var client = try #require(await service.client)
         await #expect(throws: (any Error).self) { try await client.list(remote, path: "") }
         // Yapılandırmadan çıkan yol istisna olur (uygulama da böyle yapar).
-        let (_, paths) = try await client.remotesAndPaths(home: workspace.url("home"))
+        let paths = try await client.remotesAndPaths(home: workspace.url("home")).paths
         #expect(paths.readable == [key.path])
         await service.stop()
 

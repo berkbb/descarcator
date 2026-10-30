@@ -755,6 +755,61 @@ extension AppModelTests {
         #expect(model.toast?.message == settings.t(.toastUploadAdded, 4), "ikisini de tut seçildi: yeni adlar soruldu")
     }
 
+    /// Madde 136 (model, motorsuz): sunucudaki adlarla karşılaştırma bağlantının ad kuralına göre yapılır. Okunmamış ya da
+    /// rclone'un söylemediği kural ayrımsızdır (sorar); yalnızca `sensitive` iki adı da sorulmadan tutar. Sürdür ve yerine koy
+    /// sunucudaki adı hedefler, ikisini de tut ayrımsız boş ad verir.
+    @Test func serverClashesFollowTheServersNameRule() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        fixture.settings.keepRemoteVersions = true
+        let remote = RemoteConnection(name: "sunucu", type: "alias")
+        let local = fixture.root.appendingPathComponent("yerel", isDirectory: true)
+        try FileManager.default.createDirectory(at: local.appendingPathComponent("klasor"), withIntermediateDirectories: true)
+        let upper = local.appendingPathComponent("Rapor.pdf")
+        try Data("yeni".utf8).write(to: upper)
+        let folder = local.appendingPathComponent("klasor", isDirectory: true)
+        let onServer = [RemoteEntry(path: "rapor.pdf", name: "rapor.pdf", size: 3, modified: nil, isDirectory: false),
+                        RemoteEntry(path: "Klasor", name: "Klasor", size: nil, modified: nil, isDirectory: true)]
+        func ask(_ path: String, _ nameCase: RemoteNameCase?) -> SameNameRequest? {
+            model.nameCaseForPreview(remote.name, nameCase)
+            model.browser = RemoteBrowserState(remote: remote, path: path, entries: onServer)
+            model.requestUpload([upper, folder])
+            return model.sameNameRequest
+        }
+
+        for nameCase: RemoteNameCase? in [nil, .unreported, .insensitive] {
+            let request = try #require(ask("sor", nameCase), "\(String(describing: nameCase))")
+            #expect(request.conflicts == ["Rapor.pdf", "klasor"] && request.foldersConflict && request.ignoresCase)
+            #expect(request.serverNames == ["Rapor.pdf": "rapor.pdf", "klasor": "Klasor"])
+            model.sameNameRequest = nil
+        }
+        #expect(model.transfers.isEmpty)
+
+        // Ayrımlı sunucu: sorulmaz, iki ad da kendi adıyla yüklenir.
+        #expect(ask("ayrimli", .sensitive) == nil)
+        #expect(Self.uploadTargets(model, in: "ayrimli", on: remote) == ["Rapor.pdf", "klasor"])
+
+        // Sürdür: klasör sunucudaki adıyla; dosya atlanır.
+        model.resolveSameName(try #require(ask("surdur", nil)), choice: .resume)
+        #expect(Self.uploadTargets(model, in: "surdur", on: remote) == ["Klasor"])
+        #expect(model.records.values.first { $0.rclone?.dstFs == "sunucu:surdur/Klasor" }?.rclone?.onlyMissing == true)
+
+        // Yerine koy: ikisi de sunucudaki adı hedefler; önceki sürüm o adla saklanır.
+        model.resolveSameName(try #require(ask("yerine", .insensitive)), choice: .replace, replaceConfirmed: true)
+        #expect(Self.uploadTargets(model, in: "yerine", on: remote) == ["Klasor", "rapor.pdf"])
+        let replaced = model.records.values.filter { $0.rclone?.dstFs.hasPrefix("sunucu:yerine") == true }
+        #expect(replaced.allSatisfy { $0.rclone?.replaces == true } && replaced.count == 2)
+        let file = try #require(replaced.first { $0.rclone?.isDirectory == false }?.rclone)
+        #expect(file.backup?.config["BackupDir"] == "sunucu:yerine/.descarcator-versions")
+        let directory = try #require(replaced.first { $0.rclone?.isDirectory == true }?.rclone)
+        #expect(directory.backup?.directory == "sunucu:yerine/.descarcator-versions/Klasor")
+
+        // İkisini de tut: yeni adlar sunucudaki adlarla ayrımsız boştur.
+        model.resolveSameName(try #require(ask("ikisi", .unreported)), choice: .keepBoth)
+        #expect(Self.uploadTargets(model, in: "ikisi", on: remote) == ["Rapor 2.pdf", "klasor 2"])
+    }
+
     /// Madde 86, gerçek rclone ve yerel bir `alias` sunucusuyla (APFS: büyük küçük harf ayrımsız): iki ayrı yerel klasördeki
     /// aynı adlı dosyalar, büyük küçük harfi farklı bir dosya ve aynı adlı iki klasör tek yüklemede; sonra sunucudakiyle
     /// çakışan aynı adlı iki dosya "yerine koy" ile. Sunucudaki her sonuç bayt bayt kendi kaynağıdır.
@@ -811,6 +866,175 @@ extension AppModelTests {
         #expect(try Data(contentsOf: server.appendingPathComponent("rapor 4.pdf")) == fifth)
         #expect(try Data(contentsOf: server.appendingPathComponent("rapor 2.pdf")) == second)
         #expect(try Data(contentsOf: server.appendingPathComponent("Rapor 3.pdf")) == third)
+    }
+
+    /// Madde 136, gerçek rclone ve yerel bir `alias` sunucusuyla (APFS: büyük küçük harf ayrımsız; rclone v1.75.2 `fsinfo`
+    /// `CaseInsensitive: true` der): sunucuda "rapor.pdf" ve "Klasor/not.txt" varken "Rapor.pdf" ve "klasor" yüklenir.
+    /// Düzeltmeden önce soru sorulmadı: rclone "rapor.pdf"nin ve "Klasor/not.txt"nin içeriğini değiştirdi (adlar sunucudaki
+    /// gibi kaldı). Şimdi aynı adlı öğe penceresi sorar: ikisini de tut ayrımsız boş ad verir, sürdür ve yerine koy sunucudaki
+    /// adı hedefler (yerine koyma önceki sürümü ".descarcator-versions"ta saklar), atla hiçbir şey yüklemez.
+    @Test func caseVariantUploadsAreAskedAboutOnCaseInsensitiveServers() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        fixture.settings.keepRemoteVersions = true
+        let model = fixture.model
+        await model.launch()
+        let server = fixture.root.appendingPathComponent("sunucu", isDirectory: true)
+        try FileManager.default.createDirectory(at: server.appendingPathComponent("Klasor"), withIntermediateDirectories: true)
+        try Data("sunucudaki rapor".utf8).write(to: server.appendingPathComponent("rapor.pdf"))
+        try Data("sunucudaki not".utf8).write(to: server.appendingPathComponent("Klasor/not.txt"))
+        let client = try #require(await model.rclone.client)
+        try await client.createRemote(name: "sunucu", type: "alias", parameters: ["remote": server.path])
+        await model.refreshRemotes()
+        model.sidebarSelection = .remote("sunucu")
+        model.selectRemote("sunucu")
+        #expect(await waitUntil(model, timeout: 15) { model.browser?.isLoading == false && model.browser?.entries.count == 2 })
+        let local = fixture.root.appendingPathComponent("yerel", isDirectory: true)
+        try FileManager.default.createDirectory(at: local.appendingPathComponent("klasor"), withIntermediateDirectories: true)
+        let upper = local.appendingPathComponent("Rapor.pdf")
+        try Data("yüklenen rapor".utf8).write(to: upper)
+        try Data("yüklenen not".utf8).write(to: local.appendingPathComponent("klasor/not.txt"))
+        try Data("yeni dosya".utf8).write(to: local.appendingPathComponent("klasor/yeni.txt"))
+        let folder = local.appendingPathComponent("klasor", isDirectory: true)
+        func completedUploads() -> Int { model.transfers.filter { $0.direction == .upload && $0.status == .completed }.count }
+
+        model.requestUpload([upper, folder])
+        if model.sameNameRequest == nil {
+            // Eski davranışın ölçümü: soru sorulmadan yüklendi; sunucudaki öğelerin ne olduğu kaydedilir.
+            _ = await waitUntil(model, timeout: 60) { completedUploads() == 2 }
+            Issue.record("""
+                No same-name question: the server folder holds \(Self.contents(server)), rapor.pdf holds \
+                “\(Self.text(server.appendingPathComponent("rapor.pdf")) ?? "-")”, Klasor/not.txt holds \
+                “\(Self.text(server.appendingPathComponent("Klasor/not.txt")) ?? "-")”
+                """)
+        }
+        var request = try #require(model.sameNameRequest)
+        #expect(model.remoteNameCases["sunucu"] == .insensitive)
+        #expect(request.conflicts == ["Rapor.pdf", "klasor"] && request.foldersConflict && request.ignoresCase)
+        #expect(request.serverNames == ["Rapor.pdf": "rapor.pdf", "klasor": "Klasor"])
+
+        // Atla: hiçbir şey yüklenmez.
+        model.resolveSameName(request, choice: .skip)
+        #expect(model.transfers.isEmpty && model.toast?.message == fixture.settings.t(.toastSkipped, 2))
+
+        // İkisini de tut: yeni adlar sunucudaki adlarla büyük küçük harf ayrımsız da boştur.
+        model.requestUpload([upper, folder])
+        model.resolveSameName(try #require(model.sameNameRequest), choice: .keepBoth)
+        #expect(await waitUntil(model, timeout: 60) { completedUploads() == 2 })
+        #expect(Self.contents(server) == ["Klasor", "Rapor 2.pdf", "klasor 2", "rapor.pdf"])
+        #expect(Self.text(server.appendingPathComponent("rapor.pdf")) == "sunucudaki rapor")
+        #expect(Self.text(server.appendingPathComponent("Rapor 2.pdf")) == "yüklenen rapor")
+        #expect(Self.contents(server.appendingPathComponent("Klasor")) == ["not.txt"])
+        #expect(Self.text(server.appendingPathComponent("Klasor/not.txt")) == "sunucudaki not")
+        #expect(Self.text(server.appendingPathComponent("klasor 2/not.txt")) == "yüklenen not")
+
+        // Sürdür: klasör sunucudaki adıyla ("Klasor") hedeflenir; yalnızca eksik dosya gelir, var olana dokunulmaz.
+        #expect(await waitUntil(model, timeout: 10) { model.browser?.entries.count == 4 })
+        model.requestUpload([folder])
+        request = try #require(model.sameNameRequest)
+        #expect(request.conflicts == ["klasor"] && request.serverNames == ["klasor": "Klasor"])
+        model.resolveSameName(request, choice: .resume)
+        #expect(model.records.values.contains { $0.rclone?.dstFs == "sunucu:Klasor" && $0.rclone?.onlyMissing == true })
+        #expect(await waitUntil(model, timeout: 60) { completedUploads() == 3 })
+        #expect(Self.contents(server.appendingPathComponent("Klasor")) == ["not.txt", "yeni.txt"])
+        #expect(Self.text(server.appendingPathComponent("Klasor/not.txt")) == "sunucudaki not")
+
+        // Yerine koy (onaylı): sunucudaki "rapor.pdf" hedeflenir; önceki sürüm saklanır, ad sunucudaki gibi kalır.
+        model.requestUpload([upper])
+        model.resolveSameName(try #require(model.sameNameRequest), choice: .replace, replaceConfirmed: true)
+        let replacing = try #require(model.records.values.first { $0.rclone?.replaces == true })
+        #expect(replacing.name == "rapor.pdf" && replacing.rclone?.dstRemote == "rapor.pdf" && replacing.localPath == upper.path)
+        #expect(await waitUntil(model, timeout: 60) { completedUploads() == 4 })
+        #expect(Self.text(server.appendingPathComponent("rapor.pdf")) == "yüklenen rapor")
+        #expect(Self.contents(server) == [".descarcator-versions", "Klasor", "Rapor 2.pdf", "klasor 2", "rapor.pdf"])
+        let kept = Self.contents(server.appendingPathComponent(".descarcator-versions"))
+        #expect(kept.count == 1 && kept.allSatisfy { $0.hasPrefix("rapor-v") && $0.hasSuffix(".pdf") })
+        #expect(Self.text(server.appendingPathComponent(".descarcator-versions/\(kept.first ?? "-")")) == "sunucudaki rapor")
+        // Yerel dosyalara dokunulmaz.
+        #expect(Self.text(upper) == "yüklenen rapor" && Self.contents(folder) == ["not.txt", "yeni.txt"])
+    }
+
+    /// Madde 136, gerçek rclone ve büyük küçük harfi gerçekten ayıran bir sunucuyla: rclone'un `memory` arka ucu (rcd'nin
+    /// belleğinde, kova tabanlı; `fsinfo` `CaseInsensitive: false`). "Rapor.pdf" sunucudaki "rapor.pdf"nin yanına sorulmadan
+    /// kendi adıyla yüklenir ve ikisi de kalır. Sonra `fsinfo` okunamıyor: aynı yükleme güvenli tarafta kalıp sorar; okuma
+    /// düzelince yanıt bir kez okunur. Yapılandırmada bir bölüm değişince ad kuralı unutulur ve yeniden okunur.
+    @Test func caseVariantUploadsKeepBothNamesOnCaseSensitiveServers() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let client = try #require(await model.rclone.client)
+        try await client.createRemote(name: "bellek", type: "memory", parameters: [:])
+        let remote = RemoteConnection(name: "bellek", type: "memory")
+        try await client.makeDirectory(remote, path: "kova")
+        try await client.createFile(remote, path: "kova/rapor.pdf", contents: Data("server copy".utf8),
+                                    staging: fixture.root.appendingPathComponent("staging", isDirectory: true))
+        await model.refreshRemotes()
+        var reads = 0
+        var failing = false
+        model.readFeatures = { client, remote in
+            reads += 1
+            if failing { throw RPCError.engine("fsinfo okunamadı (test)") }
+            return try await client.featureSet(remote)
+        }
+        #expect(await Self.browse(model, "bellek", path: "kova") { model.browser?.entries.map(\.name) == ["rapor.pdf"] })
+        #expect(model.remoteNameCases["bellek"] == .sensitive && !model.uploadNamesIgnoreCase(on: remote))
+        // Kök ve "kova" listelemeleri üst üste binebilir: ikisi de okuyabilir; sonrakiler okumaz.
+        let firstReads = reads
+        #expect((1...2).contains(firstReads))
+        let local = fixture.root.appendingPathComponent("yerel", isDirectory: true)
+        try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+        let upper = local.appendingPathComponent("Rapor.pdf")
+        try Data("uploaded version".utf8).write(to: upper)
+        func completedUploads() -> Int { model.transfers.filter { $0.direction == .upload && $0.status == .completed }.count }
+        func onServer() async throws -> [String: Int64] {
+            Dictionary(try await client.list(remote, path: "kova").map { ($0.name, $0.size ?? -1) }, uniquingKeysWith: { $1 })
+        }
+
+        model.requestUpload([upper])
+        #expect(model.sameNameRequest == nil, "ayrımlı sunucuda sorulmaz")
+        #expect(await waitUntil(model, timeout: 60) { completedUploads() == 1 })
+        #expect(try await onServer() == ["rapor.pdf": 11, "Rapor.pdf": 16])
+        // Liste yenilendi; özellikler yeniden okunmadı (bağlantı başına bir kez).
+        model.navigate(to: "kova")
+        #expect(await waitUntil(model, timeout: 10) { model.browser?.isLoading == false && model.browser?.entries.count == 2 })
+        #expect(reads == firstReads)
+
+        // Yapılandırmada bir bölüm değişti: ad kuralı unutulur; yeniden okunana dek yüklemeler sorar. Okuma başarısız.
+        try await client.createRemote(name: "baska", type: "memory", parameters: [:])
+        await model.refreshRemotes()
+        #expect(model.remoteNameCases["bellek"] == nil && model.uploadNamesIgnoreCase(on: remote))
+        failing = true
+        model.navigate(to: "kova")
+        #expect(await waitUntil(model, timeout: 10) { model.browser?.isLoading == false && reads > firstReads })
+        #expect(model.remoteNameCases["bellek"] == nil && model.uploadNamesIgnoreCase(on: remote))
+        let shouting = fixture.root.appendingPathComponent("yerel2/RAPOR.pdf")
+        try FileManager.default.createDirectory(at: shouting.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("shouting".utf8).write(to: shouting)
+        model.requestUpload([shouting])
+        let request = try #require(model.sameNameRequest, "okunamayan sunucu ayrımsız sayılır: sorulur")
+        #expect(request.conflicts == ["RAPOR.pdf"] && request.ignoresCase && request.serverNames["RAPOR.pdf"] != nil)
+        model.resolveSameName(request, choice: .keepBoth)
+        #expect(await waitUntil(model, timeout: 60) { completedUploads() == 2 })
+        #expect(try await onServer() == ["rapor.pdf": 11, "Rapor.pdf": 16, "RAPOR 2.pdf": 8])
+        // Okunamadıkça her listelemede yeniden denenir (yüklemenin bitişi de listeler); okuma düzelince yanıt saklanır ve
+        // ayrımlı sunucuda yine sorulmaz.
+        let beforeRecovery = reads
+        #expect(beforeRecovery >= firstReads + 1)
+        failing = false
+        model.navigate(to: "kova")
+        #expect(await waitUntil(model, timeout: 10) { model.browser?.isLoading == false && model.remoteNameCases["bellek"] == .sensitive })
+        let recovered = reads
+        #expect(recovered > beforeRecovery)
+        let other = local.appendingPathComponent("rapor 2.PDF")
+        try Data("x".utf8).write(to: other)
+        model.requestUpload([other])
+        #expect(model.sameNameRequest == nil)
+        #expect(await waitUntil(model, timeout: 60) { completedUploads() == 3 })
+        #expect(try await onServer() == ["rapor.pdf": 11, "Rapor.pdf": 16, "RAPOR 2.pdf": 8, "rapor 2.PDF": 1])
+        model.navigate(to: "kova")
+        #expect(await waitUntil(model, timeout: 10) { model.browser?.isLoading == false && model.browser?.entries.count == 4 })
+        #expect(reads == recovered, "yanıt okununca bir daha okunmaz")
     }
 }
 

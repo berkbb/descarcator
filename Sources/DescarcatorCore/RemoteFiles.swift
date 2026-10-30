@@ -209,3 +209,66 @@ extension UniqueName {
         return !trimmed.isEmpty && trimmed != "." && trimmed != ".." && !trimmed.contains("/") && trimmed.count <= 255
     }
 }
+
+/// Sunucunun adları nasıl karşılaştırdığı: `operations/fsinfo` → `Features.CaseInsensitive` (madde 136).
+public enum RemoteNameCase: Equatable, Sendable {
+    /// "Rapor.pdf" ile "rapor.pdf" iki ayrı öğedir (rclone v1.75.2: S3, WebDAV, HTTP, adları şifreleyen crypt, memory).
+    case sensitive
+    /// İkisi tek öğedir; birini yüklemek ötekinin içeriğini değiştirir (macOS'te yerel klasörler ve onlara giden alias,
+    /// SMB, OneDrive, Dropbox, Box).
+    case insensitive
+    /// rclone yanıtında bu özellik yoktu.
+    case unreported
+
+    /// Yüklemelerde sunucudaki adlar büyük küçük harf ayrımsız karşılaştırılır. Yalnızca açık bir `false` ayrımlı sayılır:
+    /// eksik ya da okunamayan yanıt güvenli taraftır (fazladan bir soru, hiçbir zaman sessizce üzerine yazma).
+    public var ignoresCase: Bool { self != .sensitive }
+}
+
+/// `operations/fsinfo` yanıtındaki `Features`: açık olanlar (ör. `PublicLink`) ve ad karşılaştırması.
+public struct RemoteFeatureSet: Equatable, Sendable {
+    public var enabled: Set<String>
+    public var nameCase: RemoteNameCase
+
+    public init(enabled: Set<String> = [], nameCase: RemoteNameCase = .unreported) {
+        self.enabled = enabled
+        self.nameCase = nameCase
+    }
+
+    public init(fsinfo: JSONValue) {
+        let features = fsinfo["Features"]?.object ?? [:]
+        enabled = Set(features.compactMap { $0.value.bool == true ? $0.key : nil })
+        // Yalnızca gerçek bir JSON mantık değeri (`JSONValue.bool` metni ve sayıyı da çevirirdi): "false" metni ya da 0
+        // ayrımlı bir sunucu sayılmaz.
+        switch features["CaseInsensitive"] {
+        case .bool(true)?: nameCase = .insensitive
+        case .bool(false)?: nameCase = .sensitive
+        default: nameCase = .unreported
+        }
+    }
+}
+
+extension RcloneClient {
+    /// Arka ucun özellikleri (`operations/fsinfo`).
+    public func featureSet(_ remote: RemoteConnection) async throws -> RemoteFeatureSet {
+        RemoteFeatureSet(fsinfo: try await call("operations/fsinfo", ["fs": .string(remote.fs)], timeout: 60))
+    }
+}
+
+/// Bir uzak klasördeki öğeler, yüklenen bir adın sunucuda hangi öğeyle karşılaşacağına göre (madde 136): büyük küçük harf
+/// ayrımsız sunucuda "Rapor.pdf" sunucudaki "rapor.pdf" ile karşılaşır.
+public struct RemoteNameIndex: Sendable {
+    public let ignoresCase: Bool
+    /// Sunucudaki bütün adlar, olduğu gibi.
+    public let names: Set<String>
+    private let byKey: [String: RemoteEntry]
+
+    public init(_ entries: [RemoteEntry], ignoringCase: Bool) {
+        ignoresCase = ignoringCase
+        names = Set(entries.map(\.name))
+        byKey = Dictionary(entries.map { (ignoringCase ? UniqueName.caseFolded($0.name) : $0.name, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Bu adla yüklenen öğenin karşılaşacağı sunucu öğesi.
+    public func entry(named name: String) -> RemoteEntry? { byKey[ignoresCase ? UniqueName.caseFolded(name) : name] }
+}

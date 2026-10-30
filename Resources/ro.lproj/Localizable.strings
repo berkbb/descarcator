@@ -736,6 +736,8 @@
 "sameNameDownloadSubtitle" = "Elemente cu același nume în dosarul de descărcare: %ld";
 "sameNameUploadSubtitle" = "Elemente cu același nume în dosarul de pe server: %ld";
 "sameNameMore" = "…și încă %ld";
+"sameNameOnServer" = "%1$@ (pe server: „%2$@”)";
+"sameNameCaseNote" = "Acest server nu face diferența între majuscule și minuscule sau acest lucru nu se știe: un element al cărui nume diferă doar prin majuscule este considerat elementul de pe server.";
 "sameNameKeepBoth" = "Păstrează ambele: elementul primit este salvat cu un nume nou („nume 2”)";
 "sameNameSkip" = "Omite: elementele cu același nume nu sunt transferate";
 "sameNameResume" = "Reia: în dosare se transferă doar fișierele lipsă; fișierele existente rămân neschimbate";

@@ -736,6 +736,8 @@
 "sameNameDownloadSubtitle" = "İndirme klasöründe aynı adlı öğe: %ld";
 "sameNameUploadSubtitle" = "Sunucudaki klasörde aynı adlı öğe: %ld";
 "sameNameMore" = "…ve %ld öğe daha";
+"sameNameOnServer" = "%1$@ (sunucuda “%2$@”)";
+"sameNameCaseNote" = "Bu sunucu büyük ve küçük harfi ayırmıyor ya da bu bilinmiyor: adı yalnızca harfleriyle ayrılan öğe sunucudakiyle aynı öğe sayılır.";
 "sameNameKeepBoth" = "İkisini de tut: gelen öğe yeni bir adla kaydedilir (“ad 2”)";
 "sameNameSkip" = "Atla: aynı adlı öğeler aktarılmaz";
 "sameNameResume" = "Sürdür: klasörlerde yalnızca eksik dosyalar aktarılır, var olan dosyalara dokunulmaz";

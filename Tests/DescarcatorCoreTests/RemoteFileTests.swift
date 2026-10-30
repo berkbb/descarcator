@@ -93,6 +93,70 @@ import Testing
         // NFC ile NFD aynı addır (APFS ikisini aynı dosya sayar).
         #expect(UniqueName.caseFolded("Gu\u{0308}l.txt") == UniqueName.caseFolded("G\u{00FC}l.txt"))
     }
+
+    /// Madde 136: `operations/fsinfo` `Features.CaseInsensitive` okunur. Yalnızca açık bir `false` büyük küçük harfi ayıran
+    /// sunucudur; özellik yoksa, sayı ya da metinse, `Features` yoksa ayrımsız sayılır (fazladan soru, üzerine yazma değil).
+    @Test func serverNameCaseComesFromFsinfo() {
+        func answer(_ features: JSONValue?) -> RemoteFeatureSet {
+            var fsinfo: [String: JSONValue] = ["Name": "sunucu"]
+            fsinfo["Features"] = features
+            return RemoteFeatureSet(fsinfo: .object(fsinfo))
+        }
+        let insensitive = answer(["CaseInsensitive": true, "PublicLink": false, "Copy": true])
+        #expect(insensitive == RemoteFeatureSet(enabled: ["CaseInsensitive", "Copy"], nameCase: .insensitive))
+        let sensitive = answer(["CaseInsensitive": false, "PublicLink": true])
+        #expect(sensitive == RemoteFeatureSet(enabled: ["PublicLink"], nameCase: .sensitive))
+        #expect(!sensitive.nameCase.ignoresCase && insensitive.nameCase.ignoresCase)
+        for unclear: JSONValue? in [nil, ["PublicLink": true], ["CaseInsensitive": "false"], ["CaseInsensitive": 0], ["CaseInsensitive": .null], "Features"] {
+            let features = answer(unclear)
+            #expect(features.nameCase == .unreported && features.nameCase.ignoresCase, "\(String(describing: unclear))")
+        }
+        #expect(RemoteFeatureSet(fsinfo: .null).nameCase == .unreported)
+    }
+
+    /// Madde 136: yüklenen adın sunucuda karşılaşacağı öğe. Ayrımsız sunucuda "Rapor.pdf" sunucudaki "rapor.pdf"dir (NFC ve
+    /// NFD de aynı ad); ayrımlı sunucuda yalnızca tam ad.
+    @Test func uploadNamesMeetServerItemsByTheServersRule() {
+        let entries = [RemoteEntry(path: "p/rapor.pdf", name: "rapor.pdf", size: 3, modified: nil, isDirectory: false),
+                       RemoteEntry(path: "p/Klasor", name: "Klasor", size: nil, modified: nil, isDirectory: true),
+                       RemoteEntry(path: "p/G\u{00FC}l.txt", name: "G\u{00FC}l.txt", size: 1, modified: nil, isDirectory: false)]
+        let insensitive = RemoteNameIndex(entries, ignoringCase: true)
+        #expect(insensitive.entry(named: "Rapor.pdf")?.name == "rapor.pdf" && insensitive.entry(named: "RAPOR.PDF")?.name == "rapor.pdf")
+        #expect(insensitive.entry(named: "klasor")?.isDirectory == true)
+        #expect(insensitive.entry(named: "gu\u{0308}l.TXT")?.name == "G\u{00FC}l.txt")
+        #expect(insensitive.entry(named: "rapor 2.pdf") == nil)
+        let sensitive = RemoteNameIndex(entries, ignoringCase: false)
+        #expect(sensitive.entry(named: "rapor.pdf")?.name == "rapor.pdf")
+        #expect(sensitive.entry(named: "Rapor.pdf") == nil && sensitive.entry(named: "klasor") == nil)
+        // Ayrımlı sunucuda iki ad birden olabilir; ikisi de alınmış sayılır.
+        let both = entries + [RemoteEntry(path: "p/Rapor.pdf", name: "Rapor.pdf", size: 4, modified: nil, isDirectory: false)]
+        #expect(RemoteNameIndex(both, ignoringCase: false).entry(named: "Rapor.pdf")?.size == 4)
+        #expect(RemoteNameIndex(both, ignoringCase: true).names.isSuperset(of: ["rapor.pdf", "Rapor.pdf", "Klasor"]))
+        // "İkisini de tut" adı sunucudaki her adla büyük küçük harf ayrımsız boştur.
+        #expect(UniqueName.free("Rapor.pdf", taken: insensitive.names.union(["Rapor.pdf"]), ignoringCase: true) == "Rapor 2.pdf")
+    }
+
+    /// Madde 136: bölümlerin parmak izi değerler değişince değişir, OAuth belirtecinin yenilenmesiyle değişmez.
+    @Test func configSectionFingerprintsIgnoreTokenRefreshes() {
+        let dump: JSONValue = [
+            "takma": ["type": "alias", "remote": "/Volumes/Arsiv"],
+            "bulut": ["type": "onedrive", "token": "{\"access_token\":\"bir\"}", "drive_id": "abc"],
+        ]
+        let fingerprints = RcloneClient.sectionFingerprints(from: dump)
+        #expect(Set(fingerprints.keys) == ["takma", "bulut"])
+        let refreshed: JSONValue = [
+            "takma": ["type": "alias", "remote": "/Volumes/Arsiv"],
+            "bulut": ["type": "onedrive", "token": "{\"access_token\":\"iki\"}", "drive_id": "abc"],
+        ]
+        #expect(RcloneClient.sectionFingerprints(from: refreshed) == fingerprints)
+        let edited: JSONValue = [
+            "takma": ["type": "alias", "remote": "kova:yedek"],
+            "bulut": ["type": "onedrive", "token": "{\"access_token\":\"bir\"}", "drive_id": "abc"],
+        ]
+        let changed = RcloneClient.sectionFingerprints(from: edited)
+        #expect(changed["takma"] != fingerprints["takma"] && changed["bulut"] == fingerprints["bulut"])
+        #expect(RcloneClient.sectionFingerprints(from: .null).isEmpty)
+    }
 }
 
 /// Uzak öğelerin adresleri: bağlantı bölümünden, parolasız.

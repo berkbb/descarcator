@@ -254,10 +254,27 @@ public struct RcloneClient: Sendable {
 
     public func remotes() async throws -> [RemoteConnection] { Self.remotes(from: try await call("config/dump")) }
 
-    /// Bağlantılar ve yapılandırmanın adını verdiği yerel yollar (kum havuzu için) tek `config/dump` çağrısıyla.
-    public func remotesAndPaths(home: URL) async throws -> (remotes: [RemoteConnection], paths: RcloneConfigPaths) {
+    /// Bağlantılar, yapılandırmanın adını verdiği yerel yollar (kum havuzu için) ve bölümlerin parmak izleri tek
+    /// `config/dump` çağrısıyla.
+    public func remotesAndPaths(home: URL) async throws
+        -> (remotes: [RemoteConnection], paths: RcloneConfigPaths, fingerprints: [String: Int]) {
         let dump = try await call("config/dump")
-        return (Self.remotes(from: dump), RcloneConfigPaths.from(dump: dump, home: home))
+        return (Self.remotes(from: dump), RcloneConfigPaths.from(dump: dump, home: home), Self.sectionFingerprints(from: dump))
+    }
+
+    /// Her bölümün değerlerinden bir parmak izi (madde 136): bir bağlantı eklenince, silinince ya da değerleri değişince
+    /// (uygulamada ya da dosyada) sunucunun ad kuralı yeniden okunur. OAuth belirteci (`token`) katılmaz: rclone onu her
+    /// yenilemede yeniden yazar. Yalnızca bu süreçte karşılaştırmak içindir (`Hasher` her açılışta başka tohumla başlar);
+    /// hiçbir yere yazılmaz.
+    static func sectionFingerprints(from dump: JSONValue) -> [String: Int] {
+        (dump.object ?? [:]).reduce(into: [:]) { result, section in
+            var hasher = Hasher()
+            for (key, value) in (section.value.object ?? [:]).sorted(by: { $0.key < $1.key }) where key != "token" {
+                hasher.combine(key)
+                hasher.combine(value.string ?? String(describing: value))
+            }
+            result[section.key] = hasher.finalize()
+        }
     }
 
     static func remotes(from dump: JSONValue) -> [RemoteConnection] {

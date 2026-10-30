@@ -1561,7 +1561,8 @@ struct ViewRenderTests {
                                                       conflicts: ["rapor.pdf"], foldersConflict: false)),
                model: model, settings: settings, size: NSSize(width: 520, height: 360), name: "\(code)-samename-download")
         render(SameNameSheet(request: SameNameRequest(direction: .upload, remote: RemoteConnection(name: "ev-nas", type: "sftp"),
-                                                      conflicts: (1...8).map { "dosya \($0).txt" }, foldersConflict: true)),
+                                                      conflicts: (1...8).map { "dosya \($0).txt" }, foldersConflict: true,
+                                                      serverNames: ["dosya 1.txt": "Dosya 1.txt"])),
                model: model, settings: settings, size: NSSize(width: 520, height: 520), name: "\(code)-samename-upload")
         // Bağlantısı kesilen bağlantı: "Bağlantı kesildi" ve Bağlan düğmesi.
         let browsing = model.browser

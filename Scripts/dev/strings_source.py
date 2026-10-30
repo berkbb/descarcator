@@ -789,6 +789,8 @@ GROUPS = [
 ("sameNameDownloadSubtitle", "İndirme klasöründe aynı adlı öğe: %ld", "Items with the same name in the download folder: %ld", "Elemente cu același nume în dosarul de descărcare: %ld"),
 ("sameNameUploadSubtitle", "Sunucudaki klasörde aynı adlı öğe: %ld", "Items with the same name in the folder on the server: %ld", "Elemente cu același nume în dosarul de pe server: %ld"),
 ("sameNameMore", "…ve %ld öğe daha", "…and %ld more", "…și încă %ld"),
+("sameNameOnServer", "%1$@ (sunucuda “%2$@”)", "%1$@ (on the server: “%2$@”)", "%1$@ (pe server: „%2$@”)"),
+("sameNameCaseNote", "Bu sunucu büyük ve küçük harfi ayırmıyor ya da bu bilinmiyor: adı yalnızca harfleriyle ayrılan öğe sunucudakiyle aynı öğe sayılır.", "This server does not tell upper and lower case apart, or that is not known: an item whose name differs only in case counts as the item on the server.", "Acest server nu face diferența între majuscule și minuscule sau acest lucru nu se știe: un element al cărui nume diferă doar prin majuscule este considerat elementul de pe server."),
 ("sameNameKeepBoth", "İkisini de tut: gelen öğe yeni bir adla kaydedilir (“ad 2”)", "Keep both: the incoming item is saved under a new name (“name 2”)", "Păstrează ambele: elementul primit este salvat cu un nume nou („nume 2”)"),
 ("sameNameSkip", "Atla: aynı adlı öğeler aktarılmaz", "Skip: items with the same name are not transferred", "Omite: elementele cu același nume nu sunt transferate"),
 ("sameNameResume", "Sürdür: klasörlerde yalnızca eksik dosyalar aktarılır, var olan dosyalara dokunulmaz", "Resume: in folders only missing files are transferred; existing files are left as they are", "Reia: în dosare se transferă doar fișierele lipsă; fișierele existente rămân neschimbate"),
