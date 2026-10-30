@@ -75,6 +75,7 @@ extension AppModel {
     func moveTorrentData(_ id: TransferID, to target: URL, choice: TorrentNameChoice, automatic: Bool = false) async -> Bool {
         guard choice == .keepBoth || choice == .replace, movingTransfers.insert(id).inserted else { return false }
         defer { movingTransfers.remove(id) }
+        cancelStartConfirmations([id])
         do {
             // Hedef klasöre kum havuzu izni: motor meşgulse taşıma yapılmaz (boşalınca izin gelir, kullanıcı yeniden dener).
             // İzin için yeniden başlayan motorun istemcisi yenidir; istemci bundan sonra alınır.

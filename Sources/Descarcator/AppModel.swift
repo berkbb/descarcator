@@ -551,6 +551,10 @@ final class AppModel {
     @ObservationIgnored var leftoverChecks: [TransferID: Task<Void, Never>] = [:]
     /// Adları şu an hedef klasörde denetlenen torrentler (aynı torrent iki kez denetlenmesin).
     @ObservationIgnored var nameChecksInFlight: Set<TransferID> = []
+    /// Ad denetiminden sonra başlatılan torrentlerin başlama denetimleri (madde 146; `confirmTorrentStart`).
+    @ObservationIgnored var startConfirmations: [TransferID: Task<Void, Never>] = [:]
+    /// Testler: ad denetiminin `torrent-start`'ından hemen sonra, başlama denetimi kurulmadan önce çağrılır (madde 146).
+    @ObservationIgnored var afterNameCheckStart: ((TransferID) async -> Void)?
     /// Verisi taşınan torrentler ("Verileri Taşı…", madde 15): taşıma bitene kadar yeniden taşınamaz.
     var movingTransfers: Set<TransferID> = []
     /// Torrent oluşturma penceresi (madde 5).
@@ -894,6 +898,7 @@ final class AppModel {
             appLog.info(.app, "Quitting: \(activeCount) active transfer(s), \(mountedVolumeCount) mounted volume(s)")
         }
         isTerminating = true
+        cancelAllStartConfirmations()
         refreshTask?.cancel()
         stopObservingClockChanges()
         stopObservingVolumes()
@@ -1675,6 +1680,8 @@ final class AppModel {
 
     /// Duraklatır ve rclone işleri gerçekten durana kadar bekler.
     private func pauseNow(_ ids: Set<TransferID>) async {
+        // Madde 146: kullanıcının duraklattığı torrent başlama denetimince yeniden başlatılmaz.
+        cancelStartConfirmations(ids)
         for transfer in transfers where ids.contains(transfer.id) && Self.canPause(transfer) {
             // Diski bekleyen aktarım motorda zaten durdu: yalnızca kendiliğinden sürmesi kalkar (madde 67).
             if transfer.status == .waitingForDisk {
@@ -1804,6 +1811,7 @@ final class AppModel {
     /// Tümünü Duraklat; bitince yenilemeyi bekler. - Returns: Duraklatılabilir durumdaki aktarımların sayısı.
     @discardableResult
     func pauseAllNow() async -> Int {
+        cancelAllStartConfirmations()
         let count = transfers.filter(Self.canPause).count
         try? await aria2.client?.pauseAll()
         try? await transmission.client?.stop(nil)
@@ -1897,6 +1905,7 @@ final class AppModel {
     private func remove(_ chosen: [Transfer], trashData: Bool) {
         // Beklerken başlamış bir yenileme eski motor durumunu birleştirip kaydı geri getirmesin.
         removedTransfers.formUnion(chosen.map(\.id))
+        cancelStartConfirmations(chosen.map(\.id))
         logTransfersRemoved(chosen, trashData: trashData, stopped: false)
         Task {
             var trashProblems = 0
@@ -2021,6 +2030,7 @@ final class AppModel {
     private func stop(_ ids: Set<TransferID>, trashData: Bool) {
         let chosen = transfers.filter { ids.contains($0.id) && Self.stopKind($0) == .cancel }
         guard !chosen.isEmpty else { return }
+        cancelStartConfirmations(chosen.map(\.id))
         logTransfersRemoved(chosen, trashData: trashData, stopped: true)
         // Kayıt motor beklenmeden işaretlenir: liste hemen "durduruldu" gösterir, arada gelen yenileme eski durumu yazmaz
         // (`merge` durdurulan kayıtları atlar), sıradaki rclone aktarımı da başlatılmaz.

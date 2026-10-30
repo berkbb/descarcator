@@ -58,6 +58,55 @@ struct TorrentQueueAppTests {
         #expect(await Self.daemonHashes(model).contains(kept.native))
     }
 
+    /// Madde 146: "var olan veriyi kullan" ile eklenen torrent tam test koşularında ara sıra verisi tam, durmuş kaldı.
+    /// Ad denetiminin başlatmasından sonra gelen bir durdurma (test kancası: torrent gönderirken ertelenen `torrent-stop`)
+    /// onu durdurur; başlama denetimi torrenti yeniden başlatır ve uygulama günlüğüne adsız, özetsiz bir kayıt yazar.
+    /// Kullanıcının hemen duraklattığı torrent ise denetimin bütün süresi boyunca durmuş kalır.
+    @Test func aTorrentStoppedAfterItsStartIsStartedAgainButNeverAPausedOne() async throws {
+        let log = AppLog(directory: nil)
+        let fixture = try Fixture(appLog: log)
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let client = try #require(await model.transmission.client)
+        func status(_ id: TransferID) async -> Int? {
+            try? await client.torrents(fields: ["hashString", "status"], hashes: [id.native]).first?["status"]?.int
+        }
+
+        model.afterNameCheckStart = { id in
+            _ = await Self.eventually(timeout: 30) { await status(id) == 6 }
+            try? await client.stop([id.native])
+            _ = await Self.eventually(timeout: 10) { await status(id) == 0 }
+        }
+        try Self.payload.write(to: fixture.downloads.appendingPathComponent("film.bin"))
+        guard case .added(let id, .placed) = try await model.addTorrentChecked(.metainfo(makeTorrent(name: "film.bin", data: Self.payload)),
+                                                                                 to: fixture.downloads, starts: true, choice: .useExisting)
+        else { Issue.record("eklenemedi"); return }
+        #expect(await status(id) == 0, "kanca torrenti başlatmadan sonra durdurdu")
+        #expect(await waitUntil(model, timeout: 30) { model.transfer(id)?.status == .seeding })
+        #expect(await Self.eventually(timeout: 10) { await status(id) == 6 })
+        let restarts = log.entries.filter { $0.category == .torrent && $0.message.contains("starting it again") }
+        #expect(restarts.count == 1)
+        #expect(restarts.allSatisfy { !$0.message.contains("film") && !$0.message.contains(id.native) && $0.detail == nil })
+
+        // Kullanıcı duraklattı: denetim bir daha başlatmaz (bekleme denetimin bütün süresinden uzun).
+        model.afterNameCheckStart = nil
+        let other = Self.payload + Data("ikinci".utf8)
+        try other.write(to: fixture.downloads.appendingPathComponent("klip.bin"))
+        guard case .added(let paused, .placed) = try await model.addTorrentChecked(.metainfo(makeTorrent(name: "klip.bin", data: other)),
+                                                                                     to: fixture.downloads, starts: true, choice: .useExisting)
+        else { Issue.record("eklenemedi"); return }
+        model.pause([paused])
+        #expect(await waitUntil(model) { model.transfer(paused)?.status == .completed })
+        let window = AppModel.startConfirmationDelays.reduce(Duration.seconds(2), +)
+        try await Task.sleep(for: window + .seconds(1))
+        await model.refresh()
+        #expect(model.transfer(paused)?.status == .completed)
+        #expect(await status(paused) == 0)
+        #expect(model.startConfirmations[paused] == nil)
+        #expect(log.entries.filter { $0.category == .torrent && $0.message.contains("starting it again") }.count == 1)
+    }
+
     /// Madde 15: gönderen torrentin verisi kum havuzunun henüz kapsamadığı klasörlere taşınır (motor boşta: izinle yeniden
     /// başlar). Boş hedefe doğrudan; aynı adlı başka bir dosya olan hedefe soru ve "ikisini de tut" ile "film 2.bin" olarak
     /// (var olan dosyaya dokunulmaz); "yerine koy" ile var olan öğe önce (testin) Çöp Sepeti'ne. Taşınan verinin genişletilmiş
