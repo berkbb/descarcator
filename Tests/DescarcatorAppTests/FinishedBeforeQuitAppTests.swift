@@ -306,6 +306,10 @@ extension AppModelTests {
         #expect(DownloadQuarantine.value(of: file) != nil)
         #expect(DownloadQuarantine.value(of: other) == nil, "aynı adlı başka dosyaya dokunulmadı")
         #expect(fixture.finished(id).count == 1 && fixture.finished(id).first?.category == NotificationActions.finishedCategory)
+        // "İndirince aç" karantina görevinin sonunda, görev `quarantineTasks`'tan çıktıktan sonra ana aktörde çalışır: tam
+        // koşunun yükünde `refreshWithoutTheRecord` görevi listede bulamayıp açılıştan önce dönebildi (2026-10-31).
+        let openDeadline = Date().addingTimeInterval(30)
+        while fixture.opened.isEmpty, Date() < openDeadline { try await Task.sleep(for: .milliseconds(50)) }
         #expect(fixture.opened.map(\.path) == [file.path])
         #expect(model.transferHistory.filter { $0.transferID == id.description }.map(\.result) == [.completed])
         #expect(model.transferHistory.first { $0.transferID == id.description }?.size == 300_000)

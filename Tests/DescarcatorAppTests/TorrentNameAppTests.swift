@@ -243,6 +243,9 @@ struct TorrentNameAppTests {
         let fixture = try Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
+        // Balon 3 sn sonra kalkar: bekleme uzun sürse de kaçmasın diye gösterilen her balon kaydedilir (madde 157).
+        var toasts: [String] = []
+        model.toastObserver = { toasts.append($0.message) }
         fixture.settings.showAddTorrentWindow = false
         await model.launch()
         let data = (0..<3).map { index in Data((0..<50_000).map { UInt8(truncatingIfNeeded: $0 &* (index + 3)) }) }
@@ -264,7 +267,9 @@ struct TorrentNameAppTests {
         model.open([files[0]])
         #expect(await waitUntil(model) { model.transfers.contains { $0.name == "a 2.bin" } })
         #expect(model.addTorrentRequest == nil)
-        #expect(model.toast?.message == fixture.settings.t(.toastTorrentKeptBoth, "a.bin", "a 2.bin"))
+        // Balon ad denetimi bitince gelir: aktarım listede "a 2.bin" olarak ondan önce görünebilir.
+        let keptBoth = fixture.settings.t(.toastTorrentKeptBoth, "a.bin", "a 2.bin")
+        #expect(await waitUntil(model) { toasts.contains(keptBoth) }, "\(toasts)")
 
         // Bağlantı Ekle: yerel .torrent dosyası ve 127.0.0.1'deki .torrent adresi (daemon indirir).
         let (_, port) = try await fixture.serve(www)
@@ -272,7 +277,8 @@ struct TorrentNameAppTests {
                      try #require(LinkClassifier.classify("http://127.0.0.1:\(port)/c.bin.torrent"))]
         #expect(links.map(\.kind) == [.torrentFile, .torrentURL])
         #expect(await model.add(links, directory: fixture.downloads).isEmpty)
-        #expect(model.toast?.message == fixture.settings.t(.toastTorrentKeptBothMany, 2))
+        let keptBothMany = fixture.settings.t(.toastTorrentKeptBothMany, 2)
+        #expect(await waitUntil(model) { toasts.contains(keptBothMany) }, "\(toasts)")
         #expect(Set(model.transfers.map(\.name)) == ["a 2.bin", "b 2.bin", "c 2.bin"])
         #expect(model.records.values.allSatisfy { $0.nameCheck == nil && $0.directory == fixture.downloads.path })
         try await Task.sleep(for: .seconds(1))
