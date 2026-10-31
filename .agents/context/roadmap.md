@@ -142,8 +142,6 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
     - **Depends on:** none open
 92. ⬜ **[Low] Create Torrent and special files:** sources are not checked for FIFOs, sockets or device files, which can block `transmission-create` while it reads (Arhivar `SpecialFiles` skips or refuses them), and cancelling sends only `terminate()` and waits (`TorrentCreator.swift`); skip or refuse special files and add the SIGKILL fallback that `EngineProcess` already uses.
     - **Depends on:** none open
-93. ⬜ **[Low] Control characters in typed server names:** `UniqueName.isValidRemoteName` (`RemoteFiles.swift`) accepts control characters in rename, new folder and new file names (a NUL crashed Arhivar's engine; Arhivar `ArchiveTree.isValidName`); refuse them with a message.
-    - **Depends on:** none open
 94. ⬜ **[Low] Report reaped engines:** `performLaunch` (`AppModel.swift`) discards the result of `ChildProcessGuard.reapOrphans`; write a path-free App Log line for each engine left over from a killed session (Copiator logs the rsync it stopped).
     - **Depends on:** none open
 95. ⬜ **[Low] Cache row icons:** `TransferIcon` (`TransferListView.swift`) calls `FileManager.fileExists` and `NSWorkspace.icon(forFile:)` in every render of every row, and the list refreshes every second while transfers run; `RemoteBrowserView` does the same per entry. Use a small bounded cache keyed by path and type (Arhivar `FileIcons`, 256 entries), invalidated when the file changes.
