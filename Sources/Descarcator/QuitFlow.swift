@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import AppKit
 import DescarcatorCore
+import Synchronization
 
 /// Onaylanmış bir çıkışın adımları (`applicationShouldTerminate` → `.terminateLater`). Çıkış anında gibi görünür: önce
 /// Finder birimlerinde bekleyen yüklemeler varsa çıkış penceresi (`QuitUploadsPanel`) gösterilir; çıkış kesinleşince
@@ -97,5 +98,82 @@ enum QuitFlow {
         NSApp.setActivationPolicy(.accessory)
         NSApp.deactivate()
         model.appLog.info(.app, "Quit: windows, the menu bar icon and the Dock icon hidden; stopping the engines")
+    }
+}
+
+/// Madde 61: çıkış sürerken (arayüz gizlendi, motorlar duruyor; yaklaşık 1 sn, en çok 8 sn) uygulama yeniden açılırsa
+/// (Dock simgesi, `open -a`, başka bir uygulamanın açtırdığı adres ya da dosya) istek ve adresler burada bekler. Ölmekte olan
+/// süreç hiçbirini işlemez; çıkışın sonunda paketin yeni bir örneği açılır ve adresler ona gönderilir.
+struct ReopenWhileQuitting {
+    private(set) var requested = false
+    private(set) var urls: [URL] = []
+
+    /// - Returns: İstek yeni mi (günlüğe bir kez yazılır).
+    @discardableResult
+    mutating func request() -> Bool {
+        defer { requested = true }
+        return !requested
+    }
+
+    mutating func keep(_ opened: [URL]) {
+        requested = true
+        urls += opened
+    }
+
+    /// Bekleyen istek alınır ve silinir. - Returns: nil: yeniden açma istenmedi.
+    mutating func take() -> [URL]? {
+        guard requested else { return nil }
+        defer { self = ReopenWhileQuitting() }
+        return urls
+    }
+}
+
+/// Paketin yeni bir örneğini açar (`createsNewApplicationInstance`): çıkan süreç henüz yaşarken LaunchServices aynı paket
+/// kimliğini ona yönlendirir ve hiçbir şey görünmez (madde 61). Adresler yeni örneğe gönderilir (`application(_:open:)`).
+enum AppRelaunch {
+    /// Açılışın yanıtı bundan uzun sürerse çıkış beklemez (istek LaunchServices'e gitmiştir).
+    static let answerTimeout: Duration = .seconds(5)
+
+    /// - Returns: nil: açıldı; değilse nedeni (günlük için).
+    static func launchNewInstance(opening urls: [URL]) async -> String? {
+        // Yalnızca gerçek pakette: test süreci ve kimliksiz süreçler hiçbir şey başlatmaz.
+        guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return "not running from the app bundle" }
+        let bundle = Bundle.main.bundleURL
+        let answer = FirstAnswer()
+        return await withCheckedContinuation { continuation in
+            let finish: @Sendable (String?) -> Void = { result in
+                if answer.claim() { continuation.resume(returning: result) }
+            }
+            Task { @MainActor in
+                let configuration = NSWorkspace.OpenConfiguration()
+                configuration.createsNewApplicationInstance = true
+                do {
+                    if urls.isEmpty {
+                        _ = try await NSWorkspace.shared.openApplication(at: bundle, configuration: configuration)
+                    } else {
+                        _ = try await NSWorkspace.shared.open(urls, withApplicationAt: bundle, configuration: configuration)
+                    }
+                    finish(nil)
+                } catch {
+                    finish(error.localizedDescription)
+                }
+            }
+            Task {
+                try? await Task.sleep(for: answerTimeout)
+                finish("no answer in \(answerTimeout)")
+            }
+        }
+    }
+}
+
+/// Açılışın yanıtı ve süre sınırından yalnızca ilki sürdürür.
+nonisolated private final class FirstAnswer: Sendable {
+    private let answered = Mutex(false)
+
+    func claim() -> Bool {
+        answered.withLock { done in
+            defer { done = true }
+            return !done
+        }
     }
 }

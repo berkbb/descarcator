@@ -123,6 +123,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Hizmetler menüsünün girdileri: Finder hizmeti "Descarcator ile İndir" (madde 6) ve seçilen metnin bağlantıları
     /// "Bağlantıları Descarcator ile İndir" (madde 8); hizmet uygulamayı başlatabildiği için açılış bitmeden kurulur.
     private let finderService = FinderServiceProvider()
+    /// Madde 61: çıkış sürerken gelen yeniden açma isteği ve adresler (`ReopenWhileQuitting`).
+    private var reopenWhileQuitting = ReopenWhileQuitting()
+    /// Çıkışın sonunda paketin yeni bir örneğini açar (`AppRelaunch`). Testler kendi kaydedicisini verir: hiçbir şey açılmaz.
+    /// - Returns: nil: açıldı; değilse nedeni.
+    var relaunch: @MainActor ([URL]) async -> String? = { await AppRelaunch.launchNewInstance(opening: $0) }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSApp.servicesProvider = finderService
@@ -217,8 +222,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Finder'dan açılan .torrent / .metalink dosyaları, magnet: bağlantıları, tarayıcı eklentisinin descarcator: adresleri
     /// (madde 8) ve Descarcator'ı adıyla seçen bir uygulamanın açtırdığı http, https ve ftp adresleri (madde 140); son ikisi
     /// yalnızca Bağlantı Ekle sayfasını doldurur (`AppModel.openFromOtherApp`).
+    /// Çıkış sürerken (madde 61) gelenler işlenmez: saklanır ve çıkışın sonunda açılan yeni örneğe gönderilir.
     func application(_ application: NSApplication, open urls: [URL]) {
-        currentModel().openFromOtherApp(urls)
+        let model = currentModel()
+        guard !model.isQuitting else {
+            reopenWhileQuitting.keep(urls)
+            model.appLog.info(.app, "Quit: \(urls.count) item(s) opened while quitting are kept for a new instance")
+            return
+        }
+        model.openFromOtherApp(urls)
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -247,7 +259,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return quits
                 },
                 hideInterface: { QuitFlow.hideInterface(model: model) },
-                prepare: { await model.prepareForTermination() },
+                prepare: {
+                    await model.prepareForTermination()
+                    await self.relaunchIfReopenedWhileQuitting()
+                },
                 reply: { NSApp.reply(toApplicationShouldTerminate: $0) }))
         }
         return .terminateLater
@@ -269,8 +284,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return terminates
     }
 
+    /// Çıkışın sonu (motorlar durdu, AppKit'e "çık" denmeden hemen önce): çıkış sürerken uygulama yeniden açıldıysa ya da
+    /// ona adres açtırıldıysa paketin yeni bir örneği açılır ve saklanan adresler ona gönderilir (madde 61).
+    /// - Returns: Yeni örnek istendi mi.
+    @discardableResult
+    func relaunchIfReopenedWhileQuitting() async -> Bool {
+        guard let urls = reopenWhileQuitting.take() else { return false }
+        let model = currentModel()
+        model.appLog.info(.app, "Quit: the app was opened again while quitting; opening a new instance (\(urls.count) item(s))")
+        if let failure = await relaunch(urls) {
+            model.appLog.warning(.app, "Quit: the new instance could not be opened (\(failure))")
+        }
+        return true
+    }
+
     /// Dock simgesine tıklanınca (madde 88): görünen pencere yoksa ana pencere açılır (son pencere kapatılıp uygulama iş
-    /// sürdüğü için açık kaldıysa da); çıkış sürerken hiçbir pencere geri gelmez.
+    /// sürdüğü için açık kaldıysa da); çıkış sürerken hiçbir pencere geri gelmez: istek saklanır, çıkış bitince uygulama
+    /// yeniden açılır (madde 61).
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         let model = currentModel()
         switch LastWindowRule.reopen(hasVisibleWindows: flag, isQuitting: model.isQuitting) {
@@ -280,6 +310,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .systemDefault:
             return true
         case .ignore:
+            if reopenWhileQuitting.request() {
+                model.appLog.info(.app, "Quit: the app was opened again while quitting; it opens again when the engines stop")
+            }
             return false
         }
     }

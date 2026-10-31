@@ -164,6 +164,89 @@ import Testing
         #expect(!closesApp())
     }
 
+    /// Madde 61, uygulama temsilcisinin kendi yöntemleriyle ve testin modeliyle (motorsuz): çıkış sürerken (arayüz gizlendi,
+    /// motorlar duruyor) Dock simgesi ya da `open -a` yeniden açma ister; başka bir uygulamanın açtırdığı adres, magnet ve
+    /// .torrent ölmekte olan süreçte işlenmez (hiçbir şey eklenmez, sayfa ya da pencere açılmaz, adres düşmez), saklanır.
+    /// Çıkışın sonunda tek bir yeni örnek bu adreslerle istenir. Çıkıştan önceki yeniden açma (ana pencere) sayılmaz: çıkış
+    /// sürerken yeniden açılmayan uygulama yeniden açılmaz. Testin kaydedicisi hiçbir şey başlatmaz.
+    @Test func reopeningWhileQuittingRelaunchesOnceWithTheOpenedItems() async throws {
+        let store = try TestDefaults("DescarcatorReopenQuit")
+        defer { store.remove() }
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: support) }
+        let settings = AppSettings(defaults: store.defaults, bundle: .main)
+        let app = NSApplication.shared
+        func makeModel(_ name: String) -> (model: AppModel, log: AppLog) {
+            let log = AppLog(directory: nil)
+            let model = AppModel(settings: settings, supportDirectory: support.appendingPathComponent(name, isDirectory: true),
+                                 keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")), appLog: log)
+            model.markLaunchedForPreview()
+            return (model, log)
+        }
+        func makeDelegate(_ model: AppModel, _ relaunches: @escaping @MainActor ([URL]) -> Void) -> AppDelegate {
+            let delegate = AppDelegate()
+            delegate.currentModel = { model }
+            delegate.currentSettings = { settings }
+            delegate.relaunch = { relaunches($0); return nil }
+            return delegate
+        }
+
+        // Çıkış sürerken yeniden açılır ve adresler gelir.
+        let (model, log) = makeModel("quit")
+        var windows = 0
+        var activations = 0
+        model.activateApp = { activations += 1 }
+        model.registerWindowOpener { windows += 1 }
+        var relaunches: [[URL]] = []
+        let delegate = makeDelegate(model) { relaunches.append($0) }
+        model.hidesInterfaceForQuit = true
+        #expect(!delegate.applicationShouldHandleReopen(app, hasVisibleWindows: false))
+        #expect(!delegate.applicationShouldHandleReopen(app, hasVisibleWindows: true), "ikinci tıklama")
+        let link = try #require(URL(string: "https://example.com/a.iso"))
+        let magnet = try #require(URL(string: "magnet:?xt=urn:btih:\(String(repeating: "ab", count: 20))&dn=Film"))
+        let torrent = support.appendingPathComponent("yerel.torrent")
+        delegate.application(app, open: [link, magnet])
+        await model.prepareForTermination()
+        #expect(model.isTerminating)
+        delegate.application(app, open: [torrent])
+        #expect(model.addLinksRequest == nil && model.addTorrentRequest == nil && model.pendingIncomingLinks == nil && model.toast == nil)
+        #expect(model.records.isEmpty && model.transfers.isEmpty && windows == 0 && activations == 0, "ölmekte olan süreç hiçbir şey açmaz")
+        #expect(!log.entries.contains { $0.message.contains("ignored: the app is quitting") }, "adres düşmez")
+        #expect(relaunches.isEmpty, "çıkış bitmeden yeni örnek açılmaz")
+        #expect(await delegate.relaunchIfReopenedWhileQuitting())
+        #expect(relaunches == [[link, magnet, torrent]])
+        #expect(!(await delegate.relaunchIfReopenedWhileQuitting()) && relaunches.count == 1, "tek bir yeni örnek")
+        let messages = log.entries.map(\.message)
+        #expect(messages.filter { $0.hasPrefix("Quit: the app was opened again while quitting; it opens again") }.count == 1)
+        #expect(messages.contains("Quit: 2 item(s) opened while quitting are kept for a new instance"))
+        #expect(messages.contains("Quit: the app was opened again while quitting; opening a new instance (3 item(s))"))
+
+        // Yalnızca Dock simgesi (adres yok): yeni örnek adressiz açılır; açılamazsa günlüğe yazılır.
+        let (dockModel, dockLog) = makeModel("dock")
+        var dockRelaunches: [[URL]] = []
+        let dockDelegate = makeDelegate(dockModel) { _ in }
+        dockDelegate.relaunch = { dockRelaunches.append($0); return "test failure" }
+        dockModel.hidesInterfaceForQuit = true
+        await dockModel.prepareForTermination()
+        #expect(!dockDelegate.applicationShouldHandleReopen(app, hasVisibleWindows: false))
+        #expect(await dockDelegate.relaunchIfReopenedWhileQuitting())
+        #expect(dockRelaunches == [[]])
+        #expect(dockLog.entries.last?.message == "Quit: the new instance could not be opened (test failure)")
+
+        // Çıkıştan önce yeniden açıldı (ana pencere), çıkış sürerken açılmadı: yeni örnek yok.
+        let (quietModel, _) = makeModel("quiet")
+        var quietWindows = 0
+        quietModel.activateApp = {}
+        quietModel.registerWindowOpener { quietWindows += 1 }
+        var quietRelaunches: [[URL]] = []
+        let quietDelegate = makeDelegate(quietModel) { quietRelaunches.append($0) }
+        #expect(!quietDelegate.applicationShouldHandleReopen(app, hasVisibleWindows: false) && quietWindows == 1)
+        quietModel.hidesInterfaceForQuit = true
+        await quietModel.prepareForTermination()
+        #expect(!(await quietDelegate.relaunchIfReopenedWhileQuitting()))
+        #expect(quietRelaunches.isEmpty)
+    }
+
     /// Gerçek AppKit nesneleriyle (ayrı alt süreçte): Dock'ta görünen bir uygulamanın görünür pencereleri, gizlemeden sonra
     /// görünmez, Dock simgesi kalkar (`.accessory`) ve günlüğe yazılır.
     @Test func hidingRemovesWindowsAndTheDockIcon() async {
