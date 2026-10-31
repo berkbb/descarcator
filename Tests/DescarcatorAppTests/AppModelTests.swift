@@ -221,8 +221,43 @@ func waitUntil(_ model: AppModel, timeout: TimeInterval = 30, _ condition: () ->
     }
     if condition() { return true }
     let states = model.transfers.map { "\($0.id) \($0.name) \($0.status) \($0.completedBytes)/\($0.totalBytes ?? -1) \($0.errorMessage ?? "")" }
-    Issue.record("Zaman aşımı; aktarımlar:\n\(states.joined(separator: "\n"))")
+    let torrents = await transmissionTimeoutDump(model)
+    Issue.record("Zaman aşımı; aktarımlar:\n\(states.joined(separator: "\n"))\(torrents)")
     return false
+}
+
+/// Zaman aşımı dökümü için Transmission kayıtlarının daemon'daki durumu, kayıt koşulları ve başlama denetiminin uygulama
+/// günlüğü kayıtları (madde 146: durmuş kalan torrenti denetimin neden yeniden başlatmadığı). En iyi çabayla: okuma
+/// hatası testi bozmaz, yalnızca dökümde yazılır.
+@MainActor
+func transmissionTimeoutDump(_ model: AppModel) async -> String {
+    let ids = Set(model.records.keys.filter { $0.engine == .transmission })
+        .union(model.transfers.map(\.id).filter { $0.engine == .transmission })
+    guard !ids.isEmpty else { return "" }
+    var lines: [String] = []
+    for id in ids.sorted(by: { $0.description < $1.description }) {
+        let record = model.records[id]
+        lines.append("kayıt \(id.native): status=\(record.map { "\($0.status)" } ?? "-") nameCheck=\(record?.nameCheck != nil) "
+                     + "diskWait=\(record?.diskWait != nil) note=\(record?.note.map { "\($0)" } ?? "-") "
+                     + "removed=\(model.removedTransfers.contains(id)) startConfirmation=\(model.startConfirmations[id] != nil)")
+    }
+    let fields = ["hashString", "status", "isFinished", "error", "errorString", "percentDone", "uploadRatio", "seedRatioMode",
+                  "seedRatioLimit"]
+    if let client = await model.transmission.client {
+        do {
+            for torrent in try await client.torrents(fields: fields.map(JSONValue.string), hashes: ids.map(\.native)) {
+                lines.append("daemon " + fields.map { "\($0)=\(torrent[$0]?.string ?? "-")" }.joined(separator: " "))
+            }
+        } catch {
+            lines.append("daemon okunamadı: \(error)")
+        }
+    } else {
+        lines.append("daemon: istemci yok")
+    }
+    let netEntries = model.appLog.entries.filter { $0.category == .torrent && $0.message.contains("A torrent the app started") }
+    lines.append("başlama denetimi günlüğü (\(netEntries.count)):")
+    lines += netEntries.map { "  \($0.date.formatted(.iso8601)) \($0.message)" }
+    return "\n" + lines.joined(separator: "\n")
 }
 
 /// Testlere özel anahtar zinciri: giriş anahtar zincirine dokunulmaz, arama listesine eklenmez, kendiliğinden kilitlenmez.

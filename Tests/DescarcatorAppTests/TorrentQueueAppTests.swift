@@ -21,9 +21,13 @@ struct TorrentQueueAppTests {
     /// durdurur. "Gönderim bitince listeden kaldır" açıkken listeden ve Transmission'dan kalkar, dosyası yerinde kalır;
     /// kapalıyken bitti olarak listede kalır.
     @Test func finishedSeedingLeavesTheListAndKeepsTheData() async throws {
-        let fixture = try Fixture()
+        // Kendi günlüğü: zaman aşımı dökümü yalnızca bu koşunun başlama denetimi kayıtlarını gösterir (madde 146).
+        let fixture = try Fixture(appLog: AppLog(directory: nil))
         defer { await fixture.cleanUp() }
         let model = fixture.model
+        // Balon 3 sn sonra kalkar; kaldırma beklemesi uzun sürebildiğinden gösterilen her balon kaydedilir (madde 157).
+        var toasts: [String] = []
+        model.toastObserver = { toasts.append($0.message) }
         fixture.settings.removeFinishedSeeding = true
         await model.launch()
         let client = try #require(await model.transmission.client)
@@ -45,7 +49,7 @@ struct TorrentQueueAppTests {
 
         let removed = try await seedUntilTheLimit("film.bin", Self.payload)
         #expect(await waitUntil(model, timeout: 60) { model.transfer(removed) == nil && model.records[removed] == nil })
-        #expect(model.toast?.message == fixture.settings.t(.toastSeedingFinishedRemoved, "film.bin"))
+        #expect(toasts.contains(fixture.settings.t(.toastSeedingFinishedRemoved, "film.bin")), "\(toasts)")
         #expect(await !Self.daemonHashes(model).contains(removed.native))
         #expect(try Data(contentsOf: fixture.downloads.appendingPathComponent("film.bin")) == Self.payload, "veri yerinde kalır")
 
@@ -104,6 +108,8 @@ struct TorrentQueueAppTests {
         #expect(model.transfer(paused)?.status == .completed)
         #expect(await status(paused) == 0)
         #expect(model.startConfirmations[paused] == nil)
+        // Yeniden başlatılan torrent çalışır görüldü: denetim sabit bakışlardan sonra biter, 60 sn'lik sınıra dek sürmez.
+        #expect(await Self.eventually(timeout: 10) { model.startConfirmations[id] == nil })
         #expect(log.entries.filter { $0.category == .torrent && $0.message.contains("starting it again") }.count == 1)
     }
 

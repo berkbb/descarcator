@@ -9,12 +9,18 @@ import Foundation
 /// sonra bu denetim torrente birkaç kez bakar: Transmission denetimini bitirmiş, torrent durmuşsa ve onu kullanıcı
 /// durdurmadıysa, disk beklemiyorsa, gönderim sınırına ulaşmadıysa (`isFinished`; madde 16'nın "Gönderim bitince listeden
 /// kaldır" yolu) ve yerel bir hatası yoksa yeniden başlatır (veri doğrulaması yarıda kaldıysa önce doğrular). Sınırlıdır:
-/// `startConfirmationDelays` kadar bakış, en çok `maxStartRetries` yeniden başlatma; uygulama günlüğüne ad, yol ya da
-/// özet yazılmaz.
+/// `startConfirmationDelays` kadar bakış, sonra torrent son başlatmadan beri çalışır görülene dek en çok
+/// `startConfirmationCap` boyunca bakış, en çok `maxStartRetries` yeniden başlatma; uygulama günlüğüne ad, yol ya da özet
+/// yazılmaz.
 extension AppModel {
-    /// Başlatmadan sonraki bakışların arası (toplam ~17,5 sn). İlk bakış, ertelenen bir `torrent-stop`'un (`stop_soon`,
-    /// 500 ms'lik turda uygulanır) uygulanmasına yetecek kadar geç.
+    /// Başlatmadan sonraki sabit bakışların arası (toplam ~17,5 sn). İlk bakış, ertelenen bir `torrent-stop`'un
+    /// (`stop_soon`, 500 ms'lik turda uygulanır) uygulanmasına yetecek kadar geç.
     static let startConfirmationDelays: [Duration] = [.milliseconds(1_500), .seconds(3), .seconds(5), .seconds(8)]
+    /// Sabit bakışlardan sonra, torrent son başlatmadan beri çalışır görülmediyse bakışların arası.
+    static let startConfirmationInterval: Duration = .seconds(3)
+    /// Denetimin başlatmadan sonraki en uzun süresi: sabit bakışlar bitince bundan sonra bakılmaz. Tam test koşularında ana
+    /// aktör ~60 sn durabildiğinden (madde 156) sabit bakışlar torrenti hiç çalışır göremeyebilir.
+    static let startConfirmationCap: Duration = .seconds(60)
     /// En çok kaç kez yeniden başlatılır.
     static let maxStartRetries = 3
 
@@ -48,28 +54,42 @@ extension AppModel {
 
     private func runStartConfirmation(_ id: TransferID, verifiedData: Bool) async {
         defer { if !Task.isCancelled { startConfirmations[id] = nil } }
+        let clock = ContinuousClock()
+        let deadline = clock.now + Self.startConfirmationCap
         var retries = 0
-        // Son bakış (ya da yeniden başlatmadan sonraki son bakış) torrenti durmuş, yeniden başlatılabilir buldu.
+        // Son bakış torrenti durmuş, yeniden başlatılabilir buldu.
         var stillStopped = false
-        // En sonda bir bakış daha: son yeniden başlatmanın tuttuğu görülür (o bakışta yeniden başlatılmaz).
-        let delays = Self.startConfirmationDelays + [.seconds(2)]
-        for (index, delay) in delays.enumerated() {
-            try? await Task.sleep(for: delay)
+        // Torrent son başlatmadan (ad denetiminin ya da bu denetimin) beri çalışır görüldü.
+        var seenRunning = false
+        var looks = 0
+        // Sabit bakışlar her zaman yapılır (geç gelen bir durdurma için); sonra torrent son başlatmadan beri çalışır
+        // görülene dek, en çok `startConfirmationCap` boyunca bakılır. Her yeniden başlatmadan sonra en az bir bakış daha
+        // yapılır (tutup tutmadığı görülür); ana aktör durup bakışlar gecikse de sabit bakışlarda yeniden başlatılabilir.
+        while true {
+            let fixed = looks < Self.startConfirmationDelays.count
+            try? await Task.sleep(for: fixed ? Self.startConfirmationDelays[looks] : Self.startConfirmationInterval)
+            looks += 1
             let look = await lookAtStartedTorrent(id)
             stillStopped = false
+            var restarted = false
             switch look {
             case .done: return
-            // 1–2: Transmission denetliyor, bitince başlatır; 3–6: çalışıyor ya da sırada. Geç gelen bir durdurma için yine
-            // bakılır. Okunamadıysa (motor yeniden başlıyor, RPC yükte zaman aşımına uğradı) bir sonraki bakışta yeniden.
-            case .running, .unknown: continue
+            // 1–2: Transmission denetliyor, bitince başlatır; 3–6: çalışıyor ya da sırada.
+            case .running: seenRunning = true
+            // Okunamadı (motor yeniden başlıyor, RPC yükte zaman aşımına uğradı): bir sonraki bakışta yeniden.
+            case .unknown: break
             case .stopped(let torrent):
                 stillStopped = true
-                guard retries < Self.maxStartRetries, index < delays.count - 1, let client = await transmission.client else { continue }
+                seenRunning = false
+                guard retries < Self.maxStartRetries, looks < Self.startConfirmationDelays.count || clock.now < deadline,
+                      let client = await transmission.client else { break }
                 retries += 1
+                restarted = true
                 appLog.info(.torrent, "A torrent the app started was stopped without a user action; starting it again (\(retries) of \(Self.maxStartRetries))")
                 if verifiedData, (torrent["percentDone"]?.double ?? 0) < 1 { try? await client.verify([id.native]) }
                 try? await client.start([id.native])
             }
+            if looks >= Self.startConfirmationDelays.count, seenRunning || (clock.now >= deadline && !restarted) { break }
         }
         if stillStopped {
             appLog.warning(.torrent, "A torrent the app started stayed stopped after \(retries) more starts")

@@ -539,6 +539,8 @@ final class AppModel {
         didSet { if let alert, alert.id != oldValue?.id { logAlert(alert) } }
     }
     var toast: Toast?
+    /// Testler: gösterilen her bildirim balonu (balon 3 sn sonra kalkar; uzun bir beklemeden sonra okunamaz, madde 157).
+    @ObservationIgnored var toastObserver: ((Toast) -> Void)?
     var isDropTargeted = false
     var restartNoticeVisible = false
 
@@ -3128,7 +3130,9 @@ final class AppModel {
     // MARK: - Bildirimler
 
     func showToast(_ message: String, systemImage: String, reveal: URL? = nil) {
-        toast = Toast(message: message, systemImage: systemImage, revealURL: reveal)
+        let shown = Toast(message: message, systemImage: systemImage, revealURL: reveal)
+        toast = shown
+        toastObserver?(shown)
         toastTask?.cancel()
         toastTask = Task {
             try? await Task.sleep(for: .seconds(3))
