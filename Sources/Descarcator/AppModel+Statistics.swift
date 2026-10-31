@@ -53,11 +53,45 @@ extension AppModel {
         }
     }
 
+    /// Madde 62: Transmission durdurulmadan hemen önce (çıkış, yeniden başlatma) `session-stats` bir kez okunur ve
+    /// `statistics.json`'a yazılır. Daemon "stopped" duyurusunu `announceWait`'ten uzun beklerse ikinci SIGTERM onu
+    /// `stats.json`'ı yazmadan bitirir; oturumun sayıları böylece uygulamada kalır. Okunamazsa eski kayıt korunur.
+    func recordTransmissionStatisticsBeforeStop() async {
+        guard engineStates[.transmission]?.isRunning == true, let client = await transmission.client,
+              let stats = try? await client.sessionStats(timeout: 3) else { return }
+        appStatistics.transmissionAtStop = stats
+        statisticsDirty = true
+        saveStatistics(force: true)
+    }
+
+    /// Madde 62: Transmission başlayınca (her başlatmada, önce) durdurmadan önceki okuma daemon'un açılışta okuduğu
+    /// `stats.json` ile karşılaştırılır (`TransmissionSessionStats.unwritten`): yazılmadıysa eksik kısım uygulamanın
+    /// toplamına eklenir, yazıldıysa hiçbir şey (iki kez sayılmaz). Okunamazsa karar bir sonraki başlatmaya kalır.
+    func settleTransmissionStatisticsAfterStart() async {
+        guard let stop = appStatistics.transmissionAtStop, let client = await transmission.client,
+              let next = try? await client.sessionStats(timeout: 3) else { return }
+        let unwritten = TransmissionSessionStats.unwritten(stop: stop, next: next)
+        appStatistics.transmissionAtStop = nil
+        appStatistics.transmissionUnwritten = appStatistics.transmissionUnwritten + unwritten
+        statisticsDirty = true
+        saveStatistics(force: true)
+        if unwritten.isZero {
+            appLog.info(.engine, "Transmission wrote its statistics for the previous session")
+        } else {
+            appLog.info(.engine, "Transmission had not written its statistics for the previous session; the app keeps them "
+                        + "(\(unwritten.downloadedBytes) bytes down, \(unwritten.uploadedBytes) up, \(unwritten.secondsActive) s active)")
+        }
+    }
+
     /// İstatistikler penceresi: motorların kendi sayıları. Çalışmayan motorun satırı boş kalır.
     func refreshEngineStatistics() async {
         var snapshot = EngineStatisticsSnapshot(updatedAt: Date())
         if engineStates[.transmission]?.isRunning == true, let client = await transmission.client {
-            snapshot.transmission = try? await client.sessionStats()
+            if var stats = try? await client.sessionStats() {
+                // Madde 62: Transmission'ın yazamadığı oturumlar tüm zamanlar toplamına eklenir.
+                stats.cumulative = stats.cumulative + appStatistics.transmissionUnwritten
+                snapshot.transmission = stats
+            }
         }
         if engineStates[.aria2]?.isRunning == true, let client = await aria2.client {
             snapshot.aria2 = try? await client.globalStat()

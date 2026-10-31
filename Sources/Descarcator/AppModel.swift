@@ -826,6 +826,8 @@ final class AppModel {
             sandboxFailures[kind] = nil
             await registerLogSecrets(kind)
             appLog.info(.engine, "\(kind.rawValue) \(running) started in \(AppLog.milliseconds(since: started)) ms")
+            // Madde 62: önceki durdurmada `stats.json`'a yazılmamış olabilecek sayılar karara bağlanır.
+            if kind == .transmission { await settleTransmissionStatisticsAfterStart() }
         } catch {
             engineStates[kind] = .failed(message: settings.engineError(error))
             // Türü açık, ayrıntısı (motorun son çıktısı, yollar) gizli. Boş bir hata da yazılır: 2026-10-27'de iptal edilen
@@ -861,7 +863,10 @@ final class AppModel {
     func stopEngine(_ kind: EngineKind) async {
         switch kind {
         case .aria2: await aria2.stop()
-        case .transmission: await transmission.stop()
+        case .transmission:
+            // Madde 62: daemon `stats.json`'ı yazamadan bitebilir; bu oturumun sayıları önce uygulamaya yazılır.
+            await recordTransmissionStatisticsBeforeStop()
+            await transmission.stop()
         case .rclone: await rclone.stop()
         }
         activeSandboxes[kind] = nil
@@ -923,6 +928,8 @@ final class AppModel {
         }
         if stoppedJobs > 0 { appLog.info(.app, "Quit: \(stoppedJobs) rclone job(s) stopped in \(AppLog.milliseconds(since: jobsStarted)) ms") }
         saveRecords(force: true)
+        // Madde 62: Transmission'ın bu oturumdaki sayıları, ikinci SIGTERM `stats.json`'dan önce gelirse kaybolmasın.
+        await recordTransmissionStatisticsBeforeStop()
         saveStatistics(force: true)
         saveHistory(force: true)
         // Uyku engeli beklemeden ve duyurmadan bırakılır (motorlar dururken Mac'in uyanık kalması gerekmez).

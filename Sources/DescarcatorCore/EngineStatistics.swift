@@ -27,7 +27,47 @@ public struct TransmissionSessionStats: Equatable, Sendable {
                       filesAdded: value?["filesAdded"]?.int ?? 0, sessionCount: value?["sessionCount"]?.int ?? 0,
                       secondsActive: value?["secondsActive"]?.int ?? 0)
         }
+
+        /// `session-stats`'taki adlarla (uygulamanın `statistics.json`'unda da böyle saklanır).
+        var json: JSONValue {
+            ["downloadedBytes": .number(Double(downloadedBytes)), "uploadedBytes": .number(Double(uploadedBytes)),
+             "filesAdded": .number(Double(filesAdded)), "sessionCount": .number(Double(sessionCount)),
+             "secondsActive": .number(Double(secondsActive))]
+        }
+
+        public var isZero: Bool { self == Totals() }
+
+        public static func + (lhs: Totals, rhs: Totals) -> Totals {
+            func sum(_ a: Int, _ b: Int) -> Int { Int(clamping: Int64(a).saturatingAdding(Int64(b))) }
+            return Totals(downloadedBytes: lhs.downloadedBytes.saturatingAdding(rhs.downloadedBytes),
+                          uploadedBytes: lhs.uploadedBytes.saturatingAdding(rhs.uploadedBytes),
+                          filesAdded: sum(lhs.filesAdded, rhs.filesAdded), sessionCount: sum(lhs.sessionCount, rhs.sessionCount),
+                          secondsActive: sum(lhs.secondsActive, rhs.secondsActive))
+        }
     }
+
+    /// Madde 62: daemon `stats.json`'ı yalnızca `tr_sessionClose`'un sonunda, "stopped" duyurularından sonra yazar (ve
+    /// 4.1.4'te arada belki kendi kaydetme zamanlayıcısıyla). Uygulamanın ikinci SIGTERM'i onu bundan önce bitirirse o
+    /// oturumun sayıları tüm zamanlar toplamından düşer. Durdurmadan hemen önce okunan `stop` ile sonraki başlatmadaki
+    /// ilk okuma `next` karşılaştırılır: daemon'un açılışta okuduğu dosya `cumulative - current`'tır. Dosya `stop`'un
+    /// tüm zamanlar toplamına ulaştıysa (yazıldı) hiçbir şey eklenmez; ulaşmadıysa eksik kalan kısım (en çok `stop`'un
+    /// oturumu) döner. Dosya `stop`'un oturum başındaki değerinden de küçükse (sayılar başka bir yolla sıfırlandı) o alan
+    /// için hiçbir şey eklenmez. Böylece yazılan oturum iki kez sayılmaz.
+    public static func unwritten(stop: TransmissionSessionStats, next: TransmissionSessionStats) -> Totals {
+        // Taşmayan Int64 aritmetiği: motorun sayıları bozuk ya da uç değerli olabilir (madde 135).
+        func missing(_ value: (Totals) -> Int64) -> Int64 {
+            let base = value(stop.cumulative).saturatingSubtracting(value(stop.current))
+            let file = value(next.cumulative).saturatingSubtracting(value(next.current))
+            guard file >= base else { return 0 }
+            return max(0, value(stop.cumulative).saturatingSubtracting(file))
+        }
+        return Totals(downloadedBytes: missing(\.downloadedBytes), uploadedBytes: missing(\.uploadedBytes),
+                      filesAdded: Int(clamping: missing { Int64($0.filesAdded) }), sessionCount: Int(clamping: missing { Int64($0.sessionCount) }),
+                      secondsActive: Int(clamping: missing { Int64($0.secondsActive) }))
+    }
+
+    /// Uygulamanın `statistics.json`'unda saklanan biçim (`session-stats` adlarıyla).
+    var storedJSON: JSONValue { ["current-stats": current.json, "cumulative-stats": cumulative.json] }
 
     public var current: Totals
     public var cumulative: Totals
@@ -58,8 +98,8 @@ public struct TransmissionSessionStats: Equatable, Sendable {
 }
 
 extension TransmissionClient {
-    public func sessionStats() async throws -> TransmissionSessionStats {
-        TransmissionSessionStats(try await call("session-stats"))
+    public func sessionStats(timeout: TimeInterval = 15) async throws -> TransmissionSessionStats {
+        TransmissionSessionStats(try await call("session-stats", timeout: timeout))
     }
 }
 
@@ -199,6 +239,12 @@ public struct TransferByteCounter: Sendable {
 public struct AppStatistics: Equatable, Sendable {
     public var since: Date
     public var totals: [EngineKind: ByteTotals]
+    /// Madde 62: Transmission'ın `stats.json`'una yazılmadan biten oturumlarının sayıları; uygulama onları Transmission'ın
+    /// tüm zamanlar toplamına ekleyerek gösterir.
+    public var transmissionUnwritten = TransmissionSessionStats.Totals()
+    /// Madde 62: Transmission durdurulmadan hemen önce okunan `session-stats`; sonraki başlatmada `unwritten` ile karara
+    /// bağlanıp silinir.
+    public var transmissionAtStop: TransmissionSessionStats?
     /// Dosyada bulunan, bu sürümün bilmediği anahtarlar (yazarken aynen korunur).
     var extra: [String: JSONValue] = [:]
 
@@ -213,7 +259,7 @@ public struct AppStatistics: Equatable, Sendable {
         for (engine, value) in added { totals[engine] = total(engine) + value }
     }
 
-    static let knownKeys: Set<String> = ["version", "since", "aria2", "transmission", "rclone"]
+    static let knownKeys: Set<String> = ["version", "since", "aria2", "transmission", "rclone", "transmissionUnwritten", "transmissionAtStop"]
 
     public init(json: JSONValue) {
         let object = json.object ?? [:]
@@ -223,6 +269,8 @@ public struct AppStatistics: Equatable, Sendable {
             guard let value = object[engine.rawValue] else { continue }
             totals[engine] = ByteTotals(downloaded: max(0, value["downloaded"]?.int64 ?? 0), uploaded: max(0, value["uploaded"]?.int64 ?? 0))
         }
+        transmissionUnwritten = TransmissionSessionStats.Totals(object["transmissionUnwritten"])
+        transmissionAtStop = object["transmissionAtStop"].flatMap { $0.object != nil ? TransmissionSessionStats($0) : nil }
         extra = object.filter { !Self.knownKeys.contains($0.key) }
     }
 
@@ -233,6 +281,8 @@ public struct AppStatistics: Equatable, Sendable {
         for (engine, value) in totals {
             object[engine.rawValue] = ["downloaded": .number(Double(value.downloaded)), "uploaded": .number(Double(value.uploaded))]
         }
+        if !transmissionUnwritten.isZero { object["transmissionUnwritten"] = transmissionUnwritten.json }
+        if let transmissionAtStop { object["transmissionAtStop"] = transmissionAtStop.storedJSON }
         return .object(object)
     }
 }

@@ -87,4 +87,36 @@ import Testing
         let names = try FileManager.default.contentsOfDirectory(atPath: workspace.url("support").path)
         #expect(names.contains { $0.hasPrefix("statistics.json.corrupt-") }, "\(names)")
     }
+
+    /// Madde 62: durdurmadan önceki okuma ile sonraki başlatmanın ilk okuması. Daemon `stats.json`'ı yazdıysa hiçbir şey,
+    /// yazmadıysa oturumun tamamı, arada kendi zamanlayıcısıyla bir kısmını yazdıysa kalanı eklenir; sayılar başka bir yolla
+    /// sıfırlandıysa hiçbir şey. Kayıt dosyasında saklanır ve okunur.
+    @Test func transmissionStatisticsTheDaemonDidNotWriteAreKeptOnce() throws {
+        typealias Totals = TransmissionSessionStats.Totals
+        let old = Totals(downloadedBytes: 1_000, uploadedBytes: 50, filesAdded: 2, sessionCount: 4, secondsActive: 600)
+        let session = Totals(downloadedBytes: 700, uploadedBytes: 30, filesAdded: 1, sessionCount: 1, secondsActive: 90)
+        let stop = TransmissionSessionStats(current: session, cumulative: old + session)
+        let fresh = Totals(sessionCount: 1, secondsActive: 2)
+        func next(file: Totals) -> TransmissionSessionStats { TransmissionSessionStats(current: fresh, cumulative: file + fresh) }
+        #expect(TransmissionSessionStats.unwritten(stop: stop, next: next(file: old + session)).isZero, "yazıldı: iki kez sayılmaz")
+        #expect(TransmissionSessionStats.unwritten(stop: stop, next: next(file: old)) == session, "yazılmadı: oturumun tamamı")
+        let partial = Totals(downloadedBytes: 400, uploadedBytes: 30, filesAdded: 1, sessionCount: 0, secondsActive: 60)
+        #expect(TransmissionSessionStats.unwritten(stop: stop, next: next(file: old + partial))
+                == Totals(downloadedBytes: 300, sessionCount: 1, secondsActive: 30), "arada yazılan kısım çıkarılır")
+        #expect(TransmissionSessionStats.unwritten(stop: stop, next: next(file: Totals())).isZero, "sıfırlanan sayılara eklenmez")
+        let extreme = Totals(downloadedBytes: .max, uploadedBytes: .max, filesAdded: .min, sessionCount: .max, secondsActive: .min)
+        _ = TransmissionSessionStats.unwritten(stop: TransmissionSessionStats(current: extreme, cumulative: fresh), next: next(file: extreme))
+
+        let workspace = try Workspace("statistics-transmission")
+        let store = AppStatisticsStore(url: workspace.url("support/statistics.json"))
+        var statistics = AppStatistics(since: Date(timeIntervalSince1970: 1_800_000_000))
+        statistics.transmissionUnwritten = session
+        statistics.transmissionAtStop = stop
+        try store.save(statistics)
+        #expect(store.load() == statistics)
+        statistics.transmissionAtStop = nil
+        try store.save(statistics)
+        let written = try JSONValue.decode(Data(contentsOf: store.url))
+        #expect(written["transmissionAtStop"] == nil && written["transmissionUnwritten"]?["downloadedBytes"]?.int64 == 700)
+    }
 }
