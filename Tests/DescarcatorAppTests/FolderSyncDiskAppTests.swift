@@ -61,6 +61,7 @@ extension AppModelTests {
         let first = try #require(Self.syncRun(model))
         #expect(first.diskWait?.reason == .diskMissing && first.diskWait?.volume.uuid == "DESCSYNC-UUID-1" && first.rclone?.jobID == nil)
         #expect(model.transfer(first.id)?.status == .waitingForDisk)
+        #expect(!model.canDownloadElsewhere(try #require(model.transfer(first.id))), "a sync run stays with its pair's folder")
         let waitTitle = fixture.settings.t(.diskWaitMissing, "Sync USB")
         #expect(model.syncStatusText(try #require(model.syncPair(id))) == waitTitle)
         #expect(await waitUntil(model, timeout: 10) { box.items.contains { $0.title == waitTitle } })

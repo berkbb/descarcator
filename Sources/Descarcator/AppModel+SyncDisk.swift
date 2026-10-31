@@ -75,6 +75,8 @@ extension AppModel {
         for snapshot in runs {
             let id = snapshot.id
             guard let record = records[id], let run = record.rclone?.sync, let pair = syncPair(run.pairID) else { continue }
+            // Biten çalışmaların diskine bakılmaz (listede çok sayıda olabilirler).
+            guard record.status == .waitingForDisk || record.status.isActive else { continue }
             let state = syncDiskState(pair)
             if record.status == .waitingForDisk, let wait = record.diskWait {
                 guard case .mounted(let volume) = state else { continue }

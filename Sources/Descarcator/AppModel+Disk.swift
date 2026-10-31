@@ -390,7 +390,9 @@ extension AppModel {
     /// "Başka Klasöre İndir…": diski gelmeyecek bekleyen aktarım seçilen klasörde (baştan) sürer. Eski diskteki yarım veriye
     /// dokunulmaz. Torrentte seçilen klasörde aynı adlı bir öğe varsa üzerine yazılmaz, başka bir klasör istenir.
     func canDownloadElsewhere(_ transfer: Transfer) -> Bool {
-        transfer.status == .waitingForDisk && records[transfer.id]?.nameCheck == nil && !movingTransfers.contains(transfer.id)
+        // Klasör eşitlemesinin çalışması (madde 99) çiftin klasörüne bağlıdır: başka klasöre taşınmaz, kaldırılır.
+        transfer.status == .waitingForDisk && records[transfer.id]?.nameCheck == nil && records[transfer.id]?.rclone?.sync == nil
+            && !movingTransfers.contains(transfer.id)
     }
 
     func requestDownloadElsewhere(_ id: TransferID, to folder: URL) {
