@@ -401,6 +401,8 @@ import Testing
             { "password=\($0)" }, { ":sftp,host=h,pass=\($0):" }, { "rpc-secret=\($0)" }, { "--rc-pass \($0)" }, { "--rc-pass=\"\($0)\"" },
             { "RCLONE_RC_PASS=\($0)" }, { "MY_API_TOKEN=\"\($0)\"" }, { "setting our salted password to '\($0)'" },
             { #"token = "{\"access_token\":\"\#($0)\",\"expiry\":\"x\"}""# },
+            // İzleyici adresleri, anahtarın biçimi ne olursa olsun (madde 138).
+            { "udp://t.example:1/x-\($0)_y/announce" }, { "'http://t.example/announce?\($0)'" }, { "[https://t.example/rss.php?rsskey=\($0)]" },
         ]
         run.loop(700) { run in
             let known = run.random.token(length: 6 + run.random.below(20)) + run.random.pick(["", "%:@!", " gizli", "/+="])

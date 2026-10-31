@@ -138,6 +138,48 @@ import Testing
         #expect(scrubber.scrub("https://h.example/a?passkey=&x=1") == "https://h.example/a?passkey=&x=1")
     }
 
+    /// İzleyici adresleri varsayılan olarak gizlenir (madde 138): yolunda `announce` ya da `scrape` bulunan her adreste (her
+    /// şema, udp de; tırnak ve ayraç içinde de; şemasız istek yolu da) bu sözcükler dışındaki her yol öğesi, her sorgu değeri,
+    /// kullanıcı adı ve parça silinir; sunucu, kapı ve sorgu adları kalır. Eski kurallar yalnızca bilinen biçimleri (announce'un
+    /// yanında en az 16 harf ya da rakam, belirli sorgu adları) siliyordu: base64url anahtar (`-`, `_`), kısa anahtar, `rsskey`
+    /// ve `announce?<anahtar>` kalıyordu. Başka adreslerde de anahtar adlı sorgu değerleri (`rsskey`, `uid`, `pid`) silinir.
+    @Test func trackerAddressesHideEveryKeyWhateverItsShape() {
+        let scrubber = LogScrubber()
+        let cases: [(line: String, expected: String, secrets: [String])] = [
+            ("trc Sending IPv4 announce to libcurl: 'https://t.example/tracker.php/bc4iUE0nMd-ZKuaB_x7Q/announce?info_hash=%7Bn%82&port=51413' (announcer-http.cc:290)",
+             "trc Sending IPv4 announce to libcurl: 'https://t.example/<redacted>/<redacted>/announce?info_hash=<redacted>&port=<redacted>' (announcer-http.cc:290)",
+             ["bc4iUE0nMd-ZKuaB_x7Q"]),
+            ("trc scraped url:http://t.example:2710/a1b2c3d4/scrape  -- did_connect:false",
+             "trc scraped url:http://t.example:2710/<redacted>/scrape  -- did_connect:false", ["a1b2c3d4"]),
+            ("Get \"https://t.example/rss.php?rsskey=RSSKEY12AB&uid=47110815&pid=PIDKEY99&cat=7\": connection refused",
+             "Get \"https://t.example/rss.php?rsskey=<redacted>&uid=<redacted>&pid=<redacted>&cat=7\": connection refused",
+             ["RSSKEY12AB", "47110815", "PIDKEY99"]),
+            ("announce failed: http://t.example/announce?k9X2b7Q1zz (Could not connect)",
+             "announce failed: http://t.example/announce?<redacted> (Could not connect)", ["k9X2b7Q1zz"]),
+            ("udp://t.example:6969/a1b2c3d4/announce", "udp://t.example:6969/<redacted>/announce", ["a1b2c3d4"]),
+            (#"{"announce":"udp://t.example:1337/announce/a1b2c3d4","scrape":'http://t.example/Q1-w_2/scrape.php?passkey=PK42'}"#,
+             #"{"announce":"udp://t.example:1337/announce/<redacted>","scrape":'http://t.example/<redacted>/scrape.php?passkey=<redacted>'}"#,
+             ["a1b2c3d4", "Q1-w_2", "PK42"]),
+            ("trackers [http://bob@t.example/x9y8/ANNOUNCE?numwant=80#frag7 udp://[::1]:6969/k1k2/scrape], (http://t.example/k3k4/announce).",
+             "trackers [http://<redacted>@t.example/<redacted>/ANNOUNCE?numwant=<redacted>#<redacted> udp://[::1]:6969/<redacted>/scrape], (http://t.example/<redacted>/announce).",
+             ["bob", "x9y8", "frag7", "k1k2", "k3k4"]),
+            ("GET /a1b2c3d4/announce?uk=UKKEY1&compact=1 HTTP/1.1", "GET /<redacted>/announce?uk=<redacted>&compact=<redacted> HTTP/1.1",
+             ["a1b2c3d4", "UKKEY1"]),
+        ]
+        for (line, expected, secrets) in cases {
+            let scrubbed = scrubber.scrub(line)
+            #expect(scrubbed == expected, "\(line)")
+            for secret in secrets { #expect(!scrubbed.contains(secret), "\(secret) kaldı: \(scrubbed)") }
+            #expect(scrubber.scrub(scrubbed) == scrubbed, "\(scrubbed)")
+        }
+        // İzleyici olmayan adreslerin yolu ve anahtar adı taşımayan sorgu değerleri okunur kalır.
+        for plain in ["2026-10-27 08:38:30 [INFO] Download complete: https://cdn.example/files/a1b2c3d4/movie.mkv?part=2&lang=tr",
+                      "[2026-10-27T08:43:52.905+0300] dbg data.bin at t.example:2710 Sending IPv4 announce to libcurl",
+                      "Saved /Users/bob/Downloads/web-scraper/film.mkv to the announcements folder"] {
+            #expect(scrubber.scrub(plain) == plain, "\(plain)")
+        }
+    }
+
     /// Desenler en uzun satırda da doğrusal kalır (madde 135'in bulanıklık testi buldu): 16 KiB'lık bir "-----" satırı 14 sn,
     /// "a+a+…://" 1,4 sn sürüyordu ve süre uzunluğun karesiyle büyüyordu (64 KiB'lık satır dakikalar). Her desenin tetiklediği
     /// biçimlerden yapılmış 64 KiB'lık satırlar iki saniyenin çok altında arındırılır; uzun satırın sonundaki gizli değer yine
@@ -147,7 +189,9 @@ import Testing
         let length = LineSplitter.maxLineBytes
         func repeated(_ unit: String) -> String { String(String(repeating: unit, count: length / unit.utf8.count + 1).prefix(length)) }
         let shapes = ["-", "--", "PASS", "pass", "--pass", "A_", "a+", "a.", "x://", "x://u:", "key:{", " key:", "token:", "bearer ",
-                      "basic a", "/", "/a", "\"token:", "&token=", "?pass=", "Authorization: ", #"\"access_token\":\""#, "key=\"", "ab"]
+                      "basic a", "/", "/a", "\"token:", "&token=", "?pass=", "Authorization: ", #"\"access_token\":\""#, "key=\"", "ab",
+                      // İzleyici adresleri (madde 138).
+                      "/announce", "x://h/announce?k=v&", " /scrape#", "a+announce://", "<redacted>/announce/", "announce?", "[x://a/scrape]."]
         for shape in shapes {
             let started = Date()
             _ = scrubber.scrub(repeated(shape))
@@ -157,7 +201,8 @@ import Testing
         let padding = String(repeating: "-", count: length - 200)
         for (line, secret) in [(padding + " --rc-pass=FLAGSECRET1", "FLAGSECRET1"), (padding + " RCLONE_RC_PASS=ENVSECRET2", "ENVSECRET2"),
                                (padding + " https://bob:URLSECRET3@example.com/a", "URLSECRET3"),
-                               (String(repeating: "a+", count: 4_000) + " ftp://bob:URLSECRET4@example.com/", "URLSECRET4")] {
+                               (String(repeating: "a+", count: 4_000) + " ftp://bob:URLSECRET4@example.com/", "URLSECRET4"),
+                               (String(repeating: "/announce ", count: 6_000) + " udp://t.example:1/TRACKERKEY5/announce", "TRACKERKEY5")] {
             #expect(!scrubber.scrub(line).contains(secret), "\(secret)")
         }
     }

@@ -16,6 +16,8 @@ import Foundation
 /// - rclone v1.75.2 `DEBUG`: `RCLONE_RC_PASS` değeri, her rc çağrısının parametreleri ve yanıtı (`config/create`'e giden
 ///   düz parolalar, `config/dump`'taki gizlenmiş parolalar, OAuth belirteçleri, S3 anahtarları, `core/obscure`'un girdisi,
 ///   `options/set` ile verilen parolalı vekil sunucu), imzalı ya da belirteçli adresler.
+/// İzleyici adresleri anahtarın biçimine bakılmadan gizlenir (`maskTrackerAddresses`, madde 138); öbür kurallar bilinen
+/// biçimleri siler.
 public struct LogScrubber: Sendable {
     public static let redacted = "<redacted>"
     /// Bu uzunluktan kısa bilinen değerler aranmaz (tek harfli bir parola her satırı bozardı).
@@ -42,6 +44,7 @@ public struct LogScrubber: Sendable {
         for secret in secrets where text.contains(secret) {
             text = text.replacingOccurrences(of: secret, with: Self.redacted)
         }
+        text = Self.maskTrackerAddresses(text)
         for rule in Self.rules {
             let range = NSRange(text.startIndex..., in: text)
             guard rule.regex.firstMatch(in: text, range: range) != nil else { continue }
@@ -75,8 +78,88 @@ public struct LogScrubber: Sendable {
         "passkey", "authkey", "torrent_pass", "pass", "passwd", "password", "pwd", "token", "access_token", "refresh_token",
         "id_token", "auth", "auth_token", "apikey", "api_key", "key", "secret", "client_secret", "code", "state", "sig",
         "signature", "x-amz-signature", "x-amz-credential", "x-amz-security-token", "awsaccesskeyid", "googleaccessid", "uk",
-        "params",
+        "params", "rsskey", "uid", "pid",
     ].joined(separator: "|")
+
+    // MARK: İzleyici adresleri (madde 138)
+
+    /// İzleyici adreslerinde gösterilen yol öğeleri (küçük-büyük harf ayrımı yok); öbür her öğe silinir.
+    static let trackerPathWords: Set<String> = ["announce", "announce.php", "scrape", "scrape.php"]
+    /// Adresin sonundaki noktalama (cümle içindeki adres): adresten sayılmaz, olduğu gibi kalır.
+    static let trailingPunctuation: Set<Character> = [".", ",", ";", ":", "!"]
+
+    /// Adres ya da şemasız yol: (1) şema, (2) sunucu kısmı (kullanıcı adı, parola, IPv6 köşeli ayraçları, kapı), (3) yol,
+    /// (4) sorgu, (5) parça. Şemasız yol (ör. "GET /<anahtar>/announce?…") boşluk, tırnak, ayraç, `=`, `,` ya da `:`'dan
+    /// sonra `/` ile başlar. Tırnaklar, ayraçlar ve ters bölü adresi bitirir (JSON, Go eşlemeleri, `\"…\"`). Her parça tek bir
+    /// karakter kümesinin tekrarıdır (seçenekli tekrarlar ICU'da her karakter için geri dönüş kaydı tutardı) ve şema en çok 32
+    /// karakterdir: desen her uzunlukta doğrusal kalır. `<` ve `>` adresin içinde sayılır, böylece daha önce silinmiş bir
+    /// parça ("<redacted>") adresi bölmez ve ikinci geçiş aynı sonucu verir.
+    static let addressPattern: NSRegularExpression = {
+        let pattern = #"(?i)(?:(\b[a-z][a-z0-9+.-]{0,31}://)([^\s/?#"'(){}\\]*)|(?<![^\s"'(\[{=,:])(?=/))"#
+            + #"(/[^\s?#"'()\[\]{}\\]*)?(\?[^\s#"'()\[\]{}\\]*)?(#[^\s"'()\[\]{}\\]*)?"#
+        // Desen sabittir; derlenemezse geliştirme sırasında hemen görülür.
+        return try! NSRegularExpression(pattern: pattern)
+    }()
+
+    /// Yolunda `announce` ya da `scrape` ile başlayan bir öğe bulunan her adresi varsayılan olarak gizler (madde 138; Hızlı
+    /// Bakış'taki `AddressMask` gibi): bilinen izleyici sözcükleri (`trackerPathWords`) dışındaki her yol öğesi, her sorgu
+    /// değeri (değersiz öğenin tamamı: "announce?<anahtar>"), kullanıcı adı ve parolası ve parça `redacted` olur; şema, sunucu,
+    /// kapı ve yalnızca harf, `_`, `-`'den oluşan sorgu adları (en çok 24 karakter) kalır. Anahtarın biçimi önemli değildir:
+    /// eski kurallar yalnızca announce'un yanındaki en az 16 harf ya da rakamı siliyordu, base64url ve kısa anahtarlar kalıyordu.
+    /// İzleyici adresi olmayan satır hiç taranmaz.
+    static func maskTrackerAddresses(_ text: String) -> String {
+        guard text.range(of: "announce", options: .caseInsensitive) != nil || text.range(of: "scrape", options: .caseInsensitive) != nil
+        else { return text }
+        let source = text as NSString
+        var result = ""
+        var copied = 0
+        var changed = false
+        for match in addressPattern.matches(in: text, range: NSRange(location: 0, length: source.length)) {
+            // Şemasız yolda 1. ve 2. grup yoktur.
+            let authority = match.range(at: 2)
+            let prefixEnd = authority.location == NSNotFound ? match.range.location : NSMaxRange(authority)
+            let prefix = source.substring(with: NSRange(location: match.range.location, length: prefixEnd - match.range.location))
+            var rest = source.substring(with: NSRange(location: prefixEnd, length: NSMaxRange(match.range) - prefixEnd))
+            var trailing = ""
+            while let last = rest.last, trailingPunctuation.contains(last) { trailing = String(rest.removeLast()) + trailing }
+            guard let masked = maskedTrackerAddress(prefix: prefix, rest: rest) else { continue }
+            result += source.substring(with: NSRange(location: copied, length: match.range.location - copied)) + masked + trailing
+            copied = NSMaxRange(match.range)
+            changed = true
+        }
+        guard changed else { return text }
+        return result + source.substring(from: copied)
+    }
+
+    /// `prefix`: şema ve sunucu kısmı (şemasız yolda boş); `rest`: yol, sorgu ve parça. İzleyici adresi değilse nil.
+    static func maskedTrackerAddress(prefix: String, rest: String) -> String? {
+        let pathEnd = rest.firstIndex { $0 == "?" || $0 == "#" } ?? rest.endIndex
+        let segments = rest[..<pathEnd].split(separator: "/", omittingEmptySubsequences: false).dropFirst()
+        guard segments.contains(where: { $0.lowercased().hasPrefix("announce") || $0.lowercased().hasPrefix("scrape") }) else { return nil }
+        var masked = prefix
+        if let at = prefix.lastIndex(of: "@"), let schemeEnd = prefix.range(of: "://") {
+            masked = String(prefix[..<schemeEnd.upperBound]) + redacted + String(prefix[at...])
+        }
+        for segment in segments {
+            masked += "/" + (segment.isEmpty || trackerPathWords.contains(segment.lowercased()) ? String(segment) : redacted)
+        }
+        let afterPath = rest[pathEnd...]
+        let fragmentStart = afterPath.firstIndex(of: "#") ?? afterPath.endIndex
+        if afterPath.first == "?" {
+            let items = afterPath[afterPath.index(after: afterPath.startIndex)..<fragmentStart].split(separator: "&", omittingEmptySubsequences: false)
+            masked += "?" + items.map { item -> String in
+                guard !item.isEmpty else { return "" }
+                guard let equals = item.firstIndex(of: "=") else { return redacted }
+                let name = item[..<equals]
+                let plain = !name.isEmpty && name.count <= 24
+                    && name.unicodeScalars.allSatisfy { ("a"..."z").contains($0) || ("A"..."Z").contains($0) || $0 == "_" || $0 == "-" }
+                return (plain ? String(name) : redacted) + "=" + (item[item.index(after: equals)...].isEmpty ? "" : redacted)
+            }.joined(separator: "&")
+        }
+        let fragment = afterPath[fragmentStart...]
+        if !fragment.isEmpty { masked += fragment.count > 1 ? "#" + redacted : "#" }
+        return masked
+    }
 
     /// Desenler her uzunlukta doğrusal kalmalıdır: bir satır 64 KiB olabilir (`LineSplitter.maxLineBytes`) ve satırlar
     /// uygulama günlüğünde ana iş parçacığında da arındırılır. Başlangıcı bir koşmanın her konumunda olabilen ve sonunda

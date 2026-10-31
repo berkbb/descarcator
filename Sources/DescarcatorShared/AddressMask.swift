@@ -13,9 +13,9 @@ import Foundation
 ///   gizlenir;
 /// - ayrıştırılamayan, şeması izleyici ve indirme şemalarından (`schemes`) biri olmayan, sunucusu olmayan ya da sunucu adında
 ///   harf, rakam, `.`, `-`, `_` dışında bir karakter (ör. `%0a`) bulunan adres bütünüyle `hidden` olur.
-/// `LogScrubber` bu iş için yeterli değil: günlükler yararlı kalsın diye yalnızca bilinen anahtar biçimlerini siler
-/// (announce'un yanındaki en az 16 harf ya da rakam, belirli sorgu adları), gerisini gösterir; burada adresin kendisi
-/// gösterildiği için bilinmeyen her parça gizlenir.
+/// `LogScrubber` izleyici adreslerini (yolunda `announce`/`scrape` olan) aynı kuralla gizler (madde 138), öbür adreslerde ise
+/// günlükler yararlı kalsın diye yalnızca bilinen anahtar biçimlerini siler; burada adresin kendisi gösterildiği için her
+/// adreste bilinmeyen her parça gizlenir.
 public enum AddressMask {
     public static let hidden = "•••"
 
