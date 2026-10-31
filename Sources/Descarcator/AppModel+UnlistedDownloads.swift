@@ -13,17 +13,22 @@ import Foundation
 /// - Bir sonraki açılışta ya da aria2 yeniden başlayınca (`checkUnlistedAria2Download`): çökme, zorla kapatma ve son okuma
 ///   ile durdurma arasındaki an için. Dosya yalnızca güçlü kanıtla bitmiş sayılır (`Aria2Leftover`: tam boyut, `.aria2`
 ///   denetim dosyası yok, beklenen özet varsa uyuyor); değilse eskisi gibi "motorda yok" (Yeniden Dene denetim dosyasıyla
-///   kaldığı yerden sürer). Diski bekleyen kayda (madde 67) hiç bakılmaz.
+///   kaldığı yerden sürer). Diski bekleyen kayda (madde 67) hiç bakılmaz; klasörünün diski takılı olmayan kayıt bakılmadan
+///   diski beklemeye alınır ve disk gelince bakılır (madde 151). "Motorda yok" kaydın Yeniden Dene'si de önce bakar.
 extension AppModel {
     /// Çıkışta bitiş işlerinin (karantina, "İndirince aç", arşiv çıkarma) en çok bekleneceği süre.
     static let quitFinishWait: Duration = .seconds(10)
 
     /// aria2'nin listelemediği, kaydı bitmemiş indirme: dosyası arka planda denetlenir (ölü bir ağ biriminde `lstat`
     /// ana iş parçacığını bekletmesin, büyük dosyanın özeti saniyeler sürer). Bu sırada aktarım "denetleniyor"dur.
-    func checkUnlistedAria2Download(_ id: TransferID) {
+    /// - Parameter retryIfUnfinished: Yeniden Dene ya da diski gelen bekleme (madde 151): dosya bitmemişse "motorda yok"
+    ///   yerine bağlantı aynı klasöre yeniden eklenir (`retryAria2`; `.aria2` dosyasıyla aynı dosyaya sürer, dosya yoksa
+    ///   baştan). Tam dosya yeniden eklenmez: aria2 denetim dosyası olmayan dosyanın yanına ikinci kopya indirirdi.
+    func checkUnlistedAria2Download(_ id: TransferID, retryIfUnfinished: Bool = false) {
         guard let record = records[id] else { return }
         records[id]?.status = .checking
         records[id]?.errorMessage = nil
+        if retryIfUnfinished { records[id]?.note = nil }
         recordsDirty = true
         let path = record.localPath
         let total = record.totalBytes
@@ -35,9 +40,34 @@ extension AppModel {
             let decision = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             // Çıkışta durduruldu: kayıt "denetleniyor" kalır, bir sonraki açılış yeniden bakar.
             guard !Task.isCancelled, let self else { return }
+            // Yeniden ekleme sürerken denetim kayıtlı kalır: araya giren bir yenileme kayda yeniden bakmasın.
+            // Çıkışta yarıda kalan yeniden ekleme de karar sayılmaz (kayıt "denetleniyor" kalır).
+            if retryIfUnfinished, case .unfinished = decision {
+                let added = await self.retryUnlistedAria2Download(id, decision)
+                if added || Task.isCancelled {
+                    self.leftoverChecks[id] = nil
+                    return
+                }
+            }
             self.leftoverChecks[id] = nil
             self.settleUnlistedAria2Download(id, decision)
         }
+    }
+
+    /// Bitmemiş dosya (madde 151): bağlantı aynı klasöre yeniden eklenir. - Returns: Karar işlendi (yeniden eklendi ya da
+    /// kayıt artık bu denetimin değil); false ise eklenemedi, kayıt eskisi gibi "motorda yok" olur.
+    private func retryUnlistedAria2Download(_ id: TransferID, _ decision: Aria2Leftover.Decision) async -> Bool {
+        guard let record = records[id], record.status == .checking, !removedTransfers.contains(id) else { return true }
+        var transfer = record.transfer
+        transfer.status = .failed
+        do {
+            try await retryAria2(transfer)
+        } catch {
+            if !Task.isCancelled { showToast(settings.engineError(error), systemImage: "exclamationmark.triangle") }
+            return false
+        }
+        logUnlistedDownload(record, decision, addedAgain: true)
+        return true
     }
 
     /// Denetimin sonucu kayda işlenir: bitti ise olağan bitiş yolu (`complete`: karantina, bildirim, geçmiş, "İndirince aç",

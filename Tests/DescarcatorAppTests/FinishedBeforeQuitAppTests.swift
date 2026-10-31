@@ -197,13 +197,68 @@ extension AppModelTests {
         #expect(try Data(contentsOf: file) == kept && FileManager.default.fileExists(atPath: file.path + ".aria2"))
         #expect(AppModel.rowActions(for: try #require(second.transfer(id))).toggle == .retry)
 
+        // Madde 151: Yeniden Dene önce dosyaya bakar (denetim dosyası yerinde: bitmemiş), sonra bağlantıyı yeniden ekler.
         await second.resumeTransfers([id])
+        await second.waitForLeftoverChecks()
         let retried = try #require(second.transfers.first { $0.name == "yarim.bin" })
         #expect(retried.id != id)
         #expect(await waitUntil(second, timeout: 60) { second.transfer(retried.id)?.status == .completed })
         #expect(try Data(contentsOf: file) == payload)
         let names = try FileManager.default.contentsOfDirectory(atPath: fixture.downloads.path).sorted()
         #expect(names == ["yarim.bin"], "kaldığı yerden aynı dosyaya: \(names)")
+    }
+
+    /// Madde 151, gerçek aria2 ve yerel sunucuyla: "motorda yok" hatası olmuş kaydın dosyası aslında tam (ör. açılışta diski
+    /// takılı değildi). Eskiden Yeniden Dene bağlantıyı yeniden ekliyordu; aria2 denetim dosyası olmayan tam dosyayı bulup
+    /// ikinci bir kopya indiriyordu ("tamam.1.bin"). Şimdi Yeniden Dene önce madde 59'un denetimini çalıştırır: tam dosya
+    /// olağan yoldan bir kez biter (karantina, bildirim, geçmiş), aria2'ye hiçbir şey eklenmez.
+    @Test func retryingADownloadMissingInEngineWithACompleteFileFinishesItWithoutASecondCopy() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        fixture.settings.notifyOnFinish = true
+        fixture.settings.language = .en
+        var notifications: [AppNotification] = []
+        model.notificationSink = { notifications.append($0) }
+        await model.launch()
+        #expect(model.engineStates[.aria2]?.isRunning == true)
+        let www = fixture.root.appendingPathComponent("www-1511", isDirectory: true)
+        try FileManager.default.createDirectory(at: www, withIntermediateDirectories: true)
+        let payload = Self.pseudoRandom(count: 600_000, seed: 1511)
+        try payload.write(to: www.appendingPathComponent("tamam.bin"))
+        let (_, port) = try await fixture.serve(www)
+        let file = fixture.downloads.appendingPathComponent("tamam.bin")
+        try payload.write(to: file)
+        let id = TransferID(engine: .aria2, native: "00000000000a1511")
+        model.records[id] = TransferRecord(
+            id: id, name: "tamam.bin", status: .failed, source: "http://127.0.0.1:\(port)/tamam.bin", directory: fixture.downloads.path,
+            localPath: file.path, totalBytes: Int64(payload.count), completedBytes: 200_000, addedAt: Date().addingTimeInterval(-300),
+            note: .missingInEngine, sawIncomplete: true
+        )
+        await model.refresh()
+        let shown = try #require(model.transfer(id))
+        #expect(shown.status == .failed && shown.noteKey == .missingInEngine)
+        #expect(AppModel.rowActions(for: shown).toggle == .retry)
+
+        await model.resumeTransfers([id])
+        await model.waitForLeftoverChecks()
+        #expect(await waitUntil(model, timeout: 15) { model.records[id]?.status == .completed })
+        let record = model.records[id]
+        #expect(record?.note == nil && record?.completedBytes == Int64(payload.count) && record?.finishedAt != nil,
+                "\(String(describing: record?.status)) \(String(describing: record?.note))")
+        #expect(await waitUntil(model, timeout: 10) { DownloadQuarantine.value(of: file) != nil }, "karantinada")
+        // aria2'ye bir şey eklenmediyse sonraki yenilemelerde de ikinci kopya ya da satır yok.
+        for _ in 0..<3 {
+            await model.refresh()
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        let names = try FileManager.default.contentsOfDirectory(atPath: fixture.downloads.path).sorted()
+        #expect(names == ["tamam.bin"], "ikinci kopya yok: \(names)")
+        #expect(model.transfers.filter { $0.name.hasPrefix("tamam") }.map(\.id) == [id])
+        #expect(try Data(contentsOf: file) == payload)
+        let finished = Self.finishedNotifications(notifications, fixture.settings)
+        #expect(finished.count == 1 && finished.first?.userInfo == ["transfer": id.description], "\(notifications)")
+        #expect(model.transferHistory.filter { $0.transferID == id.description }.map(\.result) == [.completed])
     }
 
     /// Madde 153, gerçek rclone ile (yerel `alias` bağlantısı, geçici klasörler ve yapılandırma): sunucu indirmesinin işi,
@@ -558,6 +613,70 @@ extension AppModelTests {
         #expect(model.leftoverChecks.isEmpty)
         #expect(model.transfer(id)?.status == .waitingForDisk && model.transfer(id)?.diskWait == wait)
         #expect(fixture.notifications.isEmpty && DownloadQuarantine.value(of: file) == nil)
+    }
+
+    /// Madde 151: açılışta aria2'nin listelemediği indirmenin klasörünün diski takılı değil (sahte bağlama tablosu; diskin
+    /// klasörü bu sırada başka yerdedir, yol gerçekten yoktur). Eskiden kayıt "motorda yok" hatası oluyor ve disk gelince
+    /// dosyasına bir daha bakılmıyordu. Şimdi kayıt diski bekler (madde 67), disk gelince madde 59'un denetimi çalışır: tam
+    /// dosya olağan yoldan bir kez biter (karantina, tek bitiş bildirimi, geçmiş), ikinci kopya yok, hiçbir şey yinelenmez.
+    @Test func aDownloadWhoseDiskIsMissingAtLaunchWaitsAndFinishesWhenTheDiskIsBack() async throws {
+        let fixture = try UnlistedDownloadFixture()
+        defer { fixture.cleanUp() }
+        let model = fixture.model
+        let probe = FakeDiskProbe()
+        model.diskProbe = probe
+        let disk = fixture.support.appendingPathComponent("USB151", isDirectory: true)
+        let away = fixture.support.appendingPathComponent("USB151-takili-degil", isDirectory: true)
+        let folder = disk.appendingPathComponent("Descarcari", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let data = Self.bytes(300_000, seed: 15101)
+        let file = folder.appendingPathComponent("rapor.bin")
+        try data.write(to: file)
+        let volume = DiskVolume(mountPath: disk.path, name: "USB Fake", uuid: "USB-UUID-151")
+        let id = fixture.record("g-nodisk-151", file: file, total: 300_000) { record in
+            record.directory = folder.path
+            record.volume = volume
+        }
+        // Açılış: disk takılı değil.
+        probe.eject(disk.path)
+        try FileManager.default.moveItem(at: disk, to: away)
+        for _ in 0..<2 {
+            model.refreshDiskMounts()
+            model.merge(live: [:], liveEngines: [.aria2])
+            await model.waitForLeftoverChecks()
+            await model.checkDisks(live: [:])
+            model.rebuildTransfers(live: [:])
+        }
+        let waiting = try #require(model.records[id])
+        #expect(waiting.status == .waitingForDisk && waiting.diskWait?.reason == .diskMissing && waiting.diskWait?.volume == volume
+                && waiting.note == nil, "\(waiting.status) \(String(describing: waiting.note))")
+        #expect(model.transfer(id)?.status == .waitingForDisk && model.leftoverChecks.isEmpty)
+        #expect(fixture.finished(id).isEmpty && fixture.failed(id).isEmpty)
+        #expect(fixture.notifications.map(\.title) == ["Waiting for disk “USB Fake”"])
+
+        // Disk geri geldi.
+        try FileManager.default.moveItem(at: away, to: disk)
+        probe.attach(disk.path, name: "USB Fake", uuid: "USB-UUID-151")
+        model.refreshDiskMounts()
+        model.merge(live: [:], liveEngines: [.aria2])
+        await model.checkDisks(live: [:])
+        await fixture.refreshWithoutTheRecord()
+        let record = try #require(model.records[id])
+        #expect(record.status == .completed && record.note == nil && record.diskWait == nil && record.completedBytes == 300_000,
+                "\(record.status) \(String(describing: record.note))")
+        #expect(record.quarantined && record.notified && record.finishedAt != nil)
+        #expect(DownloadQuarantine.value(of: file) != nil)
+        #expect(fixture.finished(id).count == 1 && fixture.failed(id).isEmpty)
+        #expect(model.transferHistory.filter { $0.transferID == id.description }.map(\.result) == [.completed])
+        for _ in 0..<2 {
+            model.refreshDiskMounts()
+            await fixture.refreshWithoutTheRecord()
+            await model.checkDisks(live: [:])
+        }
+        #expect(model.records[id]?.status == .completed && fixture.finished(id).count == 1)
+        #expect(model.transferHistory.filter { $0.transferID == id.description }.count == 1)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["rapor.bin"])
+        #expect(try Data(contentsOf: file) == data)
     }
 
     /// Madde 69: beklenen özeti olan indirme yalnızca dosya okunup özeti uyunca biter ("doğrulandı" satırıyla); uymazsa

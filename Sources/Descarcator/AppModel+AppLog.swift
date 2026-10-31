@@ -130,11 +130,11 @@ extension AppModel {
     }
 
     /// aria2'nin listelemediği bitmemiş kaydın kararı (madde 59): özet yalnızca sonuç ve neden (yol ya da ad yok).
-    func logUnlistedDownload(_ record: TransferRecord, _ decision: Aria2Leftover.Decision) {
+    func logUnlistedDownload(_ record: TransferRecord, _ decision: Aria2Leftover.Decision, addedAgain: Bool = false) {
         let outcome = switch decision {
         case .finished: "finished (complete file, no control file\(record.expectedChecksum == nil ? "" : ", checksum matches"))"
         case .checksumMismatch: "failed (complete file, checksum does not match)"
-        case .unfinished(let reason): "missing in engine (\(reason.rawValue))"
+        case .unfinished(let reason): "\(addedAgain ? "added again" : "missing in engine") (\(reason.rawValue))"
         }
         appLog.info(.transfer, "aria2 no longer lists an unfinished download: \(outcome)", detail: transferDetail(record))
     }

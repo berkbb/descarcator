@@ -272,7 +272,11 @@ extension AppModel {
             records[id]?.status = .queued
             if live[id]?.status == .paused {
                 if await !mustWaitForFolderAccess(transfer) { try? await aria2.client?.unpause(id.native) }
-            } else if live[id] == nil || live[id]?.status == .failed {
+            } else if live[id] == nil {
+                // aria2 listelemiyor (madde 151): önce dosyaya bakılır (madde 59). Tam dosya olağan yoldan biter; bitmemişse
+                // bağlantı yeniden eklenir (`.aria2` dosyasıyla aynı dosyaya sürer). Tam dosyanın yanına "ad.1.uzantı" inmez.
+                checkUnlistedAria2Download(id, retryIfUnfinished: true)
+            } else if live[id]?.status == .failed {
                 var retry = transfer
                 retry.status = .failed
                 try? await retryAria2(retry)

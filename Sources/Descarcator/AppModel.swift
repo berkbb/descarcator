@@ -1091,6 +1091,12 @@ final class AppModel {
                 // aria2 bitmiş indirmeleri oturumuna yazmaz (madde 59): dosya bitmiş görünüyorsa olağan bitiş yolu çalışır,
                 // değilse eskisi gibi "motorda yok". Kapanırken karar verilmez; bir sonraki açılış dosyaya bakar.
                 guard !isTerminating, leftoverChecks[id] == nil else { break }
+                // Klasörünün diski takılı değil (madde 151): dosyaya bakılamaz, kayıt diski bekler (madde 67); disk gelince
+                // `leaveDiskWait` dosyaya bakar. Duraklatılmış kayıt beklemez (kendiliğinden sürmesin): eskisi gibi denetlenir.
+                if DiskWaitRules.usesDisk(record.status), let state = diskState(for: record), state.isRemovable, !state.isMounted {
+                    markWaiting(id, DiskWait(reason: .diskMissing, volume: state.volume, since: clock()))
+                    break
+                }
                 checkUnlistedAria2Download(id)
             case .rclone:
                 break
@@ -1726,7 +1732,11 @@ final class AppModel {
             do {
                 switch transfer.engine {
                 case .aria2:
-                    if transfer.status == .failed {
+                    if transfer.status == .failed, records[transfer.id]?.note == .missingInEngine {
+                        // aria2'nin listelemediği kayıt (madde 151): önce dosyaya bakılır; tam dosya biter, yanına ikinci
+                        // kopya ("ad.1.uzantı") inmez. Bitmemişse bağlantı yeniden eklenir.
+                        checkUnlistedAria2Download(transfer.id, retryIfUnfinished: true)
+                    } else if transfer.status == .failed {
                         try await retryAria2(transfer)
                     } else if await !mustWaitForFolderAccess(transfer) {
                         do {
