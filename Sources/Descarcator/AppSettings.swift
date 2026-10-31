@@ -142,6 +142,7 @@ final class AppSettings {
         static let folderRulesEnabled = "folderRulesEnabled"
         static let folderRules = "folderRules"
         static let keepTransferHistory = "keepTransferHistory"
+        static let keyboardShortcuts = "keyboardShortcuts"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, showDockSpeed, showMenuBarSpeed, preventSleep,
             keepDisplayAwake, confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -158,7 +159,7 @@ final class AppSettings {
             aria2ConnectTimeout, aria2Timeout, aria2MaxTries, aria2RetryWait, rcloneConnectTimeout, rcloneTimeout, rcloneRetries,
             rcloneLowLevelRetries, rcloneRetrySleep, verboseEngineLogs, labelGroups, transferSortKey, transferSortAscending,
             compactRows, showPieceBar, watchFolderPath, trashAddedTorrentFiles, verifyAfterDownload, finishSound,
-            extractArchivesWhenDone, folderRulesEnabled, folderRules, keepTransferHistory,
+            extractArchivesWhenDone, folderRulesEnabled, folderRules, keepTransferHistory, keyboardShortcuts,
         ]
     }
 
@@ -264,6 +265,8 @@ final class AppSettings {
     /// temizlenebilir.
     var keepTransferHistory: Bool { didSet { defaults.set(keepTransferHistory, forKey: Key.keepTransferHistory) } }
     var folderRules: [DownloadFolderRule] { didSet { defaults.set(DownloadFolderRules.encode(folderRules), forKey: Key.folderRules) } }
+    /// Değiştirilen menü kısayolları (madde 121); yalnızca varsayılandan farklı olanlar saklanır.
+    var shortcutBindings: ShortcutBindings { didSet { defaults.set(shortcutBindings.encoded(), forKey: Key.keyboardShortcuts) } }
     /// Eklemelerde uygulanan kurallar: ayar kapalıyken hiçbiri.
     var activeFolderRules: [DownloadFolderRule] { folderRulesEnabled ? folderRules : [] }
 
@@ -480,6 +483,7 @@ final class AppSettings {
         folderRulesEnabled = defaults.object(forKey: Key.folderRulesEnabled) as? Bool ?? false
         folderRules = DownloadFolderRules.decode(defaults.data(forKey: Key.folderRules))
         keepTransferHistory = defaults.object(forKey: Key.keepTransferHistory) as? Bool ?? true
+        shortcutBindings = ShortcutBindings.decode(defaults.data(forKey: Key.keyboardShortcuts))
         func stored(_ key: String, _ fallback: Int, _ range: ClosedRange<Int>) -> Int { Self.clamp(defaults.object(forKey: key) as? Int ?? fallback, range) }
         aria2ConnectTimeout = stored(Key.aria2ConnectTimeout, Aria2Timeouts.standard.connectTimeout, Aria2Timeouts.connectTimeoutRange)
         aria2Timeout = stored(Key.aria2Timeout, Aria2Timeouts.standard.timeout, Aria2Timeouts.timeoutRange)
@@ -645,6 +649,7 @@ final class AppSettings {
         extractArchivesWhenDone = false
         folderRulesEnabled = false
         keepTransferHistory = true
+        shortcutBindings = ShortcutBindings()
         // Bağlı birimlerin listesi (`mountedVolumes`) ve son bağlantı silinmez: birimler hâlâ bağlı olabilir; liste
         // kaldırılınca ve çıkışta güncellenir.
         // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.

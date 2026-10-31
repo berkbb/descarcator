@@ -401,4 +401,11 @@ public enum LKey: String, CaseIterable, Sendable {
     case qlMore, qlFiles, qlNoFiles, qlChecksums, qlPieceChecksums, qlMirrors, qlPublished, qlUpdated, qlOrigin
     case qlGenerator, qlPublisher, qlDeceptiveNames, qlCannotPreview, qlTooLarge, qlUnreadable, qlDamagedTorrent
     case qlDamagedMetalink
+    // Klavye kısayolları (madde 121)
+    case settingsShortcuts, shortcutsCommands, shortcutsRecordHelp, shortcutsRecordPrompt, shortcutsResetOne
+    case shortcutsResetAll, shortcutsNeedsModifier, shortcutsClash, shortcutsFixed, shortcutsFixedNote
+    case shortcutsFixedAppNote, shortcutKeySpace, shortcutsIntents, shortcutsIntentsNote, shortcutFixedSettings
+    case shortcutFixedHide, shortcutFixedHideOthers, shortcutFixedQuit, shortcutFixedCloseWindow
+    case shortcutFixedMinimize, shortcutFixedFullScreen, shortcutFixedUndo, shortcutFixedRedo, shortcutFixedCut
+    case shortcutFixedCopy, shortcutFixedPaste, shortcutFixedSelectAll
 }

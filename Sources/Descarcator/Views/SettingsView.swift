@@ -14,6 +14,7 @@ struct SettingsView: View {
             Tab(settings.t(.settingsConnections), systemImage: "server.rack") { ConnectionSettings() }
             Tab(settings.t(.settingsNetwork), systemImage: "network") { NetworkSettings() }
             Tab(settings.t(.settingsVolumes), systemImage: "externaldrive.connected.to.line.below") { VolumeSettings() }
+            Tab(settings.t(.settingsShortcuts), systemImage: "command") { ShortcutSettings() }
             Tab(settings.t(.settingsEngines), systemImage: "cpu") { EngineSettings() }
         }
         .frame(width: 600)

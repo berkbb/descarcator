@@ -332,24 +332,24 @@ struct AppCommands: Commands {
 
         CommandGroup(replacing: .newItem) {
             Button(settings.t(.menuAddLinks)) { model.beginAddLinks() }
-                .keyboardShortcut("n", modifiers: .command)
+                .keyboardShortcut(.addLinks, settings)
             Button(settings.t(.menuOpenTorrent)) { TorrentPanels.chooseTorrents(model: model, settings: settings) }
-                .keyboardShortcut("o", modifiers: .command)
+                .keyboardShortcut(.openTorrent, settings)
             Button(settings.t(.menuCreateTorrent)) { model.beginCreateTorrent() }
             Divider()
             // ⇧⌘N (madde 37): öndeki tarayıcının bağlantısı ve klasörü yeni bir pencerede (Finder'daki gibi sekme olabilir).
             Button(settings.t(.menuNewBrowserWindow)) {
                 model.openBrowserWindow(browsing?.browser?.remote.name, path: browsing?.browser?.path)
             }
-            .keyboardShortcut("n", modifiers: [.command, .shift])
+            .keyboardShortcut(.newBrowserWindow, settings)
             .accessibilityIdentifier("descarcator.menu.newBrowserWindow")
             Button(settings.t(.menuNewConnection)) { model.beginNewConnection() }
-                .keyboardShortcut("k", modifiers: .command)
+                .keyboardShortcut(.newConnection, settings)
             // Cyberduck'taki gibi ⌘E: kenar çubuğunda seçili bağlantıyı düzenler.
             Button(settings.t(.menuEditConnection)) {
                 if let name = model.selectedRemoteName { Task { await model.beginEditConnection(name) } }
             }
-            .keyboardShortcut("e", modifiers: .command)
+            .keyboardShortcut(.editConnection, settings)
             .disabled(model.selectedRemoteName == nil || model.engineStates[.rclone]?.isRunning != true)
             Button(settings.t(.menuDuplicateConnection)) {
                 if let name = model.selectedRemoteName { Task { await model.beginDuplicateConnection(name) } }
@@ -357,7 +357,7 @@ struct AppCommands: Commands {
             .disabled(model.selectedRemoteName == nil || model.engineStates[.rclone]?.isRunning != true)
             // Cyberduck'taki gibi ⌘Y: tarayıcıda açık bağlantının oturumunu kapatır.
             Button(settings.t(.browserDisconnect)) { model.requestDisconnect(in: focusedBrowser) }
-                .keyboardShortcut("y", modifiers: .command)
+                .keyboardShortcut(.disconnect, settings)
                 .disabled(model.disconnectTarget(in: focusedBrowser) == nil)
             // Kenar çubuğunda seçili bağlantıyı Finder'da bağlar ya da kaldırır (madde 44).
             let selectedRemote = model.selectedRemoteName
@@ -370,10 +370,10 @@ struct AppCommands: Commands {
         CommandMenu(settings.t(.menuTransfer)) {
             let selected = model.selectedTransfers
             Button(settings.t(.menuResume)) { model.resume(model.selection) }
-                .keyboardShortcut("r", modifiers: .command)
+                .keyboardShortcut(.resume, settings)
                 .disabled(!selected.contains(where: AppModel.canResume))
             Button(settings.t(.menuPause)) { model.pause(model.selection) }
-                .keyboardShortcut(".", modifiers: .command)
+                .keyboardShortcut(.pause, settings)
                 .disabled(!selected.contains(where: AppModel.canPause))
             Button(settings.t(.menuResumeNow)) { model.resumeNow(model.selection) }
                 .disabled(!selected.contains(where: AppModel.canResumeNow))
@@ -381,9 +381,9 @@ struct AppCommands: Commands {
             LabelsMenu(ids: model.selection, model: model, settings: settings)
             Divider()
             Button(settings.t(.menuResumeAll)) { model.resumeAll() }
-                .keyboardShortcut("r", modifiers: [.command, .option])
+                .keyboardShortcut(.resumeAll, settings)
             Button(settings.t(.menuPauseAll)) { model.pauseAll() }
-                .keyboardShortcut(".", modifiers: [.command, .option])
+                .keyboardShortcut(.pauseAll, settings)
             // Alternatif hız sınırları (madde 14).
             Toggle(settings.t(.menuAltSpeed), isOn: Binding(get: { settings.altSpeedEnabled }, set: { model.setAlternativeSpeed($0) }))
             Divider()
@@ -405,10 +405,10 @@ struct AppCommands: Commands {
                 .disabled(selected.count != 1 || selected.first.map { !model.canExportTorrentFile($0) } ?? true)
             Divider()
             Button(settings.t(.menuRemove)) { model.requestRemove(model.selection, trashData: false) }
-                .keyboardShortcut(.delete, modifiers: .command)
+                .keyboardShortcut(.remove, settings)
                 .disabled(selected.isEmpty)
             Button(settings.t(.menuRemoveAndTrash)) { model.requestRemove(model.selection, trashData: true) }
-                .keyboardShortcut(.delete, modifiers: [.command, .option])
+                .keyboardShortcut(.removeAndTrash, settings)
                 .disabled(!selected.contains { $0.direction == .download })
             Button(settings.t(.menuRemoveCompleted)) { model.removeCompleted() }
                 .disabled(!model.transfers.contains { $0.status == .completed })
@@ -418,27 +418,27 @@ struct AppCommands: Commands {
         // Finder'daki menü gibi (madde 34): uzak tarayıcıda Geri, İleri ve Üst Klasör.
         CommandMenu(settings.t(.menuGo)) {
             Button(settings.t(.browserBack)) { if let browsing { model.goBack(in: browsing) } }
-                .keyboardShortcut("[", modifiers: .command)
+                .keyboardShortcut(.back, settings)
                 .disabled(browsing?.canGoBack != true)
             Button(settings.t(.browserForward)) { if let browsing { model.goForward(in: browsing) } }
-                .keyboardShortcut("]", modifiers: .command)
+                .keyboardShortcut(.forward, settings)
                 .disabled(browsing?.canGoForward != true)
             Button(settings.t(.browserUp)) {
                 if let browsing, let path = browsing.browser?.path { model.navigate(to: RemotePath.parent(path), in: browsing) }
             }
-                .keyboardShortcut(.upArrow, modifiers: .command)
+                .keyboardShortcut(.enclosingFolder, settings)
                 .disabled(browsing?.browser?.path.isEmpty != false)
         }
 
         CommandGroup(before: .windowList) {
             Button(settings.t(.menuStatistics)) { openWindow(id: WindowID.statistics) }
             Button(settings.t(.menuMessageLog)) { openWindow(id: WindowID.messageLog) }
-                .keyboardShortcut("l", modifiers: [.command, .option])
+                .keyboardShortcut(.messageLog, settings)
             Button(settings.t(.menuAppLog)) { openWindow(id: WindowID.appLog) }
-                .keyboardShortcut("l", modifiers: [.command, .option, .shift])
+                .keyboardShortcut(.appLog, settings)
             // ⇧⌘H (madde 72): ⌘H ve ⌥⌘H macOS'in Gizle komutlarıdır, ⌘Y Bağlantıyı Kes'tir.
             Button(settings.t(.menuTransferHistory)) { openWindow(id: WindowID.transferHistory) }
-                .keyboardShortcut("h", modifiers: [.command, .shift])
+                .keyboardShortcut(.transferHistory, settings)
             Divider()
         }
 
@@ -449,13 +449,13 @@ struct AppCommands: Commands {
             Button(settings.t(.menuInspector)) {
                 if let focusedBrowser { focusedBrowser.isInspectorVisible.toggle() } else { model.toggleInspector() }
             }
-                .keyboardShortcut("i", modifiers: .command)
+                .keyboardShortcut(.inspector, settings)
             // Listenin sıralaması ve satır biçimi (madde 26).
             Menu(settings.t(.menuSortBy)) { SortMenuContent(model: model, settings: settings) }
             // Finder'daki gibi ⌘⇧. (madde 29): tarayıcıda gizli öğeler.
             Toggle(settings.t(.browserShowHidden), isOn: Binding(get: { settings.browserShowsHiddenFiles },
                                                                  set: { if $0 != settings.browserShowsHiddenFiles { model.toggleHiddenFiles() } }))
-                .keyboardShortcut(".", modifiers: [.command, .shift])
+                .keyboardShortcut(.showHiddenFiles, settings)
             Divider()
         }
 
