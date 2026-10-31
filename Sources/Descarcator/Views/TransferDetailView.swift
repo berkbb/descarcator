@@ -149,6 +149,11 @@ private struct InfoTab: View {
                     row(.detailNote, settings.diskWait(wait) + "\n" + settings.t(.diskWaitHelp), lineLimit: nil)
                 }
                 if let summary = transfer.syncSummary { row(.sidebarSync, model.summaryText(summary), lineLimit: nil) }
+                // Dışarıda bırakılan korunan öğeler (madde 90–91): neden ve yolları.
+                if !transfer.leftOut.isEmpty {
+                    row(.detailLeftOut, ([settings.t(.leftOutProtectedHelp)] + transfer.leftOut.prefix(20).map(OpenSafety.visibleName))
+                        .joined(separator: "\n"), lineLimit: 8)
+                }
                 if let verification = transfer.verification { row(.detailVerification, model.verificationText(verification), lineLimit: 4) }
                 if !transfer.labels.isEmpty {
                     row(.sidebarLabels, transfer.labels.map(OpenSafety.visibleName).joined(separator: ", "), lineLimit: 3)

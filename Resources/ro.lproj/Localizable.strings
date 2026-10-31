@@ -142,6 +142,7 @@
 "detailError" = "Eroare";
 "detailExpectedChecksum" = "Sumă de control așteptată";
 "detailNote" = "Notă";
+"detailLeftOut" = "Lăsate deoparte";
 "detailFiles" = "Fișiere (%ld)";
 "detailMoreFiles" = "…și încă %ld fișiere";
 "detailRiskyFile" = "Această descărcare poate rula cod la deschidere (%@). Nu o deschideți dacă nu aveți încredere în sursă.";
@@ -253,6 +254,9 @@
 "createTorrentHashing" = "Se citesc fișierele…";
 "createTorrentProgress" = "Bucata %1$ld din %2$ld";
 "createTorrentDone" = "Torrent creat: %@";
+"createTorrentDoneSkipped" = "Torrent creat: %1$@. Fișiere speciale omise (canale denumite, socketuri sau dispozitive): %2$ld";
+"createTorrentSpecialSource" = "„%@” nu este un fișier sau un dosar obișnuit (un canal denumit, un socket sau un dispozitiv); nu se poate crea un torrent din el.";
+"createTorrentProtectedItem" = "„%1$@” conține date personale sau este un al doilea nume (legătură fixă) al unui fișier personal (%2$@). Torrentul l-ar partaja, așa că nu a fost creat. Mutați elementul din dosar sau dezactivați sandboxul Transmission în Configurări › Motoare.";
 "createTorrentFailedTitle" = "Torrentul nu a putut fi creat";
 "createTorrentToolMissing" = "transmission-create nu a fost găsit; pachetul aplicației poate fi incomplet.";
 "panelSaveTorrent" = "Salvează";
@@ -535,6 +539,8 @@
 "sandboxRunWithout" = "Rulează fără sandbox";
 "uploadProtectedTitle" = "Elementul dintr-un dosar protejat nu a fost încărcat";
 "uploadProtectedMessage" = "„%1$@” se află într-un dosar cu date personale (%2$@). Sandboxul rclone nu citește aceste dosare. Copiați mai întâi elementul în alt dosar sau dezactivați sandboxul rclone în Configurări › Motoare.";
+"leftOutProtected" = "Elemente protejate lăsate deoparte: %ld";
+"leftOutProtectedHelp" = "Sandboxul rclone nu citește dosarele cu date personale din acest dosar, iar al doilea nume (legăturile fixe) ale fișierelor personale nu sunt trimise nici ele.";
 "errorEngineUnreachable" = "Motorul nu poate fi contactat.";
 "errorUnauthorized" = "Motorul a refuzat cererea (autentificare).";
 "errorHTTP" = "Motorul a dat un răspuns neașteptat (HTTP %ld).";

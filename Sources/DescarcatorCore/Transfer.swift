@@ -187,6 +187,8 @@ public struct Transfer: Identifiable, Equatable, Sendable {
     public var diskProblem: DiskProblem?
     /// Diski bekleyen aktarımın nedeni (madde 67; kayıttan, `status == .waitingForDisk` iken).
     public var diskWait: DiskWait?
+    /// Klasör yüklemesinde ya da eşitlemesinde dışarıda bırakılan korunan öğeler (madde 90–91; kayıttan).
+    public var leftOut: [String] = []
 
     public init(
         id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,

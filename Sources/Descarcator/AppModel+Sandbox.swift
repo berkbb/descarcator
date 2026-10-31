@@ -319,13 +319,40 @@ extension AppModel {
 
     // MARK: Yüklemeler
 
-    /// Kum havuzundaki rclone'un okuyamayacağı yükleme kaynakları ve onları içeren kişisel veri klasörü.
+    /// Kum havuzundaki rclone'un okuyamayacağı yükleme kaynakları ve onları içeren kişisel veri klasörü. Kişisel bir
+    /// dosyanın başka bir yerdeki ikinci adı (sabit bağlantı, madde 90) da yüklenmez: kum havuzu yolu denetler, içeriği
+    /// okutup gönderirdi; o zaman klasör, asıl dosyanın korunan yeridir.
     func protectedUploads(_ items: [URL]) -> [(item: URL, folder: String)] {
         guard isSandboxed(.rclone) else { return [] }
+        let links = PersonalDataLinks(home: sandboxHome)
         return items.compactMap { item in
-            guard let folder = EngineSandbox.protectedItem(containing: item, home: sandboxHome) else { return nil }
+            guard let folder = EngineSandbox.protectedItem(containing: item, home: sandboxHome) else {
+                return links.protectedOriginal(ofPath: item.path).map { (item: item, folder: $0) }
+            }
             if activeSandboxes[.rclone]?.allowsReading(item) == true { return nil }
             return (item, folder)
         }
+    }
+
+    /// Klasör yüklemesi ya da eşitlemesi başlarken (madde 90–91): yerel klasörün içindeki, rclone'un kum havuzunun
+    /// okumadığı kişisel veri klasörleri ve dosyaları (eski kodda yükleme "bitti" der, onlar sessizce eksik kalırdı) ve kişisel dosyaların ikinci
+    /// adları (kum havuzundan geçip gönderilirdi). İkisi de köke bağlı kurallarla işin dışında tutulur. Kum havuzu
+    /// kapalıysa (kullanıcı kapattı) ve tek dosyalarda denetlenmez (onlar `protectedUploads`'tan geçti).
+    func protectedContents(of spec: RcloneSpec, direction: TransferDirection) async -> SourceCheck? {
+        guard isSandboxed(.rclone) else { return nil }
+        let folder: String
+        if let run = spec.sync {
+            folder = run.localPath
+        } else if spec.isDirectory, direction == .upload {
+            folder = spec.srcFs
+        } else {
+            return nil
+        }
+        let links = PersonalDataLinks(home: sandboxHome)
+        let sandbox = activeSandboxes[.rclone]
+        let url = URL(fileURLWithPath: folder)
+        return await Task.detached {
+            SourceCheck.scan(url, links: links, isReadable: { sandbox?.allowsReading(URL(fileURLWithPath: $0)) == true })
+        }.value
     }
 }

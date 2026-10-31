@@ -208,4 +208,37 @@ import Testing
         }
         #expect((try? FileManager.default.contentsOfDirectory(atPath: workspace.url("hazırlık").path)) == [])
     }
+
+    /// Madde 92: okurken takılan ve SIGTERM'ü yok sayan bir araç iptalde süre dolunca SIGKILL ile durdurulur (eski kod
+    /// yalnızca `terminate()` gönderip sonsuza dek beklerdi). Sahte araç SIGTERM'ü yok sayan tek bir `sleep` sürecidir.
+    @Test func cancellingKillsACreatorThatIgnoresTerminate() async throws {
+        let workspace = try Workspace("CreatorStuck")
+        let tool = workspace.url("takilan-arac")
+        let pidFile = workspace.url("pid")
+        try Data("#!/bin/bash\ntrap '' TERM\necho $$ > '\(pidFile.path)'\nexec /bin/sleep 600\n".utf8).write(to: tool)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: tool.path)
+        try Data("a".utf8).write(to: workspace.url("a.bin"))
+        let task = Task {
+            try await TorrentCreator.create(TorrentCreation(source: workspace.url("a.bin")), tool: tool, staging: workspace.url("hazırlık"),
+                                            name: "a.torrent", sandbox: nil, gracePeriod: 1)
+        }
+        var pid: pid_t = 0
+        for _ in 0..<100 where pid == 0 {
+            try await Task.sleep(for: .milliseconds(50))
+            pid = (try? String(contentsOf: pidFile, encoding: .utf8)).flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0
+        }
+        try #require(pid > 0)
+        try await Task.sleep(for: .milliseconds(200))
+        task.cancel()
+        let started = Date()
+        var gone = false
+        for _ in 0..<200 where !gone {
+            try await Task.sleep(for: .milliseconds(50))
+            gone = kill(pid, 0) != 0
+        }
+        if !gone { kill(pid, SIGKILL) }
+        #expect(gone, "SIGTERM'ü yok sayan araç iptalden sonra 10 sn içinde durmadı")
+        #expect(Date().timeIntervalSince(started) >= 0.9, "önce SIGTERM, süre dolunca SIGKILL")
+        await #expect(throws: TorrentCreatorError.cancelled) { try await task.value }
+    }
 }

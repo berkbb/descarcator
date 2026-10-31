@@ -142,6 +142,7 @@
 "detailError" = "Error";
 "detailExpectedChecksum" = "Expected checksum";
 "detailNote" = "Note";
+"detailLeftOut" = "Left out";
 "detailFiles" = "Files (%ld)";
 "detailMoreFiles" = "…and %ld more files";
 "detailRiskyFile" = "This download can run code when opened (%@). Do not open it unless you trust its source.";
@@ -253,6 +254,9 @@
 "createTorrentHashing" = "Reading files…";
 "createTorrentProgress" = "Piece %1$ld of %2$ld";
 "createTorrentDone" = "Torrent created: %@";
+"createTorrentDoneSkipped" = "Torrent created: %1$@. Special files skipped (named pipes, sockets or devices): %2$ld";
+"createTorrentSpecialSource" = "“%@” is not a regular file or folder (a named pipe, socket or device); a torrent cannot be created from it.";
+"createTorrentProtectedItem" = "“%1$@” holds personal data or is a second name (hard link) of a personal file (%2$@). The torrent would share it, so it was not created. Move the item out of the folder, or turn off Transmission's sandbox in Settings › Engines.";
 "createTorrentFailedTitle" = "The torrent could not be created";
 "createTorrentToolMissing" = "transmission-create was not found; the app bundle may be incomplete.";
 "panelSaveTorrent" = "Save";
@@ -535,6 +539,8 @@
 "sandboxRunWithout" = "Run Without Sandbox";
 "uploadProtectedTitle" = "Item in a Protected Folder Not Uploaded";
 "uploadProtectedMessage" = "“%1$@” is in a folder that holds personal data (%2$@). rclone's sandbox does not read these folders. Copy the item to another folder first, or turn off rclone's sandbox in Settings › Engines.";
+"leftOutProtected" = "Protected items left out: %ld";
+"leftOutProtectedHelp" = "rclone's sandbox does not read the personal-data folders inside this folder, and second names (hard links) of personal files elsewhere are not sent either.";
 "errorEngineUnreachable" = "The engine cannot be reached.";
 "errorUnauthorized" = "The engine refused the request (authentication).";
 "errorHTTP" = "The engine returned an unexpected response (HTTP %ld).";

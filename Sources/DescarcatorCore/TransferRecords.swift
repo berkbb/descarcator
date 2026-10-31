@@ -39,6 +39,9 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     public var finalDirectory: String?
     /// Klasör eşitlemesi çalışmasının özeti (madde 31; bitince).
     public var syncSummary: SyncSummary?
+    /// Klasör yüklemesinin ya da eşitlemesinin son başlatılışında dışarıda bırakılan, kum havuzunun korduğu öğeler (madde
+    /// 90–91; klasöre göre yollar): içindeki kişisel veri klasörleri ve kişisel dosyaların ikinci adları. nil: yok.
+    public var leftOut: [String]?
     /// Etiketler (madde 21). aria2 ve rclone aktarımlarında tek kaynak budur; torrentlerde Transmission'ın sakladığının
     /// kopyasıdır (motor çalışmıyorken de gösterilir).
     public var labels: [String]
@@ -105,7 +108,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         case id, name, status, direction, source, directory, localPath, totalBytes, completedBytes, addedAt, finishedAt
         case errorMessage, note, quarantined, notified, sawIncomplete, rclone, openWhenDone, staysPausedAfterFolderAccess, nameCheck
         case queueOrder, finalDirectory, syncSummary, labels, verification, verificationAttempts, volume, diskWait, expectedChecksum
-        case archiveHandled, activeSeconds
+        case archiveHandled, activeSeconds, leftOut
     }
 
     /// Eksik ya da bilinmeyen alanlar varsayılanlarla okunur (geriye dönük uyumluluk).
@@ -143,6 +146,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         // Bilinmeyen tür ya da bozuk özet (daha yeni bir sürüm): yok sayılır.
         expectedChecksum = (try? container.decodeIfPresent(ExpectedChecksum.self, forKey: .expectedChecksum)) ?? nil
         archiveHandled = (try? container.decodeIfPresent(Bool.self, forKey: .archiveHandled)) ?? false
+        leftOut = (try? container.decodeIfPresent([String].self, forKey: .leftOut)).flatMap { $0.isEmpty ? nil : $0 }
         activeSeconds = (try? container.decodeIfPresent(Double.self, forKey: .activeSeconds)).flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 0
         // Bekleme durumu ile nedeni birlikte tutarlıdır: nedeni okunamayan bekleme duraklatılmış sayılır (hiçbir şey
         // kendiliğinden başlamaz), bekleme durumu olmayan kaydın nedeni atılır.
@@ -156,13 +160,15 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
 
     /// Kaydın gösterilecek aktarımı (motor bu aktarımı bildirmediğinde).
     public var transfer: Transfer {
-        Transfer(
+        var transfer = Transfer(
             id: id, name: name, status: status, direction: direction, totalBytes: totalBytes, completedBytes: completedBytes,
             directory: directory.map { URL(fileURLWithPath: $0, isDirectory: true) },
             localPath: localPath.map { URL(fileURLWithPath: $0) }, source: source, errorMessage: errorMessage,
             noteKey: note, addedAt: addedAt, finishedAt: finishedAt, syncSummary: syncSummary, labels: labels,
             verification: verification, diskWait: diskWait
         )
+        transfer.leftOut = leftOut ?? []
+        return transfer
     }
 
     /// Disk beklenirken motorun bildirdiği (duraklatılmış, durdurulmuş ya da disk hatalı) aktarım: durum, not ve hata

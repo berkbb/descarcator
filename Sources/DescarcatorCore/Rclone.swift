@@ -673,11 +673,14 @@ public struct RcloneSpec: Codable, Equatable, Sendable {
     }
 
     /// İşi rclone'da başlatır. - Parameter exclusions: Klasör aktarımlarında atlanan adlar (`TransferExclusions`, madde 40;
-    /// tek dosya aktarımları kullanıcının açıkça seçtiği dosyadır, süzülmez). - Returns: İş kimliği.
-    public func start(with client: RcloneClient, exclusions: [String] = []) async throws -> Int {
-        if let sync { return try await sync.start(with: client, exclusions: exclusions) }
+    /// tek dosya aktarımları kullanıcının açıkça seçtiği dosyadır, süzülmez).
+    /// - Parameter protectedRules: Klasörün içindeki, kum havuzunun okumadığı yerlerin köke bağlı dışlama kuralları (madde
+    ///   90–91, `SourceCheck.excludeRules`). - Returns: İş kimliği.
+    public func start(with client: RcloneClient, exclusions: [String] = [], protectedRules: [String] = []) async throws -> Int {
+        if let sync { return try await sync.start(with: client, exclusions: exclusions, protectedRules: protectedRules) }
         if isDirectory {
-            return try await client.copyDirectory(srcFs: srcFs, dstFs: dstFs, config: config, filter: TransferExclusions.filter(exclusions))
+            return try await client.copyDirectory(srcFs: srcFs, dstFs: dstFs, config: config,
+                                                  filter: TransferExclusions.filter(exclusions, extraRules: protectedRules))
         }
         return try await client.copyFile(srcFs: srcFs, srcRemote: srcRemote ?? "", dstFs: dstFs, dstRemote: dstRemote ?? "",
                                          config: config)

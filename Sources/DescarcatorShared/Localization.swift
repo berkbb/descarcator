@@ -107,7 +107,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
     case detailPeerCounts, detailLocation, detailFinalLocation, detailSource, detailAdded, detailFinished, detailError
-    case detailExpectedChecksum, detailNote, detailFiles, detailMoreFiles, detailRiskyFile, detailDeceptiveName
+    case detailExpectedChecksum, detailNote, detailLeftOut, detailFiles, detailMoreFiles, detailRiskyFile
+    case detailDeceptiveName
     // Torrent ayrıntıları
     case inspectorTabs, inspectorTabInfo, inspectorTabFiles, inspectorTabPeers, inspectorTabTrackers, filesSelectAll
     case filesSelectedSummary, filesWaitingForMetadata, filesNone, fileDownloadToggle, fileLastWanted, filePriority
@@ -133,9 +134,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case menuCreateTorrent, createTorrentTitle, createTorrentSubtitle, createTorrentSource, createTorrentNoSource
     case createTorrentTrackers, createTorrentTrackersNote, createTorrentComment, createTorrentPrivate
     case createTorrentPrivateNeedsTracker, createTorrentPieceSize, createTorrentPieceAuto, createTorrentSeed
-    case createTorrentCreate, createTorrentHashing, createTorrentProgress, createTorrentDone, createTorrentFailedTitle
-    case createTorrentToolMissing, panelSaveTorrent, createTorrentSeedNote, createTorrentSeedIncompleteTitle
-    case createTorrentSeedIncomplete, createTorrentSeedChanged, createTorrentSeedBusy, createTorrentSeedNoParent
+    case createTorrentCreate, createTorrentHashing, createTorrentProgress, createTorrentDone, createTorrentDoneSkipped
+    case createTorrentSpecialSource, createTorrentProtectedItem, createTorrentFailedTitle, createTorrentToolMissing
+    case panelSaveTorrent, createTorrentSeedNote, createTorrentSeedIncompleteTitle, createTorrentSeedIncomplete
+    case createTorrentSeedChanged, createTorrentSeedBusy, createTorrentSeedNoParent
     // Bağlantı ekleme
     case addLinksTitle, addLinksSubtitle, addLinksDestination, addLinksAdd, addLinksUnsupported, addLinksChecksum
     case addLinksChecksumPrompt, addLinksChecksumHint, addLinksChecksumValid, addLinksChecksumInvalid
@@ -199,9 +201,9 @@ public enum LKey: String, CaseIterable, Sendable {
     // Hatalar
     case errorTitle, errorAddTitle, errorEngineNotFound, errorEngineLaunch, errorEngineNotResponding
     case errorSandboxUnavailable, errorSandboxFailed, sandboxFailedTitle, sandboxFailedMessage, sandboxRunWithout
-    case uploadProtectedTitle, uploadProtectedMessage, errorEngineUnreachable, errorUnauthorized, errorHTTP
-    case errorInvalidResponse, errorRclonePasswordMissing, errorKeychain, errorRclonePasswordCharacters
-    case errorRcloneEncryption, errorInvalidPath, errorSaveFailed, errorStoreCorrupt
+    case uploadProtectedTitle, uploadProtectedMessage, leftOutProtected, leftOutProtectedHelp, errorEngineUnreachable
+    case errorUnauthorized, errorHTTP, errorInvalidResponse, errorRclonePasswordMissing, errorKeychain
+    case errorRclonePasswordCharacters, errorRcloneEncryption, errorInvalidPath, errorSaveFailed, errorStoreCorrupt
     // Ayarlar
     case settingsGeneral, settingsTransfers, settingsTorrents, settingsConnections, settingsEngines, settingsLanguage
     case languageSystem, restartWarningTitle, restartMenuBarNotice, settingsAppearance, appearanceSystem

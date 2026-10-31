@@ -282,8 +282,9 @@ public struct SyncRun: Codable, Equatable, Sendable {
 
     /// rc çağrısı ve parametreleri. Uzaktaki yedek klasörü her yönde eşitlemenin dışında tutulur (`_filter`); hedef
     /// klasörün içindeki yedek klasörüne rclone ancak süzgeçle izin verir.
-    public func call(dryRun: Bool, exclusions: [String]) -> (path: String, parameters: [String: JSONValue]) {
-        let filter = TransferExclusions.filter(exclusions, extraRules: ["/" + FolderSync.backupFolderName + "/**"]) ?? [:]
+    /// - Parameter protectedRules: Yerel klasörün içindeki, kum havuzunun okumadığı yerler (madde 90–91).
+    public func call(dryRun: Bool, exclusions: [String], protectedRules: [String] = []) -> (path: String, parameters: [String: JSONValue]) {
+        let filter = TransferExclusions.filter(exclusions, extraRules: ["/" + FolderSync.backupFolderName + "/**"] + protectedRules) ?? [:]
         // FAT ve exFAT'teki yerel klasörde zaman payı (madde 82; ölçüldü: "2s" ve 2000000000 ns aynı sonucu verir).
         var shared: [String: JSONValue] = ["SuffixKeepExtension": true]
         if let modifyWindow { shared["ModifyWindow"] = .string(modifyWindow) }
@@ -314,8 +315,8 @@ public struct SyncRun: Codable, Equatable, Sendable {
     }
 
     /// Çalışmayı arka planda başlatır. - Returns: İş kimliği.
-    public func start(with client: RcloneClient, exclusions: [String]) async throws -> Int {
-        var (path, parameters) = call(dryRun: false, exclusions: exclusions)
+    public func start(with client: RcloneClient, exclusions: [String], protectedRules: [String] = []) async throws -> Int {
+        var (path, parameters) = call(dryRun: false, exclusions: exclusions, protectedRules: protectedRules)
         parameters["_async"] = true
         guard let id = try await client.call(path, .object(parameters), timeout: 60)["jobid"]?.int else { throw RPCError.invalidResponse }
         return id
@@ -538,8 +539,8 @@ extension RcloneClient {
 
     /// Karşılaştırma: çalışmanın deneme hâli (hiçbir şey değişmez). İki yönlüde `sync/bisync` `dryRun` (taban çizgisi
     /// yoksa `resync` ile), tek yönlüde `sync/copy` `DryRun`. Görev iptal edilirse iş durur.
-    public func previewSync(_ run: SyncRun, exclusions: [String]) async throws -> SyncPlan {
-        let (path, parameters) = run.call(dryRun: true, exclusions: exclusions)
+    public func previewSync(_ run: SyncRun, exclusions: [String], protectedRules: [String] = []) async throws -> SyncPlan {
+        let (path, parameters) = run.call(dryRun: true, exclusions: exclusions, protectedRules: protectedRules)
         let (id, status) = try await runJobStatus(path, parameters, poll: .milliseconds(200))
         let output = status.output?["output"]?.string ?? ""
         guard status.success else { throw SyncRunError(message: status.error ?? "", output: output) }

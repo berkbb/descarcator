@@ -143,8 +143,10 @@ public enum TorrentCreator {
     ///   - sandbox: Profilin yazılacağı klasör ve korunan ev klasörü; nil: kum havuzu yok (Ayarlar'da Transmission için
     ///     kapatıldıysa).
     ///   - launcher: `sandbox-exec` (testler bulunmayan bir yol vererek kum havuzunun başlatılamadığı durumu dener).
+    ///   - gracePeriod: İptalde SIGTERM'den sonra SIGKILL'e kadar beklenen süre (madde 92; motorlarınkiyle aynı).
     public static func create(_ creation: TorrentCreation, tool: URL, staging: URL, name: String,
                               sandbox: (profileDirectory: URL, home: URL)?, launcher: URL = EngineSandbox.launcher,
+                              gracePeriod: TimeInterval = EngineProcess.terminateGracePeriod,
                               onProgress: @escaping @Sendable (Int, Int) -> Void = { _, _ in }) async throws -> Data {
         try PrivateFiles.directory(staging)
         let output = staging.appendingPathComponent(UniqueName.sanitized(name))
@@ -158,7 +160,7 @@ public enum TorrentCreator {
             executable = launcher
             arguments = ["-f", profile.path, tool.path] + arguments
         }
-        let text = try await run(executable, arguments: arguments, onProgress: onProgress)
+        let text = try await run(executable, arguments: arguments, gracePeriod: gracePeriod, onProgress: onProgress)
         guard let data = try? Data(contentsOf: output), !data.isEmpty else {
             throw TorrentCreatorError.failed(OneShot.lastLines(text))
         }
@@ -166,8 +168,11 @@ public enum TorrentCreator {
         return try TorrentMetainfo.rewritingTopLevel(of: data, trackers: tiers, comment: creation.comment)
     }
 
-    /// Aracı çalıştırır; görev iptal edilirse süreci durdurur. Süreç `ChildProcessGuard`'a kaydedilir.
-    static func run(_ executable: URL, arguments: [String], onProgress: @escaping @Sendable (Int, Int) -> Void) async throws -> String {
+    /// Aracı çalıştırır; görev iptal edilirse süreci durdurur: SIGTERM, `gracePeriod` içinde çıkmazsa SIGKILL (madde 92;
+    /// okurken takılan bir araç, ör. yavaş ya da ölü bir birimde, iptali sonsuza dek bekletmesin). Süreç
+    /// `ChildProcessGuard`'a kaydedilir.
+    static func run(_ executable: URL, arguments: [String], gracePeriod: TimeInterval = EngineProcess.terminateGracePeriod,
+                    onProgress: @escaping @Sendable (Int, Int) -> Void) async throws -> String {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
@@ -189,7 +194,21 @@ public enum TorrentCreator {
             pipe.fileHandleForReading.readabilityHandler = nil
         }
         await withTaskCancellationHandler {
-            while process.isRunning { try? await Task.sleep(for: .milliseconds(50)) }
+            var killAt: Date?
+            while process.isRunning {
+                guard Task.isCancelled else {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    continue
+                }
+                // İptal edilmiş görevde `Task.sleep` hemen döner: bekleme ayrı bir görevde yapılır (döngü boşa dönmesin).
+                let now = Date()
+                if let deadline = killAt {
+                    if now >= deadline { kill(process.processIdentifier, SIGKILL) }
+                } else {
+                    killAt = now.addingTimeInterval(gracePeriod)
+                }
+                await Task.detached { try? await Task.sleep(for: .milliseconds(50)) }.value
+            }
         } onCancel: {
             process.terminate()
         }

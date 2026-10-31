@@ -121,4 +121,46 @@ struct CreateTorrentAppTests {
         #expect(model.alert?.message == fixture.settings.t(.createTorrentToolMissing))
         #expect(model.createTorrentRequest != nil)
     }
+
+    /// Madde 92: kaynak klasördeki FIFO'lar (biri alt klasörde) oluşturmayı bekletmez ve torrente girmez; sonuç kaç özel
+    /// dosyanın atlandığını söyler. Kaynağın kendisi bir FIFO ise baştan reddedilir. Madde 90: Transmission'ın kum
+    /// havuzu açıkken kişisel bir dosyanın ikinci adını taşıyan klasörden torrent oluşturulmaz.
+    @Test func specialFilesAreSkippedAndPersonalLinksRefused() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let home = fixture.root.appendingPathComponent("home", isDirectory: true)
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".ssh"), withIntermediateDirectories: true)
+        try Data("GIZLI".utf8).write(to: home.appendingPathComponent(".ssh/id_test"))
+        model.sandboxHome = home
+        await model.launch()
+        let source = fixture.root.appendingPathComponent("Kanallar", isDirectory: true)
+        try FileManager.default.createDirectory(at: source.appendingPathComponent("alt"), withIntermediateDirectories: true)
+        try Self.first.write(to: source.appendingPathComponent("1.bin"))
+        #expect(mkfifo(source.appendingPathComponent("kanal").path, 0o600) == 0)
+        #expect(mkfifo(source.appendingPathComponent("alt/kanal2").path, 0o600) == 0)
+        let target = fixture.root.appendingPathComponent("Kanallar.torrent")
+
+        model.beginCreateTorrent(source: source)
+        let started = Date()
+        #expect(await model.createTorrent(saveTo: target))
+        #expect(Date().timeIntervalSince(started) < 30)
+        #expect(model.alert == nil, "\(model.alert?.message ?? "")")
+        #expect(model.toast?.message == fixture.settings.t(.createTorrentDoneSkipped, "Kanallar.torrent", 2))
+        #expect(try TorrentMetainfo.parse(Data(contentsOf: target)).files.map(\.path) == ["Kanallar/1.bin"])
+
+        model.beginCreateTorrent(source: source.appendingPathComponent("kanal"))
+        #expect(await !model.createTorrent(saveTo: fixture.root.appendingPathComponent("kanal.torrent")))
+        #expect(model.alert?.message == fixture.settings.t(.createTorrentSpecialSource, "kanal"))
+        model.alert = nil
+        model.cancelCreateTorrent()
+
+        try FileManager.default.linkItem(at: home.appendingPathComponent(".ssh/id_test"), to: source.appendingPathComponent("alt/kopya"))
+        model.beginCreateTorrent(source: source)
+        #expect(await !model.createTorrent(saveTo: fixture.root.appendingPathComponent("Kanallar 2.torrent")))
+        #expect(model.alert?.message.contains("alt/kopya") == true, "\(model.alert?.message ?? "")")
+        #expect(!FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("Kanallar 2.torrent").path))
+        // Test FIFO'ları geçici klasörde kalır, fixture onları siler.
+        try FileManager.default.removeItem(at: source)
+    }
 }

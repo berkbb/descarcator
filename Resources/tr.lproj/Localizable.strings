@@ -142,6 +142,7 @@
 "detailError" = "Hata";
 "detailExpectedChecksum" = "Beklenen özet";
 "detailNote" = "Not";
+"detailLeftOut" = "Dışarıda bırakılanlar";
 "detailFiles" = "Dosyalar (%ld)";
 "detailMoreFiles" = "…ve %ld dosya daha";
 "detailRiskyFile" = "Bu indirme açıldığında kod çalıştırabilir (%@). Kaynağına güvenmiyorsanız açmayın.";
@@ -253,6 +254,9 @@
 "createTorrentHashing" = "Dosyalar okunuyor…";
 "createTorrentProgress" = "Parça %1$ld / %2$ld";
 "createTorrentDone" = "Torrent oluşturuldu: %@";
+"createTorrentDoneSkipped" = "Torrent oluşturuldu: %1$@. Özel dosya atlandı (adlandırılmış kanal, soket ya da aygıt): %2$ld";
+"createTorrentSpecialSource" = "“%@” sıradan bir dosya ya da klasör değil (adlandırılmış kanal, soket ya da aygıt); ondan torrent oluşturulamaz.";
+"createTorrentProtectedItem" = "“%1$@” kişisel veri tutuyor ya da kişisel bir dosyanın ikinci adı (sabit bağlantı; %2$@). Torrent onu paylaşırdı; oluşturulmadı. Öğeyi klasörden çıkarın ya da Ayarlar › Motorlar'da Transmission'ın kum havuzunu kapatın.";
 "createTorrentFailedTitle" = "Torrent oluşturulamadı";
 "createTorrentToolMissing" = "transmission-create bulunamadı; uygulama paketi eksik olabilir.";
 "panelSaveTorrent" = "Kaydet";
@@ -535,6 +539,8 @@
 "sandboxRunWithout" = "Kum Havuzu Olmadan Çalıştır";
 "uploadProtectedTitle" = "Korunan klasördeki öğe yüklenmedi";
 "uploadProtectedMessage" = "“%1$@” kişisel veri tutan bir klasörde (%2$@). rclone'un kum havuzu bu klasörleri okumaz. Öğeyi önce başka bir klasöre kopyalayın ya da Ayarlar › Motorlar'da rclone'un kum havuzunu kapatın.";
+"leftOutProtected" = "Korunan öğe dışarıda bırakıldı: %ld";
+"leftOutProtectedHelp" = "rclone'un kum havuzu bu klasörün içindeki kişisel veri klasörlerini okumaz; kişisel dosyaların başka yerdeki ikinci adları (sabit bağlantılar) da gönderilmez.";
 "errorEngineUnreachable" = "Motora ulaşılamıyor.";
 "errorUnauthorized" = "Motor isteği reddetti (kimlik doğrulama).";
 "errorHTTP" = "Motor beklenmeyen bir yanıt verdi (HTTP %ld).";

@@ -95,6 +95,14 @@ extension AppModel {
             $0.progressDone = 0
             $0.progressTotal = 0
         }
+        // Kaynak denetimi (madde 90–92): korunan yerler ve kişisel dosyaların ikinci adları torrente girmez (araç
+        // dışlayamaz, oluşturma yapılmaz); özel dosyaları araç atlar ve sonuç bunu söyler.
+        let checked = await checkTorrentSource(creation.source)
+        if let refusal = checked.refusal {
+            if createTorrentRequest?.id == requestID { updateCreateTorrent { $0.isCreating = false } }
+            alert = AlertItem(title: settings.t(.createTorrentFailedTitle), message: refusal)
+            return false
+        }
         let staging = torrentCreationDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: staging) }
         do {
@@ -114,8 +122,9 @@ extension AppModel {
             try Task.checkCancellation()
             try saveCreatedTorrent(data, to: target)
             if createTorrentRequest?.id == requestID { createTorrentRequest = nil }
-            showToast(settings.t(.createTorrentDone, OpenSafety.visibleName(target.lastPathComponent)), systemImage: "checkmark.circle",
-                      reveal: target)
+            let saved = OpenSafety.visibleName(target.lastPathComponent)
+            showToast(checked.skippedSpecial > 0 ? settings.t(.createTorrentDoneSkipped, saved, checked.skippedSpecial)
+                      : settings.t(.createTorrentDone, saved), systemImage: "checkmark.circle", reveal: target)
             if request.seed { await seedCreatedTorrent(data, source: creation.source, unchangedSince: snapshot) }
             return true
         } catch is CancellationError {
@@ -127,6 +136,31 @@ extension AppModel {
             alert = AlertItem(title: settings.t(.createTorrentFailedTitle), message: creatorError(error))
             return false
         }
+    }
+
+    /// Create Torrent kaynağı (madde 90–92). Kaynak bir FIFO, soket ya da aygıt dosyasıysa reddedilir. Klasördeki özel
+    /// dosyaları transmission-create okumadan atlar (Transmission 4.1.4; ölçüldü: FIFO'lu klasör beklemeden oluştu), sayıları
+    /// sonuçta söylenir. Transmission'ın kum havuzu açıkken klasörün içindeki kişisel veri yerleri ve kişisel dosyaların
+    /// ikinci adları (sabit bağlantı) reddedilir: araç bir öğeyi dışlayamaz, `CreatorSandbox` seçilen öğenin her yerini
+    /// okutur. Aracın zaten atladığı "." ile başlayan yollar (`.ssh`, `.zsh_history`) sayılmaz.
+    func checkTorrentSource(_ source: URL) async -> (refusal: String?, skippedSpecial: Int) {
+        if SourceCheck.isSpecialFile(source) {
+            return (settings.t(.createTorrentSpecialSource, OpenSafety.visibleName(source.lastPathComponent)), 0)
+        }
+        let sandboxed = isSandboxed(.transmission)
+        let links = PersonalDataLinks(home: sandboxHome)
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: source.path, isDirectory: &isFolder), isFolder.boolValue else {
+            guard sandboxed, let folder = links.protectedOriginal(ofPath: EngineSandbox.resolved(source).path) else { return (nil, 0) }
+            return (settings.t(.createTorrentProtectedItem, OpenSafety.visibleName(source.lastPathComponent), OpenSafety.visibleName(folder)), 0)
+        }
+        let check = await Task.detached { SourceCheck.scan(source, links: links) }.value
+        if sandboxed, let first = (check.protectedItems + check.personalLinks).first(where: { !SourceCheck.isHiddenFromCreator($0) }) {
+            let original = links.protectedOriginal(ofPath: EngineSandbox.resolved(source).path + "/" + first)
+                ?? (EngineSandbox.resolved(source).path + "/" + first)
+            return (settings.t(.createTorrentProtectedItem, OpenSafety.visibleName(first), OpenSafety.visibleName(original)), 0)
+        }
+        return (nil, check.specialFiles.filter { !SourceCheck.isHiddenFromCreator($0) }.count)
     }
 
     private func creatorError(_ error: Error) -> String {

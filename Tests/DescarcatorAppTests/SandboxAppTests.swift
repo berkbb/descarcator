@@ -251,4 +251,83 @@ extension AppModelTests {
         #expect(FileManager.default.fileExists(atPath: server.appendingPathComponent("notlar.txt").path))
         #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent("id_test").path))
     }
+
+    /// Sahte ev klasörü (kişisel veri listesinin test kapısı) ve onun `.ssh` klasöründeki sahte anahtar; yerel sunucu.
+    private func protectedHome(_ fixture: Fixture) async throws -> (home: URL, key: URL, secret: Data, server: URL) {
+        let model = fixture.model
+        let home = fixture.root.appendingPathComponent("home", isDirectory: true)
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".ssh"), withIntermediateDirectories: true)
+        let key = home.appendingPathComponent(".ssh/id_test")
+        let secret = Data("GIZLI-ANAHTAR-\(UUID().uuidString)".utf8)
+        try secret.write(to: key)
+        model.sandboxHome = home
+        await model.launch()
+        let server = try await Self.localServer(fixture, name: "sunucu")
+        model.sidebarSelection = .remote("sunucu")
+        model.selectRemote("sunucu")
+        #expect(await waitUntil(model, timeout: 15) { model.mainBrowser.browser?.entries != nil })
+        return (home, key, secret, server)
+    }
+
+    /// Sunucudaki bütün dosyaların içeriği (gizli baytlar hiçbirinde olmamalı).
+    private static func serverContents(_ server: URL) -> [Data] {
+        let enumerator = FileManager.default.enumerator(at: server, includingPropertiesForKeys: [.isRegularFileKey])
+        return (enumerator?.allObjects as? [URL] ?? []).compactMap { try? Data(contentsOf: $0) }
+    }
+
+    /// Madde 90: yüklenen klasördeki, kişisel bir dosyanın ikinci adı (sabit bağlantı) gönderilmez: kum havuzu yolu
+    /// denetler, eski kodda anahtarın baytları sunucuya giderdi. Aktarım dışarıda bıraktığını söyler; tek başına seçilen
+    /// ikinci ad baştan reddedilir.
+    @Test func hardLinksToPersonalFilesAreLeftOut() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let (_, key, secret, server) = try await protectedHome(fixture)
+        let folder = fixture.root.appendingPathComponent("Proje", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("alt"), withIntermediateDirectories: true)
+        try Data("not".utf8).write(to: folder.appendingPathComponent("notlar.txt"))
+        try FileManager.default.linkItem(at: key, to: folder.appendingPathComponent("alt/anahtar-kopya"))
+        let single = fixture.root.appendingPathComponent("tek-kopya")
+        try FileManager.default.linkItem(at: key, to: single)
+
+        model.requestUpload([single])
+        let alert = try #require(model.alert)
+        #expect(alert.title == fixture.settings.t(.uploadProtectedTitle) && alert.message.contains("tek-kopya"))
+        model.alert = nil
+
+        model.requestUpload([folder])
+        #expect(await waitUntil(model, timeout: 30) { model.transfers.contains { $0.name.hasSuffix("Proje") && $0.status == .completed } })
+        #expect(FileManager.default.fileExists(atPath: server.appendingPathComponent("Proje/notlar.txt").path))
+        #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent("Proje/alt/anahtar-kopya").path))
+        #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent("tek-kopya").path))
+        #expect(!Self.serverContents(server).contains { $0.range(of: secret) != nil }, "anahtarın baytları sunucuya gitmemeli")
+        let transfer = try #require(model.transfers.first { $0.name.hasSuffix("Proje") })
+        #expect(transfer.leftOut == ["alt/anahtar-kopya"])
+    }
+
+    /// Madde 91: seçilen klasörün içindeki kişisel veri klasörleri (sahte ev klasöründe `.ssh` ve `Library/Keychains`)
+    /// köke bağlı kurallarla dışarıda kalır: kum havuzu okuma hatası yerine yükleme biter ve aktarım bunu söyler.
+    @Test func protectedSubfoldersOfAnUploadedFolderAreExcluded() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let (home, _, secret, server) = try await protectedHome(fixture)
+        try FileManager.default.createDirectory(at: home.appendingPathComponent("Library/Keychains"), withIntermediateDirectories: true)
+        try secret.write(to: home.appendingPathComponent("Library/Keychains/login.keychain-db"))
+        try FileManager.default.createDirectory(at: home.appendingPathComponent("Library/Fonts"), withIntermediateDirectories: true)
+        try Data("yazı".utf8).write(to: home.appendingPathComponent("Library/Fonts/a.otf"))
+        try Data("belge".utf8).write(to: home.appendingPathComponent("belge.txt"))
+
+        model.requestUpload([home])
+        #expect(model.alert == nil)
+        #expect(await waitUntil(model, timeout: 30) { model.transfers.contains { $0.name.hasSuffix("home") && ($0.status.isDone || $0.status == .failed) } })
+        let transfer = try #require(model.transfers.first { $0.name.hasSuffix("home") })
+        #expect(transfer.status == .completed, "\(transfer.errorMessage ?? "")")
+        #expect(transfer.leftOut == [".ssh", "Library/Keychains"])
+        #expect(FileManager.default.fileExists(atPath: server.appendingPathComponent("home/belge.txt").path))
+        #expect(FileManager.default.fileExists(atPath: server.appendingPathComponent("home/Library/Fonts/a.otf").path))
+        #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent("home/.ssh").path))
+        #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent("home/Library/Keychains").path))
+        #expect(!Self.serverContents(server).contains { $0.range(of: secret) != nil })
+    }
 }

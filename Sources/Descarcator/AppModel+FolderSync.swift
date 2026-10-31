@@ -131,7 +131,11 @@ extension AppModel {
                 guard let client = await self.rclone.client else { throw EngineError.notFound(.rclone) }
                 let run = SyncRun.make(draft, backups: self.syncBackupsDirectory, links: self.syncLinksDirectory, workdir: self.syncWorkDirectory,
                                        localFileSystem: self.destinationFileSystem(of: draft.localPath))
-                result = .done(try await client.previewSync(run, exclusions: self.settings.activeTransferExclusions))
+                // Korunan yerler (madde 90–91) karşılaştırmada da dışarıda kalır (okuma hatası yerine).
+                let check = await self.protectedContents(of: RcloneSpec(srcFs: draft.localPath, srcRemote: nil, dstFs: run.remoteFs,
+                                                                         dstRemote: nil, isDirectory: true, sync: run), direction: .upload)
+                result = .done(try await client.previewSync(run, exclusions: self.settings.activeTransferExclusions,
+                                                            protectedRules: check?.excludeRules ?? []))
                 self.touchSession(draft.remote)
             } catch is CancellationError {
                 return

@@ -1411,7 +1411,18 @@ final class AppModel {
             startingRcloneTransfers.insert(record.id)
             defer { startingRcloneTransfers.remove(record.id) }
             do {
-                let job = try await spec.start(with: client, exclusions: settings.activeTransferExclusions)
+                // Klasörün içindeki korunan yerler ve kişisel dosyaların ikinci adları (madde 90–91) dışarıda kalır;
+                // aktarımın satırı ve ayrıntısı bunu söyler.
+                let check = await protectedContents(of: spec, direction: record.direction)
+                let leftOut = check?.leftOut ?? []
+                if records[record.id] != nil, records[record.id]?.leftOut ?? [] != leftOut {
+                    records[record.id]?.leftOut = leftOut.isEmpty ? nil : leftOut
+                }
+                if !leftOut.isEmpty {
+                    appLog.info(.transfer, "Left out \(leftOut.count) item(s) the rclone sandbox protects (personal-data folders or second names of personal files)")
+                }
+                let job = try await spec.start(with: client, exclusions: settings.activeTransferExclusions,
+                                               protectedRules: check?.excludeRules ?? [])
                 guard records[record.id] != nil else {
                     // Başlarken listeden kaldırıldı.
                     try? await client.stopJob(job)
