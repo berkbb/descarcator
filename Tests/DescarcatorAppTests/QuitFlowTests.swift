@@ -167,6 +167,8 @@ import Testing
     /// Gerçek AppKit nesneleriyle (ayrı alt süreçte): Dock'ta görünen bir uygulamanın görünür pencereleri, gizlemeden sonra
     /// görünmez, Dock simgesi kalkar (`.accessory`) ve günlüğe yazılır.
     @Test func hidingRemovesWindowsAndTheDockIcon() async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) {
             DispatchQueue.global().asyncAfter(deadline: .now() + 30) { _exit(97) }
             let code = await MainActor.run { QuitFlowTests.runHide() }

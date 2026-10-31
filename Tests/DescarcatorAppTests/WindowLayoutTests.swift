@@ -243,12 +243,16 @@ import Testing
     }
 }
 
-/// Aynı anda çalışan düzen alt süreçlerinin sayısı işlemci sayısıyla sınırlanır. Sınırsızken her durum kendi sürecini
-/// hemen açıyordu: torrent pencereleri eklenince paketin yüzlerce eşzamanlı süreci makineyi doldurdu ve her alt süreç
-/// 60 sn bekçisine takıldı (97), ana daldaki aynı testler ~65 sn'de geçerken (reflexion episode 45). Bekçi değişmez; her
-/// süreç yalnızca kendi işini ölçer.
+/// Pencere çizen alt süreçler (düzen, erişilebilirlik, Hızlı Bakış ve pencere gösteren çıkış testleri) aynı anda en çok
+/// `windowDrawingLimit` tane çalışır. Sınırsızken her durum kendi sürecini hemen açıyordu: torrent pencereleri eklenince
+/// paketin yüzlerce eşzamanlı süreci makineyi doldurdu ve her alt süreç 60 sn bekçisine takıldı (97), ana daldaki aynı
+/// testler ~65 sn'de geçerken (reflexion episode 45). İşlemci sayısı kadar süreç de tam koşuda yetmedi: süreçler işlemciyi
+/// ve pencere sunucusunu paylaşır, yeni çizim testleri eklendikçe `browserNavigationStatesLayOut`'un süreçleri 60 sn'yi
+/// aştı (madde 162, reflexion episode 106). Bekçi değişmez; her süreç yalnızca kendi işini ölçer.
 actor LayoutProcessSlots {
-    static let shared = LayoutProcessSlots(limit: max(2, ProcessInfo.processInfo.activeProcessorCount))
+    /// Aynı anda pencere çizen alt süreç sayısı.
+    static let windowDrawingLimit = 2
+    static let shared = LayoutProcessSlots(limit: windowDrawingLimit)
     private var available: Int
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
