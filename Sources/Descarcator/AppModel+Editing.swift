@@ -198,6 +198,7 @@ extension AppModel {
                 $0.keptVersion = $0.keptVersion || backup != nil
             }
             showToast(settings.t(.editUploaded, OpenSafety.visibleName(session.name)), systemImage: "arrow.up.circle.fill")
+            if backup != nil { await pruneVersions(of: session.name, in: RemotePath.parent(session.path), on: session.remote) }
             // Dosyanın klasörünü gösteren her tarayıcı yeniden listelenir (madde 37).
             await reloadSessions(showing: session.remote.name, folder: RemotePath.parent(session.path))
         } catch {

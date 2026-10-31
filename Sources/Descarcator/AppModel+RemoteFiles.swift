@@ -85,6 +85,7 @@ extension AppModel {
                 if let backup = backup(forItem: existing.name, isDirectory: false, in: folder, on: remote) {
                     try await client.move(remote, from: existing.path, to: backup.path(forFileNamed: existing.name, on: remote),
                                           isDirectory: false)
+                    await pruneVersions(of: existing.name, in: folder, on: remote)
                 } else {
                     try await client.deleteFile(remote, path: existing.path)
                 }

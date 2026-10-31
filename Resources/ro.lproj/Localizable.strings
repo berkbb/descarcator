@@ -685,6 +685,17 @@
 "licenseNoticesSubtitle" = "Componente incluse în aplicație sau din care derivă";
 "settingsKeepVersions" = "Păstrează versiunile anterioare la înlocuirea fișierelor de pe servere";
 "settingsKeepVersionsNote" = "Versiunea anterioară este mutată, cu data în nume, în dosarul ascuns „.descarcator-versions” de lângă fișier. Pe găzduirea web, acest dosar poate fi accesibil de pe web: fișierele PHP vechi rămân executabile, iar celelalte fișiere rămân descărcabile. Păstrați opțiunea dezactivată pentru site-uri web.";
+"settingsRetention" = "Versiuni vechi și copii de rezervă";
+"settingsRetentionLast" = "Păstrează cele mai noi";
+"settingsRetentionDaily" = "Păstrează una pe zi (zile)";
+"settingsRetentionWeekly" = "Păstrează una pe săptămână (săptămâni)";
+"settingsRetentionMonthly" = "Păstrează una pe lună (luni)";
+"settingsRetentionNote" = "După o sincronizare de dosare reușită și după o înlocuire care a păstrat o versiune anterioară, copiile de rezervă și versiunile mai vechi care depășesc aceste reguli sunt eliminate. Sunt atinse doar elementele cu numele datate proprii ale Descarcator. Cele de pe acest Mac sunt mutate în Coș. 0 dezactivează o regulă; cu toate regulile la 0, totul este păstrat.";
+"settingsRetentionServers" = "Elimină și pe aceste servere (definitiv)";
+"settingsRetentionServersNote" = "Pe un server nu există Coș: eliminarea de acolo nu poate fi anulată. Dacă opțiunea nu este activată pentru o conexiune, nimic nu este eliminat pe acel server.";
+"retentionConsentTitle" = "Eliminați definitiv versiunile vechi și copiile de rezervă de pe „%@”?";
+"retentionConsentMessage" = "După fiecare sincronizare sau înlocuire reușită, copiile de rezervă și versiunile vechi care depășesc regulile sunt șterse definitiv de pe acest server. Nu pot fi recuperate.";
+"retentionConsentButton" = "Permite eliminarea definitivă";
 "uploadReplaceKeptNote" = "Versiunile anterioare ale elementelor înlocuite sunt păstrate în dosarul „.descarcator-versions” de pe server.";
 "uploadReplaceLostNote" = "Versiunile anterioare nu sunt păstrate (Configurări › Conexiuni).";
 "browserVersions" = "Versiuni anterioare…";

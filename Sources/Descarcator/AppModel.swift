@@ -1327,6 +1327,8 @@ final class AppModel {
                         records[id] = updated
                     }
                     // Çıkarken tarayıcı yeniden okunmaz (sunucunun listesi çıkışı bekletmesin).
+                    // Saklama kuralı (madde 100): önceki sürümü saklanan dosya yüklemesinden sonra (onay verilen sunucuda).
+                    if record.direction == .upload, !isTerminating, let spec = record.rclone { pruneVersionsAfterUpload(spec) }
                     if record.direction == .upload, !isTerminating, let fs = record.rclone?.dstFs.prefix(while: { $0 != ":" }).appending(":") {
                         for session in browserSessions where session.browser?.remote.fs == fs { await reloadBrowser(in: session) }
                     }
@@ -3260,6 +3262,8 @@ final class AppModel {
                     try? await self?.rclone.client?.deleteRemote(name)
                     self?.settings.setStartFolder(nil, for: name)
                     self?.settings.connectionHistory.removeRemote(name)
+                    // Sunucuda kalıcı kaldırma onayı (madde 100) aynı adla kurulacak yeni bir bağlantıya geçmez.
+                    self?.settings.serverRetentionConsent.remove(name)
                     if self?.settings.lastConnection == name { self?.settings.lastConnection = nil }
                     await self?.refreshRemotes()
                 }

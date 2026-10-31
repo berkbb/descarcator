@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+
+/// Saklanan sürümlerin ve eşitleme yedeklerinin tutma kuralı (madde 100; Copiator'ın anlık görüntü saklaması ve restic'in
+/// `--keep-*` seçenekleri gibi): son N öğe ve daha eskiler için günde, haftada, ayda bir öğe. 0 o kuralı kapatır; bütün
+/// kurallar kapalıysa hiçbir şey kaldırılmaz (varsayılan).
+public struct RetentionRule: Codable, Equatable, Sendable {
+    /// En yeni bu kadar öğe kalır.
+    public var keepLast: Int
+    /// Öğesi olan son bu kadar günün her birinden en yenisi kalır.
+    public var keepDaily: Int
+    /// Öğesi olan son bu kadar haftanın (ISO 8601) her birinden en yenisi kalır.
+    public var keepWeekly: Int
+    /// Öğesi olan son bu kadar ayın her birinden en yenisi kalır.
+    public var keepMonthly: Int
+
+    public static let range = 0...999
+    public static let off = RetentionRule()
+
+    public init(keepLast: Int = 0, keepDaily: Int = 0, keepWeekly: Int = 0, keepMonthly: Int = 0) {
+        self.keepLast = Self.clamped(keepLast)
+        self.keepDaily = Self.clamped(keepDaily)
+        self.keepWeekly = Self.clamped(keepWeekly)
+        self.keepMonthly = Self.clamped(keepMonthly)
+    }
+
+    /// Eksik ya da geçersiz alanlar 0 (kapalı) okunur.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        func value(_ key: CodingKeys) -> Int { Self.clamped((try? container.decodeIfPresent(Int.self, forKey: key)) ?? 0) }
+        self.init(keepLast: value(.keepLast), keepDaily: value(.keepDaily), keepWeekly: value(.keepWeekly), keepMonthly: value(.keepMonthly))
+    }
+
+    private enum CodingKeys: String, CodingKey { case keepLast, keepDaily, keepWeekly, keepMonthly }
+
+    static func clamped(_ value: Int) -> Int { min(max(value, range.lowerBound), range.upperBound) }
+
+    /// En az bir kural açık: bir şey kaldırılabilir.
+    public var isActive: Bool { keepLast > 0 || keepDaily > 0 || keepWeekly > 0 || keepMonthly > 0 }
+}
+
+public enum Retention {
+    /// Uygulamanın kendi tarihli adları. Bu biçime tam uymayan hiçbir ad seçilmez.
+    public enum NameFormat: Equatable, Sendable {
+        /// Eşitleme yedeğinin klasörü: `FolderSync.stamp` ("2026-10-26 17.33.00.123", yerel saat).
+        case syncBackup
+        /// `name` dosyasının ".descarcator-versions" içindeki sürümü: `RemoteBackup.versionName` ("rapor-v2026-10-25-121000-000.pdf", UTC).
+        case version(of: String)
+    }
+
+    /// Haftalar ISO 8601'e göre (pazartesi başlar), günler ve aylar `timeZone`'a göre.
+    public static func calendar(timeZone: TimeZone = .current) -> Calendar {
+        var calendar = Calendar(identifier: .iso8601)
+        calendar.timeZone = timeZone
+        return calendar
+    }
+
+    /// `FolderSync.stamp`: "2026-10-26 17.33.00.123".
+    private static let stampPattern = try! NSRegularExpression(pattern: #"^(\d{4})-(\d{2})-(\d{2}) (\d{2})\.(\d{2})\.(\d{2})\.(\d{3})$"#)
+    /// `RemoteBackup.versionName`: "<ad>-v2026-10-25-121000-000<uzantı>" (uzantı rclone'a göre önde de kalabilir).
+    private static let versionPattern = try! NSRegularExpression(pattern: #"^(.*)-v(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})(\d{2})-(\d{3})(.*)$"#)
+
+    /// Adın tarihi; ad biçime tam uymuyorsa nil. Takvimde olmayan ya da taşan değerler ("2026-02-30 …",
+    /// "-v2026-10-25-250000-000") reddedilir: tam saniyeli tarihin bileşenleri adınkilerle aynı olmalıdır (biçimleyiciyle
+    /// geri yazmak milisaniyelerde kayan nokta yuvarlamasına takılabilirdi).
+    public static func date(of name: String, format: NameFormat, timeZone: TimeZone = .current) -> Date? {
+        let (pattern, first, zone): (NSRegularExpression, Int, TimeZone) = switch format {
+        case .syncBackup: (stampPattern, 1, timeZone)
+        case .version: (versionPattern, 2, TimeZone(identifier: "UTC")!)
+        }
+        guard let match = pattern.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) else { return nil }
+        func group(_ index: Int) -> String { Range(match.range(at: index), in: name).map { String(name[$0]) } ?? "" }
+        if case .version(let file) = format {
+            guard !group(1).isEmpty, group(1) + group(9) == file else { return nil }
+        }
+        let fields = (first..<first + 7).map { Int(group($0)) ?? -1 }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let components = DateComponents(year: fields[0], month: fields[1], day: fields[2], hour: fields[3], minute: fields[4],
+                                        second: fields[5])
+        guard let date = calendar.date(from: components) else { return nil }
+        let back = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        let written = [back.year, back.month, back.day, back.hour, back.minute, back.second].map { $0 ?? -2 }
+        guard written == Array(fields.prefix(6)) else { return nil }
+        return date.addingTimeInterval(Double(fields[6]) / 1000)
+    }
+
+    /// Kurala göre kaldırılacak adlar (verilen sırayla). Biçime uymayan adlar hiç sayılmaz ve hiçbir zaman seçilmez; en
+    /// yeni öğe her açık kuralda kalır. Aynı tarihli öğeler ada göre sıralanır (sonuç her zaman aynı).
+    public static func removals(_ names: [String], format: NameFormat, rule: RetentionRule,
+                                calendar: Calendar = Retention.calendar()) -> [String] {
+        guard rule.isActive else { return [] }
+        let dated = Set(names).compactMap { name in date(of: name, format: format, timeZone: calendar.timeZone).map { (name, $0) } }
+            .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 > $1.0 }
+        var kept = Set(dated.prefix(rule.keepLast).map { $0.0 })
+        let buckets: [(Int, (Date) -> [Int])] = [
+            (rule.keepDaily, { let c = calendar.dateComponents([.year, .month, .day], from: $0); return [c.year ?? 0, c.month ?? 0, c.day ?? 0] }),
+            (rule.keepWeekly, { let c = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: $0); return [c.yearForWeekOfYear ?? 0, c.weekOfYear ?? 0] }),
+            (rule.keepMonthly, { let c = calendar.dateComponents([.year, .month], from: $0); return [c.year ?? 0, c.month ?? 0] }),
+        ]
+        for (count, key) in buckets where count > 0 {
+            var seen: [[Int]] = []
+            for (name, date) in dated {
+                let bucket = key(date)
+                guard seen.last != bucket else { continue }
+                guard seen.count < count else { break }
+                seen.append(bucket)
+                kept.insert(name)
+            }
+        }
+        let removed = Set(dated.map { $0.0 }).subtracting(kept)
+        var emitted = Set<String>()
+        return names.filter { removed.contains($0) && emitted.insert($0).inserted }
+    }
+}

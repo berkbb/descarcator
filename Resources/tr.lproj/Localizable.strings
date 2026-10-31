@@ -685,6 +685,17 @@
 "licenseNoticesSubtitle" = "Uygulamanın içerdiği ve türetildiği bileşenler";
 "settingsKeepVersions" = "Sunucudaki dosyaların üzerine yazarken önceki sürümleri sakla";
 "settingsKeepVersionsNote" = "Önceki sürüm, dosyanın klasöründeki gizli “.descarcator-versions” klasörüne adında tarihiyle taşınır. Web barındırmada bu klasöre web'den erişilebilir: eski PHP dosyaları çalıştırılabilir, diğer dosyalar indirilebilir kalır. Web sitelerinde kapalı tutun.";
+"settingsRetention" = "Eski sürümler ve yedekler";
+"settingsRetentionLast" = "En yenilerden tut";
+"settingsRetentionDaily" = "Günde birini tut (gün)";
+"settingsRetentionWeekly" = "Haftada birini tut (hafta)";
+"settingsRetentionMonthly" = "Ayda birini tut (ay)";
+"settingsRetentionNote" = "Başarılı bir klasör eşitlemesinden ve önceki sürümü saklayan bir yerine koymadan sonra, bu kuralların dışında kalan eski eşitleme yedekleri ve sürümler kaldırılır. Yalnızca Descarcator'ın kendi tarihli adlarını taşıyan öğelere dokunulur. Bu Mac'tekiler Çöp Sepeti'ne taşınır. 0 kuralı kapatır; bütün kurallar 0 ise her şey saklanır.";
+"settingsRetentionServers" = "Bu sunucularda da kaldır (kalıcı)";
+"settingsRetentionServersNote" = "Sunucuda Çöp Sepeti yoktur: oradaki kaldırma geri alınamaz. Bir bağlantı için açılmadıkça o sunucuda hiçbir şey kaldırılmaz.";
+"retentionConsentTitle" = "“%@” üzerindeki eski sürümler ve yedekler kalıcı olarak kaldırılsın mı?";
+"retentionConsentMessage" = "Her başarılı eşitlemeden ya da yerine koymadan sonra, kuralların dışında kalan eski eşitleme yedekleri ve sürümler bu sunucuda kalıcı olarak silinir. Geri getirilemezler.";
+"retentionConsentButton" = "Kalıcı Kaldırmaya İzin Ver";
 "uploadReplaceKeptNote" = "Değiştirilen öğelerin önceki sürümleri sunucudaki “.descarcator-versions” klasöründe saklanır.";
 "uploadReplaceLostNote" = "Önceki sürümler saklanmaz (Ayarlar › Bağlantılar).";
 "browserVersions" = "Önceki Sürümler…";

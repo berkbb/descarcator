@@ -143,6 +143,8 @@ final class AppSettings {
         static let folderRules = "folderRules"
         static let keepTransferHistory = "keepTransferHistory"
         static let keyboardShortcuts = "keyboardShortcuts"
+        static let retentionRule = "retentionRule"
+        static let serverRetentionConsent = "serverRetentionConsent"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, showDockSpeed, showMenuBarSpeed, preventSleep,
             keepDisplayAwake, confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -159,7 +161,7 @@ final class AppSettings {
             aria2ConnectTimeout, aria2Timeout, aria2MaxTries, aria2RetryWait, rcloneConnectTimeout, rcloneTimeout, rcloneRetries,
             rcloneLowLevelRetries, rcloneRetrySleep, verboseEngineLogs, labelGroups, transferSortKey, transferSortAscending,
             compactRows, showPieceBar, watchFolderPath, trashAddedTorrentFiles, verifyAfterDownload, finishSound,
-            extractArchivesWhenDone, folderRulesEnabled, folderRules, keepTransferHistory, keyboardShortcuts,
+            extractArchivesWhenDone, folderRulesEnabled, folderRules, keepTransferHistory, keyboardShortcuts, retentionRule, serverRetentionConsent,
         ]
     }
 
@@ -383,6 +385,16 @@ final class AppSettings {
     /// ".descarcator-versions" klasöründe saklansın (Cyberduck ve Mountain Duck'taki sürüm saklama gibi; varsayılan kapalı:
     /// web barındırmada bu klasör web'den erişilebilir olabilir, eski PHP dosyaları çalıştırılabilir kalır).
     var keepRemoteVersions: Bool { didSet { defaults.set(keepRemoteVersions, forKey: Key.keepRemoteVersions) } }
+    /// Saklanan sürümlerin ve eşitleme yedeklerinin tutma kuralı (madde 100; bütün kurallar kapalı varsayılan: hiçbir
+    /// şey kaldırılmaz). Mac'te fazlası Çöp Sepeti'ne taşınır; sunucuda yalnızca `serverRetentionConsent`'teki bağlantılarda.
+    var retentionRule: RetentionRule {
+        didSet { defaults.set(try? JSONEncoder().encode(retentionRule), forKey: Key.retentionRule) }
+    }
+    /// Sunucuda kalıcı kaldırmaya onay verilen bağlantıların adları (madde 100; boş varsayılan). Onay olmadan sunucuda
+    /// hiçbir sürüm ya da yedek kaldırılmaz; bağlantı silinince onayı da silinir.
+    var serverRetentionConsent: Set<String> {
+        didSet { defaults.set(serverRetentionConsent.sorted(), forKey: Key.serverRetentionConsent) }
+    }
     /// Tarayıcı adı "." ile başlayan öğeleri de gösterir (madde 29; ⌘⇧.). Varsayılan açık: önceki sürümler hepsini
     /// gösteriyordu ve web barındırmada `.htaccess` gibi dosyalar görünür olmalı.
     var browserShowsHiddenFiles: Bool { didSet { defaults.set(browserShowsHiddenFiles, forKey: Key.browserShowsHiddenFiles) } }
@@ -531,6 +543,8 @@ final class AppSettings {
         confirmDisconnect = defaults.object(forKey: Key.confirmDisconnect) as? Bool ?? false
         discoverNearbyServers = defaults.object(forKey: Key.discoverNearbyServers) as? Bool ?? false
         keepRemoteVersions = defaults.object(forKey: Key.keepRemoteVersions) as? Bool ?? false
+        retentionRule = defaults.data(forKey: Key.retentionRule).flatMap { try? JSONDecoder().decode(RetentionRule.self, from: $0) } ?? .off
+        serverRetentionConsent = Set(defaults.stringArray(forKey: Key.serverRetentionConsent) ?? [])
         browserShowsHiddenFiles = defaults.object(forKey: Key.browserShowsHiddenFiles) as? Bool ?? true
         transferExclusionsEnabled = defaults.object(forKey: Key.transferExclusionsEnabled) as? Bool ?? true
         transferExclusionPatterns = (defaults.stringArray(forKey: Key.transferExclusionPatterns)?.filter(TransferExclusions.isValid))
@@ -625,6 +639,8 @@ final class AppSettings {
         confirmDisconnect = false
         discoverNearbyServers = false
         keepRemoteVersions = false
+        retentionRule = .off
+        serverRetentionConsent = []
         browserShowsHiddenFiles = true
         transferExclusionsEnabled = true
         transferExclusionPatterns = TransferExclusions.defaultPatterns

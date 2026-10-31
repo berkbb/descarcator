@@ -284,6 +284,9 @@ extension AppModel {
             } else {
                 summary = SyncSummary(backedUp: localFiles, conflicts: FolderSync.conflicts(in: output))
             }
+            // Saklama kuralı (madde 100): yalnızca başarılı çalışmadan sonra; Mac'te Çöp Sepeti'ne, sunucuda onayla.
+            pruneLocalSyncBackups(run.pairID)
+            await pruneServerSyncBackups(run, client: client)
             records[id]?.status = .completed
             records[id]?.note = nil
             records[id]?.errorMessage = nil

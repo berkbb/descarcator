@@ -854,8 +854,57 @@ private struct ConnectionSettings: View {
                     Text(settings.t(.settingsKeepVersionsNote))
                 }
             }
+            RetentionSection()
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Eski sürümler ve yedekler (madde 100): tutma kuralı ve bağlantı başına sunucuda kalıcı kaldırma onayı. Onay yalnızca
+/// kalıcı kaldırmayı söyleyen uyarıdan sonra verilir; kapatmak hemen geçerlidir.
+struct RetentionSection: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    /// Kalıcı kaldırma onayı bekleyen bağlantının adı.
+    @State private var pendingConsent: String?
+
+    var body: some View {
+        @Bindable var settings = settings
+        Section(settings.t(.settingsRetention)) {
+            NumberField(title: settings.t(.settingsRetentionLast), value: $settings.retentionRule.keepLast, range: RetentionRule.range)
+            NumberField(title: settings.t(.settingsRetentionDaily), value: $settings.retentionRule.keepDaily, range: RetentionRule.range)
+            NumberField(title: settings.t(.settingsRetentionWeekly), value: $settings.retentionRule.keepWeekly, range: RetentionRule.range)
+            NumberField(title: settings.t(.settingsRetentionMonthly), value: $settings.retentionRule.keepMonthly, range: RetentionRule.range)
+            Text(settings.t(.settingsRetentionNote))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if !model.remotes.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(settings.t(.settingsRetentionServers))
+                    Text(settings.t(.settingsRetentionServersNote))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(model.remotes) { remote in
+                    Toggle(isOn: Binding(
+                        get: { settings.serverRetentionConsent.contains(remote.name) },
+                        set: { enabled in
+                            if enabled { pendingConsent = remote.name } else { model.setServerRetentionConsent(false, for: remote.name) }
+                        }
+                    )) {
+                        Label(OpenSafety.visibleName(remote.name), systemImage: RemoteIcon.systemImage(for: remote.type))
+                    }
+                }
+            }
+        }
+        .alert(settings.t(.retentionConsentTitle, OpenSafety.visibleName(pendingConsent ?? "")),
+               isPresented: Binding(get: { pendingConsent != nil }, set: { if !$0 { pendingConsent = nil } }),
+               presenting: pendingConsent) { name in
+            Button(settings.t(.retentionConsentButton), role: .destructive) { model.setServerRetentionConsent(true, for: name) }
+            Button(settings.t(.buttonCancel), role: .cancel) {}
+        } message: { _ in
+            Text(settings.t(.retentionConsentMessage))
+        }
     }
 }
 
