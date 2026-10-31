@@ -119,6 +119,15 @@ struct SyncPairSheet: View {
                 .labelsHidden()
                 .fixedSize()
             }
+            // Madde 99: yerel klasörün diski takılınca bir kez eşitle (ayrıntı `.help`'te).
+            GridRow {
+                Color.clear.frame(width: 1, height: 1)
+                Toggle(settings.t(.syncRunOnDiskConnect), isOn: Binding(get: { draft.runWhenDiskConnected },
+                                                                        set: { on in model.updateSyncDraft { $0.runWhenDiskConnected = on } }))
+                    .lineLimit(2)
+                    .help(settings.t(.syncRunOnDiskConnectHelp))
+                    .accessibilityIdentifier("descarcator.sync.runOnDiskConnect")
+            }
             if draft.mode == .twoWay {
                 GridRow {
                     Color.clear.frame(width: 1, height: 1)

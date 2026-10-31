@@ -78,8 +78,11 @@ extension WindowLayoutHarness {
     }
 
     /// Eşitleme sayfası açık ana pencere. - Returns: 0 başarı; 3 sayfa açılmadı; 4 sayfa ekrandan yüksek; 6 sayfa sabit
-    /// genişliğinden geniş.
+    /// genişliğinden geniş; 7 "Bu disk takılınca eşitle" (madde 99) sayfada yok ya da sayfadan geniş.
     static func runSyncSheet(language: String, state: SyncSheetCase, screenHeight: CGFloat, widths: [Int]) -> Int32 {
+        // Madde 99'un seçeneği erişilebilirlik ağacında aranır (ağaç yalnızca bu anahtar açıkken kurulur; alt süreç biter).
+        _ = NSApplication.shared
+        NSApp.setValue(true, forKey: "accessibilityEnhancedUserInterface")
         let remote = RemoteConnection(name: "a server connection with a rather long name", type: "sftp")
         let long = "/Users/someone/Library/Mobile Documents/com~apple~CloudDocs/Projects/A very long project folder name that keeps going"
         return withMainWindow(language: language, sheetScreenHeight: screenHeight) { model, _ in
@@ -127,6 +130,21 @@ extension WindowLayoutHarness {
             guard sheet.frame.width <= SyncPairSheet.width + 1, size.width <= SyncPairSheet.width + 0.5 else {
                 FileHandle.standardError.write(Data("sync sheet \(sheet.frame.width), content \(size.width)\n".utf8))
                 return 6
+            }
+            if screenHeight >= 760 {
+                var toggle: AccessibilityAudit.Control?
+                for _ in 0..<12 where toggle == nil {
+                    sheet.layoutIfNeeded()
+                    sheet.displayIfNeeded()
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+                    let audit = AccessibilityAudit.Audit()
+                    AccessibilityAudit.walk(sheet.contentView as Any, depth: 0, into: audit)
+                    toggle = audit.controls.first { $0.identifier == "descarcator.sync.runOnDiskConnect" }
+                }
+                guard let toggle, toggle.width <= Double(SyncPairSheet.width), toggle.name.contains(settings.t(.syncRunOnDiskConnect)) else {
+                    FileHandle.standardError.write(Data("sync sheet toggle \(String(describing: toggle))\n".utf8))
+                    return 7
+                }
             }
             snapshot(window, name: "\(language)-sync-sheet-\(state.rawValue)-\(Int(screenHeight))")
             if let directory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"], let view = sheet.contentView,

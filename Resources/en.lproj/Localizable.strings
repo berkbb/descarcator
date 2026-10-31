@@ -941,6 +941,8 @@
 "syncIntervalMinutes" = "Every %ld minutes";
 "syncIntervalHours" = "Every %ld hours";
 "syncIntervalDay" = "Every day";
+"syncRunOnDiskConnect" = "Run when this disk is connected";
+"syncRunOnDiskConnectHelp" = "If the local folder is on a removable disk, the pair syncs once each time this disk is connected while Descarcator is open. A disk that is already connected at launch does not start a sync.";
 "syncMaxDelete" = "One run may remove at most %ld%% of the files on one side";
 "syncCompareHint" = "Compare before syncing: it shows what will happen and changes nothing.";
 "syncBaselineNote" = "The first two-way sync sets a baseline: files that exist on one side only are copied across; where a file differs on the two sides, the Mac's version stays and the server's previous version is moved into the backup.";
@@ -960,6 +962,7 @@
 "syncErrorFolderNotAllowed" = "This folder cannot be synced: it is the home folder, the root of a disk or Descarcator's own folder.";
 "syncErrorNoConnection" = "The connection no longer exists.";
 "syncErrorPathTooLong" = "These folder paths are too long for two-way sync: rclone names its work files after both paths. Choose a shorter folder on the server.";
+"syncErrorDiskMissing" = "The disk “%@” is not connected. Connect it and try again.";
 "syncErrorEngineBusy" = "rclone has to restart to reach this folder, but it is transferring right now. Try again when the transfers finish.";
 "syncErrorTooManyDeletes" = "The sync stopped: it would have removed more than %ld%% of the files on one side. Nothing was changed. If the removals are intended, raise the limit in the sync's settings.";
 "syncErrorMarkerMissing" = "The sync stopped: the “.descarcator-sync” marker file is missing on one side; the folder may be empty or wrong. Nothing was changed. If the folders are right, compare them and set the baseline again.";

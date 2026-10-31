@@ -941,6 +941,8 @@
 "syncIntervalMinutes" = "Her %ld dakikada";
 "syncIntervalHours" = "Her %ld saatte";
 "syncIntervalDay" = "Her gün";
+"syncRunOnDiskConnect" = "Bu disk takılınca eşitle";
+"syncRunOnDiskConnectHelp" = "Yerel klasör çıkarılabilen bir diskteyse çift, Descarcator açıkken bu disk her takıldığında bir kez eşitlenir. Açılışta zaten takılı olan disk eşitleme başlatmaz.";
 "syncMaxDelete" = "Bir çalışma bir taraftaki dosyaların en çok %%%ld'ini kaldırabilir";
 "syncCompareHint" = "Eşitlemeden önce karşılaştırın: ne olacağı gösterilir, hiçbir şey değişmez.";
 "syncBaselineNote" = "İlk iki yönlü eşitleme bir taban çizgisidir: yalnızca bir tarafta olan dosyalar karşıya kopyalanır; iki tarafta farklı olan dosyalarda Mac'teki sürüm kalır ve sunucudakinin önceki hâli yedeğe taşınır.";
@@ -960,6 +962,7 @@
 "syncErrorFolderNotAllowed" = "Bu klasör eşitlenemez: ana klasör, diskin kökü ya da Descarcator'ın kendi klasörü.";
 "syncErrorNoConnection" = "Bağlantı artık yok.";
 "syncErrorPathTooLong" = "Bu klasör yolları iki yönlü eşitleme için çok uzun: rclone çalışma dosyalarını iki yolun adından adlandırır. Sunucuda daha kısa bir klasör seçin.";
+"syncErrorDiskMissing" = "“%@” diski takılı değil. Diski takıp yeniden deneyin.";
 "syncErrorEngineBusy" = "rclone'un bu klasöre erişebilmesi için yeniden başlatılması gerekiyor, ama şu anda aktarım yapıyor. Aktarımlar bitince yeniden deneyin.";
 "syncErrorTooManyDeletes" = "Eşitleme durdu: bir taraftaki dosyaların %%%ld'inden fazlası kaldırılacaktı. Hiçbir şey değişmedi. Kaldırmalar bilerek yapıldıysa eşitlemenin ayarlarında sınırı yükseltin.";
 "syncErrorMarkerMissing" = "Eşitleme durdu: “.descarcator-sync” işaret dosyası bir tarafta yok; klasör boş ya da yanlış olabilir. Hiçbir şey değişmedi. Klasörler doğruysa karşılaştırıp taban çizgisini yeniden kurun.";

@@ -168,6 +168,15 @@ public enum DiskVolumes {
         return DiskVolume(mountPath: point, name: components[2])
     }
 
+    /// UUID'si verilen yerel, çıkarılabilen birimin bağlaması (madde 99): önce kaydedildiği yerde, sonra başka bir bağlama
+    /// noktasında aranır (aynı adlı başka bir disk takılıyken "Ad 1"). Yalnızca yerel bağlamaların UUID'si sorulur.
+    public static func mount(ofVolume uuid: String, preferring path: String?, mounts: [MountEntry], probe: any DiskProbing) -> MountEntry? {
+        let preferred = path.map(kernelPath)
+        let candidates = mounts.filter { $0.isLocal && isRemovableDestination($0) }
+            .sorted { (kernelPath($0.path) == preferred ? 0 : 1) < (kernelPath($1.path) == preferred ? 0 : 1) }
+        return candidates.first { probe.identity(ofVolumeAt: $0.path).uuid?.caseInsensitiveCompare(uuid) == .orderedSame }
+    }
+
     /// Birim şu an kaydedildiği yerde, aynı UUID ile bağlı mı.
     public static func isMounted(_ volume: DiskVolume, mounts: [MountEntry], probe: any DiskProbing) -> Bool {
         let point = kernelPath(volume.mountPath)

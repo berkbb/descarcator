@@ -295,14 +295,14 @@ public enum LKey: String, CaseIterable, Sendable {
     case syncStatusRunning, syncStatusLast, syncStatusFailed, syncStatusNever, syncSubtitle, syncLocalFolder
     case syncNoLocalFolder, syncRemoteFolder, syncConnection, syncMode, syncModeUpload, syncModeDownload
     case syncModeTwoWay, syncModeUploadNote, syncModeDownloadNote, syncModeTwoWayNote, syncWebNote, syncInterval
-    case syncIntervalManual, syncIntervalMinutes, syncIntervalHours, syncIntervalDay, syncMaxDelete, syncCompareHint
-    case syncBaselineNote, syncComparing, syncPlanEmpty, syncPlanCopyToRemote, syncPlanCopyToLocal
-    case syncPlanReplaceRemote, syncPlanReplaceLocal, syncPlanRemoveRemote, syncPlanRemoveLocal, syncPlanConflict
-    case syncPlanTruncated, syncSave, syncStartBaseline, syncErrorNoLocal, syncErrorFolderNotAllowed
-    case syncErrorNoConnection, syncErrorPathTooLong, syncErrorEngineBusy, syncErrorTooManyDeletes
-    case syncErrorMarkerMissing, syncErrorNeedsBaseline, syncErrorLocked, syncErrorRunning, syncRemoveTitle
-    case syncRemoveMessage, syncRemoveButton, syncTrashTitle, syncTrashMessage, syncTrashButton, syncNoBackups
-    case syncSummaryFormat, notifySyncedTitle
+    case syncIntervalManual, syncIntervalMinutes, syncIntervalHours, syncIntervalDay, syncRunOnDiskConnect
+    case syncRunOnDiskConnectHelp, syncMaxDelete, syncCompareHint, syncBaselineNote, syncComparing, syncPlanEmpty
+    case syncPlanCopyToRemote, syncPlanCopyToLocal, syncPlanReplaceRemote, syncPlanReplaceLocal, syncPlanRemoveRemote
+    case syncPlanRemoveLocal, syncPlanConflict, syncPlanTruncated, syncSave, syncStartBaseline, syncErrorNoLocal
+    case syncErrorFolderNotAllowed, syncErrorNoConnection, syncErrorPathTooLong, syncErrorDiskMissing
+    case syncErrorEngineBusy, syncErrorTooManyDeletes, syncErrorMarkerMissing, syncErrorNeedsBaseline, syncErrorLocked
+    case syncErrorRunning, syncRemoveTitle, syncRemoveMessage, syncRemoveButton, syncTrashTitle, syncTrashMessage
+    case syncTrashButton, syncNoBackups, syncSummaryFormat, notifySyncedTitle
     // Tarayıcı: geçmiş
     case menuGo, browserBack, browserForward
     // Alternatif hız (madde 14)

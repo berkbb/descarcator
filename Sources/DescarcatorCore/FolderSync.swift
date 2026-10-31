@@ -78,10 +78,16 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     public var lastRun: Date?
     public var lastSummary: SyncSummary?
     public var lastError: String?
+    /// Yerel klasörün bulunduğu çıkarılabilen disk (madde 99): bağlama noktası, adı ve UUID'si. Başlangıç diskindeki
+    /// klasörlerde ve madde 99'dan önceki kayıtlarda nil; disk takılıyken yapılan ilk çalışmada ya da düzenlemede yazılır.
+    public var volume: DiskVolume?
+    /// Disk takılınca bir kez eşitle (madde 99; kapalı varsayılan). Yalnızca Descarcator açıkken görülen bir takma sayılır.
+    public var runWhenDiskConnected: Bool
 
     public init(id: UUID = UUID(), localPath: String, remote: String, remotePath: String, mode: SyncMode, intervalMinutes: Int? = nil,
                 maxDeletePercent: Int = FolderSync.defaultMaxDeletePercent, hasBaseline: Bool = false, confirmed: Bool = false,
-                createdAt: Date = Date(), lastRun: Date? = nil, lastSummary: SyncSummary? = nil, lastError: String? = nil) {
+                createdAt: Date = Date(), lastRun: Date? = nil, lastSummary: SyncSummary? = nil, lastError: String? = nil,
+                volume: DiskVolume? = nil, runWhenDiskConnected: Bool = false) {
         self.id = id
         self.localPath = localPath
         self.remote = remote
@@ -95,11 +101,13 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         self.lastRun = lastRun
         self.lastSummary = lastSummary
         self.lastError = lastError
+        self.volume = volume
+        self.runWhenDiskConnected = runWhenDiskConnected
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, localPath, remote, remotePath, mode, intervalMinutes, maxDeletePercent, hasBaseline, confirmed, createdAt, lastRun
-        case lastSummary, lastError
+        case lastSummary, lastError, volume, runWhenDiskConnected
     }
 
     public init(from decoder: Decoder) throws {
@@ -121,6 +129,31 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         lastRun = try? container.decodeIfPresent(Date.self, forKey: .lastRun)
         lastSummary = try? container.decodeIfPresent(SyncSummary.self, forKey: .lastSummary)
         lastError = try? container.decodeIfPresent(String.self, forKey: .lastError)
+        // Madde 99'dan önceki kayıtlar: disk bilinmez (sıradaki çalışmada ya da düzenlemede öğrenilir), seçenek kapalı.
+        volume = try? container.decodeIfPresent(DiskVolume.self, forKey: .volume)
+        runWhenDiskConnected = (try? container.decodeIfPresent(Bool.self, forKey: .runWhenDiskConnected)) ?? false
+    }
+
+    /// Klasörün diski bulundu (madde 99): disk aynı UUID'yle başka bir bağlama noktasında ("USB 1") takılıysa yerel yol
+    /// oraya taşınır (diskteki göreli yol aynı kalır). - Returns: Yerel yol değişti mi.
+    @discardableResult
+    public mutating func adopt(_ found: DiskVolume) -> Bool {
+        defer { volume = found }
+        guard let old = volume else { return false }
+        let point = DiskVolumes.kernelPath(old.mountPath)
+        guard point != DiskVolumes.kernelPath(found.mountPath) else { return false }
+        let path = DiskVolumes.kernelPath(localPath)
+        guard path == point || path.hasPrefix(point + "/") else { return false }
+        localPath = found.mountPath + String(path.dropFirst(point.count))
+        return true
+    }
+
+    /// Kayıtlı disk bu yerel klasörün diski mi (yol değiştirildiyse değildir).
+    public var recordedVolume: DiskVolume? {
+        guard let volume else { return nil }
+        let point = DiskVolumes.kernelPath(volume.mountPath)
+        let path = DiskVolumes.kernelPath(localPath)
+        return path == point || path.hasPrefix(point + "/") ? volume : nil
     }
 
     public var localURL: URL { URL(fileURLWithPath: localPath, isDirectory: true) }

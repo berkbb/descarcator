@@ -344,6 +344,9 @@ final class AppModel {
     /// Kendiliğinden çalışmanın son denemesi: hazırlanamayan çift (ör. rclone klasör izni için meşgul) her yenilemede
     /// değil, `syncRetryInterval` sonra yeniden denenir.
     @ObservationIgnored var syncAttempts: [UUID: Date] = [:]
+    /// "Bu disk takılınca eşitle" (madde 99): çiftin diskinin son görülen hâli (takılı mı); açılıştan sonraki ilk bakış
+    /// yalnızca kaydedilir, takılı olmadığı görülen disk takılınca çift bir kez çalışır.
+    @ObservationIgnored var syncDiskPresence: [UUID: Bool] = [:]
     static let syncRetryInterval: TimeInterval = 60
     /// rclone'un S3 sağlayıcıları için önerdiği uç noktalar ve bölgeler (Yeni Bağlantı sayfası açılınca bir kez okunur).
     private(set) var s3Hints: [String: S3ProviderHints] = [:]
@@ -1348,6 +1351,11 @@ final class AppModel {
             .sorted { ($0.queueKey, $0.id) < ($1.queueKey, $1.id) }
         for record in queued where slots > 0 || startNowRcloneTransfers.contains(record.id) {
             guard let spec = record.rclone else { continue }
+            // Eşitlemenin yerel klasörünün diski takılı değil (madde 99): başlamaz, bekler.
+            if let run = spec.sync, let pair = syncPair(run.pairID), let wait = syncDiskWait(pair) {
+                markWaiting(record.id, wait)
+                continue
+            }
             // Kum havuzu klasöre henüz yazdırmıyor: rclone boşalınca yeniden başlatılır (`reconcileSandboxGrants`).
             if waitsForFolderAccess(record) {
                 if records[record.id]?.note != .waitingForFolderAccess {

@@ -177,6 +177,42 @@ import Testing
         #expect(summary == SyncSummary(copied: 0, backedUp: 0, conflicts: 2))
     }
 
+    /// Madde 99: madde 99'dan önce yazılmış çift diski bilinmeden ve seçenek kapalı okunur; diskin birimi ve seçenek
+    /// saklanır; disk aynı UUID'yle başka bir bağlama noktasında ("USB 1") takılıysa yerel yol oraya taşınır, aynı adlı
+    /// başka bir disk o değildir.
+    @Test func pairsFromBeforeItem99DecodeWithoutADiskAndFollowTheirDiskByUUID() throws {
+        let workspace = try Workspace()
+        let store = SyncPairStore(url: workspace.url("sync-pairs.json"))
+        let id = UUID()
+        try workspace.write("sync-pairs.json", Data(#"{"version": 1, "pairs": [{"id": "\#(id.uuidString)", "localPath": "/Volumes/USB/Site", "remote": "srv", "remotePath": "www", "mode": "download", "confirmed": true, "createdAt": "2026-10-01T10:00:00Z"}]}"#.utf8))
+        var pair = try #require(store.load().first)
+        #expect(pair.id == id && pair.confirmed && pair.isReady && pair.volume == nil && pair.recordedVolume == nil && !pair.runWhenDiskConnected)
+        pair.volume = DiskVolume(mountPath: "/Volumes/USB", name: "USB", uuid: "UUID-1")
+        pair.runWhenDiskConnected = true
+        try store.save([pair])
+        #expect(store.load() == [pair])
+        #expect(pair.recordedVolume?.uuid == "UUID-1")
+
+        let root = MountEntry(path: "/", source: "/dev/disk3s1s1", type: "apfs", owner: 0)
+        let other = MountEntry(path: "/Volumes/USB", source: "/dev/disk6s1", type: "apfs", owner: 501)
+        let moved = MountEntry(path: "/Volumes/USB 1", source: "/dev/disk7s1", type: "apfs", owner: 501)
+        let probe = StaticDiskProbe(entries: [root, other, moved],
+                                    identities: ["/": ("STARTUP", "Macintosh HD"), "/Volumes/USB": ("UUID-2", "USB"), "/Volumes/USB 1": ("uuid-1", "USB")])
+        #expect(DiskVolumes.mount(ofVolume: "UUID-1", preferring: "/Volumes/USB", mounts: probe.entries, probe: probe) == moved)
+        #expect(DiskVolumes.mount(ofVolume: "UUID-2", preferring: "/Volumes/USB", mounts: probe.entries, probe: probe) == other)
+        #expect(DiskVolumes.mount(ofVolume: "UUID-3", preferring: nil, mounts: probe.entries, probe: probe) == nil)
+        #expect(DiskVolumes.mount(ofVolume: "STARTUP", preferring: "/", mounts: probe.entries, probe: probe) == nil, "the startup disk never waits")
+
+        let found = DiskVolume(mountPath: "/Volumes/USB 1", name: "USB", uuid: "UUID-1")
+        let movedOnce = pair.adopt(found)
+        #expect(movedOnce && pair.localPath == "/Volumes/USB 1/Site" && pair.volume?.mountPath == "/Volumes/USB 1")
+        let movedAgain = pair.adopt(found)
+        #expect(!movedAgain && pair.localPath == "/Volumes/USB 1/Site")
+        // Yolu değiştirilen çiftin eski diski bu klasörün diski değildir.
+        pair.localPath = "/Users/me/Site"
+        #expect(pair.recordedVolume == nil)
+    }
+
     /// Yeni ve değişen dosyalar bulunur (sunucudan gelenler karantinaya alınır); değişmeyenler ve bağlar alınmaz.
     @Test func snapshotsFindNewAndChangedFiles() throws {
         let workspace = try Workspace()

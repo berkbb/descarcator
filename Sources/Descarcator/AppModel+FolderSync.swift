@@ -50,7 +50,7 @@ extension AppModel {
 
     func syncPair(_ id: UUID) -> SyncPair? { syncPairs.first { $0.id == id } }
 
-    private func updatePair(_ id: UUID, _ change: (inout SyncPair) -> Void) {
+    func updatePair(_ id: UUID, _ change: (inout SyncPair) -> Void) {
         guard let index = syncPairs.firstIndex(where: { $0.id == id }) else { return }
         change(&syncPairs[index])
         saveSyncPairs()
@@ -156,6 +156,9 @@ extension AppModel {
             guard request.isCompared else { return }
             pair.confirmed = true
         }
+        // Yerel klasörün diski (madde 99): yol değiştiyse eskisi unutulur; takılı çıkarılabilen disk yazılır.
+        if pair.recordedVolume == nil { pair.volume = nil }
+        if pair.volume?.uuid == nil, case .mounted(let volume) = syncDiskState(pair) { pair.volume = volume }
         if let index = syncPairs.firstIndex(where: { $0.id == pair.id }) { syncPairs[index] = pair } else { syncPairs.append(pair) }
         saveSyncPairs()
         closeSyncPairSheet()
@@ -186,7 +189,17 @@ extension AppModel {
     /// Çalışmayı aktarım listesine ekler (sırayla başlar). Yerel klasör hazırlanır ve sunucudan dosya gelecekse önce
     /// klasörün hâli kaydedilir (bitince gelen dosyalar karantinaya alınır).
     func enqueueSyncRun(_ id: UUID) async {
-        guard let pair = syncPair(id), activeSyncRun(id) == nil, engineStates[.rclone]?.isRunning == true else { return }
+        guard let current = syncPair(id), activeSyncRun(id) == nil, engineStates[.rclone]?.isRunning == true else { return }
+        // Yerel klasörün diski (madde 99): takılıysa çifte yazılır (başka bir noktadaysa yol oraya taşınır); takılı değilse
+        // çalışma klasöre dokunmadan bekler ve disk gelince sürer.
+        refreshDiskMounts()
+        let state = syncDiskState(current)
+        if case .mounted(let volume) = state { adoptSyncVolume(id, volume) }
+        guard let pair = syncPair(id) else { return }
+        if case .missing(let volume) = state {
+            enqueueWaitingSyncRun(pair, DiskWait(reason: .diskMissing, volume: volume, since: clock()))
+            return
+        }
         do {
             try await prepareSyncFolders(pair)
         } catch {
@@ -213,9 +226,26 @@ extension AppModel {
         await refresh()
     }
 
-    /// Aralığı dolan hazır çiftler sıraya girer (her yenilemede).
+    /// Diski takılı olmayan çiftin çalışması: kayıt "Disk bekleniyor" olarak eklenir (klasör, bağ ve izin disk gelince).
+    private func enqueueWaitingSyncRun(_ pair: SyncPair, _ wait: DiskWait) {
+        let run = SyncRun.make(pair, backups: syncBackupsDirectory, links: syncLinksDirectory, workdir: syncWorkDirectory)
+        let recordID = TransferID(engine: .rclone, native: UUID().uuidString)
+        updatePair(pair.id) { $0.lastRun = Date() }
+        let towardLocal = pair.mode == .download
+        insertRecord(TransferRecord(
+            id: recordID, name: syncRunName(pair), status: .queued, direction: towardLocal ? .download : .upload,
+            source: pair.remoteFs, directory: pair.localPath,
+            rclone: RcloneSpec(srcFs: towardLocal ? pair.remoteFs : pair.localPath, srcRemote: nil,
+                               dstFs: towardLocal ? pair.localPath : pair.remoteFs, dstRemote: nil, isDirectory: true, sync: run)
+        ))
+        markWaiting(recordID, wait)
+        saveRecords(force: true)
+    }
+
+    /// Aralığı dolan hazır çiftler sıraya girer (her yenilemede); diski takılan çiftler "Bu disk takılınca eşitle" ile.
     func scheduleDueSyncRuns() async {
         guard engineStates[.rclone]?.isRunning == true, !isTerminating else { return }
+        await scheduleDiskConnectedSyncRuns()
         let now = Date()
         for pair in syncPairs where pair.isDue(now: now) && activeSyncRun(pair.id) == nil {
             if let attempt = syncAttempts[pair.id], now.timeIntervalSince(attempt) < Self.syncRetryInterval { continue }
@@ -233,6 +263,12 @@ extension AppModel {
             records[id]?.rclone?.sync?.retried = true
             records[id]?.rclone?.sync?.carriedCopies = stats?.transfers
             records[id]?.status = .queued
+            return
+        }
+        // Disk çalışırken çıkarıldı (madde 99): hata değil bekleme; disk gelince çalışma yeniden sıraya girer (klasörün
+        // önceki hâli saklı kalır: bu denemede gelen dosyalar da bitince karantinaya alınır).
+        if !status.success, let pair = syncPair(run.pairID), let wait = syncDiskWait(pair) {
+            markWaiting(id, wait)
             return
         }
         quarantineSyncedFiles(id, run: run)
@@ -295,6 +331,8 @@ extension AppModel {
     /// Yerel klasör (yoksa oluşturulur) ve yedek klasörü rclone'a açılır; iki yönlüde kısa bağ, taban çizgisi kurulurken
     /// işaret dosyaları. İşaret dosyası yalnızca yoksa yazılır (yerelde `withoutOverwriting`, sunucuda önce `operations/stat`).
     func prepareSyncFolders(_ pair: SyncPair) async throws {
+        // Takılı olmayan diskin bağlama noktasında sahte bir klasör oluşturulmaz (madde 67 ve 99).
+        if case .missing(let volume) = syncDiskState(pair) { throw SyncPrepareError.diskMissing(volume.name) }
         let local = pair.localURL
         try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: syncBackupsDirectory, withIntermediateDirectories: true)
@@ -407,7 +445,12 @@ extension AppModel {
 
     /// Kenar çubuğundaki satırın durumu.
     func syncStatusText(_ pair: SyncPair) -> String {
-        if activeSyncRun(pair.id) != nil { return settings.t(.syncStatusRunning) }
+        if let run = activeSyncRun(pair.id) {
+            if let wait = records[run]?.diskWait, records[run]?.status == .waitingForDisk {
+                return settings.t(.diskWaitMissing, OpenSafety.visibleName(wait.volume.name))
+            }
+            return settings.t(.syncStatusRunning)
+        }
         if let error = pair.lastError { return settings.t(.syncStatusFailed, error) }
         if !pair.isReady { return settings.t(.syncStatusNeedsCompare) }
         guard let last = pair.lastRun else { return settings.t(.syncStatusNever) }
@@ -421,6 +464,7 @@ extension AppModel {
         case SyncPrepareError.engineBusy: return settings.t(.syncErrorEngineBusy)
         case SyncPrepareError.noConnection: return settings.t(.syncErrorNoConnection)
         case SyncPrepareError.pathTooLong: return settings.t(.syncErrorPathTooLong)
+        case SyncPrepareError.diskMissing(let name): return settings.t(.syncErrorDiskMissing, OpenSafety.visibleName(name))
         case let error as SyncRunError:
             switch error.failure {
             case .tooManyDeletes: return settings.t(.syncErrorTooManyDeletes, pair?.maxDeletePercent ?? FolderSync.defaultMaxDeletePercent)
@@ -443,4 +487,6 @@ enum SyncPrepareError: Error {
     case noConnection
     /// bisync'in çalışma dosyasının adı 255 baytı aşar.
     case pathTooLong
+    /// Yerel klasörün diski takılı değil (madde 99; diskin adı).
+    case diskMissing(String)
 }

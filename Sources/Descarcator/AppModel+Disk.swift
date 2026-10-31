@@ -7,8 +7,9 @@ import Foundation
 
 /// Hedef disk çıkarılınca ya da dolunca indirme hata vermez, bekler (`TransferStatus.waitingForDisk`) ve disk geri gelince
 /// ya da yer açılınca kendiliğinden sürer. Kapsam: aria2 indirmeleri, torrentler (inen ve gönderen) ve rclone'un yerel
-/// klasöre indirmeleri. Yüklemeler, klasör eşitlemesi ve Descarcator'ın kendi Finder birimleri (`rclone nfsmount`)
-/// kapsam dışıdır: kendi birimleri hiçbir zaman hedef disk sayılmaz.
+/// klasöre indirmeleri; klasör eşitlemesinin çalışmaları yerel klasörün diskini bekler (madde 99, `AppModel+SyncDisk`).
+/// Yüklemeler ve Descarcator'ın kendi Finder birimleri (`rclone nfsmount`) kapsam dışıdır: kendi birimleri hiçbir zaman
+/// hedef disk sayılmaz.
 ///
 /// Algılama:
 /// - Disk yok: bağlama tablosu (`getfsstat`, yenilemede ve açılışta) ve `NSWorkspace` bağlama bildirimleri. Birim, kayıtta
@@ -227,6 +228,8 @@ extension AppModel {
             await enterDiskWait(id, DiskWait(reason: reason, volume: state.volume, needed: needed, available: available, since: clock()),
                                 engineStatus: status)
         }
+        // Klasör eşitlemesinin çalışmaları (madde 99): diskleri çiftte kayıtlıdır.
+        resumed += await checkSyncDisks()
         announceDiskChanges(resumed: resumed)
     }
 

@@ -941,6 +941,8 @@
 "syncIntervalMinutes" = "La fiecare %ld minute";
 "syncIntervalHours" = "La fiecare %ld ore";
 "syncIntervalDay" = "Zilnic";
+"syncRunOnDiskConnect" = "Rulează când acest disc este conectat";
+"syncRunOnDiskConnectHelp" = "Dacă dosarul local se află pe un disc amovibil, perechea se sincronizează o dată de fiecare dată când acest disc este conectat cât timp Descarcator este deschis. Un disc deja conectat la pornire nu pornește o sincronizare.";
 "syncMaxDelete" = "O rulare poate elimina cel mult %ld%% dintre fișierele de pe o parte";
 "syncCompareHint" = "Comparați înainte de sincronizare: se arată ce se va întâmpla și nu se modifică nimic.";
 "syncBaselineNote" = "Prima sincronizare în ambele sensuri stabilește o bază: fișierele care există doar pe o parte sunt copiate pe cealaltă; unde un fișier diferă pe cele două părți, rămâne versiunea de pe Mac, iar versiunea anterioară de pe server este mutată în copia de rezervă.";
@@ -960,6 +962,7 @@
 "syncErrorFolderNotAllowed" = "Acest dosar nu poate fi sincronizat: este dosarul de pornire, rădăcina unui disc sau dosarul propriu Descarcator.";
 "syncErrorNoConnection" = "Conexiunea nu mai există.";
 "syncErrorPathTooLong" = "Aceste căi de dosar sunt prea lungi pentru sincronizarea în ambele sensuri: rclone își denumește fișierele de lucru după ambele căi. Alegeți un dosar mai scurt pe server.";
+"syncErrorDiskMissing" = "Discul „%@” nu este conectat. Conectați-l și încercați din nou.";
 "syncErrorEngineBusy" = "rclone trebuie repornit pentru a accesa acest dosar, dar transferă chiar acum. Încercați din nou după ce se termină transferurile.";
 "syncErrorTooManyDeletes" = "Sincronizarea s-a oprit: ar fi eliminat mai mult de %ld%% dintre fișierele de pe o parte. Nu s-a modificat nimic. Dacă eliminările sunt intenționate, măriți limita în setările sincronizării.";
 "syncErrorMarkerMissing" = "Sincronizarea s-a oprit: fișierul marcaj „.descarcator-sync” lipsește pe o parte; dosarul poate fi gol sau greșit. Nu s-a modificat nimic. Dacă dosarele sunt corecte, comparați-le și stabiliți din nou baza.";
