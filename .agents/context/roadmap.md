@@ -95,7 +95,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ### Folder sync and its disk (follow-ups found while building item 99, 2026-10-31)
 
-210. ⬜ **[Low] Two-way sync runs that lose their disk in the middle:** a run whose disk goes away stops its rclone job and waits, and it is queued again with the same parameters when the disk is back; for `sync/bisync` the stopped job relies on `resilient`, `recover` and the lock's `maxLock` (2 min) to continue, which was not measured (the tests eject the fake disk only before a one-way run starts). Measure on a disk image: stop a bisync job half way, reattach, run again; if the lock or the listings make it fail, wait out the lock or ask for a new comparison instead of failing.
+370. ⬜ **[Low] `.partial` files left by a disk pulled during a two-way run:** rclone removes its `<name>.<8 hex>.partial` files when the app stops a run, but a disk detached by force while rclone writes keeps them (4 in item 210's measurement), and the Compare after the interruption plans them as new files to copy to the server. Leave them out of the plan (or move them aside after an interrupted run) without hiding a user's own file that ends in `.partial`.
     - **Depends on:** none open
 211. ⬜ **[Low] Run when this disk is connected and a disk attached while Descarcator was closed:** the first look after launch only records whether the disk is there, so a disk attached while the app was closed (or between two refreshes without a mount notification) starts nothing until it is connected again. Option: store the last seen presence and the disk's last mount time per pair and run once at launch when the disk was mounted after the pair's last run.
     - **Depends on:** none open
