@@ -28,6 +28,8 @@ extension AppModel {
 
     /// Öğeyi yeniden adlandırır (Enter ya da odak kaybı). Aynı adlı dosya varsa önce sorulur; yerine yazılırsa eski dosya
     /// (ayar açıksa) önceki sürüm olarak saklanır. Aynı adlı klasörün ya da dosya-klasör çakışmasının üzerine yazılmaz.
+    /// Madde 149: büyük küçük harf ayrımsız (ya da ayrımlı olduğu bilinmeyen) sunucuda başka bir öğenin harf çeşidi tam ad
+    /// gibi sorulur (sunucudaki adıyla) ve yalnızca harfleri değişen ad geçici bir addan geçer (`RcloneClient.changeCase`).
     func rename(_ entry: RemoteEntry, to newName: String, in session: BrowserSession? = nil) {
         let session = session ?? mainBrowser
         session.renamingEntry = nil
@@ -42,14 +44,20 @@ extension AppModel {
         let destination = RemotePath.join(folder, name)
         // Alt klasörlerde aramanın sonucu başka bir klasörde olabilir: aynı adlı öğe o klasörde aranır.
         let siblings = session.listedEntries.filter { RemotePath.parent($0.path) == RemotePath.normalized(folder) }
-        if let existing = siblings.first(where: { $0.name == name }) {
+        let ignoresCase = uploadNamesIgnoreCase(on: state.remote)
+        let folded = UniqueName.caseFolded(name)
+        let caseVariant = ignoresCase ? siblings.first { $0.id != entry.id && UniqueName.caseFolded($0.name) == folded } : nil
+        if let existing = siblings.first(where: { $0.name == name }) ?? caseVariant {
             guard !existing.isDirectory, !entry.isDirectory else {
-                showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(RemoteFileError.exists(name))), in: session)
+                showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(RemoteFileError.exists(existing.name))),
+                          in: session)
                 return
             }
+            var message = settings.t(settings.keepRemoteVersions ? .uploadReplaceKeptNote : .uploadReplaceLostNote)
+            if existing.name != name { message += "\n\n" + settings.t(.sameNameCaseNote) }
             showAlert(AlertItem(
-                title: settings.t(.renameReplaceTitle, OpenSafety.visibleName(name)),
-                message: settings.t(settings.keepRemoteVersions ? .uploadReplaceKeptNote : .uploadReplaceLostNote),
+                title: settings.t(.renameReplaceTitle, OpenSafety.visibleName(existing.name)),
+                message: message,
                 actionTitle: settings.t(.uploadReplaceButton),
                 action: { [weak self] in
                     Task { await self?.performRename(entry, to: destination, in: state.remote, replacing: existing, session: session) }
@@ -58,14 +66,16 @@ extension AppModel {
             ), in: session)
             return
         }
-        Task { await performRename(entry, to: destination, in: state.remote, replacing: nil, session: session) }
+        let caseOnly = ignoresCase && UniqueName.caseFolded(entry.name) == folded
+        Task { await performRename(entry, to: destination, in: state.remote, replacing: nil, caseOnly: caseOnly, session: session) }
     }
 
     /// - Parameter replacing: Kullanıcının yerine yazılmasını onayladığı dosya: önce önceki sürüm olarak saklanır (ayar
     ///   kapalıysa silinir), sonra ad boşalınca taşınır. rclone'un kendi üzerine yazmasına bırakılmaz: aynı boyutlu hedefi
     ///   (FTP) aynı dosya sayıp kaynağı silerdi.
+    /// - Parameter caseOnly: Yalnızca harfler değişiyor ve sunucu adları ayrımsız karşılaştırıyor (madde 149).
     func performRename(_ entry: RemoteEntry, to destination: String, in remote: RemoteConnection, replacing existing: RemoteEntry?,
-                       session: BrowserSession? = nil) async {
+                       caseOnly: Bool = false, session: BrowserSession? = nil) async {
         let session = session ?? mainBrowser
         do {
             guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
@@ -78,7 +88,11 @@ extension AppModel {
                     try await client.deleteFile(remote, path: existing.path)
                 }
             }
-            try await client.move(remote, from: entry.path, to: destination, isDirectory: entry.isDirectory)
+            if caseOnly {
+                try await client.changeCase(remote, from: entry.path, to: destination, isDirectory: entry.isDirectory)
+            } else {
+                try await client.move(remote, from: entry.path, to: destination, isDirectory: entry.isDirectory)
+            }
             touchSession(remote.name)
             retargetEditingSessions(on: remote.name, from: entry.path, to: destination)
             await reloadBrowser(in: session)
@@ -117,7 +131,11 @@ extension AppModel {
         let path = RemotePath.join(state.path, clean)
         do {
             guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
-            if state.entries.contains(where: { $0.name == clean }) { throw RemoteFileError.exists(clean) }
+            // Ayrımsız sunucuda harf çeşidi de alınmıştır (madde 149); hata sunucudaki adı söyler.
+            if let taken = state.entries.first(where: { $0.name == clean })
+                ?? RemoteNameIndex(state.entries, ignoringCase: uploadNamesIgnoreCase(on: state.remote)).entry(named: clean) {
+                throw RemoteFileError.exists(taken.name)
+            }
             try await client.createEmptyFile(state.remote, path: path,
                                              staging: supportDirectory.appendingPathComponent("staging", isDirectory: true))
             touchSession(state.remote.name)

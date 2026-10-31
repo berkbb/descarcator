@@ -57,8 +57,8 @@ extension RcloneClient {
         }
     }
 
-    /// Hedef adın boş olduğunu denetler. Büyük-küçük harfe duyarsız sunucularda yalnızca harfleri değişen ad (aynı öğe)
-    /// kabul edilir.
+    /// Hedef adın boş olduğunu denetler. Bulunan öğe kaynağın kendisiyse ve sunucu onu kendi adıyla bildirdiyse kabul edilir;
+    /// macOS'teki yerel klasör "B.txt" sorulunca "b.txt"yi sorulan adla bildirir (yalnızca harfleri değişen ad: `changeCase`).
     func requireFree(_ remote: RemoteConnection, _ path: String, except source: String? = nil) async throws {
         guard let existing = try await stat(remote, path: path) else { return }
         if let source, RemotePath.normalized(existing.path) == RemotePath.normalized(source) { return }
@@ -79,6 +79,30 @@ extension RcloneClient {
             try await runJob("operations/movefile", [
                 "srcFs": .string(remote.fs), "srcRemote": .string(source), "dstFs": .string(remote.fs), "dstRemote": .string(destination),
             ])
+        }
+    }
+
+    /// Yalnızca harfleri değişen ad (madde 149: "b.txt" → "B.txt"), büyük küçük harf ayrımsız sunucularda: öğe önce aynı
+    /// klasörde boş bir geçici ada (".b.txt.descarcator-rename-<uuid>"), sonra yeni adına taşınır; iki adım da `move`
+    /// gibi boş ad ister. Doğrudan taşıma güvenilmez (rclone v1.75.2, APFS üzerinde `alias`): `operations/stat` "B.txt"
+    /// sorulunca "b.txt"yi bulur, `sync/move` "Docs" → "docs"yi örtüşen uzaklar diye reddeder ve `operations/movefile` kendi
+    /// geçici adını yalnızca arka uç `CaseInsensitive` dediğinde kullanır; demeyen arka uçta hedefi kaynağın kendisi sayıp
+    /// "değişmemiş" diye kaynağı siler (`case_sensitive = true` yerel uzakta APFS klasörü boş kaldı). İkinci adım başarısız
+    /// olursa öğe eski adına döndürülür; o da olmazsa geçici adıyla klasörde kalır.
+    public func changeCase(_ remote: RemoteConnection, from source: String, to destination: String, isDirectory: Bool) async throws {
+        let source = RemotePath.normalized(source)
+        let destination = RemotePath.normalized(destination)
+        let folder = RemotePath.parent(source)
+        guard !source.isEmpty, source != destination, RemotePath.parent(destination) == folder,
+              UniqueName.caseFolded(source) == UniqueName.caseFolded(destination) else { throw RemoteFileError.invalidName }
+        let stem = String(RemotePath.lastComponent(source).prefix(100))
+        let temporary = RemotePath.join(folder, ".\(stem).descarcator-rename-\(UUID().uuidString)")
+        try await move(remote, from: source, to: temporary, isDirectory: isDirectory)
+        do {
+            try await move(remote, from: temporary, to: destination, isDirectory: isDirectory)
+        } catch {
+            try? await move(remote, from: temporary, to: source, isDirectory: isDirectory)
+            throw error
         }
     }
 
