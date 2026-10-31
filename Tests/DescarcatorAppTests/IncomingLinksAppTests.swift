@@ -252,6 +252,55 @@ import Testing
         #expect(model.transfers.isEmpty && model.records.isEmpty, "hiçbir şey eklenmez")
     }
 
+    /// Madde 250: Bağlantı Ekle komutu (menü, kısayol, araç çubuğu, menü çubuğu menüsü) ve pencereye yapıştırılan metin
+    /// (`beginAddLinks`) açık sayfanın yerine geçmez. Metinsiz komut sayfayı olduğu gibi bırakır ve panoya bakmaz; yapıştırılan
+    /// metnin satırları yazılanın sonuna eklenir (yinelenen, boş satır ve yorum atlanır; sınırı aşanlar alınmayan olarak sayılır).
+    /// Sayfa yokken eskisi gibi: komut boş bir sayfa açar, yapıştırılan metin kendi sayfasını açar. Pano testin kendi metnidir.
+    @Test func theAddLinksCommandAndAPasteNeverReplaceAnOpenSheet() throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        var pasteboard = ""
+        var pasteboardReads = 0
+        model.pasteboardText = {
+            pasteboardReads += 1
+            return pasteboard
+        }
+
+        // Sayfa yokken: komut boş bir sayfa açar; yapıştırılan metin bağlantılarıyla kendi sayfasını açar.
+        model.beginAddLinks()
+        let empty = try #require(model.addLinksRequest)
+        #expect(empty.text.isEmpty && pasteboardReads == 1)
+        model.addLinksRequest = nil
+        model.beginAddLinks("https://example.com/p.iso")
+        #expect(model.addLinksRequest?.text == "https://example.com/p.iso" && model.addLinksRequest?.id != empty.id)
+
+        // Alınan bir bağlantı ve yazılan bir satırla açık sayfa: komut onu olduğu gibi bırakır, panodaki bağlantı okunmaz.
+        model.addLinksRequest = nil
+        model.receiveLinks(IncomingLinks.Batch(links: ["https://example.com/a.iso"], refused: 1), from: .servicesMenu)
+        let request = try #require(model.addLinksRequest)
+        request.draft.text += "\nhttps://typed.example/b.dmg"
+        let typed = request.text
+        pasteboard = "https://clipboard.example/c.zip"
+        model.beginAddLinks()
+        #expect(model.addLinksRequest?.id == request.id && model.addLinksRequest?.text == typed)
+        #expect(pasteboardReads == 1 && request.draft.leftOut == 1 && request.draft.receivedFromOtherApp)
+
+        // Yapıştırılan metin yazılanın sonuna eklenir; desteklenmeyen satır sayfada görünür (sayfa yokken olduğu gibi).
+        model.beginAddLinks("  https://EXAMPLE.com/a.iso\n\n# yorum\nhttps://example.org/d.zip\nsftp://example.net/e.bin\n")
+        let pasted = typed + "\nhttps://example.org/d.zip\nsftp://example.net/e.bin"
+        #expect(model.addLinksRequest?.id == request.id && model.addLinksRequest?.text == pasted)
+        #expect(request.draft.leftOut == 1)
+
+        // Sınır: sayfa en çok `LinkClassifier.maxLinks` satır gösterir; sığmayanlar alınmayan bağlantı olarak sayılır.
+        let many = (1...LinkClassifier.maxLinks).map { "https://many.example/\($0).bin" }
+        model.beginAddLinks(many.joined(separator: "\n"))
+        #expect(model.addLinksRequest?.id == request.id && request.text.hasPrefix(pasted + "\n" + many[0]))
+        #expect(LinkClassifier.classify(text: request.text).count == LinkClassifier.maxLinks)
+        #expect(request.draft.leftOut == 1 + 4, "dört satır sayfada vardı")
+        #expect(pasteboardReads == 1 && model.transfers.isEmpty && model.records.isEmpty, "hiçbir şey eklenmez")
+    }
+
     /// Açılış bitmeden gelenler (hizmet uygulamayı başlattığında) bekler ve birleşir; açılışın sonunda tek bir sayfa açılır.
     /// Sayfa kapandıktan sonra gelen yeni bir sayfa açar; çıkış sürerken hiçbir şey açılmaz.
     @Test func linksWaitForTheLaunchAndCoalesce() throws {

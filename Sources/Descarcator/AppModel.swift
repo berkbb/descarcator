@@ -416,6 +416,8 @@ final class AppModel {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
+    /// Panodaki metin (Bağlantı Ekle sayfasını önceden doldurmak için; testler kullanıcının panosunu okumadan değiştirir).
+    @ObservationIgnored var pasteboardText: () -> String = { NSPasteboard.general.string(forType: .string) ?? "" }
     /// Yerel ağda Bonjour ile bulunan sunucular (kenar çubuğunda "Bu ağda").
     private(set) var nearbyServers: [NearbyServer] = []
     /// Tarama `nearbyQuietInterval` boyunca sunucu bulamadı: kenar çubuğu "bulunamadı" der (tarama sürer).
@@ -1414,9 +1416,20 @@ final class AppModel {
 
     // MARK: - Ekleme
 
+    /// Bağlantı Ekle komutu (menü, kısayol, araç çubuğu, menü çubuğu menüsü) ve pencereye yapıştırılan metin. Sayfa açıkken
+    /// (madde 250) yeni bir sayfa yazılanın ve gelenlerin yerine geçmez: metinsiz komut pencereyi yalnızca öne getirir, panoya
+    /// bakmaz; yapıştırılan metnin satırları açık sayfanın metninin sonuna eklenir (yinelenenler atlanır, sınırı aşanlar sayılır).
     func beginAddLinks(_ text: String = "") {
         presentMainWindow()
-        let clipboard = text.isEmpty ? (NSPasteboard.general.string(forType: .string) ?? "") : text
+        if let request = addLinksRequest {
+            guard !text.isEmpty else { return }
+            let lines = String(text.prefix(LinkClassifier.maxLength)).split(whereSeparator: \.isNewline)
+                .compactMap { LinkClassifier.classify(String($0))?.text }
+            let merged = appendToAddLinks(lines, request: request)
+            appLog.info(.transfer, "Add Links window was open: \(merged.added) pasted link(s) appended, \(merged.overLimit) over the limit")
+            return
+        }
+        let clipboard = text.isEmpty ? pasteboardText() : text
         // Panodaki metin yalnızca bağlantı içeriyorsa önceden doldurulur.
         let prefill = LinkClassifier.classify(text: clipboard).allSatisfy { $0.kind != .unsupported } ? clipboard : text
         // Kenar çubuğunda bir etiket seçiliyse eklenenler o etiketi ve grubun klasörünü alır (madde 21).
@@ -1650,7 +1663,7 @@ final class AppModel {
         // Anlaşılmayan adresler (pencereye bırakılan bir sftp: adresi gibi) sayfanın metni olur; açık bir sayfanın yerine hiçbir
         // zaman geçmez, yazılanın sonuna eklenir (madde 147).
         if !other.isEmpty, let request = addLinksRequest {
-            request.draft.text = IncomingLinks.appending(other, to: request.draft.text).text
+            appendToAddLinks(other, request: request)
         } else if !other.isEmpty {
             addLinksRequest = AddLinksRequest(text: other.joined(separator: "\n"), directory: directory, label: label,
                                               followsRules: labelFolder == nil)

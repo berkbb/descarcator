@@ -73,10 +73,9 @@ extension AppModel {
     /// Açık sayfanın metnine ekler ya da yeni bir sayfa açar (etiket ve klasör `open` ile aynı kurala göre).
     private func fillAddLinks(with batch: IncomingLinks.Batch) {
         if let request = addLinksRequest {
-            let merged = IncomingLinks.appending(batch.links, to: request.draft.text)
-            request.draft.text = merged.text
+            let merged = appendToAddLinks(batch.links, request: request)
             request.draft.receivedFromOtherApp = true
-            request.draft.leftOut += batch.leftOut + merged.overLimit
+            request.draft.leftOut += batch.leftOut
             appLog.info(.transfer, "Add Links window was open: \(merged.added) link(s) appended, \(merged.overLimit) over the limit")
             return
         }
@@ -89,6 +88,17 @@ extension AppModel {
         request.draft.receivedFromOtherApp = true
         request.draft.leftOut = batch.leftOut
         addLinksRequest = request
+    }
+
+    /// Açık Bağlantı Ekle sayfasının metnine ekler (madde 140, 147 ve 250): yazılanın ve gelenlerin yerine geçmez, sayfada
+    /// zaten olanları atlar; sınır yüzünden eklenmeyenler alınmayan bağlantı olarak sayılır. - Returns: `IncomingLinks.appending`'in
+    /// sayıları.
+    @discardableResult
+    func appendToAddLinks(_ lines: [String], request: AddLinksRequest) -> (added: Int, overLimit: Int) {
+        let merged = IncomingLinks.appending(lines, to: request.draft.text)
+        request.draft.text = merged.text
+        request.draft.leftOut += merged.overLimit
+        return (merged.added, merged.overLimit)
     }
 
     /// `application(_:open:)`'ın tek girişi (madde 140): Finder'ın, tarayıcının ya da başka bir uygulamanın Descarcator'a
