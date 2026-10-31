@@ -286,10 +286,18 @@ extension AppModelTests {
         model.sidebarSelection = .remote("sunucu")
         model.selectRemote("sunucu")
         #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.count == 1 })
-        // Yavaş aktarım: ilk yenilemeler indirmeyi yarıda görür, kalanı birkaç saniye sürer.
+        // Yavaş aktarım: ilk yenilemeler indirmeyi yarıda görür, kalanı birkaç saniye sürer. Sınır rclone'a arka planda, aria2
+        // ve Transmission'ın çağrılarından sonra ulaşır: indirme ondan önce başlarsa yerel 2 MB sınırsız, bir yenilemeden kısa
+        // sürede biter ve hiçbir yenileme onu "iniyor" görmez (roadmap 74; eskiden sabit 500 ms beklenirdi). rclone 500 KB/sn
+        // bildirene kadar beklenir.
         settings.downloadLimitKB = 500
         model.applyEngineSettings()
-        try await Task.sleep(for: .milliseconds(500))
+        let limit: Int64 = 500_000
+        let limitDeadline = Date().addingTimeInterval(15)
+        while Date() < limitDeadline, (try? await model.rclone.client?.bandwidth().download) != limit {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect((try? await model.rclone.client?.bandwidth().download) == limit, "rclone 500 KB/sn sınırını almadı")
         model.download(try #require(model.mainBrowser.browser?.entries))
         #expect(await waitUntil(model, timeout: 10) { model.transfers.contains { $0.name == "rapor.bin" } })
         let id = try #require(model.transfers.first { $0.name == "rapor.bin" }?.id)

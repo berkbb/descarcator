@@ -4,7 +4,31 @@ import DescarcatorCore
 import SwiftUI
 import UserNotifications
 
+/// Giriş noktası. `NSApp`'ın sınıfı ona ilk erişimde belirlenir: SwiftUI'den önce `DescarcatorApplication` kurulur (madde 60).
 @main
+enum DescarcatorMain {
+    @MainActor static func main() {
+        _ = makeApplication()
+        DescarcatorApp.main()
+    }
+
+    /// - Returns: Paylaşılan uygulama nesnesi; ilk erişimse `DescarcatorApplication`.
+    @MainActor static func makeApplication() -> NSApplication { DescarcatorApplication.shared }
+}
+
+/// Madde 60: AppKit, bir pencereye bağlı sayfa (sheet) açıkken `terminate:`'i temsilciye sormadan sessizce reddeder. Çık menü
+/// öğesi, menü çubuğu penceresinin Çık düğmesi, Dock › Çık, AppleScript "quit" ve oturum kapatma hepsi `terminate:`'ten geçer;
+/// istek AppKit karar vermeden önce `terminateRoute`'a sorulur (sayfa açıksa ⌘Q'nun yolu, `AppDelegate.terminateRequested`).
+final class DescarcatorApplication: NSApplication {
+    /// - Returns: true: istek orada işlendi, AppKit'e ayrıca gitmez. nil ya da false: AppKit'in olağan yolu.
+    var terminateRoute: ((Any?) -> Bool)?
+
+    override func terminate(_ sender: Any?) {
+        if terminateRoute?(sender) == true { return }
+        super.terminate(sender)
+    }
+}
+
 struct DescarcatorApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var settings = AppSettings.shared
@@ -112,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var terminating = false
     /// Çıkmak için ⌘Q'yu basılı tutma (Ayarlar › Genel). İlk kullanımda kurulur: testlerin kurduğu temsilci paylaşılan
     /// ayarlara dokunmaz.
-    private lazy var quitHold = QuitHoldController(settings: AppSettings.shared)
+    private lazy var quitHold = QuitHoldController(settings: currentSettings())
     /// Son pencere ve Dock kuralının (madde 88) okuduğu ve başka uygulamaların açtırdıklarını (`application(_:open:)`, madde
     /// 140) alan model ve ayarlar. Testler kendi geçici modelini verir: paylaşılan model kullanıcının destek klasörünü kullanır.
     var currentModel: () -> AppModel = { AppModel.shared }
@@ -128,8 +152,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Çıkışın sonunda paketin yeni bir örneğini açar (`AppRelaunch`). Testler kendi kaydedicisini verir: hiçbir şey açılmaz.
     /// - Returns: nil: açıldı; değilse nedeni.
     var relaunch: @MainActor ([URL]) async -> String? = { await AppRelaunch.launchNewInstance(opening: $0) }
+    /// Çıkış onayının penceresi. Testler kendi yanıtını verir.
+    var runQuitConfirmation: @MainActor (NSAlert) -> NSApplication.ModalResponse = { $0.runModal() }
+    /// `.terminateLater`'dan sonra AppKit'e verilen yanıt. Testler kaydeder: test süreci kapanmaz.
+    var replyToTerminate: @MainActor (Bool) -> Void = { NSApp.reply(toApplicationShouldTerminate: $0) }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        routeTerminate(of: NSApp)
         NSApp.servicesProvider = finderService
         guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return }
         // Bildirim düğmeleri (madde 68): uygulama bir düğmeyle açılsa da tıklama kaybolmasın diye açılış bitmeden kurulur.
@@ -164,11 +193,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DynamicServices.refreshAtLaunch()
     }
 
-    /// Klavyeden gelen çıkış isteği (⌘Q). Basılı tutma onay sayılır; değilse (ayar kapalı, sayfa açık) onay gerekiyorsa
-    /// önce sorulur. Sonra pencerelere bağlı sayfalar kapatılır: AppKit sayfa açıkken `terminate:`'i sessizce reddeder
-    /// (2026-10-27'de AppKit ve SwiftUI sayfalarıyla denendi; sayfa kapatılınca SwiftUI kendi durumunu da günceller).
-    func requestQuit(confirmedByHold: Bool) {
-        let model = AppModel.shared
+    /// Klavyeden gelen çıkış isteği (⌘Q) ve sayfa açıkken gelen her çıkış isteği (madde 60). Basılı tutma onay sayılır;
+    /// değilse (ayar kapalı, sayfa açık) onay gerekiyorsa önce sorulur. Sonra pencerelere bağlı sayfalar kapatılır: AppKit
+    /// sayfa açıkken `terminate:`'i sessizce reddeder (2026-10-27'de AppKit ve SwiftUI sayfalarıyla denendi; sayfa kapatılınca
+    /// SwiftUI kendi durumunu da günceller). - Parameter sender: `terminate:`'in göndereni (menü öğesi, Apple olayı).
+    func requestQuit(confirmedByHold: Bool, sender: Any? = nil) {
+        let model = currentModel()
         if confirmedByHold {
             model.appLog.info(.app, "Quit confirmed by holding ⌘Q (\(model.activeCount) active transfer(s))")
         } else if !confirmQuitIfNeeded() {
@@ -177,10 +207,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         for window in NSApp.windows { Self.endSheets(of: window) }
         quitConfirmed = true
-        NSApp.terminate(nil)
+        NSApp.terminate(sender)
         quitConfirmed = false
         // Çıkış başlamadıysa (ör. reddedildi) sonraki ⌘Q yeniden basılı tutmayla çalışır.
         if !terminating { quitHold.quitDidNotHappen() }
+    }
+
+    /// Madde 60: `DescarcatorApplication.terminate(_:)` AppKit karar vermeden önce `terminateRequested`'a sorar.
+    func routeTerminate(of app: NSApplication) {
+        (app as? DescarcatorApplication)?.terminateRoute = { [weak self] sender in self?.terminateRequested(sender) ?? false }
+    }
+
+    /// AppKit'e varmadan önce her çıkış isteği (Çık menü öğesi, menü çubuğu penceresinin Çık düğmesi, Dock › Çık,
+    /// AppleScript, oturum kapatma). Bir pencereye bağlı sayfa açıkken AppKit isteği sessizce reddederdi: istek ⌘Q'nun yolundan
+    /// gider (gerekiyorsa onay, sonra sayfalar kapatılır ve yeniden `terminate:`). Sayfa yokken, onay az önce verilmişken,
+    /// çıkış sürerken ya da kalıcı bir panel açıkken AppKit'in olağan yolu (onay `applicationShouldTerminate`'te).
+    /// - Returns: true: istek burada işlendi.
+    func terminateRequested(_ sender: Any?) -> Bool {
+        guard !quitConfirmed, !terminating, NSApp.modalWindow == nil, NSApp.windows.contains(where: { $0.attachedSheet != nil }) else {
+            return false
+        }
+        currentModel().appLog.info(.app, "Quit requested while a sheet is open; the sheet closes after the confirmation")
+        requestQuit(confirmedByHold: false, sender: sender)
+        return true
     }
 
     /// Pencerenin sayfasını (ve sayfanın sayfasını) kapatır.
@@ -192,8 +241,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Etkin aktarım varken (ayar açıksa) çıkış onayı. - Returns: true: çıkılır.
     private func confirmQuitIfNeeded() -> Bool {
-        let model = AppModel.shared
-        let settings = AppSettings.shared
+        let model = currentModel()
+        let settings = currentSettings()
         guard settings.confirmQuit, model.activeCount > 0 else { return true }
         let alert = NSAlert()
         alert.messageText = settings.t(.quitConfirmTitle)
@@ -203,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = settings.t(.quitConfirmSuppress)
         model.logSystemAlert(.quitConfirmTitle, detail: alert.messageText + "\n" + alert.informativeText)
-        let response = alert.runModal()
+        let response = runQuitConfirmation(alert)
         if alert.suppressionButton?.state == .on { settings.confirmQuit = false }
         guard response == .alertFirstButtonReturn else {
             model.appLog.info(.app, "Quit cancelled in the confirmation")
@@ -235,8 +284,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if terminating { return .terminateLater }
-        let model = AppModel.shared
-        let settings = AppSettings.shared
+        let model = currentModel()
+        let settings = currentSettings()
         // Menüden, menü çubuğu penceresinden, Dock'tan, oturum kapatılırken ya da koddan gelen çıkış eskisi gibi sorar;
         // ⌘Q'yu basılı tutmak (ya da `requestQuit`'in kendi onayı) onay sayılır.
         if !quitConfirmed, !confirmQuitIfNeeded() { return .terminateCancel }
@@ -263,7 +312,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     await model.prepareForTermination()
                     await self.relaunchIfReopenedWhileQuitting()
                 },
-                reply: { NSApp.reply(toApplicationShouldTerminate: $0) }))
+                reply: { self.replyToTerminate($0) }))
         }
         return .terminateLater
     }

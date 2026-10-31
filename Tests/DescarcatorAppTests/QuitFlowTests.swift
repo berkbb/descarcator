@@ -294,3 +294,153 @@ import Testing
         return 0
     }
 }
+
+/// Madde 60, gerçek giriş noktasının kurduğu `DescarcatorApplication`, gerçek uygulama temsilcisi ve testin modeliyle (bir
+/// etkin indirme, onay açık; ayrı alt süreçte): bir pencereye bağlı sayfa açıkken AppKit `terminate:`'i temsilciye sormadan
+/// reddeder (yol kurulmadan denenir: onay sorulmaz, sayfa kalır). Yol kuruluyken Çık menü öğesi (`terminate:` eylemi
+/// yanıtlayıcı zincirinden) ve menü çubuğu penceresinin Çık düğmesi (`NSApp.terminate(nil)`) önce olağan onayı sorar: Vazgeç
+/// denirse sayfa açık kalır ve hiçbir şey gizlenmez; onaylanınca sayfa kapanır, `applicationShouldTerminate` ikinci kez
+/// sormaz ve çıkış adımları (gizleme, motorların durması) yanıta kadar sürer. Basılı tutulan ⌘Q onay sormadan aynı yoldan
+/// gider (eskisi gibi). AppKit'e "çıkma" denir (gerçek çıkış yok); alt süreç kendi koduyla (42) biter, AppKit'in kendi çıkışı
+/// (0) başarısızlıktır. Dock › Çık, AppleScript ve oturum kapatma da AppKit'in `terminate:`'inden geçer; elle denetimi roadmap 12.
+@Suite struct QuitEntryPointTests {
+    static let passed: CInt = 42
+
+    @Test(arguments: ["menu", "menuBar", "heldCommandQ"])
+    func aQuitWithASheetOpenClosesTheSheetAndContinues(entry: String) async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
+        // `.failure`: her sıfır dışı kod (AppKit'in kendi çıkışı 0 olur ve eşleşmez); kodun 42 olduğu aşağıda denetlenir.
+        let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) { [entry = entry as String] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 30) { _exit(97) }
+            let code = await QuitEntryPointTests.run(entry)
+            exit(code)
+        }
+        let text = result.map { String(decoding: $0.standardErrorContent, as: UTF8.self) } ?? ""
+        #expect(result?.exitStatus == .exitCode(Self.passed), "\(entry):\n\(text.split(separator: "\n").suffix(12).joined(separator: "\n"))")
+    }
+
+    @MainActor final class Probe {
+        var answer: NSApplication.ModalResponse = .alertSecondButtonReturn
+        var confirmations: [String] = []
+        var sheetEnded = 0
+        var replies: [Bool] = []
+        var releasedAppKit = false
+    }
+
+    @MainActor static func run(_ entry: String) async -> Int32 {
+        func fail(_ code: Int32, _ text: String) -> Int32 {
+            FileHandle.standardError.write(Data("\(text)\n".utf8))
+            return code
+        }
+        func step(_ text: String) { FileHandle.standardError.write(Data("step: \(text)\n".utf8)) }
+        // Alt süreçte NSApp'a ilk erişim: gerçek giriş noktasının sınıfı.
+        guard let app = DescarcatorMain.makeApplication() as? DescarcatorApplication else { return fail(2, "NSApp is \(type(of: NSApp!))") }
+        app.setActivationPolicy(.accessory)
+        app.finishLaunching()
+        guard let store = try? TestDefaults("DescarcatorQuitEntry") else { return 3 }
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
+        func cleanUp() {
+            store.remove()
+            try? FileManager.default.removeItem(at: support)
+        }
+        defer { cleanUp() }
+        let settings = AppSettings(defaults: store.defaults, bundle: .main)
+        settings.confirmQuit = true
+        let log = AppLog(directory: nil)
+        let model = AppModel(settings: settings, supportDirectory: support,
+                             keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")), appLog: log)
+        model.markLaunchedForPreview()
+        model.notificationSink = { _ in }
+        model.insertRecord(TransferRecord(id: TransferID(engine: .aria2, native: "iniyor"), name: "iniyor.bin", status: .downloading,
+                                          direction: .download, source: "http://127.0.0.1:9/iniyor.bin"))
+        model.rebuildTransfers()
+        guard model.activeCount == 1 else { return fail(4, "active transfers: \(model.activeCount)") }
+
+        let probe = Probe()
+        let delegate = AppDelegate()
+        delegate.currentModel = { model }
+        delegate.currentSettings = { settings }
+        delegate.relaunch = { _ in nil }
+        delegate.runQuitConfirmation = { alert in
+            probe.confirmations.append(alert.messageText)
+            return probe.answer
+        }
+        app.delegate = delegate
+
+        let window = NSWindow(contentRect: NSRect(x: -30_000, y: -30_000, width: 400, height: 300), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.orderFrontRegardless()
+        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.beginSheet(sheet) { _ in probe.sheetEnded += 1 }
+        for _ in 0..<50 where window.attachedSheet == nil { try? await Task.sleep(for: .milliseconds(20)) }
+        guard window.attachedSheet === sheet else { return fail(5, "the sheet did not attach") }
+        step("sheet attached")
+        let title = settings.t(.quitConfirmTitle)
+        func untouched() -> Bool {
+            window.attachedSheet === sheet && probe.sheetEnded == 0 && window.isVisible && !model.isQuitting
+        }
+
+        // Yol yokken (eski davranış): AppKit reddeder, temsilciye sormaz (onay yok), sayfa kalır.
+        app.terminate(nil)
+        try? await Task.sleep(for: .milliseconds(100))
+        guard probe.confirmations.isEmpty, untouched() else {
+            return fail(6, "AppKit no longer refuses terminate: with a sheet (asked \(probe.confirmations.count))")
+        }
+        step("AppKit refused without the route")
+
+        delegate.routeTerminate(of: app)
+        func trigger() {
+            switch entry {
+            case "menu":
+                let item = NSMenuItem(title: title, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+                _ = app.sendAction(#selector(NSApplication.terminate(_:)), to: nil, from: item)
+            case "menuBar":
+                app.terminate(nil)
+            default:
+                delegate.requestQuit(confirmedByHold: true)
+            }
+        }
+        let asks = entry == "heldCommandQ" ? 0 : 1
+        if asks > 0 {
+            // Onayda Vazgeç: sayfa açık kalır, hiçbir şey gizlenmez.
+            trigger()
+            try? await Task.sleep(for: .milliseconds(100))
+            guard probe.confirmations == [title], untouched(), log.entries.contains(where: { $0.message == "Quit cancelled in the confirmation" }) else {
+                return fail(7, "cancel: confirmations \(probe.confirmations), sheet ended \(probe.sheetEnded), quitting \(model.isQuitting)")
+            }
+            step("cancel kept the sheet")
+        }
+
+        // Onaylanır: sayfa kapanır, `applicationShouldTerminate` çıkışı başlatır (`.terminateLater`). AppKit yanıta kadar kendi
+        // döngüsünde kalır; testin işi ana kuyrukta sürdüğü için çıkış görevi orada çalışamaz. Döngüdeki bir zamanlayıcı AppKit'e
+        // "çıkma" der (gerçek çıkış olmaz); çıkış adımları sonra çalışır ve yanıtları kaydedilir.
+        delegate.replyToTerminate = { probe.replies.append($0) }
+        let release = Timer(timeInterval: 0.3, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                probe.releasedAppKit = true
+                NSApp.reply(toApplicationShouldTerminate: false)
+            }
+        }
+        RunLoop.main.add(release, forMode: .common)
+        probe.answer = .alertFirstButtonReturn
+        step("quit")
+        trigger()
+        step("terminate returned (AppKit released: \(probe.releasedAppKit))")
+        for _ in 0..<250 where probe.replies.isEmpty { try? await Task.sleep(for: .milliseconds(20)) }
+        if !probe.releasedAppKit {
+            release.invalidate()
+            NSApp.reply(toApplicationShouldTerminate: false)
+        }
+        var problems: [String] = []
+        if probe.replies != [true] { problems.append("quit steps replied \(probe.replies)") }
+        if probe.confirmations != Array(repeating: title, count: asks * 2) { problems.append("confirmations \(probe.confirmations)") }
+        if probe.sheetEnded != 1 || window.attachedSheet != nil { problems.append("sheet ended \(probe.sheetEnded) times") }
+        if window.isVisible || !model.hidesInterfaceForQuit || !model.isTerminating { problems.append("the quit steps did not run") }
+        let routed = log.entries.filter { $0.message == "Quit requested while a sheet is open; the sheet closes after the confirmation" }.count
+        if routed != asks * 2 { problems.append("routed \(routed) times") }
+        guard problems.isEmpty else { return fail(8, problems.joined(separator: "\n")) }
+        return QuitEntryPointTests.passed
+    }
+}
