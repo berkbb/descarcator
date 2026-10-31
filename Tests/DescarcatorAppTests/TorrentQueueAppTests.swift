@@ -287,7 +287,7 @@ struct TorrentQueueAppTests {
         try seeder.introduce(hash, to: model)
         // Duraklatılmış eklenir: adlar denetlenip torrent yarım klasöre alındıktan sonra, indirme başlamadan hedefte aynı adlı
         // bir dosya oluşur (indirme sürerken oluşmasıyla aynı durum, zamanlamaya bağlı değil).
-        guard case .added(let id, .placed(let renamed)) = try await model.addTorrentChecked(.metainfo(torrent), to: fixture.downloads, starts: false)
+        guard case .added(let id, .placed(let renamed, _)) = try await model.addTorrentChecked(.metainfo(torrent), to: fixture.downloads, starts: false)
         else { Issue.record("eklenemedi"); return }
         #expect(renamed?.new == "film 2.bin")
         #expect(model.records[id]?.directory == incomplete.path && model.records[id]?.finalDirectory == fixture.downloads.path)

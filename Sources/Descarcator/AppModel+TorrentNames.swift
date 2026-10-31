@@ -42,7 +42,8 @@ extension AppModel {
 
     enum NameCheckOutcome: Equatable {
         /// Hedefte; `renamed`: ad kullanılıyordu, "ikisini de tut" ile (eski ad, yeni ad).
-        case placed(renamed: Renamed?)
+        /// `inner`: FAT ve exFAT diskinde adı değişen iç dosyalar ve klasörler (madde 200).
+        case placed(renamed: Renamed?, inner: [Renamed] = [])
         /// Dosya listesi henüz yok (magnet): ilk yenilemelerden biri denetler.
         case waiting
         /// Ad kullanılıyordu ve "atla" seçildi: torrent eklenmedi.
@@ -208,9 +209,19 @@ extension AppModel {
             // FAT ve exFAT hedefi (madde 82): üst öğenin adı Windows'un okuyamayacağı karakterler içeriyorsa torrent hâlâ hazırlık
             // klasöründeyken (hedefe veri yazılmadan) uygun, boş bir adla yeniden adlandırılır. Var olan veriyi kullanmada ad
             // var olan öğenindir, değişmez.
+            var innerRenamed: [NameCheckOutcome.Renamed] = []
             if !(conflict != nil && check.choice == .useExisting),
                folders.contains(where: { destinationFileSystem(of: $0).restrictsNames }) {
                 let current = renamed?.new ?? top.name
+                // Madde 200: üst klasörün içindeki her dosya ve klasör de (en derinden başlayarak, aynı klasördeki adlarla
+                // çakışmadan). Klasör henüz yalnızca hazırlık klasöründedir; hedefte bu adlarda hiçbir öğe yoktur (üst öğe
+                // hedefte boş bir addadır ya da yerine koymada Çöp Sepeti'ne taşındı).
+                if !top.isFile {
+                    for rename in PortableName.innerRenames(of: paths.map { current + $0.dropFirst(top.name.count) }) {
+                        let name = try await client.renamePath(id.native, path: rename.path, to: rename.name)
+                        innerRenamed.append(.init(old: (rename.path as NSString).lastPathComponent, new: name, forDisk: true))
+                    }
+                }
                 let safe = PortableName.sanitized(current)
                 if safe != current {
                     let free = TorrentNames.freeName(for: safe, isFile: top.isFile, in: folders)
@@ -253,16 +264,17 @@ extension AppModel {
                 records[id]?.staysPausedAfterFolderAccess = !check.starts
             }
             saveRecords(force: true)
-            if announces, let renamed {
-                if renamed.forDisk {
-                    announceDiskRenamed([renamed])
-                } else {
+            if announces {
+                // "İkisini de tut"un yeni adı öncelikli; yoksa diske uygun adlar (üst öğe ve içindekiler) söylenir.
+                if let renamed, !renamed.forDisk {
                     showToast(settings.t(.toastTorrentKeptBoth, OpenSafety.visibleName(renamed.old), OpenSafety.visibleName(renamed.new)),
                               systemImage: "doc.on.doc")
+                } else {
+                    announceDiskRenamed((renamed.map { [$0] } ?? []) + innerRenamed)
                 }
             }
             await refresh()
-            return .placed(renamed: renamed)
+            return .placed(renamed: renamed, inner: innerRenamed)
         } catch {
             // Hedefe alınamayan torrent listeden kaldırılır: hedef klasöre hiçbir zaman dokunmadan bekleyen bir torrent kalmaz.
             await discardStagedTorrent(id)

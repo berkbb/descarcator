@@ -46,6 +46,60 @@ import Testing
         #expect(try String(contentsOf: existing, encoding: .utf8) == "var olan")
     }
 
+    /// Madde 200: torrent klasörünün içindeki adlar en derinden başlayarak, aynı klasördeki adlarla (büyük küçük harf
+    /// ayrımsız) çakışmadan değişir; uygun adlar ve üst öğe olduğu gibi kalır.
+    @Test func namesInsideATorrentFolderAreRenamedDeepestFirstWithoutClashing() {
+        typealias Rename = PortableName.PathRename
+        #expect(PortableName.innerRenames(of: ["a:b/c?.txt"]) == [Rename(path: "a:b/c?.txt", name: "c_.txt")],
+                "üst öğe ayrıca adlandırılır")
+        #expect(PortableName.innerRenames(of: ["tek:dosya.iso"]).isEmpty && PortableName.innerRenames(of: ["Albüm/şarkı.mp3"]).isEmpty)
+        let paths = ["Top/q:dir?/a:b*c.txt", "Top/q:dir?/a_b_c.txt", "Top/q:dir?/A?B*C.TXT", "Top/q_dir_/x.txt",
+                     "Top/trail. /in\"side.txt", "Top/ok/<deep>/f|g.txt", "Top/sat\u{7}ır.txt"]
+        let renames = PortableName.innerRenames(of: paths)
+        #expect(renames == [
+            Rename(path: "Top/ok/<deep>/f|g.txt", name: "f_g.txt"),
+            Rename(path: "Top/q:dir?/a:b*c.txt", name: "a_b_c 2.txt"),
+            Rename(path: "Top/q:dir?/A?B*C.TXT", name: "A_B_C 3.TXT"),
+            Rename(path: "Top/trail. /in\"side.txt", name: "in_side.txt"),
+            Rename(path: "Top/ok/<deep>", name: "_deep_"),
+            Rename(path: "Top/q:dir?", name: "q_dir_ 2"),
+            Rename(path: "Top/trail. ", name: "trail"),
+            Rename(path: "Top/sat\u{7}ır.txt", name: "sat_ır.txt"),
+        ], "\(renames)")
+        // Her yeniden adlandırmanın yolu, kendisinden önce yapılanlardan sonra da torrentte vardır (yalnızca son bileşen değişir).
+        var current = Set(paths.flatMap { path in
+            let parts = path.split(separator: "/").map(String.init)
+            return (1...parts.count).map { parts.prefix($0).joined(separator: "/") }
+        })
+        for rename in renames {
+            #expect(current.contains(rename.path), "\(rename.path)")
+            let renamed = (rename.path as NSString).deletingLastPathComponent + "/" + rename.name
+            current = Set(current.map { $0 == rename.path ? renamed : $0.hasPrefix(rename.path + "/") ? renamed + $0.dropFirst(rename.path.count) : $0 })
+        }
+        #expect(current.allSatisfy { $0.split(separator: "/").dropFirst().allSatisfy { PortableName.isPortable(String($0)) } })
+        #expect(current.count == Set(current.map(UniqueName.caseFolded)).count, "hiçbir iki öğe aynı adı almaz")
+    }
+
+    /// Madde 201: sunucunun `Content-Disposition` ile verdiği ad (önce `filename*`), HEAD isteğinin vekil sunucusu aria2'ninki.
+    @Test func theServerNameComesFromContentDispositionAndTheProxyMatchesAria2() {
+        #expect(ServerFileName.fromContentDisposition("attachment; filename=\"c:d?.txt\"") == "c:d?.txt")
+        #expect(ServerFileName.fromContentDisposition("attachment; filename=plain.bin") == "plain.bin")
+        #expect(ServerFileName.fromContentDisposition("attachment; filename=\"a;b \\\"q\\\".txt\"; size=3") == "a;b \"q\".txt")
+        #expect(ServerFileName.fromContentDisposition("attachment; filename=\"eski.txt\"; filename*=UTF-8''%C5%9Fu%3Ana%3F.txt") == "şu:na?.txt")
+        #expect(ServerFileName.fromContentDisposition("attachment; FILENAME*=iso-8859-1'en'caf%E9.txt") == "café.txt")
+        // URLSession başlığı ISO-8859-1 olarak okur; ham UTF-8 baytları aria2 gibi UTF-8 sayılır.
+        #expect(ServerFileName.fromContentDisposition("attachment; filename=\"\u{C3}\u{A7}ay.txt\"") == "çay.txt")
+        #expect(ServerFileName.fromContentDisposition("inline") == nil && ServerFileName.fromContentDisposition("attachment; filename=\"\"") == nil)
+
+        #expect(ServerFileName.proxyDictionary(nil).isEmpty && ServerFileName.proxyDictionary(EngineProxy()).isEmpty, "doğrudan")
+        let proxy = EngineProxy(http: ProxyServer(host: "proxy.lan", port: 3128), https: ProxyServer(host: "secure.lan", port: 8443),
+                                exceptions: ["*.ic.lan", "10.0/16"])
+        let dictionary = ServerFileName.proxyDictionary(proxy)
+        #expect(dictionary["HTTPProxy"] as? String == "proxy.lan" && dictionary["HTTPPort"] as? Int == 3128)
+        #expect(dictionary["HTTPSProxy"] as? String == "secure.lan" && dictionary["HTTPSPort"] as? Int == 8443)
+        #expect(dictionary["ExceptionsList"] as? [String] == ["*.ic.lan", "10.0.0.0/16", "localhost", "127.0.0.1", "::1"])
+    }
+
     @Test func aFolderSyncOnFatOrExfatComparesTimesWithinTwoSeconds() throws {
         let base = SyncPair(id: try #require(UUID(uuidString: "ABCDEF12-0000-0000-0000-000000000000")), localPath: "/Volumes/USB/Site",
                             remote: "srv", remotePath: "/site/", mode: .twoWay, maxDeletePercent: 30)

@@ -95,6 +95,77 @@ import Testing
         disk.cleanUp()
         #expect(!AppTestDiskImage.attachedTestImages().contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
     }
+
+    /// Madde 200: gerçek exFAT disk görüntüsü ve yerel gönderen. "a:b" torrentinin içindeki "c?.txt" ve "d:e/f*.txt" hazırlık
+    /// klasöründe yeniden adlandırılır ve "a_b/c_.txt", "a_b/d_e/f_.txt" olarak iner; klasördeki aynı adlı "c_.txt"e
+    /// dokunulmaz, diskte uygun olmayan adlı hiçbir öğe oluşmaz.
+    @Test func namesInsideATorrentFolderLandPortableOnExfat() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let disk = try AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), fileSystem: "ExFAT")
+        defer { disk.cleanUp() }
+        let model = fixture.model
+        try bindAppTransmissionToLoopback(fixture)
+        await model.launch()
+        let seeder = try await LocalSeeder(root: fixture.root)
+        defer { await seeder.stop() }
+        let first = Data((0..<294_912).map { UInt8(truncatingIfNeeded: $0 &* 29 &+ 1) })
+        let second = Data((0..<40_000).map { UInt8(truncatingIfNeeded: $0 &* 5 &+ 3) })
+        let (torrent, hash) = makeMultiFileTorrent(name: "a:b", files: [("c?.txt", first), ("d:e/f*.txt", second)])
+        try await seeder.seed(torrent, files: [("a:b/c?.txt", first), ("a:b/d:e/f*.txt", second)])
+        let mount = try #require(disk.mountPoint)
+        let target = mount.appendingPathComponent("Torrentler", isDirectory: true)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        let existing = target.appendingPathComponent("c_.txt")
+        try Data("var olan".utf8).write(to: existing)
+        let file = fixture.root.appendingPathComponent("ab.torrent")
+        try torrent.write(to: file)
+        try seeder.introduce(hash, to: model)
+
+        #expect(await model.add([ClassifiedLink(text: file.path, kind: .torrentFile, line: 1)], directory: target).isEmpty)
+        #expect(model.toast?.message == fixture.settings.t(.toastDiskRenamedMany, 4), "üst klasör, iki dosya ve bir klasör")
+        let id = TransferID(engine: .transmission, native: hash)
+        #expect(await waitUntil(model, timeout: 60) { model.transfer(id)?.status == .seeding })
+        let folder = target.appendingPathComponent("a_b", isDirectory: true)
+        #expect(try Data(contentsOf: folder.appendingPathComponent("c_.txt")) == first)
+        #expect(try Data(contentsOf: folder.appendingPathComponent("d_e/f_.txt")) == second)
+        let items = ((FileManager.default.enumerator(atPath: target.path)?.allObjects as? [String]) ?? [])
+            .filter { !($0 as NSString).lastPathComponent.hasPrefix("._") }.sorted()
+        #expect(items == ["a_b", "a_b/c_.txt", "a_b/d_e", "a_b/d_e/f_.txt", "c_.txt"], "\(items)")
+        #expect(try Data(contentsOf: existing) == Data("var olan".utf8))
+        await fixture.shutdown()
+        disk.cleanUp()
+        #expect(!AppTestDiskImage.attachedTestImages().contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
+    }
+
+    /// Madde 201: sunucu adı `Content-Disposition` ile "c:d?.txt" olarak veriyor. exFAT diske eklemeden önce HEAD isteği
+    /// gönderilir ve aria2 dosyayı `out` ile "c_d_.txt" olarak indirir.
+    @Test func aContentDispositionNameLandsPortableOnExfat() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let disk = try AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), fileSystem: "ExFAT")
+        defer { disk.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let payload = Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ 1) })
+        let server = try NamingHTTPServer(files: ["c:d?.txt": payload], redirects: [:], dispositions: ["7": "c:d?.txt"])
+        try await server.start()
+        defer { server.stop() }
+        let mount = try #require(disk.mountPoint)
+        let target = mount.appendingPathComponent("Indirilenler", isDirectory: true)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+
+        let link = try #require(LinkClassifier.classify(server.url("dl?id=7")))
+        #expect(await model.add([link], directory: target).isEmpty)
+        #expect(model.toast?.message == fixture.settings.t(.toastDiskRenamed, "c:d?.txt", "c_d_.txt"))
+        #expect(await waitUntil(model, timeout: 40) { model.transfers.first?.status == .completed })
+        let names = try FileManager.default.contentsOfDirectory(atPath: target.path).filter { !$0.hasPrefix("._") }.sorted()
+        #expect(names == ["c_d_.txt"], "\(names)")
+        #expect(try Data(contentsOf: target.appendingPathComponent("c_d_.txt")) == payload)
+        await fixture.shutdown()
+        disk.cleanUp()
+        #expect(!AppTestDiskImage.attachedTestImages().contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
+    }
 }
 
 // MARK: - Düzen

@@ -230,12 +230,13 @@ extension AppModel {
                 return false
             case .added(_, .skipped):
                 showToast(settings.t(.toastSkipped, 1), systemImage: "forward")
-            case .added(_, .placed(let renamed?)):
-                if renamed.forDisk {
-                    announceDiskRenamed([renamed])
-                } else {
+            case .added(_, .placed(let renamed, let inner)) where renamed != nil || !inner.isEmpty:
+                if let renamed, !renamed.forDisk {
                     showToast(settings.t(.toastTorrentKeptBoth, OpenSafety.visibleName(renamed.old), OpenSafety.visibleName(renamed.new)),
                               systemImage: "doc.on.doc")
+                } else {
+                    // Diske uygun adlar (madde 82, 200): üst öğe ve içindeki dosyalar ve klasörler.
+                    announceDiskRenamed((renamed.map { [$0] } ?? []) + inner)
                 }
                 trashAddedSource(item)
             case .added:

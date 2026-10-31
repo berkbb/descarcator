@@ -76,3 +76,54 @@ public enum PortableName {
         return UniqueName.available(for: safe, in: directory, excluding: excluding).lastPathComponent
     }
 }
+
+// MARK: - Torrent klasörünün içindeki adlar (madde 200)
+
+extension PortableName {
+    /// Torrentteki bir yolun yeni son bileşeni (`torrent-rename-path`'in `path` ve `name` değerleri).
+    public struct PathRename: Equatable, Sendable {
+        /// Torrentteki şimdiki yol (üst öğeyle başlar).
+        public let path: String
+        /// Yeni ad (tek bileşen).
+        public let name: String
+
+        public init(path: String, name: String) {
+            self.path = path
+            self.name = name
+        }
+    }
+
+    /// Üst öğenin altındaki her dosya ve klasör adının FAT ve exFAT'e uygun hâli (üst öğenin kendisi ayrıca adlandırılır).
+    /// Uygun adlar olduğu gibi kalır ve önce ayrılır; değişen adlar aynı klasördeki hiçbir adla (büyük küçük harf ayrımsız)
+    /// çakışmayan, Finder'daki gibi boş bir ad alır ("c_ 2.txt"). Sıra en derinden başlar: bir yeniden adlandırma sonrakilerin
+    /// yolunu hiç değiştirmez (klasör, içindekilerden sonra adlandırılır).
+    public static func innerRenames(of paths: [String]) -> [PathRename] {
+        var children: [String: [String]] = [:]
+        var order: [String] = []
+        var seen: Set<String> = []
+        for path in paths {
+            let parts = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+            guard parts.count > 1 else { continue }
+            for depth in 1..<parts.count {
+                let parent = parts[..<depth].joined(separator: "/")
+                guard seen.insert(parent + "/" + parts[depth]).inserted else { continue }
+                if children[parent] == nil { order.append(parent) }
+                children[parent, default: []].append(parts[depth])
+            }
+        }
+        var renames: [PathRename] = []
+        for parent in order {
+            let names = children[parent] ?? []
+            var taken = Set(names.filter(isPortable).map(UniqueName.caseFolded))
+            for name in names where !isPortable(name) {
+                let free = UniqueName.free(sanitized(name), taken: taken, ignoringCase: true)
+                taken.insert(UniqueName.caseFolded(free))
+                renames.append(PathRename(path: parent + "/" + name, name: free))
+            }
+        }
+        func depth(_ rename: PathRename) -> Int { rename.path.split(separator: "/").count }
+        return renames.enumerated()
+            .sorted { depth($0.element) != depth($1.element) ? depth($0.element) > depth($1.element) : $0.offset < $1.offset }
+            .map(\.element)
+    }
+}

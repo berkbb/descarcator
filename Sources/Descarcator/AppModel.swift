@@ -1541,6 +1541,9 @@ final class AppModel {
             if let rule { logFolderRuleApplied(id, rule) }
             if let wait = diskWait(for: folder) { markWaiting(id, wait) }
         }
+        // FAT ve exFAT'e inecek bağlantıların sunucudaki adları (madde 201; HEAD, eklemeden önce, aynı anda birkaçı).
+        let serverNames = await serverFileNames(for: links.indices.filter { links[$0].kind == .web }
+            .map { (links[$0].text, targets[$0]?.folder ?? directory) })
         for (index, link) in links.enumerated() {
             let folder = targets[index]?.folder ?? directory
             let rule = targets[index]?.rule
@@ -1549,9 +1552,11 @@ final class AppModel {
                 switch link.kind {
                 case .web:
                     guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
-                    let output = portableAria2Output(for: link.text, in: folder, excluding: givenNames[folder.path] ?? [])
+                    let serverName = serverNames[link.text]
+                    let output = portableAria2Output(for: link.text, in: folder, excluding: givenNames[folder.path] ?? [],
+                                                     serverName: serverName)
                     let gid = try await client.addURIs([link.text], directory: folder, paused: holds, checksum: checksum, output: output)
-                    let original = Aria2Mapper.nameFromURI(link.text) ?? link.text
+                    let original = (output == nil ? nil : serverName) ?? Aria2Mapper.nameFromURI(link.text) ?? link.text
                     if let output {
                         givenNames[folder.path, default: []].insert(output)
                         diskRenamed.append(.init(old: original, new: output))
@@ -1582,8 +1587,9 @@ final class AppModel {
                     case .added(_, .failed):
                         failed.append(link)
                         continue
-                    case .added(_, .placed(let renamed?)):
-                        if renamed.forDisk { diskRenamed.append(renamed) } else { keptBoth.append(renamed) }
+                    case .added(_, .placed(let renamed, let inner)):
+                        if let renamed { if renamed.forDisk { diskRenamed.append(renamed) } else { keptBoth.append(renamed) } }
+                        diskRenamed += inner
                     case .added:
                         break
                     }
@@ -1858,7 +1864,8 @@ final class AppModel {
         try? await client.remove(transfer.id.native)
         let checksum = records[transfer.id]?.expectedChecksum
         // FAT ve exFAT'te (madde 82) ilk eklemenin verdiği uygun ad korunur: `.aria2` dosyasıyla aynı adda sürer.
-        let output = portableAria2Output(for: source, in: directory, current: transfer.localPath?.path ?? records[transfer.id]?.localPath)
+        let output = portableAria2Output(for: source, in: directory, current: transfer.localPath?.path ?? records[transfer.id]?.localPath,
+                                         serverName: await serverFileNames(for: [(source, directory)])[source])
         let gid = try await client.addURIs([source], directory: directory, checksum: checksum, output: output)
         let old = records.removeValue(forKey: transfer.id) ?? TransferRecord(id: transfer.id, name: transfer.name, status: .queued)
         var record = TransferRecord(id: TransferID(engine: .aria2, native: gid), name: old.name, status: .queued, source: source,
