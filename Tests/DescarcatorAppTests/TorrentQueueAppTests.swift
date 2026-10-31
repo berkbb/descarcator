@@ -110,6 +110,9 @@ struct TorrentQueueAppTests {
         // Kullanıcı duraklattı: denetim bir daha başlatmaz (bekleme sabit bakışların toplamından uzun).
         let other = Self.payload + Data("ikinci".utf8)
         guard let paused = try await add("ses.bin", other) else { return }
+        // Duraklat yalnızca listedeki satırlara uygulanır (kullanıcı da yalnızca gördüğünü duraklatır); liste yenilemede kurulur
+        // ve tam koşuda eklemeden sonra henüz yenilenmemiş olabilir.
+        #expect(await waitUntil(model) { model.transfer(paused) != nil })
         model.pause([paused])
         #expect(await waitUntil(model) { model.transfer(paused)?.status == .completed })
         let window = AppModel.startConfirmationDelays.reduce(Duration.seconds(2), +)
