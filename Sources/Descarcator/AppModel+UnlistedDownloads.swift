@@ -150,15 +150,17 @@ extension AppModel {
         let shown = transfers
         if !read.isEmpty {
             refreshDiskMounts()
-            // Torrentler için kaldırma taraması yapılmaz (kaldırılan torrentin kaydı bir sonraki açılışta gider).
+            // Torrentler için kaldırma taraması yapılmaz (kaldırılan torrentin kaydı bir sonraki açılışta gider). Yarım
+            // klasörde biten torrent (madde 22) burada bitmez: `merge` onu yalnızca hedefine taşındıktan sonra bitirir ve
+            // çıkışta taşıma başlatılmaz (madde 180; Transmission dururken yarıda kalırdı). Bir sonraki açılışın ilk
+            // yenilemesi taşır, sonra karantina, bildirim ve geçmiş gelir.
             merge(live: live, liveEngines: read.intersection([.aria2]))
             // Kapanışta hata veren indirme de aria2'den silinir: durdurulurken yazılan oturumda kalmaz (madde 75).
             await forgetFailedAria2Results(live: live)
         }
-        // rclone: `job/list`'in artık sürmüyor dediği işler olağan yoldan biter (eşitleme çalışmaları hariç: özetleri sunucuyu
-        // listeler). Liste okunamazsa işler eskisi gibi durdurulur.
-        let jobs = Set(records.values.filter { $0.id.engine == .rclone && $0.status.isActive && $0.rclone?.sync == nil }
-            .compactMap { $0.rclone?.jobID })
+        // rclone: `job/list`'in artık sürmüyor dediği işler olağan yoldan biter; eşitleme çalışmaları da (madde 180), özetleri
+        // sunucudaki yedek klasörü listelemeden (`finishSyncRun`, çıkışta). Liste okunamazsa işler eskisi gibi durdurulur.
+        let jobs = Set(records.values.filter { $0.id.engine == .rclone && $0.status.isActive }.compactMap { $0.rclone?.jobID })
         if !jobs.isEmpty, engineStates[.rclone]?.isRunning == true, let client = await rclone.client {
             if let running = try? await client.runningJobs(timeout: 3) {
                 let finished = jobs.subtracting(running)

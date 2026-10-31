@@ -280,7 +280,8 @@ extension AppModel {
             let localFiles = await Task.detached(priority: .utility) { Self.fileCount(URL(fileURLWithPath: run.localBackup)) }.value
             let summary: SyncSummary
             if let stats {
-                summary = await client.summary(of: run, output: output, stats: stats, localBackupFiles: localFiles)
+                // Madde 180: çıkışta sunucudaki yedek klasörü listelenmez (120 sn'ye kadar sürebilir); özet bunu belirtir.
+                summary = await client.summary(of: run, output: output, stats: stats, localBackupFiles: localFiles, listRemoteBackups: !isTerminating)
             } else {
                 summary = SyncSummary(backedUp: localFiles, conflicts: FolderSync.conflicts(in: output))
             }
@@ -324,14 +325,16 @@ extension AppModel {
     }
 
     /// Çalışmadan önce kaydedilen klasör hâliyle karşılaştırılır: yeni ya da değişen yerel dosyalar sunucudan gelmiştir.
+    /// Görev `quarantineTasks`'ta tutulur: çıkışta biten çalışmanın (madde 180) karantinası çıkıştan önce beklenir.
     private func quarantineSyncedFiles(_ id: TransferID, run: SyncRun) {
         guard let before = syncSnapshots.removeValue(forKey: id) else { return }
         let origin = run.remoteFs
-        Task.detached(priority: .utility) {
+        quarantineTasks[id] = Task.detached(priority: .utility) { [weak self] in
             let after = LocalFolderSnapshot.take(before.root)
             for file in before.changedFiles(in: after) where file.lastPathComponent != FolderSync.markerName {
                 _ = DownloadQuarantine.apply(to: file, agent: "Descarcator", origin: origin)
             }
+            await MainActor.run { _ = self?.quarantineTasks.removeValue(forKey: id) }
         }
     }
 

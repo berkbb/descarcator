@@ -40,11 +40,15 @@ public struct SyncSummary: Codable, Equatable, Sendable {
     public var copied: Int
     public var backedUp: Int
     public var conflicts: Int
+    /// Madde 180: `false`, çalışma çıkışta bittiyse ve sunucudaki yedek klasörü listelenmediyse (`backedUp` yalnızca Mac'teki
+    /// yedekleri sayar). nil: listelendi ya da sunucuda yedek yok (Sunucudan Mac'e). Eski kayıtlarda yoktur.
+    public var remoteBackupsListed: Bool?
 
-    public init(copied: Int = 0, backedUp: Int = 0, conflicts: Int = 0) {
+    public init(copied: Int = 0, backedUp: Int = 0, conflicts: Int = 0, remoteBackupsListed: Bool? = nil) {
         self.copied = copied
         self.backedUp = backedUp
         self.conflicts = conflicts
+        self.remoteBackupsListed = remoteBackupsListed
     }
 
     public init(from decoder: Decoder) throws {
@@ -52,6 +56,7 @@ public struct SyncSummary: Codable, Equatable, Sendable {
         copied = max(0, (try? container.decodeIfPresent(Int.self, forKey: .copied)) ?? 0)
         backedUp = max(0, (try? container.decodeIfPresent(Int.self, forKey: .backedUp)) ?? 0)
         conflicts = max(0, (try? container.decodeIfPresent(Int.self, forKey: .conflicts)) ?? 0)
+        remoteBackupsListed = try? container.decodeIfPresent(Bool.self, forKey: .remoteBackupsListed)
     }
 }
 
@@ -545,10 +550,13 @@ extension RcloneClient {
 
     /// Bitmiş bir çalışmanın özeti. Yedeğe taşınan dosyalar yedek klasörlerinden sayılır (yerel klasör uygulama sayar);
     /// iki yönlüde her çakışma iki ad değişikliğidir ve rclone onları aktarım sayar.
-    public func summary(of run: SyncRun, output: String, stats: Stats, localBackupFiles: Int) async -> SyncSummary {
+    /// - Parameter listRemoteBackups: Çıkışta (madde 180) `false`: sunucudaki yedek klasörü listelenmez (120 sn'ye kadar),
+    ///   özet `remoteBackupsListed: false` ile işaretlenir.
+    public func summary(of run: SyncRun, output: String, stats: Stats, localBackupFiles: Int, listRemoteBackups: Bool = true) async -> SyncSummary {
         let conflicts = run.mode == .twoWay ? FolderSync.conflicts(in: output) : 0
         var remoteBackupFiles = 0
-        if run.mode != .download, let colon = run.remoteBackup.firstIndex(of: ":") {
+        let unlisted = run.mode != .download && !listRemoteBackups
+        if run.mode != .download, listRemoteBackups, let colon = run.remoteBackup.firstIndex(of: ":") {
             let fs = String(run.remoteBackup[...colon])
             let path = String(run.remoteBackup[run.remoteBackup.index(after: colon)...])
             if let result = try? await call("operations/list", ["fs": .string(fs), "remote": .string(path),
@@ -558,7 +566,8 @@ extension RcloneClient {
         }
         let backedUp = localBackupFiles + remoteBackupFiles
         let copied = run.mode == .twoWay ? stats.transfers - 2 * conflicts : stats.transfers - stats.deletes
-        return SyncSummary(copied: max(0, copied) + (run.carriedCopies ?? 0), backedUp: backedUp, conflicts: conflicts)
+        return SyncSummary(copied: max(0, copied) + (run.carriedCopies ?? 0), backedUp: backedUp, conflicts: conflicts,
+                           remoteBackupsListed: unlisted ? false : nil)
     }
 }
 

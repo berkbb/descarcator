@@ -427,6 +427,90 @@ extension AppModelTests {
     }
 }
 
+/// Madde 180, gerçek rclone ile (yerel `alias` bağlantısı): Sunucudan Mac'e bir eşitleme çalışmasının işi, yenileme döngüsü
+/// durdurulduktan sonra biter. Çıkış onu bitmiş sayar (özet, karantina çıkış bitmeden, tek bildirim, geçmiş); iş durdurulup
+/// "kesildi" diye kaydedilmez, yeniden açılışta tamamlanmıştır ve hiçbir şey yinelenmez.
+extension AppModelTests {
+    @Test func aSyncRunFinishedJustBeforeQuittingIsSettledFinishedAtQuit() async throws {
+        let fixture = try Fixture(appLog: AppLog(directory: nil))
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let settings = fixture.settings
+        settings.notifyOnFinish = true
+        settings.language = .en
+        var notifications: [AppNotification] = []
+        model.notificationSink = { notifications.append($0) }
+        await model.launch()
+        #expect(model.engineStates[.rclone]?.isRunning == true)
+        let server = try await Self.localServer(fixture, files: [:])
+        let payload = Self.pseudoRandom(count: 2_000_000, seed: 180)
+        let site = server.appendingPathComponent("site", isDirectory: true)
+        try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
+        try payload.write(to: site.appendingPathComponent("arsiv.bin"))
+        let local = fixture.root.appendingPathComponent("Yerel", isDirectory: true)
+        model.beginSyncPair(remote: "yerel", path: "site")
+        model.updateSyncDraft {
+            $0.localPath = local.path
+            $0.mode = .download
+        }
+        _ = try #require(await Self.compare(model))
+        // Yenileme döngüsü çalışmadan önce durur: çalışmayı başlatan yenileme (`enqueueSyncRun`) işi rclone'a verir ve
+        // sonra hiçbir yenileme işin bitişini okumaz (yerel 2 MB, hız sınırı olmadan milisaniyeler sürer; ilk denemede
+        // 500 KB/sn sınırı eşitleme işini yavaşlatmadı ve bir yenileme onu bitmiş gördü). Burada yenileme yapılmaz.
+        await model.stopRefreshLoop()
+        model.saveSyncDraft(runNow: true)
+        let startDeadline = Date().addingTimeInterval(30)
+        while Date() < startDeadline, Self.syncRun(model)?.rclone?.jobID == nil { try await Task.sleep(for: .milliseconds(20)) }
+        let seen = try #require(Self.syncRun(model))
+        let id = seen.id
+        #expect(seen.status == .downloading, "\(seen.status) \(seen.completedBytes)")
+        // rclone çalışmayı bitirir; uygulama bakmaz.
+        let job = try #require(seen.rclone?.jobID)
+        let client = try #require(await model.rclone.client)
+        var status = try await client.jobStatus(job)
+        let finishDeadline = Date().addingTimeInterval(30)
+        while !status.finished, Date() < finishDeadline {
+            try await Task.sleep(for: .milliseconds(100))
+            status = try await client.jobStatus(job)
+        }
+        #expect(status.finished && status.success, "rclone çalışmayı bitirdi: \(status)")
+        #expect(model.records[id]?.status == .downloading, "hiçbir yenileme bitişi görmedi")
+        let file = local.appendingPathComponent("arsiv.bin")
+        #expect(try Data(contentsOf: file) == payload)
+
+        let started = ContinuousClock.now
+        await model.prepareForTermination()
+        #expect(ContinuousClock.now - started < .seconds(20))
+        let atQuit = model.records[id]
+        #expect(atQuit?.status == .completed && atQuit?.note == nil && atQuit?.rclone?.jobID == nil,
+                "çıkışta: \(String(describing: atQuit?.status)) \(String(describing: atQuit?.note))")
+        #expect(atQuit?.syncSummary?.copied == 1 && atQuit?.syncSummary?.remoteBackupsListed == nil, "\(String(describing: atQuit?.syncSummary))")
+        #expect(DownloadQuarantine.value(of: file) != nil, "çıkış bitmeden karantinada")
+        let synced = notifications.filter { $0.title == settings.t(.notifySyncedTitle) }
+        #expect(synced.count == 1 && synced.first?.userInfo == ["transfer": id.description], "\(notifications)")
+        #expect(model.transferHistory.filter { $0.transferID == id.description }.map(\.result) == [.completed])
+        #expect(!model.appLog.entries.contains { $0.message.hasPrefix("Quit:") && $0.message.contains("rclone job(s) stopped") },
+                "bitmiş çalışma durdurulmadı")
+        let pairID = try #require(seen.rclone?.sync?.pairID)
+        #expect(model.syncPairStore.load().first { $0.id == pairID }?.lastSummary == atQuit?.syncSummary)
+
+        // Yeniden açılış: çalışma tamamlanmış ("kesildi" değil, Sürdür yok); bildirim ya da yeni geçmiş kaydı yok.
+        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        defer { await reopened.cleanUp() }
+        let second = reopened.model
+        reopened.settings.notifyOnFinish = true
+        var later: [AppNotification] = []
+        second.notificationSink = { later.append($0) }
+        await second.launch()
+        await second.stopRefreshLoop()
+        for _ in 0..<3 { await second.refresh() }
+        let relaunched = second.records[id]
+        #expect(relaunched?.status == .completed && relaunched?.note == nil, "yeniden açılışta: \(String(describing: relaunched?.status))")
+        #expect(later.isEmpty, "\(later)")
+        #expect(second.transferHistory.filter { $0.transferID == id.description }.map(\.result) == [.completed])
+    }
+}
+
 // MARK: - Motorsuz: kanıtın her biçimi (madde 59)
 
 /// Uygulama modeli motor başlatmadan: aria2 çalışıyor ve kaydı listelemiyor (`merge(live: [:], liveEngines: [.aria2])`).
