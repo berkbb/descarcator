@@ -878,14 +878,24 @@ struct RetentionSection: View {
             Text(settings.t(.settingsRetentionNote))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            if !model.remotes.isEmpty {
+            // Dosyaları bu Mac'te duran bağlantılara (local, alias, onları saranlar) anahtar sunulmaz: Mac'teki veri kalıcı
+            // olarak silinmez.
+            let servers = model.remotes.filter { !model.remoteIsOnThisMac($0.name) }
+            if !servers.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(settings.t(.settingsRetentionServers))
                     Text(settings.t(.settingsRetentionServersNote))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                ForEach(model.remotes) { remote in
+            }
+            if servers.count < model.remotes.count {
+                Text(settings.t(.settingsRetentionLocalNote))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if !servers.isEmpty {
+                ForEach(servers) { remote in
                     Toggle(isOn: Binding(
                         get: { settings.serverRetentionConsent.contains(remote.name) },
                         set: { enabled in

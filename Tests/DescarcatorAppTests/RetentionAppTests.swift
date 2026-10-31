@@ -6,15 +6,31 @@ import Testing
 @testable import Descarcator
 @testable import DescarcatorCore
 
-/// Saklama kuralı (madde 100): gerçek rclone (kum havuzunda) ve geçici klasördeki bir `alias` bağlantısı; Çöp Sepeti
-/// enjekte edilir. Mac'teki yedekler yalnızca başarılı çalışmadan sonra Çöp Sepeti'ne taşınır; sunucuda (kalıcı) yalnızca
-/// bağlantıya onay verildiyse kaldırılır; tarih biçimine tam uymayan hiçbir öğeye dokunulmaz.
+/// Saklama kuralı (madde 100): gerçek rclone (kum havuzunda); sunucu tarafı yerel bir `rclone serve s3` (dosyaları Mac'te
+/// olmayan bir bağlantı türü), Çöp Sepeti enjekte edilir. Mac'teki yedekler yalnızca başarılı çalışmadan sonra Çöp
+/// Sepeti'ne taşınır; sunucuda (kalıcı) yalnızca bağlantıya onay verildiyse kaldırılır; dosyaları bu Mac'te duran bir
+/// `alias` bağlantısında kayıtlı bir onay olsa da hiçbir şey kaldırılmaz; tarih biçimine tam uymayan hiçbir öğeye dokunulmaz.
 extension AppModelTests {
     static func folders(_ url: URL) -> Set<String> {
         Set(((try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []).filter { name in
             var isDirectory: ObjCBool = false
             return FileManager.default.fileExists(atPath: url.appendingPathComponent(name).path, isDirectory: &isDirectory) && isDirectory.boolValue
         })
+    }
+
+    /// `files` (kova içindeki yollar) yazılmış bir `rclone serve s3` ve ona giden "bulut" bağlantısı. Dosyalar sunucu
+    /// başlamadan yazılır. - Returns: Sunucunun kök klasörü ("kova" onun içinde).
+    static func s3Server(_ fixture: Fixture, files: [String: String]) async throws -> URL {
+        let root = fixture.root.appendingPathComponent("s3", isDirectory: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("kova"), withIntermediateDirectories: true)
+        for (path, text) in files { try write(text, to: root.appendingPathComponent("kova/" + path)) }
+        let (accessKey, secretKey) = ("DESCARCATORTEST0100", "descarcator-test-secret-key-0100")
+        let port = try await fixture.serveS3(root, accessKey: accessKey, secretKey: secretKey)
+        let draft = ConnectionDraft(name: "bulut", profile: try #require(ConnectionProfile.s3Providers.first { $0.s3Provider == "Rclone" }),
+                                    values: [.accessKey: accessKey, .secretKey: secretKey, .endpoint: "http://127.0.0.1:\(port)"])
+        try await fixture.model.saveConnection(draft, mode: .new)
+        await fixture.model.refreshRemotes()
+        return root
     }
 
     @Test func successfulSyncRunsPruneOldBackupsByTheRule() async throws {
@@ -25,22 +41,25 @@ extension AppModelTests {
         model.moveToTrash = { try trash.move($0) }
         fixture.settings.retentionRule = RetentionRule(keepLast: 2)
         await model.launch()
-        let server = try await Self.localServer(fixture, files: [:])
-        let site = server.appendingPathComponent("yedek", isDirectory: true)
-        let remoteBackups = site.appendingPathComponent(FolderSync.backupFolderName, isDirectory: true)
+        // Önceki çalışmaların yedekleri (1–4 gün önce) iki tarafta; biçime uymayan bir klasör ve yedek gibi adlandırılmış bir dosya.
+        let stamps = (1...4).map { FolderSync.stamp(Date(timeIntervalSinceNow: Double(-$0) * 86_400)) }
+        let backupsPath = "yedek/" + FolderSync.backupFolderName + "/"
+        var seeded = [backupsPath + "Eski yedekler/not.txt": "kullanıcının"]
+        for (index, stamp) in stamps.enumerated() { seeded[backupsPath + stamp + "/dosya.txt"] = "sunucu \(index)" }
+        let server = try await Self.s3Server(fixture, files: seeded)
+        let remoteBackups = server.appendingPathComponent("kova/" + backupsPath, isDirectory: true)
+        let allRemote = Self.files(remoteBackups)
+        #expect(allRemote.count == 5)
         let local = fixture.root.appendingPathComponent("Belgeler", isDirectory: true)
         try Self.write("bir", to: local.appendingPathComponent("bir.txt"))
-        model.beginSyncPair(remote: "yerel", path: "yedek")
+        model.beginSyncPair(remote: "bulut", path: "kova/yedek")
         model.updateSyncDraft { $0.localPath = local.path }
         let id = try #require(model.syncPairRequest?.draft.id)
         let localBackups = model.syncBackups(id)
-        // Önceki çalışmaların yedekleri (1–4 gün önce) iki tarafta; biçime uymayan bir klasör ve yedek gibi adlandırılmış bir dosya.
-        let stamps = (1...4).map { FolderSync.stamp(Date(timeIntervalSinceNow: Double(-$0) * 86_400)) }
         for (index, stamp) in stamps.enumerated() {
             try Self.write("yerel \(index)", to: localBackups.appendingPathComponent(stamp + "/dosya.txt"))
-            try Self.write("sunucu \(index)", to: remoteBackups.appendingPathComponent(stamp + "/dosya.txt"))
         }
-        for root in [localBackups, remoteBackups] { try Self.write("kullanıcının", to: root.appendingPathComponent("Eski yedekler/not.txt")) }
+        try Self.write("kullanıcının", to: localBackups.appendingPathComponent("Eski yedekler/not.txt"))
         let fileNamedLikeABackup = FolderSync.stamp(Date(timeIntervalSinceNow: -10 * 86_400))
         try Self.write("dosya", to: localBackups.appendingPathComponent(fileNamedLikeABackup))
         _ = try #require(await Self.compare(model))
@@ -53,7 +72,7 @@ extension AppModelTests {
         #expect(await waitUntil(model, timeout: 60) { Self.syncRun(model)?.status.isFinished == true })
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: unreadable.path)
         #expect(Self.syncRun(model)?.status == .failed)
-        #expect(trash.items.isEmpty && Self.folders(localBackups).count == 5 && Self.folders(remoteBackups).count == 5)
+        #expect(trash.items.isEmpty && Self.folders(localBackups).count == 5 && Self.files(remoteBackups) == allRemote)
 
         // Başarılı çalışma: en yeni iki yerel yedek kalır (baytları aynı), eskiler Çöp Sepeti'nde; sunucuda onay yok.
         let succeeded = try #require(await Self.runSync(model, id))
@@ -63,18 +82,20 @@ extension AppModelTests {
         #expect(Self.text(localBackups.appendingPathComponent(stamps[0] + "/dosya.txt")) == "yerel 0")
         #expect(Self.text(localBackups.appendingPathComponent(stamps[1] + "/dosya.txt")) == "yerel 1")
         #expect(Self.text(localBackups.appendingPathComponent(fileNamedLikeABackup)) == "dosya")
-        #expect(Self.folders(remoteBackups) == Set(stamps + ["Eski yedekler"]), "onay olmadan sunucuda hiçbir şey kaldırılmaz")
+        #expect(Self.files(remoteBackups) == allRemote, "onay olmadan sunucuda hiçbir şey kaldırılmaz")
 
         // Bağlantıya onay verildi: sunucudaki eski yedekler de kaldırılır (kalıcı); kalanlar ve biçime uymayan klasör aynı.
-        model.setServerRetentionConsent(true, for: "yerel")
+        model.setServerRetentionConsent(true, for: "bulut")
+        #expect(fixture.settings.serverRetentionConsent == ["bulut"])
         let consented = try #require(await Self.runSync(model, id))
         #expect(consented.status == .completed, "\(consented.errorMessage ?? "")")
-        #expect(Self.folders(remoteBackups) == [stamps[0], stamps[1], "Eski yedekler"])
+        #expect(Self.files(remoteBackups) == [stamps[0] + "/dosya.txt", stamps[1] + "/dosya.txt", "Eski yedekler/not.txt"].sorted(),
+                "\(Self.files(remoteBackups))")
         #expect(Self.text(remoteBackups.appendingPathComponent(stamps[1] + "/dosya.txt")) == "sunucu 1")
         #expect(trash.items.count == 2, "sunucudaki öğeler Mac'in Çöp Sepeti'nden geçmez")
     }
 
-    @Test func serverVersionsArePrunedOnlyWithConsent() async throws {
+    @Test func serverVersionsArePrunedOnlyWithConsentAndNeverOnThisMac() async throws {
         let fixture = try Fixture()
         defer { await fixture.cleanUp() }
         fixture.settings.keepRemoteVersions = true
@@ -86,25 +107,42 @@ extension AppModelTests {
         var files = ["docs/rapor.txt": "şimdiki"]
         for (index, name) in old.enumerated() { files["docs/.descarcator-versions/" + name] = "sürüm \(index)" }
         for name in foreign { files["docs/.descarcator-versions/" + name] = "başka" }
-        let server = try await Self.localServer(fixture, files: files)
-        let versionsFolder = server.appendingPathComponent("docs/.descarcator-versions", isDirectory: true)
-        let remote = try #require(model.remotes.first { $0.name == "yerel" })
-        let entry = RemoteEntry(path: "docs/rapor.txt", name: "rapor.txt", size: nil, modified: nil, isDirectory: false, mimeType: nil)
+
+        // Dosyaları bu Mac'te duran bağlantı (alias): onay verilmez, kayıtlı bir onay olsa da sürümleri kalıcı olarak silinmez.
+        let mac = try await Self.localServer(fixture, files: files)
+        let macVersions = mac.appendingPathComponent("docs/.descarcator-versions", isDirectory: true)
+        model.setServerRetentionConsent(true, for: "yerel")
+        #expect(fixture.settings.serverRetentionConsent.isEmpty, "bu Mac'teki bağlantıya onay verilmez")
+        fixture.settings.serverRetentionConsent = ["yerel"]
+        let macRemote = try #require(model.remotes.first { $0.name == "yerel" })
+        let macEntry = RemoteEntry(path: "docs/rapor.txt", name: "rapor.txt", size: nil, modified: nil, isDirectory: false, mimeType: nil)
+        let macRequest = VersionsRequest(remote: macRemote, entry: macEntry)
+        try await model.restore(try #require(try await model.versions(for: macRequest).last), for: macRequest)
+        #expect(Self.text(mac.appendingPathComponent("docs/rapor.txt")) == "sürüm 0")
+        let macKept = Set(try FileManager.default.contentsOfDirectory(atPath: macVersions.path))
+        #expect(macKept.count == 6 && macKept.isSuperset(of: old + foreign), "\(macKept)")
+        fixture.settings.serverRetentionConsent = []
+
+        let server = try await Self.s3Server(fixture, files: files)
+        let versionsFolder = server.appendingPathComponent("kova/docs/.descarcator-versions", isDirectory: true)
+        let remote = try #require(model.remotes.first { $0.name == "bulut" })
+        let entry = RemoteEntry(path: "kova/docs/rapor.txt", name: "rapor.txt", size: nil, modified: nil, isDirectory: false, mimeType: nil)
         let request = VersionsRequest(remote: remote, entry: entry)
 
         // Onay yok: geri yükleme yeni bir sürüm bırakır, hiçbiri kaldırılmaz.
         let versions = try await model.versions(for: request)
         #expect(versions.map(\.name) == Array(old.reversed()))
         try await model.restore(try #require(versions.last), for: request)
-        #expect(Self.text(server.appendingPathComponent("docs/rapor.txt")) == "sürüm 0")
+        #expect(Self.text(server.appendingPathComponent("kova/docs/rapor.txt")) == "sürüm 0")
         let unconsented = Set(try FileManager.default.contentsOfDirectory(atPath: versionsFolder.path))
-        #expect(unconsented.count == 6 && unconsented.isSuperset(of: old + foreign))
+        #expect(unconsented.count == 6 && unconsented.isSuperset(of: old + foreign), "\(unconsented)")
         let newest = try #require(unconsented.subtracting(old + foreign).first)
 
         // Onay verildi: yeni sürümden sonra yalnızca en yeni iki sürüm kalır; başka dosyanın sürümü ve biçime uymayan ad kalır.
-        model.setServerRetentionConsent(true, for: "yerel")
+        model.setServerRetentionConsent(true, for: "bulut")
+        #expect(fixture.settings.serverRetentionConsent == ["bulut"])
         try await model.restore(try #require(versions.first { $0.name == old[1] }), for: request)
-        #expect(Self.text(server.appendingPathComponent("docs/rapor.txt")) == "sürüm 1")
+        #expect(Self.text(server.appendingPathComponent("kova/docs/rapor.txt")) == "sürüm 1")
         let consented = Set(try FileManager.default.contentsOfDirectory(atPath: versionsFolder.path))
         #expect(consented.count == 4 && consented.isSuperset(of: foreign + [newest]) && consented.isDisjoint(with: old), "\(consented)")
         #expect(Self.text(versionsFolder.appendingPathComponent(newest)) == "şimdiki")
@@ -114,7 +152,7 @@ extension AppModelTests {
 }
 
 /// Ayarlar › Bağlantılar'ın Eski sürümler ve yedekler bölümü (madde 100): en uzun değerlerle, uzun bağlantı adıyla ve
-/// onaylı bir bağlantıyla, her dilde birkaç genişlikte.
+/// anahtarı gösterilmeyen bir bu-Mac bağlantısıyla (notuyla), her dilde birkaç genişlikte.
 @Suite struct RetentionLayoutTests {
     @Test(arguments: ["tr", "en", "ro"])
     func retentionSettingsLayOut(language: String) async {
@@ -136,7 +174,7 @@ extension WindowLayoutHarness {
             model.remotesForPreview([RemoteConnection(name: "a connection with a rather long name for the retention settings", type: "sftp"),
                                      RemoteConnection(name: "yerel", type: "alias")])
             settings.retentionRule = RetentionRule(keepLast: 999, keepDaily: 999, keepWeekly: 999, keepMonthly: 999)
-            settings.serverRetentionConsent = ["yerel"]
+            settings.serverRetentionConsent = ["a connection with a rather long name for the retention settings"]
             for width in widths {
                 let view = AnyView(Form { RetentionSection() }.formStyle(.grouped).environment(model).environment(settings))
                 let code = fitsWidth(view, width: width, minimumHeight: 200, name: "\(language)-settings-retention-\(width)")

@@ -322,6 +322,8 @@ final class AppModel {
 
     // MARK: Uzak bağlantılar
     private(set) var remotes: [RemoteConnection] = []
+    /// Dosyaları bu Mac'te duran bağlantılar (madde 100: `local`, `alias` ve onları saranlar; `refreshRemotes` okur).
+    var remotesOnThisMac: Set<String> = []
     /// Ana pencerenin tarayıcısı (madde 37): bağlantı, klasör, seçim, arama, geçmiş, bilgi paneli ve tarayıcının sayfaları.
     let mainBrowser: BrowserSession
     /// Açık tarayıcı pencerelerinin oturumları (`WindowGroup("Browser", for: UUID.self)`); ana pencereninki burada değildir.
@@ -2585,6 +2587,7 @@ final class AppModel {
             let hidden = removingRemotes.union(settingUp.map { [$0] } ?? [])
             let updated = list.filter { !hidden.contains($0.name) }
             if updated != remotes { remotes = updated }
+            if let local = try? await client.remotesOnThisMac(), local != remotesOnThisMac { remotesOnThisMac = local }
             // Açık tarayıcılardaki bağlantının bilgileri (ör. yeniden oturum açınca istemci kimliği) güncel tutulur.
             for session in browserSessions {
                 if let open = session.browser?.remote, let current = updated.first(where: { $0.name == open.name }), current != open {

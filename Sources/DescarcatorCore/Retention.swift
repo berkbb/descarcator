@@ -113,3 +113,63 @@ public enum Retention {
         return names.filter { removed.contains($0) && emitted.insert($0).inserted }
     }
 }
+
+/// Dosyaları bu Mac'te duran bağlantılar (madde 100): `local`, `alias` ve yerel bir yolu ya da böyle bir bağlantıyı saran
+/// her bağlantı (crypt, chunker, hasher, compress, union, combine…: `remote` ve `upstreams` değerleri izlenir). Mac'teki
+/// veri hiçbir zaman kalıcı olarak silinmez; saklama kuralı bu bağlantılarda sunucu tarafında hiçbir şey kaldırmaz.
+/// Belirsiz her durum (bölüm yok, tür yok, bilinmeyen bağlantı adı, döngü, yerinde tanımlanan arka uç) "bu Mac'te" sayılır.
+public enum RemoteLocality {
+    public static let localTypes: Set<String> = ["local", "alias"]
+    static let maxDepth = 8
+
+    /// - Parameter sections: `config/dump` bölümleri (yalnızca `type`, `remote`, `upstreams` okunur).
+    public static func isOnThisMac(_ name: String, sections: [String: [String: String]]) -> Bool {
+        isOnThisMac(name, sections: sections, depth: 0)
+    }
+
+    static func isOnThisMac(_ name: String, sections: [String: [String: String]], depth: Int) -> Bool {
+        guard depth < maxDepth, let section = sections[name], let type = section["type"], !type.isEmpty else { return true }
+        if localTypes.contains(type) { return true }
+        let upstreams = ["remote", "upstreams"].compactMap { section[$0] }
+            .flatMap { $0.split(whereSeparator: \.isWhitespace).map(String.init) }
+        return upstreams.contains { isLocal(upstream: $0, sections: sections, depth: depth + 1) }
+    }
+
+    /// Bir `remote` ya da `upstreams` öğesi: "/yol", "~/yol", "göreli/yol", "ad:yol", "ad=ad2:yol" (combine), "ad:yol:ro"
+    /// (union), ":tür,…:yol" (yerinde arka uç).
+    static func isLocal(upstream: String, sections: [String: [String: String]], depth: Int) -> Bool {
+        var value = upstream.trimmingCharacters(in: .whitespaces)
+        if value.isEmpty { return false }
+        func startsLocal(_ text: String) -> Bool { ["/", "~", "$", ":"].contains { text.hasPrefix($0) } }
+        if startsLocal(value) { return true }
+        // combine'ın "ad=üye" biçimi; "bulut,region=x:kova" bağlantı dizesinde "=" bir virgülden sonra gelir.
+        if let equals = value.firstIndex(of: "="), let colon = value.firstIndex(of: ":"), equals < colon, !value[..<equals].contains(",") {
+            value = String(value[value.index(after: equals)...])
+            if startsLocal(value) { return true }
+        }
+        guard let colon = value.firstIndex(of: ":") else { return true }
+        let name = String(value[..<colon].split(separator: ",", maxSplits: 1).first ?? "")
+        return name.isEmpty || isOnThisMac(name, sections: sections, depth: depth)
+    }
+
+    /// `config/dump` çıktısından yalnızca gereken değerler.
+    public static func sections(from dump: JSONValue) -> [String: [String: String]] {
+        (dump.object ?? [:]).mapValues { section in
+            (section.object ?? [:]).filter { ["type", "remote", "upstreams"].contains($0.key) }.compactMapValues(\.string)
+        }
+    }
+}
+
+extension RcloneClient {
+    /// Dosyaları bu Mac'te duran bağlantıların adları.
+    public func remotesOnThisMac() async throws -> Set<String> {
+        let sections = RemoteLocality.sections(from: try await call("config/dump"))
+        return Set(sections.keys.filter { RemoteLocality.isOnThisMac($0, sections: sections) })
+    }
+
+    /// Bağlantının dosyaları bu Mac'te mi; yapılandırma okunamazsa ya da bağlantı yoksa true (hiçbir şey kaldırılmaz).
+    public func isOnThisMac(_ name: String) async -> Bool {
+        guard let dump = try? await call("config/dump") else { return true }
+        return RemoteLocality.isOnThisMac(name, sections: RemoteLocality.sections(from: dump))
+    }
+}

@@ -693,6 +693,7 @@
 "settingsRetentionNote" = "After a successful folder sync, and after a replacement that kept a previous version, older sync backups and versions beyond these rules are removed. Only items with Descarcator's own dated names are touched. Those on this Mac are moved to the Trash. 0 turns a rule off; with every rule at 0, everything is kept.";
 "settingsRetentionServers" = "Also remove on these servers (permanent)";
 "settingsRetentionServersNote" = "There is no Trash on a server: removal there cannot be undone. Unless this is turned on for a connection, nothing is removed on that server.";
+"settingsRetentionLocalNote" = "Nothing is removed here on connections whose files are on this Mac (local folders, aliases and connections that wrap them); move old items there to the Trash in Finder.";
 "retentionConsentTitle" = "Permanently remove old versions and backups on “%@”?";
 "retentionConsentMessage" = "After each successful sync or replacement, old sync backups and versions beyond the rules are deleted on this server for good. They cannot be put back.";
 "retentionConsentButton" = "Allow Permanent Removal";

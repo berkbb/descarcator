@@ -693,6 +693,7 @@
 "settingsRetentionNote" = "Başarılı bir klasör eşitlemesinden ve önceki sürümü saklayan bir yerine koymadan sonra, bu kuralların dışında kalan eski eşitleme yedekleri ve sürümler kaldırılır. Yalnızca Descarcator'ın kendi tarihli adlarını taşıyan öğelere dokunulur. Bu Mac'tekiler Çöp Sepeti'ne taşınır. 0 kuralı kapatır; bütün kurallar 0 ise her şey saklanır.";
 "settingsRetentionServers" = "Bu sunucularda da kaldır (kalıcı)";
 "settingsRetentionServersNote" = "Sunucuda Çöp Sepeti yoktur: oradaki kaldırma geri alınamaz. Bir bağlantı için açılmadıkça o sunucuda hiçbir şey kaldırılmaz.";
+"settingsRetentionLocalNote" = "Dosyaları bu Mac'te duran bağlantılarda (yerel klasörler, alias'lar ve onları saran bağlantılar) burada hiçbir şey kaldırılmaz; oradaki eski öğeleri Finder'da Çöp Sepeti'ne taşıyın.";
 "retentionConsentTitle" = "“%@” üzerindeki eski sürümler ve yedekler kalıcı olarak kaldırılsın mı?";
 "retentionConsentMessage" = "Her başarılı eşitlemeden ya da yerine koymadan sonra, kuralların dışında kalan eski eşitleme yedekleri ve sürümler bu sunucuda kalıcı olarak silinir. Geri getirilemezler.";
 "retentionConsentButton" = "Kalıcı Kaldırmaya İzin Ver";

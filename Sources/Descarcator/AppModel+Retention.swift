@@ -11,8 +11,16 @@ extension AppModel {
     /// Bu bağlantıda sunucuda kalıcı kaldırmaya onay verildi.
     func hasServerRetentionConsent(_ remote: String) -> Bool { settings.serverRetentionConsent.contains(remote) }
 
+    /// Bağlantının dosyaları bu Mac'te (son okunan yapılandırmaya ya da türüne göre; bilinmeyen bağlantı da sayılır).
+    func remoteIsOnThisMac(_ name: String) -> Bool {
+        guard let remote = remotes.first(where: { $0.name == name }) else { return true }
+        return RemoteLocality.localTypes.contains(remote.type) || remotesOnThisMac.contains(name)
+    }
+
     /// Ayarlar'daki onay. Açmak, görünümün kalıcı kaldırmayı söyleyen uyarısından sonra çağrılır; kapatmak hemen geçerlidir.
     func setServerRetentionConsent(_ enabled: Bool, for remote: String) {
+        // Dosyaları bu Mac'te duran bağlantıya onay verilmez: Mac'teki veri yalnızca Çöp Sepeti'ne gider (izleme 232).
+        if enabled, remoteIsOnThisMac(remote) { return }
         if enabled { settings.serverRetentionConsent.insert(remote) } else { settings.serverRetentionConsent.remove(remote) }
         appLog.info(.remote, enabled ? "Retention: permanent removal on a server was allowed for one connection"
                                        : "Retention: permanent removal on a server was turned off for one connection")
@@ -83,6 +91,12 @@ extension AppModel {
                                client: RcloneClient) async {
         let folder = RemotePath.normalized(folder)
         guard !folder.isEmpty else { return }
+        // Dosyaları bu Mac'te duran bağlantıda (local, alias, onları saranlar) kayıtlı bir onay olsa da hiçbir şey kalıcı
+        // olarak silinmez; yapılandırma her seferinde yeniden okunur, okunamazsa da silinmez.
+        guard !RemoteLocality.localTypes.contains(remote.type), !(await client.isOnThisMac(remote.name)) else {
+            appLog.info(.transfer, "Retention: skipped a connection whose files are on this Mac")
+            return
+        }
         var removed = 0
         var failed = 0
         do {

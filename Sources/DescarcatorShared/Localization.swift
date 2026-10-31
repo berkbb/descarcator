@@ -238,11 +238,11 @@ public enum LKey: String, CaseIterable, Sendable {
     // Önceki sürümler
     case settingsKeepVersions, settingsKeepVersionsNote, settingsRetention, settingsRetentionLast
     case settingsRetentionDaily, settingsRetentionWeekly, settingsRetentionMonthly, settingsRetentionNote
-    case settingsRetentionServers, settingsRetentionServersNote, retentionConsentTitle, retentionConsentMessage
-    case retentionConsentButton, uploadReplaceKeptNote, uploadReplaceLostNote, browserVersions, versionsTitle
-    case versionsEmpty, versionsNote, versionsSourceDescarcator, versionsSourceServer, versionsRestore
-    case versionsRestoreTitle, versionsRestoreMessage, versionsRestoreMessageUnkept, versionsRestoreButton
-    case versionsRestored, errorRemoteExists, errorRemoteTooLarge, errorRemoteInvalidName, errorRemoteNameControl
+    case settingsRetentionServers, settingsRetentionServersNote, settingsRetentionLocalNote, retentionConsentTitle
+    case retentionConsentMessage, retentionConsentButton, uploadReplaceKeptNote, uploadReplaceLostNote
+    case browserVersions, versionsTitle, versionsEmpty, versionsNote, versionsSourceDescarcator, versionsSourceServer
+    case versionsRestore, versionsRestoreTitle, versionsRestoreMessage, versionsRestoreMessageUnkept
+    case versionsRestoreButton, versionsRestored, errorRemoteExists, errorRemoteTooLarge, errorRemoteInvalidName, errorRemoteNameControl
     // Sunucuda düzenleme
     case browserEdit, browserEditWith, browserEditWithOther, sidebarEditing, editStateDownloading, editStateEditing
     case editStateModified, editStateUploading, editStateConflict, editStateFailed, editOpenAgain, editUploadNow

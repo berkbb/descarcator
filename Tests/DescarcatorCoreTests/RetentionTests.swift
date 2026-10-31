@@ -65,6 +65,29 @@ import Testing
         #expect(Retention.removals(tied, format: .version(of: "arsiv.tar.gz"), rule: RetentionRule(keepLast: 2), calendar: utc).isEmpty)
     }
 
+    /// Dosyaları bu Mac'te duran bağlantılar: local, alias ve yerel bir yolu ya da böyle bir bağlantıyı saranlar; belirsiz
+    /// her durum "bu Mac'te" sayılır (sunucuda hiçbir şey kaldırılmaz).
+    @Test func connectionsWhoseFilesAreOnThisMacAreRecognised() {
+        let sections: [String: [String: String]] = [
+            "disk": ["type": "local"], "yerel": ["type": "alias", "remote": "/Users/x/Sunucu"],
+            "bulut": ["type": "s3"], "ftp": ["type": "ftp"], "bellek": ["type": "memory"],
+            "sifreli": ["type": "crypt", "remote": "yerel:alt"], "sifreliYol": ["type": "crypt", "remote": "~/Kasa"],
+            "sifreliGoreli": ["type": "crypt", "remote": "Kasa"], "sifreliBulut": ["type": "crypt", "remote": "bulut:kova/kasa"],
+            "kat": ["type": "hasher", "remote": "sifreli:"], "birlik": ["type": "union", "upstreams": "bulut:a /Users/x/b:ro"],
+            "birlikBulut": ["type": "union", "upstreams": "bulut:a ftp:b:ro"], "karma": ["type": "combine", "upstreams": "dir=bulut:a yerel=yerel:"],
+            "karmaBulut": ["type": "combine", "upstreams": "a=bulut:a b=ftp:"], "yerinde": ["type": "crypt", "remote": ":local:/tmp"],
+            "dongu": ["type": "crypt", "remote": "dongu:"], "eksik": ["type": "crypt", "remote": "yok:"], "turSuz": [:],
+            "parametreli": ["type": "crypt", "remote": "bulut,region=x:kova"],
+        ]
+        let onThisMac = ["disk", "yerel", "sifreli", "sifreliYol", "sifreliGoreli", "kat", "birlik", "karma", "yerinde", "dongu", "eksik",
+                         "turSuz", "hicYok"]
+        let elsewhere = ["bulut", "ftp", "bellek", "sifreliBulut", "birlikBulut", "karmaBulut", "parametreli"]
+        for name in onThisMac { #expect(RemoteLocality.isOnThisMac(name, sections: sections), "\(name)") }
+        for name in elsewhere { #expect(!RemoteLocality.isOnThisMac(name, sections: sections), "\(name)") }
+        let dump: JSONValue = ["yerel": ["type": "alias", "remote": "/x", "pass": "gizli"]]
+        #expect(RemoteLocality.sections(from: dump) == ["yerel": ["type": "alias", "remote": "/x"]], "yalnızca gereken değerler")
+    }
+
     @Test func rulesDecodeMissingOrInvalidValuesAsOff() throws {
         let decoded = try JSONDecoder().decode(RetentionRule.self, from: Data(#"{"keepLast": 5, "keepDaily": -3, "keepWeekly": "x"}"#.utf8))
         #expect(decoded == RetentionRule(keepLast: 5) && RetentionRule(keepMonthly: 5_000).keepMonthly == RetentionRule.range.upperBound)
