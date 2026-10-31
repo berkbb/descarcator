@@ -13,13 +13,17 @@ final class AppTestDiskImage: @unchecked Sendable {
     private(set) var mountPoint: URL?
     private(set) var device: String?
 
-    /// - Parameter fileSystem: `hdiutil -fs` (madde 82: "ExFAT", "MS-DOS FAT32").
-    init(in folder: URL, megabytes: Int = 20, fileSystem: String = "APFS") throws {
-        name = "DescTest-\(UUID().uuidString.prefix(8))"
+    /// Görüntülerin ad önekleri (`attachedTestImages`).
+    static let prefixes = ["DescTest", "DescCase"]
+
+    /// - Parameter fileSystem: `hdiutil -fs` (madde 82: "ExFAT", "MS-DOS FAT32"; madde 150: "Case-sensitive APFS").
+    /// - Parameter prefix: Ad öneki (`prefixes`'ten biri).
+    init(in folder: URL, megabytes: Int = 20, fileSystem: String = "APFS", prefix: String = "DescTest") throws {
+        name = "\(prefix)-\(UUID().uuidString.prefix(8))"
         image = folder.appendingPathComponent("\(name).dmg")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // FAT ve exFAT birim adları en çok 11 ve 15 karakterdir: bağlama noktası `attach` ile plist'ten okunur.
-        let volume = fileSystem == "APFS" ? name : "DF" + name.suffix(8)
+        let volume = fileSystem.hasSuffix("APFS") ? name : "DF" + name.suffix(8)
         _ = try Self.run(["create", "-size", "\(megabytes)m", "-fs", fileSystem, "-volname", volume, "-layout", "NONE", image.path])
         try attach()
     }
@@ -92,7 +96,9 @@ final class AppTestDiskImage: @unchecked Sendable {
         guard let data = try? run(["info", "-plist"]),
               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
               let images = plist["images"] as? [[String: Any]] else { return [] }
-        return images.compactMap { $0["image-path"] as? String }.filter { ($0 as NSString).lastPathComponent.hasPrefix("DescTest-") }
+        return images.compactMap { $0["image-path"] as? String }.filter { path in
+            prefixes.contains { (path as NSString).lastPathComponent.hasPrefix($0 + "-") }
+        }
     }
 }
 

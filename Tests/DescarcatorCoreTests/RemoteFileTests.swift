@@ -114,6 +114,39 @@ import Testing
         #expect(RemoteFeatureSet(fsinfo: .null).nameCase == .unreported)
     }
 
+    /// Madde 150: yerel klasöre giden bağlantıların kökleri `config/dump`'tan (alias zinciri, `local` bağlantı ve rclone'un
+    /// çalışma klasörüne göre göreli yollar). crypt, bağlantı dizgesi, "~", döngü ve bilinmeyen ad kök vermez (rclone'un
+    /// yanıtı kalır).
+    @Test func localFolderRootsComeFromTheConfigDump() throws {
+        let dump = try JSONValue.decode(Data(#"""
+            {"yol": {"type": "alias", "remote": "/Volumes/Disk/srv/"},
+             "alt": {"type": "alias", "remote": "yol:sub/../in"},
+             "altalt": {"type": "alias", "remote": "alt:/x"},
+             "yerel": {"type": "local"},
+             "mutlak": {"type": "alias", "remote": "yerel:/Volumes/Disk/b"},
+             "goreli": {"type": "alias", "remote": "yerel:r"},
+             "duz": {"type": "alias", "remote": "data"},
+             "sifre": {"type": "crypt", "remote": "/Volumes/Disk/c", "password": "x"},
+             "ustsifre": {"type": "alias", "remote": "sifre:a"},
+             "dizge": {"type": "alias", "remote": "yerel,case_sensitive=true:/a"},
+             "ev": {"type": "alias", "remote": "~/a"},
+             "dongu1": {"type": "alias", "remote": "dongu2:"},
+             "dongu2": {"type": "alias", "remote": "dongu1:"},
+             "yok": {"type": "alias", "remote": "olmayan:a"},
+             "s3": {"type": "s3", "provider": "AWS"}}
+            """#.utf8))
+        let work = URL(fileURLWithPath: "/state/rclone", isDirectory: true)
+        #expect(LocalFolderNameCase.roots(from: dump, workingDirectory: work) == [
+            "yol": "/Volumes/Disk/srv", "alt": "/Volumes/Disk/srv/in", "altalt": "/Volumes/Disk/srv/in/x",
+            "yerel": "/state/rclone", "mutlak": "/Volumes/Disk/b", "goreli": "/state/rclone/r", "duz": "/state/rclone/data",
+        ])
+        // Çalışma klasörü bilinmiyorsa yalnızca mutlak yollar.
+        #expect(LocalFolderNameCase.roots(from: dump, workingDirectory: nil) == [
+            "yol": "/Volumes/Disk/srv", "alt": "/Volumes/Disk/srv/in", "altalt": "/Volumes/Disk/srv/in/x", "mutlak": "/Volumes/Disk/b",
+        ])
+        #expect(LocalFolderNameCase.volumeRule(at: "/nonexistent-\(UUID().uuidString)") == nil)
+    }
+
     /// Madde 136: yüklenen adın sunucuda karşılaşacağı öğe. Ayrımsız sunucuda "Rapor.pdf" sunucudaki "rapor.pdf"dir (NFC ve
     /// NFD de aynı ad); ayrımlı sunucuda yalnızca tam ad.
     @Test func uploadNamesMeetServerItemsByTheServersRule() {

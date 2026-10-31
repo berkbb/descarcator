@@ -1280,5 +1280,73 @@ extension AppModelTests {
         #expect(model.alert?.message.contains(fixture.settings.t(.sameNameCaseNote)) == false)
         model.alert = nil
     }
+
+    /// Madde 150, gerçek rclone ve büyük küçük harfi ayıran bir APFS disk görüntüsündeki klasöre giden `alias`: rclone
+    /// v1.75.2 yerel arka uç için birim ne olursa olsun `CaseInsensitive: true` der. Düzeltmeden önce "Rapor.pdf" sunucudaki
+    /// "rapor.pdf"nin yanına yüklenirken sorulurdu (fazladan bir soru; rclone ikisini de tutardı). Şimdi klasörün biriminin
+    /// kuralı okunur: sorulmadan iki dosya da kalır (rclone'un `operations/stat`'ı orada da harf ayrımsız arar: madde 148'in
+    /// sorusu yerine birim sorulur). Yalnızca harfleri değişen ad (dosya ve klasör) tek taşımayla değişir.
+    @Test func caseVariantUploadsKeepBothNamesOnCaseSensitiveLocalVolumes() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let disk = try AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), megabytes: 16,
+                                        fileSystem: "Case-sensitive APFS", prefix: "DescCase")
+        defer { disk.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let server = try #require(disk.mountPoint).appendingPathComponent("sunucu", isDirectory: true)
+        try FileManager.default.createDirectory(at: server.appendingPathComponent("Docs"), withIntermediateDirectories: true)
+        try Data("sunucudaki rapor".utf8).write(to: server.appendingPathComponent("rapor.pdf"))
+        try Data("sunucudaki b".utf8).write(to: server.appendingPathComponent("b.txt"))
+        try Data("klasördeki".utf8).write(to: server.appendingPathComponent("Docs/in.txt"))
+        let client = try #require(await model.rclone.client)
+        try await client.createRemote(name: "sunucu", type: "alias", parameters: ["remote": server.path])
+        #expect(try await client.featureSet(RemoteConnection(name: "sunucu", type: "alias")).nameCase == .insensitive, "rclone birime bakmaz")
+        await model.refreshRemotes()
+        #expect(model.remoteLocalRoots["sunucu"] == server.standardizedFileURL.path)
+        model.sidebarSelection = .remote("sunucu")
+        model.selectRemote("sunucu")
+        #expect(await waitUntil(model, timeout: 15) {
+            model.mainBrowser.browser?.isLoading == false && model.mainBrowser.browser?.entries.count == 3 && model.remoteNameCases["sunucu"] != nil
+        })
+        #expect(model.remoteNameCases["sunucu"] == .sensitive)
+        let upper = fixture.root.appendingPathComponent("yerel/Rapor.pdf")
+        try FileManager.default.createDirectory(at: upper.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("yüklenen rapor".utf8).write(to: upper)
+        func completedUploads() -> Int { model.transfers.filter { $0.direction == .upload && $0.status == .completed }.count }
+
+        // Ayrımlı bağlantıda harf çeşidi önce denetlenir (burada birim, başka sunucuda madde 148'in `operations/stat`'ı): soru
+        // gelecekse ondan sonra gelir.
+        model.requestUpload([upper])
+        #expect(await waitUntil(model, timeout: 60) { completedUploads() == 1 || model.mainBrowser.sameNameRequest != nil })
+        if let request = model.mainBrowser.sameNameRequest {
+            Issue.record("Same-name question on a case-sensitive volume: conflicts \(request.conflicts), server names \(request.serverNames)")
+            model.resolveSameName(request, choice: .keepBoth)
+            _ = await waitUntil(model, timeout: 60) { completedUploads() == 1 }
+        }
+        #expect(Self.contents(server) == ["Docs", "Rapor.pdf", "b.txt", "rapor.pdf"])
+        #expect(model.remoteNameCases["sunucu"] == .sensitive)
+        #expect(Self.text(server.appendingPathComponent("rapor.pdf")) == "sunucudaki rapor")
+        #expect(Self.text(server.appendingPathComponent("Rapor.pdf")) == "yüklenen rapor")
+
+        // Yalnızca harfleri değişen ad: dosya ve klasör tek taşımayla değişir (ayrımlı birimde `movefile` "b.txt" → "B.txt"
+        // ve `sync/move` "Docs" → "docs" doğrudan çalışır; elle ölçüldü).
+        func entry(_ name: String) throws -> RemoteEntry { try #require(model.mainBrowser.browser?.entries.first { $0.name == name }) }
+        func reloaded(_ names: Set<String>) async -> Bool {
+            await waitUntil(model, timeout: 15) { Set(model.mainBrowser.browser?.entries.map(\.name) ?? []) == names }
+        }
+        #expect(await reloaded(["Docs", "Rapor.pdf", "b.txt", "rapor.pdf"]))
+        model.rename(try entry("b.txt"), to: "B.txt")
+        #expect(await reloaded(["Docs", "Rapor.pdf", "B.txt", "rapor.pdf"]))
+        model.rename(try entry("Docs"), to: "docs")
+        #expect(await reloaded(["docs", "Rapor.pdf", "B.txt", "rapor.pdf"]))
+        #expect(model.alert == nil, "\(model.alert?.message ?? "")")
+        #expect(Self.contents(server) == ["B.txt", "Rapor.pdf", "docs", "rapor.pdf"])
+        #expect(Self.text(server.appendingPathComponent("B.txt")) == "sunucudaki b")
+        #expect(Self.text(server.appendingPathComponent("docs/in.txt")) == "klasördeki")
+        await fixture.shutdown()
+        disk.cleanUp()
+        #expect(!AppTestDiskImage.attachedTestImages().contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
+    }
 }
 

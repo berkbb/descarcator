@@ -272,6 +272,65 @@ public struct RemoteFeatureSet: Equatable, Sendable {
     }
 }
 
+/// Madde 150: rclone'un yerel arka ucu `CaseInsensitive`'i birime göre değil işletim sistemine göre söyler (macOS'te her
+/// zaman `true`; rclone v1.75.2, büyük küçük harf ayrımlı APFS disk görüntüsünde de `true` dedi, oysa `copyto Rapor.pdf`
+/// "rapor.pdf"nin yanında iki dosya bıraktı). `local` ve yerel bir klasöre giden `alias` bağlantılarında klasörün birimi
+/// kendi kuralını söyler.
+public enum LocalFolderNameCase {
+    /// `local` bağlantıların ve zinciri yerel bir klasörde biten `alias` bağlantılarının kök klasörleri (`config/dump`),
+    /// bağlantı adına göre. crypt, union gibi arka uçlar, bağlantı dizgeleri ve okunamayan yollar listede yoktur (rclone'un
+    /// yanıtı geçerli kalır).
+    /// - Parameter workingDirectory: rclone'un çalışma klasörü: `local` bağlantının kökü ve göreli yollar ona göredir.
+    public static func roots(from dump: JSONValue, workingDirectory: URL?) -> [String: String] {
+        let sections = dump.object ?? [:]
+        return sections.keys.reduce(into: [:]) { result, name in
+            result[name] = root(of: name, in: sections, workingDirectory: workingDirectory, depth: 0)
+        }
+    }
+
+    private static func root(of name: String, in sections: [String: JSONValue], workingDirectory: URL?, depth: Int) -> String? {
+        guard depth < 16, let section = sections[name]?.object else { return nil }
+        switch section["type"]?.string {
+        case "local":
+            return workingDirectory?.standardizedFileURL.path
+        case "alias":
+            guard let target = section["remote"]?.string?.trimmingCharacters(in: .whitespaces), !target.isEmpty else { return nil }
+            // İki nokta üst üstesiz değer yerel yoldur (rclone `fspath.Parse`); "ad:yol" adlı bağlantının kökünün altıdır.
+            guard !target.hasPrefix("/"), let colon = target.firstIndex(of: ":") else {
+                return path(target, base: workingDirectory)
+            }
+            let remote = String(target[..<colon])
+            let rest = String(target[target.index(after: colon)...])
+            guard !remote.isEmpty, !remote.contains(","), let type = sections[remote]?["type"]?.string else { return nil }
+            if type == "local" { return path(rest, base: workingDirectory) }
+            guard let base = root(of: remote, in: sections, workingDirectory: workingDirectory, depth: depth + 1) else { return nil }
+            // rclone `fspath.JoinRootPath`: alt yol her zaman köke eklenir.
+            return URL(fileURLWithPath: (base as NSString).appendingPathComponent(rest)).standardizedFileURL.path
+        default:
+            return nil
+        }
+    }
+
+    /// Mutlak yol ya da çalışma klasörüne göre göreli yol. rclone "~" ve ortam değişkenlerini açmaz: böyle değerler
+    /// okunmaz.
+    private static func path(_ text: String, base: URL?) -> String? {
+        guard !text.hasPrefix("~"), !text.hasPrefix("$"), !text.contains("\n") else { return nil }
+        if text.hasPrefix("/") { return URL(fileURLWithPath: text).standardizedFileURL.path }
+        guard let base else { return nil }
+        return URL(fileURLWithPath: (base.path as NSString).appendingPathComponent(text)).standardizedFileURL.path
+    }
+
+    /// Klasörün biriminin kuralı (`pathconf(_PC_CASE_SENSITIVE)`, sembolik bağlar izlenir). Klasör yoksa ya da birim
+    /// söylemezse nil (rclone'un yanıtı geçerli kalır).
+    public static func volumeRule(at path: String) -> RemoteNameCase? {
+        switch pathconf(path, _PC_CASE_SENSITIVE) {
+        case 1: .sensitive
+        case 0: .insensitive
+        default: nil
+        }
+    }
+}
+
 extension RcloneClient {
     /// Arka ucun özellikleri (`operations/fsinfo`).
     public func featureSet(_ remote: RemoteConnection) async throws -> RemoteFeatureSet {

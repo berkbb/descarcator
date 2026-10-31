@@ -254,12 +254,14 @@ public struct RcloneClient: Sendable {
 
     public func remotes() async throws -> [RemoteConnection] { Self.remotes(from: try await call("config/dump")) }
 
-    /// Bağlantılar, yapılandırmanın adını verdiği yerel yollar (kum havuzu için) ve bölümlerin parmak izleri tek
-    /// `config/dump` çağrısıyla.
-    public func remotesAndPaths(home: URL) async throws
-        -> (remotes: [RemoteConnection], paths: RcloneConfigPaths, fingerprints: [String: Int]) {
+    /// Bağlantılar, yapılandırmanın adını verdiği yerel yollar (kum havuzu için), bölümlerin parmak izleri ve yerel
+    /// klasörlere giden bağlantıların kökleri (madde 150, `LocalFolderNameCase.roots`) tek `config/dump` çağrısıyla.
+    /// - Parameter workingDirectory: rclone'un çalışma klasörü (`local` bağlantıların kökü).
+    public func remotesAndPaths(home: URL, workingDirectory: URL? = nil) async throws
+        -> (remotes: [RemoteConnection], paths: RcloneConfigPaths, fingerprints: [String: Int], localRoots: [String: String]) {
         let dump = try await call("config/dump")
-        return (Self.remotes(from: dump), RcloneConfigPaths.from(dump: dump, home: home), Self.sectionFingerprints(from: dump))
+        return (Self.remotes(from: dump), RcloneConfigPaths.from(dump: dump, home: home), Self.sectionFingerprints(from: dump),
+                LocalFolderNameCase.roots(from: dump, workingDirectory: workingDirectory))
     }
 
     /// Her bölümün değerlerinden bir parmak izi (madde 136): bir bağlantı eklenince, silinince ya da değerleri değişince

@@ -375,6 +375,9 @@ final class AppModel {
     /// adlarla buna göre karşılaştırılır. Okunamayan ya da henüz okunmamış bağlantı ayrımsız sayılır (`uploadNamesIgnoreCase`).
     /// Yapılandırmada bir bölüm değişince hepsi unutulur (alias gibi bağlantılar başkalarına bağlıdır).
     @ObservationIgnored private(set) var remoteNameCases: [String: RemoteNameCase] = [:]
+    /// `local` ve yerel bir klasöre giden `alias` bağlantılarının kökleri (madde 150, `config/dump`): ad kuralı rclone'un
+    /// yerel arka ucunun yanıtı yerine bu klasörün biriminden okunur.
+    @ObservationIgnored private(set) var remoteLocalRoots: [String: String] = [:]
     /// `config/dump` bölümlerinin son parmak izleri (`refreshRemotes`); nil: henüz okunmadı.
     @ObservationIgnored private var remoteConfigFingerprints: [String: Int]?
     /// Ad kuralları her unutuluşta artar: unutulmadan önce başlamış bir okuma eski yanıtı yazmaz.
@@ -2457,8 +2460,21 @@ final class AppModel {
             remoteFeatures[remote.name] = features.enabled
             featureReadFailures.remove(remote.name)
             guard generation == remoteNameCaseGeneration else { return }
-            remoteNameCases[remote.name] = features.nameCase
-            if features.nameCase == .unreported {
+            var nameCase = features.nameCase
+            // Madde 150: rclone'un yerel arka ucu macOS'te birim ne olursa olsun ayrımsız der; klasörün birimi kendi kuralını
+            // söyler. Okunamazsa rclone'un yanıtı kalır (güvenli taraf). Ağ birimi yanıt vermezse ana iş parçacığı beklemez.
+            if let root = remoteLocalRoots[remote.name],
+               let volume = await Task.detached(priority: .utility, operation: { LocalFolderNameCase.volumeRule(at: root) }).value,
+               volume != nameCase {
+                guard generation == remoteNameCaseGeneration else { return }
+                appLog.info(.remote, volume == .sensitive
+                    ? "A local folder's volume tells upper and lower case apart although rclone reported otherwise; uploads keep both names"
+                    : "A local folder's volume does not tell upper and lower case apart although rclone reported otherwise; uploads ask")
+                nameCase = volume
+            }
+            guard generation == remoteNameCaseGeneration else { return }
+            remoteNameCases[remote.name] = nameCase
+            if nameCase == .unreported {
                 appLog.info(.remote, "rclone did not report whether a server tells upper and lower case apart; uploads treat it as one that does not")
             }
         } catch {
@@ -2482,6 +2498,14 @@ final class AppModel {
     /// yapılandırma değişince unutulur). Soru başarısız olursa bu yükleme ayrımsız karşılaştırır (sorar, üzerine yazmaz).
     /// - Returns: Yükleme sunucudaki adları ayrımsız karşılaştırır.
     func uploadNamesIgnoreCase(on remote: RemoteConnection, folder: String, probing names: [String]) async -> Bool {
+        // Madde 150: yerel klasörde yükleme klasörünün birimi söyler. rclone'un yerel arka ucu macOS'te kendini ayrımsız sayıp
+        // `operations/stat`'ta harf ayrımsız arar: büyük küçük harfi ayıran APFS'te "Rapor.pdf" sorulunca "rapor.pdf"yi verdi.
+        if let root = remoteLocalRoots[remote.name] {
+            let path = (root as NSString).appendingPathComponent(folder)
+            if let volume = await Task.detached(priority: .utility, operation: { LocalFolderNameCase.volumeRule(at: path) }).value {
+                return volume.ignoresCase
+            }
+        }
         let generation = remoteNameCaseGeneration
         for name in names {
             let path = RemotePath.join(folder, name)
@@ -2534,7 +2558,9 @@ final class AppModel {
     func refreshRemotes() async {
         guard let client = await rclone.client else { return }
         var pathsChanged = false
-        if let (list, paths, fingerprints) = try? await client.remotesAndPaths(home: FileManager.default.homeDirectoryForCurrentUser) {
+        if let (list, paths, fingerprints, localRoots) = try? await client.remotesAndPaths(
+            home: FileManager.default.homeDirectoryForCurrentUser, workingDirectory: rclone.stateDirectory) {
+            remoteLocalRoots = localRoots
             // Yapılandırma kum havuzunun kapsamadığı bir yerel klasör ya da anahtar dosyası adlandırıyor olabilir.
             pathsChanged = rcloneConfigPathsChanged(paths)
             // Bir bölüm eklendi, silindi ya da değişti (ör. alias başka bir yere gösteriyor): sunucuların ad kuralları
