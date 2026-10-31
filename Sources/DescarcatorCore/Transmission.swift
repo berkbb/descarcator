@@ -56,10 +56,12 @@ public actor TransmissionClient {
         return version.split(separator: " ").first.map(String.init) ?? version
     }
 
-    public func torrents(fields: [JSONValue] = TransmissionClient.listFields, hashes: [String]? = nil) async throws -> [JSONValue] {
+    /// - Parameter timeout: Çıkıştaki son okuma (madde 153) daha kısa bekler.
+    public func torrents(fields: [JSONValue] = TransmissionClient.listFields, hashes: [String]? = nil,
+                         timeout: TimeInterval = 15) async throws -> [JSONValue] {
         var arguments: [String: JSONValue] = ["fields": .array(fields)]
         if let hashes { arguments["ids"] = .array(hashes.map(JSONValue.string)) }
-        return try await call("torrent-get", .object(arguments))["torrents"]?.array ?? []
+        return try await call("torrent-get", .object(arguments), timeout: timeout)["torrents"]?.array ?? []
     }
 
     /// Eklenen ya da zaten listede olan torrent.

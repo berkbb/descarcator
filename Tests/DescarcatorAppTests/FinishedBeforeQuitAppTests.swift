@@ -205,6 +205,162 @@ extension AppModelTests {
         let names = try FileManager.default.contentsOfDirectory(atPath: fixture.downloads.path).sorted()
         #expect(names == ["yarim.bin"], "kaldığı yerden aynı dosyaya: \(names)")
     }
+
+    /// Madde 153, gerçek rclone ile (yerel `alias` bağlantısı, geçici klasörler ve yapılandırma): sunucu indirmesinin işi,
+    /// yenileme döngüsü durdurulduktan sonra biter. Çıkış onu olağan yoldan bitirir (karantina çıkış bitmeden, tek bildirim,
+    /// geçmiş); bitmiş iş durdurulup "kesildi" diye kaydedilmez, yeniden açılışta tamamlanmıştır ve hiçbir şey yinelenmez.
+    @Test func aServerDownloadFinishedJustBeforeQuittingIsCompletedAtQuit() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let settings = fixture.settings
+        settings.notifyOnFinish = true
+        settings.language = .en
+        var notifications: [AppNotification] = []
+        model.notificationSink = { notifications.append($0) }
+        await model.launch()
+        #expect(model.engineStates[.rclone]?.isRunning == true)
+        let server = fixture.root.appendingPathComponent("server", isDirectory: true)
+        try FileManager.default.createDirectory(at: server, withIntermediateDirectories: true)
+        let payload = Self.pseudoRandom(count: 2_000_000, seed: 1531)
+        try payload.write(to: server.appendingPathComponent("rapor.bin"))
+        let client = try #require(await model.rclone.client)
+        try await client.createRemote(name: "sunucu", type: "alias", parameters: ["remote": server.path])
+        await model.refreshRemotes()
+        model.sidebarSelection = .remote("sunucu")
+        model.selectRemote("sunucu")
+        #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.count == 1 })
+        // Yavaş aktarım: ilk yenilemeler indirmeyi yarıda görür, kalanı birkaç saniye sürer.
+        settings.downloadLimitKB = 500
+        model.applyEngineSettings()
+        try await Task.sleep(for: .milliseconds(500))
+        model.download(try #require(model.mainBrowser.browser?.entries))
+        #expect(await waitUntil(model, timeout: 10) { model.transfers.contains { $0.name == "rapor.bin" } })
+        let id = try #require(model.transfers.first { $0.name == "rapor.bin" }?.id)
+        let file = fixture.downloads.appendingPathComponent("rapor.bin")
+        #expect(await waitUntil(model, timeout: 30) {
+            model.records[id]?.status == .downloading && (model.records[id]?.completedBytes ?? 0) > 0 && model.records[id]?.rclone?.jobID != nil
+        })
+        await model.stopRefreshLoop()
+        let seen = try #require(model.records[id])
+        #expect(seen.status == .downloading && seen.completedBytes < Int64(payload.count), "\(seen.status) \(seen.completedBytes)")
+        // rclone işi bitirir; uygulama bakmaz. (İndirme klasörü için kum havuzu rclone'u yeniden başlatmış olabilir: yeni istemci.)
+        let job = try #require(seen.rclone?.jobID)
+        let jobs = try #require(await model.rclone.client)
+        var status = try await jobs.jobStatus(job)
+        let deadline = Date().addingTimeInterval(30)
+        while !status.finished, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(100))
+            status = try await jobs.jobStatus(job)
+        }
+        #expect(status.finished && status.success, "rclone işi bitirdi: \(status)")
+        #expect(model.records[id]?.status == .downloading, "hiçbir yenileme bitişi görmedi")
+        #expect(try Data(contentsOf: file) == payload)
+        #expect(DownloadQuarantine.value(of: file) == nil, "henüz karantinada değil")
+
+        await model.prepareForTermination()
+        let atQuit = model.records[id]
+        #expect(atQuit?.status == .completed && atQuit?.note == nil,
+                "çıkışta: \(String(describing: atQuit?.status)) \(String(describing: atQuit?.note))")
+        #expect(atQuit?.completedBytes == Int64(payload.count) && atQuit?.finishedAt != nil && atQuit?.rclone?.jobID == nil)
+        #expect(DownloadQuarantine.value(of: file) != nil, "çıkış bitmeden karantinada")
+        let finished = Self.finishedNotifications(notifications, settings)
+        #expect(finished.count == 1 && finished.first?.body == "rapor.bin" && finished.first?.userInfo == ["transfer": id.description],
+                "\(notifications)")
+        #expect(model.transferHistory.filter { $0.transferID == id.description }.map(\.result) == [.completed])
+        #expect(!model.appLog.entries.contains { $0.message.hasPrefix("Quit:") && $0.message.contains("rclone job(s) stopped") },
+                "bitmiş iş durdurulmadı")
+
+        // Yeniden açılış: kayıt tamamlanmış ("kesildi" değil, Sürdür yok); bildirim ya da yeni geçmiş kaydı yok.
+        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        defer { await reopened.cleanUp() }
+        let second = reopened.model
+        reopened.settings.notifyOnFinish = true
+        var later: [AppNotification] = []
+        second.notificationSink = { later.append($0) }
+        await second.launch()
+        await second.stopRefreshLoop()
+        for _ in 0..<3 { await second.refresh() }
+        let relaunched = second.records[id]
+        #expect(relaunched?.status == .completed && relaunched?.note == nil && second.transfer(id)?.noteKey == nil,
+                "yeniden açılışta: \(String(describing: relaunched?.status)) \(String(describing: relaunched?.note))")
+        #expect(later.isEmpty, "\(later)")
+        #expect(second.transferHistory.filter { $0.transferID == id.description }.map(\.result) == [.completed])
+        #expect(try Data(contentsOf: file) == payload)
+    }
+
+    /// Madde 153, gerçek Transmission ile (testin kendi yavaş gönderen daemon'u, izleyicisiz, DHT/PEX/LPD kapalı): torrent,
+    /// yenileme döngüsü durdurulduktan sonra biter. Çıkış onu olağan yoldan bitirir (karantina çıkış bitmeden, tek bildirim,
+    /// geçmiş); yeniden açılışta hiçbiri yinelenmez.
+    @Test func aTorrentFinishedJustBeforeQuittingIsCompletedAtQuit() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let settings = fixture.settings
+        settings.notifyOnFinish = true
+        settings.language = .en
+        var notifications: [AppNotification] = []
+        model.notificationSink = { notifications.append($0) }
+        try bindAppTransmissionToLoopback(fixture)
+        await model.launch()
+        #expect(model.engineStates[.transmission]?.isRunning == true)
+        // Yavaş gönderen: ilk yenilemeler torrenti yarıda görür.
+        let seeder = try await LocalSeeder(root: fixture.root, uploadLimit: 300_000)
+        defer { await seeder.stop() }
+        let film = Self.pseudoRandom(count: 1_500_000, seed: 1532)
+        let torrent = makeTorrent(name: "dizi.mkv", data: film)
+        let hash = try TorrentNameAppTests.hash(of: torrent)
+        try await seeder.seed(torrent, files: [("dizi.mkv", film)])
+        try seeder.introduce(hash, to: model)
+        let torrentFile = fixture.root.appendingPathComponent("dizi.torrent")
+        try torrent.write(to: torrentFile)
+        #expect(await model.add([try #require(LinkClassifier.classify(torrentFile.path))], directory: fixture.downloads).isEmpty)
+        let id = TransferID(engine: .transmission, native: hash)
+        #expect(await waitUntil(model, timeout: 60) {
+            model.records[id]?.status == .downloading && (model.records[id]?.completedBytes ?? 0) > 0
+        })
+        await model.stopRefreshLoop()
+        let seen = try #require(model.records[id])
+        #expect(seen.status == .downloading && seen.completedBytes < Int64(film.count), "\(seen.status) \(seen.completedBytes)")
+        // Transmission torrenti bitirir; uygulama bakmaz.
+        let client = try #require(await model.transmission.client)
+        var complete = false
+        let deadline = Date().addingTimeInterval(60)
+        while !complete, Date() < deadline {
+            complete = ((try? await client.torrents(fields: ["hashString", "status", "leftUntilDone"], hashes: [hash])) ?? []).contains {
+                $0["status"]?.int == 6 && $0["leftUntilDone"]?.int64 == 0
+            }
+            if !complete { try await Task.sleep(for: .milliseconds(100)) }
+        }
+        #expect(complete, "Transmission torrenti bitirdi")
+        #expect(model.records[id]?.status == .downloading, "hiçbir yenileme bitişi görmedi")
+        let file = fixture.downloads.appendingPathComponent("dizi.mkv")
+        #expect(try Data(contentsOf: file) == film)
+        #expect(DownloadQuarantine.value(of: file) == nil, "henüz karantinada değil")
+
+        await model.prepareForTermination()
+        let atQuit = model.records[id]
+        #expect(atQuit?.status.isDone == true && atQuit?.finishedAt != nil && atQuit?.quarantined == true,
+                "çıkışta: \(String(describing: atQuit?.status))")
+        #expect(DownloadQuarantine.value(of: file) != nil, "çıkış bitmeden karantinada")
+        let finished = Self.finishedNotifications(notifications, settings)
+        #expect(finished.count == 1 && finished.first?.body == "dizi.mkv" && finished.first?.userInfo == ["transfer": id.description],
+                "\(notifications)")
+        #expect(model.transferHistory.filter { $0.transferID == id.description }.map(\.result) == [.completed])
+
+        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        defer { await reopened.cleanUp() }
+        let second = reopened.model
+        reopened.settings.notifyOnFinish = true
+        var later: [AppNotification] = []
+        second.notificationSink = { later.append($0) }
+        await second.launch()
+        await second.stopRefreshLoop()
+        for _ in 0..<3 { await second.refresh() }
+        #expect(second.records[id]?.status.isDone == true, "\(String(describing: second.records[id]?.status))")
+        #expect(later.isEmpty, "\(later)")
+        #expect(second.transferHistory.filter { $0.transferID == id.description }.map(\.result) == [.completed])
+    }
 }
 
 // MARK: - Motorsuz: kanıtın her biçimi (madde 59)

@@ -534,8 +534,9 @@ public struct RcloneClient: Sendable {
         }
     }
 
-    public func jobStatus(_ id: Int) async throws -> JobStatus {
-        let result = try await call("job/status", ["jobid": .number(Double(id))])
+    /// - Parameter timeout: Çıkıştaki son okuma (madde 153) daha kısa bekler.
+    public func jobStatus(_ id: Int, timeout: TimeInterval = 15) async throws -> JobStatus {
+        let result = try await call("job/status", ["jobid": .number(Double(id))], timeout: timeout)
         let error = result["error"]?.string
         let output = result["output"].flatMap { $0 == .null ? nil : $0 }
         return JobStatus(finished: result["finished"]?.bool ?? false, success: result["success"]?.bool ?? false,
@@ -553,8 +554,8 @@ public struct RcloneClient: Sendable {
         public var renames: Int = 0
     }
 
-    public func stats(job id: Int) async throws -> Stats {
-        let result = try await call("core/stats", ["group": .string("job/\(id)")])
+    public func stats(job id: Int, timeout: TimeInterval = 15) async throws -> Stats {
+        let result = try await call("core/stats", ["group": .string("job/\(id)")], timeout: timeout)
         let total = result["totalBytes"]?.int64
         return Stats(
             bytes: result["bytes"]?.int64 ?? 0,
@@ -903,8 +904,8 @@ public actor RcloneService {
 extension RcloneClient {
     /// Süren işler (`job/list` → `runningIds`). Her rc çağrısı bir iş kimliği tükettiğinden `job/list`'in kendi işi
     /// (en büyük kimlik) sayılmaz.
-    public func runningJobs() async throws -> [Int] {
-        Self.runningJobs(try await call("job/list", timeout: 5))
+    public func runningJobs(timeout: TimeInterval = 5) async throws -> [Int] {
+        Self.runningJobs(try await call("job/list", timeout: timeout))
     }
 
     static func runningJobs(_ result: JSONValue) -> [Int] {

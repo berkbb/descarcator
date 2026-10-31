@@ -6,9 +6,10 @@ import Foundation
 
 /// aria2 1.37.0 bitmiş indirmeleri oturum dosyasına yazmaz. Son yenilemeden sonra biten bir indirmenin kaydı "iniyor"
 /// der; eskiden yeniden açılışta aria2 onu listelemeyince "motorda yok" hatası oluyordu, dosya tamamken. İki yol:
-/// - Çıkışta (`finishAria2BeforeQuit`): aria2 durdurulmadan önce durumları bir kez daha okunur ve olağan birleştirme
+/// - Çıkışta (`finishBeforeQuit`): aria2 durdurulmadan önce durumları bir kez daha okunur ve olağan birleştirme
 ///   (`merge`) çalışır: bitiş, karantina, bildirim, geçmiş, "İndirince aç", arşiv çıkarma. Karantina ve ardından gelen
-///   işler çıkıştan önce en çok `quitFinishWait` beklenir.
+///   işler çıkıştan önce en çok `quitFinishWait` beklenir. Madde 153: aynı adımda Transmission'ın torrentleri ve rclone'un
+///   bu arada biten işleri de okunur (bitmiş rclone işi durdurulup "kesildi" diye kaydedilmez).
 /// - Bir sonraki açılışta ya da aria2 yeniden başlayınca (`checkUnlistedAria2Download`): çökme, zorla kapatma ve son okuma
 ///   ile durdurma arasındaki an için. Dosya yalnızca güçlü kanıtla bitmiş sayılır (`Aria2Leftover`: tam boyut, `.aria2`
 ///   denetim dosyası yok, beklenen özet varsa uyuyor); değilse eskisi gibi "motorda yok" (Yeniden Dene denetim dosyasıyla
@@ -82,33 +83,69 @@ extension AppModel {
         while let task = leftoverChecks.values.first { await task.value }
     }
 
-    /// Çıkışta, aria2 durdurulmadan önce: son yenilemeden sonra biten indirmeler olağan yoldan biter. aria2 durumları
-    /// okunamazsa (yanıt vermiyor) bir şey yapılmaz; bir sonraki açılış dosyalara bakar.
-    func finishAria2BeforeQuit() async {
-        guard engineStates[.aria2]?.isRunning == true, let client = await aria2.client else { return }
+    /// Çıkışta, motorlar durdurulmadan önce: son yenilemeden sonra biten aria2 indirmeleri, torrentler ve rclone işleri
+    /// (madde 153) olağan yoldan biter. Okunamayan motor için bir şey yapılmaz: aria2'nin bitirdiklerine bir sonraki açılış
+    /// dosyalarına bakarak, torrentlere Transmission'ın listesiyle karar verir; rclone işleri eskisi gibi durdurulur.
+    func finishBeforeQuit() async {
         let started = ContinuousClock.now
         // Süren bir yenileme önce biter: iki birleştirme aynı bitişi işlemesin (bitiş işleri zaten bir kezliktir).
         while refreshInFlight, ContinuousClock.now - started < .seconds(2) { try? await Task.sleep(for: .milliseconds(20)) }
         let claimed = !refreshInFlight
         if claimed { refreshInFlight = true }
         defer { if claimed { refreshInFlight = false } }
-        guard let statuses = try? await client.statuses(timeout: 3) else {
-            appLog.warning(.engine, "Quit: aria2's statuses could not be read once more; downloads it finished since the last refresh are settled at the next launch")
-            return
-        }
-        let doneBefore = Set(records.filter { $0.key.engine == .aria2 && $0.value.status.isDone }.keys)
+        let doneBefore = Set(records.filter { $0.value.status.isDone }.keys)
         var live: [TransferID: Transfer] = [:]
-        for transfer in statuses.compactMap(Aria2Mapper.transfer) { live[transfer.id] = transfer }
-        refreshDiskMounts()
-        let others = transfers.filter { $0.id.engine != .aria2 }
-        merge(live: live, liveEngines: [.aria2])
-        // Liste yalnızca aria2'yi okumuş bir yenilemeyle torrentleri kaybetmesin (son yenilemedeki hâlleri kalır).
-        for transfer in others where live[transfer.id] == nil { live[transfer.id] = transfer }
+        var read = Set<EngineKind>()
+        if engineStates[.aria2]?.isRunning == true, let client = await aria2.client {
+            if let statuses = try? await client.statuses(timeout: 3) {
+                read.insert(.aria2)
+                for transfer in statuses.compactMap(Aria2Mapper.transfer) { live[transfer.id] = transfer }
+            } else {
+                appLog.warning(.engine, "Quit: aria2's statuses could not be read once more; downloads it finished since the last refresh are settled at the next launch")
+            }
+        }
+        if engineStates[.transmission]?.isRunning == true, let client = await transmission.client {
+            if let torrents = try? await client.torrents(timeout: 3) {
+                read.insert(.transmission)
+                // Gönderim sınırına bu arada ulaşan torrent (madde 16) bir sonraki açılışa kalır: oradaki yenileme bildirir
+                // ve ayar açıksa listeden kaldırır (kaldırma Transmission dururken yarıda kalırdı).
+                for transfer in torrents.compactMap(TransmissionMapper.transfer)
+                where !(transfer.seedLimitReached && transfer.status == .completed && records[transfer.id]?.status != .completed) {
+                    live[transfer.id] = transfer
+                }
+            } else {
+                appLog.warning(.engine, "Quit: Transmission's torrents could not be read once more; torrents it finished since the last refresh are settled at the next launch")
+            }
+        }
+        let shown = transfers
+        if !read.isEmpty {
+            refreshDiskMounts()
+            // Torrentler için kaldırma taraması yapılmaz (kaldırılan torrentin kaydı bir sonraki açılışta gider).
+            merge(live: live, liveEngines: read.intersection([.aria2]))
+        }
+        // rclone: `job/list`'in artık sürmüyor dediği işler olağan yoldan biter (eşitleme çalışmaları hariç: özetleri sunucuyu
+        // listeler). Liste okunamazsa işler eskisi gibi durdurulur.
+        let jobs = Set(records.values.filter { $0.id.engine == .rclone && $0.status.isActive && $0.rclone?.sync == nil }
+            .compactMap { $0.rclone?.jobID })
+        if !jobs.isEmpty, engineStates[.rclone]?.isRunning == true, let client = await rclone.client {
+            if let running = try? await client.runningJobs(timeout: 3) {
+                let finished = jobs.subtracting(running)
+                if !finished.isEmpty { await refreshRcloneJobs(client, only: finished, timeout: 3) }
+            } else {
+                appLog.warning(.engine, "Quit: rclone's jobs could not be listed once more; transfers it finished since the last refresh are kept as interrupted")
+            }
+        }
+        // Okunmayan motorların aktarımları son yenilemedeki hâlleriyle kalır (rclone'unkiler kayıttan gösterilir).
+        for transfer in shown where live[transfer.id] == nil && transfer.id.engine != .rclone
+            && !(transfer.id.engine == .aria2 && read.contains(.aria2)) {
+            live[transfer.id] = transfer
+        }
         rebuildTransfers(live: live)
-        let finished = records.filter { $0.key.engine == .aria2 && $0.value.status.isDone && !doneBefore.contains($0.key) }.count
-        guard finished > 0 else { return }
+        let finished = records.filter { $0.value.status.isDone && !doneBefore.contains($0.key) }
+        guard !finished.isEmpty else { return }
         let done = await waitForFinishWork(limit: Self.quitFinishWait)
-        appLog.info(.transfer, "Quit: \(finished) aria2 download(s) finished since the last refresh; finish work "
+        let counts = EngineKind.allCases.map { kind in "\(kind.rawValue) \(finished.keys.filter { $0.engine == kind }.count)" }
+        appLog.info(.transfer, "Quit: \(finished.count) transfer(s) finished since the last refresh (\(counts.joined(separator: ", "))); finish work "
                     + "\(done ? "done" : "still running") after \(AppLog.milliseconds(since: started)) ms")
     }
 

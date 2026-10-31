@@ -887,9 +887,10 @@ final class AppModel {
         closeEditingSessions()
         endQuickLook()
         // Madde 59: açılışta başlayan dosya denetimleri durur (kayıt "denetleniyor" kalır, bir sonraki açılış yeniden bakar);
-        // son yenilemeden sonra biten aria2 indirmeleri, aria2 durdurulmadan önce bir kez daha okunup bitirilir.
+        // son yenilemeden sonra biten aria2 indirmeleri, torrentler ve rclone işleri (madde 153), motorlar durdurulmadan önce
+        // bir kez daha okunup bitirilir. Bitmiş rclone işi artık etkin değildir: aşağıda durdurulmaz, "kesildi" yazılmaz.
         cancelLeftoverChecks()
-        await finishAria2BeforeQuit()
+        await finishBeforeQuit()
         let jobsStarted = ContinuousClock.now
         var stoppedJobs = 0
         for (id, record) in records where id.engine == .rclone && record.status.isActive {
@@ -1256,11 +1257,13 @@ final class AppModel {
     /// bağlantılar meşgul sayılır (arka uç erken bırakılırsa işin bağlantısı boşta kalma süresi dolana kadar açık kalırdı).
     @ObservationIgnored private var lingeringJobs: [Int: [String]] = [:]
 
-    private func refreshRcloneJobs(_ client: RcloneClient) async {
+    /// - Parameter only: Yalnızca bu işler okunur (çıkışta `job/list`'in artık sürmüyor dediği işler, madde 153).
+    /// - Parameter timeout: Her çağrının en çok bekleyeceği süre (çıkışta kısa).
+    func refreshRcloneJobs(_ client: RcloneClient, only: Set<Int>? = nil, timeout: TimeInterval = 15) async {
         for (id, record) in records where id.engine == .rclone && record.status.isActive {
-            guard let job = record.rclone?.jobID else { continue }
-            let status = try? await client.jobStatus(job)
-            let stats = try? await client.stats(job: job)
+            guard let job = record.rclone?.jobID, only?.contains(job) != false else { continue }
+            let status = try? await client.jobStatus(job, timeout: timeout)
+            let stats = try? await client.stats(job: job, timeout: timeout)
             // Beklerken aktarım duraklatıldı, kaldırıldı ya da yeniden başlatıldıysa bu iş artık onun değildir.
             guard records[id]?.rclone?.jobID == job, records[id]?.status.isActive == true else { continue }
             guard let status else {
@@ -1294,7 +1297,8 @@ final class AppModel {
                         complete(&updated, transfer: updated.transfer)
                         records[id] = updated
                     }
-                    if record.direction == .upload, let fs = record.rclone?.dstFs.prefix(while: { $0 != ":" }).appending(":") {
+                    // Çıkarken tarayıcı yeniden okunmaz (sunucunun listesi çıkışı bekletmesin).
+                    if record.direction == .upload, !isTerminating, let fs = record.rclone?.dstFs.prefix(while: { $0 != ":" }).appending(":") {
                         for session in browserSessions where session.browser?.remote.fs == fs { await reloadBrowser(in: session) }
                     }
                 } else if let current = records[id],
