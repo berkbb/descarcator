@@ -2778,7 +2778,7 @@ final class AppModel {
             do {
                 guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
                 try await client.makeDirectory(state.remote, path: RemotePath.join(state.path, clean))
-                await reloadBrowser(in: session)
+                await reloadAfterChange(in: session, remote: state.remote.name, folders: [state.path])
             } catch {
                 showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error)), in: session)
             }
@@ -2812,7 +2812,7 @@ final class AppModel {
             }
         }
         session.selection = []
-        await reloadBrowser(in: session)
+        await reloadAfterChange(in: session, remote: remote.name, folders: entries.map { RemotePath.parent($0.path) })
         if let first = failures.first { showAlert(AlertItem(title: settings.t(.errorTitle), message: first), in: session) }
     }
 
@@ -3302,17 +3302,32 @@ final class AppModel {
 
     // MARK: - Bildirimler
 
-    func showToast(_ message: String, systemImage: String, reveal: URL? = nil) {
+    /// Bildirim balonu (3 sn). Tarayıcı penceresinin işlemleri (madde 159) balonu o pencerede gösterir; ana pencerenin
+    /// tarayıcısı, oturumsuz işler ve bu arada kapanan pencereler ana pencerenin balonunu kullanır.
+    func showToast(_ message: String, systemImage: String, reveal: URL? = nil, in session: BrowserSession? = nil) {
         let shown = Toast(message: message, systemImage: systemImage, revealURL: reveal)
+        if let session, !session.isMain, !session.isClosed {
+            session.toast = shown
+            session.toastTask?.cancel()
+            session.toastTask = Task { [weak session] in
+                try? await Task.sleep(for: .seconds(Self.toastDuration))
+                guard !Task.isCancelled else { return }
+                session?.toast = nil
+            }
+            return
+        }
         toast = shown
         toastObserver?(shown)
         toastTask?.cancel()
         toastTask = Task {
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: .seconds(Self.toastDuration))
             guard !Task.isCancelled else { return }
             toast = nil
         }
     }
+
+    /// Bildirim balonunun görünme süresi (ana pencere ve tarayıcı pencereleri).
+    static let toastDuration: Double = 3
 
     /// - Parameter sound: Bitiş sesi (madde 24): ayar açıksa bildirim sesle gelir.
     /// - Parameter category: Bildirimin düğmeleri (madde 68; `NotificationActions`); bildirim yalnızca aktarımın kimliğini taşır.

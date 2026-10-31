@@ -48,6 +48,9 @@ final class BrowserSession: Identifiable {
     var newFilePrompt = false
     /// Tarayıcı penceresinin uyarısı (ana pencerede `AppModel.alert`; `AppModel.showAlert(_:in:)`).
     var alert: AlertItem?
+    /// Tarayıcı penceresinin bildirim balonu (madde 159; ana pencerede `AppModel.toast`; `AppModel.showToast(_:systemImage:in:)`).
+    var toast: Toast?
+    @ObservationIgnored var toastTask: Task<Void, Never>?
     /// Hızlı Bakış'ta gösterilen önbellek dosyası (panel kapanınca nil olur, önbellek silinir).
     var quickLookURL: URL?
     /// Hızlı Bakış için indirilen öğe.

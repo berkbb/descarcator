@@ -97,11 +97,12 @@ extension AppModel {
             }
             touchSession(remote.name)
             retargetEditingSessions(on: remote.name, from: entry.path, to: destination)
-            await reloadBrowser(in: session)
+            // Aynı klasörü gösteren öbür pencereler de yeniden listelenir (madde 160).
+            await reloadAfterChange(in: session, remote: remote.name, folders: [RemotePath.parent(entry.path)])
             session.selection = [RemotePath.normalized(destination)]
         } catch {
             showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error)), in: session)
-            await reloadBrowser(in: session)
+            await reloadAfterChange(in: session, remote: remote.name, folders: [RemotePath.parent(entry.path)])
         }
     }
 
@@ -141,7 +142,7 @@ extension AppModel {
             try await client.createEmptyFile(state.remote, path: path,
                                              staging: supportDirectory.appendingPathComponent("staging", isDirectory: true))
             touchSession(state.remote.name)
-            await reloadBrowser(in: session)
+            await reloadAfterChange(in: session, remote: state.remote.name, folders: [state.path])
             if session.browser?.remote.name == state.remote.name { session.selection = [path] }
         } catch {
             showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error)), in: session)
@@ -234,7 +235,7 @@ extension AppModel {
                 return
             }
             copyText(url.absoluteString)
-            showToast(settings.t(.toastAddressCopied), systemImage: "doc.on.clipboard")
+            showToast(settings.t(.toastAddressCopied), systemImage: "doc.on.clipboard", in: session)
         } catch {
             showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error)), in: session)
         }
@@ -244,7 +245,7 @@ extension AppModel {
     func copyRclonePath(_ entry: RemoteEntry, in session: BrowserSession? = nil) {
         guard let remote = (session ?? mainBrowser).browser?.remote else { return }
         copyText(RemoteAddress.rclonePath(of: entry.path, on: remote))
-        showToast(settings.t(.toastAddressCopied), systemImage: "doc.on.clipboard")
+        showToast(settings.t(.toastAddressCopied), systemImage: "doc.on.clipboard", in: session)
     }
 
     // MARK: Taşıma
@@ -271,9 +272,11 @@ extension AppModel {
     }
 
     /// Öğeleri klasöre taşır. Hedefte aynı adlı öğe varsa o öğe taşınmaz (üzerine yazılmaz), hatası gösterilir.
+    /// - Parameter session: Taşıyan tarayıcı (bildirim balonu orada, madde 159); verilmezse sayfası bu isteği gösteren tarayıcı.
     /// - Returns: Taşınamayan öğelerin hataları.
     @discardableResult
-    func move(_ request: MoveRequest, to folder: String) async -> [String] {
+    func move(_ request: MoveRequest, to folder: String, in session: BrowserSession? = nil) async -> [String] {
+        let acting = session ?? browserSessions.first { $0.moveRequest?.id == request.id }
         var failures: [String] = []
         var moved = 0
         guard let client = await rclone.client else { return [settings.t(.errorEngineUnreachable)] }
@@ -288,7 +291,7 @@ extension AppModel {
             }
         }
         touchSession(request.remote.name)
-        if moved > 0 { showToast(settings.t(.toastMoved, moved), systemImage: "folder") }
+        if moved > 0 { showToast(settings.t(.toastMoved, moved), systemImage: "folder", in: acting) }
         // Bu bağlantıyı gösteren her tarayıcı (madde 37) yeniden listelenir.
         for session in browserSessions where session.browser?.remote.name == request.remote.name {
             session.selection = []
@@ -322,8 +325,10 @@ extension AppModel {
                 }
             }
             touchSession(state.remote.name)
-            if !copies.isEmpty { showToast(settings.t(.toastDuplicated, copies.count), systemImage: "plus.square.on.square") }
-            await reloadBrowser(in: session)
+            if !copies.isEmpty {
+                showToast(settings.t(.toastDuplicated, copies.count), systemImage: "plus.square.on.square", in: session)
+            }
+            await reloadAfterChange(in: session, remote: state.remote.name, folders: entries.map { RemotePath.parent($0.path) })
             if session.browser?.remote.name == state.remote.name { session.selection = Set(copies) }
             if !failures.isEmpty {
                 showAlert(AlertItem(title: settings.t(.errorTitle), message: failures.joined(separator: "\n")), in: session)

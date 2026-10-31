@@ -34,7 +34,9 @@ extension AppModel {
     }
 
     /// Sürümü dosyanın yerine geri yükler; şimdiki dosya (ayar açıksa) önceki sürüm olarak saklanır.
-    func restore(_ version: RemoteVersion, for request: VersionsRequest) async throws {
+    /// - Parameter session: Geri yükleyen tarayıcı (balon orada, madde 159); verilmezse sayfası bu isteği gösteren tarayıcı.
+    func restore(_ version: RemoteVersion, for request: VersionsRequest, in session: BrowserSession? = nil) async throws {
+        let acting = session ?? browserSessions.first { $0.versionsRequest?.id == request.id }
         guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
         let folder = RemotePath.parent(request.entry.path)
         let backup = backup(forItem: request.entry.name, isDirectory: false, in: folder, on: request.remote)
@@ -42,13 +44,15 @@ extension AppModel {
         touchSession(request.remote.name)
         // Saklama kuralı (madde 100): yeni sürüm bırakıldı; onay verilen sunucuda eskiler kaldırılır.
         if backup != nil { await pruneVersions(of: request.entry.name, in: folder, on: request.remote) }
-        showToast(settings.t(.versionsRestored, OpenSafety.visibleName(request.entry.name)), systemImage: "clock.arrow.circlepath")
+        showToast(settings.t(.versionsRestored, OpenSafety.visibleName(request.entry.name)), systemImage: "clock.arrow.circlepath",
+                  in: acting)
         // Bu bağlantıyı gösteren her tarayıcı yeniden listelenir (madde 37).
         await reloadSessions(showing: request.remote.name)
     }
 
     /// Sürümü indirme klasörüne indirir (sürümün adıyla; aynı adlı öğe varsa yeni ad seçilir).
-    func download(_ version: RemoteVersion, for request: VersionsRequest) {
+    func download(_ version: RemoteVersion, for request: VersionsRequest, in session: BrowserSession? = nil) {
+        let acting = session ?? browserSessions.first { $0.versionsRequest?.id == request.id }
         let directory = settings.downloadDirectory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let target = UniqueName.available(for: version.name, in: directory)
@@ -59,7 +63,7 @@ extension AppModel {
             direction: .download, source: version.fs + version.path, directory: directory.path, localPath: target.path,
             totalBytes: version.size, sawIncomplete: true, rclone: spec
         ))
-        showToast(settings.t(.toastAdded, 1), systemImage: "arrow.down.circle.fill")
+        showToast(settings.t(.toastAdded, 1), systemImage: "arrow.down.circle.fill", in: acting)
         Task { await refresh() }
     }
 }

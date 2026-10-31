@@ -87,7 +87,8 @@ extension AppModel {
         }
         let conflicting = entries.filter { Self.localItemExists(folder($0).appendingPathComponent(localDownloadName($0.name, in: folder($0)))) }
         guard !conflicting.isEmpty else {
-            startDownloads(entries, from: remote, to: directory, ruleFolders: ruleFolders, choice: .keepBoth, openWhenDone: openWhenDone)
+            startDownloads(entries, from: remote, to: directory, ruleFolders: ruleFolders, choice: .keepBoth, openWhenDone: openWhenDone,
+                           session: session)
             return
         }
         session.sameNameRequest = SameNameRequest(
@@ -105,22 +106,23 @@ extension AppModel {
 
     /// Seçimi uygular. Yerine koyma yalnızca kullanıcı ayrıca onayladıktan sonra yapılır (`replaceConfirmed`).
     func resolveSameName(_ request: SameNameRequest, choice: SameNameChoice, replaceConfirmed: Bool = false) {
-        // Sayfa onu soran oturumdadır (madde 37).
+        // Sayfa onu soran oturumdadır (madde 37); bildirim balonu da orada gösterilir (madde 159).
+        let asking = browserSessions.first { $0.sameNameRequest?.id == request.id }
         for session in browserSessions where session.sameNameRequest?.id == request.id { session.sameNameRequest = nil }
         guard choice != .replace || replaceConfirmed else { return }
         switch request.direction {
         case .download:
             guard let directory = request.directory else { return }
             startDownloads(request.entries, from: request.remote, to: directory, ruleFolders: request.ruleFolders, choice: choice,
-                           openWhenDone: request.openWhenDone)
+                           openWhenDone: request.openWhenDone, session: asking)
         case .upload:
             startUploads(request.items, to: request.remote, folder: request.folder, existing: request.existing, choice: choice,
-                         ignoringCase: request.ignoresCase)
+                         ignoringCase: request.ignoresCase, session: asking)
         }
     }
 
     private func startDownloads(_ entries: [RemoteEntry], from remote: RemoteConnection, to defaultDirectory: URL,
-                                ruleFolders: [String: URL] = [:], choice: SameNameChoice, openWhenDone: Bool) {
+                                ruleFolders: [String: URL] = [:], choice: SameNameChoice, openWhenDone: Bool, session: BrowserSession?) {
         // Her klasörde verilen adlar (kurallar dosyaları başka klasörlere gönderebilir).
         var reservedNames: [String: Set<String>] = [:]
         var added = 0
@@ -166,7 +168,7 @@ extension AppModel {
             }
             added += 1
         }
-        reportStarted(added: added, skipped: skipped, trashFailures: trashFailures, upload: false)
+        reportStarted(added: added, skipped: skipped, trashFailures: trashFailures, upload: false, session: session)
         announceDiskRenamed(diskRenamed)
     }
 
@@ -190,7 +192,7 @@ extension AppModel {
             totalBytes: entry.isDirectory ? nil : entry.size, sawIncomplete: true, rclone: RcloneSpec.into(target, entry: entry, from: remote),
             openWhenDone: openWhenDone
         ))
-        reportStarted(added: 1, skipped: 0, trashFailures: 0, upload: false)
+        reportStarted(added: 1, skipped: 0, trashFailures: 0, upload: false, session: session)
     }
 
     /// İndirme bitti ve karantinaya alındı: dosya varsayılan uygulamasıyla, klasör Finder'da açılır. Kod çalıştırabilen
@@ -261,7 +263,8 @@ extension AppModel {
             return reserved.insert(key).inserted && server.entry(named: item.lastPathComponent) != nil
         }
         guard !conflicting.isEmpty else {
-            startUploads(items, to: state.remote, folder: state.path, existing: state.entries, choice: .keepBoth, ignoringCase: ignoresCase)
+            startUploads(items, to: state.remote, folder: state.path, existing: state.entries, choice: .keepBoth, ignoringCase: ignoresCase,
+                         session: session)
             return
         }
         var serverNames: [String: String] = [:]
@@ -298,7 +301,7 @@ extension AppModel {
     ///   adı yalnızca harfleriyle ayrılarak karşılanırsa yerine koyma ve sürdürme sunucudaki adı hedefler: rclone var olan
     ///   öğeyi her arka uçta tam adıyla bulur, önceki sürümü saklar ve ad sunucudaki gibi kalır.
     private func startUploads(_ items: [URL], to remote: RemoteConnection, folder: String, existing: [RemoteEntry], choice: SameNameChoice,
-                              ignoringCase: Bool) {
+                              ignoringCase: Bool, session: BrowserSession?) {
         let server = RemoteNameIndex(existing, ignoringCase: ignoringCase)
         // Yeni ad ne sunucudaki adları ne bu yüklemedeki öğelerin kendi adlarını kullanır (büyük küçük harf ayrımsız).
         var taken = server.names.union(items.map(\.lastPathComponent))
@@ -360,24 +363,26 @@ extension AppModel {
             ))
             added += 1
         }
-        reportStarted(added: added, skipped: skipped, trashFailures: 0, upload: true, renamed: renamed)
+        reportStarted(added: added, skipped: skipped, trashFailures: 0, upload: true, renamed: renamed, session: session)
     }
 
     /// - Parameter renamed: Adını başka bir yükleme kullandığı için yeni adla yüklenen öğeler (madde 86): kullanıcı sayfada
     ///   sorulmadığı bu adı bildirimden öğrenir (satır da yeni adı gösterir).
-    private func reportStarted(added: Int, skipped: Int, trashFailures: Int, upload: Bool, renamed: [(old: String, new: String)] = []) {
+    /// - Parameter session: İşlemi yapan tarayıcı: balon orada gösterilir (madde 159).
+    private func reportStarted(added: Int, skipped: Int, trashFailures: Int, upload: Bool, renamed: [(old: String, new: String)] = [],
+                               session: BrowserSession?) {
         if trashFailures > 0 {
-            showToast(settings.t(.toastTrashFailed, trashFailures), systemImage: "exclamationmark.triangle")
+            showToast(settings.t(.toastTrashFailed, trashFailures), systemImage: "exclamationmark.triangle", in: session)
         } else if renamed.count == 1, let only = renamed.first {
             showToast(settings.t(.toastUploadRenamed, OpenSafety.visibleName(only.old), OpenSafety.visibleName(only.new)),
-                      systemImage: "doc.on.doc")
+                      systemImage: "doc.on.doc", in: session)
         } else if renamed.count > 1 {
-            showToast(settings.t(.toastUploadRenamedMany, renamed.count), systemImage: "doc.on.doc")
+            showToast(settings.t(.toastUploadRenamedMany, renamed.count), systemImage: "doc.on.doc", in: session)
         } else if added > 0 {
             showToast(settings.t(upload ? .toastUploadAdded : .toastAdded, added),
-                      systemImage: upload ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
+                      systemImage: upload ? "arrow.up.circle.fill" : "arrow.down.circle.fill", in: session)
         } else if skipped > 0 {
-            showToast(settings.t(.toastSkipped, skipped), systemImage: "forward")
+            showToast(settings.t(.toastSkipped, skipped), systemImage: "forward", in: session)
         }
         if added > 0 { Task { await refresh() } }
     }

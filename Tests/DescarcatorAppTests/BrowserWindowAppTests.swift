@@ -97,6 +97,72 @@ extension AppModelTests {
         #expect(Self.text(serverB.appendingPathComponent("B/rapor.txt")) == "b" && Self.contents(serverB.appendingPathComponent("B")).count == 4)
     }
 
+    /// Madde 160 ve 159: ana pencere ve iki tarayıcı penceresi (A, B) "yerel"in aynı klasörünü gösterir. B'de ad değiştirme,
+    /// yeni klasör, yeni dosya, silme ve çoğaltma A'nın ve ana pencerenin listesini de yeniler; B'nin çoğaltmasının balonu
+    /// B'de çıkar (A'da ve ana pencerede değil) ve süresi bitince kalkar; ana penceredeki çoğaltma ana pencerenin balonunu
+    /// kullanır ve B'yi de yeniler; kapanan pencerenin balonu silinir, kapandıktan sonra gelen balon ana pencerede gösterilir.
+    @Test func browserWindowsOnOneFolderReloadTogetherAndToastWhereTheyActed() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let settings = model.settings
+        await model.launch()
+        let server = try await Self.localServer(fixture, files: ["A/rapor.txt": "r", "A/not.txt": "n"], name: "yerel")
+        let main = model.mainBrowser
+        #expect(await Self.browse(model, "yerel", path: "A") { main.browser?.entries.count == 2 })
+        let a = model.openBrowserWindow("yerel", path: "A")
+        let b = model.openBrowserWindow("yerel", path: "A")
+        func names(_ session: BrowserSession) -> Set<String> { Set(session.browser?.entries.map(\.name) ?? []) }
+        func allShow(_ expected: Set<String>) -> Bool {
+            [main, a, b].allSatisfy { names($0) == expected && $0.browser?.isLoading == false }
+        }
+        #expect(await waitUntil(model, timeout: 15) { allShow(["rapor.txt", "not.txt"]) })
+        var mainToasts: [String] = []
+        model.toastObserver = { mainToasts.append($0.message) }
+
+        // Ad değiştirme, yeni klasör ve yeni dosya B'de: A ve ana pencere de gösterir.
+        model.rename(try #require(b.browser?.entries.first { $0.name == "rapor.txt" }), to: "rapor-2026.txt", in: b)
+        #expect(await waitUntil(model, timeout: 15) { allShow(["rapor-2026.txt", "not.txt"]) })
+        model.makeFolder(named: "Arsiv", in: b)
+        #expect(await waitUntil(model, timeout: 15) { allShow(["rapor-2026.txt", "not.txt", "Arsiv"]) })
+        await model.makeFile(named: "bos.txt", in: b)
+        #expect(await waitUntil(model, timeout: 15) { allShow(["rapor-2026.txt", "not.txt", "Arsiv", "bos.txt"]) })
+        // Silme B'de (onay B'nin uyarısında).
+        model.requestDeleteRemote([try #require(b.browser?.entries.first { $0.name == "not.txt" })], in: b)
+        let confirm = try #require(b.alert?.action)
+        #expect(model.alert == nil && a.alert == nil)
+        b.alert = nil
+        confirm()
+        #expect(await waitUntil(model, timeout: 15) { allShow(["rapor-2026.txt", "Arsiv", "bos.txt"]) })
+        #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent("A/not.txt").path))
+
+        // Çoğaltma B'de: balon B'de, A'da ve ana pencerede değil; süresi bitince kalkar.
+        let duplicated = settings.t(.toastDuplicated, 1)
+        let firstCopy = UniqueName.copyName(of: "bos.txt", word: settings.t(.copyWord), taken: ["rapor-2026.txt", "Arsiv", "bos.txt"])
+        model.duplicate([try #require(b.browser?.entries.first { $0.name == "bos.txt" })], in: b)
+        #expect(await waitUntil(model, timeout: 15) { b.toast?.message == duplicated })
+        #expect(a.toast == nil && model.toast?.message != duplicated && !mainToasts.contains(duplicated))
+        #expect(await waitUntil(model, timeout: 15) { allShow(["rapor-2026.txt", "Arsiv", "bos.txt", firstCopy]) })
+        #expect(await waitUntil(model, timeout: 10) { b.toast == nil })
+
+        // Ana penceredeki çoğaltma ana pencerenin balonunu kullanır; A ve B de yenilenir.
+        let secondCopy = UniqueName.copyName(of: "rapor-2026.txt", word: settings.t(.copyWord), taken: names(main))
+        model.duplicate([try #require(main.browser?.entries.first { $0.name == "rapor-2026.txt" })])
+        #expect(await waitUntil(model, timeout: 15) { model.toast?.message == duplicated })
+        #expect(mainToasts.contains(duplicated) && a.toast == nil && b.toast == nil)
+        #expect(await waitUntil(model, timeout: 15) { allShow(["rapor-2026.txt", "Arsiv", "bos.txt", firstCopy, secondCopy]) })
+
+        // Kapanan pencerenin balonu silinir; kapandıktan sonra biten işin balonu ana pencerede gösterilir.
+        model.showToast(duplicated, systemImage: "plus.square.on.square", in: b)
+        #expect(b.toast != nil)
+        model.closeBrowserWindow(b.id)
+        #expect(b.toast == nil)
+        model.toast = nil
+        model.showToast(duplicated, systemImage: "plus.square.on.square", in: b)
+        #expect(b.toast == nil && model.toast?.message == duplicated)
+        model.closeBrowserWindow(a.id)
+    }
+
     /// Açılışta yalnızca ana pencerenin tarayıcısı geri gelir (madde 41): tarayıcı penceresinde gezinmek son bağlantıyı
     /// değiştirmez (geçmişe yazılır) ve pencereler geri yüklenmez.
     @Test func workspaceRestoreKeepsOnlyTheMainBrowser() async throws {
@@ -151,10 +217,36 @@ extension WindowLayoutHarness {
         case noConnection
         /// Bağlantısı kesildi: Bağlan düğmesi.
         case disconnected
+        /// Pencerenin kendi bildirim balonu (madde 159), uzun adlarla.
+        case filesWithToast
+    }
+
+    /// Pencere içeriğinin çizimi.
+    static func contentPixels(_ window: NSWindow) -> NSBitmapImageRep? {
+        guard let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        return rep
+    }
+
+    /// İki çizimde farklı olan piksellerin sınırları (piksel; satır 0 üstte). Fark yoksa ya da biçimler ayrıysa nil.
+    static func changedArea(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> (minX: Int, minY: Int, maxX: Int, maxY: Int)? {
+        guard a.pixelsWide == b.pixelsWide, a.pixelsHigh == b.pixelsHigh, a.bytesPerRow == b.bytesPerRow, a.bitsPerPixel == b.bitsPerPixel,
+              !a.isPlanar, !b.isPlanar, a.bitsPerPixel % 8 == 0, let pa = a.bitmapData, let pb = b.bitmapData else { return nil }
+        let bytes = a.bitsPerPixel / 8
+        var box: (minX: Int, minY: Int, maxX: Int, maxY: Int)?
+        for y in 0..<a.pixelsHigh {
+            let row = y * a.bytesPerRow
+            guard memcmp(pa + row, pb + row, a.pixelsWide * bytes) != 0 else { continue }
+            for x in 0..<a.pixelsWide where memcmp(pa + row + x * bytes, pb + row + x * bytes, bytes) != 0 {
+                box = (min(box?.minX ?? x, x), min(box?.minY ?? y, y), max(box?.maxX ?? x, x), max(box?.maxY ?? y, y))
+            }
+        }
+        return box
     }
 
     /// - Returns: 0 başarı; 2 ayarlar açılamadı; 5 tarayıcı tablosu yok; 20 pencere istenen boyutta kalmadı; 22 Ayrıntılar
-    ///   görünmüyor ya da sınırlarının dışında.
+    ///   görünmüyor ya da sınırlarının dışında; 23 bildirim balonu çizilmedi; 24 balon pencerenin bir kenarına değiyor (kırpılmış)
+    ///   ya da alt yarıda değil.
     static func runBrowserWindow(language: String, state: BrowserWindowCase) -> Int32 {
         guard let store = try? TestDefaults("DescarcatorLayout") else { return 2 }
         let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
@@ -185,6 +277,9 @@ extension WindowLayoutHarness {
             break
         case .disconnected:
             session.disconnectedRemote = remote.name
+        case .filesWithToast:
+            session.browser = RemoteBrowserState(remote: remote, path: longFolder, entries: entries)
+            session.toast = Toast(message: settings.t(.toastUploadRenamed, entries[3].name, entries[4].name), systemImage: "doc.on.doc")
         }
         _ = NSApplication.shared
         let controller = NSHostingController(rootView: BrowserWindowContent(session: session).environment(model).environment(settings)
@@ -204,6 +299,20 @@ extension WindowLayoutHarness {
             guard Int(window.frame.width) == width, Int(window.frame.height) == height else {
                 FileHandle.standardError.write(Data("window \(window.frame.size) != \(width)×\(height)\n".utf8))
                 return 20
+            }
+            // Balon (madde 159): balonsuz ve balonlu çizimin farkı balondur; pencerenin içinde, alt yarıda ve kenarlara
+            // değmeden (kırpılmadan) çizilmeli. En dar ve en geniş boyutta denenir (geçiş animasyonu beklenir).
+            if state == .filesWithToast, width == 640 || width == 1400, let toast = session.toast {
+                session.toast = nil
+                for _ in 0..<3 { settle(window) }
+                guard let without = contentPixels(window) else { return 23 }
+                session.toast = toast
+                for _ in 0..<3 { settle(window) }
+                guard let with = contentPixels(window), let area = changedArea(without, with) else { return 23 }
+                guard area.minX > 0, area.maxX < with.pixelsWide - 1, area.minY > with.pixelsHigh / 2, area.maxY < with.pixelsHigh - 1 else {
+                    FileHandle.standardError.write(Data("toast area \(area) in \(with.pixelsWide)×\(with.pixelsHigh)\n".utf8))
+                    return 24
+                }
             }
             guard state == .filesWithInspector else { continue }
             guard let content = window.contentView,

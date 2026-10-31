@@ -43,6 +43,17 @@ struct BrowserWindowContent: View {
                     .inspectorColumnWidth(min: MainWindowLayout.inspector.min, ideal: MainWindowLayout.inspector.ideal,
                                           max: MainWindowLayout.inspector.max)
             }
+            // Bu pencerenin işlemlerinin bildirim balonu (madde 159), ana penceredekiyle aynı görünüm ve süre.
+            .overlay(alignment: .bottom) {
+                if let toast = session.toast {
+                    ToastView(toast: toast)
+                        .padding(.bottom, 44)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("descarcator.browserWindow.toast")
+                }
+            }
+            .animation(.spring(duration: 0.35), value: session.toast)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) { BrowserConnectionMenu(session: session) }
             }

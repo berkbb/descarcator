@@ -26,10 +26,20 @@ extension AppModel {
     }
 
     /// Bu bağlantıyı (ve verilirse bu klasörü) gösteren her tarayıcıyı yeniden listeler.
-    func reloadSessions(showing remote: String, folder: String? = nil) async {
-        for session in browserSessions where session.browser?.remote.name == remote {
+    /// - Parameter except: Kendini zaten yeniden listeleyen (işlemi yapan) tarayıcı.
+    func reloadSessions(showing remote: String, folder: String? = nil, except: BrowserSession? = nil) async {
+        for session in browserSessions where session.browser?.remote.name == remote && session !== except {
             if let folder, session.browser?.path != RemotePath.normalized(folder) { continue }
             await reloadBrowser(in: session)
+        }
+    }
+
+    /// Ad değiştirme, silme, çoğaltma, yeni klasör ve yeni dosyadan sonra (madde 160): işlemi yapan tarayıcı ve bu
+    /// bağlantının değişen klasörlerinden birini gösteren öbür tarayıcılar (ana pencere ya da başka pencereler) yeniden listelenir.
+    func reloadAfterChange(in session: BrowserSession, remote: String, folders: some Sequence<String>) async {
+        await reloadBrowser(in: session)
+        for folder in Set(folders.map(RemotePath.normalized)) {
+            await reloadSessions(showing: remote, folder: folder, except: session)
         }
     }
 
@@ -75,6 +85,9 @@ extension AppModel {
         session.newFolderPrompt = false
         session.newFilePrompt = false
         session.alert = nil
+        session.toastTask?.cancel()
+        session.toastTask = nil
+        session.toast = nil
         session.renamingEntry = nil
         appLog.info(.app, "Browser window closed (\(browserWindows.count) open)")
         Task { await updateSessions() }
