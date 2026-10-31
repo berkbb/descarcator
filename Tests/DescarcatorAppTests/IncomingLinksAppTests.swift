@@ -193,6 +193,65 @@ import Testing
         #expect(!AppModel.fillsAddLinksWhenOpened(try #require(URL(string: BrowserLinkRequest.address(for: ["https://example.com/a.iso"])))))
     }
 
+    /// Madde 147: `xt`'siz bir magnet bağlantısı (`magnet:?dn=ad`; tarayıcı onu magnet işleyicisi olarak Descarcator'a verir)
+    /// `application(_:open:)`'ın kendisinden (testin modeliyle kurulan uygulama temsilcisi) geldiğinde açık Bağlantı Ekle
+    /// sayfasının yerine geçmez: diğer adresler gibi `IncomingLinks`'ten geçer, alınmaz ve sayılır; tek başınaysa yalnızca kısa
+    /// bir bildirim görünür (sayfa yoksa da açılmaz). Geçerli magnet eskisi gibi ekleme penceresine gider (ayar açık). Pencereye
+    /// bırakılan desteklenmeyen bir adres açık sayfaya eklenir; sayfa yoksa eskisi gibi kendi sayfasını açar.
+    @Test func anInvalidMagnetNeverReplacesTheAddLinksSheet() throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let delegate = AppDelegate()
+        delegate.currentModel = { model }
+        delegate.currentSettings = { setup.settings }
+        func open(_ texts: [String]) throws {
+            delegate.application(NSApplication.shared, open: try texts.map { try #require(URL(string: $0)) })
+        }
+        let refused = setup.settings.t(.toastOpenedLinksRefused)
+
+        // Sayfa yokken: yalnızca bildirim; sayfa açılmaz, adres metin olarak düşmez.
+        try open(["magnet:?dn=sadece-ad"])
+        #expect(model.toast?.message == refused)
+        #expect(model.addLinksRequest == nil && model.addTorrentRequest == nil)
+
+        // Alınan bir bağlantı ve yazılan bir satırla açık sayfa kalır; magnet alınmaz, yalnızca bildirim.
+        model.toast = nil
+        try open(["https://example.com/a.iso"])
+        let request = try #require(model.addLinksRequest)
+        request.draft.text += "\nhttps://typed.example/b.dmg"
+        let typed = request.text
+        try open(["magnet:?dn=sadece-ad"])
+        #expect(model.addLinksRequest?.id == request.id && model.addLinksRequest?.text == typed)
+        #expect(model.toast?.message == refused && request.draft.leftOut == 0)
+
+        // Başka bir bağlantıyla birlikte: o eklenir, magnet alınmayan olarak sayılır.
+        model.toast = nil
+        try open(["magnet:?dn=yine-ad", "https://example.org/c.zip"])
+        let filled = typed + "\nhttps://example.org/c.zip"
+        #expect(model.addLinksRequest?.id == request.id && model.addLinksRequest?.text == filled)
+        #expect(request.draft.leftOut == 1 && model.toast == nil)
+
+        // Geçerli magnet eskisi gibi: ekleme penceresi (ayar açık); Bağlantı Ekle sayfası değişmez.
+        #expect(setup.settings.showAddTorrentWindow)
+        let valid = "magnet:?xt=urn:btih:\(String(repeating: "ab", count: 20))&dn=Film"
+        try open([valid])
+        #expect(model.addTorrentRequest?.items.map(\.displayName) == ["Film"])
+        #expect(model.addLinksRequest?.id == request.id && model.addLinksRequest?.text == filled)
+        #expect(AppModel.fillsAddLinksWhenOpened(try #require(URL(string: "magnet:?dn=sadece-ad"))))
+        #expect(!AppModel.fillsAddLinksWhenOpened(try #require(URL(string: valid))))
+
+        // Pencereye bırakılan desteklenmeyen adres (kullanıcının kendi eylemi): açık sayfaya eklenir, yerine geçmez.
+        let dropped = try #require(URL(string: "sftp://example.net/d.bin"))
+        model.handleDrop([dropped])
+        #expect(model.addLinksRequest?.id == request.id && model.addLinksRequest?.text == filled + "\nsftp://example.net/d.bin")
+        // Sayfa yokken eskisi gibi kendi sayfasını açar: kullanıcı neyin anlaşılmadığını görür.
+        model.addLinksRequest = nil
+        model.handleDrop([dropped])
+        #expect(model.addLinksRequest?.text == "sftp://example.net/d.bin" && model.addLinksRequest?.id != request.id)
+        #expect(model.transfers.isEmpty && model.records.isEmpty, "hiçbir şey eklenmez")
+    }
+
     /// Açılış bitmeden gelenler (hizmet uygulamayı başlattığında) bekler ve birleşir; açılışın sonunda tek bir sayfa açılır.
     /// Sayfa kapandıktan sonra gelen yeni bir sayfa açar; çıkış sürerken hiçbir şey açılmaz.
     @Test func linksWaitForTheLaunchAndCoalesce() throws {

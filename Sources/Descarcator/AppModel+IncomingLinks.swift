@@ -92,9 +92,9 @@ extension AppModel {
     }
 
     /// `application(_:open:)`'ın tek girişi (madde 140): Finder'ın, tarayıcının ya da başka bir uygulamanın Descarcator'a
-    /// açtırdıkları. Dosyalar (Finder'dan açılan .torrent ve .metalink), `magnet:` bağlantıları (uygulamanın üstlendiği şema;
-    /// ekleme penceresi ayarı sorulup sorulmayacağını seçer) ve `descarcator:` adresleri eskisi gibi `open`'a gider. Geri
-    /// kalan her adres (http, https, ftp; uzak .torrent ve .metalink adresleri dahil) Hizmetler menüsünden ve tarayıcı
+    /// açtırdıkları. Dosyalar (Finder'dan açılan .torrent ve .metalink), geçerli `magnet:` bağlantıları (uygulamanın üstlendiği
+    /// şema; ekleme penceresi ayarı sorulup sorulmayacağını seçer) ve `descarcator:` adresleri eskisi gibi `open`'a gider. Geri
+    /// kalan her adres (http, https, ftp; uzak .torrent ve .metalink adresleri, `xt`'siz magnet dahil) Hizmetler menüsünden ve tarayıcı
     /// eklentisinden gelenler gibi `IncomingLinks`'ten geçer ve yalnızca Bağlantı Ekle sayfasını doldurur: uygulama bu şemaları
     /// üstlenmez, onları yalnızca Descarcator'ı adıyla seçen bir uygulama açabilir (`open -a Descarcator https://…`,
     /// `NSWorkspace.open(_:withApplicationAt:configuration:)`), kullanıcı Ekle'ye basana kadar hiçbir şey eklenmez, başlatılmaz
@@ -115,11 +115,13 @@ extension AppModel {
         receiveLinks(batch, from: .openedByAnotherApp)
     }
 
-    /// Başka bir uygulamanın açtırdığı adres yalnızca Bağlantı Ekle sayfasını doldurur mu: dosya, `magnet:` ya da
-    /// `descarcator:` değilse evet.
+    /// Başka bir uygulamanın açtırdığı adres yalnızca Bağlantı Ekle sayfasını doldurur mu: dosya, `descarcator:` ya da geçerli
+    /// bir magnet bağlantısı değilse evet. `xt`'siz bir magnet (`magnet:?dn=ad`; madde 147) diğer adresler gibi
+    /// `IncomingLinks`'ten geçer, orada alınmaz ve sayılır: `open` onu sayfanın metni yapardı ve açık bir sayfanın yerine geçerdi.
     static func fillsAddLinksWhenOpened(_ url: URL) -> Bool {
         guard !url.isFileURL, !BrowserLinkRequest.isBrowserLink(url) else { return false }
-        return url.scheme?.lowercased() != "magnet"
+        guard url.scheme?.lowercased() == "magnet" else { return true }
+        return LinkClassifier.classify(url.absoluteString)?.kind != .magnet
     }
 
     /// Tarayıcı eklentisinin adresi (`descarcator://add?url=…`): geçersiz ya da hiçbir bağlantısı alınmayan adreste hiçbir
