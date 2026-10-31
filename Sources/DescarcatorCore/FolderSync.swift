@@ -233,6 +233,12 @@ public struct SyncRun: Codable, Equatable, Sendable {
     /// FAT zamanları 2 saniyeye, exFAT 10 ms'ye yuvarlar; pay olmadan her çalışma dosyaları yeniden okuyup zamanlarını
     /// yeniden yazmaya çalışır (ortak özeti olmayan sunucularda yeniden kopyalar). Eski kayıtlarda nil.
     public var modifyWindow: String?
+    /// rclone işi başlamışken yerel klasörün diski gitti (madde 210). rclone v1.75.2'de yarıda kalan bisync (uygulamanın
+    /// `job/stop`'u da diskin zorla çıkarılması da) "Bisync critical error … Must run --resync to recover" ile biter ve
+    /// liste dosyalarını `.lst-err` yapar; disk gelince aynı çalışma "cannot find prior Path1 or Path2 listings" ile hemen
+    /// (hiçbir dosyaya dokunmadan) biter. Kilit kalmaz. O zaman çalışma kendiliğinden `--resync` yapmaz: çift kullanıcının
+    /// karşılaştırmasını bekler ve hata bunu açıklar. Eski kayıtlarda nil.
+    public var interruptedByDisk: Bool?
 
     /// FAT ve exFAT disklerinde kullanılan pay (Copiator rsync'e `--modify-window=1` verir).
     public static let fatModifyWindow = "2s"

@@ -84,16 +84,19 @@ extension AppModel {
                 continue
             }
             guard record.status.isActive else { continue }
+            let wait: DiskWait
             switch state {
             case .missing(let volume):
-                await enterDiskWait(id, DiskWait(reason: .diskMissing, volume: volume, since: clock()), engineStatus: record.status)
+                wait = DiskWait(reason: .diskMissing, volume: volume, since: clock())
             case .mounted(let volume) where pair.recordedVolume.map({ DiskVolumes.kernelPath($0.mountPath) != DiskVolumes.kernelPath(volume.mountPath) }) == true:
                 // Disk başka bir noktada yeniden takıldı: eski yol yok; çalışma bekler ve bir sonraki yenilemede yeni yolda sürer.
-                await enterDiskWait(id, DiskWait(reason: .diskMissing, volume: pair.recordedVolume ?? volume, since: clock()),
-                                    engineStatus: record.status)
+                wait = DiskWait(reason: .diskMissing, volume: pair.recordedVolume ?? volume, since: clock())
             default:
-                break
+                continue
             }
+            // rclone işi başlamışsa çalışma yarıda kalır (madde 210): iki yönlüde rclone sonra yeni bir karşılaştırma ister.
+            if record.rclone?.jobID != nil { records[id]?.rclone?.sync?.interruptedByDisk = true }
+            await enterDiskWait(id, wait, engineStatus: record.status)
         }
         return resumed
     }

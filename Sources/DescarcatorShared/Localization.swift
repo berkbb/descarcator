@@ -302,8 +302,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case syncPlanRemoveLocal, syncPlanConflict, syncPlanTruncated, syncSave, syncStartBaseline, syncErrorNoLocal
     case syncErrorFolderNotAllowed, syncErrorNoConnection, syncErrorPathTooLong, syncErrorDiskMissing
     case syncErrorEngineBusy, syncErrorTooManyDeletes, syncErrorMarkerMissing, syncErrorNeedsBaseline, syncErrorLocked
-    case syncErrorRunning, syncRemoveTitle, syncRemoveMessage, syncRemoveButton, syncTrashTitle, syncTrashMessage
-    case syncTrashButton, syncNoBackups, syncSummaryFormat, notifySyncedTitle
+    case syncErrorDiskInterrupted, syncErrorRunning, syncRemoveTitle, syncRemoveMessage, syncRemoveButton
+    case syncTrashTitle, syncTrashMessage, syncTrashButton, syncNoBackups, syncSummaryFormat, notifySyncedTitle
     // Tarayıcı: geçmiş
     case menuGo, browserBack, browserForward
     // Alternatif hız (madde 14)

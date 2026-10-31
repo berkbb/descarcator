@@ -92,6 +92,106 @@ extension AppModelTests {
         #expect(await waitUntil(model, timeout: 10) { DownloadQuarantine.value(of: movedLocal.appendingPathComponent("b.bin")) != nil })
     }
 
+    /// Madde 210: iki yönlü çalışmanın diski yarıda gider (uygulama rclone işini durdurur, gerçek bir disk kalıbında
+    /// ölçüldüğü gibi) ve geri gelir. rclone v1.75.2 aynı çalışmayı sürdüremez ("cannot find prior Path1 or Path2
+    /// listings"): çalışma kendiliğinden `--resync` yapmadan açıklayıcı bir hatayla biter, çift karşılaştırma bekler.
+    /// Hiçbir dosya silinmez ya da üzerine yazılmaz; kullanıcının karşılaştırması ve onayıyla iki taraf eşitlenir.
+    @Test func aTwoWayRunWhoseDiskLeavesHalfWayAsksForACompareAndLosesNothing() async throws {
+        let fixture = try Self.shortFixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let probe = FakeDiskProbe()
+        let disk = try Self.syncDisk(fixture, probe, uuid: "DESCSYNC-UUID-210")
+        await model.launch()
+        let server = try await Self.localServer(fixture, files: [:])
+        let site = server.appendingPathComponent("site", isDirectory: true)
+        let local = disk.appendingPathComponent("Site", isDirectory: true)
+        try Self.write("yerel a", to: local.appendingPathComponent("a.txt"))
+        try Self.write("yalnız yerel", to: local.appendingPathComponent("keep-local.txt"))
+        try Self.write("yalnız sunucu", to: site.appendingPathComponent("keep-remote.txt"))
+        model.beginSyncPair(remote: "yerel", path: "site")
+        model.updateSyncDraft {
+            $0.localPath = local.path
+            $0.mode = .twoWay
+        }
+        _ = try #require(await Self.compare(model))
+        model.saveSyncDraft(runNow: true)
+        let id = try #require(model.syncPairs.first?.id)
+        #expect(await waitUntil(model, timeout: 60) { Self.syncRun(model)?.status == .completed }, "\(Self.syncRun(model)?.errorMessage ?? "")")
+        #expect(model.syncPair(id)?.isReady == true && model.syncPair(id)?.volume?.uuid == "DESCSYNC-UUID-210")
+
+        // Her yönde 12 × 512 KiB (rclone'un kovası boştayken 4 MiB'ı hızlı geçirir) ve yerelde değişen bir dosya.
+        func payload(_ index: Int, _ salt: Int) -> Data { Data((0..<524_288).map { UInt8(truncatingIfNeeded: $0 &* (2 * index + 3) &+ salt) }) }
+        var expected: [String: Data] = ["a.txt": Data("yerel a, değişti".utf8), "keep-local.txt": Data("yalnız yerel".utf8),
+                                        "keep-remote.txt": Data("yalnız sunucu".utf8)]
+        for index in 0..<12 {
+            expected["up-\(index).bin"] = payload(index, 1)
+            expected["down-\(index).bin"] = payload(index, 2)
+            try payload(index, 1).write(to: local.appendingPathComponent("up-\(index).bin"))
+            try payload(index, 2).write(to: site.appendingPathComponent("down-\(index).bin"))
+        }
+        try Self.write("yerel a, değişti", to: local.appendingPathComponent("a.txt"))
+        fixture.settings.downloadLimitKB = 300
+        fixture.settings.uploadLimitKB = 300
+        model.applyEngineSettings()
+        model.syncNow(id)
+        #expect(await waitUntil(model, timeout: 30) {
+            Self.syncRunCount(model) == 2 && Self.syncRun(model).map { $0.rclone?.jobID != nil && $0.completedBytes > 0 } == true
+        })
+        let run = try #require(Self.syncRun(model))
+        #expect(run.status.isActive, "the run is still moving data when its disk leaves")
+
+        probe.eject(disk.path)
+        #expect(await waitUntil(model, timeout: 15) { model.records[run.id]?.status == .waitingForDisk })
+        #expect(model.records[run.id]?.rclone?.jobID == nil && model.records[run.id]?.rclone?.sync?.interruptedByDisk == true)
+        #expect(model.syncStatusText(try #require(model.syncPair(id))) == fixture.settings.t(.diskWaitMissing, "Sync USB"))
+        fixture.settings.downloadLimitKB = 0
+        fixture.settings.uploadLimitKB = 0
+        model.applyEngineSettings()
+
+        probe.attach(disk.path, name: "Sync USB", uuid: "DESCSYNC-UUID-210")
+        #expect(await waitUntil(model, timeout: 60) { model.records[run.id]?.status.isFinished == true })
+        let message = fixture.settings.t(.syncErrorDiskInterrupted)
+        #expect(model.records[run.id]?.status == .failed && model.records[run.id]?.errorMessage == message,
+                "\(String(describing: model.records[run.id]?.status)) \(model.records[run.id]?.errorMessage ?? "")")
+        let pair = try #require(model.syncPair(id))
+        #expect(pair.lastError == message && !pair.isReady && pair.needsBaseline, "the pair waits for the user's Compare")
+        for _ in 0..<3 { await model.refresh() }
+        #expect(Self.syncRunCount(model) == 2, "no --resync runs by itself")
+        let workFiles = (try? FileManager.default.contentsOfDirectory(atPath: model.syncWorkDirectory.path)) ?? []
+        #expect(!workFiles.contains { $0.hasSuffix(".lck") }, "bisync leaves no lock behind: \(workFiles)")
+        // Hiçbir dosya silinmedi ya da üzerine yazılmadı: her taraf kendi dosyalarını tutar, gelenler kaynağıyla aynıdır.
+        for side in [local, site] {
+            for name in Self.files(side) where !name.hasPrefix(FolderSync.backupFolderName) && name != FolderSync.markerName {
+                #expect(!name.hasSuffix(".partial"), "\(name) is a leftover")
+                if name == "a.txt", side == site { continue }
+                #expect(try Data(contentsOf: side.appendingPathComponent(name)) == expected[name], "\(side.lastPathComponent)/\(name)")
+            }
+        }
+        for name in expected.keys where name.hasPrefix("up-") || name == "keep-local.txt" || name == "a.txt" {
+            #expect(FileManager.default.fileExists(atPath: local.appendingPathComponent(name).path), "local \(name)")
+        }
+        for name in expected.keys where name.hasPrefix("down-") || name == "keep-remote.txt" {
+            #expect(FileManager.default.fileExists(atPath: site.appendingPathComponent(name).path), "server \(name)")
+        }
+        #expect([Data("yerel a".utf8), expected["a.txt"]].contains(try Data(contentsOf: site.appendingPathComponent("a.txt"))))
+
+        // Kullanıcının karşılaştırması (yeni taban çizgisi, hiçbir şey kaldırılmaz) ve onayı: iki taraf eşitlenir.
+        model.beginEditSyncPair(id)
+        let plan = try #require(await Self.compare(model))
+        #expect(plan.count(.removeLocal) == 0 && plan.count(.removeRemote) == 0)
+        model.saveSyncDraft(runNow: true)
+        #expect(await waitUntil(model, timeout: 60) { Self.syncRunCount(model) == 3 && Self.syncRun(model)?.status == .completed },
+                "\(Self.syncRun(model)?.errorMessage ?? "")")
+        #expect(model.syncPair(id)?.isReady == true && model.syncPair(id)?.lastError == nil)
+        for side in [local, site] {
+            for (name, data) in expected { #expect(try Data(contentsOf: side.appendingPathComponent(name)) == data, "\(side.lastPathComponent)/\(name)") }
+        }
+        let backups = site.appendingPathComponent(FolderSync.backupFolderName)
+        let replaced = Self.files(backups).filter { $0.hasSuffix("/a.txt") }
+        #expect(replaced.count == 1 && Self.text(backups.appendingPathComponent(replaced.first ?? "")) == "yerel a", "the server's old a.txt is kept")
+    }
+
     /// "Bu disk takılınca eşitle": açılışta zaten takılı olan disk çalışma başlatmaz; disk çıkarılıp yeniden takılınca
     /// çift bir kez çalışır (sunucudaki yeni dosya gelir), sonraki yenilemelerde yeniden çalışmaz.
     @Test func theRunOnConnectOptionSyncsAPairOnceWhenItsDiskIsConnected() async throws {

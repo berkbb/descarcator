@@ -270,6 +270,7 @@ extension AppModel {
         // Disk çalışırken çıkarıldı (madde 99): hata değil bekleme; disk gelince çalışma yeniden sıraya girer (klasörün
         // önceki hâli saklı kalır: bu denemede gelen dosyalar da bitince karantinaya alınır).
         if !status.success, let pair = syncPair(run.pairID), let wait = syncDiskWait(pair) {
+            records[id]?.rclone?.sync?.interruptedByDisk = true
             markWaiting(id, wait)
             return
         }
@@ -299,7 +300,15 @@ extension AppModel {
             // Geçmiş (madde 72): eşitlemenin her çalışması bir kayıttır.
             if let finished = records[id] { recordHistory(finished, result: .completed) }
         } else {
-            let message = syncErrorMessage(SyncRunError(message: status.error ?? "", output: output), pair: syncPair(run.pairID))
+            // Diski giden çalışma, disk gelince yeni bir karşılaştırma ister (madde 210; ölçüldü): `--resync` kendiliğinden
+            // yapılmaz (yerel taraf kazanır, sunucuda o arada değişen dosya geri alınırdı); çift karşılaştırmayı bekler.
+            let interrupted = failure == .needsBaseline && run.interruptedByDisk == true
+            let message = interrupted ? settings.t(.syncErrorDiskInterrupted)
+                : syncErrorMessage(SyncRunError(message: status.error ?? "", output: output), pair: syncPair(run.pairID))
+            if interrupted {
+                appLog.warning(.transfer, "Folder sync: the two-way run was interrupted by its disk and rclone needs a new comparison; nothing runs until the folders are compared again",
+                               detail: "pair: \(run.pairID.uuidString)")
+            }
             records[id]?.status = .failed
             records[id]?.errorMessage = message
             updatePair(run.pairID) { pair in

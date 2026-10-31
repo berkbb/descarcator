@@ -970,6 +970,7 @@
 "syncErrorMarkerMissing" = "The sync stopped: the “.descarcator-sync” marker file is missing on one side; the folder may be empty or wrong. Nothing was changed. If the folders are right, compare them and set the baseline again.";
 "syncErrorNeedsBaseline" = "The two-way sync has to be set up again: compare the folders and confirm a new baseline.";
 "syncErrorLocked" = "Another sync of these folders is running or was interrupted. The lock expires within two minutes; try again then.";
+"syncErrorDiskInterrupted" = "The disk was disconnected during the two-way sync, so rclone needs a new comparison before it syncs again. Nothing is synced automatically: compare the folders, check the plan and confirm it.";
 "syncErrorRunning" = "This sync is already running.";
 "syncRemoveTitle" = "Remove the sync “%@”?";
 "syncRemoveMessage" = "Files are not touched. Backups on the Mac stay in Descarcator's backup folder, those on the server in the “.descarcator-sync-backups” folder.";
