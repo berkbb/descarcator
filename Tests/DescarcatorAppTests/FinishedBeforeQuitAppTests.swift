@@ -210,7 +210,8 @@ extension AppModelTests {
     /// yenileme döngüsü durdurulduktan sonra biter. Çıkış onu olağan yoldan bitirir (karantina çıkış bitmeden, tek bildirim,
     /// geçmiş); bitmiş iş durdurulup "kesildi" diye kaydedilmez, yeniden açılışta tamamlanmıştır ve hiçbir şey yinelenmez.
     @Test func aServerDownloadFinishedJustBeforeQuittingIsCompletedAtQuit() async throws {
-        let fixture = try Fixture()
+        // Kendi günlüğü: paylaşılan günlükte paralel testlerin "rclone job(s) stopped" satırları olur.
+        let fixture = try Fixture(appLog: AppLog(directory: nil))
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
