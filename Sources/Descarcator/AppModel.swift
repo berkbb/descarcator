@@ -528,8 +528,9 @@ final class AppModel {
     @ObservationIgnored var nameChecksInFlight: Set<TransferID> = []
     /// Ad denetiminden sonra başlatılan torrentlerin başlama denetimleri (madde 146; `confirmTorrentStart`).
     @ObservationIgnored var startConfirmations: [TransferID: Task<Void, Never>] = [:]
-    /// Testler: ad denetiminin `torrent-start`'ından hemen sonra, başlama denetimi kurulmadan önce çağrılır (madde 146).
-    @ObservationIgnored var afterNameCheckStart: ((TransferID) async -> Void)?
+    /// Testler: başlama denetiminin her bakışından sonra çağrılır; ikinci değer torrentin çalışır (denetleniyor, sırada ya da
+    /// çalışıyor) görülüp görülmediğidir (madde 146).
+    @ObservationIgnored var startLookObserver: ((TransferID, Bool) -> Void)?
     /// Verisi taşınan torrentler ("Verileri Taşı…", madde 15): taşıma bitene kadar yeniden taşınamaz.
     var movingTransfers: Set<TransferID> = []
     /// Torrent oluşturma penceresi (madde 5).

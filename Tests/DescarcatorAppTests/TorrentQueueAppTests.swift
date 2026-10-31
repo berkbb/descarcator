@@ -63,9 +63,10 @@ struct TorrentQueueAppTests {
     }
 
     /// Madde 146: "var olan veriyi kullan" ile eklenen torrent tam test koşularında ara sıra verisi tam, durmuş kaldı.
-    /// Ad denetiminin başlatmasından sonra gelen bir durdurma (test kancası: torrent gönderirken ertelenen `torrent-stop`)
-    /// onu durdurur; başlama denetimi torrenti yeniden başlatır ve uygulama günlüğüne adsız, özetsiz bir kayıt yazar.
-    /// Kullanıcının hemen duraklattığı torrent ise denetimin bütün süresi boyunca durmuş kalır.
+    /// Başlama denetimi torrenti çalışır gördükten sonra test onu durdurur: hemen (ilk çalışır bakıştan sonra) ve geç (sabit
+    /// bakışların sonuncusundan sonra, ~17,5 sn; denetim önceden burada biterdi). Denetim pencere boyunca baktığından ikisini de
+    /// yeniden başlatır, uygulama günlüğüne adsız, özetsiz bir kayıt yazar ve pencere bitince biter. Kullanıcının hemen
+    /// duraklattığı torrent ise durmuş kalır.
     @Test func aTorrentStoppedAfterItsStartIsStartedAgainButNeverAPausedOne() async throws {
         let log = AppLog(directory: nil)
         let fixture = try Fixture(appLog: log)
@@ -76,30 +77,39 @@ struct TorrentQueueAppTests {
         func status(_ id: TransferID) async -> Int? {
             try? await client.torrents(fields: ["hashString", "status"], hashes: [id.native]).first?["status"]?.int
         }
-
-        model.afterNameCheckStart = { id in
-            _ = await Self.eventually(timeout: 30) { await status(id) == 6 }
-            try? await client.stop([id.native])
-            _ = await Self.eventually(timeout: 10) { await status(id) == 0 }
-        }
-        try Self.payload.write(to: fixture.downloads.appendingPathComponent("film.bin"))
-        guard case .added(let id, .placed) = try await model.addTorrentChecked(.metainfo(makeTorrent(name: "film.bin", data: Self.payload)),
-                                                                                 to: fixture.downloads, starts: true, choice: .useExisting)
-        else { Issue.record("eklenemedi"); return }
-        #expect(await status(id) == 0, "kanca torrenti başlatmadan sonra durdurdu")
-        #expect(await waitUntil(model, timeout: 30) { model.transfer(id)?.status == .seeding })
-        #expect(await Self.eventually(timeout: 10) { await status(id) == 6 })
-        let restarts = log.entries.filter { $0.category == .torrent && $0.message.contains("starting it again") }
-        #expect(restarts.count == 1)
-        #expect(restarts.allSatisfy { !$0.message.contains("film") && !$0.message.contains(id.native) && $0.detail == nil })
-
-        // Kullanıcı duraklattı: denetim bir daha başlatmaz (bekleme denetimin bütün süresinden uzun).
-        model.afterNameCheckStart = nil
-        let other = Self.payload + Data("ikinci".utf8)
-        try other.write(to: fixture.downloads.appendingPathComponent("klip.bin"))
-        guard case .added(let paused, .placed) = try await model.addTorrentChecked(.metainfo(makeTorrent(name: "klip.bin", data: other)),
+        func restartCount() -> Int { log.entries.filter { $0.category == .torrent && $0.message.contains("starting it again") }.count }
+        // Denetimin torrenti çalışır gördüğü bakışlar: durdurma ancak denetim torrenti çalışır gördükten sonra gönderilir.
+        var runningLooks: [TransferID: Int] = [:]
+        model.startLookObserver = { id, running in if running { runningLooks[id, default: 0] += 1 } }
+        func add(_ name: String, _ data: Data) async throws -> TransferID? {
+            try data.write(to: fixture.downloads.appendingPathComponent(name))
+            guard case .added(let id, .placed) = try await model.addTorrentChecked(.metainfo(makeTorrent(name: name, data: data)),
                                                                                      to: fixture.downloads, starts: true, choice: .useExisting)
-        else { Issue.record("eklenemedi"); return }
+            else { Issue.record("eklenemedi: \(name)"); return nil }
+            return id
+        }
+        /// Denetim torrenti `looks` kez çalışır görünce durdurur; denetim onu yeniden başlatır. - Returns: Yeniden başlatmanın
+        /// görüldüğü an (gerçek andan biraz sonra).
+        func stopAfterRunningLooks(_ id: TransferID, _ looks: Int) async -> ContinuousClock.Instant {
+            #expect(await Self.eventually(timeout: 120) { runningLooks[id, default: 0] >= looks }, "denetim \(looks) kez çalışır görmedi")
+            let before = restartCount()
+            try? await client.stop([id.native])
+            #expect(await waitUntil(model, timeout: 30) { restartCount() == before + 1 }, "denetim yeniden başlatmadı")
+            let restarted = ContinuousClock.now
+            #expect(await waitUntil(model, timeout: 30) { model.transfer(id)?.status == .seeding })
+            #expect(await Self.eventually(timeout: 10) { await status(id) == 6 })
+            return restarted
+        }
+
+        guard let early = try await add("film.bin", Self.payload) else { return }
+        _ = await stopAfterRunningLooks(early, 1)
+        guard let late = try await add("klip.bin", Self.payload + Data("klip".utf8)) else { return }
+        let lateRestart = await stopAfterRunningLooks(late, AppModel.startConfirmationDelays.count)
+        #expect(model.startConfirmations[late] != nil, "yeniden başlatılan torrent çalışır görülse de denetim pencere boyunca sürer")
+
+        // Kullanıcı duraklattı: denetim bir daha başlatmaz (bekleme sabit bakışların toplamından uzun).
+        let other = Self.payload + Data("ikinci".utf8)
+        guard let paused = try await add("ses.bin", other) else { return }
         model.pause([paused])
         #expect(await waitUntil(model) { model.transfer(paused)?.status == .completed })
         let window = AppModel.startConfirmationDelays.reduce(Duration.seconds(2), +)
@@ -108,9 +118,21 @@ struct TorrentQueueAppTests {
         #expect(model.transfer(paused)?.status == .completed)
         #expect(await status(paused) == 0)
         #expect(model.startConfirmations[paused] == nil)
-        // Yeniden başlatılan torrent çalışır görüldü: denetim sabit bakışlardan sonra biter, 60 sn'lik sınıra dek sürmez.
-        #expect(await Self.eventually(timeout: 10) { model.startConfirmations[id] == nil })
-        #expect(log.entries.filter { $0.category == .torrent && $0.message.contains("starting it again") }.count == 1)
+
+        // Pencere son başlatmadan `startConfirmationCap` sonra biter; o süre içinde başka yeniden başlatma olmaz.
+        let end = lateRestart + AppModel.startConfirmationCap + AppModel.startConfirmationInterval + .seconds(10)
+        let remaining = Double((end - ContinuousClock.now).components.seconds)
+        #expect(await Self.eventually(timeout: max(remaining, 1)) {
+            model.startConfirmations[early] == nil && model.startConfirmations[late] == nil
+        }, "denetim pencere bitince biter")
+        #expect(restartCount() == 2)
+        let entries = log.entries.filter { $0.category == .torrent && $0.message.contains("torrent the app started") }
+        #expect(entries.count == 2 && entries.allSatisfy {
+            !$0.message.contains("film") && !$0.message.contains("klip") && !$0.message.contains(early.native)
+                && !$0.message.contains(late.native) && $0.detail == nil
+        })
+        #expect(await status(early) == 6)
+        #expect(await status(late) == 6)
     }
 
     /// Madde 15: gönderen torrentin verisi kum havuzunun henüz kapsamadığı klasörlere taşınır (motor boşta: izinle yeniden

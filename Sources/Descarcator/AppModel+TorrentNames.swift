@@ -243,7 +243,6 @@ extension AppModel {
                             markWaiting(id, wait)
                         } else {
                             try await transmission.client?.start([id.native])
-                            await afterNameCheckStart?(id)
                             // Madde 146: torrent gerçekten başladı mı, birkaç kez bakılır (kullanıcı durdurmadıysa yeniden başlatılır).
                             confirmTorrentStart(id, verifiedData: stagedData || (conflict != nil && check.choice == .useExisting))
                         }
