@@ -347,6 +347,13 @@
 "toastUploadAdded" = "Adăugate la încărcări: %ld";
 "toastUploadRenamed" = "Altă încărcare folosește numele „%1$@”; acest element se încarcă drept „%2$@”";
 "toastUploadRenamedMany" = "Elemente încărcate cu un nume nou, deoarece altă încărcare folosește numele: %ld";
+"toastDiskRenamed" = "„%1$@” se salvează drept „%2$@”: discurile FAT și exFAT nu permit unele caractere în nume";
+"toastDiskRenamedMany" = "Elemente salvate cu un nume nou pentru discul FAT sau exFAT: %ld";
+"toastTooLargeForFat" = "„%@” are peste 4 GiB și nu încape pe discul FAT32; nu a fost adăugat";
+"toastTooLargeForFatMany" = "Fișiere neadăugate deoarece au peste 4 GiB, iar discul este FAT32: %ld";
+"addLinksFatNote" = "Acest dosar este pe un disc FAT32: fișierele de peste 4 GiB nu pot fi salvate acolo, iar o astfel de descărcare se oprește cu o eroare la 4 GiB.";
+"addTorrentTooLargeOne" = "Acest fișier are peste 4 GiB și nu încape pe discul FAT32 al acestui dosar. Alegeți un dosar de pe alt disc.";
+"addTorrentTooLargeSome" = "Fișiere care nu vor fi descărcate deoarece au peste 4 GiB (disc FAT32): %ld";
 "connectionTitle" = "Conexiune nouă";
 "connectionSubtitle" = "Adăugați un server sau un serviciu de stocare (rclone).";
 "connectionKind" = "Tip";

@@ -48,9 +48,12 @@ public struct Aria2Client: Sendable {
     /// Bağlantıları tek bir indirme olarak ekler (aynı dosyanın yansıları). - Returns: GID.
     /// - Parameter paused: Duraklatılmış eklenir (aria2 klasöre dokunmaz); kum havuzu klasöre henüz izin vermiyorsa.
     /// - Parameter checksum: Beklenen özet (madde 69): aria2 dosya bitince karşılaştırır; uymazsa hata 32.
-    public func addURIs(_ uris: [String], directory: URL, paused: Bool = false, checksum: ExpectedChecksum? = nil) async throws -> String {
+    /// - Parameter output: Dosyanın adı (`out`; madde 82: FAT ve exFAT disklerinde uygun ad). nil: aria2 adı adresten ya da
+    ///   `Content-Disposition`'dan alır.
+    public func addURIs(_ uris: [String], directory: URL, paused: Bool = false, checksum: ExpectedChecksum? = nil,
+                        output: String? = nil) async throws -> String {
         let result = try await call("aria2.addUri", [.array(uris.map(JSONValue.string)),
-                                                     Self.options(directory, paused: paused, checksum: checksum)])
+                                                     Self.options(directory, paused: paused, checksum: checksum, output: output)])
         guard let gid = result.string else { throw RPCError.invalidResponse }
         return gid
     }
@@ -62,10 +65,11 @@ public struct Aria2Client: Sendable {
         return result.array?.compactMap(\.string) ?? []
     }
 
-    static func options(_ directory: URL, paused: Bool, checksum: ExpectedChecksum? = nil) -> JSONValue {
+    static func options(_ directory: URL, paused: Bool, checksum: ExpectedChecksum? = nil, output: String? = nil) -> JSONValue {
         var options: [String: JSONValue] = ["dir": .string(directory.path)]
         if paused { options["pause"] = "true" }
         if let checksum { options["checksum"] = .string(checksum.aria2Value) }
+        if let output { options["out"] = .string(output) }
         return .object(options)
     }
 

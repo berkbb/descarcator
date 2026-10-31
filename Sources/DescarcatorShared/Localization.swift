@@ -155,7 +155,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case shareLinkSignedNote, shareLinkPublicNote, shareLinkExpiry, shareLinkHour, shareLinkDay, shareLinkWeek
     case shareLinkCreate, shareLinkCopy, shareLinkCopied, shareLinkExpires, shareLinkNoExpiry, deleteRemoteTitle
     case deleteRemoteMessage, deleteRemoteButton, uploadReplaceButton, toastUploadAdded, toastUploadRenamed
-    case toastUploadRenamedMany
+    case toastUploadRenamedMany, toastDiskRenamed, toastDiskRenamedMany, toastTooLargeForFat, toastTooLargeForFatMany
+    case addLinksFatNote, addTorrentTooLargeOne, addTorrentTooLargeSome
     // Bağlantılar
     case connectionTitle, connectionSubtitle, connectionKind, connectionName, connectionNamePrompt
     case connectionStorageNote, connectionOAuthNote, connectionHelp, connectionSave, connectionEditTitle

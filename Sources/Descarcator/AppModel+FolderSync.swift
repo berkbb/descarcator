@@ -127,7 +127,8 @@ extension AppModel {
                 // Klasör izni rclone'u yeniden başlatabilir: istemci hazırlıktan sonra alınır.
                 try await self.prepareSyncFolders(draft)
                 guard let client = await self.rclone.client else { throw EngineError.notFound(.rclone) }
-                let run = SyncRun.make(draft, backups: self.syncBackupsDirectory, links: self.syncLinksDirectory, workdir: self.syncWorkDirectory)
+                let run = SyncRun.make(draft, backups: self.syncBackupsDirectory, links: self.syncLinksDirectory, workdir: self.syncWorkDirectory,
+                                       localFileSystem: self.destinationFileSystem(of: draft.localPath))
                 result = .done(try await client.previewSync(run, exclusions: self.settings.activeTransferExclusions))
                 self.touchSession(draft.remote)
             } catch is CancellationError {
@@ -193,7 +194,8 @@ extension AppModel {
             return
         }
         guard activeSyncRun(id) == nil else { return }
-        let run = SyncRun.make(pair, backups: syncBackupsDirectory, links: syncLinksDirectory, workdir: syncWorkDirectory)
+        let run = SyncRun.make(pair, backups: syncBackupsDirectory, links: syncLinksDirectory, workdir: syncWorkDirectory,
+                               localFileSystem: destinationFileSystem(of: pair.localPath))
         let recordID = TransferID(engine: .rclone, native: UUID().uuidString)
         if pair.mode != .upload {
             let root = pair.localURL

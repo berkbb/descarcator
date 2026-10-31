@@ -18,10 +18,11 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
         capacities = ["/": DiskCapacity(available: startupFree, total: 1_000_000_000_000)]
     }
 
-    func attach(_ path: String, name: String, uuid: String, free: Int64 = 50_000_000_000, total: Int64 = 100_000_000_000) {
+    func attach(_ path: String, name: String, uuid: String, free: Int64 = 50_000_000_000, total: Int64 = 100_000_000_000,
+                type: String = "apfs") {
         lock.withLock {
             entries.removeAll { $0.path == path }
-            entries.append(MountEntry(path: path, source: "/dev/disk9s1", type: "apfs", owner: getuid()))
+            entries.append(MountEntry(path: path, source: "/dev/disk9s1", type: type, owner: getuid()))
             identities[path] = (uuid, name)
             capacities[path] = DiskCapacity(available: free, total: total)
         }

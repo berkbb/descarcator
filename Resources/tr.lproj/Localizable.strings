@@ -347,6 +347,13 @@
 "toastUploadAdded" = "Yüklemeye eklendi: %ld";
 "toastUploadRenamed" = "“%1$@” adını başka bir yükleme kullanıyor; bu öğe “%2$@” adıyla yükleniyor";
 "toastUploadRenamedMany" = "Adını başka bir yükleme kullandığı için yeni adla yüklenen öğe: %ld";
+"toastDiskRenamed" = "“%1$@” “%2$@” adıyla kaydediliyor: FAT ve exFAT diskleri adlarda bazı karakterlere izin vermez";
+"toastDiskRenamedMany" = "FAT ya da exFAT diski için yeni adla kaydedilen öğe: %ld";
+"toastTooLargeForFat" = "“%@” 4 GiB'tan büyük ve FAT32 diskine sığmaz; eklenmedi";
+"toastTooLargeForFatMany" = "4 GiB'tan büyük oldukları için FAT32 diskine eklenmeyen dosya: %ld";
+"addLinksFatNote" = "Bu klasör bir FAT32 diskinde: 4 GiB'tan büyük dosyalar oraya kaydedilemez, böyle bir indirme 4 GiB'ta hatayla durur.";
+"addTorrentTooLargeOne" = "Bu dosya 4 GiB'tan büyük ve bu klasörün FAT32 diskine sığmaz. Başka bir diskte bir klasör seçin.";
+"addTorrentTooLargeSome" = "4 GiB'tan büyük oldukları için indirilmeyecek dosya (FAT32 diski): %ld";
 "connectionTitle" = "Yeni Bağlantı";
 "connectionSubtitle" = "Bir sunucu ya da depolama hizmeti ekleyin (rclone).";
 "connectionKind" = "Tür";

@@ -378,6 +378,14 @@ GROUPS = [
 ("toastUploadAdded", "Yüklemeye eklendi: %ld", "Added to uploads: %ld", "Adăugate la încărcări: %ld"),
 ("toastUploadRenamed", "“%1$@” adını başka bir yükleme kullanıyor; bu öğe “%2$@” adıyla yükleniyor", "Another upload uses the name “%1$@”; this item is uploaded as “%2$@”", "Altă încărcare folosește numele „%1$@”; acest element se încarcă drept „%2$@”"),
 ("toastUploadRenamedMany", "Adını başka bir yükleme kullandığı için yeni adla yüklenen öğe: %ld", "Items uploaded under a new name because another upload uses the name: %ld", "Elemente încărcate cu un nume nou, deoarece altă încărcare folosește numele: %ld"),
+# Madde 82: FAT32 ve exFAT hedefleri.
+("toastDiskRenamed", "“%1$@” “%2$@” adıyla kaydediliyor: FAT ve exFAT diskleri adlarda bazı karakterlere izin vermez", "“%1$@” is saved as “%2$@”: FAT and exFAT disks do not allow some characters in names", "„%1$@” se salvează drept „%2$@”: discurile FAT și exFAT nu permit unele caractere în nume"),
+("toastDiskRenamedMany", "FAT ya da exFAT diski için yeni adla kaydedilen öğe: %ld", "Items saved under a new name for the FAT or exFAT disk: %ld", "Elemente salvate cu un nume nou pentru discul FAT sau exFAT: %ld"),
+("toastTooLargeForFat", "“%@” 4 GiB'tan büyük ve FAT32 diskine sığmaz; eklenmedi", "“%@” is larger than 4 GiB and does not fit on the FAT32 disk; it was not added", "„%@” are peste 4 GiB și nu încape pe discul FAT32; nu a fost adăugat"),
+("toastTooLargeForFatMany", "4 GiB'tan büyük oldukları için FAT32 diskine eklenmeyen dosya: %ld", "Files not added because they are larger than 4 GiB and the disk is FAT32: %ld", "Fișiere neadăugate deoarece au peste 4 GiB, iar discul este FAT32: %ld"),
+("addLinksFatNote", "Bu klasör bir FAT32 diskinde: 4 GiB'tan büyük dosyalar oraya kaydedilemez, böyle bir indirme 4 GiB'ta hatayla durur.", "This folder is on a FAT32 disk: files larger than 4 GiB cannot be saved there, and such a download stops with an error at 4 GiB.", "Acest dosar este pe un disc FAT32: fișierele de peste 4 GiB nu pot fi salvate acolo, iar o astfel de descărcare se oprește cu o eroare la 4 GiB."),
+("addTorrentTooLargeOne", "Bu dosya 4 GiB'tan büyük ve bu klasörün FAT32 diskine sığmaz. Başka bir diskte bir klasör seçin.", "This file is larger than 4 GiB and does not fit on the FAT32 disk of this folder. Choose a folder on another disk.", "Acest fișier are peste 4 GiB și nu încape pe discul FAT32 al acestui dosar. Alegeți un dosar de pe alt disc."),
+("addTorrentTooLargeSome", "4 GiB'tan büyük oldukları için indirilmeyecek dosya (FAT32 diski): %ld", "Files that will not be downloaded because they are larger than 4 GiB (FAT32 disk): %ld", "Fișiere care nu vor fi descărcate deoarece au peste 4 GiB (disc FAT32): %ld"),
 ]),
 ("Bağlantılar", [
 ("connectionTitle", "Yeni Bağlantı", "New Connection", "Conexiune nouă"),

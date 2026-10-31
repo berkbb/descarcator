@@ -198,6 +198,13 @@ public struct SyncRun: Codable, Equatable, Sendable {
     /// rclone v1.75.2'de eşit içerikli ama zamanları farklı dosyalar ilk taban çizgisini "out of sync" ile bitirir (zamanlar
     /// düzeltilmiş olur); o zaman bir kez yeniden denenir.
     public var retried: Bool
+    /// Değiştirilme zamanlarının karşılaştırma payı (`ModifyWindow`, madde 82): yerel klasör FAT ya da exFAT diskteyse "2s".
+    /// FAT zamanları 2 saniyeye, exFAT 10 ms'ye yuvarlar; pay olmadan her çalışma dosyaları yeniden okuyup zamanlarını
+    /// yeniden yazmaya çalışır (ortak özeti olmayan sunucularda yeniden kopyalar). Eski kayıtlarda nil.
+    public var modifyWindow: String?
+
+    /// FAT ve exFAT disklerinde kullanılan pay (Copiator rsync'e `--modify-window=1` verir).
+    public static let fatModifyWindow = "2s"
 
     public init(pairID: UUID, mode: SyncMode, localPath: String, linkPath: String?, remoteFs: String, localBackup: String,
                 remoteBackup: String, workdir: String, maxDeletePercent: Int, resync: Bool, retried: Bool = false) {
@@ -215,22 +222,29 @@ public struct SyncRun: Codable, Equatable, Sendable {
     }
 
     /// Çiftin bu ana ait çalışması. - Parameter backups: `<destek>/SyncBackups`. - Parameter links: kısa bağların klasörü.
-    public static func make(_ pair: SyncPair, backups: URL, links: URL, workdir: URL, date: Date = Date()) -> SyncRun {
+    /// - Parameter localFileSystem: Yerel klasörün dosya sistemi (madde 82; FAT ve exFAT'te zaman payı verilir).
+    public static func make(_ pair: SyncPair, backups: URL, links: URL, workdir: URL, date: Date = Date(),
+                            localFileSystem: DestinationFileSystem = .other) -> SyncRun {
         let stamp = FolderSync.stamp(date)
         let backupFolder = RemotePath.join(pair.remotePath, FolderSync.backupFolderName + "/" + stamp)
-        return SyncRun(
+        var run = SyncRun(
             pairID: pair.id, mode: pair.mode, localPath: pair.localPath,
             linkPath: pair.mode == .twoWay ? FolderSync.linkURL(for: pair.id, in: links).path : nil,
             remoteFs: pair.remoteFs,
             localBackup: backups.appendingPathComponent(pair.id.uuidString, isDirectory: true).appendingPathComponent(stamp, isDirectory: true).path,
             remoteBackup: pair.remote + ":" + backupFolder, workdir: workdir.path, maxDeletePercent: pair.maxDeletePercent,
             resync: pair.needsBaseline)
+        if localFileSystem.restrictsNames { run.modifyWindow = fatModifyWindow }
+        return run
     }
 
     /// rc çağrısı ve parametreleri. Uzaktaki yedek klasörü her yönde eşitlemenin dışında tutulur (`_filter`); hedef
     /// klasörün içindeki yedek klasörüne rclone ancak süzgeçle izin verir.
     public func call(dryRun: Bool, exclusions: [String]) -> (path: String, parameters: [String: JSONValue]) {
         let filter = TransferExclusions.filter(exclusions, extraRules: ["/" + FolderSync.backupFolderName + "/**"]) ?? [:]
+        // FAT ve exFAT'teki yerel klasörde zaman payı (madde 82; ölçüldü: "2s" ve 2000000000 ns aynı sonucu verir).
+        var shared: [String: JSONValue] = ["SuffixKeepExtension": true]
+        if let modifyWindow { shared["ModifyWindow"] = .string(modifyWindow) }
         switch mode {
         case .twoWay:
             var parameters: [String: JSONValue] = [
@@ -240,16 +254,15 @@ public struct SyncRun: Codable, Equatable, Sendable {
                 "maxDelete": .number(Double(maxDeletePercent)),
                 "conflictResolve": "none", "conflictLoser": "num", "conflictSuffix": .string(FolderSync.conflictSuffix),
                 "resilient": true, "recover": true, "maxLock": .string(FolderSync.maxLock),
-                "_config": ["SuffixKeepExtension": true], "_filter": filter,
+                "_config": .object(shared), "_filter": filter,
             ]
             if resync { parameters["resync"] = true }
             if dryRun { parameters["dryRun"] = true }
             return ("sync/bisync", parameters)
         case .upload, .download:
-            var config: [String: JSONValue] = [
-                "UpdateOlder": true, "SuffixKeepExtension": true,
-                "BackupDir": .string(mode == .upload ? remoteBackup : localBackup),
-            ]
+            var config = shared
+            config["UpdateOlder"] = true
+            config["BackupDir"] = .string(mode == .upload ? remoteBackup : localBackup)
             if dryRun { config["DryRun"] = true }
             return ("sync/copy", [
                 "srcFs": .string(mode == .upload ? localPath : remoteFs), "dstFs": .string(mode == .upload ? remoteFs : localPath),

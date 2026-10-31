@@ -275,7 +275,17 @@ struct AddTorrentSheet: View {
 
     private func buttons(_ item: PendingTorrent) -> some View {
         HStack {
-            if !item.canAdd {
+            // FAT32 hedefi (madde 82): 4 GiB'tan büyük dosyalar indirilmez; tek dosyalık torrent hiç eklenmez.
+            let tooLarge = item.tooLargeFiles.count
+            if tooLarge > 0 {
+                let note = item.files.count == 1 ? settings.t(.addTorrentTooLargeOne) : settings.t(.addTorrentTooLargeSome, tooLarge)
+                Label(note, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+                    .help(note)
+                    .accessibilityIdentifier("descarcator.addTorrent.tooLarge")
+            } else if !item.canAdd {
                 Label(settings.t(.addTorrentNoFiles), systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(.orange)

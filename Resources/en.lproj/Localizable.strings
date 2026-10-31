@@ -347,6 +347,13 @@
 "toastUploadAdded" = "Added to uploads: %ld";
 "toastUploadRenamed" = "Another upload uses the name “%1$@”; this item is uploaded as “%2$@”";
 "toastUploadRenamedMany" = "Items uploaded under a new name because another upload uses the name: %ld";
+"toastDiskRenamed" = "“%1$@” is saved as “%2$@”: FAT and exFAT disks do not allow some characters in names";
+"toastDiskRenamedMany" = "Items saved under a new name for the FAT or exFAT disk: %ld";
+"toastTooLargeForFat" = "“%@” is larger than 4 GiB and does not fit on the FAT32 disk; it was not added";
+"toastTooLargeForFatMany" = "Files not added because they are larger than 4 GiB and the disk is FAT32: %ld";
+"addLinksFatNote" = "This folder is on a FAT32 disk: files larger than 4 GiB cannot be saved there, and such a download stops with an error at 4 GiB.";
+"addTorrentTooLargeOne" = "This file is larger than 4 GiB and does not fit on the FAT32 disk of this folder. Choose a folder on another disk.";
+"addTorrentTooLargeSome" = "Files that will not be downloaded because they are larger than 4 GiB (FAT32 disk): %ld";
 "connectionTitle" = "New Connection";
 "connectionSubtitle" = "Add a server or storage service (rclone).";
 "connectionKind" = "Type";

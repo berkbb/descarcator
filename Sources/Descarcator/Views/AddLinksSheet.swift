@@ -34,9 +34,13 @@ struct AddLinksSheet: View {
     static let editorHeight: ClosedRange<CGFloat> = 130...200
     static let listHeight: CGFloat = 110
 
+    /// FAT32 notunun (madde 82; en çok iki satır ve boşluğu) yüksekliği: gösterildiğinde metin alanı ve liste o kadar kısalır.
+    static let fatNoteHeight: CGFloat = 46
+
     /// Küçük ekranlarda önce metin alanı, sonra liste kısalır (en az 130 ve 50 nk).
-    private var heights: (editor: CGFloat, list: CGFloat) {
-        let room = SheetHeight.limit(screenHeight: screenHeight, chrome: Self.chromeHeight, minimum: Self.editorHeight.lowerBound + 50)
+    private func heights(extraChrome: CGFloat) -> (editor: CGFloat, list: CGFloat) {
+        let room = SheetHeight.limit(screenHeight: screenHeight, chrome: Self.chromeHeight + extraChrome,
+                                     minimum: Self.editorHeight.lowerBound + 50)
         let list = max(50, min(Self.listHeight, room - Self.editorHeight.lowerBound))
         let editor = min(Self.editorHeight.upperBound, max(Self.editorHeight.lowerBound, room - list))
         return (editor, list)
@@ -60,7 +64,8 @@ struct AddLinksSheet: View {
         let supported = links.filter { $0.kind != .unsupported }
         let checksumOutcome = ChecksumInput.evaluate(checksum, links: supported)
         let plan = model.folderRulePlan(for: supported, directory: directory, followsRules: followsRules)
-        let heights = heights
+        let onFat = model.destinationFileSystem(of: plan.folder) == .fat
+        let heights = heights(extraChrome: onFat ? Self.fatNoteHeight : 0)
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "link.badge.plus")
@@ -139,6 +144,17 @@ struct AddLinksSheet: View {
                 }
             }
             .font(.callout)
+
+            // FAT32 hedefi (madde 82): bağlantının boyutu eklemeden önce bilinmez; sınır eklemeden önce söylenir.
+            if onFat {
+                let note = settings.t(.addLinksFatNote)
+                Label(note, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+                    .help(note)
+                    .accessibilityIdentifier("descarcator.addLinks.fatNote")
+            }
 
             checksumField(checksumOutcome)
 

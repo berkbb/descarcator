@@ -1430,6 +1430,9 @@ final class AppModel {
         var duplicates = 0
         // Adı klasörde kullanılan ve yeni adla eklenen torrentler.
         var keptBoth: [NameCheckOutcome.Renamed] = []
+        // FAT ve exFAT diskinde uygun adla inenler (madde 82) ve her klasörde bu eklemenin verdiği adlar.
+        var diskRenamed: [NameCheckOutcome.Renamed] = []
+        var givenNames: [String: Set<String>] = [:]
         // İndirme klasörü kuralları (madde 71): http/https/ftp bağlantısı adresteki adla, Metalink dosyalarının adlarıyla
         // kendi klasörünü alır. Torrentlerin klasörünü ad denetimi dosya listesiyle seçer (`followsFolderRules`).
         let rulesApply = followsRules && settings.folderRulesEnabled && !settings.folderRules.isEmpty
@@ -1475,9 +1478,14 @@ final class AppModel {
                 switch link.kind {
                 case .web:
                     guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
-                    let gid = try await client.addURIs([link.text], directory: folder, paused: holds, checksum: checksum)
-                    addAria2(gid, name: Aria2Mapper.nameFromURI(link.text) ?? link.text, source: link.text, checksum: checksum, folder: folder,
-                             rule: rule)
+                    let output = portableAria2Output(for: link.text, in: folder, excluding: givenNames[folder.path] ?? [])
+                    let gid = try await client.addURIs([link.text], directory: folder, paused: holds, checksum: checksum, output: output)
+                    let original = Aria2Mapper.nameFromURI(link.text) ?? link.text
+                    if let output {
+                        givenNames[folder.path, default: []].insert(output)
+                        diskRenamed.append(.init(old: original, new: output))
+                    }
+                    addAria2(gid, name: output ?? original, source: link.text, checksum: checksum, folder: folder, rule: rule)
                 case .metalinkFile:
                     guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
                     let data = try metalinks[index] ?? Self.readSmallFile(URL(fileURLWithPath: link.text))
@@ -1504,7 +1512,7 @@ final class AppModel {
                         failed.append(link)
                         continue
                     case .added(_, .placed(let renamed?)):
-                        keptBoth.append(renamed)
+                        if renamed.forDisk { diskRenamed.append(renamed) } else { keptBoth.append(renamed) }
                     case .added:
                         break
                     }
@@ -1527,6 +1535,7 @@ final class AppModel {
                 ? settings.t(.toastTorrentKeptBoth, OpenSafety.visibleName(renamed.old), OpenSafety.visibleName(renamed.new))
                 : settings.t(.toastTorrentKeptBothMany, keptBoth.count), systemImage: "doc.on.doc")
         }
+        announceDiskRenamed(diskRenamed)
         saveRecords(force: true)
         await refresh()
         return AddSummary(added: added, duplicates: duplicates, failed: failed)
@@ -1768,7 +1777,9 @@ final class AppModel {
         let trashed = try trashChecksumMismatch(transfer, directory: directory)
         try? await client.remove(transfer.id.native)
         let checksum = records[transfer.id]?.expectedChecksum
-        let gid = try await client.addURIs([source], directory: directory, checksum: checksum)
+        // FAT ve exFAT'te (madde 82) ilk eklemenin verdiği uygun ad korunur: `.aria2` dosyasıyla aynı adda sürer.
+        let output = portableAria2Output(for: source, in: directory, current: transfer.localPath?.path ?? records[transfer.id]?.localPath)
+        let gid = try await client.addURIs([source], directory: directory, checksum: checksum, output: output)
         let old = records.removeValue(forKey: transfer.id) ?? TransferRecord(id: transfer.id, name: transfer.name, status: .queued)
         var record = TransferRecord(id: TransferID(engine: .aria2, native: gid), name: old.name, status: .queued, source: source,
                                     directory: directory.path, addedAt: old.addedAt, sawIncomplete: true, openWhenDone: old.openWhenDone,

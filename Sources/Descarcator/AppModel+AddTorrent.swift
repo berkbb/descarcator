@@ -34,6 +34,9 @@ struct PendingTorrent: Identifiable, Equatable {
     var automaticFolder: URL?
     /// Hedefi seçen kural (.torrent dosyasında; sayfa klasör satırında gösterir).
     var folderRule: DownloadFolderRule?
+    /// Hedefteki bir dosyanın en büyük boyutu (madde 82: FAT32'de 4 GiB − 1 bayt); sınır yoksa nil. Hedef değişince yeniden
+    /// okunur (`AppModel.updateFileSizeLimit`).
+    var fileSizeLimit: Int64?
 
     init(source: Source, destination: URL, startNow: Bool, incompleteDirectory: URL? = nil, label: String? = nil) {
         self.source = source
@@ -78,10 +81,22 @@ struct PendingTorrent: Identifiable, Equatable {
         }
     }
 
-    /// En az bir dosya seçili (magnette her zaman).
-    var canAdd: Bool { isMagnet || wanted.contains(true) }
+    /// Hedefe sığmayan dosyaların sırası (madde 82; FAT32'de 4 GiB'tan büyükler). Bunlar indirilmez.
+    var tooLargeFiles: [Int] {
+        guard let fileSizeLimit else { return [] }
+        return files.indices.filter { files[$0].length > fileSizeLimit }
+    }
 
-    var selectedSize: Int64 { zip(files, wanted).filter(\.1).map(\.0.length).saturatingSum() }
+    /// İndirilecek dosyalar: seçili olanlardan hedefe sığanlar.
+    var effectiveWanted: [Bool] {
+        let tooLarge = Set(tooLargeFiles)
+        return wanted.indices.map { wanted[$0] && !tooLarge.contains($0) }
+    }
+
+    /// En az bir dosya seçili ve hedefe sığıyor (magnette her zaman).
+    var canAdd: Bool { isMagnet || effectiveWanted.contains(true) }
+
+    var selectedSize: Int64 { zip(files, effectiveWanted).filter(\.1).map(\.0.length).saturatingSum() }
 }
 
 /// Ekleme penceresinin sırası; pencere ilk torrenti gösterir, eklenen ya da atlanan torrent sıradan çıkar.
@@ -138,6 +153,7 @@ extension AppModel {
                 if items[index].destination != destination { items[index].checkNames() }
             }
         }
+        for index in items.indices { items[index].fileSizeLimit = fileSizeLimit(for: items[index].destination) }
         if !items.isEmpty {
             if addTorrentRequest != nil { addTorrentRequest?.items += items } else { addTorrentRequest = AddTorrentRequest(items: items) }
         }
@@ -156,6 +172,7 @@ extension AppModel {
         if request.items[0].destination != destination { request.items[0].automaticFolder = nil }
         applyFolderRules(to: &request.items[0])
         if request.items[0].destination != destination { request.items[0].checkNames() }
+        request.items[0].fileSizeLimit = fileSizeLimit(for: request.items[0].destination)
         addTorrentRequest = request
     }
 
@@ -197,7 +214,8 @@ extension AppModel {
             switch item.source {
             case .file(_, let data, let info):
                 source = .metainfo(data)
-                selection = TorrentFileSelection(paths: info.files.map(\.path), wanted: item.wanted, priorities: item.priorities)
+                // FAT32'ye sığmayan dosyalar (madde 82) seçilmemiş eklenir: sayfa bunu eklemeden önce söyler.
+                selection = TorrentFileSelection(paths: info.files.map(\.path), wanted: item.effectiveWanted, priorities: item.priorities)
             case .magnet(let link, _):
                 source = .magnet(link)
             }
@@ -213,8 +231,12 @@ extension AppModel {
             case .added(_, .skipped):
                 showToast(settings.t(.toastSkipped, 1), systemImage: "forward")
             case .added(_, .placed(let renamed?)):
-                showToast(settings.t(.toastTorrentKeptBoth, OpenSafety.visibleName(renamed.old), OpenSafety.visibleName(renamed.new)),
-                          systemImage: "doc.on.doc")
+                if renamed.forDisk {
+                    announceDiskRenamed([renamed])
+                } else {
+                    showToast(settings.t(.toastTorrentKeptBoth, OpenSafety.visibleName(renamed.old), OpenSafety.visibleName(renamed.new)),
+                              systemImage: "doc.on.doc")
+                }
                 trashAddedSource(item)
             case .added:
                 showToast(settings.t(.toastAdded, 1), systemImage: "arrow.down.circle.fill")

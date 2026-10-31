@@ -13,11 +13,14 @@ final class AppTestDiskImage: @unchecked Sendable {
     private(set) var mountPoint: URL?
     private(set) var device: String?
 
-    init(in folder: URL, megabytes: Int = 20) throws {
+    /// - Parameter fileSystem: `hdiutil -fs` (madde 82: "ExFAT", "MS-DOS FAT32").
+    init(in folder: URL, megabytes: Int = 20, fileSystem: String = "APFS") throws {
         name = "DescTest-\(UUID().uuidString.prefix(8))"
         image = folder.appendingPathComponent("\(name).dmg")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        _ = try Self.run(["create", "-size", "\(megabytes)m", "-fs", "APFS", "-volname", name, "-layout", "NONE", image.path])
+        // FAT ve exFAT birim adları en çok 11 ve 15 karakterdir: bağlama noktası `attach` ile plist'ten okunur.
+        let volume = fileSystem == "APFS" ? name : "DF" + name.suffix(8)
+        _ = try Self.run(["create", "-size", "\(megabytes)m", "-fs", fileSystem, "-volname", volume, "-layout", "NONE", image.path])
         try attach()
     }
 

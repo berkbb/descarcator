@@ -76,11 +76,16 @@ extension AppModel {
             if let rule = DownloadFolderRules.firstMatch(for: entry.name, in: rules) { ruleFolders[entry.path] = rule.folderURL }
         }
         let folder = { (entry: RemoteEntry) in ruleFolders[entry.path] ?? directory }
+        // FAT32 (madde 82): boyutu bilinen ve 4 GiB'tan büyük dosyalar eklenmez ve söylenir (yazma hatası yarıda gelmesin).
+        let tooLarge = Set(entries.filter { !$0.isDirectory && destinationFileSystem(of: folder($0)).exceedsFileSize($0.size) }.map(\.path))
+        announceTooLargeForDisk(entries.filter { tooLarge.contains($0.path) }.map(\.name))
+        let entries = entries.filter { !tooLarge.contains($0.path) }
+        guard !entries.isEmpty else { return }
         // Diski takılı olmayan klasör oluşturulmaz (madde 67): aktarım sırası gelince diski bekler.
         for target in Set([directory] + Array(ruleFolders.values)) where !isOnMissingDisk(target) {
             try? FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
         }
-        let conflicting = entries.filter { Self.localItemExists(folder($0).appendingPathComponent(UniqueName.sanitized($0.name))) }
+        let conflicting = entries.filter { Self.localItemExists(folder($0).appendingPathComponent(localDownloadName($0.name, in: folder($0)))) }
         guard !conflicting.isEmpty else {
             startDownloads(entries, from: remote, to: directory, ruleFolders: ruleFolders, choice: .keepBoth, openWhenDone: openWhenDone)
             return
@@ -88,7 +93,14 @@ extension AppModel {
         session.sameNameRequest = SameNameRequest(
             direction: .download, remote: remote, entries: entries, directory: directory, ruleFolders: ruleFolders, openWhenDone: openWhenDone,
             conflicts: conflicting.map(\.name),
-            foldersConflict: conflicting.contains { $0.isDirectory && Self.isLocalDirectory(folder($0).appendingPathComponent(UniqueName.sanitized($0.name))) })
+            foldersConflict: conflicting.contains { $0.isDirectory && Self.isLocalDirectory(folder($0).appendingPathComponent(localDownloadName($0.name, in: folder($0)))) })
+    }
+
+    /// Sunucudaki öğenin klasördeki adı: "/" ve ":" kullanılmaz; FAT ve exFAT diskinde (madde 82) Windows'un okuyamayacağı
+    /// karakterler de "_" olur.
+    func localDownloadName(_ name: String, in folder: URL) -> String {
+        let base = UniqueName.sanitized(name)
+        return destinationFileSystem(of: folder).restrictsNames ? PortableName.sanitized(base) : base
     }
 
     /// Seçimi uygular. Yerine koyma yalnızca kullanıcı ayrıca onayladıktan sonra yapılır (`replaceConfirmed`).
@@ -114,14 +126,16 @@ extension AppModel {
         var added = 0
         var skipped = 0
         var trashFailures = 0
+        var diskRenamed: [NameCheckOutcome.Renamed] = []
         for entry in entries {
             let directory = ruleFolders[entry.path] ?? defaultDirectory
             let reserved = reservedNames[directory.path] ?? []
-            let existing = directory.appendingPathComponent(UniqueName.sanitized(entry.name))
+            let localName = localDownloadName(entry.name, in: directory)
+            let existing = directory.appendingPathComponent(localName)
             var spec: RcloneSpec
             var target: URL
             if !Self.localItemExists(existing) || choice == .keepBoth {
-                (spec, target) = RcloneSpec.download(entry, from: remote, to: directory, excluding: reserved)
+                (spec, target) = RcloneSpec.download(entry, from: remote, to: directory, excluding: reserved, name: localName)
             } else if choice == .resume, entry.isDirectory, Self.isLocalDirectory(existing) {
                 target = existing
                 spec = RcloneSpec.into(existing, entry: entry, from: remote)
@@ -140,6 +154,7 @@ extension AppModel {
                 continue
             }
             reservedNames[directory.path, default: []].insert(target.lastPathComponent)
+            if localName != UniqueName.sanitized(entry.name) { diskRenamed.append(.init(old: entry.name, new: target.lastPathComponent, forDisk: true)) }
             let id = TransferID(engine: .rclone, native: UUID().uuidString)
             insertRecord(TransferRecord(
                 id: id, name: entry.name, status: .queued,
@@ -152,6 +167,7 @@ extension AppModel {
             added += 1
         }
         reportStarted(added: added, skipped: skipped, trashFailures: trashFailures, upload: false)
+        announceDiskRenamed(diskRenamed)
     }
 
     /// "Farklı İndir…": tek öğe tam bu yola indirilir. Kayıt panelinde "Değiştir" onaylandıysa var olan öğe önce Çöp

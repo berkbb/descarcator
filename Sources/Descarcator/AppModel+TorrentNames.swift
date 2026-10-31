@@ -53,6 +53,8 @@ extension AppModel {
         struct Renamed: Equatable {
             let old: String
             let new: String
+            /// Ad FAT ya da exFAT diskte kullanılamayan karakterler içerdiği için değişti (madde 82; "ikisini de tut" değil).
+            var forDisk = false
         }
     }
 
@@ -203,6 +205,19 @@ extension AppModel {
                     }
                 }
             }
+            // FAT ve exFAT hedefi (madde 82): üst öğenin adı Windows'un okuyamayacağı karakterler içeriyorsa torrent hâlâ hazırlık
+            // klasöründeyken (hedefe veri yazılmadan) uygun, boş bir adla yeniden adlandırılır. Var olan veriyi kullanmada ad
+            // var olan öğenindir, değişmez.
+            if !(conflict != nil && check.choice == .useExisting),
+               folders.contains(where: { destinationFileSystem(of: $0).restrictsNames }) {
+                let current = renamed?.new ?? top.name
+                let safe = PortableName.sanitized(current)
+                if safe != current {
+                    let free = TorrentNames.freeName(for: safe, isFile: top.isFile, in: folders)
+                    let name = try await client.renamePath(id.native, path: current, to: free)
+                    renamed = .init(old: renamed?.old ?? top.name, new: name, forDisk: true)
+                }
+            }
             let stagedData = TorrentNames.exists(staging)
             try await client.setLocation([id.native], to: placement)
             if stagedData {
@@ -240,8 +255,12 @@ extension AppModel {
             }
             saveRecords(force: true)
             if announces, let renamed {
-                showToast(settings.t(.toastTorrentKeptBoth, OpenSafety.visibleName(renamed.old), OpenSafety.visibleName(renamed.new)),
-                          systemImage: "doc.on.doc")
+                if renamed.forDisk {
+                    announceDiskRenamed([renamed])
+                } else {
+                    showToast(settings.t(.toastTorrentKeptBoth, OpenSafety.visibleName(renamed.old), OpenSafety.visibleName(renamed.new)),
+                              systemImage: "doc.on.doc")
+                }
             }
             await refresh()
             return .placed(renamed: renamed)

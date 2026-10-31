@@ -410,7 +410,8 @@ extension AppModel {
                 guard let client = await aria2.client, let source = record.source else { return false }
                 try? await client.remove(id.native)
                 // Beklenen özet (madde 69) yeni klasörde de denetlenir.
-                let gid = try await client.addURIs([source], directory: folder, paused: true, checksum: record.expectedChecksum)
+                let gid = try await client.addURIs([source], directory: folder, paused: true, checksum: record.expectedChecksum,
+                                                   output: portableAria2Output(for: source, in: folder))
                 var moved = record
                 moved.id = TransferID(engine: .aria2, native: gid)
                 moved.directory = folder.path
