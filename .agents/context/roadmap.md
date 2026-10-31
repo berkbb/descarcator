@@ -107,14 +107,18 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 241. ⬜ **[Low] Shortcuts for commands that have none, and no shortcut at all:** Settings › Shortcuts lists only the 20 commands that had a shortcut; Create Torrent, Duplicate Connection, Mount and Unmount in Finder, Resume Now, Statistics, Show in Finder, Copy Source and the rest cannot get one, and a listed command cannot be left without one (⌫ restores the default). Arhivar has the same limits.
     - **Depends on:** none open
 242. ⬜ **[Low] ⌘Q while a shortcut is being recorded:** the recorder's key monitor swallows every key, but the hold-⌘Q monitor (`QuitHold`) also watches `keyDown`; which one sees ⌘Q first was not measured. If the hold HUD appears, `QuitHold` should leave ⌘Q alone while a recorder is active so only the clash warning shows.
-    - **Depends on:** none open### Retention (follow-ups found while building item 100, 2026-10-31)
+    - **Depends on:** none open
+
+### Retention (follow-ups found while building item 100, 2026-10-31)
 
 230. ⬜ **[Low] Retention for folder uploads that kept versions:** replacing a folder keeps the replaced files under `.descarcator-versions/<folder>/<path>-v…`, one level per subfolder; item 100 thins only single-file replacements (`pruneVersionsAfterUpload` skips `isDirectory`). Walk the folder's version tree after a successful folder replace and apply the rule per file path, with the same consent.
     - **Depends on:** none open
 231. ⬜ **[Low] A preview before a rule first removes anything:** the rule applies after the next successful run or replacement without listing what will go (the Mac side is the Trash, the server side needs consent). Show "N backups and M versions would be removed" in Settings when a rule is lowered, and allow a rule per sync pair when one global rule is too coarse.
     - **Depends on:** none open
 232. ⬜ **[Low] Retention on connections whose files are on this Mac:** since item 100's fix, `local`, `alias` and connections wrapping a local path (`RemoteLocality`) are never pruned and get no consent switch, so their `.descarcator-versions` and `.descarcator-sync-backups` folders still grow. Option: for those connections move the selected items to the Trash from the app (after resolving the alias or wrapper to a local path, `realpath`, and checking it stays inside the versions or backups folder) instead of `operations/deletefile` and `purge`; crypt names would first need decrypting through rclone.
-    - **Depends on:** none open### Archives (follow-ups found while building item 70, 2026-10-28)
+    - **Depends on:** none open
+
+### Archives (follow-ups found while building item 70, 2026-10-28)
 
 76. ⬜ **[Low] An asynchronous "extract here" entry point in Arhivar:** Descarcator can reach Arhivar's Extract Here only through its Finder service (`NSPerformService`, synchronous: the main thread waits while Arhivar launches; how it behaves when the user turned the service off is not known). Arhivar is the user's own app: an App Intent or a URL scheme with an "extract here" action (archive paths in, no window unless asked) would let Descarcator hand archives over asynchronously, report Arhivar's result, and stop depending on the Services setting. Needs a change in Arhivar first, then `WorkspaceArchiveHandoff.extractHere` switches to it with the service as fallback.
 77. ⬜ **[Low] Archives inside folders and split archives:** today only a download whose own item is an archive is offered or extracted; archives inside a multi-file torrent or a folder download are not, and the first part of a split archive (`.part1.rar`, `.7z.001`) is never extracted automatically because the other parts may still be downloading. Options: offer the top-level archives of a finished folder download in the row menu, and extract a split archive automatically once every part in its folder belongs to finished downloads.
