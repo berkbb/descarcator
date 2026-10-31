@@ -18,7 +18,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 5. **Distribution:** cancelled on 2026-10-27 as a group: the user has no Intel Mac, so item 10 (Intel verification) was dropped (see `user_rejected_spec.md`). Item 11 (Developer ID signing and notarization) stays open below on its own, after 12; it still unblocks 9, 46 and 8.
 6. **Torrent inspector and adding (Medium):** items 4, 13, 23 and 5 shipped on 2026-10-26.
 7. **Torrent queue, seeding and network (Medium):** items 16, 18, 17, 15, 20 and 22 shipped on 2026-10-26.
-8. **Remote browser navigation and sync (Medium):** items 29, 30, 40, 31 and 34 shipped on 2026-10-26, and 37 (multiple browser windows, `domain_wiki.md` §6) on 2026-10-30. Open follow-ups from 37, for later: 158 to 161; their hands-on checks are in item 12.
+8. **Remote browser navigation and sync (Medium):** items 29, 30, 40, 31 and 34 shipped on 2026-10-26, and 37 (multiple browser windows, `domain_wiki.md` §6) on 2026-10-30. Open follow-ups from 37, for later: 158 and 161 (159 and 160 shipped on 2026-10-31); their hands-on checks are in item 12.
 9. **Speed and network settings for every engine (Medium):** items 14, 48 and 49 shipped on 2026-10-26.
 10. **Logs and statistics (Low):** items 51 and 25 shipped on 2026-10-27.
 11. **Transfer list and torrent files (Low):** items 21, 26, 19, 27 and 24 shipped on 2026-10-27.
@@ -277,10 +277,6 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 ### Browser windows (follow-ups found while building item 37, 2026-10-30)
 
 158. ⬜ **[Low] Questions a browser window starts but the main window shows:** the browser toolbar's Unmount confirmation (`requestUnmount`), mount errors and the re-authorize sheet of the shared-client notice (`beginReauthorization`) still use the main window's `alert` and sheets, so from a browser window they appear in the main window (which may be behind or closed; folder sync and New Connection bring it forward first). Options: route them through `showAlert(_:in:)` and the session, or call `presentMainWindow()` first as `beginSyncPair` does.
-    - **Depends on:** none open
-159. ⬜ **[Low] Toasts of a browser window's actions appear only in the main window:** copied address, moved, duplicated, upload or download added and version restored use `AppModel.toast`, drawn by `ContentView`; in a browser window nothing confirms them. Options: a toast slot on `BrowserSession` drawn by `BrowserWindowContent`, set by the operations that take a session.
-    - **Depends on:** none open
-160. ⬜ **[Low] Other windows on the same folder are not refreshed after rename, delete, duplicate, new folder or new file:** those reload only the window that acted, while moves, restores, edited-file uploads and finished uploads already reload every session showing that connection (`reloadSessions(showing:)`). Options: call `reloadSessions(showing:folder:)` after each of them.
     - **Depends on:** none open
 161. ⬜ **[Low] Browser windows are not part of the workspace:** only the main window's browser reopens at launch (item 41, kept that way on purpose in item 37); Cyberduck reopens every browser. Options: save each browser window's connection and folder and reopen them after the main one, with the setting that already controls the last connection.
     - **Depends on:** none open
