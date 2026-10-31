@@ -53,13 +53,16 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ### FAT32 and exFAT destinations (follow-ups found while building item 82, 2026-10-31)
 
-200. ⬜ **[Low] Names inside a torrent folder or a downloaded server folder on FAT and exFAT:** item 82 changes only the top-level name (`torrent-rename-path` of the torrent's top item while staged, the rclone destination name); files and subfolders inside keep `" * : < > ? \ |` and trailing dots or spaces, which the Mac stores as private-use characters that Windows shows garbled. Rename every such path while the torrent is staged (deepest first) and, for folder downloads, try rclone's local `encoding` option on the destination (measure what it writes).
-    - **Depends on:** none open
-201. ⬜ **[Low] aria2 names from `Content-Disposition` on FAT and exFAT:** `out` is set only when the address's own file name is not portable; a server that names the file `c:d?.txt` in `Content-Disposition` still writes that name (measured). The name is known only after the response, so it needs aria2's first status (rename before data is written is not possible in aria2) or a HEAD request before adding.
-    - **Depends on:** none open
 202. ⬜ **[Low] Files over 4 GiB on FAT32 whose size is known only after adding:** magnets, watch-folder and direct torrent adds, and plain links. Torrents: deselect the files over the limit in `performNameCheck` (before data leaves the staging folder) and say so; aria2: when `totalLength` is known and over 2^32 − 1 on FAT32, stop the download with a clear note instead of failing at 4 GiB with code 17 after writing almost 4 GiB (measured: 12 s on a local server).
     - **Depends on:** none open
 203. ⬜ **[Low] Folder sync into a local folder on FAT or exFAT with server names FAT does not allow:** item 82 passes `ModifyWindow` only; a server file named `a:b.txt` is written as-is (private-use characters on disk) and a two-way sync then reads it back under the same name, so nothing breaks on the Mac, but the stick shows garbled names on Windows. Decide whether to map names (rclone `encoding` on the local side) and how a renamed file stays matched across runs.
+    - **Depends on:** none open
+
+### FAT32 and exFAT names (follow-ups found while fixing items 200 and 201, 2026-10-31)
+
+390. ⬜ **[Low] Names inside a downloaded server folder on FAT and exFAT:** item 200 renames the paths inside a torrent only; a server folder download still writes inner names such as `a:b*c.txt` as-is (private-use characters on the disk). rclone's local `encoding` on the destination does not give the app's portable names (measured with v1.75.2 on exFAT: fullwidth look-alikes `：？＊＜＞｜＂＼`, a trailing space as `␠`, the trailing dot kept before it), and renaming after the copy is not allowed. Copy such folders file by file with portable destination names (`operations/copyfile` per file after a listing, free names per folder, deepest names decided before any write).
+    - **Depends on:** none open
+391. ⬜ **[Low] `Content-Disposition` names that a HEAD request does not reveal:** item 201 sends a HEAD before adding a link to a FAT or exFAT folder; a server that refuses HEAD (405, 501), answers it without the header, or names the file only in the GET response (or after a redirect) still gets the server's name from aria2. Option: a `Range: bytes=0-0` GET when HEAD fails or has no name (aria2 itself cannot rename a download before it writes data).
     - **Depends on:** none open
 
 ### Layout tests (follow-up found while extending Make Default, 2026-10-27)
