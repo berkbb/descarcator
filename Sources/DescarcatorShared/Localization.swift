@@ -239,7 +239,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsKeepVersions, settingsKeepVersionsNote, uploadReplaceKeptNote, uploadReplaceLostNote, browserVersions
     case versionsTitle, versionsEmpty, versionsNote, versionsSourceDescarcator, versionsSourceServer, versionsRestore
     case versionsRestoreTitle, versionsRestoreMessage, versionsRestoreMessageUnkept, versionsRestoreButton
-    case versionsRestored, errorRemoteExists, errorRemoteTooLarge, errorRemoteInvalidName
+    case versionsRestored, errorRemoteExists, errorRemoteTooLarge, errorRemoteInvalidName, errorRemoteNameControl
     // Sunucuda düzenleme
     case browserEdit, browserEditWith, browserEditWithOther, sidebarEditing, editStateDownloading, editStateEditing
     case editStateModified, editStateUploading, editStateConflict, editStateFailed, editOpenAgain, editUploadNow

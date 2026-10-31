@@ -358,6 +358,7 @@ extension AppLog {
             case .exists(let name): ("an item with the same name exists", name)
             case .tooLarge(let limit): ("the item is larger than \(limit) bytes", nil)
             case .invalidName: ("invalid name", nil)
+            case .controlCharacters: ("the name contains control characters", nil)
             }
         case is CancellationError:
             ("cancelled", nil)

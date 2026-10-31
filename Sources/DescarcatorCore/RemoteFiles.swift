@@ -9,6 +9,8 @@ public enum RemoteFileError: Error, Equatable, Sendable {
     case tooLarge(Int64)
     /// Ad boş, "." ya da ".." veya "/" içeriyor.
     case invalidName
+    /// Ad denetim karakteri içeriyor (NUL, satır sonu, sekme, U+007F, U+0085, U+202E gibi; madde 93).
+    case controlCharacters
 }
 
 /// Uzak dosya işlemleri: tek öğenin bilgisi, sunucuda yeniden adlandırma, taşıma ve kopyalama, boş dosya, tek dosyanın
@@ -227,11 +229,35 @@ extension UniqueName {
         return free("\(stem) \(word)\(suffix)", taken: taken)
     }
 
-    /// Kullanıcının yazdığı tek bileşenlik uzak ad geçerli mi ("/" yok, boş değil, "." ya da ".." değil).
-    public static func isValidRemoteName(_ name: String) -> Bool {
+    /// Kullanıcının yazdığı tek bileşenlik uzak ad geçerli mi ("/" yok, boş değil, "." ya da ".." değil, denetim karakteri
+    /// yok).
+    public static func isValidRemoteName(_ name: String) -> Bool { remoteNameProblem(name) == nil }
+
+    /// Yazılan adın (baştaki ve sondaki boşluklar atılmış) sorunu; nil: ad kullanılabilir. Denetim karakterli ad ayrı bir
+    /// iletiyle reddedilir (madde 93).
+    public static func remoteNameProblem(_ name: String) -> RemoteFileError? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !trimmed.isEmpty && trimmed != "." && trimmed != ".." && !trimmed.contains("/") && trimmed.count <= 255
+        guard !trimmed.isEmpty, trimmed != ".", trimmed != "..", !trimmed.contains("/"), trimmed.count <= 255 else { return .invalidName }
+        return hasControlCharacters(trimmed) ? .controlCharacters : nil
     }
+
+    /// Yazılan adlarda (ve sunucu yollarında) kabul edilmeyen karakterler var mı (madde 93): denetim karakterleri (Cc: NUL,
+    /// satır sonu, sekme, U+007F, U+0080…U+009F ve U+0085), satır ve paragraf ayırıcıları (U+2028, U+2029) ve görünmez
+    /// biçim denetimleri (Cf: U+202E gibi yön işaretleri, U+200B, U+FEFF, yumuşak tire, etiket karakterleri). NUL içeren
+    /// bir ad Arhivar'ın motorunu çökertmişti; satır sonu ve yön işaretleri sunucuda adı başka gösterir. Emoji dizilerini
+    /// ve bazı yazıları birleştiren U+200C ve U+200D kabul edilir (yazıyı yeniden sıralamaz, uzantı gizlemez).
+    public static func hasControlCharacters(_ name: String) -> Bool {
+        name.unicodeScalars.contains { scalar in
+            switch scalar.properties.generalCategory {
+            case .control, .lineSeparator, .paragraphSeparator: true
+            case .format: !allowedJoiners.contains(scalar.value)
+            default: false
+            }
+        }
+    }
+
+    /// Sıfır genişlikli birleştirici ve ayırıcı (U+200D, U+200C).
+    static let allowedJoiners: Set<UInt32> = [0x200C, 0x200D]
 }
 
 /// Sunucunun adları nasıl karşılaştırdığı: `operations/fsinfo` → `Features.CaseInsensitive` (madde 136).

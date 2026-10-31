@@ -2739,6 +2739,11 @@ final class AppModel {
         let session = session ?? mainBrowser
         guard let state = session.browser else { return }
         let clean = UniqueName.sanitized(name)
+        // Madde 93: denetim karakterli ad sunucuya gönderilmez.
+        if let problem = UniqueName.remoteNameProblem(clean) {
+            showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(problem)), in: session)
+            return
+        }
         Task {
             do {
                 guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }

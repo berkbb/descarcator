@@ -36,8 +36,9 @@ extension AppModel {
         guard let state = session.browser else { return }
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard name != entry.name else { return }
-        guard UniqueName.isValidRemoteName(name) else {
-            showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(RemoteFileError.invalidName)), in: session)
+        // Madde 93: denetim karakterli ad (satır sonu, NUL, U+202E…) kendi iletisiyle reddedilir; rclone'a hiçbir şey gitmez.
+        if let problem = UniqueName.remoteNameProblem(name) {
+            showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(problem)), in: session)
             return
         }
         let folder = RemotePath.parent(entry.path)
@@ -124,8 +125,8 @@ extension AppModel {
         let session = session ?? mainBrowser
         guard let state = session.browser else { return }
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard UniqueName.isValidRemoteName(clean) else {
-            showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(RemoteFileError.invalidName)), in: session)
+        if let problem = UniqueName.remoteNameProblem(clean) {
+            showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(problem)), in: session)
             return
         }
         let path = RemotePath.join(state.path, clean)

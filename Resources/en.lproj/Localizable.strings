@@ -702,6 +702,7 @@
 "errorRemoteExists" = "An item named “%@” already exists.";
 "errorRemoteTooLarge" = "The file is too large for Quick Look (at most %@).";
 "errorRemoteInvalidName" = "This name cannot be used: it must not be empty or contain “/”.";
+"errorRemoteNameControl" = "This name cannot be used: it must not contain control characters such as line breaks, tabs or invisible direction marks.";
 "browserEdit" = "Edit";
 "browserEditWith" = "Edit With";
 "browserEditWithOther" = "Other App…";

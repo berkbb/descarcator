@@ -81,6 +81,34 @@ import Testing
         for bad in ["", "  ", ".", "..", "a/b"] { #expect(!UniqueName.isValidRemoteName(bad), "\(bad)") }
     }
 
+    /// Madde 93: yazılan adlarda denetim karakterleri (C0, DEL, C1, satır ve paragraf ayırıcıları, U+202E gibi biçim
+    /// denetimleri) reddedilir ve ayrı bir sorun olarak bildirilir; Türkçe ve Romence harfler, emoji (birleştiricili diziler
+    /// dahil) ve boşluklar kabul edilir.
+    @Test func typedNamesRefuseControlCharacters() {
+        let refused: [(String, String)] = [
+            ("rapor\u{0}.pdf", "NUL"), ("rapor\nyeni.pdf", "LF"), ("rapor\r.pdf", "CR"), ("rapor\tyeni.pdf", "TAB"),
+            ("rapor\u{1B}.pdf", "ESC"), ("rapor\u{7F}.pdf", "DEL"), ("rapor\u{85}yeni.pdf", "NEL"), ("rapor\u{9B}.pdf", "CSI"),
+            ("fatura\u{202E}fdp.command", "RLO"), ("a\u{200E}b", "LRM"), ("a\u{2066}b", "LRI"), ("a\u{200B}b", "ZWSP"),
+            ("a\u{FEFF}b", "BOM"), ("a\u{AD}b", "SHY"), ("a\u{2028}b", "LS"), ("a\u{2029}b", "PS"), ("\u{0}", "yalnız NUL"),
+        ]
+        for (name, label) in refused {
+            #expect(!UniqueName.isValidRemoteName(name), "\(label)")
+            #expect(UniqueName.remoteNameProblem(name) == .controlCharacters, "\(label)")
+            #expect(UniqueName.hasControlCharacters(name), "\(label)")
+        }
+        let accepted = ["Şirket Raporu ğüşıöç İ.pdf", "Țară și ăâî ș ț.txt", "tatil 🏖️ 2026.jpg",
+                        "aile \u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} \u{1F44D}\u{1F3FD}.png", "  boşluklu ad  ", "دفتر\u{200C}ها",
+                        "日本語のファイル", "a b  c"]
+        for name in accepted {
+            #expect(UniqueName.isValidRemoteName(name), "\(name)")
+            #expect(UniqueName.remoteNameProblem(name) == nil, "\(name)")
+        }
+        // Boş, "." ya da "/" içeren ad eski sorundur; boşluklar atılınca kalan satır sonu sorun değildir.
+        #expect(UniqueName.remoteNameProblem("a/b\n") == .invalidName)
+        #expect(UniqueName.remoteNameProblem("\n\t ") == .invalidName)
+        #expect(UniqueName.remoteNameProblem("rapor.pdf\n") == nil)
+    }
+
     /// Madde 86: yüklemelerin yeni adı büyük küçük harf ayrımsız boştur ("Rapor 2.pdf" alınmışsa "rapor 2.pdf" de alınmış
     /// sayılır); karşılaştırma dile bağlı değildir (Türkçe "I" da "i" olur).
     @Test func uploadNamesIgnoreCase() {

@@ -99,6 +99,8 @@ extension AppModel {
             return settings.t(.syncErrorFolderNotAllowed)
         }
         guard remotes.contains(where: { $0.name == draft.remote }) else { return settings.t(.syncErrorNoConnection) }
+        // Madde 93: yazılan sunucu klasörü sunucuda oluşturulur ve iki yönlüde oturum dosyalarının adına girer.
+        if UniqueName.hasControlCharacters(draft.remotePath) { return settings.t(.errorRemoteNameControl) }
         if draft.mode == .twoWay,
            FolderSync.sessionNameLength(path1: FolderSync.linkURL(for: draft.id, in: syncLinksDirectory).path, path2: draft.remoteFs)
             > FolderSync.maxSessionNameLength {

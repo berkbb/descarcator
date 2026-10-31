@@ -455,6 +455,59 @@ extension AppModelTests {
         #expect(Self.contents(model.supportDirectory.appendingPathComponent("staging")).isEmpty)
     }
 
+    /// Madde 93: denetim karakterli yazılan ad (satır sonu, NUL, U+202E) yeniden adlandırmada, yeni klasörde ve yeni dosyada
+    /// kendi iletisiyle reddedilir ve rclone'a hiçbir şey gitmez (rclone'un FTP kodlaması satır sonunu "␊" yapıp adı
+    /// değiştirirdi: sunucudaki klasör aynı kalır); eşitleme çiftinin sunucu klasörü de aynı kuralla kaydedilmez.
+    @Test func typedNamesWithControlCharactersNeverReachTheServer() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let (served, remote) = try await Self.hosting(fixture, files: ["public_html/index.php": "<?php echo 1;"])
+        let html = served.appendingPathComponent("public_html")
+        #expect(await Self.browse(model, remote, path: "public_html") { model.mainBrowser.browser?.entries.count == 1 })
+        let entry = try #require(model.mainBrowser.browser?.entries.first)
+        let refused = fixture.settings.t(.errorRemoteNameControl)
+        #expect(fixture.settings.engineError(RemoteFileError.controlCharacters) == refused)
+
+        model.beginRename(entry)
+        model.rename(entry, to: "ana\nsayfa.php")
+        #expect(model.mainBrowser.renamingEntry == nil)
+        #expect(model.alert?.message == refused)
+        model.alert = nil
+        model.rename(entry, to: "index\u{0}.php")
+        #expect(model.alert?.message == refused)
+        model.alert = nil
+        model.makeFolder(named: "klasör\tadı")
+        #expect(model.alert?.message == refused)
+        model.alert = nil
+        await model.makeFile(named: "fatura\u{202E}fdp.command")
+        #expect(model.alert?.message == refused)
+        model.alert = nil
+        #expect(Self.contents(model.supportDirectory.appendingPathComponent("staging")).isEmpty)
+
+        // Reddedilenler için hiçbir iş başlamadı: sonraki geçerli ad değişikliğinden sonra sunucuda yalnızca o ad vardır.
+        model.rename(entry, to: "ana sayfa.php")
+        #expect(await waitUntil(model, timeout: 15) { model.mainBrowser.browser?.entries.map(\.name) == ["ana sayfa.php"] })
+        #expect(model.alert == nil)
+        #expect(Self.contents(html) == ["ana sayfa.php"])
+        #expect(Self.text(html.appendingPathComponent("ana sayfa.php")) == "<?php echo 1;")
+
+        let local = fixture.root.appendingPathComponent("Yerel Site", isDirectory: true)
+        try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+        model.beginSyncPair(remote: remote, path: "public_html")
+        model.updateSyncDraft {
+            $0.localPath = local.path
+            $0.remotePath = "public_html/yeni\nklasör"
+        }
+        #expect(model.syncDraftProblem(try #require(model.syncPairRequest).draft) == refused)
+        model.saveSyncDraft(runNow: false)
+        #expect(model.syncPairs.isEmpty)
+        model.updateSyncDraft { $0.remotePath = "public_html/yeni klasör" }
+        #expect(model.syncDraftProblem(try #require(model.syncPairRequest).draft) == nil)
+        model.closeSyncPairSheet()
+    }
+
     /// Madde 42: gerçek rclone bölümünden (gizlenmiş parolayla) adres; parola hiçbir zaman panoya gitmez. rclone yolu her
     /// bağlantıda kopyalanır.
     @Test func addressesAreCopiedWithoutPasswords() async throws {

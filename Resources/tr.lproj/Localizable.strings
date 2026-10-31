@@ -702,6 +702,7 @@
 "errorRemoteExists" = "“%@” adlı bir öğe zaten var.";
 "errorRemoteTooLarge" = "Dosya Hızlı Bakış için çok büyük (en çok %@).";
 "errorRemoteInvalidName" = "Bu ad kullanılamaz: boş olamaz ve “/” içeremez.";
+"errorRemoteNameControl" = "Bu ad kullanılamaz: satır sonu, sekme ya da görünmez yön işareti gibi denetim karakterleri içeremez.";
 "browserEdit" = "Düzenle";
 "browserEditWith" = "Şununla Düzenle";
 "browserEditWithOther" = "Başka Uygulama…";

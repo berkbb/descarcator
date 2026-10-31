@@ -702,6 +702,7 @@
 "errorRemoteExists" = "Există deja un element numit „%@”.";
 "errorRemoteTooLarge" = "Fișierul este prea mare pentru Privire rapidă (cel mult %@).";
 "errorRemoteInvalidName" = "Acest nume nu poate fi folosit: nu poate fi gol și nu poate conține „/”.";
+"errorRemoteNameControl" = "Acest nume nu poate fi folosit: nu poate conține caractere de control, cum ar fi sfârșituri de rând, tabulatoare sau marcaje invizibile de direcție.";
 "browserEdit" = "Editează";
 "browserEditWith" = "Editează cu";
 "browserEditWithOther" = "Altă aplicație…";
