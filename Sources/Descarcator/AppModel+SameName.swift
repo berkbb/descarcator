@@ -197,6 +197,7 @@ extension AppModel {
     /// Yerel öğeleri tarayıcıdaki klasöre yükler. Uzak klasörde aynı adlı öğe varsa ne yapılacağı sorulur. Sunucu büyük küçük
     /// harfi ayırmıyorsa (ya da bu bilinmiyorsa) adı yalnızca harfleriyle ayrılan öğe de aynı adlıdır (madde 136): rclone
     /// "Rapor.pdf"i yüklerken sunucudaki "rapor.pdf"nin içeriğini değiştirir, "klasor" sunucudaki "Klasor"a yazılır.
+    /// rclone ayrımlı dese de böyle adlar önce sunucuya sorulur (madde 148, `uploadNamesIgnoreCase(on:folder:probing:)`).
     /// Her tarayıcı penceresi kendi klasörüne yükler ve sorusunu kendisi gösterir (madde 37).
     func requestUpload(_ urls: [URL], in session: BrowserSession? = nil) {
         let session = session ?? mainBrowser
@@ -212,6 +213,29 @@ extension AppModel {
         }
         guard !items.isEmpty else { return }
         let ignoresCase = uploadNamesIgnoreCase(on: state.remote)
+        // Madde 148: ayrımlı denen sunucuda adı sunucudakinden yalnızca harfleriyle ayrılan öğeler önce sunucuya sorulur.
+        let probes = ignoresCase ? [] : Self.caseVariantNames(items.map(\.lastPathComponent), in: state.entries)
+        guard !probes.isEmpty else {
+            askOrUpload(items, into: state, ignoringCase: ignoresCase, in: session)
+            return
+        }
+        Task {
+            let ignoresCase = await uploadNamesIgnoreCase(on: state.remote, folder: state.path, probing: probes)
+            // Pencere bu arada kapandıysa soru ana pencerede sorulur (yükleme kaybolmaz).
+            askOrUpload(items, into: state, ignoringCase: ignoresCase, in: session.isClosed ? mainBrowser : session)
+        }
+    }
+
+    /// Adı sunucudaki bir öğeden yalnızca büyük küçük harfle ayrılan, tam adı listede olmayan adlar (madde 148).
+    static func caseVariantNames(_ names: [String], in entries: [RemoteEntry]) -> [String] {
+        let exact = RemoteNameIndex(entries, ignoringCase: false)
+        let folded = RemoteNameIndex(entries, ignoringCase: true)
+        var seen = Set<String>()
+        return names.filter { exact.entry(named: $0) == nil && folded.entry(named: $0) != nil && seen.insert($0).inserted }
+    }
+
+    /// Sunucudaki adlarla çakışan öğeleri sorar, çakışma yoksa yüklemeyi başlatır.
+    private func askOrUpload(_ items: [URL], into state: RemoteBrowserState, ignoringCase ignoresCase: Bool, in session: BrowserSession) {
         let server = RemoteNameIndex(state.entries, ignoringCase: ignoresCase)
         // Sayfa yalnızca gerçekten sunucudakiyle karşılaşacak öğeleri sorar (madde 86): bu yüklemede aynı adı taşıyan sonraki
         // öğeler ve bitmemiş bir yüklemenin adını taşıyanlar her seçimde yeni ad alır (`startUploads`), sorulmaz.

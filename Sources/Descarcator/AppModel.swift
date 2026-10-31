@@ -382,6 +382,9 @@ final class AppModel {
     @ObservationIgnored var readFeatures: (RcloneClient, RemoteConnection) async throws -> RemoteFeatureSet = { client, remote in
         try await client.featureSet(remote)
     }
+    /// Yüklenecek adın sunucudaki öğesini soran (madde 148; yanıtta nil: öğe yok) sahte sunucu; nil: rclone sorar
+    /// (`operations/stat`). Testler rclone olmadan yanıt verir ya da hata atar.
+    @ObservationIgnored var statUploadName: (@MainActor (RemoteConnection, String) async throws -> RemoteEntry?)?
     /// İndirilen dosyayı açar ("İndirince aç"; testler uygulama açmadan kaydeder).
     @ObservationIgnored var openDownloaded: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// Arşiv uygulamasını bulan Launch Services aramaları (madde 70; testler sahtesini verir).
@@ -2406,6 +2409,41 @@ final class AppModel {
     /// ayrımlı demedikçe (`CaseInsensitive: false`) evet.
     func uploadNamesIgnoreCase(on remote: RemoteConnection) -> Bool {
         remoteNameCases[remote.name]?.ignoresCase ?? true
+    }
+
+    /// Madde 148: rclone SFTP, FTP ve WebDAV için sunucunun yazdığı disk ne olursa olsun `CaseInsensitive: false` der (macOS,
+    /// Windows ya da NAS'taki bir sunucu "Rapor.pdf"i yüklerken "rapor.pdf"nin yerine yazar). Ayrımlı denen sunucuda adı
+    /// sunucudakinden yalnızca harfleriyle ayrılan yüklenen adlar önce sorulur (`operations/stat`): sunucu listede olmayan
+    /// tam adı bulursa adları ayrımsız karşılaştırıyordur ve bağlantı `fsinfo` yanıtı gibi ayrımsız hatırlanır (aynı yer,
+    /// yapılandırma değişince unutulur). Soru başarısız olursa bu yükleme ayrımsız karşılaştırır (sorar, üzerine yazmaz).
+    /// - Returns: Yükleme sunucudaki adları ayrımsız karşılaştırır.
+    func uploadNamesIgnoreCase(on remote: RemoteConnection, folder: String, probing names: [String]) async -> Bool {
+        let generation = remoteNameCaseGeneration
+        for name in names {
+            let path = RemotePath.join(folder, name)
+            let found: RemoteEntry?
+            do {
+                if let statUploadName {
+                    found = try await statUploadName(remote, path)
+                } else {
+                    guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
+                    found = try await client.stat(remote, path: path)
+                    touchSession(remote.name)
+                }
+            } catch {
+                let (kind, detail) = AppLog.describe(error)
+                appLog.warning(.remote, "Could not ask a server about a name that differs only in case (\(kind)); this upload asks about it",
+                               detail: detail)
+                return true
+            }
+            guard found != nil else { continue }
+            if generation == remoteNameCaseGeneration, remoteNameCases[remote.name] == .sensitive {
+                remoteNameCases[remote.name] = .insensitive
+                appLog.info(.remote, "A server reported as case-sensitive found a name that differs only in case; uploads treat it as one that does not")
+            }
+            return true
+        }
+        return uploadNamesIgnoreCase(on: remote)
     }
 
     /// Testler ve ekran dışı çizim için.

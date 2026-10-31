@@ -786,9 +786,16 @@ extension AppModelTests {
         }
         #expect(model.transfers.isEmpty)
 
-        // Ayrımlı sunucu: sorulmaz, iki ad da kendi adıyla yüklenir.
+        // Ayrımlı sunucu, yüklenen adlar sunucuda yok (madde 148, `operations/stat`): sorulmaz, iki ad da kendi adıyla yüklenir.
+        var asked: [String] = []
+        model.statUploadName = { _, path in
+            asked.append(path)
+            return nil
+        }
         #expect(ask("ayrimli", .sensitive) == nil)
-        #expect(Self.uploadTargets(model, in: "ayrimli", on: remote) == ["Rapor.pdf", "klasor"])
+        #expect(await waitUntil(model, timeout: 5) { Self.uploadTargets(model, in: "ayrimli", on: remote) == ["Rapor.pdf", "klasor"] })
+        #expect(model.mainBrowser.sameNameRequest == nil && asked == ["ayrimli/Rapor.pdf", "ayrimli/klasor"])
+        #expect(model.remoteNameCases["sunucu"] == .sensitive)
 
         // Sürdür: klasör sunucudaki adıyla; dosya atlanır.
         model.resolveSameName(try #require(ask("surdur", nil)), choice: .resume)
@@ -808,6 +815,57 @@ extension AppModelTests {
         // İkisini de tut: yeni adlar sunucudaki adlarla ayrımsız boştur.
         model.resolveSameName(try #require(ask("ikisi", .unreported)), choice: .keepBoth)
         #expect(Self.uploadTargets(model, in: "ikisi", on: remote) == ["Rapor 2.pdf", "klasor 2"])
+    }
+
+    /// Madde 148, motorsuz: ayrımlı denen sunucuya yüklenen adın sorusu başarısız olursa yükleme güvenli tarafta kalıp
+    /// sorar ve bağlantı ayrımlı kalır; sunucu listede olmayan tam adı bulursa sorar ve bağlantı ayrımsız hatırlanır
+    /// (sonraki yükleme sunucuya sormadan sorar). Tam adı listede olan ya da sunucuda benzeri olmayan adlar sorulmaz.
+    @Test func caseVariantUploadsAskWhenTheServerCannotBeAsked() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let remote = RemoteConnection(name: "sunucu", type: "sftp")
+        let local = fixture.root.appendingPathComponent("yerel", isDirectory: true)
+        try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+        let upper = local.appendingPathComponent("Rapor.pdf")
+        let fresh = local.appendingPathComponent("yeni.txt")
+        for file in [upper, fresh] { try Data("yeni".utf8).write(to: file) }
+        let onServer = [RemoteEntry(path: "klasor/rapor.pdf", name: "rapor.pdf", size: 3, modified: nil, isDirectory: false)]
+        var asked: [String] = []
+        func upload(_ path: String) {
+            model.mainBrowser.browser = RemoteBrowserState(remote: remote, path: path, entries: onServer)
+            model.requestUpload([upper, fresh])
+        }
+        model.nameCaseForPreview(remote.name, .sensitive)
+        #expect(AppModel.caseVariantNames(["Rapor.pdf", "rapor.pdf", "yeni.txt", "Rapor.pdf"], in: onServer) == ["Rapor.pdf"])
+
+        // Soru başarısız: sorulur, bağlantı ayrımlı kalır.
+        model.statUploadName = { _, path in
+            asked.append(path)
+            throw RPCError.engine("stat başarısız (test)")
+        }
+        upload("klasor")
+        #expect(await waitUntil(model, timeout: 5) { model.mainBrowser.sameNameRequest != nil })
+        var request = try #require(model.mainBrowser.sameNameRequest)
+        #expect(request.conflicts == ["Rapor.pdf"] && request.ignoresCase && request.serverNames == ["Rapor.pdf": "rapor.pdf"])
+        #expect(asked == ["klasor/Rapor.pdf"] && model.remoteNameCases["sunucu"] == .sensitive && model.transfers.isEmpty)
+        model.mainBrowser.sameNameRequest = nil
+
+        // Sunucu tam adı buldu: sorulur, bağlantı ayrımsız hatırlanır.
+        model.statUploadName = { _, path in
+            asked.append(path)
+            return RemoteEntry(path: path, name: "Rapor.pdf", size: 3, modified: nil, isDirectory: false)
+        }
+        upload("klasor")
+        #expect(await waitUntil(model, timeout: 5) { model.mainBrowser.sameNameRequest != nil })
+        request = try #require(model.mainBrowser.sameNameRequest)
+        #expect(request.conflicts == ["Rapor.pdf"] && request.ignoresCase)
+        #expect(asked.count == 2 && model.remoteNameCases["sunucu"] == .insensitive && model.uploadNamesIgnoreCase(on: remote))
+        model.mainBrowser.sameNameRequest = nil
+        // Sonraki yükleme sunucuya sormadan, hemen sorar.
+        upload("klasor")
+        #expect(model.mainBrowser.sameNameRequest?.conflicts == ["Rapor.pdf"] && asked.count == 2)
+        #expect(model.transfers.isEmpty)
     }
 
     /// Madde 86, gerçek rclone ve yerel bir `alias` sunucusuyla (APFS: büyük küçük harf ayrımsız): iki ayrı yerel klasördeki
@@ -1035,6 +1093,71 @@ extension AppModelTests {
         model.navigate(to: "kova")
         #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.isLoading == false && model.mainBrowser.browser?.entries.count == 4 })
         #expect(reads == recovered, "yanıt okununca bir daha okunmaz")
+    }
+
+    /// Madde 148, gerçek rclone ve yerel bir WebDAV sunucusuyla (`rclone serve webdav`, yalnızca 127.0.0.1, APFS klasörü:
+    /// büyük küçük harf ayrımsız). rclone v1.75.2 WebDAV ve SFTP için sunucunun yazdığı disk ne olursa olsun `fsinfo`
+    /// `CaseInsensitive: false` der. Düzeltmeden önce "Rapor.pdf" sorulmadan yüklendi ve sunucudaki "rapor.pdf"nin yerini
+    /// aldı. Şimdi yüklenen ad önce sunucuya sorulur (`operations/stat`): sunucu listede olmayan tam adı bulur, bağlantı
+    /// ayrımsız sayılır ve aynı adlı öğe penceresi sorar; ikisini de tut ve yerine koy madde 136'daki gibidir.
+    @Test func caseVariantUploadsAreAskedAboutOnWebDAVServersOnCaseInsensitiveDisks() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        fixture.settings.keepRemoteVersions = true
+        let model = fixture.model
+        await model.launch()
+        let server = fixture.root.appendingPathComponent("sunucu", isDirectory: true)
+        try FileManager.default.createDirectory(at: server, withIntermediateDirectories: true)
+        try Data("sunucudaki rapor".utf8).write(to: server.appendingPathComponent("rapor.pdf"))
+        let port = try await fixture.serveWebDAV(server)
+        let client = try #require(await model.rclone.client)
+        try await client.createRemote(name: "dav", type: "webdav", parameters: ["url": "http://127.0.0.1:\(port)/", "vendor": "other"])
+        await model.refreshRemotes()
+        model.sidebarSelection = .remote("dav")
+        model.selectRemote("dav")
+        #expect(await waitUntil(model, timeout: 15) { model.mainBrowser.browser?.isLoading == false && model.mainBrowser.browser?.entries.count == 1 })
+        #expect(model.remoteNameCases["dav"] == .sensitive, "rclone v1.75.2: WebDAV CaseInsensitive false")
+        let local = fixture.root.appendingPathComponent("yerel", isDirectory: true)
+        try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+        let upper = local.appendingPathComponent("Rapor.pdf")
+        try Data("yüklenen rapor".utf8).write(to: upper)
+        func completedUploads() -> Int { model.transfers.filter { $0.direction == .upload && $0.status == .completed }.count }
+
+        model.requestUpload([upper])
+        // Soru sunucunun yanıtından sonra gelir.
+        _ = await waitUntil(model, timeout: 30) { model.mainBrowser.sameNameRequest != nil || completedUploads() == 1 }
+        if model.mainBrowser.sameNameRequest == nil {
+            // Eski davranışın ölçümü: soru sorulmadan yüklendi; sunucudaki öğelerin ne olduğu kaydedilir.
+            _ = await waitUntil(model, timeout: 60) { completedUploads() == 1 }
+            Issue.record("""
+                No same-name question: the server folder holds \(Self.contents(server)), rapor.pdf holds \
+                “\(Self.text(server.appendingPathComponent("rapor.pdf")) ?? "-")”
+                """)
+        }
+        let request = try #require(model.mainBrowser.sameNameRequest)
+        #expect(model.remoteNameCases["dav"] == .insensitive, "sunucu bulduysa bağlantı ayrımsız sayılır")
+        #expect(request.conflicts == ["Rapor.pdf"] && request.ignoresCase && request.serverNames == ["Rapor.pdf": "rapor.pdf"])
+
+        // İkisini de tut: sunucudaki dosyaya dokunulmaz.
+        model.resolveSameName(request, choice: .keepBoth)
+        #expect(await waitUntil(model, timeout: 60) { completedUploads() == 1 })
+        #expect(Self.contents(server) == ["Rapor 2.pdf", "rapor.pdf"])
+        #expect(Self.text(server.appendingPathComponent("rapor.pdf")) == "sunucudaki rapor")
+        #expect(Self.text(server.appendingPathComponent("Rapor 2.pdf")) == "yüklenen rapor")
+
+        // Yerine koy (onaylı): bağlantı artık ayrımsız bilinir, soru hemen gelir; sunucudaki ad hedeflenir, önceki sürüm saklanır.
+        #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.count == 2 })
+        model.requestUpload([upper])
+        model.resolveSameName(try #require(model.mainBrowser.sameNameRequest), choice: .replace, replaceConfirmed: true)
+        let replacing = try #require(model.records.values.first { $0.rclone?.replaces == true })
+        #expect(replacing.rclone?.dstRemote == "rapor.pdf")
+        #expect(await waitUntil(model, timeout: 60) { completedUploads() == 2 })
+        #expect(Self.text(server.appendingPathComponent("rapor.pdf")) == "yüklenen rapor")
+        #expect(Self.contents(server) == [".descarcator-versions", "Rapor 2.pdf", "rapor.pdf"])
+        let kept = Self.contents(server.appendingPathComponent(".descarcator-versions"))
+        #expect(kept.count == 1 && kept.allSatisfy { $0.hasPrefix("rapor-v") && $0.hasSuffix(".pdf") })
+        #expect(Self.text(server.appendingPathComponent(".descarcator-versions/\(kept.first ?? "-")")) == "sunucudaki rapor")
+        #expect(Self.text(upper) == "yüklenen rapor")
     }
 }
 

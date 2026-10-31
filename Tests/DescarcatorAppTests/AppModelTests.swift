@@ -166,6 +166,19 @@ final class Fixture {
         return port
     }
 
+    /// Yerel WebDAV sunucusu (`rclone serve webdav`, yalnızca 127.0.0.1, kimlik doğrulamasız; madde 148). - Returns: Kapı.
+    func serveWebDAV(_ directory: URL) async throws -> UInt16 {
+        let port = try #require(LoopbackPort.free())
+        let process = EngineProcess(executableURL: try #require(vendoredEngine(.rclone)),
+                                    arguments: ["serve", "webdav", directory.path, "--addr", "127.0.0.1:\(port)", "--config", "/dev/null"],
+                                    environment: EngineProcess.baseEnvironment())
+        try process.start()
+        helpers.append(process)
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline, ftpConnections(to: port, from: nil) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        return port
+    }
+
     /// 127.0.0.1:`port` ile kurulmuş TCP bağlantıları (`lsof`). `pid` verilirse yalnızca o sürecin uçları sayılır;
     /// verilmezse sunucu dinliyorsa 0 (dinlemiyorsa nil) döner.
     func ftpConnections(to port: UInt16, from pid: Int32?) -> Int? {
