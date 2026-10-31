@@ -369,11 +369,52 @@ extension AppModel {
         for index in transferHistory.indices where transferHistory[index].transferID == key && transferHistory[index].removedAt == nil {
             transferHistory[index].folder = moved(transferHistory[index].folder)
             transferHistory[index].path = moved(transferHistory[index].path)
+            if transferHistory[index].volume != nil { transferHistory[index].volume = found }
             historyDirty = true
         }
         appLog.info(id.engine == .transmission ? .torrent : .transfer,
                     "Transfer waiting for its disk: the disk is connected under another mount path; the transfer follows it",
                     detail: "id: \(id.description)\nname: \(record.name)\nfrom: \(before ?? "")\nto: \(record.directory ?? "")")
+    }
+
+    // MARK: Biten indirmenin diski başka bir bağlama noktasında (madde 330)
+
+    /// Aktarımın öğesi ve klasörü, kaydın diskinin (UUID'siyle) şu anki yerinde: disk aynı adlı başka bir disk takılıyken
+    /// "USB 1" olarak bağlandıysa yollar oraya taşınır; kayıt değişmez. Bağlama tablosu tıklama anında okunur. Kaydın diski
+    /// UUID'siz ya da bilinmiyorsa aktarım olduğu gibi döner (madde 67'den önceki davranış).
+    /// - Returns: nil: disk hiçbir yerde takılı değil; eski yolda aynı adla takılı başka bir diskin öğesi açılmaz, Finder'da
+    ///   gösterilmez, önizlenmez ya da sürüklenmez.
+    func onCurrentDisk(_ transfer: Transfer, mounts: [MountEntry]? = nil) -> Transfer? {
+        guard let volume = records[transfer.id]?.volume, volume.uuid != nil, Self.isRemovable(volume) else { return transfer }
+        let mounts = mounts ?? diskProbe.mounts()
+        var located = transfer
+        for keyPath in [\Transfer.localPath, \Transfer.directory] {
+            guard let url = transfer[keyPath: keyPath], url.isFileURL else { continue }
+            switch DiskVolumes.place(of: url.path, on: volume, mounts: mounts, probe: diskProbe) {
+            case .unchanged: continue
+            case .moved(let path): located[keyPath: keyPath] = URL(fileURLWithPath: path, isDirectory: url.hasDirectoryPath)
+            case .diskMissing: return nil
+            }
+        }
+        return located
+    }
+
+    /// Biten indirmenin öğesi (`TransferItems.state`), diskinin şu anki yerinde (madde 330); diski takılı değilse yerinde yok.
+    func itemState(of transfer: Transfer, mounts: [MountEntry]? = nil) -> TransferItemState {
+        guard TransferItems.isFinishedDownload(transfer) else { return .notEligible }
+        guard let located = onCurrentDisk(transfer, mounts: mounts) else { return .missing }
+        return TransferItems.state(of: located)
+    }
+
+    /// Geçmiş kaydının yolu, diskinin şu anki yerinde (madde 330). - Returns: nil: kaydın diski hiçbir yerde takılı değil.
+    func currentPath(of entry: TransferHistoryEntry) -> String? {
+        guard let path = entry.path else { return nil }
+        guard let volume = entry.volume, volume.uuid != nil, Self.isRemovable(volume) else { return path }
+        switch DiskVolumes.place(of: path, on: volume, mounts: diskProbe.mounts(), probe: diskProbe) {
+        case .unchanged: return path
+        case .moved(let moved): return moved
+        case .diskMissing: return nil
+        }
     }
 
     /// Motor (aria2 ya da Transmission) aktarımı kaydın klasöründen başka bir klasörde, diskin eski bağlama noktasında

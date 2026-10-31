@@ -238,6 +238,30 @@ final class StaticDiskProbe: DiskProbing, @unchecked Sendable {
         #expect(DiskVolumes.rebase("/tmp/USB/a", from: "/private/tmp/USB", to: "/private/tmp/USB 1") == "/private/tmp/USB 1/a")
     }
 
+    /// Madde 330: biten öğenin yolu diskin şu anki yerinde; eski yolda aynı adla takılı başka bir disk hiçbir zaman o değildir.
+    /// UUID'siz birim, birimin dışındaki yol ve okunamayan bağlama tablosu yolu değiştirmez.
+    @Test func aFinishedItemIsFoundWhereItsDiskIsNow() {
+        let volume = DiskVolume(mountPath: "/Volumes/USB", name: "USB", uuid: "A1B2-UUID")
+        let other = MountEntry(path: "/Volumes/USB", source: "/dev/disk6s1", type: "apfs", owner: 501)
+        let moved = MountEntry(path: "/Volumes/USB 1", source: "/dev/disk7s1", type: "exfat", owner: 501)
+        let probe = StaticDiskProbe(entries: [Self.root, other, moved],
+                                    identities: ["/Volumes/USB": ("C3D4-UUID", "USB"), "/Volumes/USB 1": ("A1B2-UUID", "USB")])
+        let file = "/Volumes/USB/İndirilenler/raport.pdf"
+        #expect(DiskVolumes.place(of: file, on: volume, mounts: probe.entries, probe: probe) == .moved("/Volumes/USB 1/İndirilenler/raport.pdf"))
+        #expect(DiskVolumes.place(of: file, on: DiskVolume(mountPath: "/Volumes/USB", name: "USB"), mounts: probe.entries, probe: probe) == .unchanged)
+        #expect(DiskVolumes.place(of: file, on: nil, mounts: probe.entries, probe: probe) == .unchanged)
+        #expect(DiskVolumes.place(of: "/Users/me/raport.pdf", on: volume, mounts: probe.entries, probe: probe) == .unchanged)
+        #expect(DiskVolumes.place(of: file, on: volume, mounts: [], probe: probe) == .unchanged)
+        // Yalnızca öbür disk takılı: öğe yok sayılır.
+        #expect(DiskVolumes.place(of: file, on: volume, mounts: [Self.root, other], probe: probe) == .diskMissing)
+        #expect(DiskVolumes.place(of: file, on: volume, mounts: [Self.root], probe: probe) == .diskMissing)
+        // Kendi yerinde (UUID'si okunamayan birim de madde 67'deki gibi kabul edilir).
+        probe.identities["/Volumes/USB"] = ("a1b2-uuid", "USB")
+        #expect(DiskVolumes.place(of: file, on: volume, mounts: probe.entries, probe: probe) == .unchanged)
+        probe.identities["/Volumes/USB"] = (nil, nil)
+        #expect(DiskVolumes.place(of: file, on: volume, mounts: [Self.root, other], probe: probe) == .unchanged)
+    }
+
     @Test func realMountTableHasTheStartupDisk() throws {
         let entries = MountTable.entries()
         let root = try #require(entries.first { $0.path == "/" })

@@ -45,11 +45,13 @@ public enum TransferItems {
     }
 
     /// Aktarımların gösterilebilir öğeleri (verilen sırayla, aynı öğe bir kez) ve yerinde olmayan biten indirmeler.
-    public static func resolve(_ transfers: [Transfer]) -> (items: [URL], missing: [Transfer]) {
+    /// - Parameter state: Öğenin durumu (uygulama diskin şu anki yerine bakanı verir, madde 330).
+    public static func resolve(_ transfers: [Transfer], state: (Transfer) -> TransferItemState = TransferItems.state(of:))
+        -> (items: [URL], missing: [Transfer]) {
         var items: [URL] = []
         var missing: [Transfer] = []
         for transfer in transfers {
-            switch state(of: transfer) {
+            switch state(transfer) {
             case .available(let url): if !items.contains(url) { items.append(url) }
             case .missing: missing.append(transfer)
             case .notEligible: break

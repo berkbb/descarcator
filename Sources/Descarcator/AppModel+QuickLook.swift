@@ -53,7 +53,9 @@ extension AppModel {
     /// olmayanlar kısa bir bildirimle söylenir; sürenler, hatalılar, yüklemeler ve yarım dosyalar atlanır.
     func quickLookTransfers(_ ids: Set<TransferID>) {
         let ordered = visibleTransfers.filter { ids.contains($0.id) }
-        let (items, missing) = TransferItems.resolve(ordered)
+        // Madde 330: disk "USB 1" olarak bağlandıysa öğe oradadır; bağlama tablosu bir kez okunur.
+        let mounts = diskProbe.mounts()
+        let (items, missing) = TransferItems.resolve(ordered) { itemState(of: $0, mounts: mounts) }
         reportMissingItems(missing)
         guard let first = items.first else { return }
         // Panel tektir: tarayıcı pencerelerinin önizlemesi biter (madde 37).
@@ -101,7 +103,7 @@ extension AppModel {
     /// yalnızca kopyalamaya izin verir (`NSDragOperation.copy`, domain wiki).
     func dragItemProvider(for id: TransferID) -> NSItemProvider? {
         guard let transfer = transfer(id) else { return nil }
-        switch TransferItems.state(of: transfer) {
+        switch itemState(of: transfer) {
         case .available(let url):
             let provider = NSItemProvider(object: url as NSURL)
             provider.suggestedName = url.lastPathComponent

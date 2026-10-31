@@ -125,10 +125,12 @@ extension AppModel {
         appLog.info(.app, "Transfer history cleared: \(count) entry(ies)")
     }
 
-    /// Biten indirmenin öğesi hâlâ yerindeyse Finder'da gösterilir. - Returns: false: yok (taşınmış ya da silinmiş).
+    /// Biten indirmenin öğesi hâlâ yerindeyse Finder'da gösterilir; disk "USB 1" olarak bağlandıysa oradaki öğe, diski takılı
+    /// değilse eski yolda aynı adla takılı başka bir diske bakılmaz (madde 330). - Returns: false: yok (taşınmış, silinmiş ya
+    /// da diski takılı değil).
     @discardableResult
     func revealTransferHistoryEntry(_ entry: TransferHistoryEntry) -> Bool {
-        guard let path = entry.path, FileManager.default.fileExists(atPath: path) else { return false }
+        guard let path = currentPath(of: entry), FileManager.default.fileExists(atPath: path) else { return false }
         revealInFinder(URL(fileURLWithPath: path))
         return true
     }

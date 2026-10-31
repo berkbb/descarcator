@@ -273,6 +273,8 @@ final class AppModel {
         Dictionary(uniqueKeysWithValues: EngineKind.allCases.map { ($0, EngineLogBook(engine: $0)) })
     /// Bir klasörü Finder'da gösterir (testler Finder'ı açmadan kaydeder).
     @ObservationIgnored var revealInFinder: (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
+    /// Bir klasörü Finder'da açar (testler Finder'ı açmadan kaydeder).
+    @ObservationIgnored var openFolder: (URL) -> Void = { NSWorkspace.shared.open($0) }
 
     // MARK: İstatistikler (madde 25)
     /// Uygulamanın açılışlar arasında saydığı aria2 ve rclone toplamları (`statistics.json`).
@@ -2027,9 +2029,12 @@ final class AppModel {
 
     /// İndirmenin kendi öğesini ve motorun yarım dosyalarını Çöp Sepeti'ne taşır (yalnızca indirme klasörünün içinde;
     /// yüklemelerde bu Mac'teki kaynaklara hiç dokunulmaz). - Returns: false: taşınamadı.
-    private func moveDownloadedDataToTrash(_ transfer: Transfer) -> Bool {
-        guard transfer.direction == .download,
-              let path = transfer.localPath ?? records[transfer.id]?.localPath.map({ URL(fileURLWithPath: $0) }),
+    private func moveDownloadedDataToTrash(_ listed: Transfer) -> Bool {
+        guard listed.direction == .download else { return true }
+        // Madde 330: disk "USB 1" olarak bağlandıysa öğe oradadır; diski takılı değilse eski yolda aynı adla takılı başka bir
+        // diskin öğesi hiçbir zaman Çöp Sepeti'ne taşınmaz (taşınamadı sayılır).
+        guard let transfer = onCurrentDisk(listed) else { return false }
+        guard let path = transfer.localPath ?? records[transfer.id]?.localPath.map({ URL(fileURLWithPath: $0) }),
               let directory = transfer.directory ?? records[transfer.id]?.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) })
         else { return true }
         do {
@@ -2182,12 +2187,18 @@ final class AppModel {
         Task { try? await transmission.client?.reannounce([id.native]) }
     }
 
+    /// Finder'da Göster: öğe yerindeyse seçili, yoksa klasörü açılır. Disk "USB 1" olarak bağlandıysa oradaki öğe; diski
+    /// takılı değilse eski yolda aynı adla takılı başka bir diske bakılmaz, kısa bildirim söyler (madde 330).
     func reveal(_ id: TransferID) {
-        guard let transfer = transfer(id) else { return }
+        guard let listed = transfer(id) else { return }
+        guard let transfer = onCurrentDisk(listed) else {
+            reportMissingItems([listed])
+            return
+        }
         if let path = transfer.localPath, FileManager.default.fileExists(atPath: path.path) {
-            NSWorkspace.shared.activateFileViewerSelecting([path])
+            revealInFinder(path)
         } else if let directory = transfer.directory {
-            NSWorkspace.shared.open(directory)
+            openFolder(directory)
         }
     }
 

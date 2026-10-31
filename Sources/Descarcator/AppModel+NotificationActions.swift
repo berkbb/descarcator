@@ -33,7 +33,8 @@ extension AppModel {
 
     /// Aç ya da Finder'da Göster: yalnızca yerinde duran, biten bir indirmenin kendi öğesi.
     private func showFinishedItem(_ transfer: Transfer, opening: Bool) async {
-        switch TransferItems.state(of: transfer) {
+        // Madde 330: disk "USB 1" olarak bağlandıysa öğe oradadır; aynı adlı başka bir diske bakılmaz.
+        switch itemState(of: transfer) {
         case .available(let url):
             guard opening else {
                 revealInFinder(url)

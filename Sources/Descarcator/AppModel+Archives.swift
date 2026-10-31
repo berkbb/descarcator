@@ -110,7 +110,7 @@ extension AppModel {
     /// (klasör ya da bağlantı değil). Yerinde yoksa `.missing` (tıklanınca söylenir).
     func archiveItem(of transfer: Transfer) -> TransferItemState {
         guard let path = transfer.localPath, ArchiveKinds.isArchive(path) else { return .notEligible }
-        let state = TransferItems.state(of: transfer)
+        let state = itemState(of: transfer)
         guard case .available(let url) = state else { return state }
         var info = stat()
         guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return .notEligible }

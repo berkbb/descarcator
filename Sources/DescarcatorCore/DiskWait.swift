@@ -210,6 +210,31 @@ public enum DiskVolumes {
         return rest.isEmpty ? base : base + "/" + rest.joined(separator: "/")
     }
 
+    /// Biten bir öğenin yolu, kaydedildiği diskin şu anki yerine göre (madde 330).
+    public enum ItemPlace: Equatable, Sendable {
+        /// Yol olduğu gibi kullanılır: birim ya da UUID'si bilinmiyor, yol birimin içinde değil, bağlama tablosu okunamadı ya
+        /// da disk kaydedildiği yerde takılı (oradaki birimin UUID'si okunamıyorsa da: madde 67'nin kuralı).
+        case unchanged
+        /// Disk (UUID'si) başka bir bağlama noktasında takılı ("USB 1"): öğenin oradaki yolu.
+        case moved(String)
+        /// Disk hiçbir yerde takılı değil; eski yolda aynı adla takılı başka bir disk olabilir: öğe yok sayılır.
+        case diskMissing
+    }
+
+    /// Biten indirmenin ya da geçmiş kaydının öğesi şimdi nerede (madde 330): kayıttaki yol değişmez, yalnızca açılırken,
+    /// gösterilirken, önizlenirken ya da sürüklenirken diskin şu anki yerine taşınır. Eski yolda aynı adla takılı başka bir
+    /// disk hiçbir zaman o değildir (UUID'si karşılaştırılır). Yalnızca metin ve bağlama tablosu; öğeye dokunulmaz.
+    public static func place(of path: String, on volume: DiskVolume?, mounts: [MountEntry], probe: any DiskProbing) -> ItemPlace {
+        guard let volume, volume.uuid != nil, !mounts.isEmpty else { return .unchanged }
+        let point = kernelPath(volume.mountPath)
+        let key = kernelPath(path)
+        guard point != "/", key == point || key.hasPrefix(point + "/") else { return .unchanged }
+        if isMounted(volume, mounts: mounts, probe: probe) { return .unchanged }
+        guard let found = moved(volume, mounts: mounts, probe: probe),
+              let rebased = rebase(path, from: volume.mountPath, to: found.mountPath) else { return .diskMissing }
+        return .moved(rebased)
+    }
+
     /// Birim şu an kaydedildiği yerde, aynı UUID ile bağlı mı.
     public static func isMounted(_ volume: DiskVolume, mounts: [MountEntry], probe: any DiskProbing) -> Bool {
         let point = kernelPath(volume.mountPath)

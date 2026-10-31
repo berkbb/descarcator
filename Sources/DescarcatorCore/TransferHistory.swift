@@ -78,6 +78,9 @@ public struct TransferHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     /// Biten indirmenin klasörü ve en üst öğesi (yalnızca `completed` indirmelerde).
     public var folder: String?
     public var path: String?
+    /// Biten indirmenin çıkarılabilen diski (UUID'siyle; madde 330): disk "USB 1" olarak bağlanınca Finder'da Göster öğeyi
+    /// orada bulur, eski yolda aynı adla takılı başka bir diske bakmaz. Eski kayıtlarda ve başlangıç diskinde nil.
+    public var volume: DiskVolume?
     /// Kaldırılırken ya da durdurulurken verisi Çöp Sepeti'ne taşındı.
     public var dataTrashed: Bool
     /// Aktarım listeden kaldırıldı (bitmiş ya da hatalı olarak).
@@ -86,7 +89,7 @@ public struct TransferHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     public init(id: UUID = UUID(), transferID: String, name: String, kind: HistoryKind, direction: TransferDirection = .download,
                 result: HistoryResult, failure: HistoryFailure? = nil, totalBytes: Int64? = nil, completedBytes: Int64 = 0,
                 startedAt: Date, endedAt: Date, activeSeconds: Double? = nil, host: String? = nil, folder: String? = nil,
-                path: String? = nil, dataTrashed: Bool = false, removedAt: Date? = nil) {
+                path: String? = nil, dataTrashed: Bool = false, removedAt: Date? = nil, volume: DiskVolume? = nil) {
         self.id = id
         self.transferID = transferID
         self.name = name
@@ -104,6 +107,7 @@ public struct TransferHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         self.path = path
         self.dataTrashed = dataTrashed
         self.removedAt = removedAt
+        self.volume = volume
     }
 
     /// Kayıttan (aktarımın bittiği, hata verdiği, durdurulduğu ya da kaldırıldığı an).
@@ -115,12 +119,12 @@ public struct TransferHistoryEntry: Codable, Equatable, Identifiable, Sendable {
                   endedAt: TransferHistory.wholeSecond(endedAt),
                   activeSeconds: record.activeSeconds > 0 ? record.activeSeconds : nil, host: TransferHistory.sourceHost(of: record),
                   folder: keepsPath ? record.directory : nil, path: keepsPath ? record.localPath : nil,
-                  dataTrashed: dataTrashed && record.direction == .download)
+                  dataTrashed: dataTrashed && record.direction == .download, volume: keepsPath ? record.volume : nil)
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, transferID, name, kind, direction, result, failure, totalBytes, completedBytes, startedAt, endedAt, activeSeconds
-        case host, folder, path, dataTrashed, removedAt
+        case host, folder, path, dataTrashed, removedAt, volume
     }
 
     /// Eksik ve bilinmeyen değerler varsayılanlarla okunur; yalnızca bitiş zamanı olmayan kayıt okunamaz sayılır.
@@ -143,6 +147,7 @@ public struct TransferHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         path = (try? container.decodeIfPresent(String.self, forKey: .path)) ?? nil
         dataTrashed = (try? container.decodeIfPresent(Bool.self, forKey: .dataTrashed)) ?? false
         removedAt = (try? container.decodeIfPresent(Date.self, forKey: .removedAt)) ?? nil
+        volume = (try? container.decodeIfPresent(DiskVolume.self, forKey: .volume)) ?? nil
     }
 
     /// Süre: uygulamanın ölçtüğü veri taşıma süresi; bilinmiyorsa eklenmeden bitişe kadar geçen zaman.
