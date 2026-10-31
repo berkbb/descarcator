@@ -18,6 +18,8 @@ final class NamingHTTPServer: @unchecked Sendable {
     /// `/get/<ad>` → hedef ad; `/dl?id=<n>` → verilen ad.
     let redirects: [String: String]
     let dispositions: [String: String]
+    /// Her yanıt bu kadar geç gönderilir (madde 75: indirme eklendikten sonra hata versin). `start`'tan önce verilir.
+    var responseDelay: TimeInterval = 0
 
     init(files: [String: Data], redirects: [String: String], dispositions: [String: String]) throws {
         self.files = files
@@ -61,7 +63,9 @@ final class NamingHTTPServer: @unchecked Sendable {
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [self] data, _, complete, error in
                 if let data { buffer.data.append(data) }
                 if let response = respond(to: buffer.data) {
-                    connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
+                    queue.asyncAfter(deadline: .now() + responseDelay) {
+                        connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
+                    }
                 } else if complete || error != nil {
                     connection.cancel()
                 } else {

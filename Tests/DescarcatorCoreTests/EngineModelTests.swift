@@ -118,6 +118,34 @@ import Testing
                                                 settings: Aria2Configuration.Settings())
         #expect(!fresh.contains("input-file="))
     }
+
+    /// Madde 75: oturum dosyası paketteki aria2'nin yazdığı biçimde (ölçülen: hatalı kayıtların işareti yok); GID'i verilen
+    /// kayıtlar adres satırları ve seçenekleriyle çıkar, duraklatılmış ve sıradaki kayıtlar, yorumlar bayt bayt kalır.
+    @Test func failedEntriesAreLeftOutOfTheSession() throws {
+        let missing = "http://127.0.0.1:18675/missing.bin\t\n gid=19b78d32691742de\n"
+        let mismatch = "http://127.0.0.1:18675/bad.bin\t\n gid=F60FA0763CACD531\n checksum=sha-256=7c9b\n dir=/tmp/İndir\n"
+        let paused = "http://127.0.0.1:18675/big.bin\t\n gid=c9164b5ba026abd4\n pause=true\n"
+        let queued = "http://a/1\thttp://b/1\n\tgid=0000000000000001\n"
+        let text = "# yorum\n" + missing + mismatch + paused + "\n" + queued
+        let result = Aria2Session.removingEntries(withGIDs: ["19b78d32691742de", "f60fa0763cacd531", "ffffffffffffffff"], from: text)
+        #expect(result.removed == ["19b78d32691742de", "f60fa0763cacd531"])
+        #expect(result.text == "# yorum\n" + paused + "\n" + queued)
+        #expect(Aria2Session.removingEntries(withGIDs: [], from: text).text == text)
+        #expect(Aria2Session.removingEntries(withGIDs: ["0000000000000001"], from: paused + "http://a/1\n gid=0000000000000001").text == paused)
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Aria2Session-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("aria2.session")
+        #expect(try Aria2Session.removeEntries(withGIDs: ["19b78d32691742de"], at: file).isEmpty, "dosya yok")
+        try Data(text.utf8).write(to: file)
+        let before = try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date
+        #expect(try Aria2Session.removeEntries(withGIDs: ["aaaaaaaaaaaaaaaa"], at: file).isEmpty)
+        #expect(try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date == before, "değişmeyen dosya yazılmaz")
+        #expect(try Aria2Session.removeEntries(withGIDs: ["19b78d32691742de"], at: file) == ["19b78d32691742de"])
+        #expect(try String(contentsOf: file, encoding: .utf8) == "# yorum\n" + mismatch + paused + "\n" + queued)
+        #expect(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int == 0o600)
+    }
 }
 
 // MARK: - Transmission

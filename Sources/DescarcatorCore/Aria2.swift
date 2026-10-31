@@ -155,6 +155,8 @@ public struct Aria2Client: Sendable {
     }
 
     public func saveSession() async throws { try await call("aria2.saveSession") }
+    /// Bitmiş, hatalı ya da kaldırılmış indirmenin sonucunu aria2'nin belleğinden siler (dosyalara dokunmaz).
+    public func removeDownloadResult(_ gid: String) async throws { try await call("aria2.removeDownloadResult", [.string(gid)]) }
     public func shutdown() async throws { try await call("aria2.shutdown") }
 }
 
@@ -256,6 +258,66 @@ public enum Aria2Mapper {
         let last = url.lastPathComponent
         if !last.isEmpty, last != "/" { return last.removingPercentEncoding ?? last }
         return url.host
+    }
+}
+
+/// aria2'nin oturum dosyası (`aria2.session`, madde 75). aria2 1.37.0 hatalı indirmeleri (404, reddedilen bağlantı, özet
+/// uyuşmazlığı) de yazar ve bir sonraki açılışta yeniden başlatır. Paketteki aria2 ile ölçüldü (2026-10-31): hatalı kaydın
+/// hiçbir işareti yoktur, sıradakiyle aynı biçimdedir (adres satırı, ardından boşlukla başlayan ` gid=<16 hex>` ve
+/// seçenekler); duraklatılmış indirmede ` pause=true` vardır. Hatalı kayıt yalnızca GID'iyle tanınır.
+public enum Aria2Session {
+    /// GID'i verilenler arasında olan kayıtlar çıkarılır, kalan satırlar olduğu gibi kalır. Kayıt, boşlukla başlamayan bir
+    /// adres satırı ve onu izleyen boşlukla (ya da sekmeyle) başlayan seçenek satırlarıdır; boş ve `#` satırları kayda ait
+    /// değildir. - Returns: Yeni metin ve çıkarılan GID'ler (dosyadaki sırayla).
+    public static func removingEntries(withGIDs gids: Set<String>, from text: String) -> (text: String, removed: [String]) {
+        guard !gids.isEmpty else { return (text, []) }
+        let wanted = Set(gids.map { $0.lowercased() })
+        var kept = ""
+        var removed: [String] = []
+        var entry = ""
+        var entryGID: String?
+        func flush() {
+            if let gid = entryGID, wanted.contains(gid) { removed.append(gid) } else { kept += entry }
+            entry = ""
+            entryGID = nil
+        }
+        // Satır sonları korunur (son satırın sonu olmasa da).
+        let parts = text.split(separator: "\n", omittingEmptySubsequences: false)
+        for (index, part) in parts.enumerated() {
+            let body = String(part)
+            let line = index < parts.count - 1 ? body + "\n" : body
+            if line.isEmpty { continue }
+            if let first = body.first, first == " " || first == "\t" {
+                guard !entry.isEmpty else {
+                    kept += line
+                    continue
+                }
+                entry += line
+                let option = body.trimmingCharacters(in: .whitespaces)
+                if option.hasPrefix("gid=") { entryGID = String(option.dropFirst(4)).lowercased() }
+            } else {
+                flush()
+                if body.trimmingCharacters(in: .whitespaces).isEmpty || body.hasPrefix("#") {
+                    kept += line
+                } else {
+                    entry = line
+                }
+            }
+        }
+        flush()
+        return (kept, removed)
+    }
+
+    /// Dosyadaki kayıtlardan GID'i verilenler çıkarılır (yalnızca bir şey çıktıysa yeniden yazılır, 0600, atomik).
+    /// - Returns: Çıkarılan GID'ler. Okunamayan ya da olmayan dosyada boş.
+    @discardableResult
+    public static func removeEntries(withGIDs gids: Set<String>, at url: URL) throws -> [String] {
+        guard !gids.isEmpty, let data = FileManager.default.contents(atPath: url.path),
+              let text = String(data: data, encoding: .utf8) else { return [] }
+        let result = removingEntries(withGIDs: gids, from: text)
+        guard !result.removed.isEmpty else { return [] }
+        try PrivateFiles.write(Data(result.text.utf8), to: url)
+        return result.removed
     }
 }
 
@@ -396,6 +458,8 @@ public actor Aria2Service {
     public private(set) var client: Aria2Client?
     /// Çalışan motorun kum havuzu (nil: kum havuzu yok).
     public private(set) var sandbox: EngineSandbox?
+    /// Son başlatmada oturum dosyasından çıkarılan hatalı indirmeler (madde 75).
+    public private(set) var sessionEntriesLeftOut = 0
 
     public init(stateDirectory: URL, transport: any RPCTransport = LoopbackTransport()) {
         self.stateDirectory = stateDirectory
@@ -416,11 +480,14 @@ public actor Aria2Service {
     ///     yazabilir, kişisel veri klasörlerini okuyamaz, başka program çalıştıramaz. nil: kum havuzu yok.
     ///   - onExit: Motor beklenmedik biçimde kapanırsa çağrılır (son çıktı satırlarıyla).
     ///   - logging: Ayrıntılı günlük ve arındırılmış çıktının defteri (madde 51); RPC simgesi her satırdan silinir.
+    ///   - failedGIDs: Uygulamanın hatalı bildiği indirmeler (madde 75): önceki aria2 durdurulup oturumu yazıldıktan sonra,
+    ///     aria2 `input-file` olarak okumadan önce oturumdan çıkarılır; aria2 onları kendiliğinden yeniden başlatmaz.
     public func start(executable: URL, downloadDirectory: URL, settings: Aria2Configuration.Settings, sandbox setup: SandboxSetup?,
-                      logging: EngineLogging = EngineLogging(),
+                      logging: EngineLogging = EngineLogging(), failedGIDs: Set<String> = [],
                       onExit: @escaping @Sendable (String) -> Void) async throws -> String {
         await stop()
         try PrivateFiles.directory(stateDirectory)
+        sessionEntriesLeftOut = (try? Aria2Session.removeEntries(withGIDs: failedGIDs, at: session).count) ?? 0
         try FileManager.default.createDirectory(at: downloadDirectory, withIntermediateDirectories: true)
         let launch = try setup.map {
             try SandboxLaunch.prepare(name: "aria2", executable: executable, writableFolders: [stateDirectory, downloadDirectory],

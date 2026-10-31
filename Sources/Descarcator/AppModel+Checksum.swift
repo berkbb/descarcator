@@ -15,7 +15,7 @@ enum ChecksumRetryError: Error, Equatable {
 /// - uymazsa aria2 hata 32 verir (metinsiz), dosyayı ve `.aria2` denetim dosyasını yerinde bırakır: aktarım hatalıdır
 ///   (`TransferNote.checksumMismatch`), dosya karantinaya alınır ve açılmaz, bildirim olağan hata yoluyla gider. aria2
 ///   hatalı indirmeleri oturum dosyasına yazıp açılışta yeniden başlattığından (denetim dosyasıyla aynı dosyanın üzerine
-///   baştan yazarak) sonucu aria2'den silinir; kayıt hatalı kalır.
+///   baştan yazarak) sonucu, her hatalı aria2 sonucu gibi aria2'den silinir (madde 75); kayıt hatalı kalır.
 /// - Yeniden Dene uymayan dosyayı (ve `.aria2` dosyasını) Çöp Sepeti'ne taşır, sonra aynı özetle yeniden ekler.
 extension AppModel {
     /// Bu yenilemede özeti uymadığı görülen aria2 indirmesi (kayıt çağıranın; merge onu yazar).
@@ -32,12 +32,7 @@ extension AppModel {
             }
             record.quarantined = true
         }
-        let gid = record.id.native
-        Task { [weak self] in
-            guard let client = await self?.aria2.client else { return }
-            try? await client.remove(gid)
-            try? await client.saveSession()
-        }
+        // Sonuç, kayıt hatalı yazılınca aynı yenilemede aria2'den silinir (`forgetFailedAria2Results`, madde 75).
     }
 
     /// Yeniden denemeden önce: özeti uymayan dosya ve denetim dosyası Çöp Sepeti'ne. - Returns: Taşınan dosyanın adı

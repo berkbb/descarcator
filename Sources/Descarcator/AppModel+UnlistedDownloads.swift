@@ -152,6 +152,8 @@ extension AppModel {
             refreshDiskMounts()
             // Torrentler için kaldırma taraması yapılmaz (kaldırılan torrentin kaydı bir sonraki açılışta gider).
             merge(live: live, liveEngines: read.intersection([.aria2]))
+            // Kapanışta hata veren indirme de aria2'den silinir: durdurulurken yazılan oturumda kalmaz (madde 75).
+            await forgetFailedAria2Results(live: live)
         }
         // rclone: `job/list`'in artık sürmüyor dediği işler olağan yoldan biter (eşitleme çalışmaları hariç: özetleri sunucuyu
         // listeler). Liste okunamazsa işler eskisi gibi durdurulur.
@@ -197,4 +199,31 @@ extension AppModel {
 /// `waitForFinishWork`'ün bekleyen görevleri bitti mi.
 final class FinishWorkFlag {
     var done = false
+}
+
+// MARK: - aria2'nin oturumundaki hatalı indirmeler (madde 75)
+
+/// aria2 1.37.0 hatalı indirmeleri (404, reddedilen bağlantı, özet uyuşmazlığı) oturum dosyasına sıradakilerden ayırt
+/// edilemeyen biçimde yazar (15 sn'de bir ve kapanırken) ve bir sonraki açılışta yeniden başlatır: 404 her açılışta sessizce
+/// bir kez daha istenir, özeti uymayan indirme `.aria2` dosyasıyla korunan dosyanın üzerine yeniden iner. Kaydı hatalı yazılan
+/// her sonuç aria2'den silinir (oturum hemen yazılır); bu ikisinin arasında kapanan uygulamanın kalanlarını aria2
+/// başlamadan oturumdan çıkarmak `Aria2Service.start(failedGIDs:)`'ındır. Yeniden Dene kayıttan yeniden ekler.
+extension AppModel {
+    /// aria2'nin hatalı bildirdiği ve kaydı hatalı olan indirmeler: önce kayıtlar yazılır (aria2 unuttuktan sonra uygulama
+    /// kapansa da kayıt hatalı kalır), sonra sonuçlar silinir ve oturum kaydedilir. Diski bekleyen kayda (madde 67)
+    /// dokunulmaz. Kayıtlar yazılamadıysa bir sonraki yenilemeye kalır.
+    func forgetFailedAria2Results(live: [TransferID: Transfer]) async {
+        let failed = live.values.filter { transfer in
+            transfer.id.engine == .aria2 && transfer.status == .failed
+                && records[transfer.id]?.status == .failed && records[transfer.id]?.diskWait == nil
+        }.map(\.id)
+        guard !failed.isEmpty, let client = await aria2.client else { return }
+        saveRecords(force: true)
+        guard !recordsDirty else { return }
+        var forgotten = 0
+        for id in failed where (try? await client.removeDownloadResult(id.native)) != nil { forgotten += 1 }
+        guard forgotten > 0 else { return }
+        try? await client.saveSession()
+        appLog.info(.engine, "aria2: \(forgotten) failed download result(s) removed so its session does not restart them")
+    }
 }

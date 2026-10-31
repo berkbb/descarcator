@@ -778,9 +778,15 @@ final class AppModel {
                 var aria2Settings = settings.aria2Settings
                 aria2Settings.proxy = network.proxy
                 aria2Settings.timeouts = network.aria2Timeouts ?? .standard
+                // Madde 75: hatalı kayıtların indirmeleri aria2'nin oturumundan çıkarılır (aria2 onları açılışta yeniden
+                // başlatırdı); Yeniden Dene kayıttan yeniden ekler.
+                let failed = Set(records.values.filter { $0.id.engine == .aria2 && $0.status == .failed }.map(\.id.native))
                 version = try await aria2.start(executable: info.url, downloadDirectory: settings.downloadDirectory,
-                                                settings: aria2Settings, sandbox: sandboxSetup(for: .aria2), logging: logging, onExit: onExit)
+                                                settings: aria2Settings, sandbox: sandboxSetup(for: .aria2), logging: logging,
+                                                failedGIDs: failed, onExit: onExit)
                 activeSandboxes[.aria2] = await aria2.sandbox
+                let leftOut = await aria2.sessionEntriesLeftOut
+                if leftOut > 0 { appLog.info(.engine, "aria2: \(leftOut) failed download(s) left out of its session") }
             case .transmission:
                 // Her açılışta rastgele kapı (madde 17): uygulama boş bir kapı seçer; motor bu oturumda yeniden başlasa da (kum
                 // havuzu, Yeniden Başlat) aynı kapı kalır.
@@ -1010,6 +1016,8 @@ final class AppModel {
         merge(live: live, liveEngines: liveEngines)
         // Diski giden ya da dolan aktarımlar bekler, diski gelenler sürer (madde 67).
         await checkDisks(live: live)
+        // Kaydı hatalı yazılan aria2 sonuçları aria2'den silinir (madde 75).
+        await forgetFailedAria2Results(live: live)
         rebuildTransfers(live: live)
         countTransferBytes()
         checkPendingNames(live: live)

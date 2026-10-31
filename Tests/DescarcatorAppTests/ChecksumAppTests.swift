@@ -191,6 +191,98 @@ extension AppModelTests {
         #expect(try Data(contentsOf: fixture.downloads.appendingPathComponent("right.bin")) == right)
         #expect(try Data(contentsOf: fixture.downloads.appendingPathComponent("wrong.bin")) == wrong)
     }
+
+    /// Madde 75, gerçek aria2 ve istekleri sayan yerel sunucuyla: aria2 hatalı indirmeleri (404, özet uyuşmazlığı) oturumuna
+    /// yazar ve açılışta yeniden başlatırdı. Kaydı hatalı yazılan sonuç aria2'den silinir (çıkışta yazılan oturumda yoktur);
+    /// uygulama bu ikisinin arasında kapandıysa (oturum aria2'nin kendi kaydıyla geri konur) aria2 başlamadan oturumdan
+    /// çıkarılır. İki yeniden açılışta da sunucuya istek gitmez, satırlar hatalı kalır, bildirim gelmez, uymayan dosyanın
+    /// baytları ve değişiklik tarihi aynı kalır; Yeniden Dene isteği yine gönderir.
+    @Test func failedDownloadsAreNotRestartedFromTheSessionAtRelaunch() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let client = try #require(await model.aria2.client)
+        let tampered = Self.pseudoRandom(count: 600_000, seed: 751)
+        let server = try NamingHTTPServer(files: ["kit.bin": tampered], redirects: [:], dispositions: [:])
+        // Hata eklemeden sonra gelsin: eklemenin kendi yenilemesi onu görmez.
+        server.responseDelay = 1.5
+        try await server.start()
+        defer { server.stop() }
+        // Uygulama hataları yalnızca test yenileyince görür; önce aria2 oturumunu kaydeder (15 sn'de bir yaptığı gibi).
+        await model.stopRefreshLoop()
+        #expect(await model.add([try #require(LinkClassifier.classify(server.url("files/gone.bin")))], directory: fixture.downloads).isEmpty)
+        #expect(await model.add([try #require(LinkClassifier.classify(server.url("files/kit.bin")))], directory: fixture.downloads,
+                                checksum: Self.expectedSHA256(Self.pseudoRandom(count: 600_000, seed: 752))).isEmpty)
+        let goneID = try #require(model.transfers.first { $0.name == "gone.bin" }?.id)
+        let kitID = try #require(model.transfers.first { $0.name == "kit.bin" }?.id)
+        var errors: Set<String> = []
+        for _ in 0..<200 where errors.count < 2 {
+            errors = Set(((try? await client.statuses()) ?? []).filter { $0["status"]?.string == "error" }.compactMap { $0["gid"]?.string })
+            if errors.count < 2 { try await Task.sleep(for: .milliseconds(100)) }
+        }
+        #expect(errors == [goneID.native, kitID.native])
+        try await client.saveSession()
+        let sessionURL = fixture.root.appendingPathComponent("support/aria2/aria2.session")
+        let savedByAria2 = try String(contentsOf: sessionURL, encoding: .utf8)
+        #expect(savedByAria2.contains("gid=\(goneID.native)") && savedByAria2.contains("gid=\(kitID.native)"), "\(savedByAria2)")
+
+        // Uygulama hataları görür: kayıtlar hatalı yazılır, sonuçlar aria2'den silinir; çıkışta yazılan oturumda yoktur.
+        await model.refresh()
+        let goneNote = model.transfer(goneID)?.noteKey
+        #expect(model.transfer(goneID)?.status == .failed && model.transfer(kitID)?.noteKey == .checksumMismatch)
+        let listed = Set(((try? await client.statuses()) ?? []).compactMap { $0["gid"]?.string })
+        #expect(listed.isDisjoint(with: [goneID.native, kitID.native]), "aria2 hatalı sonuçları bıraktı: \(listed)")
+        await model.prepareForTermination()
+        let atQuit = try String(contentsOf: sessionURL, encoding: .utf8)
+        #expect(!atQuit.contains(goneID.native) && !atQuit.contains(kitID.native), "\(atQuit)")
+        let kept = fixture.downloads.appendingPathComponent("kit.bin")
+        #expect(try Data(contentsOf: kept) == tampered)
+        // Değişiklik tarihi geçmişe alınır: aria2 dosyaya yazarsa değişir.
+        let stamp = Date(timeIntervalSince1970: 1_000_000_000)
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: kept.path)
+        let requests = server.requestCount
+        var notifications: [AppNotification] = []
+
+        func expectNothingRestarted(_ model: AppModel, _ label: Comment) async throws {
+            for _ in 0..<12 {
+                await model.refresh()
+                try await Task.sleep(for: .milliseconds(300))
+            }
+            #expect(server.requestCount == requests, "\(label): \(server.requestCount) istek, çıkışta \(requests)")
+            #expect(model.transfer(goneID)?.status == .failed && model.transfer(goneID)?.noteKey == goneNote, label)
+            #expect(model.transfer(kitID)?.status == .failed && model.transfer(kitID)?.noteKey == .checksumMismatch, label)
+            #expect(try Data(contentsOf: kept) == tampered, label)
+            #expect(try FileManager.default.attributesOfItem(atPath: kept.path)[.modificationDate] as? Date == stamp, label)
+            #expect(notifications.isEmpty, label)
+            let live = Set(((try? await model.aria2.client?.statuses()) ?? []).compactMap { $0["gid"]?.string })
+            #expect(live.isDisjoint(with: [goneID.native, kitID.native]), label)
+        }
+
+        // 1) Olağan çıkıştan sonra.
+        let first = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        defer { await first.shutdown() }
+        first.settings.notifyOnFinish = true
+        first.model.notificationSink = { notifications.append($0) }
+        await first.model.launch()
+        try await expectNothingRestarted(first.model, "olağan çıkıştan sonra")
+        await first.shutdown()
+
+        // 2) Kayıtlar yazıldıktan sonra, sonuçlar aria2'den silinmeden kapanmış uygulama: oturum aria2'nin kaydıyla geri konur.
+        try Data(savedByAria2.utf8).write(to: sessionURL)
+        let second = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        defer { await second.cleanUp() }
+        second.settings.notifyOnFinish = true
+        second.model.notificationSink = { notifications.append($0) }
+        await second.model.launch()
+        try await expectNothingRestarted(second.model, "aria2'nin kaydettiği oturumla")
+
+        // Yeniden Dene yine sunucuya gider (ve yine hata verir).
+        await second.model.resumeTransfers([goneID])
+        #expect(await waitUntil(second.model, timeout: 20) {
+            server.requestCount > requests && second.model.transfers.first { $0.name == "gone.bin" }?.status == .failed
+        })
+    }
 }
 
 /// Madde 69, motorsuz: doğrulama ve not metinleri üç dilde, Yeniden Dene'den önce uymayan dosyanın Çöp Sepeti'ne taşınması
