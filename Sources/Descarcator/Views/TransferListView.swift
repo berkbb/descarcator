@@ -457,6 +457,8 @@ struct TransferRow: View {
 
     private var detailLine: String {
         if transfer.status == .failed {
+            // Motorun "yer yok" iletisi yer bildiren birimde yanıltır (madde 137): uygulamanın notu önce.
+            if transfer.noteKey == .noSpaceDespiteFreeSpace { return settings.note(.noSpaceDespiteFreeSpace) }
             if let message = transfer.errorMessage { return OpenSafety.visibleName(message) }
             if let note = transfer.noteKey { return settings.note(note) }
             return settings.t(.statusFailed)

@@ -147,7 +147,22 @@ extension AppModel {
         let verdict = DiskWaitRules.verdict(status: .failed, total: record.totalBytes, completed: completed, problem: problem,
                                             failedNow: true, state: state)
         guard case .wait(let reason, let needed, let available) = verdict else { return nil }
-        return DiskWait(reason: reason, volume: state.volume, needed: needed, available: available, since: clock())
+        // Motor "yer yok" dedi (madde 137): birimin o anki boş alanı saklanır, bekleme ancak boş alan artınca sürer.
+        let atFailure = problem == .noSpace && reason == .notEnoughSpace ? available : nil
+        return DiskWait(reason: reason, volume: state.volume, needed: needed, available: available, since: clock(),
+                        freeAtFailure: atFailure)
+    }
+
+    /// Yer beklemesinden az önce süren aktarım yine "yer yok" ile mi durdu (madde 137): öyleyse beklemez, açıklayıcı notla
+    /// hata verir. Sürüş kaydı her hatada okunur ve silinir.
+    func failsForSpaceAgain(_ id: TransferID, problem: DiskProblem?) -> Bool {
+        let now = clock()
+        guard let resumed = spaceResumedAt.removeValue(forKey: id),
+              DiskWaitRules.failsAgain(problem: problem, resumedAt: resumed, now: now) else { return false }
+        appLog.info(id.engine == .transmission ? .torrent : .transfer,
+                    "No space again \(Int(now.timeIntervalSince(resumed))) s after resuming from a wait for free space: the transfer fails",
+                    detail: "id: \(id.description)")
+        return true
     }
 
     /// Kaydı bekleme durumuna alır (motora dokunmaz; motor zaten durdu ya da çağıran durdurur).
@@ -266,6 +281,10 @@ extension AppModel {
         records[id]?.note = nil
         recordsDirty = true
         logDiskResumed(record, wait)
+        // Yer beklemesinden sürüş (madde 137): kısa süre içinde yine "yer yok" gerçek hatadır. Eski kayıtlar atılır.
+        let now = clock()
+        spaceResumedAt = spaceResumedAt.filter { now.timeIntervalSince($0.value) < DiskWaitRules.noSpaceRepeatWindow }
+        if wait.reason == .notEnoughSpace { spaceResumedAt[id] = now }
         let transfer = live[id] ?? record.transfer
         switch id.engine {
         case .aria2:

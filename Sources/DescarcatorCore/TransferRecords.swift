@@ -207,6 +207,8 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         // Motorun bilmediği notlar korunur: duraklatılınca baştan aktarılacak dosya (duraklatılmışken) ve klasör izni bekleyen
         // aktarım (uygulama izni verip aktarımı başlatana kadar; durdurulmuş bir torrent "bitmiş" de görünebilir).
         if note == .waitingForFolderAccess { return }
+        // Yer bildiren birimde yine "yer yok" (madde 137): not, aktarım hatalı kaldıkça kalır.
+        if note == .noSpaceDespiteFreeSpace, transfer.status == .failed, transfer.noteKey == nil { return }
         if transfer.status != .paused || note != .restartsCurrentFile { note = transfer.noteKey }
     }
 }

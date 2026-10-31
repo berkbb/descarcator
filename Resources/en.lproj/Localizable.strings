@@ -117,6 +117,7 @@
 "noteQueuedToSeed" = "Waiting in the seeding queue";
 "noteStalled" = "Stalled: no data for a while, not holding a queue slot";
 "notePausedWhileWaitingForDisk" = "Paused while waiting for its disk; resuming checks the disk again.";
+"noteNoSpaceDespiteFreeSpace" = "Writing failed again for lack of space right after the disk reported enough free space (a quota or a limit of the volume?). Free up space, then retry.";
 "noteChecksumMismatch" = "The file does not match its checksum. It was left where it is, quarantined and not opened; Retry moves it to the Trash and downloads it again.";
 "detailNoSelection" = "Select a transfer to see its details.";
 "detailEngine" = "Engine";

@@ -592,6 +592,8 @@ final class AppModel {
     @ObservationIgnored var ejectingVolumes: [String: Date] = [:]
     /// Birimin son sürdüğü an (aç kapa döngüsünde bildirim yinelenmez).
     @ObservationIgnored var diskResumedAt: [String: Date] = [:]
+    /// Aktarımların yer beklemesinden son sürdüğü an (madde 137): kısa süre içinde yine "yer yok" hata verir, beklemez.
+    @ObservationIgnored var spaceResumedAt: [TransferID: Date] = [:]
     /// Bu yenilemede beklemeye geçen aktarımlar (bildirim yenilemenin sonunda, birim başına tek).
     @ObservationIgnored var enteredDiskWaits: [TransferID] = []
     @ObservationIgnored var startupDiskNameCache: String?
@@ -1048,14 +1050,18 @@ final class AppModel {
                 continue
             }
             record.update(from: transfer)
-            // Bu yenilemede hata verdi: diski yüzünden mi (takılı değil, dolu)? Öyleyse hata değil bekleme (madde 67).
-            if record.status == .failed, previous.status != .failed,
-               let wait = diskWaitForFailure(record, problem: transfer.diskProblem, completed: previous.completedBytes) {
-                // Hatalı aria2 indirmesi tamamlanan baytı 0 bildirir: önceki ilerleme korunur.
-                record.completedBytes = max(record.completedBytes, previous.completedBytes)
-                records[id] = record
-                markWaiting(id, wait)
-                continue
+            // Bu yenilemede hata verdi: diski yüzünden mi (takılı değil, dolu)? Öyleyse hata değil bekleme (madde 67); yer
+            // beklemesinden az önce süren aktarım yine "yer yok" dediyse gerçek hata (madde 137).
+            if record.status == .failed, previous.status != .failed {
+                if failsForSpaceAgain(id, problem: transfer.diskProblem) {
+                    record.note = .noSpaceDespiteFreeSpace
+                } else if let wait = diskWaitForFailure(record, problem: transfer.diskProblem, completed: previous.completedBytes) {
+                    // Hatalı aria2 indirmesi tamamlanan baytı 0 bildirir: önceki ilerleme korunur.
+                    record.completedBytes = max(record.completedBytes, previous.completedBytes)
+                    records[id] = record
+                    markWaiting(id, wait)
+                    continue
+                }
             }
             // Ad denetimi bekleyen torrent hazırlık klasöründedir: oradaki veri silinip hedefte yeniden doğrulanır, bitmiş sayılmaz.
             // Yarım indirme klasöründeki torrent hedefine taşındıktan sonra biter (karantina ve bildirim oradaki öğeye; madde 22).
@@ -1311,15 +1317,19 @@ final class AppModel {
                     if record.direction == .upload, !isTerminating, let fs = record.rclone?.dstFs.prefix(while: { $0 != ":" }).appending(":") {
                         for session in browserSessions where session.browser?.remote.fs == fs { await reloadBrowser(in: session) }
                     }
-                } else if let current = records[id],
-                          let wait = diskWaitForFailure(current, problem: DiskProblem.rclone(message: status.error),
-                                                        completed: current.completedBytes) {
-                    // Disk çıkarıldı ya da doldu (madde 67): hata değil bekleme; disk gelince ya da yer açılınca sıraya girer.
-                    markWaiting(id, wait)
                 } else {
-                    records[id]?.status = .failed
-                    records[id]?.errorMessage = status.error
-                    if let updated = records[id] { notifyFailure(updated) }
+                    let problem = DiskProblem.rclone(message: status.error)
+                    // Yer beklemesinden az önce süren aktarım yine "yer yok" dedi (madde 137): bekleme değil hata.
+                    let again = failsForSpaceAgain(id, problem: problem)
+                    if !again, let current = records[id], let wait = diskWaitForFailure(current, problem: problem, completed: current.completedBytes) {
+                        // Disk çıkarıldı ya da doldu (madde 67): hata değil bekleme; disk gelince ya da yer açılınca sıraya girer.
+                        markWaiting(id, wait)
+                    } else {
+                        records[id]?.status = .failed
+                        records[id]?.errorMessage = status.error
+                        if again { records[id]?.note = .noSpaceDespiteFreeSpace }
+                        if let updated = records[id] { notifyFailure(updated) }
+                    }
                 }
                 recordsDirty = true
             }
@@ -1673,7 +1683,8 @@ final class AppModel {
     static func canResume(_ transfer: Transfer) -> Bool {
         switch transfer.status {
         case .paused: true
-        case .failed: transfer.engine != .transmission || transfer.noteKey == nil
+        // Yer bildiren birimde yine "yer yok" (madde 137): yer açılınca yeniden denenebilir.
+        case .failed: transfer.engine != .transmission || transfer.noteKey == nil || transfer.noteKey == .noSpaceDespiteFreeSpace
         case .completed: transfer.engine == .transmission
         default: false
         }
@@ -1814,6 +1825,8 @@ final class AppModel {
         record.volume = old.volume
         removedTransfers.insert(transfer.id)
         if selection.remove(transfer.id) != nil { selection.insert(record.id) }
+        // Yer beklemesinden sürüş (madde 137) yeni kimlikte de bilinir.
+        if let resumed = spaceResumedAt.removeValue(forKey: transfer.id) { spaceResumedAt[record.id] = resumed }
         rekeyHistory(from: transfer.id, to: record.id)
         insertRecord(record)
     }

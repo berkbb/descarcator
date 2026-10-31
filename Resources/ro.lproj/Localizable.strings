@@ -117,6 +117,7 @@
 "noteQueuedToSeed" = "Așteaptă în coada de partajare";
 "noteStalled" = "Blocat: fără date de ceva timp, nu ocupă un loc în coadă";
 "notePausedWhileWaitingForDisk" = "Întrerupt în timp ce aștepta discul; la reluare, discul este verificat din nou.";
+"noteNoSpaceDespiteFreeSpace" = "Scrierea a eșuat din nou din lipsă de spațiu imediat după ce discul a raportat suficient spațiu liber (o cotă sau o limită a volumului?). Eliberați spațiu, apoi reîncercați.";
 "noteChecksumMismatch" = "Fișierul nu corespunde sumei sale de control. A fost lăsat pe loc, pus în carantină și nu a fost deschis; Reîncearcă îl mută în Coș și îl descarcă din nou.";
 "detailNoSelection" = "Selectați un transfer pentru a vedea detaliile.";
 "detailEngine" = "Motor";

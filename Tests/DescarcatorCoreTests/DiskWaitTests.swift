@@ -303,6 +303,54 @@ final class StaticDiskProbe: DiskProbing, @unchecked Sendable {
         // Durumu bilinmeyen birimde (bağlama tablosu okunamadı) bekleme sürer.
         #expect(DiskWaitRules.resumeVerdict(wait: missingWait, total: 10, completed: 4, state: nil) == .wait(.diskMissing, needed: 6, available: nil))
     }
+
+    /// Madde 137: motor yer bildiren birimde "yer yok" dedi; bekleme ancak boş alan hatadan bu yana artınca sürer, sürdükten
+    /// kısa süre sonra yine "yer yok" gerçek hatadır.
+    @Test func aNoSpaceErrorOnADiskThatReportsRoomResumesOnlyWhenSpaceGrows() {
+        // 100 GB'lık diskte pay 1 GiB, alt sınır 512 MiB; kalan 2 GB; motor hata verdiğinde birim 50 GB boş bildirdi.
+        let quota = DiskWait(reason: .notEnoughSpace, volume: Self.usb, needed: 2_000_000_000, available: 50_000_000_000,
+                             freeAtFailure: 50_000_000_000)
+        func verdict(free: Int64?, total: Int64? = 3_000_000_000, claimed: Int64 = 0, wait: DiskWait = quota) -> DiskWaitRules.Verdict {
+            DiskWaitRules.resumeVerdict(wait: wait, total: total, completed: 1_000_000_000, state: Self.state(free: free), claimed: claimed)
+        }
+        // Boş alan değişmedi (ya da birkaç MB oynadı): bekler; eski kural burada hemen sürerdi.
+        #expect(verdict(free: 50_000_000_000) == .wait(.notEnoughSpace, needed: 2_000_000_000, available: 50_000_000_000))
+        #expect(verdict(free: 51_999_999_999) == .wait(.notEnoughSpace, needed: 2_000_000_000, available: 51_999_999_999))
+        #expect(DiskWaitRules.resumeVerdict(wait: { var old = quota; old.freeAtFailure = nil; return old }(), total: 3_000_000_000,
+                                            completed: 1_000_000_000, state: Self.state()) == .proceed)
+        // Kalan boyut kadar arttı: sürer; aynı yenilemede sürdürülen öbürlerinin alanı sayılır.
+        #expect(verdict(free: 52_000_000_000) == .proceed)
+        #expect(verdict(free: 52_000_000_000, claimed: 1) == .wait(.notEnoughSpace, needed: 2_000_000_000, available: 52_000_000_000))
+        // Boyutu bilinmeyen ya da kalanı küçük indirme: en az alt sınır (512 MiB) kadar artış.
+        #expect(DiskWaitRules.growthNeeded(needed: 10_000_000, state: Self.state()) == 536_870_912)
+        #expect(DiskWaitRules.growthNeeded(needed: nil, state: Self.state()) == 536_870_912)
+        let unknown = DiskWait(reason: .notEnoughSpace, volume: Self.usb, available: 50_000_000_000, freeAtFailure: 50_000_000_000)
+        #expect(verdict(free: 50_400_000_000, total: nil, wait: unknown) == .wait(.notEnoughSpace, needed: nil, available: 50_400_000_000))
+        #expect(verdict(free: 50_600_000_000, total: nil, wait: unknown) == .proceed)
+
+        // Gerçekten dolu disk (madde 67'nin olağan durumu): hatada 300 KB boştu; yer açılınca bir kez sürer.
+        let full = DiskWait(reason: .notEnoughSpace, volume: Self.usb, needed: 2_000_000_000, available: 300_000, freeAtFailure: 300_000)
+        #expect(verdict(free: 300_000, wait: full) == .wait(.notEnoughSpace, needed: 2_000_000_000, available: 300_000))
+        #expect(verdict(free: 2_500_000_000, wait: full) == .wait(.notEnoughSpace, needed: 2_000_000_000, available: 2_500_000_000),
+                "pay hâlâ korunur")
+        #expect(verdict(free: 3_100_000_000, wait: full) == .proceed)
+        // Disk bu arada çıkarılıp geri takıldı: hatadaki boş alan yine geçerli.
+        var ejected = quota
+        ejected.reason = .diskMissing
+        #expect(verdict(free: 50_000_000_000, wait: ejected) == .wait(.notEnoughSpace, needed: 2_000_000_000, available: 50_000_000_000))
+        // Boş alanı bilinmeyen birimde (ağ birimi) eski kural: sürer; ikinci hatayı aşağıdaki kural yakalar.
+        #expect(verdict(free: nil) == .proceed)
+
+        // Sürdükten kısa süre sonra yine "yer yok": gerçek hata. Pencere dolduysa, başka bir hatada ya da sürüş yoksa beklenir.
+        let resumed = Date(timeIntervalSince1970: 1_900_000_000)
+        #expect(DiskWaitRules.failsAgain(problem: .noSpace, resumedAt: resumed, now: resumed + 3))
+        #expect(DiskWaitRules.failsAgain(problem: .noSpace, resumedAt: resumed, now: resumed + DiskWaitRules.noSpaceRepeatWindow - 1))
+        #expect(!DiskWaitRules.failsAgain(problem: .noSpace, resumedAt: resumed, now: resumed + DiskWaitRules.noSpaceRepeatWindow))
+        #expect(!DiskWaitRules.failsAgain(problem: .noSpace, resumedAt: resumed, now: resumed - 10), "saat geri alındı")
+        #expect(!DiskWaitRules.failsAgain(problem: .writeFailed, resumedAt: resumed, now: resumed + 3))
+        #expect(!DiskWaitRules.failsAgain(problem: nil, resumedAt: resumed, now: resumed + 3))
+        #expect(!DiskWaitRules.failsAgain(problem: .noSpace, resumedAt: nil, now: resumed))
+    }
 }
 
 @Suite struct DiskWaitRecordTests {
@@ -318,7 +366,7 @@ final class StaticDiskProbe: DiskProbing, @unchecked Sendable {
         waiting.status = .waitingForDisk
         waiting.volume = DiskVolume(mountPath: "/Volumes/USB", name: "USB", uuid: "A1B2")
         waiting.diskWait = DiskWait(reason: .notEnoughSpace, volume: waiting.volume!, needed: 2_000, available: 500,
-                                    since: Date(timeIntervalSince1970: 1_800_000_000), notified: true)
+                                    since: Date(timeIntervalSince1970: 1_800_000_000), notified: true, freeAtFailure: 400)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         let again = try decoder.decode(TransferRecord.self, from: try encoder.encode(waiting))
@@ -331,6 +379,7 @@ final class StaticDiskProbe: DiskProbing, @unchecked Sendable {
         let future = Data(#"{"id":{"engine":"aria2","native":"abc"},"name":"x","status":"waitingForDisk","diskWait":{"reason":"cosmicRays","volume":{"mountPath":"/Volumes/USB"}}}"#.utf8)
         let decoded = try decoder.decode(TransferRecord.self, from: future)
         #expect(decoded.status == .waitingForDisk && decoded.diskWait?.reason == .diskMissing && decoded.diskWait?.volume.name == "USB")
+        #expect(decoded.diskWait?.freeAtFailure == nil, "madde 137'den önceki bekleme")
         let stray = Data(#"{"id":{"engine":"aria2","native":"abc"},"name":"x","status":"paused","diskWait":{"reason":"diskMissing","volume":{"mountPath":"/Volumes/USB"}}}"#.utf8)
         #expect(try decoder.decode(TransferRecord.self, from: stray).diskWait == nil)
         // Eski sürümler bilinmeyen durumu duraklatılmış okur (TransferStatus'un kuralı).
@@ -357,6 +406,16 @@ final class StaticDiskProbe: DiskProbing, @unchecked Sendable {
         engine.errorMessage = nil
         record.update(from: engine)
         #expect(record.status == .downloading && record.note == nil)
+        // Yer bildiren birimde yine "yer yok" (madde 137): not, aktarım hatalı kaldıkça kalır.
+        record.status = .failed
+        record.note = .noSpaceDespiteFreeSpace
+        engine.status = .failed
+        engine.errorMessage = "No space left on device"
+        record.update(from: engine)
+        #expect(record.note == .noSpaceDespiteFreeSpace && record.transfer.noteKey == .noSpaceDespiteFreeSpace)
+        engine.status = .downloading
+        record.update(from: engine)
+        #expect(record.note == nil)
         #expect(!TransferStatus.waitingForDisk.isActive && !TransferStatus.waitingForDisk.isFinished && !TransferStatus.waitingForDisk.isDone)
         #expect(TransferFilter.waitingForDisk.matches(record.transfer) == false)
         #expect(!TransferFilter.alwaysShown.contains(.waitingForDisk) && TransferFilter.alwaysShown.count == TransferFilter.allCases.count - 1)

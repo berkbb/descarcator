@@ -118,8 +118,13 @@ struct TransferCompactRow: View {
     /// İpucu: ad; hatalıysa hata, diski bekliyorsa ne beklediği (madde 67).
     private var help: String {
         if transfer.status == .failed {
-            // Hata metni yoksa uygulamanın notu (ör. özet uymadı, madde 69).
-            let reason = transfer.errorMessage.map(OpenSafety.visibleName) ?? transfer.noteKey.map(settings.note) ?? ""
+            // Hata metni yoksa uygulamanın notu (ör. özet uymadı, madde 69); yer bildiren birimde yine "yer yok" (madde 137)
+            // önce not, sonra motorun iletisi.
+            let error = transfer.errorMessage.map(OpenSafety.visibleName)
+            if transfer.noteKey == .noSpaceDespiteFreeSpace {
+                return [OpenSafety.visibleName(transfer.name), settings.note(.noSpaceDespiteFreeSpace), error].compactMap { $0 }.joined(separator: "\n")
+            }
+            let reason = error ?? transfer.noteKey.map(settings.note) ?? ""
             return [OpenSafety.visibleName(transfer.name), reason].joined(separator: "\n")
         }
         if transfer.status == .waitingForDisk, let wait = transfer.diskWait {

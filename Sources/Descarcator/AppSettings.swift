@@ -793,6 +793,7 @@ final class AppSettings {
         case .stalled: t(.noteStalled)
         case .pausedWhileWaitingForDisk: t(.notePausedWhileWaitingForDisk)
         case .checksumMismatch: t(.noteChecksumMismatch)
+        case .noSpaceDespiteFreeSpace: t(.noteNoSpaceDespiteFreeSpace)
         }
     }
 

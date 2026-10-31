@@ -277,18 +277,23 @@ public struct DiskWait: Codable, Equatable, Sendable {
     public var since: Date
     /// Bekleme bildirildi (bekleme başına bir bildirim; sürünce bir tane daha).
     public var notified: Bool
+    /// Motor "yer yok" dediğinde birimin bildirdiği boş alan (madde 137; bilinmiyorsa ya da bekleme motorun hatasından
+    /// gelmediyse nil). Bekleme ancak boş alan bundan anlamlı ölçüde artınca sürer (`DiskWaitRules.resumeVerdict`): kota,
+    /// silinebilir APFS alanı ya da kendi sınırı olan bir ağ birimi yer bildirip yazdırmayınca döngü olmaz.
+    public var freeAtFailure: Int64?
 
     public init(reason: Reason, volume: DiskVolume, needed: Int64? = nil, available: Int64? = nil, since: Date = Date(),
-                notified: Bool = false) {
+                notified: Bool = false, freeAtFailure: Int64? = nil) {
         self.reason = reason
         self.volume = volume
         self.needed = needed
         self.available = available
         self.since = since
         self.notified = notified
+        self.freeAtFailure = freeAtFailure
     }
 
-    private enum CodingKeys: String, CodingKey { case reason, volume, needed, available, since, notified }
+    private enum CodingKeys: String, CodingKey { case reason, volume, needed, available, since, notified, freeAtFailure }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -298,6 +303,7 @@ public struct DiskWait: Codable, Equatable, Sendable {
         available = (try? container.decodeIfPresent(Int64.self, forKey: .available)).flatMap { $0.map { max(0, $0) } }
         since = (try? container.decodeIfPresent(Date.self, forKey: .since)) ?? Date(timeIntervalSince1970: 0)
         notified = (try? container.decodeIfPresent(Bool.self, forKey: .notified)) ?? false
+        freeAtFailure = (try? container.decodeIfPresent(Int64.self, forKey: .freeAtFailure)).flatMap { $0.map { max(0, $0) } }
     }
 }
 
@@ -391,6 +397,14 @@ public enum DiskWaitRules {
         let needed = needed(total: total, completed: completed) ?? wait.needed
         if state.isRemovable, !state.isMounted { return .wait(.diskMissing, needed: needed, available: nil) }
         guard let capacity = state.capacity else { return .proceed }
+        // Motor yer bildiren bir birimde "yer yok" dedi (madde 137): birim aynı yeri bildirdikçe sürmek yine aynı hatayla
+        // biterdi (sahte bir durumda 60 sn'de 258 bekleme ve sürme). Boş alan hatadan bu yana kalan boyut kadar (en az alt
+        // sınır kadar) artmalıdır; gerçekten dolu bir diskte (hatada boş alan payın yarısından az) bu, aşağıdaki kuralla
+        // zaten sağlanır.
+        if let atFailure = wait.freeAtFailure,
+           capacity.available.saturatingAdding(-claimed) < atFailure.saturatingAdding(growthNeeded(needed: needed, state: state)) {
+            return .wait(.notEnoughSpace, needed: needed, available: capacity.available)
+        }
         if let needed {
             return DiskSpace.hasRoom(needed: needed, available: capacity.available.saturatingAdding(-claimed), reserve: state.reserve)
                 ? .proceed : .wait(.notEnoughSpace, needed: needed, available: capacity.available)
@@ -399,5 +413,24 @@ public enum DiskWaitRules {
         let required = wait.reason == .notEnoughSpace ? state.reserve : state.floor
         return capacity.available.saturatingAdding(-claimed) >= required
             ? .proceed : .wait(.notEnoughSpace, needed: nil, available: capacity.available)
+    }
+
+    /// Motorun "yer yok" hatasından sonra boş alanın artması gereken miktar (madde 137): kalan boyut, ama en az alt sınır
+    /// (payın yarısı; birkaç MB'lık oynamalar sürdürmez).
+    public static func growthNeeded(needed: Int64?, state: VolumeState) -> Int64 {
+        max(needed ?? 0, state.floor)
+    }
+
+    /// Yer beklemesinden süren aktarımda motor bu süre içinde yine "yer yok" derse (madde 137) bu gerçek bir hatadır.
+    public static let noSpaceRepeatWindow: TimeInterval = 300
+
+    /// Yer beklemesinden (birim yer bildirdiği için) süren aktarım kısa süre içinde yine "yer yok" ile mi durdu: birimin
+    /// bildirdiği boş alan yazılamıyor (kota, silinebilir APFS alanı, kendi sınırı olan bir ağ birimi); aktarım beklemez,
+    /// açıklayıcı bir notla hata verir (`TransferNote.noSpaceDespiteFreeSpace`), bekleme ve sürme döngüye girmez.
+    /// - Parameter resumedAt: Aktarımın son kez yer beklemesinden sürdüğü an (yoksa nil).
+    public static func failsAgain(problem: DiskProblem?, resumedAt: Date?, now: Date) -> Bool {
+        guard problem == .noSpace, let resumedAt else { return false }
+        let elapsed = now.timeIntervalSince(resumedAt)
+        return elapsed >= 0 && elapsed < noSpaceRepeatWindow
     }
 }

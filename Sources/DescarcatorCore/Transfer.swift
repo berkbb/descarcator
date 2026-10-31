@@ -263,6 +263,10 @@ public enum TransferNote: String, Codable, Sendable {
     /// aria2 dosyayı indirdi ama dosya özetine uymadı (madde 69, hata 32; Metalink özetleri de): dosya yerinde kalır,
     /// karantinaya alınır, açılmaz. Yeniden Dene onu Çöp Sepeti'ne taşıyıp yeniden indirir.
     case checksumMismatch
+    /// Yer beklemesinden süren aktarımda motor kısa süre içinde yine "yer yok" dedi (madde 137): birim yer bildiriyor ama
+    /// yazdırmıyor (kota ya da birimin bir sınırı). Aktarım beklemez, hata verir; not satırda motorun iletisinden önce
+    /// gösterilir.
+    case noSpaceDespiteFreeSpace
 }
 
 /// Kenar çubuğundaki süzgeçler (Transmission'daki gibi).

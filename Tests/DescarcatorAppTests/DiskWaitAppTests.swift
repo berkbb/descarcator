@@ -381,4 +381,68 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
             #expect(model.sidebarFilters.contains(.waitingForDisk), "seçili süzgeç boşken de gösterilir")
         }
     }
+
+    /// Madde 137: motor yer bildiren bir birimde (kota, silinebilir APFS alanı, kendi sınırı olan bir ağ birimi) "yer yok"
+    /// der. Eski kural bekleyeni her yenilemede sürdürüyordu, motor da hemen yine "yer yok" diyordu (eski kodda bu sınamanın
+    /// ilk bölümü 60 yenilemede 60 bekleme ve 60 sürme saydı). Şimdi boş alan artmadıkça bekler, artınca bir kez sürer, yine
+    /// "yer yok" denirse notla hata verir; gerçekten dolu bir disk (madde 67) yer açılınca bir kez sürer.
+    @Test func aNoSpaceErrorOnADiskThatReportsRoomDoesNotLoop() async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        var now = Date(timeIntervalSince1970: 1_900_000_000)
+        model.clock = { now }
+        let count = { (prefix: String) in model.appLog.entries.filter { $0.message.hasPrefix(prefix) }.count }
+        let waits = { count("Transfer waiting for its disk") }
+        let resumes = { count("Transfer resumed after waiting") }
+        /// Saniyede bir yenileme: motorun bildirdiği durumlar birleştirilir, sonra diskler denetlenir.
+        func refresh(_ engine: [Transfer], seconds: Int) async {
+            let map = Dictionary(uniqueKeysWithValues: engine.map { ($0.id, $0) })
+            for _ in 0..<seconds {
+                now += 1
+                model.refreshDiskMounts()
+                model.merge(live: map, liveEngines: [.aria2])
+                await check(model, engine)
+            }
+        }
+        // 100 GB'lık sahte diskte 50 GB boş (pay 1 GiB); kalan 2 GB. Motor yine de "yer yok" der.
+        let quota = record(.aria2, "a1", .downloading, total: 3_000_000_000, completed: 1_000_000_000, order: 0)
+        model.records[quota.id] = quota
+        await check(model, [live(quota, .downloading)])
+        let failing = live(quota, .failed, problem: .noSpace)
+        await refresh([failing], seconds: 60)
+        #expect(waits() == 1 && resumes() == 0, "60 sn'de \(waits()) bekleme, \(resumes()) sürme")
+        let wait = try #require(model.records[quota.id]?.diskWait)
+        #expect(wait.reason == .notEnoughSpace && wait.freeAtFailure == 50_000_000_000)
+
+        // Boş alan kalan boyut kadar arttı: bir kez sürer; motor hemen yine "yer yok" der: notla hata, döngü yok.
+        setup.probe.setFree(Self.disk, 52_100_000_000)
+        await refresh([failing], seconds: 60)
+        #expect(waits() == 1 && resumes() == 1, "60 sn'de \(waits()) bekleme, \(resumes()) sürme")
+        #expect(count("No space again") == 1)
+        let failed = try #require(model.transfer(quota.id))
+        #expect(failed.status == .failed && failed.noteKey == .noSpaceDespiteFreeSpace && AppModel.canResume(failed))
+        #expect(setup.notifications.items.filter { $0.title == "Transfer failed" }.count == 1)
+        #expect(setup.settings.note(.noSpaceDespiteFreeSpace).hasPrefix("Writing failed again for lack of space"))
+        // Torrentte de Yeniden Dene kalır (başka notlu hatalı torrentler sürdürülemez).
+        var torrent = failed
+        torrent.id = TransferID(engine: .transmission, native: "h1")
+        #expect(AppModel.canResume(torrent))
+        torrent.noteKey = .missingInEngine
+        #expect(!AppModel.canResume(torrent))
+
+        // Madde 67'nin olağan durumu: disk gerçekten doldu (300 KB boş); yer açılmadıkça bekler, açılınca bir kez sürer.
+        let full = record(.aria2, "a2", .downloading, total: 1_000_000_000, completed: 400_000_000, order: 1)
+        model.records[full.id] = full
+        setup.probe.setFree(Self.disk, 300_000)
+        await refresh([failing, live(full, .failed, problem: .noSpace)], seconds: 30)
+        #expect(model.records[full.id]?.status == .waitingForDisk && model.records[full.id]?.diskWait?.freeAtFailure == 300_000)
+        #expect(waits() == 2 && resumes() == 1)
+        setup.probe.setFree(Self.disk, 5_000_000_000)
+        await refresh([failing, live(full, .failed, problem: .noSpace)], seconds: 1)
+        #expect(model.records[full.id]?.status == .queued && resumes() == 2)
+        await refresh([failing, live(full, .downloading)], seconds: 60)
+        #expect(model.records[full.id]?.status == .downloading && model.records[full.id]?.note == nil)
+        #expect(waits() == 2 && resumes() == 2)
+    }
 }

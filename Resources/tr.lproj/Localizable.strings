@@ -117,6 +117,7 @@
 "noteQueuedToSeed" = "Gönderim sırasında bekliyor";
 "noteStalled" = "Durgun: bir süredir veri gelip gitmiyor, sırada yer tutmuyor";
 "notePausedWhileWaitingForDisk" = "Diski beklerken duraklatıldı; sürdürünce disk yeniden denetlenir.";
+"noteNoSpaceDespiteFreeSpace" = "Disk yeterli boş alan bildirdikten hemen sonra yazma yine yer yetmediği için başarısız oldu (bir kota ya da birimin bir sınırı mı?). Yer açın, sonra yeniden deneyin.";
 "noteChecksumMismatch" = "Dosya özetine uymuyor. Yerinde bırakıldı, karantinaya alındı ve açılmadı; Yeniden Dene onu Çöp Sepeti'ne taşıyıp yeniden indirir.";
 "detailNoSelection" = "Ayrıntıları görmek için bir aktarım seçin.";
 "detailEngine" = "Motor";
