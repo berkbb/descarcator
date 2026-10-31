@@ -162,6 +162,35 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
         #expect(model.appLog.entries.filter { $0.message.hasPrefix("Transfer resumed after waiting") }.count == 3)
     }
 
+    /// Madde 73: diski "USB 1" olarak geri gelen rclone indirmesi: aynı adla eski yerde takılı başka disk kullanılmaz; aynı
+    /// UUID görülünce kayıt, iş tanımının yerel klasörü ve birim yeni yola taşınır ve indirme sıraya girer.
+    @Test func aServerDownloadFollowsItsDiskToAnotherMountPath() async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let rclone = record(.rclone, "r1", .downloading, order: 0)
+        model.records[rclone.id] = rclone
+        await check(model, [])
+        setup.probe.eject(Self.disk)
+        await check(model, [])
+        #expect(model.records[rclone.id]?.status == .waitingForDisk)
+        setup.probe.attach(Self.disk, name: "USB Fake", uuid: "OTHER-UUID")
+        for _ in 0..<2 { await check(model, []) }
+        #expect(model.records[rclone.id]?.status == .waitingForDisk, "another disk named like it is not used")
+        #expect(model.records[rclone.id]?.rclone?.dstFs == Self.disk + "/İndirilenler")
+
+        let moved = Self.disk + " 1"
+        setup.probe.attach(moved, name: "USB Fake", uuid: "USB-UUID-1")
+        await check(model, [])
+        let record = try #require(model.records[rclone.id])
+        #expect(record.status == .queued && record.diskWait == nil, "\(record.status)")
+        #expect(record.directory == moved + "/İndirilenler" && record.rclone?.dstFs == moved + "/İndirilenler")
+        #expect(record.volume == DiskVolume(mountPath: moved, name: "USB Fake", uuid: "USB-UUID-1"))
+        #expect(setup.notifications.items.map(\.title) == ["Waiting for disk “USB Fake”", "Transfers continue on “USB Fake”"])
+        let follow = model.appLog.entries.filter { $0.message.hasPrefix("Transfer waiting for its disk: the disk is connected under another") }
+        #expect(follow.count == 1 && follow.allSatisfy { !$0.message.contains("/Volumes") && $0.detail?.contains(moved) == true })
+    }
+
     @Test func fullDiskMakesDownloadsWaitAndResumeInListOrderAsRoomAppears() async throws {
         let setup = try makeModel()
         defer { setup.cleanUp() }

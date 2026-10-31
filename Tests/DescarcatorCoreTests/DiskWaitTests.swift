@@ -210,6 +210,34 @@ final class StaticDiskProbe: DiskProbing, @unchecked Sendable {
         #expect(DiskVolumes.inferredVolume(for: "/Volumes", mounts: probe.entries) == nil)
     }
 
+    /// Madde 73: disk aynı adlı başka bir disk takılıyken "USB 1" olarak geri geldi: UUID'siyle bulunur, yollar oraya
+    /// taşınır (adın kendi yazımı korunur); eski yerde aynı adla takılı başka disk, UUID'siz kayıt ve takılı olmayan disk
+    /// taşınmaz.
+    @Test func aVolumeBackUnderAnotherMountPathIsFoundByUUIDAndPathsFollowIt() throws {
+        let volume = DiskVolume(mountPath: "/Volumes/USB", name: "USB", uuid: "A1B2-UUID")
+        let other = MountEntry(path: "/Volumes/USB", source: "/dev/disk6s1", type: "apfs", owner: 501)
+        let moved = MountEntry(path: "/Volumes/USB 1", source: "/dev/disk7s1", type: "exfat", owner: 501)
+        let probe = StaticDiskProbe(entries: [Self.root, other, moved],
+                                    identities: ["/Volumes/USB": ("C3D4-UUID", "USB"), "/Volumes/USB 1": ("a1b2-uuid", "USB")])
+        #expect(DiskVolumes.moved(volume, mounts: probe.entries, probe: probe) == DiskVolume(mountPath: "/Volumes/USB 1", name: "USB", uuid: "A1B2-UUID"))
+        #expect(DiskVolumes.moved(DiskVolume(mountPath: "/Volumes/USB", name: "USB"), mounts: probe.entries, probe: probe) == nil, "no UUID")
+        probe.identities["/Volumes/USB"] = ("A1B2-UUID", "USB")
+        #expect(DiskVolumes.moved(volume, mounts: probe.entries, probe: probe) == nil, "still at its recorded mount path")
+        probe.entries = [Self.root, other]
+        probe.identities["/Volumes/USB"] = ("C3D4-UUID", "USB")
+        #expect(DiskVolumes.moved(volume, mounts: probe.entries, probe: probe) == nil, "not connected")
+
+        let folder = "/Volumes/USB/İndirilenler"
+        #expect(DiskVolumes.rebase(folder, from: "/Volumes/USB", to: "/Volumes/USB 1") == "/Volumes/USB 1/İndirilenler")
+        #expect(DiskVolumes.rebase(folder, from: "/Volumes/USB", to: "/Volumes/USB 1")?.unicodeScalars.elementsEqual(
+            "/Volumes/USB 1/İndirilenler".precomposedStringWithCanonicalMapping.unicodeScalars) == true, "the name keeps its spelling")
+        #expect(DiskVolumes.rebase("/Volumes/USB", from: "/Volumes/USB/", to: "/Volumes/USB 1/") == "/Volumes/USB 1")
+        #expect(DiskVolumes.rebase("/Volumes/USB/a/../b/c.bin", from: "/Volumes/USB", to: "/Volumes/USB 1") == "/Volumes/USB 1/b/c.bin")
+        #expect(DiskVolumes.rebase("/Volumes/USB 2/a", from: "/Volumes/USB", to: "/Volumes/USB 1") == nil, "another disk with the same prefix")
+        #expect(DiskVolumes.rebase("/Users/me/Downloads", from: "/Volumes/USB", to: "/Volumes/USB 1") == nil)
+        #expect(DiskVolumes.rebase("/tmp/USB/a", from: "/private/tmp/USB", to: "/private/tmp/USB 1") == "/private/tmp/USB 1/a")
+    }
+
     @Test func realMountTableHasTheStartupDisk() throws {
         let entries = MountTable.entries()
         let root = try #require(entries.first { $0.path == "/" })

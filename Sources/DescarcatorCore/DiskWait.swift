@@ -56,7 +56,8 @@ public enum DiskSpace {
 // MARK: - Hedef birim
 
 /// İndirmenin klasörünün bulunduğu, çıkarılabilen birim. Adı aynı iki disk karışmasın diye birimin UUID'si de saklanır
-/// (yerel birimlerde); bağlama noktası değişirse (aynı adlı başka bir disk takılıyken "Ad 1") aktarım beklemeye devam eder.
+/// (yerel birimlerde); bağlama noktası değişirse (aynı adlı başka bir disk takılıyken "Ad 1") bekleyen aktarım diskini
+/// UUID'siyle bulur ve yeni yolda sürer (madde 73, `DiskVolumes.moved`).
 public struct DiskVolume: Codable, Hashable, Sendable {
     /// Bağlama noktası (`/Volumes/USB`).
     public var mountPath: String
@@ -175,6 +176,38 @@ public enum DiskVolumes {
         let candidates = mounts.filter { $0.isLocal && isRemovableDestination($0) }
             .sorted { (kernelPath($0.path) == preferred ? 0 : 1) < (kernelPath($1.path) == preferred ? 0 : 1) }
         return candidates.first { probe.identity(ofVolumeAt: $0.path).uuid?.caseInsensitiveCompare(uuid) == .orderedSame }
+    }
+
+    /// UUID'si bilinen birim kaydedildiği yerde değil, başka bir bağlama noktasında takılı mı (madde 73: aynı adlı başka
+    /// bir disk takılıyken macOS onu "/Volumes/Ad 1" diye bağlar). - Returns: Yeni noktası (ve Finder'daki adı) ile birim;
+    /// kaydedildiği yerde ya da hiç takılı değilse nil. Kaydedildiği yerde aynı adla takılı başka bir disk o değildir.
+    public static func moved(_ volume: DiskVolume, mounts: [MountEntry], probe: any DiskProbing) -> DiskVolume? {
+        guard let uuid = volume.uuid, let entry = mount(ofVolume: uuid, preferring: volume.mountPath, mounts: mounts, probe: probe),
+              kernelPath(entry.path) != kernelPath(volume.mountPath) else { return nil }
+        var found = volume
+        found.mountPath = MountPaths.key(entry.path)
+        if let name = probe.identity(ofVolumeAt: entry.path).name, !name.isEmpty { found.name = name }
+        return found
+    }
+
+    /// Yol `mountPath` bağlama noktasından yenisine taşınır (madde 73, madde 99); yol o noktada ya da altında değilse nil.
+    /// Yalnızca metin işlenir. Noktadan sonraki bölüm kendi yazımını korur ("İndirilenler" NFC kalır); yol "." ya da ".."
+    /// taşıyorsa çekirdeğin biçimi kullanılır.
+    public static func rebase(_ path: String, from mountPath: String, to newMountPath: String) -> String? {
+        let point = kernelPath(mountPath)
+        let key = kernelPath(path)
+        guard key == point || key.hasPrefix(point + "/") else { return nil }
+        let count = point.split(separator: "/").count
+        let raw = path.split(separator: "/")
+        let rest: [Substring]
+        if !raw.contains("."), !raw.contains(".."), raw.count >= count, kernelPath("/" + raw.prefix(count).joined(separator: "/")) == point {
+            rest = Array(raw.dropFirst(count))
+        } else {
+            rest = Array(key.split(separator: "/").dropFirst(count))
+        }
+        var base = newMountPath
+        while base.count > 1, base.hasSuffix("/") { base.removeLast() }
+        return rest.isEmpty ? base : base + "/" + rest.joined(separator: "/")
     }
 
     /// Birim şu an kaydedildiği yerde, aynı UUID ile bağlı mı.

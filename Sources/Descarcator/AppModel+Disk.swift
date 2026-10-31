@@ -192,18 +192,28 @@ extension AppModel {
         for snapshot in ordered {
             let id = snapshot.id
             guard let record = records[id], let folder = diskFolder(for: record) else { continue }
-            if let wait = record.diskWait {
+            if var wait = record.diskWait {
+                // Madde 73: disk (UUID'si) başka bir bağlama noktasında takılı ("USB 1"): kayıt oraya taşınır, eski yolda
+                // aynı adla takılı başka bir diske hiçbir şey yazılmaz.
+                if let found = movedVolume(of: wait.volume) {
+                    followMovedDisk(id, from: wait.volume, to: found)
+                    wait = records[id]?.diskWait ?? wait
+                }
                 let state = diskState(of: wait.volume)
                 let key = DiskVolumes.kernelPath(wait.volume.mountPath)
                 let verdict = DiskWaitRules.resumeVerdict(wait: wait, total: record.totalBytes, completed: record.completedBytes,
                                                           state: state, claimed: claimed[key] ?? 0)
                 switch verdict {
                 case .proceed:
+                    // Motor aktarımı eski klasörde tutuyor (madde 73): önce yeni klasöre alınır; olmazsa bekleme sürer.
+                    let moved = movedEngineFolder(id, wait: wait, live: live)
+                    guard await prepareEngineFolder(id, moved: moved, live: live) else { continue }
                     if let needed = DiskWaitRules.needed(total: record.totalBytes, completed: record.completedBytes) {
                         claimed[key, default: 0] = claimed[key, default: 0].saturatingAdding(needed)
                     }
-                    await leaveDiskWait(id, live: live)
-                    resumed.append(ResumedDiskWait(id: records[id]?.id ?? id, name: record.name, wait: wait))
+                    if await leaveDiskWait(id, live: live, moved: moved != nil) {
+                        resumed.append(ResumedDiskWait(id: records[id]?.id ?? id, name: record.name, wait: wait))
+                    }
                 case .wait(let reason, let needed, let available):
                     // Motor bekleyen aktarımı yeniden başlattıysa (ör. açılışta oturum dosyasından) yeniden duraklatılır.
                     if let status = live[id]?.status, status.isActive || status == .seeding {
@@ -275,8 +285,12 @@ extension AppModel {
 
     /// Bekleyen aktarım sürer: aria2 `unpause` (hatalıysa aynı klasöre yeniden eklenir, `.aria2` dosyasıyla sürer),
     /// Transmission disk gelince önce doğrular sonra başlatır, rclone sıraya girer.
-    func leaveDiskWait(_ id: TransferID, live: [TransferID: Transfer]) async {
-        guard let record = records[id], let wait = record.diskWait else { return }
+    /// Madde 73: `moved` ise motor aktarımı diskin eski bağlama noktasında tutuyordu (Transmission yeni klasöre alındı,
+    /// `prepareEngineFolder`): aria2 indirmesi bırakılır ve madde 151'deki gibi önce dosyaya bakılır (tam dosya biter, yarım
+    /// dosya `.aria2` dosyasıyla yeni klasörde sürer); torrent her durumda doğrulanır. - Returns: Bekleme bitti mi.
+    @discardableResult
+    func leaveDiskWait(_ id: TransferID, live: [TransferID: Transfer], moved: Bool = false) async -> Bool {
+        guard let record = records[id], let wait = record.diskWait else { return false }
         records[id]?.diskWait = nil
         records[id]?.note = nil
         recordsDirty = true
@@ -289,7 +303,11 @@ extension AppModel {
         switch id.engine {
         case .aria2:
             records[id]?.status = .queued
-            if live[id]?.status == .paused {
+            if moved {
+                // aria2 eski klasörü tutuyor: indirme bırakılır (dosyalarına dokunulmaz), yeni klasördeki dosyaya bakılır.
+                try? await aria2.client?.remove(id.native)
+                checkUnlistedAria2Download(id, retryIfUnfinished: true)
+            } else if live[id]?.status == .paused {
                 if await !mustWaitForFolderAccess(transfer) { try? await aria2.client?.unpause(id.native) }
             } else if live[id] == nil {
                 // aria2 listelemiyor (madde 151): önce dosyaya bakılır (madde 59). Tam dosya olağan yoldan biter; bitmemişse
@@ -306,13 +324,91 @@ extension AppModel {
                 records[id]?.status = .paused
                 break
             }
-            records[id]?.status = wait.reason == .diskMissing ? .checking : .queued
+            let verifies = wait.reason == .diskMissing || moved
+            records[id]?.status = verifies ? .checking : .queued
             // Disk yeniden takıldı: Transmission yalnızca başlatılınca veriyi bulamaz ("No data found!"); önce doğrulanır.
-            if wait.reason == .diskMissing { try? await transmission.client?.verify([id.native]) }
+            if verifies { try? await transmission.client?.verify([id.native]) }
             if await !mustWaitForFolderAccess(transfer) { try? await transmission.client?.start([id.native]) }
         case .rclone:
             records[id]?.status = .queued
             records[id]?.errorMessage = nil
+        }
+        return true
+    }
+
+    // MARK: Disk başka bir bağlama noktasında (madde 73)
+
+    /// Bekleyen aktarımın diski (UUID'si) kaydedildiği yerde değil, başka bir bağlama noktasında takılı: aynı adlı başka bir
+    /// disk takılıyken macOS onu "/Volumes/USB 1" diye bağlar. Çıkarılmak üzere olan nokta sayılmaz. - Returns: Yeni
+    /// noktasıyla birim; yoksa nil (UUID'siz birim yalnızca kaydedildiği yerde aranır, madde 67'nin kuralı).
+    func movedVolume(of volume: DiskVolume) -> DiskVolume? {
+        guard Self.isRemovable(volume), !diskMounts.isEmpty,
+              let found = DiskVolumes.moved(volume, mounts: diskMounts, probe: diskProbe), !isEjecting(found.mountPath) else { return nil }
+        return found
+    }
+
+    /// Kayıt diskin yeni bağlama noktasına alınır: klasörü, dosya yolu, bitince taşınacağı klasör (madde 22), rclone
+    /// indirmesinin yerel klasörü, birimi ve beklemesi, geçmişteki bu çalışmanın klasörü ve yolu. Motora dokunulmaz (bekleme
+    /// bitince alınır, `prepareEngineFolder`); eski yolda hiçbir şey oluşturulmaz.
+    func followMovedDisk(_ id: TransferID, from old: DiskVolume, to found: DiskVolume) {
+        guard var record = records[id] else { return }
+        func moved(_ path: String?) -> String? { path.map { DiskVolumes.rebase($0, from: old.mountPath, to: found.mountPath) ?? $0 } }
+        let before = record.directory
+        record.directory = moved(record.directory)
+        record.localPath = moved(record.localPath)
+        record.finalDirectory = moved(record.finalDirectory)
+        if record.direction == .download, var spec = record.rclone, spec.sync == nil {
+            spec.dstFs = moved(spec.dstFs) ?? spec.dstFs
+            record.rclone = spec
+        }
+        record.volume = found
+        record.diskWait?.volume = found
+        records[id] = record
+        recordsDirty = true
+        let key = id.description
+        for index in transferHistory.indices where transferHistory[index].transferID == key && transferHistory[index].removedAt == nil {
+            transferHistory[index].folder = moved(transferHistory[index].folder)
+            transferHistory[index].path = moved(transferHistory[index].path)
+            historyDirty = true
+        }
+        appLog.info(id.engine == .transmission ? .torrent : .transfer,
+                    "Transfer waiting for its disk: the disk is connected under another mount path; the transfer follows it",
+                    detail: "id: \(id.description)\nname: \(record.name)\nfrom: \(before ?? "")\nto: \(record.directory ?? "")")
+    }
+
+    /// Motor (aria2 ya da Transmission) aktarımı kaydın klasöründen başka bir klasörde, diskin eski bağlama noktasında
+    /// tutuyor mu (madde 73). - Returns: Kaydın yeni klasörü; yoksa nil.
+    func movedEngineFolder(_ id: TransferID, wait: DiskWait, live: [TransferID: Transfer]) -> URL? {
+        guard id.engine != .rclone, let record = records[id], record.nameCheck == nil, let directory = record.directory,
+              let held = live[id]?.directory?.path else { return nil }
+        func inside(_ path: String) -> Bool {
+            let point = DiskVolumes.kernelPath(wait.volume.mountPath)
+            let key = DiskVolumes.kernelPath(path)
+            return key == point || key.hasPrefix(point + "/")
+        }
+        guard DiskVolumes.kernelPath(held) != DiskVolumes.kernelPath(directory), !inside(held), inside(directory) else { return nil }
+        return URL(fileURLWithPath: directory, isDirectory: true)
+    }
+
+    /// Bekleme bitmeden önce motorun klasörü: yeni klasöre kum havuzu izni (motor boştaysa yeniden başlatılır), torrent
+    /// yeni klasöre gösterilir (`torrent-set-location`, `move: false`: veri zaten oradadır, hiçbir şey taşınmaz; doğrulama ve
+    /// başlatma `leaveDiskWait`'te). aria2'nin yeniden ekleyeceği indirme de (listelemediği, madde 151) izin alır.
+    /// - Returns: false: bekleme sürer (motor meşgul ya da yer değiştirilemedi; sonraki yenilemede yeniden denenir). Yer
+    ///   değiştirilemeyen torrent hiçbir zaman başlatılmaz: eski yolda aynı adla başka bir disk olabilir.
+    func prepareEngineFolder(_ id: TransferID, moved: URL?, live: [TransferID: Transfer]) async -> Bool {
+        let readds = id.engine == .aria2 && live[id] == nil
+        guard id.engine != .rclone, moved != nil || readds, let directory = records[id]?.directory else { return true }
+        let folder = moved ?? URL(fileURLWithPath: directory, isDirectory: true)
+        guard await prepareFolderAccess(folder, for: id.engine) else { return false }
+        guard let moved, id.engine == .transmission else { return true }
+        guard let client = await transmission.client else { return false }
+        do {
+            try await client.setLocation([id.native], to: moved, move: false)
+            return true
+        } catch {
+            appLog.warning(.torrent, "A torrent waiting for its disk could not be pointed at the disk's new mount path; it keeps waiting",
+                           detail: "id: \(id.description)\n\(error.localizedDescription)")
+            return false
         }
     }
 

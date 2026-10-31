@@ -140,11 +140,9 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     public mutating func adopt(_ found: DiskVolume) -> Bool {
         defer { volume = found }
         guard let old = volume else { return false }
-        let point = DiskVolumes.kernelPath(old.mountPath)
-        guard point != DiskVolumes.kernelPath(found.mountPath) else { return false }
-        let path = DiskVolumes.kernelPath(localPath)
-        guard path == point || path.hasPrefix(point + "/") else { return false }
-        localPath = found.mountPath + String(path.dropFirst(point.count))
+        guard DiskVolumes.kernelPath(old.mountPath) != DiskVolumes.kernelPath(found.mountPath),
+              let rebased = DiskVolumes.rebase(localPath, from: old.mountPath, to: found.mountPath) else { return false }
+        localPath = rebased
         return true
     }
 
