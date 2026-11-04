@@ -1,17 +1,19 @@
-# Mathematical, Byte-Counting & Unit Invariants
+# Mathematical, Byte-Counting & Unit Invariants (`math_rules.md`)
 
-- **Source:** Project Domain Invariants (`DescarcatorCore`)
-- **Version:** 1.0.0
-- **Last Review Date:** 2026-10-24
-- **Change Summary:** Initial Descarcator invariants: saturating sums, per-engine unit conversions, ETA, combined progress, polling and persistence windows.
+> **Memory Category:** Declarative Domain Rule
+> **Source:** Project domain invariants (`DescarcatorShared`, `DescarcatorCore`)
+> **Version / Date:** 1.0.0 (content of 2026-10-24)
+> **Last Reviewed:** 2026-11-04
+> **Change Summary:** 2026-11-04: header aligned with the standard rule files and every cited symbol re-checked against `Sources/` through the code graph (the saturating helpers live in `DescarcatorShared/SaturatingMath.swift`, not `Transfer.swift`); rule content otherwise unchanged from 1.0.0 (2026-10-24: initial Descarcator invariants: saturating sums, per-engine unit conversions, ETA, combined progress, polling and persistence windows).
+> **Scope:** Saturating `Int64` byte arithmetic, unit conversions between engines, progress and ETA, polling and persistence windows.
 
 ---
 
 ## 1. Saturating `Int64` Byte Arithmetic
 
-- **Rule:** Never sum transfer sizes or speeds with unchecked `+`. Use `Int64.saturatingAdding(_:)` / `Sequence<Int64>.saturatingSum()` (`Transfer.swift`).
+- **Rule:** Never sum transfer sizes or speeds with unchecked `+`. Use `Int64.saturatingAdding(_:)` / `Sequence<Int64>.saturatingSum()` (`Sources/DescarcatorShared/SaturatingMath.swift`).
 - $$\text{saturatingAdd}(a, b) = \min(\max(a + b, \text{Int64.min}), \text{Int64.max})$$
-- Engine numbers that do not fit `Int64` (aria2 sends decimal strings) clamp to `Int64.max` (`JSONValue.int64`).
+- Engine numbers that do not fit `Int64` (aria2 sends decimal strings) clamp to `Int64.max` (`JSONValue.int64`, `RPCTransport.swift`).
 
 ## 2. Engine Units
 

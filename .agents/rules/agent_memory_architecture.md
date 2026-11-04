@@ -1,19 +1,32 @@
-# TencentDB Agent Memory Architecture Standard
+# TencentDB Agent Memory Architecture Standard (`agent_memory_architecture.md`)
 
-- **Source:** TencentDB Agent Memory Team (2026)
-- **Version / Publication Date:** 2026.04
-- **Last Review Date:** 2026-10-24
-- **Change Summary:** Adopted for `descarcator-mac-universal` governance.
+> **Memory Category:** Master Protocol Rule
+> **Upstream Source:** <https://github.com/TencentCloud/TencentDB-Agent-Memory> (MIT)
+> **Version / Date:** v2.0.0 (the README gives no release date)
+> **Last Reviewed:** 2026-11-04
+> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch), with the upstream tier names (`L0 Conversation`, `L1 Atom`, `L2 Scenario`, `L3 Core / Persona`); asset and tier mapping rewritten for Descarcator files, and the Code-Graph asset now regenerated from Graphify.
+> **Scope:** Four Memory Assets (Chat Memory, Skill, LLM-Wiki, Code-Graph) and L0–L3 Memory Tiers.
 
 ---
 
-## 1. Overview
+## 1. Upstream Summary
 
-Defines the Four-Tier Memory Pyramid (L0 Execution Logs, L1 Atomic Parameters, L2 Scenario Engine States, L3 Persona & Governance) and four durable memory assets (LLM-Wiki, Code-Graph, Reflexion Episodic Log, and Procedural Skills).
+- TencentDB Agent Memory is a team-level memory hub for AI agents that turns conversations, docs, and code into four reusable memory assets: **Chat Memory** (preferences, facts, decisions, interaction history), **Skill** (reusable expertise with versions, resource files, trigger boundaries, execution steps, and validation rules), **Wiki / LLM-Wiki** (docs, specs, and runbooks as structured, linked pages), and **CodeGraph / Code-Graph** (code symbols, files, call relationships, and impact paths).
+- Chat Memory is layered: **L0 Conversation** (raw conversations with full context), **L1 Atom** (facts, preferences, constraints, and events extracted from them), **L2 Scenario** (knowledge blocks organized around projects or scenarios), **L3 Core / Persona** (long-term profiles, stable patterns, high-level cognition).
+- Descarcator uses the layout as a file convention only; it does not run the Memory Core, Proxy, Panel, or Hub services.
 
-## 2. Application in Descarcator
+## 2. Four Memory Assets in Descarcator
 
-- Store raw execution traces in L0 logs without polluting L2/L3 context.
-- Keep atomic constants (reserves, timeouts, cache limits) in L1 parameter definitions.
-- Synchronize runtime state transitions in L2 (`symbolic_memory_graph.md` and `domain_wiki.md`).
-- Enforce constitutional invariants and user preferences in L3 (`AGENTS.md` and `user_rejected_spec.md`).
+1. **Chat Memory:** Session context and user intent; the user's standing decisions live in `.agents/context/user_rejected_spec.md` and `.agents/context/roadmap.md`.
+2. **Skill (`skills/`):** Test and bundle validation (`sentinel_test_skill.md`), engine builds, provenance and licenses for aria2, Transmission and rclone (`engine_maintenance_skill.md`), and persisted data, settings and `Info.plist` compatibility audits (`snapshot_audit_skill.md`). Format for new skills: `agent_skills_specification.md`. The third-party Graphify skill lives in `.claude/skills/graphify/` (`graphify_knowledge_graph.md`).
+3. **LLM-Wiki (`context/domain_wiki.md`):** The engine contracts (aria2 JSON-RPC, Transmission RPC, rclone rc) and their measured quirks, link routing, the engine sandbox, quarantine, Finder volumes, folder sync, and the macOS integration.
+4. **Code-Graph (`context/code_graph_wiki.md`):** Symbols, module dependencies, hubs and impact paths, regenerated from Graphify (`graphify_knowledge_graph.md`), with the hand-maintained impact rows checked against the graph.
+
+## 3. Four-Tier Hierarchy (L0–L3) in Descarcator
+
+The global `CLAUDE.md` extends the upstream conversation tiers to project state; this repository follows that mapping (see also the table in `.agents/AGENTS.md`):
+
+- **L0 Conversation / Execution Logs:** Session transcripts, `swift test` output, and command traces. Inside the app: `AppLog` entries (unified log subsystem `com.babadogantech.descarcator` and the user-only file `~/Library/Logs/Descarcator/Descarcator.log`) and the engines' output tails (`EngineLogBook`, the Message Log).
+- **L1 Atom:** The constants listed in the L1 row of `.agents/AGENTS.md`, such as `EngineLaunch.readinessTimeout`, `EngineProcess.terminateGracePeriod`, the refresh intervals, `LinkClassifier.maxLinks`, `DiskSpace.maxReserve` and the parser limits of `TorrentMetainfo` and `MetalinkDocument`.
+- **L2 Scenario:** `AppModel` runtime state (`EngineState`, transfers, records, browser sessions, Finder volumes) and `AppSettings` preferences in `UserDefaults`, `transfers.json`, `history.json` and the engine state folders, documented in `.agents/context/symbolic_memory_graph.md`.
+- **L3 Core / Persona:** `.agents/AGENTS.md` constitutional invariants, the rules in `.agents/rules/`, and `user_rejected_spec.md`.
