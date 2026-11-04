@@ -16,6 +16,6 @@
 
 ## Core Requirements
 
-1. **No Payments in Descarcator:** Descarcator is a free GPL-3.0-or-later download manager with no purchase, subscription, or payment code. Adding AP2 or any other payment flow needs an explicit user decision first.
+1. **No Payments in Descarcator:** Descarcator is a free GPL-3.0-only download manager with no purchase, subscription, or payment code. Adding AP2 or any other payment flow needs an explicit user decision first.
 2. **No Mandates Without the User:** Agents never create, sign or approve a mandate, never enter payment details, make purchases or accept terms, and never set up a human-not-present flow. Any purchase needs the user's explicit confirmation of the item and the total.
 3. **Keys Stay Out of the Repository:** User credentials, agent signing keys and SD-JWTs never go into source, tests, fixtures or logs.

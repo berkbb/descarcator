@@ -16,6 +16,6 @@
 
 ## Core Requirements
 
-1. **No Commerce in Descarcator:** Descarcator is free GPL-3.0-or-later software; it sells nothing and has no checkout, product feed or payment handling. Adding ACP endpoints, SDKs or payment code needs an explicit user decision first.
+1. **No Commerce in Descarcator:** Descarcator is free GPL-3.0-only software; it sells nothing and has no checkout, product feed or payment handling. Adding ACP endpoints, SDKs or payment code needs an explicit user decision first.
 2. **Never Transact for the User:** Agents never enter payment details, make purchases or accept terms. Any purchase needs the user's explicit confirmation of the item and the total before it happens.
 3. **Payment Tokens Are Secrets:** Shared Payment Tokens or other delegated credentials never go into source, tests, fixtures or logs.
