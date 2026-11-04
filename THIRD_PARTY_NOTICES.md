@@ -57,18 +57,24 @@ check them against the recorded SHA-256 digests.
 - The official macOS release binaries (`rclone-v1.75.2-osx-arm64.zip`, `rclone-v1.75.2-osx-amd64.zip`, SHA-256
   verified against `SHA256SUMS`) are merged into one universal binary with `lipo` by `Scripts/fetch-rclone.sh`.
 
-## Copiator and Arhivar (derived components)
+## Arhivar (derived components)
 
-Some components of Descarcator are derived from Copiator (GPL-3.0-or-later, © Babadogan Tech and Edu), which in turn
-derives parts from Arhivar (© Berk Babadoğan), https://github.com/berkbb/arhivar-mac-universal: the child process
-guard, the sleep assertion, the open-safety helpers, the localization engine, the license viewer, the settings and
-window structure, the icon generator, the build and packaging scripts, and the test infrastructure. The derived code is
-distributed as part of Descarcator under GPL-3.0-or-later. Those parts were taken from Arhivar while it was released
-under the MIT license (Arhivar is GPL-3.0 since October 2026), so Arhivar's original notice is kept below.
-
-The engine sandbox profiles (`Sources/DescarcatorCore/EngineSandbox.swift`) are adapted from Copiator's rsync sandbox
-(`Sandbox.swift`, GPL-3.0-or-later, © Babadogan Tech and Edu) and are distributed as part of Descarcator under
+Some components of Descarcator are derived from Arhivar (GNU General Public License, version 3 only, `GPL-3.0-only`;
+Copyright (C) 2026 Babadogan Tech and Edu), https://github.com/berkbb/arhivar-mac-universal: the open-safety helpers
+(`OpenSafety`), the localization engine, the license viewer and the About window, the app log and its Console-like
+App Log window (`AppLog`, `AppLogStore`, `AppLogView`, ported from Arhivar's `LogStore` and log window), the check
+for hard links to personal data files (`PersonalDataLinks`, adapted from Arhivar's `SecretLinks`), the Quick Look
+panel controller (`QuickLookPanelController`, modelled on Arhivar's `QuickLookCoordinator`), the Finder document icon
+generator (`Scripts/make_document_icons.swift`), the build, packaging and version scripts, the accessibility-driven
+stress test (`Scripts/dev/stress-test.sh`, `Scripts/dev/StressProbe.swift`), and the test infrastructure (the
+hard-coded text guard and the localization tests). Some of these parts reached Descarcator through Copiator. Arhivar
+and Descarcator have the same copyright holder, who distributes the derived code as part of Descarcator under
 GPL-3.0-or-later.
+
+The parts taken first (the open-safety helpers, the localization engine, the license viewer, the icon generator, the
+build and packaging scripts and the test infrastructure) were taken from Arhivar while it was released under the MIT
+license (Arhivar has been licensed under the GPL since October 2026, now `GPL-3.0-only`), so Arhivar's original
+notice is kept below:
 
 ```
 MIT License
@@ -93,6 +99,45 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Copiator (derived components)
+
+Some components of Descarcator are derived from Copiator (GNU General Public License, version 3 only, `GPL-3.0-only`;
+Copyright (C) 2026 Babadogan Tech and Edu), https://github.com/berkbb/copiator-mac-universal: the child process guard
+(`ChildProcessGuard`), the sleep assertion and the power advice (`SleepAssertion`, `PowerAdvisor`, their views and
+tests), the engine sandbox profiles (`EngineSandbox`, adapted from Copiator's rsync sandbox `Sandbox.swift`), the
+settings and window structure, the menu bar extra, the app icon generator (`Scripts/make_icon.swift`), the engine
+build script structure (`Scripts/build-aria2.sh`, from Copiator's `build-rsync.sh`), the file-type groups of the
+download folder rules (a small copy of the types in Copiator's routines), the build and packaging scripts, and the
+test infrastructure. Copiator and Descarcator have the same copyright holder, who distributes the derived code as
+part of Descarcator under GPL-3.0-or-later.
+
+## Repository-only files (not part of the app)
+
+The source repository also contains third-party files that are used only by coding agents working on Descarcator.
+They are not compiled into, bundled with, or run by Descarcator.app.
+
+### Graphify agent skill (`.claude/skills/graphify/`)
+
+- Author: Safi Shamsi and the Graphify contributors — https://github.com/Graphify-Labs/graphify
+- Files: `SKILL.md`, `references/*.md` and `.graphify_version`, copied unmodified from graphifyy 0.9.101 by
+  `graphify install --project`. `CLAUDE.md`, `.claude/CLAUDE.md` and `.claude/settings.json` were also written by
+  that installer.
+- License: Apache License, Version 2.0; portions contributed earlier remain available under the MIT License. The full
+  texts are kept next to the skill as `LICENSE` and `LICENSE-MIT`, and its notice as `NOTICE`:
+
+```
+Graphify
+Copyright 2026 Safi Shamsi and the Graphify contributors.
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Portions of this software were contributed under the MIT License prior to the
+relicensing and remain available under those terms. The original MIT license
+text is retained in LICENSE-MIT.
+```
+
+These files keep their own license; Descarcator's GPL-3.0-or-later does not apply to them.
 
 ## macOS system components
 
