@@ -109,6 +109,8 @@ swift test                          # unit, live engine, app model and UI render
 
 The universal rclone binary (≈180 MB) exceeds GitHub's file size limit, so it is not committed; `build_app.sh` fetches and verifies it when missing. Requires Xcode 26 or later and CMake (for Transmission); `build_app.sh` also uses Xcode's `appintentsmetadataprocessor` and `appintentsnltrainingprocessor` for the Shortcuts metadata, so the Command Line Tools alone are not enough. See [DEVELOPMENT.md](DEVELOPMENT.md) for the architecture, [roadmap.md](.agents/context/roadmap.md) for planned features and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
+Coding agents start from [.agents/AGENTS.md](.agents/AGENTS.md); an optional code knowledge graph is built locally with [Graphify](https://github.com/Graphify-Labs/graphify) (see DEVELOPMENT.md › Agent tooling).
+
 ## License
 
 Descarcator is free software under the GNU General Public License, version 3 or later ([LICENSE](LICENSE)); © Babadogan Tech and Edu. aria2 (GPL-2.0-or-later), Transmission (GPL-2.0/GPL-3.0) and rclone (MIT) are bundled unmodified and run as separate programs; their exact sources, build flags and checksums are recorded in `Vendor/<engine>/SOURCE.txt`. Every `.dmg` is published together with `Descarcator-<version>-engine-sources.tar.gz`, the unmodified aria2 and Transmission source packages and the scripts that built them; distribute both files together. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
