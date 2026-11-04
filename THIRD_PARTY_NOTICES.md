@@ -103,7 +103,7 @@ SOFTWARE.
 ## Copiator (derived components)
 
 Some components of Descarcator are derived from Copiator (GNU General Public License, version 3 only, `GPL-3.0-only`;
-Copyright (C) 2026 Babadogan Tech and Edu), https://github.com/berkbb/copiator-mac-universal: the child process guard
+Copyright (C) 2026 Babadogan Tech and Edu; its repository is private): the child process guard
 (`ChildProcessGuard`), the sleep assertion and the power advice (`SleepAssertion`, `PowerAdvisor`, their views and
 tests), the engine sandbox profiles (`EngineSandbox`, adapted from Copiator's rsync sandbox `Sandbox.swift`), the
 settings and window structure, the menu bar extra, the app icon generator (`Scripts/make_icon.swift`), the engine
