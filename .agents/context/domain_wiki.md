@@ -2,6 +2,7 @@
 
 > **Memory Category:** TencentDB LLM-Wiki Knowledge Asset
 > **Scope:** Domain workflows, the three engine RPC contracts, security boundaries, transfer lifecycle and macOS integration.
+> **Navigation:** Find symbols, callers and impact through the code graph first (`graphify query`, `graphify explain`, `graphify affected`; `code_graph_wiki.md` lists the hubs and the files the graph parses only partly). This wiki keeps what the graph cannot show: measured engine behaviour, the reasons behind each rule and what is not covered. Search it for the symbol or item number the graph returned instead of reading it whole.
 
 ---
 

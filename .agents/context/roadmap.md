@@ -48,7 +48,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ### Finishing at quit (follow-ups found while fixing item 59, 2026-10-30)
 
-152. ⬜ **[Low] Notifications and opens during a real quit are not verified:** item 59's last aria2 read posts "Download finished" (and runs Open after download and Extract archives) while quitting; `postNotification` hands the request to `UNUserNotificationCenter` asynchronously and the process exits once the engines have stopped (0.1–1 s later for an idle quit). Only the `notificationSink` and `openDownloaded` seams were tested. Check it hands-on (item 12); if a notification is lost, await `add`'s completion handler (bounded) in `finishAria2BeforeQuit`.
+152. ⬜ **[Low] Notifications and opens during a real quit are not verified:** item 59's last aria2 read posts "Download finished" (and runs Open after download and Extract archives) while quitting; `postNotification` hands the request to `UNUserNotificationCenter` asynchronously and the process exits once the engines have stopped (0.1–1 s later for an idle quit). Only the `notificationSink` and `openDownloaded` seams were tested. Check it hands-on (item 12); if a notification is lost, await `add`'s completion handler (bounded) in `finishBeforeQuit`.
 380. ⬜ **[Low] A sync run settled at quit leaves out the server's backup count:** since item 180 a one-way upload or two-way run that finished since the last refresh is settled at quit without listing `.descarcator-sync-backups` on the server (up to 120 s), so its summary (`SyncSummary.remoteBackupsListed == false`) counts only the Mac's backups and the row, the pair's status line and the "Synced" notification show that smaller number without saying so. Options: count the server's backups at the next launch for such a summary, or say "server backups not counted" (a new string in all three languages).
 
 ### FAT32 and exFAT destinations (follow-ups found while building item 82, 2026-10-31)
@@ -283,6 +283,14 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 160. ⬜ **[Low] Other windows on the same folder are not refreshed after rename, delete, duplicate, new folder or new file:** those reload only the window that acted, while moves, restores, edited-file uploads and finished uploads already reload every session showing that connection (`reloadSessions(showing:)`). Options: call `reloadSessions(showing:folder:)` after each of them.
     - **Depends on:** none open
 161. ⬜ **[Low] Browser windows are not part of the workspace:** only the main window's browser reopens at launch (item 41, kept that way on purpose in item 37); Cyberduck reopens every browser. Options: save each browser window's connection and folder and reopen them after the main one, with the setting that already controls the last connection.
+    - **Depends on:** none open
+
+### Agent tooling (follow-ups found while adding Graphify and refreshing the rules, 2026-11-04)
+
+430. ⬜ **[Low] Graphify's git hooks and merge driver are not installed:** `graphify hook install` adds post-commit, post-checkout, post-merge and post-rewrite hooks that run `graphify update` and a `merge.graphify` driver for `graphify-out/graph.json`. It writes into the shared `.git/hooks` and `.git/config`, so every agent worktree would run the hooks, including worktrees whose `.gitignore` does not yet ignore `graphify-out/` (reflexion episode 136). Until the user decides, the graph is refreshed by hand (`graphify update .`) and the `.gitattributes` merge line falls back to git's normal merge.
+    - **Options:** run `graphify hook install` once in the main checkout after every open worktree has the new `.gitignore`; or keep refreshing by hand.
+    - **Depends on:** the user's decision
+431. ⬜ **[Low] Re-check the standard files at their upstream sources:** the 2026-11-04 rewrite carried the upstream summaries of the 2026-11-03 review over without a new fetch, and five files (`constitutional_principles.md`, `openai_agents_sdk_safety.md`, `meta_purple_llama_safety.md`, `owasp_agentic_security.md`, `apple_app_intents_agent.md`) still have no upstream summary. The next quarterly review (by 2027-02-04) fetches each canonical source listed in the global `CLAUDE.md`, adds the missing summaries and updates `about_rules.md` Section 5.
     - **Depends on:** none open
 
 ### Torrent Features (Transmission parity)
