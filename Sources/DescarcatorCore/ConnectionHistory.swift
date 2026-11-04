@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Son açılan bağlantılar ve klasörler (madde 52; Cyberduck'taki Geçmiş gibi). Uygulama ayarlarında saklanır; en yenisi

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Descarcator arayüz metinlerinin tek kaynağı: (anahtar, Türkçe, İngilizce, Romence), gruplarla.
 # Scripts/dev/generate_strings.py bu listeden Resources/<dil>.lproj/Localizable.strings dosyalarını ve LKey'i üretir.
 GROUPS = [
@@ -721,7 +721,7 @@ GROUPS = [
 ("aboutPoweredBy", "Uygulamayla gelen motorlar", "Bundled engines", "Motoare incluse"),
 ("aboutEngineCredit", "aria2 © Tatsuhiro Tsujikawa · Transmission © Mnemosyne LLC ve katkıda bulunanlar · rclone © Nick Craig-Wood ve katkıda bulunanlar. Motorlar değiştirilmeden, ayrı programlar olarak çalıştırılır.", "aria2 © Tatsuhiro Tsujikawa · Transmission © Mnemosyne LLC and contributors · rclone © Nick Craig-Wood and contributors. The engines run unmodified, as separate programs.", "aria2 © Tatsuhiro Tsujikawa · Transmission © Mnemosyne LLC și colaboratorii · rclone © Nick Craig-Wood și colaboratorii. Motoarele rulează nemodificate, ca programe separate."),
 ("aboutRepository", "Kaynak Kodu", "Source Code", "Cod sursă"),
-("aboutCopyright", "© %@ Babadogan Tech and Edu. GPL-3.0-or-later lisanslı özgür yazılım.", "© %@ Babadogan Tech and Edu. Free software under GPL-3.0-or-later.", "© %@ Babadogan Tech and Edu. Software liber sub licența GPL-3.0-or-later."),
+("aboutCopyright", "© %@ Babadogan Tech and Edu. GPL-3.0-only lisanslı özgür yazılım.", "© %@ Babadogan Tech and Edu. Free software under GPL-3.0-only.", "© %@ Babadogan Tech and Edu. Software liber sub licența GPL-3.0-only."),
 ("aboutAppLicense", "Descarcator Lisansı", "Descarcator License", "Licența Descarcator"),
 ("aboutAria2License", "aria2 Lisansı", "aria2 License", "Licența aria2"),
 ("aboutTransmissionLicense", "Transmission Lisansı", "Transmission License", "Licența Transmission"),
@@ -1496,17 +1496,17 @@ GROUPS = [
 INFO_PLIST = {
     "tr": [("CFBundleDisplayName", "Descarcator"), ("CFBundleName", "Descarcator"),
            ("NSLocalNetworkUsageDescription", "Descarcator, siz istediğinizde yerel ağınızdaki SFTP, SMB, WebDAV ve FTP sunucularını bulur; böylece onlara tek tıkla bağlanabilirsiniz."),
-           ("NSHumanReadableCopyright", "Babadogan Tech and Edu. GPL-3.0-or-later. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood ve diğerleri."),
+           ("NSHumanReadableCopyright", "Babadogan Tech and Edu. GPL-3.0-only. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood ve diğerleri."),
            ("BitTorrent Document", "BitTorrent Belgesi"), ("Metalink Document", "Metalink Belgesi"), ("Magnet Link", "Magnet Bağlantısı"),
            ("Descarcator Link", "Descarcator Bağlantısı")],
     "en": [("CFBundleDisplayName", "Descarcator"), ("CFBundleName", "Descarcator"),
            ("NSLocalNetworkUsageDescription", "Descarcator finds SFTP, SMB, WebDAV and FTP servers on your local network when you ask it to, so you can connect to them with one click."),
-           ("NSHumanReadableCopyright", "Babadogan Tech and Edu. GPL-3.0-or-later. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood and others."),
+           ("NSHumanReadableCopyright", "Babadogan Tech and Edu. GPL-3.0-only. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood and others."),
            ("BitTorrent Document", "BitTorrent Document"), ("Metalink Document", "Metalink Document"), ("Magnet Link", "Magnet Link"),
            ("Descarcator Link", "Descarcator Link")],
     "ro": [("CFBundleDisplayName", "Descarcator"), ("CFBundleName", "Descarcator"),
            ("NSLocalNetworkUsageDescription", "Descarcator găsește serverele SFTP, SMB, WebDAV și FTP din rețeaua locală atunci când îi cereți, ca să vă puteți conecta la ele cu un clic."),
-           ("NSHumanReadableCopyright", "Babadogan Tech and Edu. GPL-3.0-or-later. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood și alții."),
+           ("NSHumanReadableCopyright", "Babadogan Tech and Edu. GPL-3.0-only. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood și alții."),
            ("BitTorrent Document", "Document BitTorrent"), ("Metalink Document", "Document Metalink"), ("Magnet Link", "Link magnet"),
            ("Descarcator Link", "Link Descarcator")],
 }

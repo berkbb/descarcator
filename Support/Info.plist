@@ -37,7 +37,7 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string>Babadogan Tech and Edu. GPL-3.0-or-later. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood and others.</string>
+	<string>Babadogan Tech and Edu. GPL-3.0-only. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood and others.</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

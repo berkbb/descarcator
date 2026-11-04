@@ -1,10 +1,10 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Darwin
 import Foundation
 
 /// Motorların kum havuzu (madde 1): her motor `/usr/bin/sandbox-exec` altında, kendisi için üretilen bir profille çalışır.
 ///
-/// Yaklaşım Copiator'ın rsync kum havuzundan (`CopiatorCore/Sandbox.swift`, GPL-3.0-or-later, aynı yazar) uyarlandı:
+/// Yaklaşım Copiator'ın rsync kum havuzundan (`CopiatorCore/Sandbox.swift`, GPL-3.0-only, aynı yazar) uyarlandı:
 /// her şeye izin veren bir temelin üzerine yazma yasağı, yalnızca verilen klasörlere yazma izni, kişisel veri
 /// klasörlerine okuma yasağı, yasaktan SONRA gelen istisnalar (SBPL'de son eşleşen kural kazanır) ve yalnızca motorun
 /// kendisini çalıştırmaya izin veren `process-exec` kuralı. Farklar: motorların ağa ihtiyacı vardır (ağ açıktır); profil

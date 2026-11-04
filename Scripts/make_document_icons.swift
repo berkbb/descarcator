@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Descarcator varsayılan uygulama olduğunda Finder'da .torrent ve Metalink (.metalink, .meta4) dosyalarının gösterdiği
 // belge simgelerini çizer (Arhivar'ın make_document_icons.swift'inden uyarlandı). Kıvrık köşeli beyaz sayfanın ortasında
 // uygulama simgesinin degradesiyle (gök mavisi → çivit → mor) dolu küçük bir kare ve onda beyaz bir çizim, altta aynı

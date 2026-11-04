@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Uzak bir öğenin bilgisi (madde 30; `operations/stat` `metadata` ve isteğe bağlı `showHash`): boyut, değişiklik zamanı,

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Descarcator uygulama simgesini (AppIcon.icns) çizer: Arhivar ve Copiator ile aynı aile (macOS ızgarası, üç renkli
 // degrade, cam parlaması, beyaz nesneler ve çivit vurgu). Bulut (uzak sunucu) ile ışıklı sürücü (bu Mac) arasında
 // aşağı inen bir ok.

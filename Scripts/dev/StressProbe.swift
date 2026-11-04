@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Scripts/dev/stress-test.sh için yardımcı: kurulu Descarcator'ı erişilebilirlik (AX) arayüzüyle yoklar ve sürer.
 // Klavye kullanmaz, odaktaki uygulamaya bağlı değildir; yalnızca stres testi içindir, uygulamanın koduna girmez.
 //

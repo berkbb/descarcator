@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Tarayıcıdaki arama ve süzme (madde 29): geçerli klasörün öğeleri ada göre süzülür, gizli öğeler ("." ile başlayan)

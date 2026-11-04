@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Bir menü kısayolu (madde 121): tuş ve niteleyiciler. Arhivar ve Copiator'daki `KeyboardShortcutData`'nın karşılığı;

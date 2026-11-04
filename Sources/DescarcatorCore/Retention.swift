@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Saklanan sürümlerin ve eşitleme yedeklerinin tutma kuralı (madde 100; Copiator'ın anlık görüntü saklaması ve restic'in

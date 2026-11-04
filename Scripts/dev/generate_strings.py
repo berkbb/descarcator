@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-only
 # Dil dosyalarını (Resources/<dil>.lproj/*.strings) ve LKey'i strings_source.py'den üretir.
 # Kullanım: /opt/homebrew/opt/python@3/libexec/bin/python3 -I Scripts/dev/generate_strings.py
 import json, os, re, sys

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 extension Int64 {
     /// Taşmayan toplama (bkz. .agents/rules/math_rules.md).

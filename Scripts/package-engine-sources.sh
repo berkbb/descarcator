@@ -63,7 +63,7 @@ requires. They are built from the unmodified upstream release packages in this a
   aria2/          upstream source package, license (COPYING) and build record (SOURCE.txt)
   transmission/   upstream source package, license (COPYING, licenses/) and build record (SOURCE.txt)
   rclone/         rclone is MIT-licensed; SOURCE.txt names the official release binaries that were merged
-  Scripts/        the scripts that built the bundled engines (GPL-3.0-or-later, see LICENSE)
+  Scripts/        the scripts that built the bundled engines (GPL-3.0-only, see LICENSE)
 
 SOURCE.txt lists the download URL, the package SHA-256, the exact configure or CMake flags, the SHA-256 of the
 bundled binary and its dependencies.

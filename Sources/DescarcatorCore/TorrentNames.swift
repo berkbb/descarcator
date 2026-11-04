@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Eklenen bir torrentin adı hedef klasörde zaten kullanılıyorsa ne yapılacağı. Sunucu aktarımlarındaki aynı adlı öğe

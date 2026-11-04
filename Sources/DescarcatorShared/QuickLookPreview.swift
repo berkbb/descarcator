@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Finder Hızlı Bakış önizlemesinin gösterdiği bilgi (madde 123). .torrent ve Metalink dosyaları uygulamanın kendi

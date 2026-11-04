@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Uygulama eklentilerinin giriş noktası: Foundation'ın dışa açık ama başlık dosyası olmayan `NSExtensionMain`'i (Xcode onu

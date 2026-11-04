@@ -675,7 +675,7 @@
 "aboutPoweredBy" = "Bundled engines";
 "aboutEngineCredit" = "aria2 © Tatsuhiro Tsujikawa · Transmission © Mnemosyne LLC and contributors · rclone © Nick Craig-Wood and contributors. The engines run unmodified, as separate programs.";
 "aboutRepository" = "Source Code";
-"aboutCopyright" = "© %@ Babadogan Tech and Edu. Free software under GPL-3.0-or-later.";
+"aboutCopyright" = "© %@ Babadogan Tech and Edu. Free software under GPL-3.0-only.";
 "aboutAppLicense" = "Descarcator License";
 "aboutAria2License" = "aria2 License";
 "aboutTransmissionLicense" = "Transmission License";

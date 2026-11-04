@@ -675,7 +675,7 @@
 "aboutPoweredBy" = "Uygulamayla gelen motorlar";
 "aboutEngineCredit" = "aria2 © Tatsuhiro Tsujikawa · Transmission © Mnemosyne LLC ve katkıda bulunanlar · rclone © Nick Craig-Wood ve katkıda bulunanlar. Motorlar değiştirilmeden, ayrı programlar olarak çalıştırılır.";
 "aboutRepository" = "Kaynak Kodu";
-"aboutCopyright" = "© %@ Babadogan Tech and Edu. GPL-3.0-or-later lisanslı özgür yazılım.";
+"aboutCopyright" = "© %@ Babadogan Tech and Edu. GPL-3.0-only lisanslı özgür yazılım.";
 "aboutAppLicense" = "Descarcator Lisansı";
 "aboutAria2License" = "aria2 Lisansı";
 "aboutTransmissionLicense" = "Transmission Lisansı";

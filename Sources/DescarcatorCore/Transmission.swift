@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// transmission-daemon RPC istemcisi (http://127.0.0.1:<kapı>/transmission/rpc). Temel kimlik doğrulama ve CSRF

@@ -2,7 +2,7 @@
 "CFBundleDisplayName" = "Descarcator";
 "CFBundleName" = "Descarcator";
 "NSLocalNetworkUsageDescription" = "Descarcator, siz istediğinizde yerel ağınızdaki SFTP, SMB, WebDAV ve FTP sunucularını bulur; böylece onlara tek tıkla bağlanabilirsiniz.";
-"NSHumanReadableCopyright" = "Babadogan Tech and Edu. GPL-3.0-or-later. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood ve diğerleri.";
+"NSHumanReadableCopyright" = "Babadogan Tech and Edu. GPL-3.0-only. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood ve diğerleri.";
 "BitTorrent Document" = "BitTorrent Belgesi";
 "Metalink Document" = "Metalink Belgesi";
 "Magnet Link" = "Magnet Bağlantısı";

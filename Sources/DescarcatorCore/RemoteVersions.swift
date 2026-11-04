@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Üzerine yazılan uzak öğenin önceki sürümünün yeri (Cyberduck'ın ve Mountain Duck'ın sürüm saklaması gibi): rclone

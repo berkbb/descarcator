@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Tarayıcıda oturum açılan hizmetler: her biri için Descarcator'ın kendi OAuth uygulama kaydı kullanılır (rclone'un

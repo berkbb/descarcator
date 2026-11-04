@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// aria2'nin JSON-RPC istemcisi (http://127.0.0.1:<kapı>/jsonrpc). Her çağrıda "token:<gizli>" ilk parametredir.

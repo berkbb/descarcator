@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Motorların JSON-RPC yanıtları için esnek JSON değeri. aria2 sayıları metin olarak, Transmission ve rclone sayı olarak

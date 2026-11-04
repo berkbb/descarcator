@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// aria2'nin zaman aşımları ve yeniden denemeleri (madde 49). Varsayılanlar önceki sürümlerin sabit değerleridir.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Uzak bir öğenin adresi (Cyberduck'taki "Copy URL"): bağlantının rclone bölümündeki sunucu, kapı ve kullanıcı adıyla

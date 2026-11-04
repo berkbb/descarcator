@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Aktarım etiketleri (madde 21). Torrentlerde etiketleri Transmission saklar (`labels`, `torrent-add` ve `torrent-set`);

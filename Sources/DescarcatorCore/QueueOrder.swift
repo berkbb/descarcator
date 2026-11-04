@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Sıradaki yer değişikliği (madde 18): en üste, bir yukarı, bir aşağı, en alta.

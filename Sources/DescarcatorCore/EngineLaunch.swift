@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Motor başlatmanın ortak adımları: boş bir yerel kapı seç, süreci başlat, RPC yanıt verene kadar bekle. Motor kapıyı

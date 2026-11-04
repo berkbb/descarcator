@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Aktarım süzgeci (madde 40): klasör yüklemelerinde, indirmelerinde ve klasör eşitlemelerinde atlanan adlar. Her desen bir

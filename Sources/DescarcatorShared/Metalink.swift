@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Metalink 3 (metalinker.org, `<files><file name>`) ve 4 (RFC 5854, `<file name>`) dosyalarının okunan bilgisi: dosyalar

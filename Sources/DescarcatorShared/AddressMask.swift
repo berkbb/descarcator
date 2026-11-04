@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 /// Önizlemede gösterilen adresler (madde 123): torrentlerin izleyicileri ve web kaynakları, Metalink'in kaynak adresi ve

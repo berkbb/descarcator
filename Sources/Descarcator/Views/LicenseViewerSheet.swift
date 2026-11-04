@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import AppKit
 import DescarcatorCore
 import SwiftUI
@@ -58,7 +58,7 @@ enum LicenseDocument: String, CaseIterable, Identifiable {
 
     var licenseName: String? {
         switch self {
-        case .app: "GPL-3.0-or-later"
+        case .app: "GPL-3.0-only"
         case .aria2: "GPL-2.0-or-later"
         case .transmission: "GPL-2.0 / GPL-3.0"
         case .rclone: "MIT"

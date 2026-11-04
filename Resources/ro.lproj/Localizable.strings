@@ -675,7 +675,7 @@
 "aboutPoweredBy" = "Motoare incluse";
 "aboutEngineCredit" = "aria2 © Tatsuhiro Tsujikawa · Transmission © Mnemosyne LLC și colaboratorii · rclone © Nick Craig-Wood și colaboratorii. Motoarele rulează nemodificate, ca programe separate.";
 "aboutRepository" = "Cod sursă";
-"aboutCopyright" = "© %@ Babadogan Tech and Edu. Software liber sub licența GPL-3.0-or-later.";
+"aboutCopyright" = "© %@ Babadogan Tech and Edu. Software liber sub licența GPL-3.0-only.";
 "aboutAppLicense" = "Licența Descarcator";
 "aboutAria2License" = "Licența aria2";
 "aboutTransmissionLicense" = "Licența Transmission";

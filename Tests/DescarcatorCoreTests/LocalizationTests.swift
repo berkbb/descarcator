@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 import UniformTypeIdentifiers
 import Testing
@@ -60,7 +60,7 @@ func translationsAreNotEnglishFallbacks(code: String) throws {
         }
         let info = try table(code, "InfoPlist")
         #expect(info["CFBundleDisplayName"] == "Descarcator" && info["CFBundleName"] == "Descarcator")
-        #expect(info["NSHumanReadableCopyright"]?.contains("GPL-3.0-or-later") == true)
+        #expect(info["NSHumanReadableCopyright"]?.contains("GPL-3.0-only") == true)
         infoKeys.append(Set(info.keys))
     }
     #expect(Set(infoKeys).count == 1)

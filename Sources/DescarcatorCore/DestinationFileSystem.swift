@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
 // MARK: - FAT32 ve exFAT hedefleri (madde 82; Copiator'ın exFAT/FAT kurallarından)
