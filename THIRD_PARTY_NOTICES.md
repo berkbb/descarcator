@@ -1,8 +1,8 @@
 # Third-Party Notices
 
 Descarcator is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
-License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
-version (`GPL-3.0-or-later`, full text in `LICENSE`). Descarcator bundles, runs or derives from the following
+License as published by the Free Software Foundation, version 3 of the License only (`GPL-3.0-only`, full text in
+`LICENSE`). Descarcator bundles, runs or derives from the following
 third-party works. Their license terms are listed below.
 
 Descarcator does not link against any of the engines. It launches each unmodified executable as a separate process
@@ -69,7 +69,7 @@ generator (`Scripts/make_document_icons.swift`), the build, packaging and versio
 stress test (`Scripts/dev/stress-test.sh`, `Scripts/dev/StressProbe.swift`), and the test infrastructure (the
 hard-coded text guard and the localization tests). Some of these parts reached Descarcator through Copiator. Arhivar
 and Descarcator have the same copyright holder, who distributes the derived code as part of Descarcator under
-GPL-3.0-or-later.
+GPL-3.0-only.
 
 The parts taken first (the open-safety helpers, the localization engine, the license viewer, the icon generator, the
 build and packaging scripts and the test infrastructure) were taken from Arhivar while it was released under the MIT
@@ -110,7 +110,7 @@ settings and window structure, the menu bar extra, the app icon generator (`Scri
 build script structure (`Scripts/build-aria2.sh`, from Copiator's `build-rsync.sh`), the file-type groups of the
 download folder rules (a small copy of the types in Copiator's routines), the build and packaging scripts, and the
 test infrastructure. Copiator and Descarcator have the same copyright holder, who distributes the derived code as
-part of Descarcator under GPL-3.0-or-later.
+part of Descarcator under GPL-3.0-only.
 
 ## Repository-only files (not part of the app)
 
@@ -137,7 +137,7 @@ relicensing and remain available under those terms. The original MIT license
 text is retained in LICENSE-MIT.
 ```
 
-These files keep their own license; Descarcator's GPL-3.0-or-later does not apply to them.
+These files keep their own license; Descarcator's GPL-3.0-only does not apply to them.
 
 ## macOS system components
 
