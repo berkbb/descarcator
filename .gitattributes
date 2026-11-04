@@ -2,3 +2,4 @@
 Vendor/** -text
 *.icns binary
 *.png binary
+graphify-out/graph.json merge=graphify

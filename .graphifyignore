@@ -1,0 +1,47 @@
+# Build & packaging outputs
+.build/
+.swiftpm/
+build/
+dist/
+*.dmg
+*.pkg
+*.sig
+*.dSYM/
+*.app/
+*.appex/
+__pycache__/
+*.pyc
+
+# Graphify output and agent worktrees (.claude/worktrees/ holds other agents' checkouts)
+graphify-out/
+.claude/
+
+# Vendored third-party engines (aria2, Transmission, rclone binaries, licenses and provenance;
+# rebuilt by Scripts/build-aria2.sh, Scripts/build-transmission.sh and Scripts/fetch-rclone.sh)
+Vendor/
+
+# Secrets, credentials, and private data
+.secrets/
+.env
+.env.*
+*.pem
+*.p8
+*.p12
+*.key
+*.cer
+*.mobileprovision
+*.keychain
+*.keychain-db
+rclone.conf
+*.conf
+*.csv
+*.sql
+*.xlsx
+*.torrent
+*.metalink
+*.meta4
+*.aria2
+
+# OS & editor metadata
+.DS_Store
+.git/
