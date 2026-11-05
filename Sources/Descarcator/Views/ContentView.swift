@@ -232,17 +232,38 @@ enum MainWindowLayout {
     static var narrowestContentWidth: CGFloat { minWidth - sidebar.max - inspector.max }
 }
 
-/// Pencerenin altındaki şerit: toplam indirme ve gönderme hızı (Transmission'daki gibi).
+/// Pencerenin altındaki şerit: toplam indirme ve gönderme hızı (Transmission'daki gibi). Her şey geniş aralıklarla ve motor
+/// adlarıyla sığıyorsa öyle çizilir; sığmıyorsa sıkı aralıklarla ve yalnızca motorların durum noktalarıyla (adları ve
+/// durumları ipucunda ve erişilebilirlik adındadır). Hızlar her iki düzende önce yer alır (`layoutPriority(1)`), en dar içerik
+/// genişliğinde (290 nk) rozetle de kısalmaz (madde 65). Tek satırdır, `fixedSize` yoktur; `ViewThatFits` yalnızca yatay ölçer.
 struct StatusBar: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
-        HStack(spacing: 14) {
-            Label(settings.speed(model.totalDownloadSpeed), systemImage: "arrow.down")
-                .help(settings.t(.statusBarDownload))
-            Label(settings.speed(model.totalUploadSpeed), systemImage: "arrow.up")
-                .help(settings.t(.statusBarUpload))
+        ViewThatFits(in: .horizontal) {
+            bar(compact: false)
+            bar(compact: true)
+        }
+        .font(.caption.monospacedDigit())
+        .foregroundStyle(.secondary)
+        .labelStyle(.titleAndIcon)
+        .lineLimit(1)
+        .padding(.vertical, 6)
+        .background(.bar)
+    }
+
+    /// Sıkı düzen: aralıklar 6 nk (hızların arası 8), kenarlar 10 nk, motorlar yalnızca nokta. 290 nk'de en uzun (Türkçe)
+    /// hızlar, yavaş mod kaplumbağası ve iki simgeli uyku rozetiyle de sığar (`PowerLayoutTests`).
+    private func bar(compact: Bool) -> some View {
+        HStack(spacing: compact ? 6 : 14) {
+            HStack(spacing: compact ? 8 : 14) {
+                Label(settings.speed(model.totalDownloadSpeed), systemImage: "arrow.down")
+                    .help(settings.t(.statusBarDownload))
+                Label(settings.speed(model.totalUploadSpeed), systemImage: "arrow.up")
+                    .help(settings.t(.statusBarUpload))
+            }
+            .layoutPriority(1)
             if settings.altSpeedEnabled {
                 let limits = settings.alternativeLimits
                 let detail = settings.t(.statusAltSpeedOn, settings.speed(limits.download), settings.speed(limits.upload))
@@ -254,7 +275,7 @@ struct StatusBar: View {
             if let status = model.sleepStatus {
                 SleepStatusBadge(status: status, advice: model.powerAdvice, snapshot: model.powerSnapshot, settings: settings)
             }
-            Spacer()
+            Spacer(minLength: compact ? 0 : nil)
             // Açılışta ve yeniden başlatmada motorlar birkaç saniye başlar: bu sürede dönen bir gösterge ve kısa bir not.
             if model.isStartingEngines {
                 HStack(spacing: 5) {
@@ -265,17 +286,13 @@ struct StatusBar: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            ForEach(EngineKind.allCases) { kind in
-                EngineDot(kind: kind, state: model.engineStates[kind] ?? .stopped, settings: settings)
+            HStack(spacing: compact ? 4 : 14) {
+                ForEach(EngineKind.allCases) { kind in
+                    EngineDot(kind: kind, state: model.engineStates[kind] ?? .stopped, settings: settings, showsName: !compact)
+                }
             }
         }
-        .font(.caption.monospacedDigit())
-        .foregroundStyle(.secondary)
-        .labelStyle(.titleAndIcon)
-        .lineLimit(1)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-        .background(.bar)
+        .padding(.horizontal, compact ? 10 : 14)
     }
 }
 
@@ -295,7 +312,8 @@ struct EngineDot: View {
             if showsName { Text(kind.displayName) }
         }
         .help(help)
-        .accessibilityElement(children: .combine)
+        // `.combine` yalnızca gizli bir nokta kalınca (adsız) öğeyi ağaçtan düşürüyordu; `.ignore` her zaman tek bir öğedir.
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(help)
     }
 
