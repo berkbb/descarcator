@@ -58,6 +58,17 @@ struct AlertItem: Identifiable {
     var secondaryAction: (() -> Void)?
     /// İkinci seçenek veriyi Çöp Sepeti'ne taşır (ör. "Kaldır ve Verileri Çöp Sepeti'ne Taşı"); varsayılan düğme olmaz.
     var secondaryIsDestructive = false
+
+    /// Sıradaki bir uyarının tam aynısı (madde 479): aynı uyarı ya da aynı başlık ve iletiyle düğmesiz bir bildiri. İşleri
+    /// karşılaştırılamayan sorular yalnızca kendilerinin aynısıdır: aynı metinli iki soru (ör. aynı adlı iki klasörün iCloud
+    /// sorusu) ayrı aktarımlarındır, ikisi de sorulur.
+    func isDuplicate(of other: AlertItem) -> Bool {
+        if id == other.id { return true }
+        guard !hasActions, !other.hasActions else { return false }
+        return title == other.title && message == other.message
+    }
+
+    private var hasActions: Bool { action != nil || cancelAction != nil || secondaryAction != nil }
 }
 
 /// Bir aktarım satırının sağındaki, her zaman görünen düğmeler (`AppModel.rowActions(for:)`).
@@ -608,10 +619,26 @@ final class AppModel {
     /// Süren oluşturma (pencerenin İptal düğmesi durdurur).
     @ObservationIgnored var createTorrentTask: Task<Void, Never>?
     var newConnectionRequest: NewConnectionRequest?
-    /// Gösterilen uyarı; her yeni uyarı uygulama günlüğüne yazılır (`logAlert`).
+    /// Gösterilen uyarı (madde 479): uyarılar sırayla gösterilir. Bir uyarı gösterilirken verilen yenisi sıranın sonuna
+    /// eklenir, öncekinin yerine geçmez (iCloud sorusu gibi düğmeli bir soru kaybolup aktarımını duraklatılmış bırakmaz);
+    /// sıradakinin tam aynısı eklenmez (`AlertItem.isDuplicate`). `nil` gösterileni kapatır, sıradaki gösterilir. Gösterilen
+    /// her uyarı uygulama günlüğüne bir kez yazılır (`logAlert`).
     var alert: AlertItem? {
-        didSet { if let alert, alert.id != oldValue?.id { logAlert(alert) } }
+        get { alertQueue.first }
+        set {
+            guard let newValue else {
+                guard !alertQueue.isEmpty else { return }
+                alertQueue.removeFirst()
+                if let next = alertQueue.first { logAlert(next) }
+                return
+            }
+            guard !alertQueue.contains(where: { $0.isDuplicate(of: newValue) }) else { return }
+            alertQueue.append(newValue)
+            if alertQueue.count == 1 { logAlert(newValue) }
+        }
     }
+    /// Gösterilen uyarı (ilki) ve sırasını bekleyenler.
+    private(set) var alertQueue: [AlertItem] = []
     var toast: Toast?
     /// Testler: gösterilen her bildirim balonu (balon 3 sn sonra kalkar; uzun bir beklemeden sonra okunamaz, madde 157).
     @ObservationIgnored var toastObserver: ((Toast) -> Void)?

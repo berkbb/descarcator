@@ -144,11 +144,16 @@ struct HostWindowReader: NSViewRepresentable {
 
 extension View {
     /// `AlertItem` uyarısı: ana pencerenin (`AppModel.alert`) ve tarayıcı pencerelerinin (`BrowserSession.alert`) uyarısı.
+    /// Kapanış yalnızca gösterilen uyarıyı kapatır (madde 479): aynı kapanışın ikinci bildirimi (eski bir bağlama, pencerenin
+    /// kapanması) sıradaki uyarıyı düşürmez; sıradaki uyarı bir sonraki çizimde gösterilir.
     func alertItem(_ item: Binding<AlertItem?>, settings: AppSettings) -> some View {
-        alert(
-            item.wrappedValue?.title ?? "",
-            isPresented: Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } }),
-            presenting: item.wrappedValue
+        let shown = item.wrappedValue
+        let shownID = shown?.id
+        return alert(
+            shown?.title ?? "",
+            isPresented: Binding(get: { item.wrappedValue != nil },
+                                 set: { if !$0, let shownID, item.wrappedValue?.id == shownID { item.wrappedValue = nil } }),
+            presenting: shown
         ) { alert in
             if let actionTitle = alert.actionTitle, let action = alert.action {
                 Button(actionTitle, role: alert.isDestructive ? .destructive : nil, action: action)
