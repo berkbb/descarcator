@@ -94,4 +94,73 @@ struct MetalinkNameAppTests {
         }
         #expect(Set(copies) == [["Project 2/a.txt", "Project 2/sub/b.txt"], ["PROJECT 3/c.txt"]], "\(listing)")
     }
+
+    /// Madde 470, 471 ve 472. aria2 1.37.0 `follow-metalink=true` ile bir `.meta4` bağlantısını kendisi açar ve var olan
+    /// "Project/" klasörüne yazar (ölçüldü); belgeyi artık uygulama indirir ve yerel Metalink gibi ekler. Okuyucunun okumadığı
+    /// belge eklenmez; aria2'de duraklatılmış bir Metalink'in diskte henüz olmayan klasörü de kullanılmış sayılır.
+    @Test func aMetalinkLinkIsDownloadedByTheAppAndCheckedLikeALocalOne() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        var toasts: [String] = []
+        model.toastObserver = { toasts.append($0.message) }
+        await model.launch()
+        #expect(model.engineStates[.aria2]?.isRunning == true)
+
+        let project = fixture.downloads.appendingPathComponent("Project", isDirectory: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try Data("kullanıcının a.txt dosyası".utf8).write(to: project.appendingPathComponent("a.txt"))
+        try Data("kullanıcının başka dosyası".utf8).write(to: project.appendingPathComponent("other.txt"))
+        let before = Self.snapshot(project)
+
+        let served = fixture.root.appendingPathComponent("served", isDirectory: true)
+        try FileManager.default.createDirectory(at: served, withIntermediateDirectories: true)
+        let a = Data((0..<120_000).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ 1) })
+        let b = Data((0..<90_000).map { UInt8(truncatingIfNeeded: $0 &* 13 &+ 5) })
+        try a.write(to: served.appendingPathComponent("a.bin"))
+        try b.write(to: served.appendingPathComponent("b.bin"))
+        // Belgeler sunucunun kapısını adlandırır, sunucu başladıktan sonra yazılır: klasör önbelleği tutulmaz.
+        let (_, port) = try await fixture.serve(served, extra: ["--dir-cache-time", "0s"])
+        try Self.metalink([("Project/a.txt", "a.bin", a.count), ("Project/sub/b.txt", "b.bin", b.count)], port: port)
+            .write(to: served.appendingPathComponent("project.meta4"))
+        try Data("<?xml version=\"1.0\"?><!DOCTYPE metalink><metalink><file name=\"Project/x\"/></metalink>".utf8)
+            .write(to: served.appendingPathComponent("dtd.meta4"))
+
+        // Madde 470: bağlantının belgesi uygulamaca indirilir; dosyalar "Project 2/" klasörüne iner.
+        let link = try #require(LinkClassifier.classify("http://127.0.0.1:\(port)/project.meta4"))
+        #expect(link.kind == .web)
+        #expect(await model.add([link], directory: fixture.downloads).isEmpty, "\(model.alert?.message ?? "-")")
+        let kept = fixture.downloads.appendingPathComponent("Project 2", isDirectory: true)
+        #expect(await waitUntil(model, timeout: 30) {
+            model.transfers.filter { $0.status == .completed && $0.localPath?.path.contains("/downloads/Project 2/") == true }.count == 2
+                && Self.snapshot(kept) == ["a.txt": a, "sub/b.txt": b]
+        }, "\(model.transfers.map { ($0.name, $0.status, $0.localPath?.path ?? "-") })")
+        #expect(Self.snapshot(project) == before, "var olan klasör bayt bayt aynı kalır")
+        #expect(await waitUntil(model) { toasts.contains(fixture.settings.t(.toastMetalinkKeptBoth, "Project", "Project 2")) }, "\(toasts)")
+        #expect(!FileManager.default.fileExists(atPath: fixture.downloads.appendingPathComponent("project.meta4").path))
+        #expect(model.records.values.filter { $0.source == link.text }.count == 2)
+
+        // Madde 471: okuyucunun okumadığı belge aria2'ye verilmez; ileti söyler.
+        let dtd = try #require(LinkClassifier.classify("http://127.0.0.1:\(port)/dtd.meta4"))
+        let aria2 = try #require(await model.aria2.client)
+        let countBefore = try await aria2.statuses().count
+        #expect(await model.add([dtd], directory: fixture.downloads).map(\.text) == [dtd.text])
+        #expect(model.alert?.message == fixture.settings.t(.errorMetalinkRefused, "dtd.meta4", MetalinkDocument.maxFiles))
+        #expect(try await aria2.statuses().count == countBefore)
+
+        // Madde 472: aria2'de duraklatılmış bir Metalink'in "Queued/" klasörü diskte yok; sonraki Metalink onu kullanmaz.
+        _ = try await aria2.addMetalink(Self.metalink([("Queued/q.txt", "a.bin", a.count)], port: port), directory: fixture.downloads,
+                                        paused: true)
+        await model.refresh()
+        #expect(model.transfers.contains { $0.status == .paused && $0.localPath?.path.hasSuffix("/downloads/Queued/q.txt") == true },
+                "\(model.transfers.map { ($0.name, $0.status, $0.localPath?.path ?? "-") })")
+        #expect(!FileManager.default.fileExists(atPath: fixture.downloads.appendingPathComponent("Queued").path))
+        let second = fixture.root.appendingPathComponent("second.meta4")
+        try Self.metalink([("Queued/r.txt", "b.bin", b.count)], port: port).write(to: second)
+        #expect(await model.add([try #require(LinkClassifier.classify(second.path))], directory: fixture.downloads).isEmpty)
+        let queuedKept = fixture.downloads.appendingPathComponent("Queued 2", isDirectory: true)
+        #expect(await waitUntil(model, timeout: 30) { Self.snapshot(queuedKept) == ["r.txt": b] }, "\(Self.snapshot(fixture.downloads).keys.sorted())")
+        #expect(await waitUntil(model) { toasts.contains(fixture.settings.t(.toastMetalinkKeptBoth, "Queued", "Queued 2")) }, "\(toasts)")
+        #expect(!FileManager.default.fileExists(atPath: fixture.downloads.appendingPathComponent("Queued").path))
+    }
 }

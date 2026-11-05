@@ -77,4 +77,52 @@ struct MetalinkNameTests {
         let dtd = Data("<?xml version=\"1.0\"?><!DOCTYPE metalink><metalink><file name=\"Project/a\"/></metalink>".utf8)
         #expect(MetalinkNames.rewrite(dtd, renames: renames) == nil)
     }
+
+    /// Madde 471: okuyucunun okumadığı belge (DTD, UTF-8 değil, `maxFiles`'tan çok dosya, Metalink değil) aria2'ye verilmez.
+    @Test func documentsTheReaderRefusesAreRefusedBeforeAria2() throws {
+        let workspace = try Workspace("metalink-refused")
+        try workspace.mkdir("Project")
+        let refused = MetalinkAddError.refused(name: "x.meta4")
+        func prepare(_ data: Data) throws { _ = try MetalinkNames.prepare(data, name: "x.meta4", in: workspace.root) }
+        let dtd = Data("<?xml version=\"1.0\"?><!DOCTYPE metalink><metalink><file name=\"Project/a\"/></metalink>".utf8)
+        #expect(throws: refused) { try prepare(dtd) }
+        let xml = String(decoding: Self.meta4(["Project/a.txt"]), as: UTF8.self).replacingOccurrences(of: "UTF-8", with: "UTF-16")
+        var utf16 = Data([0xFF, 0xFE])
+        utf16.append(xml.data(using: .utf16LittleEndian)!)
+        #expect(throws: refused) { try prepare(utf16) }
+        #expect(throws: refused) { try prepare(Data("not xml".utf8)) }
+        let tooMany = Data(("<metalink xmlns=\"urn:ietf:params:xml:ns:metalink\">"
+            + (0...MetalinkDocument.maxFiles).map { "<file name=\"Project/\($0)\"/>" }.joined() + "</metalink>").utf8)
+        #expect(throws: refused) { try prepare(tooMany) }
+        // Okunan belge eskisi gibi hazırlanır.
+        let prepared = try MetalinkNames.prepare(Self.meta4(["Project/a.txt"]), name: "x.meta4", in: workspace.root)
+        #expect(prepared.renames == [.init(old: "Project", new: "Project 2")] && prepared.topLevels == ["Project 2"])
+    }
+
+    /// Madde 472: aynı klasörde bitmemiş bir aria2 indirmesinin üst öğesi (diskte henüz yok) de kullanılmış sayılır.
+    @Test func unfinishedDownloadsInTheSameFolderCountAsUsedNames() throws {
+        let workspace = try Workspace("metalink-unfinished")
+        let folder = workspace.root
+        let other = folder.appendingPathComponent("other", isDirectory: true)
+        let unfinished = MetalinkNames.topLevels(ofPaths: [
+            folder.appendingPathComponent("Queued/a.txt").path, folder.appendingPathComponent("film.iso").path,
+            other.appendingPathComponent("Elsewhere/b.txt").path, "/somewhere/else/Project/c.txt",
+        ], in: folder)
+        #expect(unfinished == ["Queued", "film.iso", "other"])
+        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("Queued").path))
+        let prepared = try MetalinkNames.prepare(Self.meta4(["queued/r.txt", "Project/p.txt", "film.iso"]), name: "x.meta4", in: folder,
+                                                 excluding: unfinished)
+        #expect(prepared.renames == [.init(old: "queued", new: "queued 2"), .init(old: "film.iso", new: "film 2.iso")])
+        #expect(MetalinkFiles.parse(prepared.data).map(\.name) == ["queued 2/r.txt", "Project/p.txt", "film 2.iso"])
+        #expect(prepared.topLevels == ["queued 2", "Project", "film 2.iso"])
+    }
+
+    /// Madde 470: adresi `.meta4` ya da `.metalink` ile biten http ve https bağlantıları.
+    @Test func metalinkURLsAreRecognisedByTheirPath() {
+        #expect(RemoteMetalink.isMetalinkURL("https://example.com/files/Ubuntu.META4?token=1"))
+        #expect(RemoteMetalink.isMetalinkURL("http://127.0.0.1:8080/a/liste.metalink"))
+        #expect(!RemoteMetalink.isMetalinkURL("https://example.com/get?file=a.meta4"))
+        #expect(!RemoteMetalink.isMetalinkURL("ftp://example.com/a.meta4"))
+        #expect(!RemoteMetalink.isMetalinkURL("https://example.com/a.iso"))
+    }
 }
