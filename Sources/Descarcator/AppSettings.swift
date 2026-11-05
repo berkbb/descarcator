@@ -149,6 +149,8 @@ final class AppSettings {
         static let syncBackupsOutOfTimeMachine = "syncBackupsOutOfTimeMachine"
         static let syncReminderDays = "syncReminderDays"
         static let engineBackgroundPriority = "engineBackgroundPriority"
+        static let ejectWhenDoneDisks = "ejectWhenDoneDisks"
+        static let sleepWhileSeeding = "sleepWhileSeeding"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, showDockSpeed, showMenuBarSpeed, preventSleep,
             keepDisplayAwake, pauseOnCriticalBattery, confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -166,7 +168,7 @@ final class AppSettings {
             rcloneLowLevelRetries, rcloneRetrySleep, verboseEngineLogs, labelGroups, transferSortKey, transferSortAscending,
             compactRows, showPieceBar, watchFolderPath, trashAddedTorrentFiles, verifyAfterDownload, finishSound,
             extractArchivesWhenDone, folderRulesEnabled, folderRules, keepTransferHistory, keyboardShortcuts, retentionRule, serverRetentionConsent,
-            syncBackupsOutOfTimeMachine, syncReminderDays, engineBackgroundPriority,
+            syncBackupsOutOfTimeMachine, syncReminderDays, engineBackgroundPriority, ejectWhenDoneDisks, sleepWhileSeeding,
         ]
     }
 
@@ -417,6 +419,11 @@ final class AppSettings {
     var engineBackgroundPriority: Bool {
         didSet { defaults.set(engineBackgroundPriority, forKey: Key.engineBackgroundPriority) }
     }
+    /// "Bitince diski çıkar" (madde 80; varsayılan hiçbiri): seçilen disklerin birim UUID'si → Finder'daki adı. Diske
+    /// yazan aktarımlar bitince disk çıkarılır.
+    var ejectWhenDoneDisks: [String: String] { didSet { defaults.set(ejectWhenDoneDisks, forKey: Key.ejectWhenDoneDisks) } }
+    /// "Bitince Mac'i uyut" (madde 101) gönderen torrentleri beklemez (varsayılan kapalı: gönderim sürerken uyutulmaz).
+    var sleepWhileSeeding: Bool { didSet { defaults.set(sleepWhileSeeding, forKey: Key.sleepWhileSeeding) } }
     /// Tarayıcı adı "." ile başlayan öğeleri de gösterir (madde 29; ⌘⇧.). Varsayılan açık: önceki sürümler hepsini
     /// gösteriyordu ve web barındırmada `.htaccess` gibi dosyalar görünür olmalı.
     var browserShowsHiddenFiles: Bool { didSet { defaults.set(browserShowsHiddenFiles, forKey: Key.browserShowsHiddenFiles) } }
@@ -571,6 +578,8 @@ final class AppSettings {
         syncBackupsOutOfTimeMachine = defaults.object(forKey: Key.syncBackupsOutOfTimeMachine) as? Bool ?? false
         syncReminderDays = SyncReminder.sanitized(defaults.object(forKey: Key.syncReminderDays) as? Int)
         engineBackgroundPriority = defaults.object(forKey: Key.engineBackgroundPriority) as? Bool ?? false
+        ejectWhenDoneDisks = (defaults.dictionary(forKey: Key.ejectWhenDoneDisks) as? [String: String]) ?? [:]
+        sleepWhileSeeding = defaults.object(forKey: Key.sleepWhileSeeding) as? Bool ?? false
         browserShowsHiddenFiles = defaults.object(forKey: Key.browserShowsHiddenFiles) as? Bool ?? true
         transferExclusionsEnabled = defaults.object(forKey: Key.transferExclusionsEnabled) as? Bool ?? true
         transferExclusionPatterns = (defaults.stringArray(forKey: Key.transferExclusionPatterns)?.filter(TransferExclusions.isValid))
@@ -671,6 +680,8 @@ final class AppSettings {
         syncBackupsOutOfTimeMachine = false
         syncReminderDays = SyncReminder.defaultDays
         engineBackgroundPriority = false
+        ejectWhenDoneDisks = [:]
+        sleepWhileSeeding = false
         browserShowsHiddenFiles = true
         transferExclusionsEnabled = true
         transferExclusionPatterns = TransferExclusions.defaultPatterns

@@ -11,6 +11,8 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
     private var entries: [MountEntry]
     private var identities: [String: (uuid: String?, name: String?)]
     private var capacities: [String: DiskCapacity]
+    /// Birimlerin bütün diski ve çıkarılabilirliği (madde 80); başlangıç diskininki yoktur (hiç çıkarılmaz).
+    private var ejectInfos: [String: VolumeEjectInfo] = [:]
 
     init(startupFree: Int64 = 500_000_000_000) {
         entries = [MountEntry(path: "/", source: "/dev/disk3s1s1", type: "apfs", owner: 0)]
@@ -19,12 +21,13 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
     }
 
     func attach(_ path: String, name: String, uuid: String, free: Int64 = 50_000_000_000, total: Int64 = 100_000_000_000,
-                type: String = "apfs") {
+                type: String = "apfs", wholeDisk: String = "disk9", ejectable: Bool = true) {
         lock.withLock {
             entries.removeAll { $0.path == path }
-            entries.append(MountEntry(path: path, source: "/dev/disk9s1", type: type, owner: getuid()))
+            entries.append(MountEntry(path: path, source: "/dev/\(wholeDisk)s1", type: type, owner: getuid()))
             identities[path] = (uuid, name)
             capacities[path] = DiskCapacity(available: free, total: total)
+            ejectInfos[path] = VolumeEjectInfo(wholeDisk: wholeDisk, isEjectable: ejectable)
         }
     }
 
@@ -37,6 +40,7 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
     func mounts() -> [MountEntry] { lock.withLock { entries } }
     func identity(ofVolumeAt mountPath: String) -> (uuid: String?, name: String?) { lock.withLock { identities[mountPath] ?? (nil, nil) } }
     func capacity(ofVolumeAt mountPath: String) -> DiskCapacity? { lock.withLock { capacities[mountPath] } }
+    func ejectInfo(ofVolumeAt mountPath: String) -> VolumeEjectInfo? { lock.withLock { ejectInfos[mountPath] } }
 }
 
 /// Gönderilen bildirimler.

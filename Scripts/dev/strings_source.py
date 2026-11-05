@@ -1653,6 +1653,22 @@ GROUPS = [
 ("diagnosticsSave", "Kaydet…", "Save…", "Salvează…"),
 ("diagnosticsFileName", "Descarcator Tanılama Raporu.txt", "Descarcator Diagnostic Report.txt", "Raport de diagnosticare Descarcator.txt"),
 ("diagnosticsSaveFailed", "Rapor kaydedilemedi", "The report could not be saved", "Raportul nu a putut fi salvat"),
+("Bitince diski çıkar ve Mac'i uyut (madde 80, 101)", [
+("settingsWhenDoneSection", "Aktarımlar bitince", "When transfers finish", "Când se termină transferurile"),
+("settingsEjectDisk", "“%@” diskini aktarımları bitince çıkar", "Eject “%@” when its transfers finish", "Scoate „%@” când i se termină transferurile"),
+("settingsEjectNoDisk", "Seçmek için çıkarılabilir bir disk takın.", "Connect a removable disk to choose it.", "Conectați un disc amovibil pentru a-l alege."),
+("settingsEjectNote", "Disk; ona yazan aktarımlar, gönderen torrentler, klasör eşitlemeleri, sağlama denetimleri ve Finder birimleri bitince bir kez çıkarılır. Başlangıç diski ve dahili diskler hiç çıkarılmaz.", "The disk is ejected once the transfers writing to it, seeding torrents, folder syncs, checksum checks and Finder volumes on it are done. The startup disk and internal disks are never ejected.", "Discul este scos o dată ce transferurile care scriu pe el, torrentele în partajare, sincronizările de dosare, verificările sumelor de control și volumele Finder de pe el s-au terminat. Discul de pornire și discurile interne nu sunt scoase niciodată."),
+("settingsSleepWhileSeeding", "Torrentler gönderirken de uyut", "Sleep even while torrents seed", "Pune în repaus și în timpul partajării"),
+("toastDiskEjected", "“%@” çıkarıldı", "“%@” was ejected", "„%@” a fost scos"),
+("notifyEjectFailedTitle", "Disk çıkarılamadı", "The disk could not be ejected", "Discul nu a putut fi scos"),
+("notifyEjectFailedBody", "“%1$@” çıkarılamadı: %2$@", "“%1$@” could not be ejected: %2$@", "„%1$@” nu a putut fi scos: %2$@"),
+("menuSleepWhenDone", "Aktarımlar Bitince Mac'i Uyut", "Sleep the Mac When Transfers Finish", "Pune Mac-ul în repaus când se termină transferurile"),
+("sleepArmedNotice", "Aktarımlar bitince Mac uyutulacak.", "The Mac sleeps when the transfers finish.", "Mac-ul intră în repaus când se termină transferurile."),
+("sleepCountdownNotice", "Aktarımlar bitti: Mac %ld sn sonra uyuyacak.", "Transfers finished: the Mac sleeps in %ld s.", "Transferurile s-au terminat: Mac-ul intră în repaus în %ld s."),
+("sleepNowButton", "Şimdi Uyut", "Sleep Now", "Repaus acum"),
+("notifySleepTitle", "Mac uyumak üzere", "The Mac is about to sleep", "Mac-ul urmează să intre în repaus"),
+("notifySleepBody", "Aktarımlar bitti; Mac %ld saniye sonra uyuyacak. Vazgeçmek için Descarcator'ı açın.", "The transfers finished; the Mac sleeps in %ld seconds. Open Descarcator to cancel.", "Transferurile s-au terminat; Mac-ul intră în repaus în %ld secunde. Deschideți Descarcator pentru a anula."),
+("toastSleepFailed", "Mac uyutulamadı", "The Mac could not be put to sleep", "Mac-ul nu a putut fi pus în repaus"),
 ]),
 ]
 

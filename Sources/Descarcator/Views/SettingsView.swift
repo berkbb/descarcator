@@ -95,6 +95,8 @@ struct GeneralSettings: View {
                 }
                 .accessibilityIdentifier("descarcator.settings.pauseOnCriticalBattery")
             }
+            // Bitince diski çıkar ve Mac'i uyut (madde 80, 101).
+            WhenDoneSettingsSection(model: model, settings: settings)
             Section {
                 // Gerçek durum macOS'ten okunur (onay bekliyorsa da açık gösterilir).
                 LabeledContent {

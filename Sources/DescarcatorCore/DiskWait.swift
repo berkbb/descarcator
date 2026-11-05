@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Darwin
 import DescarcatorShared
+import DiskArbitration
 import Foundation
 
 // MARK: - Boş alan (madde 67; Copiator'daki gibi)
@@ -90,6 +91,8 @@ public protocol DiskProbing: Sendable {
     func identity(ofVolumeAt mountPath: String) -> (uuid: String?, name: String?)
     /// Yerel bir birimin boş alanı.
     func capacity(ofVolumeAt mountPath: String) -> DiskCapacity?
+    /// Yerel bir birimin bütün diski ve çıkarılabilirliği (madde 80; bilinmiyorsa nil: disk çıkarılmaz).
+    func ejectInfo(ofVolumeAt mountPath: String) -> VolumeEjectInfo?
 }
 
 /// Gerçek birimler.
@@ -104,6 +107,23 @@ public struct SystemDiskProbe: DiskProbing {
     }
 
     public func capacity(ofVolumeAt mountPath: String) -> DiskCapacity? { DiskSpace.capacity(atMountPath: mountPath) }
+
+    /// Copiator'ın kuralı (`DiskEject.isEjectable`): kök dosya sistemi değil ve çıkarılabilir ya da sökülebilir ortam ya da
+    /// harici disk. Bütün disk DiskArbitration'dan okunur (APFS'te kabın diski).
+    public func ejectInfo(ofVolumeAt mountPath: String) -> VolumeEjectInfo? {
+        let url = URL(fileURLWithPath: mountPath, isDirectory: true)
+        guard let values = try? url.resourceValues(forKeys: [.volumeIsRootFileSystemKey, .volumeIsEjectableKey,
+                                                             .volumeIsRemovableKey, .volumeIsInternalKey]) else { return nil }
+        let ejectable = values.volumeIsRootFileSystem != true
+            && (values.volumeIsEjectable == true || values.volumeIsRemovable == true || values.volumeIsInternal == false)
+        var whole: String?
+        if let session = DASessionCreate(kCFAllocatorDefault),
+           let disk = DADiskCreateFromVolumePath(kCFAllocatorDefault, session, url as CFURL),
+           let wholeDisk = DADiskCopyWholeDisk(disk), let name = DADiskGetBSDName(wholeDisk) {
+            whole = String(cString: name)
+        }
+        return VolumeEjectInfo(wholeDisk: whole, isEjectable: ejectable)
+    }
 }
 
 /// Klasörlerin birimleri. Yollar dosya sistemine sorulmadan, bağlama tablosundaki bağlama noktalarıyla karşılaştırılır:

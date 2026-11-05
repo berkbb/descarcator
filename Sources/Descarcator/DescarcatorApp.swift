@@ -486,6 +486,8 @@ struct AppCommands: Commands {
                 .keyboardShortcut(.pauseAll, settings)
             // Alternatif hız sınırları (madde 14).
             Toggle(settings.t(.menuAltSpeed), isOn: Binding(get: { settings.altSpeedEnabled }, set: { model.setAlternativeSpeed($0) }))
+            // Tek seferlik: uyutunca ya da vazgeçilince kapanır (madde 101).
+            Toggle(settings.t(.menuSleepWhenDone), isOn: Binding(get: { model.sleepWhenDone }, set: { model.sleepWhenDone = $0 }))
             Divider()
             Button(settings.t(.menuReveal)) { if let id = selected.first?.id { model.reveal(id) } }
                 .disabled(selected.count != 1)

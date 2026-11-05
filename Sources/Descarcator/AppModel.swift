@@ -760,6 +760,30 @@ final class AppModel {
     /// Bu yenilemede beklemeye geçen aktarımlar (bildirim yenilemenin sonunda, birim başına tek).
     @ObservationIgnored var enteredDiskWaits: [TransferID] = []
     @ObservationIgnored var startupDiskNameCache: String?
+    // MARK: Bitince diski çıkar ve Mac'i uyut (madde 80, 101; `AppModel+WhenDone`)
+    /// "Bitince diski çıkar" tetikleri (seçilen birimin küçük harfli UUID'si → tetik).
+    @ObservationIgnored var ejectTriggers: [String: WhenDoneTrigger] = [:]
+    /// Çıkarılmakta olan diskler (bütün diskin BSD adı): aynı disk iki kez çıkarılmaz.
+    @ObservationIgnored var ejectsInFlight: Set<String> = []
+    /// Son çıkarma (testler bekler).
+    @ObservationIgnored var ejectTask: Task<Void, Never>?
+    /// Diski çıkarır; hata iletisi, başarıda nil. Uygulamada `NSWorkspace.unmountAndEjectDevice`; testler sahtesini verir
+    /// (gerçek bir disk hiç çıkarılmaz).
+    @ObservationIgnored var diskEjector: @Sendable (URL) async -> String? = { await AppModel.unmountAndEject($0) }
+    /// Tek seferlik "Aktarımlar bitince Mac'i uyut" seçimi (kaydedilmez; uyutunca ya da vazgeçilince kapanır).
+    var sleepWhenDone = false {
+        didSet { if sleepWhenDone != oldValue { sleepChoiceChanged() } }
+    }
+    /// Uyutmaya kalan saniye (aktarımlar bitince başlayan geri sayım sürerken).
+    var sleepCountdown: Int?
+    @ObservationIgnored var sleepCountdownSeconds = 60
+    @ObservationIgnored var sleepTick: Duration = .seconds(1)
+    @ObservationIgnored var sleepTrigger = WhenDoneTrigger()
+    @ObservationIgnored var sleepTask: Task<Void, Never>?
+    /// Mac'i uyutur (`pmset sleepnow`); testler sahtesini verir: bu Mac hiç uyutulmaz.
+    @ObservationIgnored var macSleeper: @Sendable () async -> Bool = { await MacSleep.sleepNow() }
+    /// Uygulama önde mi (geri sayım bildirimi pencere önde değilken gönderilir); testler değiştirir.
+    @ObservationIgnored var isAppActive: () -> Bool = { NSApp?.isActive == true }
     @ObservationIgnored var volumeObservers: [NSObjectProtocol] = []
     @ObservationIgnored private(set) var isTerminating = false
     /// Süren bir yenileme var (aynı anda tek yenileme; çıkıştaki son aria2 okuması da bunu tutar, madde 59).
@@ -1240,6 +1264,8 @@ final class AppModel {
         saveStatistics()
         saveHistory()
         updateActivity()
+        // Bitince diski çıkar ve Mac'i uyut (madde 80, 101).
+        evaluateWhenDone()
     }
 
     /// Yalnızca ana pencerede gösterilen veriler (madde 459): parça çubukları, Ayrıntılar'daki torrentin ayrıntıları ve rclone
@@ -3739,6 +3765,13 @@ final class AppModel {
         postNotification(title: title, body: body,
                          userInfo: [NotificationActions.syncPairsKey: pairs.map(\.uuidString).joined(separator: ",")],
                          category: NotificationActions.syncReminderCategory)
+    }
+
+    /// "Bitince" bildirimleri (madde 80, 101): çıkarılamayan disk bitiş bildirimleri açıksa; uyutma geri sayımı her zaman
+    /// (kullanıcı seçti ve vazgeçmek için tek fırsatı budur).
+    func notifyWhenDone(title: String, body: String, always: Bool = false) {
+        guard always || settings.notifyOnFinish else { return }
+        postNotification(title: title, body: body, userInfo: [:])
     }
 
     /// Finder birimlerinin bildirimleri (bağlandı, kaldırıldı, yükleme başarısız; Ayarlar › Birimler).

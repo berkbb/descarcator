@@ -35,6 +35,8 @@ struct ContentView: View {
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: model.transferListEmptyState == .welcome)
             // Bildirimlere izin yokken ve bildirime bağlı bir ayar açıkken (madde 450).
             .safeAreaInset(edge: .top, spacing: 0) { NotificationPermissionBanner(model: model, settings: settings) }
+            // Aktarımlar bitince Mac'i uyut (madde 101): seçim ve geri sayım.
+            .safeAreaInset(edge: .top, spacing: 0) { SleepWhenDoneBanner(model: model, settings: settings) }
             .safeAreaInset(edge: .bottom, spacing: 0) { StatusBar() }
             // İçerik AppKit'e kendi en küçük genişliğini değil `MainWindowLayout.contentMinWidth`'i bildirir: pencerenin
             // en küçük genişliği ve sütun üst sınırları içeriğe her zaman yer bırakır.
