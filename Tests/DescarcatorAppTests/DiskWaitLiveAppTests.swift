@@ -18,20 +18,29 @@ final class AppTestDiskImage: @unchecked Sendable {
 
     /// - Parameter fileSystem: `hdiutil -fs` (madde 82: "ExFAT", "MS-DOS FAT32"; madde 150: "Case-sensitive APFS").
     /// - Parameter prefix: Ad öneki (`prefixes`'ten biri).
-    init(in folder: URL, megabytes: Int = 20, fileSystem: String = "APFS", prefix: String = "DescTest") throws {
+    /// Madde 495: `hdiutil create` ve `attach` yük altında saniyeler sürer; testler ana aktörde olduğundan ikisi de bir GCD
+    /// iş parçacığında çalışır (eskiden çağıranın ana aktörünü, dolayısıyla süreçteki bütün ana aktör testlerini tutuyordu).
+    init(in folder: URL, megabytes: Int = 20, fileSystem: String = "APFS", prefix: String = "DescTest") async throws {
         name = "\(prefix)-\(UUID().uuidString.prefix(8))"
         image = folder.appendingPathComponent("\(name).dmg")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // FAT ve exFAT birim adları en çok 11 ve 15 karakterdir: bağlama noktası `attach` ile plist'ten okunur.
         let volume = fileSystem.hasSuffix("APFS") ? name : "DF" + name.suffix(8)
-        _ = try Self.run(["create", "-size", "\(megabytes)m", "-fs", fileSystem, "-volname", volume, "-layout", "NONE", image.path])
-        try attach()
+        _ = try await Self.runOffTheMainActor(["create", "-size", "\(megabytes)m", "-fs", fileSystem, "-volname", volume, "-layout", "NONE",
+                                               image.path])
+        let output = try await Self.runOffTheMainActor(attachArguments)
+        try record(attachOutput: output)
     }
 
     deinit { cleanUp() }
 
+    private var attachArguments: [String] { ["attach", "-nobrowse", "-noautoopen", "-plist", image.path] }
+
     func attach() throws {
-        let output = try Self.run(["attach", "-nobrowse", "-noautoopen", "-plist", image.path])
+        try record(attachOutput: Self.run(attachArguments))
+    }
+
+    private func record(attachOutput output: Data) throws {
         guard let plist = try PropertyListSerialization.propertyList(from: output, format: nil) as? [String: Any],
               let entities = plist["system-entities"] as? [[String: Any]],
               let point = entities.compactMap({ $0["mount-point"] as? String }).first else { throw CocoaError(.fileReadUnknown) }
@@ -75,6 +84,13 @@ final class AppTestDiskImage: @unchecked Sendable {
     func emptyFill() {
         guard let mountPoint else { return }
         try? FileManager.default.removeItem(at: mountPoint.appendingPathComponent("fill/filler.bin"))
+    }
+
+    /// `run`, çağıranın iş parçacığını (ana aktörü ya da ortak havuzu) tutmadan.
+    static func runOffTheMainActor(_ arguments: [String]) async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async { continuation.resume(with: Result { try run(arguments) }) }
+        }
     }
 
     @discardableResult
@@ -253,7 +269,7 @@ extension AppModelTests {
     @Test func aRealDiskImageIsEjectedFilledAndResumedByteForByte() async throws {
         let fixture = try Fixture()
         defer { await fixture.cleanUp() }
-        let disk = try AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true))
+        let disk = try await AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true))
         defer { disk.cleanUp() }
         let model = fixture.model
         fixture.settings.notifyOnFinish = true

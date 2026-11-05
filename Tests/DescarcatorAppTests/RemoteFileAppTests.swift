@@ -1346,7 +1346,7 @@ extension AppModelTests {
     @Test func caseVariantUploadsKeepBothNamesOnCaseSensitiveLocalVolumes() async throws {
         let fixture = try Fixture()
         defer { await fixture.cleanUp() }
-        let disk = try AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), megabytes: 16,
+        let disk = try await AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), megabytes: 16,
                                         fileSystem: "Case-sensitive APFS", prefix: "DescCase")
         defer { disk.cleanUp() }
         let model = fixture.model

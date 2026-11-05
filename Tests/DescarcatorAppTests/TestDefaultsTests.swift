@@ -9,7 +9,7 @@ import Testing
 @Suite struct TestDefaultsTests {
     static let preferences = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Preferences", isDirectory: true)
 
-    @Test @MainActor func settingsStayInTheTestsTemporaryFolder() throws {
+    @Test @MainActor func settingsStayInTheTestsTemporaryFolder() async throws {
         let store = try TestDefaults("DescarcatorDefaultsCheck")
         defer { store.remove() }
         let file = store.folder.appendingPathComponent(store.name + ".plist")
@@ -31,7 +31,7 @@ import Testing
         store.remove()
         reopened.remove()
         // cfprefsd geç yazsaydı klasörü yeniden açardı: kısa bir süre sonra da yoktur.
-        Thread.sleep(forTimeInterval: 0.5)
+        try await Task.sleep(for: .milliseconds(500))
         CFPreferencesAppSynchronize(store.suite as CFString)
         #expect(!FileManager.default.fileExists(atPath: store.folder.path), "remove() leaves nothing, also when called twice")
         #expect(!FileManager.default.fileExists(atPath: userFile.path))

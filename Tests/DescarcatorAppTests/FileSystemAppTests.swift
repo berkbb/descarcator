@@ -66,7 +66,7 @@ import Testing
     @Test func aColonNameLandsWithASafeFreeNameOnExfat() async throws {
         let fixture = try Fixture()
         defer { await fixture.cleanUp() }
-        let disk = try AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), fileSystem: "ExFAT")
+        let disk = try await AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), fileSystem: "ExFAT")
         defer { disk.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -102,7 +102,7 @@ import Testing
     @Test func namesInsideATorrentFolderLandPortableOnExfat() async throws {
         let fixture = try Fixture()
         defer { await fixture.cleanUp() }
-        let disk = try AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), fileSystem: "ExFAT")
+        let disk = try await AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), fileSystem: "ExFAT")
         defer { disk.cleanUp() }
         let model = fixture.model
         try bindAppTransmissionToLoopback(fixture)
@@ -143,7 +143,7 @@ import Testing
     @Test func aContentDispositionNameLandsPortableOnExfat() async throws {
         let fixture = try Fixture()
         defer { await fixture.cleanUp() }
-        let disk = try AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), fileSystem: "ExFAT")
+        let disk = try await AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), fileSystem: "ExFAT")
         defer { disk.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -174,7 +174,7 @@ import Testing
     @Test func torrentsOver4GiBAreDeselectedOrStoppedOnFat32() async throws {
         let fixture = try Fixture()
         defer { await fixture.cleanUp() }
-        let disk = try AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), megabytes: 40,
+        let disk = try await AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), megabytes: 40,
                                         fileSystem: "MS-DOS FAT32", prefix: "DescFAT")
         defer { disk.cleanUp() }
         let model = fixture.model
@@ -224,7 +224,7 @@ import Testing
     @Test func aLinkOver4GiBStopsAtOnceOnFat32() async throws {
         let fixture = try Fixture()
         defer { await fixture.cleanUp() }
-        let disk = try AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), megabytes: 40,
+        let disk = try await AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), megabytes: 40,
                                         fileSystem: "MS-DOS FAT32", prefix: "DescFAT")
         defer { disk.cleanUp() }
         let model = fixture.model

@@ -140,7 +140,7 @@ final class Fixture {
         try process.start()
         helpers.append(process)
         let deadline = Date().addingTimeInterval(15)
-        while Date() < deadline, ftpConnections(to: port, from: nil) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        while Date() < deadline, !(await isListening(on: port)) { try? await Task.sleep(for: .milliseconds(100)) }
         if let cache { ftpFolderCaches.append(cache) }
         return (process, port)
     }
@@ -164,7 +164,7 @@ final class Fixture {
         try process.start()
         helpers.append(process)
         let deadline = Date().addingTimeInterval(15)
-        while Date() < deadline, ftpConnections(to: port, from: nil) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        while Date() < deadline, !(await isListening(on: port)) { try? await Task.sleep(for: .milliseconds(100)) }
         return port
     }
 
@@ -177,13 +177,21 @@ final class Fixture {
         try process.start()
         helpers.append(process)
         let deadline = Date().addingTimeInterval(15)
-        while Date() < deadline, ftpConnections(to: port, from: nil) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        while Date() < deadline, !(await isListening(on: port)) { try? await Task.sleep(for: .milliseconds(100)) }
         return port
+    }
+
+    /// Sunucu 127.0.0.1:`port`'ta dinliyor mu? Madde 495: `lsof` burada bütün süreçleri tarar ve tam koşuda bir çağrı
+    /// saniyeler sürebilir; bekleme döngüsü onu her 100 ms'de ana aktörde çağırıp süreçteki öbür testleri tutuyordu.
+    nonisolated func isListening(on port: UInt16) async -> Bool {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: self.ftpConnections(to: port, from: nil) != nil) }
+        }
     }
 
     /// 127.0.0.1:`port` ile kurulmuş TCP bağlantıları (`lsof`). `pid` verilirse yalnızca o sürecin uçları sayılır;
     /// verilmezse sunucu dinliyorsa 0 (dinlemiyorsa nil) döner.
-    func ftpConnections(to port: UInt16, from pid: Int32?) -> Int? {
+    nonisolated func ftpConnections(to port: UInt16, from pid: Int32?) -> Int? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
         process.arguments = pid.map { ["-nP", "-a", "-p", String($0), "-iTCP@127.0.0.1:\(port)", "-sTCP:ESTABLISHED"] }
@@ -1493,16 +1501,21 @@ struct ViewRenderTests {
     private static let snapshotDirectory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"].map { URL(fileURLWithPath: $0) }
 
     private func render<V: View>(_ view: V, model: AppModel, settings: AppSettings, size: NSSize = NSSize(width: 1120, height: 700),
-                                 name: String, appearance: NSAppearance.Name = .aqua) {
+                                 name: String, appearance: NSAppearance.Name = .aqua) async {
         _ = NSApplication.shared
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance)
         let host = NSHostingView(rootView: view.environment(model).environment(settings).background(Color(nsColor: .windowBackgroundColor)))
         window.contentView = host
-        window.layoutIfNeeded()
-        window.displayIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        // Madde 495: bekleme ana aktörü bırakır. İç içe `RunLoop.main.run(until:)` bir ana aktör işinin içinden ana kuyruğu
+        // boşaltmaz; dil başına ~50 çizimde test sürecinin ana aktörü onlarca saniye tutuluyor, öbür testlerin duvar saati
+        // beklemeleri doluyordu. Çizim ve düzen aynıdır, SwiftUI'nin ertelenen işleri beklemeler arasında çalışır.
+        for _ in 0..<4 {
+            window.layoutIfNeeded()
+            window.displayIfNeeded()
+            try? await Task.sleep(for: .milliseconds(100))
+        }
         if let directory = Self.snapshotDirectory, let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
             host.cacheDisplay(in: host.bounds, to: rep)
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -1520,10 +1533,10 @@ struct ViewRenderTests {
         let model = fixture.model
         model.engineStates = [.aria2: .running(version: "1.37.0"), .transmission: .running(version: "4.1.4"),
                               .rclone: .failed(message: settings.t(.engineStoppedUnexpectedly))]
-        render(ContentView(), model: model, settings: settings, name: "\(code)-welcome")
+        await render(ContentView(), model: model, settings: settings, name: "\(code)-welcome")
         // Hiç aktarım yokken başka bir süzgeç kendi boş hâlini gösterir (karşılama ekranı yalnızca "Tümü"nde).
         model.sidebarSelection = .filter(.paused)
-        render(ContentView(), model: model, settings: settings, name: "\(code)-empty-paused")
+        await render(ContentView(), model: model, settings: settings, name: "\(code)-empty-paused")
         model.sidebarSelection = .filter(.all)
         // "Bu ağda": tarama açık, bulunan sunucular (bundan sonraki ana pencere çizimlerinde de görünür).
         settings.discoverNearbyServers = true
@@ -1534,11 +1547,11 @@ struct ViewRenderTests {
         model.remotesForPreview([RemoteConnection(name: "ev-nas", type: "sftp"), RemoteConnection(name: "Drive", type: "drive")])
         model.selection = [TransferID(engine: .transmission, native: "abc")]
         model.isInspectorVisible = true
-        render(ContentView(), model: model, settings: settings, name: "\(code)-transfers")
-        render(ContentView(), model: model, settings: settings, name: "\(code)-transfers-dark", appearance: .darkAqua)
+        await render(ContentView(), model: model, settings: settings, name: "\(code)-transfers")
+        await render(ContentView(), model: model, settings: settings, name: "\(code)-transfers-dark", appearance: .darkAqua)
         // Eşleşmeyen arama: "… için sonuç yok" ve Aramayı Temizle.
         model.searchText = "fedora 45 beta"
-        render(ContentView(), model: model, settings: settings, name: "\(code)-empty-search")
+        await render(ContentView(), model: model, settings: settings, name: "\(code)-empty-search")
         model.searchText = ""
         // Grup 11: etiketler kenar çubuğunda, ada göre sıralı liste, sık satırlar ve parça çubuklu satırlar, etiket seçimi,
         // Ayarlar › Aktarımlar'daki gruplar.
@@ -1546,20 +1559,20 @@ struct ViewRenderTests {
         model.injectForPreview(labelled)
         settings.labelGroups = [LabelGroup(name: "Filmler", downloadFolder: fixture.downloads.path)]
         settings.transferSort = TransferSort(key: .name)
-        render(ContentView(), model: model, settings: settings, name: "\(code)-group11-labels")
+        await render(ContentView(), model: model, settings: settings, name: "\(code)-group11-labels")
         settings.compactRows = true
-        render(ContentView(), model: model, settings: settings, name: "\(code)-group11-compact")
-        render(ContentView(), model: model, settings: settings, name: "\(code)-group11-compact-dark", appearance: .darkAqua)
+        await render(ContentView(), model: model, settings: settings, name: "\(code)-group11-compact")
+        await render(ContentView(), model: model, settings: settings, name: "\(code)-group11-compact-dark", appearance: .darkAqua)
         settings.compactRows = false
         model.sidebarSelection = .label(WindowLayoutHarness.longLabel)
-        render(ContentView(), model: model, settings: settings, name: "\(code)-group11-label-selected")
+        await render(ContentView(), model: model, settings: settings, name: "\(code)-group11-label-selected")
         model.sidebarSelection = .label("Filmler")
-        render(ContentView(), model: model, settings: settings, name: "\(code)-group11-label-empty")
-        render(TransferSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 900), name: "\(code)-group11-settings-transfers")
+        await render(ContentView(), model: model, settings: settings, name: "\(code)-group11-label-empty")
+        await render(TransferSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 900), name: "\(code)-group11-settings-transfers")
         settings.watchFolderPath = fixture.root.appendingPathComponent("a long watch folder name/Torrent files").path
         settings.trashAddedTorrentFiles = true
         model.watchFolderUnavailable = true
-        render(TorrentSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 900), name: "\(code)-group11-settings-torrents")
+        await render(TorrentSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 900), name: "\(code)-group11-settings-torrents")
         model.watchFolderUnavailable = false
         settings.watchFolderPath = nil
         settings.trashAddedTorrentFiles = false
@@ -1575,20 +1588,20 @@ struct ViewRenderTests {
         model.sidebarSelection = .remote("ev-nas")
         // Kenar çubuğunda açık oturum işareti; araç çubuğunda Bağlantıyı Kes.
         model.sessionsForPreview(["ev-nas"])
-        render(ContentView(), model: model, settings: settings, name: "\(code)-browser")
+        await render(ContentView(), model: model, settings: settings, name: "\(code)-browser")
         // Kenar çubuğunda düzenleme oturumları (her durum).
         model.editingSessions = WindowLayoutHarness.sampleEditingSessions(remote: RemoteConnection(name: "ev-nas", type: "sftp"))
-        render(ContentView(), model: model, settings: settings, name: "\(code)-browser-editing")
+        await render(ContentView(), model: model, settings: settings, name: "\(code)-browser-editing")
         model.editingSessions = []
         // Paylaşım bağlantısı sayfası: imzalı (süre seçimi) ve oluşturulmuş bağlantı; herkese açık paylaşım notu.
         let shareFile = RemoteEntry(path: "Belgeler/2026/rapor.pdf", name: "rapor.pdf", size: 1_234_567, modified: nil, isDirectory: false)
-        render(ShareLinkSheet(request: ShareLinkRequest(remote: RemoteConnection(name: "s3", type: "s3"), entry: shareFile)),
+        await render(ShareLinkSheet(request: ShareLinkRequest(remote: RemoteConnection(name: "s3", type: "s3"), entry: shareFile)),
                model: model, settings: settings, size: NSSize(width: 520, height: 360), name: "\(code)-sharelink-signed")
         let sampleLink = RemoteShareLink(url: URL(string: "https://kova.s3.eu-west-1.amazonaws.com/Belgeler/2026/rapor.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20261024T182457Z&X-Amz-Expires=86400&X-Amz-Signature=abcdef0123456789")!,
                                          expires: Date(timeIntervalSince1970: 1_792_900_000))
-        render(ShareLinkSheet(request: ShareLinkRequest(remote: RemoteConnection(name: "s3", type: "s3"), entry: shareFile, preview: sampleLink)),
+        await render(ShareLinkSheet(request: ShareLinkRequest(remote: RemoteConnection(name: "s3", type: "s3"), entry: shareFile, preview: sampleLink)),
                model: model, settings: settings, size: NSSize(width: 520, height: 420), name: "\(code)-sharelink-created")
-        render(ShareLinkSheet(request: ShareLinkRequest(remote: RemoteConnection(name: "Drive", type: "drive"), entry: shareFile)),
+        await render(ShareLinkSheet(request: ShareLinkRequest(remote: RemoteConnection(name: "Drive", type: "drive"), entry: shareFile)),
                model: model, settings: settings, size: NSSize(width: 520, height: 300), name: "\(code)-sharelink-public")
         // Önceki sürümler: Descarcator'ın sakladıkları ve sunucunun tuttukları; boş liste.
         let versionDate = Date(timeIntervalSince1970: 1_792_900_000)
@@ -1598,21 +1611,21 @@ struct ViewRenderTests {
             RemoteVersion(fs: "ev-nas,versions=true:", path: "Belgeler/2026/rapor-v2026-10-24-101500-000.pdf", size: 1_100_000,
                           date: versionDate.addingTimeInterval(-80_000), source: .server),
         ]
-        render(PreviousVersionsSheet(request: VersionsRequest(remote: RemoteConnection(name: "ev-nas", type: "sftp"), entry: shareFile,
+        await render(PreviousVersionsSheet(request: VersionsRequest(remote: RemoteConnection(name: "ev-nas", type: "sftp"), entry: shareFile,
                                                               preview: sampleVersions)),
                model: model, settings: settings, size: NSSize(width: 520, height: 360), name: "\(code)-versions")
-        render(PreviousVersionsSheet(request: VersionsRequest(remote: RemoteConnection(name: "ev-nas", type: "sftp"), entry: shareFile, preview: [])),
+        await render(PreviousVersionsSheet(request: VersionsRequest(remote: RemoteConnection(name: "ev-nas", type: "sftp"), entry: shareFile, preview: [])),
                model: model, settings: settings, size: NSSize(width: 520, height: 260), name: "\(code)-versions-empty")
         // Taşı…: klasör listesi ve yol.
         let moveFolders = ["Arşiv", "Faturalar", "Görseller"].map { RemoteEntry(path: "Belgeler/\($0)", name: $0, size: nil, modified: nil, isDirectory: true) }
-        render(MoveToSheet(request: MoveRequest(remote: RemoteConnection(name: "ev-nas", type: "sftp"), entries: [shareFile],
+        await render(MoveToSheet(request: MoveRequest(remote: RemoteConnection(name: "ev-nas", type: "sftp"), entries: [shareFile],
                                                 startPath: "Belgeler", preview: moveFolders)),
                model: model, settings: settings, size: NSSize(width: 520, height: 460), name: "\(code)-move")
         // Aynı adlı öğeler: indirme (klasör çakışması yok, üç seçenek) ve yükleme (dört seçenek).
-        render(SameNameSheet(request: SameNameRequest(direction: .download, remote: RemoteConnection(name: "ev-nas", type: "sftp"),
+        await render(SameNameSheet(request: SameNameRequest(direction: .download, remote: RemoteConnection(name: "ev-nas", type: "sftp"),
                                                       conflicts: ["rapor.pdf"], foldersConflict: false)),
                model: model, settings: settings, size: NSSize(width: 520, height: 360), name: "\(code)-samename-download")
-        render(SameNameSheet(request: SameNameRequest(direction: .upload, remote: RemoteConnection(name: "ev-nas", type: "sftp"),
+        await render(SameNameSheet(request: SameNameRequest(direction: .upload, remote: RemoteConnection(name: "ev-nas", type: "sftp"),
                                                       conflicts: (1...8).map { "dosya \($0).txt" }, foldersConflict: true,
                                                       serverNames: ["dosya 1.txt": "Dosya 1.txt"])),
                model: model, settings: settings, size: NSSize(width: 520, height: 520), name: "\(code)-samename-upload")
@@ -1620,7 +1633,7 @@ struct ViewRenderTests {
         let browsing = model.mainBrowser.browser
         model.mainBrowser.browser = nil
         model.sessionsForPreview([], disconnected: "ev-nas")
-        render(ContentView(), model: model, settings: settings, name: "\(code)-browser-disconnected")
+        await render(ContentView(), model: model, settings: settings, name: "\(code)-browser-disconnected")
         model.mainBrowser.browser = browsing
         model.sessionsForPreview(["ev-nas"])
         // rclone'un paylaşılan Google istemci kimliğini kullanan Drive bağlantısı uyarı şeridi gösterir.
@@ -1628,42 +1641,42 @@ struct ViewRenderTests {
         #expect(sharedDrive.usesSharedGoogleClient)
         model.mainBrowser.browser = RemoteBrowserState(remote: sharedDrive, path: "", entries: [])
         model.sidebarSelection = .remote("Drive")
-        render(ContentView(), model: model, settings: settings, name: "\(code)-browser-shared-google")
+        await render(ContentView(), model: model, settings: settings, name: "\(code)-browser-shared-google")
         // Hizmetin Descarcator kaydı varken aynı bağlantı tek tıkla yeniden oturum açmayı önerir.
         model.oauthRegistrations = OAuthRegistrations(clients: [.google: OAuthClient(id: "descarcator-onizleme", secret: "")])
-        render(ContentView(), model: model, settings: settings, name: "\(code)-browser-switch-client")
+        await render(ContentView(), model: model, settings: settings, name: "\(code)-browser-switch-client")
 
-        render(AddLinksSheet(request: AddLinksRequest(text: "https://example.com/ubuntu.iso\nmagnet:?xt=urn:btih:3a7a40a4c2e1a333d73862cfeec14dbc805e8f10\nsftp://x/y", directory: fixture.downloads)),
+        await render(AddLinksSheet(request: AddLinksRequest(text: "https://example.com/ubuntu.iso\nmagnet:?xt=urn:btih:3a7a40a4c2e1a333d73862cfeec14dbc805e8f10\nsftp://x/y", directory: fixture.downloads)),
                model: model, settings: settings, size: NSSize(width: 600, height: 460), name: "\(code)-addlinks")
-        render(NewConnectionSheet(), model: model, settings: settings, size: NSSize(width: 560, height: 640), name: "\(code)-connection")
+        await render(NewConnectionSheet(), model: model, settings: settings, size: NSSize(width: 560, height: 640), name: "\(code)-connection")
         // Descarcator'ın kaydıyla Google Drive: istemci kimliği alanları "kendi istemci kimliğim" anahtarının arkasında.
         let googleDrive = NewConnectionRequest(draft: ConnectionDraft(name: "Drive", profile: .googleDrive))
-        render(NewConnectionSheet(request: googleDrive), model: model, settings: settings, size: NSSize(width: 560, height: 640),
+        await render(NewConnectionSheet(request: googleDrive), model: model, settings: settings, size: NSSize(width: 560, height: 640),
                name: "\(code)-connection-google-descarcator")
         model.oauthRegistrations = .builtIn
-        render(NewConnectionSheet(request: googleDrive), model: model, settings: settings, size: NSSize(width: 560, height: 640),
+        await render(NewConnectionSheet(request: googleDrive), model: model, settings: settings, size: NSSize(width: 560, height: 640),
                name: "\(code)-connection-google-shared")
         // En uzun ilk sayfa bağlantısı ("… Microsoft SharePoint").
-        render(NewConnectionSheet(request: NewConnectionRequest(draft: ConnectionDraft(name: "SP", profile: .sharePoint))), model: model,
+        await render(NewConnectionSheet(request: NewConnectionRequest(draft: ConnectionDraft(name: "SP", profile: .sharePoint))), model: model,
                settings: settings, size: NSSize(width: 560, height: 640), name: "\(code)-connection-sharepoint")
         // Yeni yüklemeler için varsayılanlar (değeri olduğu için bölüm açık).
-        render(NewConnectionSheet(request: NewConnectionRequest(draft: ConnectionDraft(name: "aws", profile: .amazonS3,
+        await render(NewConnectionSheet(request: NewConnectionRequest(draft: ConnectionDraft(name: "aws", profile: .amazonS3,
                                                                                        values: [.storageClass: "GLACIER_IR", .acl: "private"]))),
                model: model, settings: settings, size: NSSize(width: 560, height: 820), name: "\(code)-connection-s3-upload-defaults")
         // Yeni bağlantı türleri (alan adları profile göre; en uzun form OpenStack Swift Keystone 3).
         for profile in [ConnectionProfile.backblazeB2, .swiftKeystone3, .iCloudDrive, .protonDrive, .googleCloudStorageServiceAccount, .azureBlob] {
-            render(NewConnectionSheet(request: NewConnectionRequest(draft: ConnectionDraft(name: "yeni", profile: profile))), model: model,
+            await render(NewConnectionSheet(request: NewConnectionRequest(draft: ConnectionDraft(name: "yeni", profile: profile))), model: model,
                    settings: settings, size: NSSize(width: 560, height: 760), name: "\(code)-connection-\(profile.id)")
         }
         // Düzenleme (saklı parola "değişmedi"), anonim FTP ve oturum açılan bağlantının düzenlenmesi (yalnızca ad ve klasör).
-        render(NewConnectionSheet(request: NewConnectionRequest(
+        await render(NewConnectionSheet(request: NewConnectionRequest(
             draft: ConnectionDraft(name: "ev-nas", profile: .sftp, values: [.host: "nas.local", .port: "22", .user: "berk"], startFolder: "Belgeler"),
             mode: .edit(name: "ev-nas", section: ["type": "sftp", "host": "nas.local", "user": "berk", "pass": "gizli"]))),
                model: model, settings: settings, size: NSSize(width: 560, height: 700), name: "\(code)-connection-edit")
-        render(NewConnectionSheet(request: NewConnectionRequest(
+        await render(NewConnectionSheet(request: NewConnectionRequest(
             draft: ConnectionDraft(name: "ayna", profile: .ftp, values: [.host: "ftp.example.org"], isAnonymous: true))),
                model: model, settings: settings, size: NSSize(width: 560, height: 640), name: "\(code)-connection-ftp-anonymous")
-        render(NewConnectionSheet(request: NewConnectionRequest(
+        await render(NewConnectionSheet(request: NewConnectionRequest(
             draft: ConnectionDraft(name: "Drive", profile: .googleDrive), mode: .edit(name: "Drive", section: ["type": "drive", "token": "{}"]))),
                model: model, settings: settings, size: NSSize(width: 560, height: 420), name: "\(code)-connection-edit-signin")
 
@@ -1697,7 +1710,7 @@ struct ViewRenderTests {
                                     client: RcloneClient(port: 1, user: "", password: "", transport: LoopbackTransport()), settings: settings) { _ in }
             setup.showForPreview(phase)
             model.connectionSetupForPreview(setup, configState: .encrypted)
-            render(NewConnectionSheet(), model: model, settings: settings, size: NSSize(width: 560, height: 520), name: "\(code)-signin-\(name)")
+            await render(NewConnectionSheet(), model: model, settings: settings, size: NSSize(width: 560, height: 520), name: "\(code)-signin-\(name)")
         }
         // Var olan bağlantıda Descarcator'ın istemcisiyle yeniden oturum açma (başlık ve tarayıcı adımı).
         let reauthorization = RemoteSetup(name: "İş Drive", profile: .googleDrive, mode: .reauthorize(original: ["type": "drive"]),
@@ -1706,15 +1719,15 @@ struct ViewRenderTests {
                                           settings: settings) { _ in }
         reauthorization.showForPreview(.browser(URL(string: "http://127.0.0.1:53682/auth?state=onizleme")))
         model.connectionSetupForPreview(reauthorization, configState: .encrypted)
-        render(NewConnectionSheet(), model: model, settings: settings, size: NSSize(width: 560, height: 520), name: "\(code)-reauth-browser")
+        await render(NewConnectionSheet(), model: model, settings: settings, size: NSSize(width: 560, height: 520), name: "\(code)-reauth-browser")
         model.connectionSetupForPreview(nil, configState: .plain)
         // Oturum açınca başlatma macOS onayını bekliyor: Giriş Öğeleri düğmesi gösterilir.
         model.loginItemStatus = .requiresApproval
-        render(SettingsView(), model: model, settings: settings, size: NSSize(width: 640, height: 720), name: "\(code)-settings")
-        render(VolumeSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 1000), name: "\(code)-settings-volumes")
+        await render(SettingsView(), model: model, settings: settings, size: NSSize(width: 640, height: 720), name: "\(code)-settings")
+        await render(VolumeSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 1000), name: "\(code)-settings-volumes")
         // "." ile başlayan adları engelleme açık: .htaccess uyarısı.
         settings.mountSkipDotFiles = true
-        render(VolumeSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 1000), name: "\(code)-settings-volumes-dotfiles")
+        await render(VolumeSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 1000), name: "\(code)-settings-volumes-dotfiles")
         settings.mountSkipDotFiles = false
         // Finder birimleri ve son açılanlar: kenar çubuğu, araç çubuğunda Bağlamayı Kaldır, menü çubuğu ve çıkış penceresi.
         model.volumesForPreview(WindowLayoutHarness.sampleVolumes(mountedName: "ev-nas", root: fixture.root))
@@ -1724,17 +1737,17 @@ struct ViewRenderTests {
         settings.connectionHistory = history
         model.mainBrowser.browser = RemoteBrowserState(remote: RemoteConnection(name: "ev-nas", type: "sftp"), path: "", entries: [])
         model.sidebarSelection = .remote("ev-nas")
-        render(ContentView(), model: model, settings: settings, name: "\(code)-browser-volumes")
-        render(MenuBarContent(), model: model, settings: settings, size: NSSize(width: 320, height: 620), name: "\(code)-menubar-volumes")
+        await render(ContentView(), model: model, settings: settings, name: "\(code)-browser-volumes")
+        await render(MenuBarContent(), model: model, settings: settings, size: NSSize(width: 320, height: 620), name: "\(code)-menubar-volumes")
         model.quitPendingUploads = 12
         model.quitUploadProblem = "553 Could not create file"
-        render(QuitUploadsView(model: model, settings: settings, quitNow: {}, cancel: {}), model: model, settings: settings,
+        await render(QuitUploadsView(model: model, settings: settings, quitNow: {}, cancel: {}), model: model, settings: settings,
                size: NSSize(width: QuitUploadsView.width, height: 300), name: "\(code)-quit-uploads")
         model.volumesForPreview([])
         settings.connectionHistory = ConnectionHistory()
-        render(AboutView(), model: model, settings: settings, size: NSSize(width: 600, height: 560), name: "\(code)-about")
+        await render(AboutView(), model: model, settings: settings, size: NSSize(width: 600, height: 560), name: "\(code)-about")
         // Ayarlar › Motorlar (Günlükler bölümü), İstatistikler ve İleti Günlüğü (grup 10).
-        render(EngineSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 1_400), name: "\(code)-settings-engines")
+        await render(EngineSettings(), model: model, settings: settings, size: NSSize(width: 600, height: 1_400), name: "\(code)-settings-engines")
         model.engineStatistics = EngineStatisticsSnapshot(
             transmission: TransmissionSessionStats(current: .init(downloadedBytes: 734_003_200, uploadedBytes: 104_857_600, filesAdded: 2, sessionCount: 1,
                                                                    secondsActive: 5_400),
@@ -1747,31 +1760,31 @@ struct ViewRenderTests {
         model.sessionStatistics = [.aria2: ByteTotals(downloaded: 2_450_000_000), .rclone: ByteTotals(downloaded: 40_000_000, uploaded: 12_428_800)]
         model.appStatistics = AppStatistics(since: Date(timeIntervalSince1970: 1_792_000_000),
                                             totals: [.aria2: ByteTotals(downloaded: 31_000_000_000), .rclone: ByteTotals(downloaded: 900_000_000, uploaded: 450_000_000)])
-        render(StatisticsView(), model: model, settings: settings, size: StatisticsView.defaultSize, name: "\(code)-statistics")
+        await render(StatisticsView(), model: model, settings: settings, size: StatisticsView.defaultSize, name: "\(code)-statistics")
         model.engineLogs[.aria2]?.append(["2026-10-27 08:38:30.684235 [INFO] [HttpConnection.cc:129] CUID#10 - Requesting:",
                                           "GET /f.bin?passkey=<redacted> HTTP/1.1", "Authorization: <redacted>"])
         model.engineLogs[.rclone]?.append(["2026/10/27 08:40:03 DEBUG : rc: \"config/create\": with parameters <redacted>"])
         model.engineLogs[.transmission]?.append(["[2026-10-27T08:39:19.444+0300] inf rpc-server.cc:1023 Password required (rpc-server.cc:1023)"])
-        render(MessageLogContent(model: model, settings: settings), model: model, settings: settings, size: MessageLogView.defaultSize,
+        await render(MessageLogContent(model: model, settings: settings), model: model, settings: settings, size: MessageLogView.defaultSize,
                name: "\(code)-message-log")
         // Uygulama Günlüğü: her düzey ve kategori, uzun bir ayrıntı seçili.
         let appLog = AppLog(directory: nil)
         for (index, category) in AppLog.Category.allCases.enumerated() {
             appLog.log(AppLog.Level.allCases[index % 3], category, "\(category.rawValue) event \(index)", detail: index == 2 ? "detail line\n" + String(repeating: "x ", count: 400) : nil)
         }
-        render(AppLogView(store: AppLogStore(log: appLog), initialSelection: [2]), model: model, settings: settings, size: AppLogView.defaultSize,
+        await render(AppLogView(store: AppLogStore(log: appLog), initialSelection: [2]), model: model, settings: settings, size: AppLogView.defaultSize,
                name: "\(code)-app-log")
-        render(AppLogView(store: AppLogStore(log: AppLog(directory: nil))), model: model, settings: settings,
+        await render(AppLogView(store: AppLogStore(log: AppLog(directory: nil))), model: model, settings: settings,
                size: NSSize(width: AppLogView.minWidth, height: AppLogView.minHeight), name: "\(code)-app-log-empty")
         // Çıkmak için ⌘Q'yu basılı tutma göstergesi (etkin aktarımla).
         let hold = QuitHoldDisplay()
         hold.progress = 0.6
         hold.activeTransfers = 3
-        render(QuitHoldHUD(display: hold, settings: settings), model: model, settings: settings, size: NSSize(width: 420, height: 320),
+        await render(QuitHoldHUD(display: hold, settings: settings), model: model, settings: settings, size: NSSize(width: 420, height: 320),
                name: "\(code)-quit-hold")
-        render(MenuBarContent(), model: model, settings: settings, size: NSSize(width: 320, height: 360), name: "\(code)-menubar")
+        await render(MenuBarContent(), model: model, settings: settings, size: NSSize(width: 320, height: 360), name: "\(code)-menubar")
         for document in LicenseDocument.allCases {
-            render(LicenseViewerSheet(item: LicenseViewerItem(document: document, text: "GNU GENERAL PUBLIC LICENSE\n")),
+            await render(LicenseViewerSheet(item: LicenseViewerItem(document: document, text: "GNU GENERAL PUBLIC LICENSE\n")),
                    model: model, settings: settings, size: NSSize(width: 640, height: 540), name: "\(code)-license-\(document.rawValue)")
         }
     }
