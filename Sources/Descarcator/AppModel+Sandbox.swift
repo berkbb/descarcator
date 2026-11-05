@@ -189,6 +189,10 @@ extension AppModel {
     func reconcileSandboxGrants() async {
         guard !isTerminating else { return }
         for kind in EngineKind.allCases where engineStates[kind]?.isRunning == true && !sandboxRestarts.contains(kind) {
+            // Pil beklemesi (madde 477): aria2 ve Transmission'da yeniden başlatma ve klasör izni bekleyenlerin başlatılması
+            // bekleme bitince yapılır (bekleyenler notlarıyla bekler). rclone'unki sürer: sırası beklemede sıfır yerle durur,
+            // yeniden başlatması hiçbir aktarımı başlatmaz (açılışta yapılandırmanın anahtar dosyaları için gerekir).
+            if batteryHold, kind != .rclone { continue }
             guard let active = activeSandboxes[kind] else {
                 await releaseWaitingTransfers(kind)
                 continue
