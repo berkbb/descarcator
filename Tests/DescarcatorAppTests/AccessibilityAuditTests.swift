@@ -297,6 +297,7 @@ import Testing
                 ("create-torrent", AnyView(CreateTorrentSheet()), NSSize(width: 560, height: 700), 4),
                 ("share-link", AnyView(ShareLinkSheet(request: ShareLinkRequest(remote: RemoteConnection(name: "s3", type: "s3"), entry: file))), NSSize(width: 520, height: 360), 2),
                 ("move-to", AnyView(MoveToSheet(request: MoveRequest(remote: remote, entries: [file], startPath: "Belgeler", preview: [RemoteEntry(path: "Belgeler/Arşiv", name: "Arşiv", size: nil, modified: nil, isDirectory: true)]))), NSSize(width: 520, height: 460), 2),
+                ("upload-target", AnyView(UploadTargetSheet(request: UploadTargetRequest(items: [URL(fileURLWithPath: "/tmp/rapor.pdf")], remote: remote.name, folder: "Belgeler", preview: [RemoteEntry(path: "Belgeler/Arşiv", name: "Arşiv", size: nil, modified: nil, isDirectory: true)]))), NSSize(width: 520, height: 520), 3),
                 ("same-name", AnyView(SameNameSheet(request: SameNameRequest(direction: .upload, remote: remote, conflicts: ["rapor.pdf"], foldersConflict: true))), NSSize(width: 520, height: 420), 2),
                 ("versions", AnyView(PreviousVersionsSheet(request: VersionsRequest(remote: remote, entry: file, preview: []))), NSSize(width: 520, height: 300), 0),
                 ("sync-pair", AnyView(SyncPairSheet()), NSSize(width: 560, height: 560), 3),

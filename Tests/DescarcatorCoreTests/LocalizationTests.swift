@@ -136,7 +136,7 @@ private func literals(_ pattern: String, in source: String) -> [String] {
 }
 
 /// Siri cümleleri her dilde aynı anahtarlarla (koddaki İngilizce cümleler) çevrilir ve uygulamanın adını bir kez içerir;
-/// Hizmetler menüsünün iki adı (Finder hizmeti ve seçilen metnin bağlantıları, madde 8) her dilde çevrilir.
+/// Hizmetler menüsünün üç adı (Finder hizmeti, seçilen metnin bağlantıları, madde 8, ve yükleme, madde 97) her dilde çevrilir.
 @Test func shortcutPhrasesAndServiceTitleAreTranslated1to1() throws {
     let phrases = literals(#""([^"]*\\\(\.applicationName\)[^"]*)""#, in: try appIntentsSource())
         .map { $0.replacingOccurrences(of: "\\(.applicationName)", with: "${applicationName}") }
@@ -148,7 +148,7 @@ private func literals(_ pattern: String, in source: String) -> [String] {
         #expect(Set(shortcuts.keys) == Set(phrases), "\(code)")
         #expect(shortcuts.values.allSatisfy { $0.components(separatedBy: "${applicationName}").count == 2 }, "\(code)")
         let services = try table(code, "ServicesMenu")
-        #expect(Set(services.keys) == ["Download with Descarcator", "Download Links with Descarcator"], "\(code)")
+        #expect(Set(services.keys) == ["Download with Descarcator", "Download Links with Descarcator", "Upload with Descarcator"], "\(code)")
         #expect(Set(services.values).count == services.count, "\(code): iki hizmet aynı adla görünmez")
         if code != "en" {
             #expect(shortcuts.allSatisfy { $0.value != english[$0.key] }, "\(code): çevrilmemiş cümle")
@@ -165,7 +165,7 @@ private func literals(_ pattern: String, in source: String) -> [String] {
         + literals(#"IntentDescription\("([^"]+)"\)"#, in: source)
         + literals(#"@Parameter\(title: "([^"]+)""#, in: source)
         + literals(#"shortTitle: "([^"]+)""#, in: source)
-    #expect(keys.count == 3 + 3 + 2 + 3)
+    #expect(keys.count == 4 + 4 + 5 + 3)
     let known = Set(LKey.allCases.map(\.rawValue))
     for key in keys { #expect(known.contains(key), "\(key) LKey değil") }
 }
@@ -175,7 +175,7 @@ private func literals(_ pattern: String, in source: String) -> [String] {
     let data = try Data(contentsOf: packageRoot.appendingPathComponent("Support/Info.plist"))
     let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
     let services = try #require(plist["NSServices"] as? [[String: Any]])
-    #expect(services.count == 2)
+    #expect(services.count == 3)
     let service = try #require(services.first { $0["NSMessage"] as? String == "downloadTorrentFiles" })
     #expect(service["NSMessage"] as? String == "downloadTorrentFiles")
     #expect(service["NSPortName"] as? String == "Descarcator")
@@ -213,8 +213,29 @@ private func literals(_ pattern: String, in source: String) -> [String] {
     #expect(titles == ["Download Links with Descarcator", "Download with Descarcator"])
     for code in AppLanguage.supportedCodes {
         let table = try table(code, "ServicesMenu")
-        #expect(Set(table.keys) == Set(titles), "\(code)")
+        #expect(Set(table.keys) == Set(titles + ["Upload with Descarcator"]), "\(code)")
         #expect(table["Download Links with Descarcator"] != table["Download with Descarcator"], "\(code)")
+    }
+}
+
+/// "Descarcator ile Yükle" (madde 97) Finder'ın dosya ve klasör seçimlerine (`public.item`) uyar, metin almaz ve hiçbir şey
+/// döndürmez; adı öbür iki hizmetten farklıdır ve her dilde çevrilir.
+@Test func uploadServiceTakesFilesAndFolders() throws {
+    let data = try Data(contentsOf: packageRoot.appendingPathComponent("Support/Info.plist"))
+    let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+    let services = try #require(plist["NSServices"] as? [[String: Any]])
+    let upload = try #require(services.last)
+    #expect(upload["NSMessage"] as? String == "uploadFiles" && upload["NSPortName"] as? String == "Descarcator")
+    #expect(upload["NSSendFileTypes"] as? [String] == ["public.item"])
+    #expect(upload["NSSendTypes"] == nil && upload["NSReturnTypes"] == nil)
+    #expect((upload["NSMenuItem"] as? [String: String])?["default"] == "Upload with Descarcator")
+    for selection in [UTType.folder, .plainText, .data, .package, UTType(importedAs: "org.bittorrent.torrent")] {
+        #expect(selection.conforms(to: .item), "\(selection.identifier)")
+    }
+    for code in AppLanguage.supportedCodes {
+        let table = try table(code, "ServicesMenu")
+        #expect(Set(table.values).count == 3, "\(code)")
+        if code != "en" { #expect(table["Upload with Descarcator"] != "Upload with Descarcator", "\(code)") }
     }
 }
 
