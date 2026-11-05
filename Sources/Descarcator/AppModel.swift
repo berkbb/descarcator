@@ -617,7 +617,10 @@ final class AppModel {
     /// Pil kritik seviyede ve Mac pille çalışıyor: sıradan yeni aktarım ve zamanlanmış eşitleme başlamaz (`AppModel+Battery`).
     var batteryHold = false
     /// Pil yüzünden duraklatılan aktarımlar; güç gelince yalnızca bunlar sürer (kullanıcının arada sürdürdükleri çıkar).
-    @ObservationIgnored var pausedForBattery: Set<TransferID> = []
+    /// Kayıtlarla birlikte saklanır (madde 476, `TransferRecord.pausedForBattery`).
+    @ObservationIgnored var pausedForBattery: Set<TransferID> = [] {
+        didSet { if pausedForBattery != oldValue { recordsDirty = true } }
+    }
     /// Uyku engeli tutulmazken güç durumunun son okunduğu an (engel tutulurken `refreshPower` okur).
     @ObservationIgnored var lastBatteryCheck: ContinuousClock.Instant?
     /// Sıradaki duraklatma ya da sürdürme (birbirinin ardından çalışır; testler bekler).
@@ -718,12 +721,7 @@ final class AppModel {
         ChildProcessGuard.reapOrphans(stateFile: processFile)
         ChildProcessGuard.configure(stateFile: processFile)
 
-        switch store.load() {
-        case .loaded(let loaded):
-            records = Dictionary(uniqueKeysWithValues: loaded.map { ($0.id, $0) })
-        case .setAside(let url):
-            alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.errorStoreCorrupt, url.lastPathComponent))
-        }
+        loadRecords()
         // Aktarım geçmişi (madde 72).
         loadHistory()
         // rclone işleri motorla birlikte kaybolur: kapanırken süren aktarımlar sürdürülmeyi bekler.
@@ -791,6 +789,18 @@ final class AppModel {
         try? FileManager.default.removeItem(at: torrentShareDirectory)
         // Çıkarken bağlı olan birimler en sonda bağlanır (yavaş bir sunucu açılışın geri kalanını bekletmesin).
         await remountVolumes()
+    }
+
+    /// Kayıtlar okunur; pil beklemesi sürerken çıkılmışsa bekleme yeniden kurulur (madde 476): sıra tutulur, güç durumu
+    /// ilk yenilemede (motorlar başladıktan sonra) okunur ve güç varsa yalnızca beklemenin duraklattıkları sürer.
+    func loadRecords() {
+        switch store.load() {
+        case .loaded(let loaded):
+            records = Dictionary(uniqueKeysWithValues: loaded.map { ($0.id, $0) })
+        case .setAside(let url):
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.errorStoreCorrupt, url.lastPathComponent))
+        }
+        restoreBatteryHold()
     }
 
     /// Motoru (yeniden) başlatır.
@@ -1315,7 +1325,13 @@ final class AppModel {
         // İlerleme her saniye değişir; dosya en çok 5 saniyede bir yazılır (durum değişimleri de bu aralıkta kalır).
         guard force || Date().timeIntervalSince(lastSave) >= 5 else { return }
         do {
-            try store.save(records.values.sorted { ($0.addedAt, $0.id) < ($1.addedAt, $1.id) })
+            // Pil beklemesinin duraklattıkları kayıtlarla saklanır (madde 476); tek kaynak `pausedForBattery`'dir.
+            let held = pausedForBattery
+            try store.save(records.values.map { record in
+                var record = record
+                record.pausedForBattery = held.contains(record.id)
+                return record
+            }.sorted { ($0.addedAt, $0.id) < ($1.addedAt, $1.id) })
             recordsDirty = false
             lastSave = Date()
         } catch {

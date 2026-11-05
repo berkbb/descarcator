@@ -63,6 +63,10 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     /// Uygulamanın gördüğü veri taşıma süresi (madde 72; saniye): indirirken, gönderirken ya da magnet bilgisi alınırken
     /// geçen yenileme aralıkları. Geçmişin süresi ve ortalama hızı buna göre hesaplanır; eski kayıtlarda 0.
     public var activeSeconds: Double
+    /// Pil kritik seviyedeyken uygulama duraklattı (madde 476; `AppModel.pausedForBattery`'nin kopyası, kaydedilirken
+    /// yazılır): bekleme sürerken çıkılırsa açılışta bekleme yeniden kurulur, güç gelince yalnızca bunlar sürer. Eski
+    /// kayıtlarda false.
+    public var pausedForBattery: Bool
 
     public init(id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,
                 source: String? = nil, directory: String? = nil, localPath: String? = nil, totalBytes: Int64? = nil,
@@ -75,6 +79,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         self.expectedChecksum = expectedChecksum
         archiveHandled = false
         activeSeconds = 0
+        pausedForBattery = false
         verification = nil
         verificationAttempts = 0
         volume = nil
@@ -108,7 +113,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         case id, name, status, direction, source, directory, localPath, totalBytes, completedBytes, addedAt, finishedAt
         case errorMessage, note, quarantined, notified, sawIncomplete, rclone, openWhenDone, staysPausedAfterFolderAccess, nameCheck
         case queueOrder, finalDirectory, syncSummary, labels, verification, verificationAttempts, volume, diskWait, expectedChecksum
-        case archiveHandled, activeSeconds, leftOut
+        case archiveHandled, activeSeconds, leftOut, pausedForBattery
     }
 
     /// Eksik ya da bilinmeyen alanlar varsayılanlarla okunur (geriye dönük uyumluluk).
@@ -148,6 +153,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         archiveHandled = (try? container.decodeIfPresent(Bool.self, forKey: .archiveHandled)) ?? false
         leftOut = (try? container.decodeIfPresent([String].self, forKey: .leftOut)).flatMap { $0.isEmpty ? nil : $0 }
         activeSeconds = (try? container.decodeIfPresent(Double.self, forKey: .activeSeconds)).flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 0
+        pausedForBattery = (try? container.decodeIfPresent(Bool.self, forKey: .pausedForBattery)) ?? false
         // Bekleme durumu ile nedeni birlikte tutarlıdır: nedeni okunamayan bekleme duraklatılmış sayılır (hiçbir şey
         // kendiliğinden başlamaz), bekleme durumu olmayan kaydın nedeni atılır.
         if status == .waitingForDisk, diskWait == nil { status = .paused }

@@ -60,6 +60,18 @@ extension AppModel {
         appLog.info(.app, "\(mine.count) transfer(s) paused for the critically low battery were resumed by hand and leave the battery hold")
     }
 
+    /// Açılışta (madde 476): bekleme sürerken çıkılmışsa kayıtlarda işaretli olanlarla bekleme yeniden kurulur. Güç durumu
+    /// burada okunmaz; ilk yenilemenin `updateBatteryHold`'u (ya da uyku engelinin okuması) okur: Mac güce bağlıysa (ya da
+    /// ayar kapalıysa) bekleme kalkar ve yalnızca bunlardan hâlâ duraklatılmış olanlar sürer, pil hâlâ kritikse sürer.
+    func restoreBatteryHold() {
+        let held = Set(records.values.filter(\.pausedForBattery).map(\.id))
+        guard !held.isEmpty else { return }
+        pausedForBattery = held
+        batteryHold = true
+        lastBatteryCheck = nil
+        appLog.info(.app, "Battery hold restored from the last session: \(held.count) transfer(s) it paused wait until the power state is read")
+    }
+
     private func holdForBattery(_ snapshot: PowerSnapshot) {
         batteryHold = true
         let ids = Self.batteryPauseCandidates(transfers)
