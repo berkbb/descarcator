@@ -628,6 +628,7 @@ import Testing
         // Daha yeni alanlar (İndirince aç, üzerine yazma ve sürüm seçenekleri) yoksa varsayılanlarla okunur.
         #expect(!records[0].openWhenDone && !records[1].openWhenDone)
         #expect(!records[0].staysPausedAfterFolderAccess && !records[1].staysPausedAfterFolderAccess)
+        #expect(!records[0].pausedForBattery && !records[1].pausedForBattery, "pil beklemesi işareti yok (madde 476)")
         #expect(records[1].rclone?.backup == nil && records[1].rclone?.replaces == nil && records[1].rclone?.onlyMissing == nil)
     }
 

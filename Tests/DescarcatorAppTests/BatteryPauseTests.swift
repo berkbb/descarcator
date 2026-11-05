@@ -24,8 +24,9 @@ import Testing
         var settings: AppSettings { harness.settings }
     }
 
-    private func makeSetup() throws -> Setup {
-        let harness = try Harness()
+    /// - Parameter support: Önceki modelin destek klasörü (yeniden açılış, madde 476).
+    private func makeSetup(support: URL? = nil) throws -> Setup {
+        let harness = try Harness(support: support)
         #expect(harness.settings.pauseOnCriticalBattery, "varsayılan açık")
         harness.settings.notifyOnFinish = true
         let calls = Calls()
@@ -161,6 +162,101 @@ import Testing
         await settle(setup)
         #expect(!model.batteryHold && setup.calls.resumed == [[link]])
         #expect(setup.harness.count("Battery hold ended (the setting was turned off)") == 1)
+    }
+
+    /// Madde 476: bekleme sürerken çıkılırsa duraklattıkları kayıtlarla saklanır. Açılışta pil hâlâ kritikse bekleme sürer
+    /// ve hiçbir şey sürmez; Mac güce bağlanınca yalnızca onlar sürer: kullanıcının önceden duraklattığı ve bekleme sürerken
+    /// elle sürdürdüğü bunlara girmez.
+    @Test func theHoldIsSavedAtQuitAndResumesOnlyItsTransfersAfterTheNextLaunch() async throws {
+        let first = try makeSetup()
+        defer { first.harness.cleanUp() }
+        let held = Self.id(.aria2, "a1"), torrent = Self.id(.transmission, "t1")
+        let userPaused = Self.id(.aria2, "a2"), byHand = Self.id(.aria2, "a3")
+        let running: [(TransferID, TransferStatus)] = [(held, .downloading), (torrent, .downloading), (userPaused, .paused), (byHand, .downloading)]
+        for (id, status) in running { first.model.records[id] = TransferRecord(id: id, name: "\(id.native).bin", status: status) }
+        first.harness.power = PowerSnapshot(source: .battery, hasBattery: true, batteryPercent: 5)
+        show(first, running)
+        await settle(first)
+        #expect(first.model.pausedForBattery == [held, torrent, byHand])
+        first.model.batteryHoldResumedByUser([byHand])
+        first.model.saveRecords(force: true)
+        #expect(first.model.batteryHold && first.model.pausedForBattery == [held, torrent])
+
+        // Yeniden açılış, pil hâlâ kritik: bekleme kayıtlardan kurulur, hiçbir şey sürmez ve yeniden duraklatılmaz.
+        let second = try makeSetup(support: first.harness.support)
+        defer { second.harness.cleanUp() }
+        second.model.loadRecords()
+        #expect(second.model.batteryHold && second.model.pausedForBattery == [held, torrent])
+        #expect(second.harness.count("Battery hold restored from the last session: 2 transfer(s)") == 1)
+        let afterLaunch: [(TransferID, TransferStatus)] = [(held, .paused), (torrent, .paused), (userPaused, .paused), (byHand, .downloading)]
+        second.harness.power = PowerSnapshot(source: .battery, hasBattery: true, batteryPercent: 6)
+        show(second, afterLaunch)
+        await settle(second)
+        #expect(second.harness.powerReads == 1 && second.model.batteryHold)
+        #expect(second.calls.paused.isEmpty && second.calls.resumed.isEmpty)
+
+        // Adaptör takıldı: yalnızca beklemenin duraklattıkları sürer.
+        second.harness.power = PowerSnapshot(source: .ac, hasBattery: true, batteryPercent: 6, isCharging: true)
+        show(second, afterLaunch, after: 60)
+        await settle(second)
+        #expect(!second.model.batteryHold && second.model.pausedForBattery.isEmpty)
+        #expect(second.calls.resumed == [[held, torrent]] && second.calls.paused.isEmpty)
+        // Bekleme bitti: bir sonraki kayıtta işaret kalmaz.
+        second.model.saveRecords(force: true)
+        let third = try makeSetup(support: first.harness.support)
+        defer { third.harness.cleanUp() }
+        third.model.loadRecords()
+        #expect(!third.model.batteryHold && third.model.pausedForBattery.isEmpty)
+    }
+
+    /// Madde 476: işaretsiz eski bir `transfers.json` aynen okunur ve bekleme kurulmaz.
+    @Test func anOldRecordsFileLoadsWithoutAHold() async throws {
+        let setup = try makeSetup()
+        defer { setup.harness.cleanUp() }
+        try FileManager.default.createDirectory(at: setup.harness.support, withIntermediateDirectories: true)
+        try Data("""
+        {"version": 1, "records": [
+          {"id": {"engine": "aria2", "native": "a1"}, "name": "a1.bin", "status": "paused", "direction": "download",
+           "addedAt": "2026-01-01T00:00:00Z", "completedBytes": 10, "quarantined": false, "notified": false, "labels": []}
+        ]}
+        """.utf8).write(to: setup.harness.support.appendingPathComponent("transfers.json"))
+        let link = Self.id(.aria2, "a1")
+        setup.model.loadRecords()
+        #expect(setup.model.records[link]?.status == .paused && setup.model.records[link]?.pausedForBattery == false)
+        #expect(!setup.model.batteryHold && setup.model.pausedForBattery.isEmpty)
+        show(setup, [(link, .paused)])
+        await settle(setup)
+        #expect(setup.calls.resumed.isEmpty && setup.harness.powerReads == 0, "bekleme yokken duraklatılmış aktarım için güç okunmaz")
+    }
+
+    /// Madde 477: bekleme sürerken kum havuzu izinlerinin uzlaştırılması aria2 ve Transmission'da klasör izni bekleyenleri
+    /// başlatmaz (motor yeniden başlatılmaz); bekleme bitince bir sonraki uzlaştırma onları bırakır.
+    @Test func aGrantReconcileDuringTheHoldStartsNothing() async throws {
+        let setup = try makeSetup()
+        defer { setup.harness.cleanUp() }
+        let model = setup.model
+        let running = Self.id(.aria2, "a1"), waitingLink = Self.id(.aria2, "a2"), waitingTorrent = Self.id(.transmission, "t1")
+        for id in [waitingLink, waitingTorrent] {
+            model.records[id] = TransferRecord(id: id, name: "\(id.native).bin", status: .paused, note: .waitingForFolderAccess)
+        }
+        // Motorlar çalışıyor görünür (süreç yok, istemci yok; kum havuzu kaydı yok: uzlaştırma doğrudan bırakır).
+        model.engineStates[.aria2] = .running(version: "test")
+        model.engineStates[.transmission] = .running(version: "test")
+        setup.harness.power = PowerSnapshot(source: .battery, hasBattery: true, batteryPercent: 4)
+        show(setup, [(running, .downloading), (waitingLink, .paused), (waitingTorrent, .paused)])
+        await settle(setup)
+        #expect(model.batteryHold && setup.calls.paused == [[running]])
+
+        await model.reconcileSandboxGrants()
+        #expect(model.records[waitingLink]?.note == .waitingForFolderAccess && model.records[waitingTorrent]?.note == .waitingForFolderAccess)
+        #expect(setup.harness.count("Restarting") == 0 && setup.calls.resumed.isEmpty)
+
+        setup.harness.power = PowerSnapshot(source: .ac, hasBattery: true, batteryPercent: 4, isCharging: true)
+        show(setup, [(running, .paused), (waitingLink, .paused), (waitingTorrent, .paused)], after: 60)
+        await settle(setup)
+        #expect(!model.batteryHold && setup.calls.resumed == [[running]])
+        await model.reconcileSandboxGrants()
+        #expect(model.records[waitingLink]?.note == nil && model.records[waitingTorrent]?.note == nil, "bekleme bitince bırakılır")
     }
 
     @Test func thresholds() {

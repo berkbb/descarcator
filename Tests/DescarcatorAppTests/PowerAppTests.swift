@@ -50,9 +50,10 @@ final class FakeSleepGuard: SleepGuarding, @unchecked Sendable {
         var power = PowerSnapshot(source: .ac, hasBattery: true, batteryPercent: 80, isCharging: true)
         private(set) var powerReads = 0
 
-        init() throws {
+        /// - Parameter existing: Başka bir modelin destek klasörü (yeniden açılış: aynı `transfers.json`, madde 476).
+        init(support existing: URL? = nil) throws {
             store = try TestDefaults("DescarcatorPower")
-            support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
+            support = existing ?? FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
             settings = AppSettings(defaults: store.defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
             settings.language = .en
             settings.notifyOnFinish = false
