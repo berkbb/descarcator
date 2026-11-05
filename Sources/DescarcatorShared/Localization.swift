@@ -101,8 +101,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case statusPaused, statusCompleted, statusFailed, statusStopped, statusWaitingForDisk, diskWaitMissing
     case diskWaitSpace, diskWaitSpaceUnknown, diskWaitHelp, progressOf, progressRemaining, progressPeers
     case progressRatio, noteInterrupted, noteMissingInEngine, noteRestartsCurrentFile, noteWaitingForFolderAccess
-    case noteQueuedToSeed, noteStalled, notePausedWhileWaitingForDisk, noteNoSpaceDespiteFreeSpace
-    case noteChecksumMismatch, noteTooLargeForFat
+    case noteQueuedToSeed, noteStalled, notePausedWhileWaitingForDisk, noteNoSpaceDespiteFreeSpace, noteBlockedByMacOS
+    case blockedByMacOSHelp, openPrivacySettings, noteChecksumMismatch, noteTooLargeForFat
     // Ayrıntılar
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
