@@ -214,7 +214,9 @@ public enum Aria2Mapper {
             source: firstURI,
             errorMessage: errorMessage,
             // Özet uymadı (hata 32; aria2 hata metni vermez, dosya ve `.aria2` yerinde kalır).
-            noteKey: transferStatus == .failed && errorCode == Self.checksumMismatchCode ? .checksumMismatch : nil,
+            // Klasör oluşturulamadı (hata 18, madde 474; ileti yalnızca "Download aborted.").
+            noteKey: transferStatus != .failed ? nil : errorCode == Self.checksumMismatchCode ? .checksumMismatch
+                : errorCode == Self.folderNotCreatedCode ? .folderNotCreated : nil,
             files: files.compactMap { file -> TransferFile? in
                 guard let path = file["path"]?.string, !path.isEmpty else { return nil }
                 return TransferFile(
@@ -229,6 +231,9 @@ public enum Aria2Mapper {
 
     /// aria2'nin "checksum validation failed" çıkış kodu (1.37.0'da ölçüldü: `errorMessage` boş, `completedLength` "0").
     public static let checksumMismatchCode = "32"
+    /// aria2'nin "could not create directory" çıkış kodu (1.37.0'da ölçüldü, madde 474: `errorMessage` "Download aborted.",
+    /// neden yok; POSIX izni de kum havuzu da aynı biçimi verir. Var olan ama yazılamayan klasör de nedensiz hata 16 verir).
+    public static let folderNotCreatedCode = "18"
 
     /// Tek dosyada dosyanın kendisi; çok dosyada indirme klasörünün altındaki ortak üst klasör.
     static func topLevelItem(paths: [String], directory: URL?) -> URL? {

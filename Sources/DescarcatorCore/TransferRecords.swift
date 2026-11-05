@@ -223,7 +223,8 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         // Yer bildiren birimde yine "yer yok" (madde 137): not, aktarım hatalı kaldıkça kalır.
         if note == .noSpaceDespiteFreeSpace, transfer.status == .failed, transfer.noteKey == nil { return }
         // macOS klasöre yazdırmadı (madde 447): not da aktarım hatalı kaldıkça kalır.
-        if note == .blockedByMacOS, transfer.status == .failed, transfer.noteKey == nil { return }
+        // Hata 18'de (madde 474) motorun notu "klasör oluşturulamadı"dır; uygulamanın kararı kalır.
+        if note == .blockedByMacOS, transfer.status == .failed, transfer.noteKey == nil || transfer.noteKey == .folderNotCreated { return }
         if transfer.status != .paused || note != .restartsCurrentFile { note = transfer.noteKey }
     }
 }

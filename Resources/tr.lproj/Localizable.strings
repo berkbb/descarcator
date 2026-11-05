@@ -121,6 +121,7 @@
 "noteNoSpaceDespiteFreeSpace" = "Disk yeterli boş alan bildirdikten hemen sonra yazma yine yer yetmediği için başarısız oldu (bir kota ya da birimin bir sınırı mı?). Yer açın, sonra yeniden deneyin.";
 "noteBlockedByMacOS" = "macOS bu klasöre erişimi engelledi.";
 "blockedByMacOSHelp" = "Sistem Ayarları › Gizlilik ve Güvenlik › Dosyalar ve Klasörler'de Descarcator'a bu yer için izin verin, sonra yeniden deneyin.";
+"noteFolderNotCreated" = "İndirme klasörü oluşturulamadı.";
 "openPrivacySettings" = "Gizlilik Ayarlarını Aç";
 "noteChecksumMismatch" = "Dosya özetine uymuyor. Yerinde bırakıldı, karantinaya alındı ve açılmadı; Yeniden Dene onu Çöp Sepeti'ne taşıyıp yeniden indirir.";
 "noteTooLargeForFat" = "4 GiB'tan büyük ve bu klasörün FAT32 diskine sığmaz. Başka bir diskteki bir klasöre indirin.";
@@ -562,6 +563,7 @@
 "datalessNoSpace" = "Diskte onları önce indirmeye yetecek boş yer yok.";
 "datalessDownloadFirst" = "Önce iCloud'dan İndir";
 "datalessLeaveOut" = "Dışarıda Bırak";
+"datalessRememberedForPair" = "Bu eşitleme çifti için Dışarıda Bırak hatırlanır; çiftin ayarlarındaki Yeniden Sor bunu kaldırır.";
 "datalessStillInICloud" = "%ld öğe hâlâ yalnızca iCloud'da; okunmadılar.";
 "toastICloudDownloading" = "iCloud'dan indirilen öğe: %ld…";
 "errorEngineUnreachable" = "Motora ulaşılamıyor.";
@@ -989,6 +991,8 @@
 "syncIntervalDay" = "Her gün";
 "syncRunOnDiskConnect" = "Bu disk takılınca eşitle";
 "syncRunOnDiskConnectHelp" = "Yerel klasör çıkarılabilen bir diskteyse çift, Descarcator açıkken bu disk her takıldığında bir kez eşitlenir. Açılışta zaten takılı olan disk eşitleme başlatmaz.";
+"syncICloudLeftOut" = "Yalnızca iCloud'da duran dosyalar sorulmadan dışarıda bırakılır.";
+"syncICloudAskAgain" = "Yeniden Sor";
 "syncMaxDelete" = "Bir çalışma bir taraftaki dosyaların en çok %%%ld'ini kaldırabilir";
 "syncCompareHint" = "Eşitlemeden önce karşılaştırın: ne olacağı gösterilir, hiçbir şey değişmez.";
 "syncBaselineNote" = "İlk iki yönlü eşitleme bir taban çizgisidir: yalnızca bir tarafta olan dosyalar karşıya kopyalanır; iki tarafta farklı olan dosyalarda Mac'teki sürüm kalır ve sunucudakinin önceki hâli yedeğe taşınır.";

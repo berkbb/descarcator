@@ -280,6 +280,9 @@ public enum TransferNote: String, Codable, Sendable {
     /// Gönderen (ya da bitmiş) torrentin verisi bulunamadı ve en üstteki öğesi bir Çöp Sepeti'nde (madde 448): torrent hata
     /// vermez, durur (Transmission'dan verisi silinmeden kaldırılır); Çöp Sepeti'nde Göster ve Listeden Kaldır sunulur.
     case dataInTrash
+    /// aria2 indirme klasörünü oluşturamadı (madde 474, hata 18 "Download aborted.", neden yok): satır motorun iletisi yerine
+    /// bunu söyler. Klasör korunan bir yerdeyse ve uygulama da oraya yazamıyorsa not `blockedByMacOS` olur.
+    case folderNotCreated
 }
 
 /// Kenar çubuğundaki süzgeçler (Transmission'daki gibi).

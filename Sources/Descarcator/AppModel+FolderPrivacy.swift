@@ -13,12 +13,18 @@ extension AppModel {
     /// Bu hata macOS'un klasöre yazdırmamasından mı. Yalnızca indirmelerde (eşitleme çalışmaları değil) ve hata "izin
     /// verilmedi" iken klasöre bakılır (bir `stat`; birim az önce yanıt verdi).
     func isBlockedByMacOS(_ record: TransferRecord, message: String?) -> Bool {
+        // Madde 474: aria2'nin hata 18'i ("Download aborted.", klasör oluşturulamadı) neden taşımaz.
+        let folderNotCreated = record.id.engine == .aria2 && record.note == .folderNotCreated
         guard record.direction == .download, record.rclone?.sync == nil, let directory = record.directory,
-              FolderPrivacy.isPermissionError(message: message, engine: record.id.engine) else { return false }
+              folderNotCreated || FolderPrivacy.isPermissionError(message: message, engine: record.id.engine) else { return false }
         let sandboxDenies = record.note == .waitingForFolderAccess || waitsForFolderAccess(record)
         let place = FolderPrivacy.place(of: directory, home: privacyHome, mount: DiskVolumes.mount(containing: directory, in: diskMounts))
         guard place != nil, !sandboxDenies else { return false }
-        let blocked = FolderPrivacy.isBlockedByMacOS(permissionError: true, place: place, posixAllowsWriting: posixAllowsWriting(directory),
+        let posix = posixAllowsWriting(directory)
+        // Hata 18'de neden yerine uygulamanın kendi denemesi: POSIX izinleri yazmaya izin verirken uygulama da klasöre (henüz
+        // yoksa var olan en yakın üst klasörüne) yazamıyorsa engelleyen macOS'tur (motorlar uygulamanın iznini kullanır).
+        let permissionError = !folderNotCreated || (posix == true && !folderWriteProbe(URL(fileURLWithPath: directory, isDirectory: true)))
+        let blocked = FolderPrivacy.isBlockedByMacOS(permissionError: permissionError, place: place, posixAllowsWriting: posix,
                                                      sandboxDenies: sandboxDenies)
         if blocked, let place { logBlockedByMacOS(record.id, place: place) }
         return blocked

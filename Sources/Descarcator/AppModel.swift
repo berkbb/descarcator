@@ -371,7 +371,10 @@ final class AppModel {
     /// yazma denemesi. Testler sahtelerini verir (gerçek Masaüstü'ne, Belgeler'e ve İndirilenler'e dokunulmaz).
     @ObservationIgnored var privacyHome: String = NSHomeDirectory()
     @ObservationIgnored var posixAllowsWriting: (String) -> Bool? = { FolderPrivacy.posixAllowsWriting($0) }
-    @ObservationIgnored var folderWriteProbe: @Sendable (URL) -> Bool = { FolderPrivacy.canCreateFile(in: $0) }
+    /// Henüz oluşturulmamış klasörde (aria2 hata 18, madde 474) var olan en yakın üst klasör denenir.
+    @ObservationIgnored var folderWriteProbe: @Sendable (URL) -> Bool = {
+        FolderPrivacy.canCreateFile(in: URL(fileURLWithPath: FolderPrivacy.nearestExistingFolder($0.path) ?? $0.path, isDirectory: true))
+    }
     /// Testler kurulumu başlamadan değiştirir (ör. kökün listelenmesi yerine sahte deneme).
     @ObservationIgnored var configureSetup: ((RemoteSetup) -> Void)?
     /// Vazgeçilen kurulumların, silinene kadar listede gösterilmeyen bağlantıları.
@@ -1239,7 +1242,8 @@ final class AppModel {
                 transfer.addedAt = transfer.addedAt ?? record.addedAt
                 transfer.finishedAt = transfer.finishedAt ?? record.finishedAt
                 if transfer.source == nil { transfer.source = record.source }
-                if transfer.status == .failed, transfer.noteKey == nil { transfer.noteKey = record.note }
+                // aria2 hata 18'i (madde 474) uygulama macOS'a bağladıysa kaydın notu geçer.
+                if transfer.status == .failed, transfer.noteKey == nil || record.note == .blockedByMacOS { transfer.noteKey = record.note }
                 if transfer.noteKey == nil, record.note == .waitingForFolderAccess { transfer.noteKey = .waitingForFolderAccess }
                 // aria2 ve rclone etiket bilmez: etiketler kayıttadır (madde 21).
                 if id.engine != .transmission { transfer.labels = record.labels }
@@ -1531,6 +1535,13 @@ final class AppModel {
                 // verilmez: klasörde köke bağlı kurallarla dışarıda kalır, tek dosya başlamaz.
                 let icloud = check?.datalessItems ?? []
                 if !icloud.isEmpty, let check, records[record.id] != nil {
+                    // Madde 478: çift için "Dışarıda Bırak" hatırlandıysa sorulmaz (zamanlanmış çalışmalar her seferinde
+                    // durmaz); yanıt bu çalışmanın kaydına da yazılır.
+                    if spec.datalessAnswered != true, let run = spec.sync, syncPair(run.pairID)?.iCloudOnly == .leaveOut {
+                        spec.datalessAnswered = true
+                        records[record.id]?.rclone?.datalessAnswered = true
+                        recordsDirty = true
+                    }
                     if spec.datalessAnswered != true {
                         records[record.id]?.status = .paused
                         recordsDirty = true

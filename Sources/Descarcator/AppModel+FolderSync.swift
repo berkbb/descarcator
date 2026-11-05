@@ -169,8 +169,12 @@ extension AppModel {
             guard request.isCompared else { return }
             pair.confirmed = true
         }
-        // Sayfa açıkken yazılmış kesilmiş çalışmalar (madde 370) taslağın eski kopyasıyla silinmez.
-        if let stored = syncPair(pair.id) { pair.interruptedRuns = stored.interruptedRuns }
+        // Sayfa açıkken yazılmış kesilmiş çalışmalar (madde 370) ve iCloud yanıtı (madde 478; "Yeniden Sor" çifte hemen
+        // yazar) taslağın eski kopyasıyla silinmez. Yerel klasör değişince yanıt unutulur.
+        if let stored = syncPair(pair.id) {
+            pair.interruptedRuns = stored.interruptedRuns
+            pair.iCloudOnly = DiskVolumes.kernelPath(stored.localPath) == DiskVolumes.kernelPath(pair.localPath) ? stored.iCloudOnly : .ask
+        }
         // Yerel klasörün diski (madde 99): yol değiştiyse eskisi unutulur; takılı çıkarılabilen disk yazılır.
         if pair.recordedVolume == nil { pair.volume = nil }
         if pair.volume?.uuid == nil, case .mounted(let volume) = syncDiskState(pair) { pair.volume = volume }

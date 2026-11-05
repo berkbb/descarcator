@@ -480,6 +480,8 @@ struct TransferRow: View {
             if transfer.noteKey == .noSpaceDespiteFreeSpace { return settings.note(.noSpaceDespiteFreeSpace) }
             // macOS klasöre yazdırmadı (madde 447): motorun "izin verilmedi" iletisi yerine; ileti ve ne yapılacağı ipucunda.
             if transfer.noteKey == .blockedByMacOS { return settings.note(.blockedByMacOS) }
+            // aria2 klasörü oluşturamadı (madde 474): "Download aborted." yerine.
+            if transfer.noteKey == .folderNotCreated { return settings.note(.folderNotCreated) }
             if let message = transfer.errorMessage { return OpenSafety.visibleName(message) }
             if let note = transfer.noteKey { return settings.note(note) }
             return settings.t(.statusFailed)

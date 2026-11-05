@@ -121,8 +121,8 @@ struct TransferCompactRow: View {
             // Hata metni yoksa uygulamanın notu (ör. özet uymadı, madde 69); yer bildiren birimde yine "yer yok" (madde 137)
             // önce not, sonra motorun iletisi.
             let error = transfer.errorMessage.map(OpenSafety.visibleName)
-            if transfer.noteKey == .noSpaceDespiteFreeSpace {
-                return [OpenSafety.visibleName(transfer.name), settings.note(.noSpaceDespiteFreeSpace), error].compactMap { $0 }.joined(separator: "\n")
+            if let note = transfer.noteKey, [.noSpaceDespiteFreeSpace, .folderNotCreated].contains(note) {
+                return [OpenSafety.visibleName(transfer.name), settings.note(note), error].compactMap { $0 }.joined(separator: "\n")
             }
             // macOS klasöre yazdırmadı (madde 447): not, ne yapılacağı, sonra motorun iletisi.
             if transfer.noteKey == .blockedByMacOS {

@@ -121,6 +121,7 @@
 "noteNoSpaceDespiteFreeSpace" = "Scrierea a eșuat din nou din lipsă de spațiu imediat după ce discul a raportat suficient spațiu liber (o cotă sau o limită a volumului?). Eliberați spațiu, apoi reîncercați.";
 "noteBlockedByMacOS" = "macOS a blocat accesul la acest dosar.";
 "blockedByMacOSHelp" = "Permiteți Descarcator pentru acest loc în Configurări sistem › Confidențialitate și securitate › Fișiere și dosare, apoi reîncercați.";
+"noteFolderNotCreated" = "Dosarul de descărcare nu a putut fi creat.";
 "openPrivacySettings" = "Deschide configurările de confidențialitate";
 "noteChecksumMismatch" = "Fișierul nu corespunde sumei sale de control. A fost lăsat pe loc, pus în carantină și nu a fost deschis; Reîncearcă îl mută în Coș și îl descarcă din nou.";
 "noteTooLargeForFat" = "Are peste 4 GiB și nu încape pe discul FAT32 al acestui dosar. Descărcați-l într-un dosar de pe alt disc.";
@@ -562,6 +563,7 @@
 "datalessNoSpace" = "Pe disc nu există destul spațiu liber pentru a le descărca mai întâi.";
 "datalessDownloadFirst" = "Descarcă mai întâi din iCloud";
 "datalessLeaveOut" = "Lasă-le deoparte";
+"datalessRememberedForPair" = "Pentru această pereche de sincronizare, Lasă-le deoparte este reținut; Întreabă din nou din setările perechii anulează acest lucru.";
 "datalessStillInICloud" = "%ld elemente sunt încă doar în iCloud; nu au fost citite.";
 "toastICloudDownloading" = "Se descarcă elemente din iCloud: %ld…";
 "errorEngineUnreachable" = "Motorul nu poate fi contactat.";
@@ -989,6 +991,8 @@
 "syncIntervalDay" = "Zilnic";
 "syncRunOnDiskConnect" = "Rulează când acest disc este conectat";
 "syncRunOnDiskConnectHelp" = "Dacă dosarul local se află pe un disc amovibil, perechea se sincronizează o dată de fiecare dată când acest disc este conectat cât timp Descarcator este deschis. Un disc deja conectat la pornire nu pornește o sincronizare.";
+"syncICloudLeftOut" = "Fișierele care sunt doar în iCloud sunt lăsate deoparte fără întrebare.";
+"syncICloudAskAgain" = "Întreabă din nou";
 "syncMaxDelete" = "O rulare poate elimina cel mult %ld%% dintre fișierele de pe o parte";
 "syncCompareHint" = "Comparați înainte de sincronizare: se arată ce se va întâmpla și nu se modifică nimic.";
 "syncBaselineNote" = "Prima sincronizare în ambele sensuri stabilește o bază: fișierele care există doar pe o parte sunt copiate pe cealaltă; unde un fișier diferă pe cele două părți, rămâne versiunea de pe Mac, iar versiunea anterioară de pe server este mutată în copia de rezervă.";

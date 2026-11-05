@@ -129,6 +129,22 @@ struct SyncPairSheet: View {
                     .help(settings.t(.syncRunOnDiskConnectHelp))
                     .accessibilityIdentifier("descarcator.sync.runOnDiskConnect")
             }
+            // Madde 478: hatırlanan "Dışarıda Bırak" (yalnızca iCloud'da duran dosyalar); "Yeniden Sor" çifte hemen yazar.
+            if model.syncPair(draft.id)?.iCloudOnly == .leaveOut {
+                GridRow {
+                    Color.clear.frame(width: 1, height: 1)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(settings.t(.syncICloudLeftOut))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        Button(settings.t(.syncICloudAskAgain)) { model.askAgainAboutICloudOnly(draft.id) }
+                            .fixedSize()
+                            .accessibilityIdentifier("descarcator.sync.iCloudAskAgain")
+                    }
+                }
+            }
             if draft.mode == .twoWay {
                 GridRow {
                     Color.clear.frame(width: 1, height: 1)

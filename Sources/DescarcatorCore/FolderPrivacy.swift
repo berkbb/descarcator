@@ -84,6 +84,20 @@ public enum FolderPrivacy {
         }
     }
 
+    /// Klasörün var olan en yakın hâli (kendisi ya da en yakın üst klasörü; macOS içine bakmayı engelliyorsa, EPERM, onun da
+    /// üstü). aria2'nin klasörü oluşturamadığı hata 18 neden taşımaz (madde 474): uygulama yazma denemesini buraya yapar.
+    /// - Returns: nil: klasör değil ya da okunamadı.
+    public static func nearestExistingFolder(_ path: String) -> String? {
+        var current = DiskVolumes.kernelPath(path)
+        while true {
+            var info = stat()
+            if stat(current, &info) == 0 { return info.st_mode & S_IFMT == S_IFDIR ? current : nil }
+            let code = errno
+            guard code == ENOENT || code == EPERM, current != "/" else { return nil }
+            current = (current as NSString).deletingLastPathComponent
+        }
+    }
+
     /// Kullanıcının (etkin kimlik ve grupları) klasöre yazma ve içine girme izni; ACL'lere bakılmaz.
     static func allows(mode: mode_t, owner: uid_t, group: gid_t, user: uid_t = geteuid(), groups: [gid_t] = currentGroups()) -> Bool {
         if user == 0 { return true }

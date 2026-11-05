@@ -60,6 +60,14 @@ public struct SyncSummary: Codable, Equatable, Sendable {
     }
 }
 
+/// Çiftin yerel klasöründe yalnızca iCloud'da duran öğeler için hatırlanan yanıt (madde 478).
+public enum ICloudOnlyAnswer: String, Codable, Sendable, Equatable {
+    /// Her çalışmada sorulur (varsayılan).
+    case ask
+    /// Sormadan dışarıda bırakılır.
+    case leaveOut
+}
+
 /// Bir klasör çifti (`<destek>/sync-pairs.json`). Eksik ya da bilinmeyen alanlar varsayılanlarla okunur; eski anahtarlar
 /// hiçbir zaman silinmez.
 public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
@@ -91,6 +99,10 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     /// Madde 370: diski çalışırken giden çalışmaların zaman aralıkları (kaydın eklenmesinden diskin gidişine; en çok
     /// `RclonePartials.maxInterruptedRuns`). Bu aralıklarda oluşan rclone yarım dosyaları artıktır. Eski kayıtlarda boş.
     public var interruptedRuns: [DateInterval] = []
+    /// Madde 478: yerel klasördeki yalnızca iCloud'da duran öğeler (madde 449) için hatırlanan yanıt. "Dışarıda Bırak"
+    /// hatırlanır (sonraki çalışmalar sormadan dışarıda bırakır), "Önce iCloud'dan İndir" hatırlanmaz. Eski kayıtlarda ve
+    /// bilinmeyen değerde `.ask`; çiftin ayarlarındaki "Yeniden Sor" sıfırlar.
+    public var iCloudOnly: ICloudOnlyAnswer = .ask
 
     public init(id: UUID = UUID(), localPath: String, remote: String, remotePath: String, mode: SyncMode, intervalMinutes: Int? = nil,
                 maxDeletePercent: Int = FolderSync.defaultMaxDeletePercent, hasBaseline: Bool = false, confirmed: Bool = false,
@@ -115,7 +127,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, localPath, remote, remotePath, mode, intervalMinutes, maxDeletePercent, hasBaseline, confirmed, createdAt, lastRun
-        case lastSummary, lastError, volume, runWhenDiskConnected, interruptedRuns
+        case lastSummary, lastError, volume, runWhenDiskConnected, interruptedRuns, iCloudOnly
     }
 
     public init(from decoder: Decoder) throws {
@@ -141,6 +153,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         volume = try? container.decodeIfPresent(DiskVolume.self, forKey: .volume)
         runWhenDiskConnected = (try? container.decodeIfPresent(Bool.self, forKey: .runWhenDiskConnected)) ?? false
         interruptedRuns = (try? container.decodeIfPresent([DateInterval].self, forKey: .interruptedRuns)) ?? []
+        iCloudOnly = (try? container.decodeIfPresent(String.self, forKey: .iCloudOnly)).flatMap(ICloudOnlyAnswer.init(rawValue:)) ?? .ask
     }
 
     /// Madde 370: diski çalışırken giden bir çalışma. Sonuncuyla kesişen aralık (aynı çalışmanın yeniden kesilmesi) onunla

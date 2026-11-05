@@ -25,6 +25,7 @@ extension AppModel {
         let fits = ICloudPlaceholders.fits(check.datalessBytes, near: URL(fileURLWithPath: base))
         let canLeaveOut = spec.isDirectory || spec.sync != nil
         var message = canLeaveOut ? settings.t(.datalessMessage, paths.count, name, size) : settings.t(.datalessDownloadOnlyMessage, paths.count, name, size)
+        if spec.sync != nil { message += " " + settings.t(.datalessRememberedForPair) }
         if !fits { message += " " + settings.t(.datalessNoSpace) }
         var question = AlertItem(title: settings.t(.datalessTitle), message: message)
         if canLeaveOut {
@@ -48,6 +49,11 @@ extension AppModel {
         records[id]?.rclone?.datalessAnswered = true
         recordsDirty = true
         guard let paths else {
+            // Madde 478: eşitleme çiftinde "Dışarıda Bırak" çifte yazılır (indirme yanıtı hatırlanmaz).
+            if let pairID = records[id]?.rclone?.sync?.pairID, syncPair(pairID)?.iCloudOnly != .leaveOut {
+                updatePair(pairID) { $0.iCloudOnly = .leaveOut }
+                appLog.info(.transfer, "Remembered Leave Them Out for iCloud-only items of a sync pair")
+            }
             resume([id])
             return
         }
@@ -57,6 +63,14 @@ extension AppModel {
             appLog.info(.transfer, "Downloaded \(paths.count - left) of \(paths.count) item(s) from iCloud before starting a transfer")
             resume([id])
         }
+    }
+
+    /// Madde 478: çiftin ayarlarındaki "Yeniden Sor" hatırlanan "Dışarıda Bırak"ı hemen unutur (sayfa kaydedilmese de);
+    /// sonraki çalışma yeniden sorar.
+    func askAgainAboutICloudOnly(_ pairID: UUID) {
+        guard syncPair(pairID)?.iCloudOnly == .leaveOut else { return }
+        updatePair(pairID) { $0.iCloudOnly = .ask }
+        appLog.info(.transfer, "A sync pair asks about iCloud-only items again")
     }
 
     /// Create Torrent kaynağı (araç dışlayamaz): yalnızca "Önce iCloud'dan İndir" ya da Vazgeç.
