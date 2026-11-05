@@ -51,16 +51,30 @@ func windows(_ root: AXUIElement) -> [AXUIElement] {
 
 /// Dosya ve kayıt listeleri (on binlerce satır) taranmaz.
 let skipped: Set<String> = ["AXOutline", "AXTable", "AXRow", "AXMenuBar"]
+/// Taranan tek liste: aktarım listesi (`TransferListView`). Satır düğmeleri (`descarcator.transfer.toggle`, `.remove`) onun
+/// satırlarındadır; atlanırsa stres turu hiçbir satıra ulaşamaz (madde 444; Copiator 8ae5525 aynı hatayı böyle düzeltti).
+let scannedLists: Set<String> = ["descarcator.transfers"]
+
+/// Öğenin çocuklarına inilir mi. Atlanan rollerde (uzun listeler, menü çubuğu) durulur; taranan listenin kendisine ve
+/// içindeki anahat, tablo ve satırlara inilir (kimlik SwiftUI'de listeye ya da onu saran öğeye düşebilir). Menü çubuğuna
+/// hiç inilmez. `StressToolingTests.probeScansOnlyTheTransferList` bu kuralı belirtir.
+func descends(role: String, identifier: String, insideScannedList: Bool) -> Bool {
+    guard skipped.contains(role) else { return true }
+    guard role != "AXMenuBar" else { return false }
+    return insideScannedList || scannedLists.contains(identifier)
+}
 
 func find(_ identifier: String, in root: AXUIElement) -> AXUIElement? {
-    func walk(_ element: AXUIElement, _ depth: Int) -> AXUIElement? {
+    func walk(_ element: AXUIElement, _ depth: Int, inside: Bool) -> AXUIElement? {
         guard depth < 25 else { return nil }
-        if str(attr(element, kAXIdentifierAttribute)) == identifier { return element }
-        if skipped.contains(str(attr(element, kAXRoleAttribute))) { return nil }
-        for child in kids(element) { if let found = walk(child, depth + 1) { return found } }
+        let own = str(attr(element, kAXIdentifierAttribute))
+        if own == identifier { return element }
+        guard descends(role: str(attr(element, kAXRoleAttribute)), identifier: own, insideScannedList: inside) else { return nil }
+        let entering = inside || scannedLists.contains(own)
+        for child in kids(element) { if let found = walk(child, depth + 1, inside: entering) { return found } }
         return nil
     }
-    for window in windows(root) { if let found = walk(window, 0) { return found } }
+    for window in windows(root) { if let found = walk(window, 0, inside: false) { return found } }
     return nil
 }
 

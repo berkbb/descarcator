@@ -182,7 +182,7 @@ while "$PROBE" wait descarcator.transfer.remove present 2 >/dev/null 2>&1; do
   [ "$removed" -ge "$((LINKS + 20))" ] && break
   sleep 0.05
 done
-pass "Removed $removed transfers"
+if [ "$removed" -gt 0 ]; then pass "Removed $removed transfers"; else fail "No transfer removed (rows not reachable; transfers left behind)"; fi
 
 kill $LATENCY_PID 2>/dev/null; wait $LATENCY_PID 2>/dev/null
 worst="$(tail -1 "$WORK/latency" 2>/dev/null)"; worst="${worst:-?}"

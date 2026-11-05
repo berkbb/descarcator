@@ -151,6 +151,40 @@ struct StressReport {
     var text: String { (lines + [summary]).joined(separator: "\n") }
 }
 
+// MARK: Yoklayıcının taraması
+
+/// `StressProbe.swift`'in `find` taramasının belirtimi (madde 444): uzun listeler atlanır, yalnızca aktarım listesinin
+/// satırlarına inilir. Yoklayıcı aynı kuralı AX öğeleri üzerinde uygular; burada sahte bir ağaçta sınanır.
+struct StressProbeScan {
+    static let skipped: Set<String> = ["AXOutline", "AXTable", "AXRow", "AXMenuBar"]
+    static let scannedLists: Set<String> = ["descarcator.transfers"]
+    static let maxDepth = 25
+
+    struct Node {
+        var role: String
+        var identifier = ""
+        var children: [Node] = []
+    }
+
+    static func descends(role: String, identifier: String, insideScannedList: Bool) -> Bool {
+        guard skipped.contains(role) else { return true }
+        guard role != "AXMenuBar" else { return false }
+        return insideScannedList || scannedLists.contains(identifier)
+    }
+
+    static func find(_ identifier: String, in window: Node) -> Node? {
+        func walk(_ node: Node, _ depth: Int, inside: Bool) -> Node? {
+            guard depth < maxDepth else { return nil }
+            if node.identifier == identifier { return node }
+            guard descends(role: node.role, identifier: node.identifier, insideScannedList: inside) else { return nil }
+            let entering = inside || scannedLists.contains(node.identifier)
+            for child in node.children { if let found = walk(child, depth + 1, inside: entering) { return found } }
+            return nil
+        }
+        return walk(window, 0, inside: false)
+    }
+}
+
 @Suite struct StressToolingTests {
     // MARK: Argümanlar
 
@@ -190,6 +224,68 @@ struct StressReport {
         #expect(missing == 404)
         let climb = try await fetch("../../etc/hosts").0
         #expect(climb == 403 || climb == 404)
+    }
+
+    // MARK: Yoklayıcının taraması
+
+    /// Madde 444: satır düğmeleri aktarım listesinin satırlarındadır; kimlik listenin kendisinde ya da onu saran kaydırma
+    /// alanında olsa da bulunur. Başka listelerin satırlarına ve menü çubuğuna inilmez, derinlik sınırı korunur.
+    @Test func probeScansOnlyTheTransferList() {
+        typealias Node = StressProbeScan.Node
+        func row(_ button: String) -> Node {
+            Node(role: "AXRow", children: [Node(role: "AXCell", children: [Node(role: "AXGroup", children: [
+                Node(role: "AXButton", identifier: button), Node(role: "AXButton", identifier: "descarcator.transfer.remove"),
+            ])])])
+        }
+        let history = Node(role: "AXScrollArea", children: [Node(role: "AXTable", identifier: "descarcator.history.list", children: [
+            Node(role: "AXRow", children: [Node(role: "AXButton", identifier: "descarcator.history.reveal")]),
+        ])])
+        let menuBar = Node(role: "AXMenuBar", children: [Node(role: "AXMenuItem", identifier: "descarcator.menu.item")])
+        // Kimlik anahattın kendisinde.
+        let onOutline = Node(role: "AXWindow", children: [menuBar, history, Node(role: "AXSplitGroup", children: [
+            Node(role: "AXScrollArea", children: [Node(role: "AXOutline", identifier: "descarcator.transfers", children: [row("descarcator.transfer.toggle")])]),
+        ])])
+        // Kimlik anahattı saran kaydırma alanında, anahattın kimliği yok.
+        let onScrollArea = Node(role: "AXWindow", children: [Node(role: "AXScrollArea", identifier: "descarcator.transfers", children: [
+            Node(role: "AXTable", children: [row("descarcator.transfer.toggle")]),
+        ])])
+        for window in [onOutline, onScrollArea] {
+            #expect(StressProbeScan.find("descarcator.transfer.toggle", in: window)?.role == "AXButton")
+            #expect(StressProbeScan.find("descarcator.transfer.remove", in: window)?.role == "AXButton")
+        }
+        #expect(StressProbeScan.find("descarcator.history.reveal", in: onOutline) == nil, "başka listelerin satırları taranmaz")
+        #expect(StressProbeScan.find("descarcator.menu.item", in: onOutline) == nil)
+        #expect(StressProbeScan.find("descarcator.history.list", in: onOutline) != nil, "listenin kendi kimliği bulunur")
+        // Önceki kural (her anahat, tablo ve satır atlanır) satır düğmelerine hiç ulaşmıyordu.
+        #expect(!StressProbeScan.descends(role: "AXRow", identifier: "", insideScannedList: false))
+        #expect(!StressProbeScan.descends(role: "AXMenuBar", identifier: "descarcator.transfers", insideScannedList: true))
+        // Derinlik sınırı korunur.
+        var deep = Node(role: "AXButton", identifier: "descarcator.transfer.toggle")
+        for _ in 0..<StressProbeScan.maxDepth { deep = Node(role: "AXGroup", children: [deep]) }
+        #expect(StressProbeScan.find("descarcator.transfer.toggle", in: deep) == nil)
+    }
+
+    /// Yoklayıcı, betik ve görünüm aynı kimlikleri kullanır: belirtim `StressProbe.swift`'teki kuralla birebir, liste ve satır
+    /// düğmelerinin kimlikleri `TransferListView`'da, betik onlara basar.
+    @Test func probeScriptAndViewAgreeOnTheTransferListIdentifiers() throws {
+        let probe = try String(contentsOf: packageRoot.appendingPathComponent("Scripts/dev/StressProbe.swift"), encoding: .utf8)
+        let script = try String(contentsOf: packageRoot.appendingPathComponent("Scripts/dev/stress-test.sh"), encoding: .utf8)
+        let view = try String(contentsOf: packageRoot.appendingPathComponent("Sources/Descarcator/Views/TransferListView.swift"), encoding: .utf8)
+        for line in [
+            #"let skipped: Set<String> = ["AXOutline", "AXTable", "AXRow", "AXMenuBar"]"#,
+            #"let scannedLists: Set<String> = ["descarcator.transfers"]"#,
+            "    guard skipped.contains(role) else { return true }",
+            #"    guard role != "AXMenuBar" else { return false }"#,
+            "    return insideScannedList || scannedLists.contains(identifier)",
+            "        guard depth < \(StressProbeScan.maxDepth) else { return nil }",
+            "        let entering = inside || scannedLists.contains(own)",
+        ] {
+            #expect(probe.contains(line), "\(line)")
+        }
+        #expect(view.contains(#".accessibilityIdentifier("descarcator.transfers")"#))
+        for identifier in ["descarcator.transfer.toggle", "descarcator.transfer.remove"] {
+            #expect(view.contains(#"identifier: "\#(identifier)""#) && script.contains("press \(identifier)"), "\(identifier)")
+        }
     }
 
     // MARK: Rapor
