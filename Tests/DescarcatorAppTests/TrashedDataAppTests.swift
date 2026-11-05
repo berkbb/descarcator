@@ -24,9 +24,14 @@ import Testing
         let notifications = NotificationBox()
         model.notificationSink = { notifications.items.append($0) }
         let trash = disk.appendingPathComponent(".Trashes/\(getuid())", isDirectory: true)
+        // Finder gibi: Çöp Sepeti'nde aynı adlı öğe varsa "ad 2.uzantı" (madde 481).
         model.moveToTrash = { url in
             try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
-            try FileManager.default.moveItem(at: url, to: trash.appendingPathComponent(url.lastPathComponent))
+            var target = trash.appendingPathComponent(url.lastPathComponent)
+            if FileManager.default.fileExists(atPath: target.path) {
+                target = trash.appendingPathComponent(url.deletingPathExtension().lastPathComponent + " 2." + url.pathExtension)
+            }
+            try FileManager.default.moveItem(at: url, to: target)
         }
         let revealed = Revealed()
         model.revealInFinder = { revealed.urls.append($0) }
@@ -45,8 +50,17 @@ import Testing
         let trashedID = try #require(model.transfers.first { $0.name == "seed.bin" }?.id)
         let goneID = try #require(model.transfers.first { $0.name == "gone.bin" }?.id)
         notifications.items.removeAll()
+        // Bitişte en üstteki öğenin inode'u kaydedilir (madde 480).
+        var info = stat()
+        #expect(lstat(disk.appendingPathComponent("seed.bin").path, &info) == 0)
+        #expect(await waitUntil(model) { model.records[trashedID]?.topItemInode == UInt64(info.st_ino) })
 
+        // Çöp Sepeti'nde aynı ad ve boyutta başka bir dosya var: taşınan veri "seed 2.bin" olur, inode onu seçer.
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        try seed.write(to: trash.appendingPathComponent("seed.bin"))
         try model.moveToTrash(disk.appendingPathComponent("seed.bin"))
+        let trashed = trash.appendingPathComponent("seed 2.bin")
+        #expect(FileManager.default.fileExists(atPath: trashed.path))
         let elsewhere = fixture.root.appendingPathComponent("elsewhere", isDirectory: true)
         try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: disk.appendingPathComponent("gone.bin"), to: elsewhere.appendingPathComponent("gone.bin"))
@@ -56,6 +70,7 @@ import Testing
         #expect(await waitUntil(model) { model.transfer(trashedID)?.status == .stopped && model.transfer(goneID)?.status == .failed })
         let stopped = try #require(model.transfer(trashedID))
         #expect(stopped.noteKey == .dataInTrash)
+        #expect(model.records[trashedID]?.trashedName == "seed 2.bin")
         #expect(stopped.errorMessage == nil)
         #expect(model.records[trashedID]?.diskWait == nil)
         // Veri ne yerinde ne Çöp Sepeti'nde: eskisi gibi hata ve tek "Aktarım başarısız" bildirimi.
@@ -69,12 +84,12 @@ import Testing
 
         // Çöp Sepeti'nde Göster: öğe Finder'da (geçit) seçili gösterilir.
         model.revealInTrash(trashedID)
-        #expect(revealed.urls == [trash.appendingPathComponent("seed.bin")])
+        #expect(revealed.urls == [trashed])
 
         // Listeden Kaldır yalnızca kaydı kaldırır: Çöp Sepeti'ndeki veri olduğu gibi kalır, hiçbir şey geri taşınmaz.
         model.requestRemoveFromList([trashedID])
         #expect(await waitUntil(model) { model.records[trashedID] == nil })
-        #expect(try Data(contentsOf: trash.appendingPathComponent("seed.bin")) == seed)
+        #expect(try Data(contentsOf: trashed) == seed)
         #expect(!FileManager.default.fileExists(atPath: disk.appendingPathComponent("seed.bin").path))
         #expect(!notifications.items.contains { $0.title == failedTitle && $0.userInfo[NotificationActions.transferKey] == trashedID.description })
     }

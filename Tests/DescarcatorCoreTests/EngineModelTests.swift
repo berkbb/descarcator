@@ -629,6 +629,7 @@ import Testing
         #expect(!records[0].openWhenDone && !records[1].openWhenDone)
         #expect(!records[0].staysPausedAfterFolderAccess && !records[1].staysPausedAfterFolderAccess)
         #expect(!records[0].pausedForBattery && !records[1].pausedForBattery, "pil beklemesi işareti yok (madde 476)")
+        #expect(records[0].topItemInode == nil && records[1].trashedName == nil, "inode ve Çöp Sepeti adı yok (madde 480–481)")
         #expect(records[1].rclone?.backup == nil && records[1].rclone?.replaces == nil && records[1].rclone?.onlyMissing == nil)
     }
 
@@ -658,8 +659,10 @@ import Testing
     @Test func roundTripsWithPrivatePermissions() throws {
         let workspace = try Workspace("roundtrip")
         let store = TransferRecordStore(url: workspace.url("state/transfers.json"))
-        let record = TransferRecord(id: TransferID(engine: .transmission, native: "h"), name: "n", status: .seeding,
+        var record = TransferRecord(id: TransferID(engine: .transmission, native: "h"), name: "n", status: .seeding,
                                     addedAt: Date(timeIntervalSince1970: 1_000), quarantined: true)
+        record.topItemInode = 1_234_567
+        record.trashedName = "n 2"
         let upload = TransferRecord(
             id: TransferID(engine: .rclone, native: "r"), name: "index.php", status: .queued, direction: .upload,
             addedAt: Date(timeIntervalSince1970: 2_000),
@@ -683,6 +686,13 @@ import Testing
         transfer.status = .completed
         record.update(from: transfer)
         #expect(record.status == .completed)
+        // Bitişte kaydedilen inode yol aynı kaldıkça kalır, yol değişince (Veriyi Taşı…) silinir (madde 480).
+        record.topItemInode = 42
+        record.update(from: transfer)
+        #expect(record.topItemInode == 42)
+        transfer.localPath = URL(fileURLWithPath: "/Volumes/USB/file.iso")
+        record.update(from: transfer)
+        #expect(record.topItemInode == nil && record.localPath == "/Volumes/USB/file.iso")
 
         // Diskte tam olan, yeni eklenmiş bir torrent önce doğrulanır: doğrulama eksik veri sayılmaz (karantina yok); eşlerden
         // alınan bayt ise indirmedir (iki yenileme arasında biten indirme de karantinaya alınır).
