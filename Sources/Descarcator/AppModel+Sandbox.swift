@@ -365,7 +365,7 @@ extension AppModel {
         } else {
             return nil
         }
-        let links = isSandboxed(.rclone) ? personalDataLinks() : PersonalDataLinks(rules: [])
+        let links = isSandboxed(.rclone) ? personalDataLinks() : PersonalDataLinks(rules: [], list: personalDataLister)
         let sandbox = activeSandboxes[.rclone]
         let url = URL(fileURLWithPath: folder)
         return await Task.detached {

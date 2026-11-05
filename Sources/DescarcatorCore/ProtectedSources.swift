@@ -56,8 +56,10 @@ public final class PersonalDataLinks: Sendable {
     }
 
     /// Verilen kurallarla (boş: kum havuzu kapalı, yalnızca iCloud ve özel dosya denetimi; madde 449).
-    public init(rules: [EngineSandbox.Rule]) {
+    public init(rules: [EngineSandbox.Rule], list: @escaping @Sendable (String) -> [String]? = { DirectoryEntries.names(atPath: $0) }) {
         self.rules = rules
+        topLevelOnly = []
+        self.list = list
     }
 
     /// Yol (gerçek yol) kişisel veri kurallarından birinin içinde mi; içindeyse kuralın yolu.
