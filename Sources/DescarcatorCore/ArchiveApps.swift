@@ -77,7 +77,7 @@ public struct ArchiveApp: Equatable, Hashable, Sendable {
         self.bundleIdentifier = bundleIdentifier
     }
 
-    public var isArhivar: Bool { bundleIdentifier == ArchiveApps.arhivarBundleIdentifier }
+    public var isArhivar: Bool { ArchiveApps.isArhivar(bundleIdentifier) }
     /// "Buraya Çıkar" yalnızca Arhivar'da: arşivi yanına çıkaran gerçek bir giriş noktası (Finder hizmeti) yalnızca onda
     /// var. Başka bir uygulamada yalnızca "… ile Aç" sunulur (Arşiv İzlencesi açınca çıkarır, başkaları pencere açabilir).
     public var canExtractHere: Bool { isArhivar }
@@ -102,20 +102,33 @@ public protocol ArchiveAppLookup {
 }
 
 public enum ArchiveApps {
-    public static let arhivarBundleIdentifier = "net.babadogan.arhivar"
+    /// Arhivar'ın paket kimlikleri, yenisi önce: Arhivar 1.5.2 `net.babadogan.arhivar`'dan `com.babadogantech.arhivar`'a
+    /// geçti (1.5.4 eski tercih alanını siler); eskisi Arhivar ≤ 1.5.1 için.
+    public static let arhivarBundleIdentifiers = ["com.babadogantech.arhivar", "net.babadogan.arhivar"]
+    /// Arhivar'ın bugünkü paket kimliği.
+    public static var arhivarBundleIdentifier: String { arhivarBundleIdentifiers[0] }
     public static let archiveUtilityBundleIdentifier = "com.apple.archiveutility"
+
+    /// Paket kimliği Arhivar'ın (yeni ya da eski) kimliği mi.
+    public static func isArhivar(_ bundleIdentifier: String?) -> Bool {
+        bundleIdentifier.map(arhivarBundleIdentifiers.contains) ?? false
+    }
     /// Arhivar'ın Finder hizmeti (Info.plist › NSServices › NSMenuItem › default; ileti `extractHere`). Arşivleri yanlarına
     /// çıkarır, arşive dokunmaz, karantina işaretini çıkanlara aktarır (Arhivar `AppModel.extractHere` → `runExtract`).
     public static let arhivarExtractService = "Extract Here with Arhivar"
 
-    /// Arşivi açacak uygulama: kuruluysa ve bu türü açabiliyorsa Arhivar, değilse türün varsayılan uygulaması (Descarcator
-    /// kendisi sayılmaz); ikisi de yoksa nil (menüde gösterilmez).
+    /// Arşivi açacak uygulama: kuruluysa ve bu türü açabiliyorsa Arhivar (önce yeni kimliğiyle, sonra eskisiyle; bulunan
+    /// kimlik saklanır, tercihleri o alandan okunur), değilse türün varsayılan uygulaması (Descarcator kendisi sayılmaz);
+    /// ikisi de yoksa nil (menüde gösterilmez).
     public static func resolve(for url: URL, lookup: any ArchiveAppLookup, excluding own: String? = nil) -> ArchiveApp? {
         guard ArchiveKinds.isArchive(url), let type = ArchiveKinds.contentType(of: url) else { return nil }
-        if let arhivar = lookup.application(bundleIdentifier: arhivarBundleIdentifier) {
-            let handlers = lookup.applications(toOpen: type).map(\.standardizedFileURL)
-            if handlers.contains(arhivar.standardizedFileURL) {
-                return ArchiveApp(url: arhivar, name: lookup.displayName(ofApplication: arhivar), bundleIdentifier: arhivarBundleIdentifier)
+        var handlers: [URL]?
+        for identifier in arhivarBundleIdentifiers {
+            guard let arhivar = lookup.application(bundleIdentifier: identifier) else { continue }
+            let known = handlers ?? lookup.applications(toOpen: type).map(\.standardizedFileURL)
+            handlers = known
+            if known.contains(arhivar.standardizedFileURL) {
+                return ArchiveApp(url: arhivar, name: lookup.displayName(ofApplication: arhivar), bundleIdentifier: identifier)
             }
         }
         guard let app = lookup.defaultApplication(toOpen: type) else { return nil }

@@ -18,12 +18,16 @@ final class FakeArchiveLookup: ArchiveAppLookup {
     /// Uzantı → varsayılan uygulama.
     var defaults: [String: URL]
     var names: [URL: String] = [arhivar: "Arhivar", archiveUtility: "Archive Utility", vlc: "VLC", descarcator: "Descarcator"]
-    var identifiers: [URL: String] = [arhivar: "net.babadogan.arhivar", archiveUtility: "com.apple.archiveutility",
-                                      vlc: "org.videolan.vlc", descarcator: "com.babadogantech.descarcator"]
+    var identifiers: [URL: String]
     private(set) var lookups = 0
 
-    init(arhivar: Bool = true, arhivarHandles: Set<String>? = nil, defaults: [String: URL]? = nil) {
-        installed = arhivar ? ["net.babadogan.arhivar": Self.arhivar] : [:]
+    /// - Parameter arhivarIdentifier: Kurulu Arhivar'ın kimliği (1.5.2'den beri `com.babadogantech.arhivar`, ≤ 1.5.1
+    ///   `net.babadogan.arhivar`).
+    init(arhivar: Bool = true, arhivarIdentifier: String = "com.babadogantech.arhivar", arhivarHandles: Set<String>? = nil,
+         defaults: [String: URL]? = nil) {
+        installed = arhivar ? [arhivarIdentifier: Self.arhivar] : [:]
+        identifiers = [Self.arhivar: arhivarIdentifier, Self.archiveUtility: "com.apple.archiveutility", Self.vlc: "org.videolan.vlc",
+                       Self.descarcator: "com.babadogantech.descarcator"]
         let types = ["zip", "7z", "rar", "tar", "gz", "tgz", "001"]
         var handlers: [String: [URL]] = [:]
         for type in types {
@@ -82,10 +86,33 @@ final class FakeArchiveLookup: ArchiveAppLookup {
     private let zip = URL(fileURLWithPath: "/Users/test/Downloads/a.zip")
     private let rar = URL(fileURLWithPath: "/Users/test/Downloads/c.rar")
 
-    @Test func arhivarIsUsedWhenInstalledAndHandlingTheType() throws {
-        let app = try #require(ArchiveApps.resolve(for: zip, lookup: FakeArchiveLookup(), excluding: "com.babadogantech.descarcator"))
-        #expect(app == ArchiveApp(url: FakeArchiveLookup.arhivar, name: "Arhivar", bundleIdentifier: "net.babadogan.arhivar"))
+    /// Madde 440: Arhivar 1.5.2 kimliğini değiştirdi; ikisi de Arhivar sayılır, bulunan kimlik saklanır, yenisi önce aranır.
+    @Test(arguments: ["com.babadogantech.arhivar", "net.babadogan.arhivar"])
+    func arhivarIsUsedWhenInstalledAndHandlingTheType(identifier: String) throws {
+        let lookup = FakeArchiveLookup(arhivarIdentifier: identifier)
+        let app = try #require(ArchiveApps.resolve(for: zip, lookup: lookup, excluding: "com.babadogantech.descarcator"))
+        #expect(app == ArchiveApp(url: FakeArchiveLookup.arhivar, name: "Arhivar", bundleIdentifier: identifier))
         #expect(app.isArhivar && app.canExtractHere && app.opensOneArchiveAtATime && app.extractsWhenDone)
+        #expect(lookup.lookups == (identifier == ArchiveApps.arhivarBundleIdentifier ? 1 : 2))
+    }
+
+    @Test func bothArhivarIdentifiersAreKnownAndTheNewOneWins() throws {
+        #expect(ArchiveApps.arhivarBundleIdentifiers == ["com.babadogantech.arhivar", "net.babadogan.arhivar"])
+        #expect(ArchiveApps.isArhivar("com.babadogantech.arhivar") && ArchiveApps.isArhivar("net.babadogan.arhivar"))
+        #expect(!ArchiveApps.isArhivar("com.babadogantech.descarcator") && !ArchiveApps.isArhivar(nil)
+                && !ArchiveApps.isArhivar("com.babadogantech.arhivar.quicklook"))
+        // İki sürüm birden kuruluysa yeni kimlikli olan.
+        let both = FakeArchiveLookup()
+        let old = URL(fileURLWithPath: "/Applications/Arhivar 1.5.1.app")
+        both.installed["net.babadogan.arhivar"] = old
+        both.handlers["zip", default: []].append(old)
+        #expect(try #require(ArchiveApps.resolve(for: zip, lookup: both)).bundleIdentifier == "com.babadogantech.arhivar")
+        // Yeni kimlikli sürüm türü açmıyor, eskisi açıyor: eskisi.
+        let oldOnly = FakeArchiveLookup(arhivarHandles: [])
+        oldOnly.installed["net.babadogan.arhivar"] = old
+        oldOnly.handlers["zip", default: []].append(old)
+        let app = try #require(ArchiveApps.resolve(for: zip, lookup: oldOnly))
+        #expect(app.url == old && app.bundleIdentifier == "net.babadogan.arhivar" && app.isArhivar)
     }
 
     @Test func theDefaultAppIsUsedWithoutArhivar() throws {
@@ -119,7 +146,7 @@ final class FakeArchiveLookup: ArchiveAppLookup {
     }
 
     @Test func actionsGroupByAppInListOrder() {
-        let arhivar = ArchiveApp(url: FakeArchiveLookup.arhivar, name: "Arhivar", bundleIdentifier: "net.babadogan.arhivar")
+        let arhivar = ArchiveApp(url: FakeArchiveLookup.arhivar, name: "Arhivar", bundleIdentifier: ArchiveApps.arhivarBundleIdentifier)
         let utility = ArchiveApp(url: FakeArchiveLookup.archiveUtility, name: "Archive Utility", bundleIdentifier: "com.apple.archiveutility")
         let ids = (1...4).map { TransferID(engine: .aria2, native: "000000000000000\($0)") }
         // Tek arşiv Arhivar'da: Aç ve Buraya Çıkar.

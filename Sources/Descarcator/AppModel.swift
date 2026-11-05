@@ -403,8 +403,9 @@ final class AppModel {
     @ObservationIgnored var openWithApplication: @MainActor ([URL], URL, Bool) async throws -> Void = WorkspaceArchiveHandoff.open
     /// Arhivar'ın "Buraya Çıkar" hizmeti (testler kaydeder; gerçek çağrı yalnızca uygulama paketinde). - Returns: hizmet aldı.
     @ObservationIgnored var performArchiveService: @MainActor ([URL], ArchiveApp) -> Bool = WorkspaceArchiveHandoff.extractHere
-    /// "Arhivar var olan öğelerin yerine yazar" ayarı (Arhivar'ın kendi tercihi; testler verir).
-    @ObservationIgnored var arhivarReplacesExisting: () -> Bool = WorkspaceArchiveLookup.arhivarReplacesExisting
+    /// "Arhivar var olan öğelerin yerine yazar" ayarı (Arhivar'ın kendi tercihi, bulunan uygulamanın paket kimliğinin
+    /// alanından; testler verir).
+    @ObservationIgnored var arhivarReplacesExisting: (String) -> Bool = { WorkspaceArchiveLookup.arhivarReplacesExisting(bundleIdentifier: $0) }
     /// Uzantıya göre çözülen arşiv uygulaması, kısa bir süre için (menüler her satırda kurulur).
     @ObservationIgnored var archiveAppCache: [String: (resolvedAt: Date, app: ArchiveApp?)] = [:]
     /// İndirme bitince süren arşiv çıkarmaları (testler bekler).

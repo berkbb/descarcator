@@ -15,15 +15,19 @@ final class ArchiveLookupStub: ArchiveAppLookup {
     static let vlc = URL(fileURLWithPath: "/Applications/VLC.app")
 
     var arhivarInstalled: Bool
+    /// Kurulu Arhivar'ın kimliği (1.5.2'den beri yenisi; ≤ 1.5.1 `net.babadogan.arhivar`, madde 440).
+    var arhivarIdentifier: String
     var arhivarHandles: Set<String>
     var defaults: [String: URL]
     var names: [URL: String]
     private(set) var queries = 0
 
-    init(arhivar: Bool = true, arhivarHandles: Set<String> = ["zip", "gz", "7z", "rar"],
+    init(arhivar: Bool = true, arhivarIdentifier: String = ArchiveApps.arhivarBundleIdentifier,
+         arhivarHandles: Set<String> = ["zip", "gz", "7z", "rar"],
          defaults: [String: URL] = ["zip": archiveUtility, "gz": archiveUtility, "7z": archiveUtility, "rar": vlc],
          utilityName: String = "Archive Utility") {
         arhivarInstalled = arhivar
+        self.arhivarIdentifier = arhivarIdentifier
         self.arhivarHandles = arhivarHandles
         self.defaults = defaults
         names = [Self.arhivar: "Arhivar", Self.archiveUtility: utilityName, Self.vlc: "VLC"]
@@ -31,7 +35,7 @@ final class ArchiveLookupStub: ArchiveAppLookup {
 
     func application(bundleIdentifier: String) -> URL? {
         queries += 1
-        return bundleIdentifier == "net.babadogan.arhivar" && arhivarInstalled ? Self.arhivar : nil
+        return bundleIdentifier == arhivarIdentifier && arhivarInstalled ? Self.arhivar : nil
     }
 
     func applications(toOpen type: UTType) -> [URL] {
@@ -43,7 +47,7 @@ final class ArchiveLookupStub: ArchiveAppLookup {
     func displayName(ofApplication url: URL) -> String { names[url] ?? "?" }
 
     func bundleIdentifier(ofApplication url: URL) -> String? {
-        [Self.arhivar: "net.babadogan.arhivar", Self.archiveUtility: "com.apple.archiveutility", Self.vlc: "org.videolan.vlc"][url]
+        [Self.arhivar: arhivarIdentifier, Self.archiveUtility: "com.apple.archiveutility", Self.vlc: "org.videolan.vlc"][url]
     }
 }
 
@@ -61,9 +65,15 @@ final class ArchiveLookupStub: ArchiveAppLookup {
     var serviceTakes = true
     var openFails = false
 
+    /// Arhivar'ın tercihi sorulan alanlar (bulunan uygulamanın kimliği).
+    var replaceQueries: [String] = []
+
     func install(on model: AppModel, lookup: ArchiveLookupStub = ArchiveLookupStub(), replaces: Bool = false) {
         model.archiveLookup = lookup
-        model.arhivarReplacesExisting = { replaces }
+        model.arhivarReplacesExisting = { [unowned self] identifier in
+            replaceQueries.append(identifier)
+            return replaces
+        }
         model.performArchiveService = { [unowned self] urls, app in
             calls.append(Call(kind: .extractHere, urls: urls, app: app.name, activates: nil,
                               quarantined: urls.map { DownloadQuarantine.value(of: $0) != nil }))
@@ -315,7 +325,7 @@ final class ArchiveLookupStub: ArchiveAppLookup {
     @Test func theRealHandoffNeverRunsOutsideTheAppBundle() async throws {
         // Test süreci uygulama paketi değildir: gerçek çağrılar hiçbir uygulamayı açmadan başarısız olur.
         #expect(!WorkspaceArchiveHandoff.isAppBundle)
-        let app = ArchiveApp(url: ArchiveLookupStub.arhivar, name: "Arhivar", bundleIdentifier: "net.babadogan.arhivar")
+        let app = ArchiveApp(url: ArchiveLookupStub.arhivar, name: "Arhivar", bundleIdentifier: ArchiveApps.arhivarBundleIdentifier)
         #expect(!WorkspaceArchiveHandoff.extractHere([URL(fileURLWithPath: "/tmp/none.zip")], with: app))
         await #expect(throws: CocoaError.self) {
             try await WorkspaceArchiveHandoff.open([URL(fileURLWithPath: "/tmp/none.zip")], with: ArchiveLookupStub.arhivar, activates: false)
@@ -367,6 +377,59 @@ final class ArchiveLookupStub: ArchiveAppLookup {
         #expect(try Data(contentsOf: fixture.url(fixture.zip)) == Data("PK\u{3}\u{4} not really".utf8), "arşive dokunulmadı")
     }
 
+    /// Madde 440: "Arhivar var olan öğelerin yerine yazar" bekçisi, bulunan Arhivar'ın kendi alanını okur (1.5.2'den beri
+    /// `com.babadogantech.arhivar`). Alanlar `TestDefaults`'tır: Arhivar'ın gerçek tercihleri okunmaz, yazılmaz.
+    @Test func theReplaceGuardReadsThePreferencesOfTheArhivarThatWasFound() async throws {
+        let newDomain = try TestDefaults("DescarcatorArhivarNew"), oldDomain = try TestDefaults("DescarcatorArhivarOld")
+        defer {
+            newDomain.remove()
+            oldDomain.remove()
+        }
+        let domains = ["com.babadogantech.arhivar": newDomain.defaults, "net.babadogan.arhivar": oldDomain.defaults]
+        var asked: [String] = []
+        let replaces: (String) -> Bool = { identifier in
+            WorkspaceArchiveLookup.arhivarReplacesExisting(bundleIdentifier: identifier) { domain in
+                asked.append(domain)
+                return domains[domain]
+            }
+        }
+        let (model, _, cleanUp) = try ArchiveFixture.makeModel()
+        defer { cleanUp() }
+        model.settings.extractArchivesWhenDone = true
+        let recorder = ArchiveHandoffRecorder()
+        newDomain.defaults.set("replace", forKey: "overwriteMode")
+        oldDomain.defaults.set("rename", forKey: "overwriteMode")
+
+        // Arhivar ≥ 1.5.2: kendi (yeni) alanı Replace diyor; eski alandaki Rename sayılmaz, çıkarılmaz.
+        recorder.install(on: model)
+        model.arhivarReplacesExisting = replaces
+        let first = try ArchiveFixture()
+        await Self.finish(model, first.zip)
+        #expect(recorder.calls.isEmpty && asked == ["com.babadogantech.arhivar"])
+        #expect(model.appLog.entries.contains { $0.message == "Automatic extraction skipped (aria2): Arhivar is set to replace existing items" })
+
+        // Arhivar ≤ 1.5.1: kendi (eski) alanı Rename diyor; çıkarılır.
+        asked = []
+        recorder.install(on: model, lookup: ArchiveLookupStub(arhivarIdentifier: "net.babadogan.arhivar"))
+        model.arhivarReplacesExisting = replaces
+        let second = try ArchiveFixture()
+        await Self.finish(model, second.zip)
+        #expect(recorder.calls.map(\.kind) == [.extractHere] && asked == ["net.babadogan.arhivar"])
+
+        // Yeni Arhivar henüz açılmadı (alanında değer yok): ilk açılışında eski alanın değerini aktaracak, o sayılır.
+        newDomain.defaults.removeObject(forKey: "overwriteMode")
+        oldDomain.defaults.set("replace", forKey: "overwriteMode")
+        asked = []
+        #expect(replaces("com.babadogantech.arhivar") && asked == ["com.babadogantech.arhivar", "net.babadogan.arhivar"])
+        newDomain.defaults.set("rename", forKey: "overwriteMode")
+        #expect(!replaces("com.babadogantech.arhivar"))
+        // Eski Arhivar yeni alanı okumaz; Arhivar olmayan bir kimlik hiçbir alanı okumaz.
+        newDomain.defaults.set("replace", forKey: "overwriteMode")
+        oldDomain.defaults.set("rename", forKey: "overwriteMode")
+        asked = []
+        #expect(!replaces("net.babadogan.arhivar") && !replaces("com.apple.archiveutility") && asked == ["net.babadogan.arhivar"])
+    }
+
     @Test func aSeedingTorrentIsExtractedOnlyWithArhivarAndNeverChanged() async throws {
         let fixture = try ArchiveFixture()
         let (model, _, cleanUp) = try ArchiveFixture.makeModel()
@@ -414,6 +477,7 @@ final class ArchiveLookupStub: ArchiveAppLookup {
         await Self.finish(model, second.zip)
         #expect(recorder.calls.isEmpty && model.records[second.zip.id]?.archiveHandled == true)
         #expect(model.appLog.entries.contains { $0.message == "Automatic extraction skipped (aria2): Arhivar is set to replace existing items" })
+        #expect(recorder.replaceQueries == [ArchiveApps.arhivarBundleIdentifier])
 
         // Varsayılan uygulama arşivleri çıkaran bir uygulama değil (rar için VLC): çıkarılmaz.
         recorder.install(on: model, lookup: ArchiveLookupStub(arhivar: false))

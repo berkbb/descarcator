@@ -31,9 +31,17 @@ nonisolated struct WorkspaceArchiveLookup: ArchiveAppLookup {
     }
 
     /// Arhivar'ın kendi "aynı adlı öğe" tercihi (`overwriteMode`, Arhivar `AppSettings.swift`; varsayılan "rename"):
-    /// "replace" seçiliyse Buraya Çıkar indirme klasöründeki aynı adlı öğelerin yerine yazar. Yalnızca okunur.
-    static func arhivarReplacesExisting() -> Bool {
-        UserDefaults(suiteName: ArchiveApps.arhivarBundleIdentifier)?.string(forKey: "overwriteMode") == "replace"
+    /// "replace" seçiliyse Buraya Çıkar indirme klasöründeki aynı adlı öğelerin yerine yazar. Yalnızca okunur, bulunan
+    /// uygulamanın kendi alanından (`bundleIdentifier`). Yeni kimlikli Arhivar (≥ 1.5.2) ilk açılışında eski alanın
+    /// değerini yalnızca kendi alanında değer yoksa aktarır (`AppSettings.migrateLegacyDefaults`): o zamana dek
+    /// kullanacağı değer eski alandakidir. - Parameter preferences: Alan adından ayar alanı (testler `TestDefaults` verir).
+    static func arhivarReplacesExisting(bundleIdentifier: String,
+                                        preferences: (String) -> UserDefaults? = { UserDefaults(suiteName: $0) }) -> Bool {
+        guard let index = ArchiveApps.arhivarBundleIdentifiers.firstIndex(of: bundleIdentifier) else { return false }
+        for domain in ArchiveApps.arhivarBundleIdentifiers[index...] {
+            if let mode = preferences(domain)?.string(forKey: "overwriteMode") { return mode == "replace" }
+        }
+        return false
     }
 }
 
@@ -240,7 +248,10 @@ extension AppModel {
         if app.isArhivar {
             // Arhivar aynı adlı öğelerin yerine yazacak biçimde ayarlıysa indirme klasöründeki (gönderilen torrentlerinki de)
             // dosyalar değişebilirdi: kendiliğinden çıkarılmaz.
-            guard !arhivarReplacesExisting() else { return .failure(.arhivarReplaces) }
+            // Tercih, bulunan Arhivar'ın kendi alanından okunur (madde 440: 1.5.2'den beri yeni kimlik).
+            guard let identifier = app.bundleIdentifier, !arhivarReplacesExisting(identifier) else {
+                return .failure(.arhivarReplaces)
+            }
         } else if !app.extractsWhenDone {
             return .failure(.defaultAppDoesNotExtract)
         } else if transfer.engine == .transmission {
