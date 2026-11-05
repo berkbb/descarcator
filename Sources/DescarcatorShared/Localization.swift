@@ -162,7 +162,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case shareLinkCreate, shareLinkCopy, shareLinkCopied, shareLinkExpires, shareLinkNoExpiry, deleteRemoteTitle
     case deleteRemoteMessage, deleteRemoteButton, uploadReplaceButton, toastUploadAdded, toastUploadRenamed
     case toastUploadRenamedMany, toastDiskRenamed, toastDiskRenamedMany, toastTooLargeForFat, toastTooLargeForFatMany
-    case addLinksFatNote, addTorrentTooLargeOne, addTorrentTooLargeSome, toastTooLargeDeselected, toastTooLargeStopped
+    case addLinksFatNote, diskUnencryptedNote, diskUnencryptedNoteNotMac, addTorrentTooLargeOne
+    case addTorrentTooLargeSome, toastTooLargeDeselected, toastTooLargeStopped
     // Bağlantılar
     case connectionTitle, connectionSubtitle, connectionKind, connectionName, connectionNamePrompt
     case connectionStorageNote, connectionOAuthNote, connectionHelp, connectionSave, connectionEditTitle
@@ -222,14 +223,16 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsDownloadLimit, settingsUploadLimit, settingsUnlimited, settingsSpeedLimitNote, settingsSeedRatio
     case settingsSeedRatioValue, settingsNetwork, settingsPeerPort, settingsPeerPortThisSession, settingsRandomPort
     case settingsRandomPortNote, settingsPortCheck, settingsPortCheckNote, settingsPortCheckButton, settingsPortOpen
-    case settingsPortClosed, settingsPortCheckFailed, settingsPortForwarding, settingsDHT, settingsPEX, settingsLPD
-    case settingsEncryption, settingsUTP, settingsUTPNote, settingsPeerLimitGlobal, settingsPeerLimitPerTorrent
-    case settingsBlocklist, settingsBlocklistEnabled, settingsBlocklistURL, settingsBlocklistInvalid
-    case settingsBlocklistWeekly, settingsBlocklistUpdate, settingsBlocklistRules, settingsBlocklistNever
-    case settingsBlocklistFailed, settingsBlocklistNote, encryptionAllowed, encryptionPreferred, encryptionRequired
-    case settingsTorrentNote, settingsSeeding, settingsIdleSeeding, settingsIdleSeedingMinutes
-    case settingsRemoveFinishedSeeding, settingsRemoveFinishedSeedingNote, settingsQueue, settingsSeedQueue
-    case settingsSeedQueueSize, settingsStalledQueue, settingsStalledMinutes, settingsQueueNote, settingsRcloneConfig
+    case settingsPortClosed, settingsFirewallBlocksApp, settingsFirewallBlocksAll, settingsFirewallUnknown
+    case settingsFirewallCopyCommand, settingsFirewallCopyHelp, toastFirewallCommandCopied, settingsPortCheckFailed
+    case settingsPortForwarding, settingsDHT, settingsPEX, settingsLPD, settingsEncryption, settingsUTP
+    case settingsUTPNote, settingsPeerLimitGlobal, settingsPeerLimitPerTorrent, settingsBlocklist
+    case settingsBlocklistEnabled, settingsBlocklistURL, settingsBlocklistInvalid, settingsBlocklistWeekly
+    case settingsBlocklistUpdate, settingsBlocklistRules, settingsBlocklistNever, settingsBlocklistFailed
+    case settingsBlocklistNote, encryptionAllowed, encryptionPreferred, encryptionRequired, settingsTorrentNote
+    case settingsSeeding, settingsIdleSeeding, settingsIdleSeedingMinutes, settingsRemoveFinishedSeeding
+    case settingsRemoveFinishedSeedingNote, settingsQueue, settingsSeedQueue, settingsSeedQueueSize
+    case settingsStalledQueue, settingsStalledMinutes, settingsQueueNote, settingsRcloneConfig
     case settingsRcloneConfigDefault, settingsRcloneConfigNote, settingsConnectionList, settingsNoConnections
     case settingsRcloneSecurity, settingsRcloneEncrypt, settingsRcloneEncrypted, settingsRcloneNotEncrypted
     case settingsRcloneEnterPassword, settingsRclonePasswordTitle, settingsRclonePasswordMessage
