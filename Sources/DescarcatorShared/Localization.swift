@@ -257,9 +257,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case browserRename, browserMoveTo, browserDuplicate, copyWord, renameReplaceTitle, moveTitle, moveItems, moveHere
     case moveNoFolders, toastMoved, toastDuplicated
     // Aynı ad ve indirme yeri
-    case browserDownloadTo, browserDownloadAs, openAfterDownload, openAfterRisky, sameNameTitle
-    case sameNameDownloadSubtitle, sameNameUploadSubtitle, sameNameMore, sameNameOnServer, sameNameCaseNote
-    case sameNameKeepBoth, sameNameSkip, sameNameResume, sameNameReplaceLocal, sameNameReplaceRemote
+    case browserDownloadTo, browserDownloadAs, openAfterDownload, openAfterRisky, openAfterRiskyGatekeeperOff
+    case sameNameTitle, sameNameDownloadSubtitle, sameNameUploadSubtitle, sameNameMore, sameNameOnServer
+    case sameNameCaseNote, sameNameKeepBoth, sameNameSkip, sameNameResume, sameNameReplaceLocal, sameNameReplaceRemote
     case sameNameReplaceRemoteUnkept, sameNameContinue, sameNameReplaceButton, sameNameConfirmTitle, toastSkipped
     // Finder birimleri, oturum açınca başlatma ve geçmiş
     case sidebarVolumes, sidebarRecent, volumeMount, volumeMountHelp, volumeUnmount, volumeUnmountHelp
@@ -381,7 +381,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case toastNoticeNotFailed, toastNoticeCannotRetry
     // Arşivler
     case menuOpenInApp, menuExtractHereWithApp, settingsExtractArchives, settingsExtractArchivesNote
-    case toastArchiveAppFailed, toastArchiveServiceFailed
+    case settingsGatekeeperOff, toastArchiveAppFailed, toastArchiveServiceFailed
     // Aktarım geçmişi (madde 72)
     case menuTransferHistory, transferHistorySearchPrompt, transferHistoryFilterAll, transferHistoryResultCompleted
     case transferHistoryResultFailed, transferHistoryResultStopped, transferHistoryResultRemoved

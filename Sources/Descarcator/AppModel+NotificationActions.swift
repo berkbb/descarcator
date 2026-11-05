@@ -49,7 +49,7 @@ extension AppModel {
             // Karantina işaretlemesi sürüyorsa önce o biter: dosya hiçbir zaman işaretsiz açılmaz.
             await quarantineTasks[transfer.id]?.value
             // Riskli öğe açılmaz; söyleyen kısa bildirim ana pencerededir.
-            if !openAfterDownload(url) { presentMainWindow() }
+            if !(await openAfterDownload(url)) { presentMainWindow() }
         case .missing:
             presentMainWindow()
             reportMissingItems([transfer])

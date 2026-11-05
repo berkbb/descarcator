@@ -197,13 +197,18 @@ extension AppModel {
 
     /// İndirme bitti ve karantinaya alındı: dosya varsayılan uygulamasıyla, klasör Finder'da açılır. Kod çalıştırabilen
     /// ya da adı uzantısını gizleyen öğeler açılmaz, Finder'da gösterilir. Bildirimdeki Aç (madde 68) da bu yoldan geçer.
+    /// Kod çalıştırabilen öğede Gatekeeper değerlendirmeleri kapalıysa (madde 446) kısa bildirim bunu da söyler; durum
+    /// yalnızca böyle bir öğe için okunur, zararsız türler hemen açılır.
     /// - Returns: Öğe açıldı (false: yok ya da riskli; riskliyse kısa bildirim söyler).
     @discardableResult
-    func openAfterDownload(_ path: URL) -> Bool {
+    func openAfterDownload(_ path: URL) async -> Bool {
         guard FileManager.default.fileExists(atPath: path.path) else { return false }
-        if OpenSafety.executableKind(of: path) != nil || OpenSafety.hasDeceptiveCharacters(path.lastPathComponent) {
-            showToast(settings.t(.openAfterRisky, OpenSafety.visibleName(path.lastPathComponent)), systemImage: "exclamationmark.shield",
-                      reveal: path)
+        let executable = OpenSafety.executableKind(of: path) != nil
+        if executable || OpenSafety.hasDeceptiveCharacters(path.lastPathComponent) {
+            let name = OpenSafety.visibleName(path.lastPathComponent)
+            let gatekeeperOff = executable ? await refreshGatekeeperStatus() == .disabled : false
+            showToast(settings.t(gatekeeperOff ? .openAfterRiskyGatekeeperOff : .openAfterRisky, name),
+                      systemImage: "exclamationmark.shield", reveal: path)
             return false
         }
         openDownloaded(path)

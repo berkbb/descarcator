@@ -344,8 +344,9 @@ struct ToastView: View {
             Image(systemName: toast.systemImage)
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
+            // Üç satır: Gatekeeper kapalıyken riskli öğenin bildirimi iki tümcedir (madde 446).
             Text(toast.message)
-                .lineLimit(2)
+                .lineLimit(3)
             if let url = toast.revealURL {
                 Button(settings.t(.buttonShowInFinder)) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                     .buttonStyle(.borderless)

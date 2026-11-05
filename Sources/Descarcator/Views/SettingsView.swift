@@ -179,12 +179,14 @@ struct TransferSettings: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            FinishActionsSection(settings: settings)
+            FinishActionsSection(settings: settings, gatekeeperOff: model.gatekeeperOff)
             AlternativeSpeedSection(model: model, settings: settings)
             LabelGroupsSection(model: model, settings: settings)
             ExclusionsSection(settings: settings)
         }
         .formStyle(.grouped)
+        // Madde 446: Gatekeeper'ın durumu ana aktörün dışında okunur (birkaç dakika saklanır).
+        .task { await model.refreshGatekeeperStatus() }
         .onChange(of: settings.maxActiveDownloads) { model.applyEngineSettings() }
         .onChange(of: settings.downloadLimitKB) { model.applySpeedLimits() }
         .onChange(of: settings.uploadLimitKB) { model.applySpeedLimits() }

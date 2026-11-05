@@ -3,9 +3,12 @@ import DescarcatorCore
 import SwiftUI
 
 /// Ayarlar › Aktarımlar › İndirme bitince (madde 24): yerel veriyi doğrulama, bitiş sesi ve arşivleri çıkarma (madde 70). Her motorun neyi
-/// doğrulayabildiği notta söylenir; ses bildirimin sesidir, bildirimler kapalıyken seçilemez.
+/// doğrulayabildiği notta söylenir; ses bildirimin sesidir, bildirimler kapalıyken seçilemez. Gatekeeper değerlendirmeleri
+/// kapalıysa (madde 446) bölüm turuncu bir notla biter.
 struct FinishActionsSection: View {
     @Bindable var settings: AppSettings
+    /// Gatekeeper değerlendirmeleri kapalı okundu (madde 446): bölümün sonunda turuncu not.
+    var gatekeeperOff = false
 
     var body: some View {
         Section(settings.t(.settingsFinishActions)) {
@@ -26,6 +29,13 @@ struct FinishActionsSection: View {
                 Text(settings.t(.settingsExtractArchivesNote))
             }
             .accessibilityIdentifier("descarcator.settings.extractArchives")
+            // Madde 446: karantina işareti Gatekeeper kapalıyken denetime yol açmaz; yalnızca bilgi verilir.
+            if gatekeeperOff {
+                Label(settings.t(.settingsGatekeeperOff), systemImage: "exclamationmark.shield")
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("descarcator.settings.gatekeeperOff")
+            }
         }
     }
 }

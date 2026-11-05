@@ -772,6 +772,7 @@
 "browserDownloadAs" = "Descarcă ca…";
 "openAfterDownload" = "Deschide după descărcare";
 "openAfterRisky" = "„%@” nu a fost deschis deoarece poate rula cod; este afișat în Finder.";
+"openAfterRiskyGatekeeperOff" = "„%@” nu a fost deschis deoarece poate rula cod; este afișat în Finder. Aplicațiile și scripturile descărcate nu sunt verificate de macOS cât timp Gatekeeper este dezactivat.";
 "sameNameTitle" = "Există elemente cu același nume";
 "sameNameDownloadSubtitle" = "Elemente cu același nume în dosarul de descărcare: %ld";
 "sameNameUploadSubtitle" = "Elemente cu același nume în dosarul de pe server: %ld";
@@ -1267,6 +1268,7 @@
 "menuExtractHereWithApp" = "Extrage aici cu %1$@";
 "settingsExtractArchives" = "Extrage arhivele";
 "settingsExtractArchivesNote" = "Dacă Arhivar este instalat, extrage arhivele finalizate (zip, 7z, rar, tar și altele) lângă descărcare; altfel Utilitar arhivare extrage arhivele pentru care este aplicația implicită pe acest Mac, după propriile setări. Torrentele sunt extrase doar cu Arhivar. Nu se extrage nimic cât timp Arhivar este setat să înlocuiască elementele existente, iar arhivele în mai multe părți, fișierele care nu s-au potrivit cu suma de control și cele care pot rula cod nu sunt extrase niciodată automat.";
+"settingsGatekeeperOff" = "Aplicațiile și scripturile descărcate nu sunt verificate de macOS cât timp Gatekeeper este dezactivat.";
 "toastArchiveAppFailed" = "%1$@ nu a putut deschide arhivele";
 "toastArchiveServiceFailed" = "%1$@ nu a preluat arhivele. Activați „Extrage aici cu %1$@” în Configurări sistem › Tastatură › Scurtături de tastatură › Servicii.";
 "menuTransferHistory" = "Istoricul transferurilor";

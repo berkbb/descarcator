@@ -772,6 +772,7 @@
 "browserDownloadAs" = "Download As…";
 "openAfterDownload" = "Open after download";
 "openAfterRisky" = "“%@” was not opened because it can run code; it is shown in Finder.";
+"openAfterRiskyGatekeeperOff" = "“%@” was not opened because it can run code; it is shown in Finder. Downloaded apps and scripts are not checked by macOS while Gatekeeper is off.";
 "sameNameTitle" = "Items with the same name exist";
 "sameNameDownloadSubtitle" = "Items with the same name in the download folder: %ld";
 "sameNameUploadSubtitle" = "Items with the same name in the folder on the server: %ld";
@@ -1267,6 +1268,7 @@
 "menuExtractHereWithApp" = "Extract Here with %1$@";
 "settingsExtractArchives" = "Extract archives";
 "settingsExtractArchivesNote" = "When Arhivar is installed, it extracts finished archives (zip, 7z, rar, tar and others) next to the download; otherwise Archive Utility extracts the archives whose default app on this Mac it is, following its own settings. Torrents are extracted only with Arhivar. Nothing is extracted while Arhivar is set to replace existing items, and split archives, files that failed their checksum and files that could run code are never extracted automatically.";
+"settingsGatekeeperOff" = "Downloaded apps and scripts are not checked by macOS while Gatekeeper is off.";
 "toastArchiveAppFailed" = "%1$@ could not open the archives";
 "toastArchiveServiceFailed" = "%1$@ did not take the archives. Turn on “Extract Here with %1$@” in System Settings › Keyboard › Keyboard Shortcuts › Services.";
 "menuTransferHistory" = "Transfer History";

@@ -402,6 +402,15 @@ final class AppModel {
     @ObservationIgnored var statUploadName: (@MainActor (RemoteConnection, String) async throws -> RemoteEntry?)?
     /// İndirilen dosyayı açar ("İndirince aç"; testler uygulama açmadan kaydeder).
     @ObservationIgnored var openDownloaded: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    /// Gatekeeper değerlendirmelerinin son okunan durumu (madde 446; `AppModel+Gatekeeper.swift`).
+    var gatekeeperStatus: GatekeeperStatus = .unknown
+    @ObservationIgnored var gatekeeperReadAt: Date?
+    @ObservationIgnored var gatekeeperRead: Task<GatekeeperStatus, Never>?
+    /// `spctl --status` okuyucusu (testler sahtesini verir). Uygulama paketinin dışında hiçbir şey çalıştırmaz: bilinmiyor.
+    @ObservationIgnored var readGatekeeperStatus: @MainActor () async -> GatekeeperStatus = {
+        guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return .unknown }
+        return await GatekeeperStatus.read()
+    }
     /// Arşiv uygulamasını bulan Launch Services aramaları (madde 70; testler sahtesini verir).
     @ObservationIgnored var archiveLookup: any ArchiveAppLookup = WorkspaceArchiveLookup() { didSet { archiveAppCache = [:] } }
     /// Arşivleri verilen uygulamayla açar (testler uygulama açmadan kaydeder; gerçek açma yalnızca uygulama paketinde).
