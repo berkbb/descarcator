@@ -24,3 +24,4 @@
 | # | Feature | Rejected on | Notes |
 |---|---------|-------------|-------|
 | 10 | Intel verification (running the universal app and engines on an Intel Mac) | 2026-10-27 | Cancelled: the user has no Intel Mac. The x86_64 slices are still built and linked but untested; do not re-propose unless the user gets access to an Intel Mac. |
+| 11 | Asking for notification permission at launch (as Copiator does) | 2026-11-05 | Kept as is: Descarcator asks only with its first notification. Since items 450 and 451 a refusal is shown by the main window's banner and the Settings › General › Permissions row, and registering at launch would hide the Dock progress unless badges are allowed. Do not re-propose a launch-time prompt. |
