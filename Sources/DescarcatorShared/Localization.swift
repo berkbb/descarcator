@@ -461,4 +461,11 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsWhenDoneSection, settingsEjectDisk, settingsEjectNoDisk, settingsEjectNote, settingsSleepWhileSeeding
     case toastDiskEjected, notifyEjectFailedTitle, notifyEjectFailedBody, menuSleepWhenDone, sleepArmedNotice
     case sleepCountdownNotice, sleepNowButton, notifySleepTitle, notifySleepBody, toastSleepFailed
+    // Eşitleme yedeklerine göz atma (madde 104)
+    case syncBrowseBackups, syncBackupsTitle, syncBackupsBrowse, syncBackupsCompare, syncBackupsSearch
+    case syncBackupsNote, syncBackupsCompareNote, syncBackupsEmpty, syncBackupsSearchNone, syncBackupsHit
+    case syncBackupsTruncated, syncBackupsShowVersions, syncBackupsBack, syncBackupsVersionsTitle, syncBackupsRestore
+    case syncBackupsRestoreTo, syncBackupsOlder, syncBackupsNewer, syncBackupsAdded, syncBackupsChanged
+    case syncBackupsRemoved, syncBackupsSame, syncBackupsNeedsTwo, syncBackupsSameNameSubtitle
+    case syncBackupsSourceMissing, syncBackupsFolderMissing
 }

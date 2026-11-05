@@ -1670,6 +1670,7 @@ GROUPS = [
 ("notifySleepTitle", "Mac uyumak üzere", "The Mac is about to sleep", "Mac-ul urmează să intre în repaus"),
 ("notifySleepBody", "Aktarımlar bitti; Mac %ld saniye sonra uyuyacak. Vazgeçmek için Descarcator'ı açın.", "The transfers finished; the Mac sleeps in %ld seconds. Open Descarcator to cancel.", "Transferurile s-au terminat; Mac-ul intră în repaus în %ld secunde. Deschideți Descarcator pentru a anula."),
 ("toastSleepFailed", "Mac uyutulamadı", "The Mac could not be put to sleep", "Mac-ul nu a putut fi pus în repaus"),
+]),
 ("Eşitleme yedeklerine göz atma (madde 104)", [
 ("syncBrowseBackups", "Yedeklere Göz At…", "Browse Backups…", "Răsfoiește copiile de rezervă…"),
 ("syncBackupsTitle", "Yedeklere Göz At", "Browse Backups", "Răsfoiește copiile de rezervă"),
