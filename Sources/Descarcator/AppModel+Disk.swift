@@ -555,6 +555,8 @@ extension AppModel {
         // Klasör eşitlemesinin çalışması (madde 99) çiftin klasörüne bağlıdır: başka klasöre taşınmaz, kaldırılır.
         transfer.status == .waitingForDisk && records[transfer.id]?.nameCheck == nil && records[transfer.id]?.rclone?.sync == nil
             && !movingTransfers.contains(transfer.id)
+            // Bir Metalink bağlantısının dosyası (madde 470) adresle yeniden eklenemez: aria2 belgeyi kendisi açardı.
+            && !(transfer.engine == .aria2 && RemoteMetalink.isMetalinkURL(records[transfer.id]?.source ?? ""))
     }
 
     func requestDownloadElsewhere(_ id: TransferID, to folder: URL) {

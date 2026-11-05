@@ -226,6 +226,9 @@
 "toastTorrentKeptBothMany" = "Torrents saved under a new name because the name was in use: %ld";
 "toastMetalinkKeptBoth" = "“%1$@” already existed in the folder; the Metalink download is saved as “%2$@”";
 "toastMetalinkKeptBothMany" = "Metalink items saved under a new name because the name was in use: %ld";
+"errorMetalinkRefused" = "“%1$@” was not added: Descarcator reads a Metalink document before adding it to check its folder names, and it can read only UTF-8 documents without a DTD that list at most %2$ld files.";
+"errorMetalinkDownload" = "The Metalink document “%1$@” could not be downloaded before adding it: %2$@";
+"errorMetalinkTooLarge" = "the document is larger than %@";
 "toastTorrentNameSkipped" = "“%@” already exists in the folder; the torrent was not added";
 "torrentReplaceTrashFailed" = "“%@” could not be moved to the Trash; the torrent was not added.";
 "moveDataTitle" = "Couldn't move the data";

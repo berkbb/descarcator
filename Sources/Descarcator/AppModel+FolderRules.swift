@@ -36,9 +36,10 @@ extension AppModel {
         let rules = settings.activeFolderRules
         guard !rules.isEmpty else { return nil }
         switch link.kind {
-        case .web:
+        case .web where metalink == nil:
             return DownloadFolderRules.nameInLink(link.text).flatMap { DownloadFolderRules.firstMatch(for: $0, in: rules) }
-        case .metalinkFile:
+        case .web, .metalinkFile:
+            // Adresi `.meta4` ile biten bağlantının belgesi uygulamaca indirildiyse (madde 470) onun dosyalarına bakılır.
             guard let data = metalink ?? (try? Self.readSmallFile(URL(fileURLWithPath: link.text))) else { return nil }
             let files = MetalinkFiles.parse(data).map { (name: $0.name, length: $0.length ?? 0) }
             return DownloadFolderRules.dominantMatch(files: files, in: rules)

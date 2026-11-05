@@ -1633,9 +1633,23 @@ final class AppModel {
         // kendi klasörünü alır. Torrentlerin klasörünü ad denetimi dosya listesiyle seçer (`followsFolderRules`).
         let rulesApply = followsRules && settings.folderRulesEnabled && !settings.folderRules.isEmpty
         var metalinks: [Int: Data] = [:]
+        // Adresi `.meta4` ya da `.metalink` ile biten web bağlantıları (madde 470): aria2 belgeyi kendisi açsaydı dosyalarını
+        // var olan klasöre yazabilirdi. Belgeyi uygulama indirir ve yerel Metalink gibi ekler; indirilemezse bağlantı eklenmez.
+        var remoteMetalinks = Set<Int>()
+        var fetchErrors: [Int: Error] = [:]
         var targets: [Int: (folder: URL, rule: DownloadFolderRule?)] = [:]
         for (index, link) in links.enumerated() where link.kind == .web || link.kind == .metalinkFile {
-            if link.kind == .metalinkFile { metalinks[index] = try? Self.readSmallFile(URL(fileURLWithPath: link.text)) }
+            if link.kind == .metalinkFile {
+                metalinks[index] = try? Self.readSmallFile(URL(fileURLWithPath: link.text))
+            } else if RemoteMetalink.isMetalinkURL(link.text) {
+                remoteMetalinks.insert(index)
+                do {
+                    metalinks[index] = try await RemoteMetalink.fetch(link.text, name: Self.metalinkDisplayName(link), proxy: engineProxy,
+                                                                      maxBytes: Self.maxMetadataFileBytes)
+                } catch {
+                    fetchErrors[index] = error
+                }
+            }
             let rule = rulesApply ? folderRule(for: link, metalink: metalinks[index]) : nil
             targets[index] = (rule?.folderURL ?? directory, rule)
         }
@@ -1666,8 +1680,24 @@ final class AppModel {
             if let rule { logFolderRuleApplied(id, rule) }
             if let wait = diskWait(for: folder) { markWaiting(id, wait) }
         }
+        // aria2 yalnızca tek tek çakışan dosyaları yeniden adlandırır: üst öğesi (klasör ya da dosya) klasörde kullanılan
+        // Metalink var olan klasöre yazıp içindekilerle karışırdı (madde 441). Üst öğe belgede boş bir adla değiştirilir;
+        // yazılamazsa belge eklenmez. Okuyucunun okumadığı belge aria2'ye verilmez (madde 471); aynı klasörde bitmemiş aria2
+        // indirmelerinin üst öğeleri de kullanılmış sayılır (madde 472).
+        func addMetalinkDocument(_ document: Data, link: ClassifiedLink, folder: URL, rule: DownloadFolderRule?, holds: Bool) async throws {
+            guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
+            let prepared = try MetalinkNames.prepare(document, name: Self.metalinkDisplayName(link), in: folder,
+                                                     excluding: (givenNames[folder.path] ?? []).union(unfinishedAria2TopLevels(in: folder)),
+                                                     portable: destinationFileSystem(of: folder).restrictsNames)
+            for gid in try await client.addMetalink(prepared.data, directory: folder, paused: holds) {
+                addAria2(gid, name: gid, source: link.text, checksum: nil, folder: folder, rule: rule)
+            }
+            givenNames[folder.path, default: []].formUnion(prepared.topLevels)
+            var announced = Set<String>()
+            metalinkKeptBoth += prepared.renames.filter { announced.insert($0.new).inserted }
+        }
         // FAT ve exFAT'e inecek bağlantıların sunucudaki adları (madde 201; HEAD, eklemeden önce, aynı anda birkaçı).
-        let serverNames = await serverFileNames(for: links.indices.filter { links[$0].kind == .web }
+        let serverNames = await serverFileNames(for: links.indices.filter { links[$0].kind == .web && !remoteMetalinks.contains($0) }
             .map { (links[$0].text, targets[$0]?.folder ?? directory) })
         for (index, link) in links.enumerated() {
             let folder = targets[index]?.folder ?? directory
@@ -1675,6 +1705,9 @@ final class AppModel {
             let holds = waits[waitKey(folder, .aria2)] == true || diskWait(for: folder) != nil
             do {
                 switch link.kind {
+                case .web where remoteMetalinks.contains(index):
+                    guard let data = metalinks[index] else { throw fetchErrors[index] ?? EngineError.invalidPath(link.text) }
+                    try await addMetalinkDocument(data, link: link, folder: folder, rule: rule, holds: holds)
                 case .web:
                     guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
                     let serverName = serverNames[link.text]
@@ -1688,25 +1721,8 @@ final class AppModel {
                     }
                     addAria2(gid, name: output ?? original, source: link.text, checksum: checksum, folder: folder, rule: rule)
                 case .metalinkFile:
-                    guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
-                    var data = try metalinks[index] ?? Self.readSmallFile(URL(fileURLWithPath: link.text))
-                    // aria2 yalnızca tek tek çakışan dosyaları yeniden adlandırır: üst öğesi (klasör ya da dosya) klasörde
-                    // kullanılan Metalink var olan klasöre yazıp içindekilerle karışırdı (madde 441). Üst öğe belgede boş
-                    // bir adla değiştirilir; yazılamazsa belge eklenmez. Okuyucunun okumadığı belge eskisi gibi verilir.
-                    let names = MetalinkFiles.parse(data).map(\.name)
-                    let renames = MetalinkNames.plan(names: names, in: folder, excluding: givenNames[folder.path] ?? [],
-                                                     portable: destinationFileSystem(of: folder).restrictsNames)
-                    if let first = renames.first {
-                        guard let rewritten = MetalinkNames.rewrite(data, renames: renames) else { throw RemoteFileError.exists(first.old) }
-                        data = rewritten
-                    }
-                    for gid in try await client.addMetalink(data, directory: folder, paused: holds) {
-                        addAria2(gid, name: gid, source: link.text, checksum: nil, folder: folder, rule: rule)
-                    }
-                    let given = Dictionary(renames.map { ($0.old, $0.new) }, uniquingKeysWith: { first, _ in first })
-                    givenNames[folder.path, default: []].formUnion(MetalinkNames.topLevels(of: names).map { given[$0] ?? $0 })
-                    var announced = Set<String>()
-                    metalinkKeptBoth += renames.filter { announced.insert($0.new).inserted }
+                    let data = try metalinks[index] ?? Self.readSmallFile(URL(fileURLWithPath: link.text))
+                    try await addMetalinkDocument(data, link: link, folder: folder, rule: rule, holds: holds)
                 case .magnet, .torrentURL, .torrentFile:
                     // Hazırlık klasörüyle eklenir, adları klasörde denetlenir; ad kullanılıyorsa "ikisini de tut" uygulanır
                     // ve söylenir. "Eklenen torrentleri hemen başlat" kapalıysa duraklatılmış kalır (klasör izni gelince de).
@@ -1769,6 +1785,17 @@ final class AppModel {
         saveRecords(force: true)
         await refresh()
         return AddSummary(added: added, duplicates: duplicates, failed: failed)
+    }
+
+    /// Metalink'in iletilerdeki adı: dosyanın ya da adresin son bileşeni.
+    static func metalinkDisplayName(_ link: ClassifiedLink) -> String {
+        link.kind == .metalinkFile ? (link.text as NSString).lastPathComponent : Aria2Mapper.nameFromURI(link.text) ?? link.text
+    }
+
+    /// Klasördeki bitmemiş aria2 indirmelerinin üst öğe adları (madde 472): sıradaki bir Metalink'in klasörü diskte henüz yoktur.
+    func unfinishedAria2TopLevels(in folder: URL) -> Set<String> {
+        MetalinkNames.topLevels(ofPaths: transfers.filter { $0.engine == .aria2 && !$0.status.isDone && !removedTransfers.contains($0.id) }
+            .compactMap { $0.localPath?.path }, in: folder)
     }
 
     /// Bağlantının motoru (desteklenmeyen bağlantılarda nil).
@@ -2016,8 +2043,11 @@ final class AppModel {
     /// baştan yazardı (1.37.0'da ölçüldü); uymayan dosya önce Çöp Sepeti'ne taşınır, taşınamazsa yeniden denenmez.
     func retryAria2(_ transfer: Transfer) async throws {
         guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
+        // Metalink bağlantısı (madde 470) yeniden eklenmez: aria2 belgeyi açıp var olan klasöre yazabilirdi.
         guard let source = records[transfer.id]?.source ?? transfer.source,
-              let link = LinkClassifier.classify(source), link.kind == .web else { throw RPCError.invalidResponse }
+              let link = LinkClassifier.classify(source), link.kind == .web, !RemoteMetalink.isMetalinkURL(source) else {
+            throw RPCError.invalidResponse
+        }
         let directory = transfer.directory ?? settings.downloadDirectory
         let trashed = try trashChecksumMismatch(transfer, directory: directory)
         try? await client.remove(transfer.id.native)

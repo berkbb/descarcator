@@ -847,6 +847,12 @@ final class AppSettings {
         case RemoteFileError.invalidName: t(.errorRemoteInvalidName)
         case RemoteFileError.controlCharacters: t(.errorRemoteNameControl)
         case ChecksumRetryError.notMovedToTrash(let name): t(.checksumRetryTrashFailed, OpenSafety.visibleName(name))
+        case MetalinkAddError.refused(let name): t(.errorMetalinkRefused, OpenSafety.visibleName(name), MetalinkDocument.maxFiles)
+        case MetalinkAddError.httpStatus(let name, let status): t(.errorMetalinkDownload, OpenSafety.visibleName(name), "HTTP \(status)")
+        case MetalinkAddError.tooLarge(let name, let limit):
+            t(.errorMetalinkDownload, OpenSafety.visibleName(name), t(.errorMetalinkTooLarge, bytes(Int64(limit))))
+        case MetalinkAddError.unreachable(let name, let message):
+            t(.errorMetalinkDownload, OpenSafety.visibleName(name), OpenSafety.visibleName(message))
         case RcloneConfigError.encryptionFailed(let message):
             message.isEmpty ? t(.errorRcloneEncryption) : t(.errorRcloneEncryption) + "\n" + OpenSafety.visibleName(message)
         default: OpenSafety.visibleName(error.localizedDescription)

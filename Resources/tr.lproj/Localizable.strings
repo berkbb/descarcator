@@ -226,6 +226,9 @@
 "toastTorrentKeptBothMany" = "Adı kullanıldığı için yeni adla kaydedilen torrent: %ld";
 "toastMetalinkKeptBoth" = "“%1$@” klasörde zaten vardı; Metalink indirmesi “%2$@” adıyla kaydediliyor";
 "toastMetalinkKeptBothMany" = "Adı kullanıldığı için yeni adla kaydedilen Metalink öğesi: %ld";
+"errorMetalinkRefused" = "“%1$@” eklenmedi: Descarcator klasör adlarını denetlemek için Metalink belgesini eklemeden önce okur ve yalnızca DTD içermeyen, UTF-8 ve en çok %2$ld dosya listeleyen belgeleri okuyabilir.";
+"errorMetalinkDownload" = "“%1$@” Metalink belgesi eklenmeden önce indirilemedi: %2$@";
+"errorMetalinkTooLarge" = "belge %@ sınırından büyük";
 "toastTorrentNameSkipped" = "“%@” klasörde zaten var; torrent eklenmedi";
 "torrentReplaceTrashFailed" = "“%@” Çöp Sepeti'ne taşınamadı; torrent eklenmedi.";
 "moveDataTitle" = "Veriler taşınamadı";

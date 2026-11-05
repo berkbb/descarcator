@@ -126,11 +126,12 @@ public enum LKey: String, CaseIterable, Sendable {
     case addTorrentNameInUse, addTorrentNameInUseFiles, addTorrentKeepBoth, addTorrentNameSkip, addTorrentUseExisting
     case addTorrentMagnetNameLabel, torrentNameKeepBothShort, torrentNameSkipShort, torrentNameUseExistingShort
     case toastTorrentKeptBoth, toastTorrentKeptBothMany, toastMetalinkKeptBoth, toastMetalinkKeptBothMany
-    case toastTorrentNameSkipped, torrentReplaceTrashFailed, moveDataTitle, moveDataConflictTitle
-    case moveDataConflictMessage, moveDataReplaceTitle, moveDataReplaceMessage, moveDataTrashFailed
-    case moveDataWaitingForAccess, moveDataNotOwned, moveDataTimedOut, moveDataIncompleteFailed
-    case settingsAddingTorrents, settingsStartAdded, settingsShowAddWindow, settingsShowAddWindowNote
-    case settingsIncompleteFolder, settingsIncompleteFolderNote, settingsIncompleteFolderPath
+    case errorMetalinkRefused, errorMetalinkDownload, errorMetalinkTooLarge, toastTorrentNameSkipped
+    case torrentReplaceTrashFailed, moveDataTitle, moveDataConflictTitle, moveDataConflictMessage
+    case moveDataReplaceTitle, moveDataReplaceMessage, moveDataTrashFailed, moveDataWaitingForAccess, moveDataNotOwned
+    case moveDataTimedOut, moveDataIncompleteFailed, settingsAddingTorrents, settingsStartAdded, settingsShowAddWindow
+    case settingsShowAddWindowNote, settingsIncompleteFolder, settingsIncompleteFolderNote
+    case settingsIncompleteFolderPath
     // Torrent oluşturma
     case menuCreateTorrent, createTorrentTitle, createTorrentSubtitle, createTorrentSource, createTorrentNoSource
     case createTorrentTrackers, createTorrentTrackersNote, createTorrentComment, createTorrentPrivate
