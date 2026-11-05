@@ -10,7 +10,7 @@ extension AppModelTests {
     /// Düğmesiz bir bildiri sorunun yerine geçmez, ondan sonra gösterilir; sıradakinin tam aynısı eklenmez; aynı metinli
     /// iki soru (iki ayrı aktarımın) ikisi de sorulur; her düğmenin işi bir kez çalışır.
     @Test func alertsWaitTheirTurnAndExactDuplicatesAreDropped() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -51,7 +51,7 @@ extension AppModelTests {
     /// Arka arkaya iki klasör yüklemesinin iCloud soruları (madde 449) sırayla sorulur; her yanıt yalnızca kendi aktarımına
     /// gider: ilk yanıttan sonra ikinci aktarım hâlâ duraklatılmış, kendi sorusunu bekler.
     @Test func twoICloudQuestionsAreAskedInTurnAndEachAnswerReachesItsTransfer() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings

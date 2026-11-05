@@ -204,6 +204,6 @@ import Testing
         trashSecond()
         #expect(await setup.waitUntil { model.records[second.id] == nil })
         #expect(setup.trashed.map(\.path) == [real.path])
-        #expect(model.toast?.message == setup.settings.t(.toastTrashFailed, 1))
+        #expect(model.shownToasts.last == setup.settings.t(.toastTrashFailed, 1))
     }
 }

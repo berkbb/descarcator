@@ -22,7 +22,7 @@ struct SyncBackupsAppTests {
     }
 
     @Test func restoreIntoAnOccupiedPlaceFollowsTheSameNameAnswerAndNeverOverwrites() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let trash = AppModelTests.FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))

@@ -53,7 +53,7 @@ import Testing
 
     @Test(.enabled(if: allEnginesAvailable))
     func alternativeSpeedReachesEveryEngineAndSurvivesRestarts() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -106,7 +106,7 @@ import Testing
     /// Zamanlama kipi başlangıçta açar, bitişte kapatır; arada kullanıcının seçimi bir sonraki sınıra kadar kalır. Uykuda
     /// geçilen bir sınır uyanınca, geri alınan saat saat değişikliği bildirimiyle hemen uygulanır.
     @Test func scheduleSwitchesAtItsBoundariesAndAfterSleepOrClockChanges() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings

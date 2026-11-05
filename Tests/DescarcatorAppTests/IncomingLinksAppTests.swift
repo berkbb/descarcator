@@ -395,7 +395,7 @@ extension TransferActionsAppTests {
     /// sayfası açılır. Onaydan önce hiçbir şey eklenmez ya da başlatılmaz ve sunucuya tek bir istek gitmez (sayfa dolu dururken
     /// de); sayfanın kendi ekleme yoluyla onaylanınca iki bağlantı aria2 ile iner ve karantinaya alınır.
     @Test func linksFromOtherAppsWaitForTheLaunchAndAreAddedOnlyWhenConfirmed() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -454,7 +454,7 @@ extension TransferActionsAppTests {
     /// ekleme yoluyla onaylanınca indirilir. Pencereye bırakılan bağlantı, aynı yoldan gelen magnet ve yerel .torrent (ekleme
     /// penceresi kapalı) eskisi gibi hemen eklenir.
     @Test func addressesOpenedByNameWaitForTheLaunchAndAreAddedOnlyWhenConfirmed() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -539,7 +539,7 @@ extension TransferActionsAppTests {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runReceivedLinksSheet(language: language) }
             exit(code)
         }
@@ -551,7 +551,7 @@ extension TransferActionsAppTests {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runBrowserExtensionSettings(language: language) }
             exit(code)
         }

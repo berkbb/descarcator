@@ -11,7 +11,7 @@ extension TransferActionsAppTests {
     /// penceresi açıkken pencereye; kapalıyken Transmission'a, "Çöp Sepeti'ne taşı" seçeneğiyle), başka dosyalar reddedilir
     /// ve bir hata iletisi döner.
     @Test func finderServiceAddsOnlyTorrentFiles() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings

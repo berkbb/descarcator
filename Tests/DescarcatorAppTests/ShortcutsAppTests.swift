@@ -31,7 +31,7 @@ extension TransferActionsAppTests {
     /// yerel yolları reddeder, yanıtında kimlik bilgisini söylemez. Magnet bağlantıları "ekleme penceresi" açıkken
     /// pencereye gider (Finder'dan açılmış gibi), kapalıyken Transmission'a eklenir; ikinci kez eklenen "zaten listede"dir.
     @Test func addLinkShortcutUsesTheAppsAddPath() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -123,7 +123,7 @@ extension TransferActionsAppTests {
     /// Tümünü Duraklat ve Tümünü Sürdür, üç motorda: aria2 indirmesi, Transmission indirmesi ve gönderimi, rclone indirmesi.
     /// Eylemler arka planda çalışır (uygulamayı öne getirmez) ve Aktarımlar menüsünün işini yapar; motorlar çalışmıyorsa söyler.
     @Test func pauseAndResumeAllShortcutsReachEveryEngine() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let settings = fixture.settings
         settings.downloadLimitKB = 100

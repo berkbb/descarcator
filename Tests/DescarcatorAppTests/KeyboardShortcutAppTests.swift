@@ -38,7 +38,7 @@ import Testing
     /// `keyboardShortcut(_:_:)` gerçek bir menüde: varsayılan, değiştirilen ve ⌫'li kısayol menü öğesinin tuşu olur.
     @Test func menuItemsTakeTheEffectiveShortcut() async {
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) {
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runShortcutMenu() }
             exit(code)
         }
@@ -50,7 +50,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 90) { _exit(97) }
+            ChildWatchdog.arm(90)
             let code = await MainActor.run { WindowLayoutHarness.runShortcutSettings(language: language, widths: [520, 600]) }
             exit(code)
         }

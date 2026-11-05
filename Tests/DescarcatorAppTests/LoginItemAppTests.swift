@@ -10,7 +10,7 @@ import Testing
 extension AppModelTests {
     /// Oturum açınca başlatma: gerçek durum gösterilir; onay gerekirse Giriş Öğeleri ayarı önerilir; hata söylenir.
     @Test func startAtLoginReportsTheRealStatus() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let item = FakeLoginItem()

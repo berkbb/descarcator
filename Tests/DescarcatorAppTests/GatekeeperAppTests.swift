@@ -111,11 +111,11 @@ import Testing
                 ? settings.t(.openAfterRiskyGatekeeperOff, "kur.command") : settings.t(.openAfterRisky, "kur.command")
             let openedScript = await model.openAfterDownload(script)
             #expect(!openedScript)
-            #expect(model.toast?.message == expected)
+            #expect(model.shownToasts.last == expected)
             #expect(model.toast?.revealURL == script)
-            model.toast = nil
+            model.toast = nil; model.shownToasts.removeAll()
             await model.handleNotificationTap(.button(.open, risky.id))
-            #expect(model.toast?.message == expected)
+            #expect(model.shownToasts.last == expected)
             #expect(model.toast?.revealURL == script.standardizedFileURL)
             #expect(seams.opened.count == 2 && seams.reads == 1)
             // Uyarı Ayarlar'daki notun aynısıdır; sistem ayarını değiştirmeyi önermez.
@@ -135,7 +135,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runGatekeeperNote(language: language, widths: [460, 520, 600]) }
             exit(code)
         }

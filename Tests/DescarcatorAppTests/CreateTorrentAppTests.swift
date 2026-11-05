@@ -17,7 +17,7 @@ struct CreateTorrentAppTests {
     /// Klasörden torrent: kaydedilir, eski dosya Çöp Sepeti'ne gider, Transmission klasöre izinle yeniden başlar, veri
     /// doğrulanır ve torrent gönderilir; kullanıcının dosyaları karantinaya alınmaz ve hazırlık klasörü boş kalır.
     @Test func createdTorrentIsSavedAndSeededAfterVerification() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let trash = AppModelTests.FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
@@ -70,7 +70,7 @@ struct CreateTorrentAppTests {
     /// hemen önce değişti): doğrulama eksik çıkar, torrent hiç başlamadan listeden kaldırılır ve Transmission'ın ".part"
     /// eklediği dosya adına ve içeriğine geri döner. Özel torrent izleyicisiz oluşturulamaz.
     @Test func changedDataIsNeverSeeded() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -108,7 +108,7 @@ struct CreateTorrentAppTests {
 
     /// Araç bulunamazsa (özel Transmission yolunun yanında yok, paket eksik) pencere açık kalır ve bunu söyler.
     @Test func missingToolIsReported() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let lonely = fixture.root.appendingPathComponent("tek/transmission-daemon")
@@ -126,7 +126,7 @@ struct CreateTorrentAppTests {
     /// dosyanın atlandığını söyler. Kaynağın kendisi bir FIFO ise baştan reddedilir. Madde 90: Transmission'ın kum
     /// havuzu açıkken kişisel bir dosyanın ikinci adını taşıyan klasörden torrent oluşturulmaz.
     @Test func specialFilesAreSkippedAndPersonalLinksRefused() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let home = fixture.root.appendingPathComponent("home", isDirectory: true)
@@ -146,7 +146,7 @@ struct CreateTorrentAppTests {
         #expect(await model.createTorrent(saveTo: target))
         #expect(Date().timeIntervalSince(started) < 30)
         #expect(model.alert == nil, "\(model.alert?.message ?? "")")
-        #expect(model.toast?.message == fixture.settings.t(.createTorrentDoneSkipped, "Kanallar.torrent", 2))
+        #expect(model.shownToasts.last == fixture.settings.t(.createTorrentDoneSkipped, "Kanallar.torrent", 2))
         #expect(try TorrentMetainfo.parse(Data(contentsOf: target)).files.map(\.path) == ["Kanallar/1.bin"])
 
         model.beginCreateTorrent(source: source.appendingPathComponent("kanal"))

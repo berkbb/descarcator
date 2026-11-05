@@ -30,7 +30,7 @@ import Testing
     /// FAT32 klasörüne eklenen torrentte 4 GiB'tan büyük dosya seçilmemiş eklenir; tek dosyalık 5 GiB'lık torrent hiç
     /// eklenemez. Klasör APFS bir diske değişince sınır kalkar.
     @Test func filesOver4GiBAreLeftOutOnFat32() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let probe = FakeDiskProbe()
@@ -64,10 +64,10 @@ import Testing
     /// Gerçek exFAT disk görüntüsü: adı ":" içeren bağlantı aria2 ile uygun, boş bir adla ("a_b 2.txt") iner; aynı adlı var
     /// olan dosyaya dokunulmaz ve diskte ":" içeren hiçbir öğe oluşmaz.
     @Test func aColonNameLandsWithASafeFreeNameOnExfat() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let disk = try await AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), fileSystem: "ExFAT")
-        defer { disk.cleanUp() }
+        defer { await disk.cleanUp() }
         let model = fixture.model
         await model.launch()
         let www = fixture.root.appendingPathComponent("www", isDirectory: true)
@@ -92,18 +92,18 @@ import Testing
         #expect(try Data(contentsOf: existing) == Data("var olan".utf8))
         #expect(model.transfers.first?.localPath?.lastPathComponent == "a_b 2.txt")
         await fixture.shutdown()
-        disk.cleanUp()
-        #expect(!AppTestDiskImage.attachedTestImages().contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
+        await disk.cleanUp()
+        #expect(!(await AppTestDiskImage.attachedTestImages()).contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
     }
 
     /// Madde 200: gerçek exFAT disk görüntüsü ve yerel gönderen. "a:b" torrentinin içindeki "c?.txt" ve "d:e/f*.txt" hazırlık
     /// klasöründe yeniden adlandırılır ve "a_b/c_.txt", "a_b/d_e/f_.txt" olarak iner; klasördeki aynı adlı "c_.txt"e
     /// dokunulmaz, diskte uygun olmayan adlı hiçbir öğe oluşmaz.
     @Test func namesInsideATorrentFolderLandPortableOnExfat() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let disk = try await AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), fileSystem: "ExFAT")
-        defer { disk.cleanUp() }
+        defer { await disk.cleanUp() }
         let model = fixture.model
         try bindAppTransmissionToLoopback(fixture)
         await model.launch()
@@ -123,7 +123,7 @@ import Testing
         try seeder.introduce(hash, to: model)
 
         #expect(await model.add([ClassifiedLink(text: file.path, kind: .torrentFile, line: 1)], directory: target).isEmpty)
-        #expect(model.toast?.message == fixture.settings.t(.toastDiskRenamedMany, 4), "üst klasör, iki dosya ve bir klasör")
+        #expect(model.shownToasts.last == fixture.settings.t(.toastDiskRenamedMany, 4), "üst klasör, iki dosya ve bir klasör")
         let id = TransferID(engine: .transmission, native: hash)
         #expect(await waitUntil(model, timeout: 60) { model.transfer(id)?.status == .seeding })
         let folder = target.appendingPathComponent("a_b", isDirectory: true)
@@ -134,17 +134,17 @@ import Testing
         #expect(items == ["a_b", "a_b/c_.txt", "a_b/d_e", "a_b/d_e/f_.txt", "c_.txt"], "\(items)")
         #expect(try Data(contentsOf: existing) == Data("var olan".utf8))
         await fixture.shutdown()
-        disk.cleanUp()
-        #expect(!AppTestDiskImage.attachedTestImages().contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
+        await disk.cleanUp()
+        #expect(!(await AppTestDiskImage.attachedTestImages()).contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
     }
 
     /// Madde 201: sunucu adı `Content-Disposition` ile "c:d?.txt" olarak veriyor. exFAT diske eklemeden önce HEAD isteği
     /// gönderilir ve aria2 dosyayı `out` ile "c_d_.txt" olarak indirir.
     @Test func aContentDispositionNameLandsPortableOnExfat() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let disk = try await AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), fileSystem: "ExFAT")
-        defer { disk.cleanUp() }
+        defer { await disk.cleanUp() }
         let model = fixture.model
         await model.launch()
         let payload = Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ 1) })
@@ -157,14 +157,14 @@ import Testing
 
         let link = try #require(LinkClassifier.classify(server.url("dl?id=7")))
         #expect(await model.add([link], directory: target).isEmpty)
-        #expect(model.toast?.message == fixture.settings.t(.toastDiskRenamed, "c:d?.txt", "c_d_.txt"))
+        #expect(model.shownToasts.last == fixture.settings.t(.toastDiskRenamed, "c:d?.txt", "c_d_.txt"))
         #expect(await waitUntil(model, timeout: 40) { model.transfers.first?.status == .completed })
         let names = try FileManager.default.contentsOfDirectory(atPath: target.path).filter { !$0.hasPrefix("._") }.sorted()
         #expect(names == ["c_d_.txt"], "\(names)")
         #expect(try Data(contentsOf: target.appendingPathComponent("c_d_.txt")) == payload)
         await fixture.shutdown()
-        disk.cleanUp()
-        #expect(!AppTestDiskImage.attachedTestImages().contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
+        await disk.cleanUp()
+        #expect(!(await AppTestDiskImage.attachedTestImages()).contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
     }
 
     /// Madde 202: gerçek FAT32 disk görüntüsü ve doğrudan eklenen .torrent dosyaları (magnet ve izleme klasörü torrentleri dosya
@@ -172,11 +172,11 @@ import Testing
     /// 5 GiB'lık dosyası hazırlık klasöründeyken seçimden çıkarılır ve söylenir; tek dosyalık 5 GiB'lık torrent başlamaz:
     /// Transmission'dan kaldırılır, kaydı notuyla durdurulmuş kalır (yenilemeden sonra da), diske hiçbir şey yazılmaz.
     @Test func torrentsOver4GiBAreDeselectedOrStoppedOnFat32() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let disk = try await AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), megabytes: 40,
                                         fileSystem: "MS-DOS FAT32", prefix: "DescFAT")
-        defer { disk.cleanUp() }
+        defer { await disk.cleanUp() }
         let model = fixture.model
         fixture.settings.trashAddedTorrentFiles = false
         var toasts: [String] = []
@@ -214,19 +214,19 @@ import Testing
             .filter { !($0 as NSString).lastPathComponent.hasPrefix("._") }
         #expect(!items.contains("tek.iso") && !items.contains("Arsiv/film.mkv"), "\(items)")
         await fixture.shutdown()
-        disk.cleanUp()
-        #expect(!AppTestDiskImage.attachedTestImages().contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
+        await disk.cleanUp()
+        #expect(!(await AppTestDiskImage.attachedTestImages()).contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
     }
 
     /// Madde 202: sunucu 5 GiB bildiriyor (gövde yalnızca 256 KiB, bağlantı açık kalır). FAT32 diskteki klasöre eklenen bağlantı
     /// 4 GiB'a kadar yazmaz: boyut görülür görülmez aria2'den kaldırılır, yarım dosyası (ve varsa `.aria2` dosyası) Çöp
     /// Sepeti'ne (testin klasörüne) taşınır, kayıt notuyla hatalıdır ve klasörde hiçbir dosya kalmaz.
     @Test func aLinkOver4GiBStopsAtOnceOnFat32() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let disk = try await AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), megabytes: 40,
                                         fileSystem: "MS-DOS FAT32", prefix: "DescFAT")
-        defer { disk.cleanUp() }
+        defer { await disk.cleanUp() }
         let model = fixture.model
         let trash = fixture.root.appendingPathComponent("trash", isDirectory: true)
         try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
@@ -267,8 +267,8 @@ import Testing
         await model.refresh()
         #expect(model.transfer(transfer.id)?.status == .failed && model.transfer(transfer.id)?.noteKey == .tooLargeForFat)
         await fixture.shutdown()
-        disk.cleanUp()
-        #expect(!AppTestDiskImage.attachedTestImages().contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
+        await disk.cleanUp()
+        #expect(!(await AppTestDiskImage.attachedTestImages()).contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
     }
 }
 
@@ -282,7 +282,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runFatNoteSheet(language: language) }
             exit(code)
         }

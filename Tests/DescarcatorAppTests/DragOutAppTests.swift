@@ -17,7 +17,7 @@ extension AppModelTests {
     }
 
     @Test func aFileDroppedIntoAnotherAppIsHandedOverOnlyWhenCompleteAndFoldersAreRefused() async throws {
-        let fixture = try Fixture(appLog: AppLog(directory: nil))
+        let fixture = try await Fixture(appLog: AppLog(directory: nil))
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings

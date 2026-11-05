@@ -12,7 +12,7 @@ import Testing
     @MainActor final class Revealed { var urls: [URL] = [] }
 
     @Test func aSeedingTorrentWhoseDataIsInTheTrashStopsAndAMissingOneStillFails() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let probe = FakeDiskProbe()
         let disk = fixture.root.appendingPathComponent("FakeUSB", isDirectory: true)

@@ -260,7 +260,7 @@ final class ArchiveLookupStub: ArchiveAppLookup {
         #expect(call.quarantined.first == true, "zip karantinaya alındıktan sonra verildi")
         // Riskli ad (gerçek uzantısını gizleyen karakter) verilmez, Finder'da gösterilmek üzere söylenir; dosyası olmayan
         // arşiv de söylenir (son kısa bildirim riskli adınki).
-        #expect(model.toast?.message == settings.t(.openAfterRisky, OpenSafety.visibleName(fixture.deceptive.name)))
+        #expect(model.shownToasts.last == settings.t(.openAfterRisky, OpenSafety.visibleName(fixture.deceptive.name)))
         #expect(model.toast?.revealURL == fixture.url(fixture.deceptive))
         // Arşivlere dokunulmadı.
         for transfer in [fixture.zip, fixture.tarball, fixture.sevenZip] {
@@ -295,12 +295,12 @@ final class ArchiveLookupStub: ArchiveAppLookup {
         let goneAction = try #require(model.archiveActions(for: [fixture.gone.id]).first)
         await model.performArchiveAction(goneAction)
         #expect(recorder.calls.isEmpty)
-        #expect(model.toast?.message == settings.t(.toastItemMissing, "silindi.zip"))
+        #expect(model.shownToasts.last == settings.t(.toastItemMissing, "silindi.zip"))
         // Menü açıkken dosya taşındı.
         let moving = try #require(model.archiveActions(for: [fixture.sevenZip.id]).first)
         try FileManager.default.moveItem(at: fixture.url(fixture.sevenZip), to: fixture.root.appendingPathComponent("yedek.7z"))
         await model.performArchiveAction(moving)
-        #expect(recorder.calls.isEmpty && model.toast?.message == settings.t(.toastItemMissing, "yedek.7z"))
+        #expect(recorder.calls.isEmpty && model.shownToasts.last == settings.t(.toastItemMissing, "yedek.7z"))
     }
 
     @Test(arguments: ["tr", "en", "ro"])
@@ -315,10 +315,10 @@ final class ArchiveLookupStub: ArchiveAppLookup {
         model.injectForPreview(fixture.transfers)
         let actions = model.archiveActions(for: [fixture.zip.id])
         await model.performArchiveAction(try #require(actions.first { $0.kind == .extractHere }))
-        #expect(model.toast?.message == settings.t(.toastArchiveServiceFailed, "Arhivar"))
-        #expect(model.toast?.message.components(separatedBy: "Arhivar").count == 3, "uygulama adı iki yerde")
+        #expect(model.shownToasts.last == settings.t(.toastArchiveServiceFailed, "Arhivar"))
+        #expect(model.shownToasts.last?.components(separatedBy: "Arhivar").count == 3, "uygulama adı iki yerde")
         await model.performArchiveAction(try #require(actions.first { $0.kind == .open }))
-        #expect(model.toast?.message == settings.t(.toastArchiveAppFailed, "Arhivar"))
+        #expect(model.shownToasts.last == settings.t(.toastArchiveAppFailed, "Arhivar"))
         #expect(model.appLog.entries.filter { $0.level == .warning && $0.message.hasPrefix("Archives handed over") }.count == 2)
     }
 
@@ -594,7 +594,7 @@ final class ArchiveLookupStub: ArchiveAppLookup {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runFinishActions(language: language, widths: [460, 520, 600]) }
             exit(code)
         }
@@ -627,7 +627,7 @@ extension AppModelTests {
     /// verilir (kayıt edilir, hiçbir uygulama açılmaz); sonraki yenilemelerde ve yeniden açılışta bir daha verilmez; arşivin
     /// baytları değişmez. Aynı oturumda inen disk görüntüsü verilmez.
     @Test func aRealDownloadIsExtractedOnceAlsoAcrossRelaunch() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         fixture.settings.extractArchivesWhenDone = true
@@ -662,7 +662,7 @@ extension AppModelTests {
         await model.prepareForTermination()
 
         // Yeniden açılış: kayıt bitmiş, çıkarma kararı kayıtla saklanmış; bir daha verilmez.
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         let second = reopened.model
         let again = ArchiveHandoffRecorder()

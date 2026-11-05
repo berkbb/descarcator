@@ -43,7 +43,7 @@ extension TransferActionsAppTests {
     /// sayfanın Buraya Yükle'si öğeleri `requestUpload` ile seçilen klasöre bayt bayt yükler. Kenar çubuğundaki bağlantıya
     /// bırakılan dosya bağlantının açık klasörüne gider ve aynı adlı öğe varsa sorulur (varsayılan "ikisini de tut").
     @Test func uploadServiceAndSidebarDropGoThroughRequestUpload() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -110,7 +110,7 @@ extension TransferActionsAppTests {
     /// ayrımsız tek bir bağlantıya uyar); aynı adlı öğe varsa üzerine yazmaz, ana penceredeki sayfa sorar; bağlantı yoksa
     /// "Descarcator ile Yükle" sayfası açılır; dosya yoksa ya da klasör açılamazsa hata söylenir.
     @Test func uploadFilesShortcutUploadsAndAsksOnSameName() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -179,7 +179,7 @@ extension TransferActionsAppTests {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runUploadTarget(language: language) }
             exit(code)
         }

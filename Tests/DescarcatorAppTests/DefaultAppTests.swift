@@ -85,7 +85,7 @@ extension AppModelTests {
     /// Varsayılan Yap: her tür ve magnet: sahteye gider; biri başarısız olunca ötekiler yine ayarlanır ve uyarı hangisinin
     /// ayarlanamadığını söyler; hepsi başarısızsa yalnızca hata gösterilir.
     @Test func makeDefaultSetsEveryTypeAndTheMagnetSchemeAndReportsPartialFailures() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         // Modelin kendi varsayılanı gerçek çağrıları test sürecinde reddeder; hemen sahteyle değiştirilir.
@@ -99,7 +99,7 @@ extension AppModelTests {
         #expect(fake.types.contains("org.bittorrent.torrent") && fake.types.contains("org.metalinker.metalink"))
         #expect(fake.schemes == ["magnet"])
         #expect(fake.appURLs.allSatisfy { $0 == Bundle.main.bundleURL })
-        #expect(model.alert == nil && model.toast?.message == model.settings.t(.toastDefaultApp))
+        #expect(model.alert == nil && model.shownToasts.last == model.settings.t(.toastDefaultApp))
 
         // Metalink başarısız: torrent ve magnet: yine ayarlanır, uyarı .metalink'i adlandırır.
         fake.reset()
@@ -175,7 +175,7 @@ final class FakeDefaultApp: DefaultAppControl {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runDefaultAppRow(language: language, widths: [520, 600]) }
             exit(code)
         }

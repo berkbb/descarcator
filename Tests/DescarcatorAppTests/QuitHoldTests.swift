@@ -205,7 +205,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runQuitHoldHUD(language: language) }
             exit(code)
         }
@@ -219,7 +219,7 @@ import Testing
 @Suite struct QuitHoldEventQueueTests {
     @Test func postedKeyEventsDriveTheInstalledMonitor() async {
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) {
-            DispatchQueue.global().asyncAfter(deadline: .now() + 30) { _exit(97) }
+            ChildWatchdog.arm(30)
             let code = await MainActor.run { QuitHoldEventQueueTests.run() }
             exit(code)
         }

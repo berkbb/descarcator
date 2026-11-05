@@ -34,7 +34,7 @@ extension AppModelTests {
     }
 
     @Test func successfulSyncRunsPruneOldBackupsByTheRule() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let trash = FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
@@ -96,7 +96,7 @@ extension AppModelTests {
     }
 
     @Test func serverVersionsArePrunedOnlyWithConsentAndNeverOnThisMac() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         fixture.settings.keepRemoteVersions = true
         fixture.settings.retentionRule = RetentionRule(keepLast: 2)
@@ -159,7 +159,7 @@ extension AppModelTests {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runRetentionSettings(language: language, widths: [520, 600, 760]) }
             exit(code)
         }

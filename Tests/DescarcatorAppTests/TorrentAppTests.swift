@@ -43,7 +43,7 @@ struct TorrentAppTests {
     /// Diskte verisi olan iki dosyalı torrent: Ayrıntılar açıkken dosyalar okunur, bir dosyanın seçimi kaldırılır ve
     /// önceliği değişir (daemon'dan geri okunur); son seçili dosyanın seçimi kaldırılamaz.
     @Test func inspectorReadsFilesAndChangesTheSelection() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -115,7 +115,7 @@ struct TorrentAppTests {
     /// klasör seçilir (Transmission boşta: izinle hemen yeniden başlatılır), bir dosyanın seçimi kaldırılır, öbürünün
     /// önceliği yükseltilir. Torrent duraklatılmış eklenir, seçim yazılır, sonra başlar ve diskteki seçili dosyayı gönderir.
     @Test func addWindowAddsPausedChoosesFilesThenStarts() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -159,7 +159,7 @@ struct TorrentAppTests {
     /// "klasör izni bekleniyor" der. Motor boşalınca izinle yeniden başlatılır: "Hemen başlat" seçili olan başlar, seçili
     /// olmayan duraklatılmış kalır. Ayarlar'da "hemen başlat" kapalıysa Bağlantı Ekle'den gelen torrent de duraklatılmış eklenir.
     @Test func addWindowCooperatesWithTheSandboxGrantFlow() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -221,7 +221,7 @@ struct TorrentAppTests {
     /// "alt/._ic.command" karantinaya alınır. FileManager bu adları klasör listelerinde göstermez (ölçülen neden; karantina
     /// yürüyüşü artık `readdir` kullanır). İşaret özniteliğin kendisiyle okunur; veriler bayt bayt karşılaştırılır.
     @Test func dotUnderscoreFilesOfADownloadedTorrentFolderAreQuarantined() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         try bindAppTransmissionToLoopback(fixture)

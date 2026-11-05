@@ -237,7 +237,7 @@ import UniformTypeIdentifiers
             #expect(url?.standardizedFileURL == expected, "\(transfer.name)")
         }
         // Silinen dosya sürüklenirken de söylenir.
-        #expect(model.toast?.message == settings.t(.toastItemMissing, "sters.iso"))
+        #expect(model.shownToasts.last == settings.t(.toastItemMissing, "sters.iso"))
     }
 
     @Test func droppingAListedDownloadBackDoesNotAddItAgain() throws {
@@ -265,7 +265,7 @@ import UniformTypeIdentifiers
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { QuickLookHarness.runSpaceRouting(language: language) }
             exit(code)
         }
@@ -280,7 +280,7 @@ import UniformTypeIdentifiers
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { QuickLookHarness.runMainWindow(language: language) }
             exit(code)
         }

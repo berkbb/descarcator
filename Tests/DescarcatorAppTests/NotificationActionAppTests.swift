@@ -145,7 +145,7 @@ import UserNotifications
         #expect(OpenSafety.executableKind(of: script) != nil)
         await model.handleNotificationTap(.button(.open, risky.id))
         #expect(seams.opened.isEmpty)
-        #expect(model.toast?.message == settings.t(.openAfterRisky, "kur.command"))
+        #expect(model.shownToasts.last == settings.t(.openAfterRisky, "kur.command"))
         #expect(model.toast?.revealURL == script.standardizedFileURL)
         // Finder'da Göster riskli öğeyi de gösterir (açmaz).
         await model.handleNotificationTap(.button(.showInFinder, risky.id))
@@ -159,21 +159,21 @@ import UserNotifications
         defer { cleanUp() }
         // Silinen dosya: Hızlı Bakış'taki kısa bildirim.
         await model.handleNotificationTap(.button(.open, fixture.gone.id))
-        #expect(model.toast?.message == settings.t(.toastItemMissing, "sters.iso"))
-        model.toast = nil
+        #expect(model.shownToasts.last == settings.t(.toastItemMissing, "sters.iso"))
+        model.toast = nil; model.shownToasts.removeAll()
         await model.handleNotificationTap(.button(.showInFinder, fixture.gone.id))
-        #expect(model.toast?.message == settings.t(.toastItemMissing, "sters.iso"))
+        #expect(model.shownToasts.last == settings.t(.toastItemMissing, "sters.iso"))
         // Süren indirme ve yükleme: bitmiş indirme değil; aktarım listede seçilir.
         await model.handleNotificationTap(.button(.open, fixture.running.id))
-        #expect(model.toast?.message == settings.t(.toastNoticeNotFinished, "partial.iso"))
+        #expect(model.shownToasts.last == settings.t(.toastNoticeNotFinished, "partial.iso"))
         #expect(model.selection == [fixture.running.id] && model.sidebarSelection == .filter(.all))
         await model.handleNotificationTap(.button(.showInFinder, fixture.upload.id))
-        #expect(model.toast?.message == settings.t(.toastNoticeNotFinished, "prezentare.key"))
+        #expect(model.shownToasts.last == settings.t(.toastNoticeNotFinished, "prezentare.key"))
         // Listeden çıkmış aktarım.
         await model.handleNotificationTap(.button(.open, TransferID(engine: .aria2, native: "ffffffffffffffff")))
-        #expect(model.toast?.message == settings.t(.toastNoticeGone))
+        #expect(model.shownToasts.last == settings.t(.toastNoticeGone))
         await model.handleNotificationTap(.button(.retry, TransferID(engine: .transmission, native: "0000000000000000000000000000000000000000")))
-        #expect(model.toast?.message == settings.t(.toastNoticeGone))
+        #expect(model.shownToasts.last == settings.t(.toastNoticeGone))
         #expect(seams.opened.isEmpty && seams.revealed.isEmpty)
         #expect(settings.t(.toastNoticeGone) != "toastNoticeGone")
     }
@@ -188,10 +188,10 @@ import UserNotifications
         #expect(AppModel.rowActions(for: held).toggle != .retry)
         let done = try transfer(fixture, "ubuntu-26.04.iso")
         await model.handleNotificationTap(.button(.retry, done.id))
-        #expect(model.toast?.message == settings.t(.toastNoticeNotFailed, "ubuntu-26.04.iso"))
+        #expect(model.shownToasts.last == settings.t(.toastNoticeNotFailed, "ubuntu-26.04.iso"))
         #expect(model.selection == [done.id])
         await model.handleNotificationTap(.button(.retry, held.id))
-        #expect(model.toast?.message == settings.t(.toastNoticeCannotRetry, "tutulan.iso"))
+        #expect(model.shownToasts.last == settings.t(.toastNoticeCannotRetry, "tutulan.iso"))
         #expect(model.selection == [held.id])
         // Hiçbir şey yeniden eklenmedi.
         #expect(model.transfers.count == fixture.transfers.count + 1 && model.records.isEmpty)
@@ -239,7 +239,7 @@ extension AppModelTests {
     /// karantinadan sonra açar; taşınan dosya, artık başarısız olmayan ve listeden çıkmış aktarım yalnızca kısa bildirim
     /// verir. Bildirimler yalnızca aktarımın kimliğini taşır.
     @Test func notificationButtonsRetryOpenAndRevealARealDownload() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -294,22 +294,22 @@ extension AppModelTests {
         // Artık başarısız değil: Yeniden Dene bir şey eklemez.
         let count = model.transfers.count
         await model.handleNotificationTap(.button(.retry, retried.id))
-        #expect(model.toast?.message == settings.t(.toastNoticeNotFailed, "belge.pdf"))
+        #expect(model.shownToasts.last == settings.t(.toastNoticeNotFailed, "belge.pdf"))
         #expect(model.transfers.count == count)
         // İlk bildirimin aktarımı yeniden eklenince listeden çıktı.
         await model.handleNotificationTap(.button(.retry, first.id))
-        #expect(model.toast?.message == settings.t(.toastNoticeGone))
+        #expect(model.shownToasts.last == settings.t(.toastNoticeGone))
 
         // Taşınan dosya: açılmaz, gösterilmez, adıyla söylenir.
         let elsewhere = fixture.root.appendingPathComponent("baska", isDirectory: true)
         try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: file, to: elsewhere.appendingPathComponent("belge.pdf"))
-        model.toast = nil
+        model.toast = nil; model.shownToasts.removeAll()
         await model.handleNotificationTap(.button(.open, retried.id))
-        #expect(model.toast?.message == settings.t(.toastItemMissing, "belge.pdf"))
-        model.toast = nil
+        #expect(model.shownToasts.last == settings.t(.toastItemMissing, "belge.pdf"))
+        model.toast = nil; model.shownToasts.removeAll()
         await model.handleNotificationTap(.button(.showInFinder, retried.id))
-        #expect(model.toast?.message == settings.t(.toastItemMissing, "belge.pdf"))
+        #expect(model.shownToasts.last == settings.t(.toastItemMissing, "belge.pdf"))
         #expect(opened.count == 1 && revealed.count == 1)
         #expect(model.records.values.filter { $0.name == "belge.pdf" }.count == 1)
     }

@@ -23,7 +23,7 @@ import Testing
         let proxy = try LocalProxy(content: ["/data.bin": Self.payload], credential: ("alice", Self.password))
         try await proxy.start()
         defer { proxy.stop() }
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let server = ProxyServer(host: "127.0.0.1", port: Int(proxy.port), user: "alice")
@@ -90,7 +90,7 @@ import Testing
             first.stop()
             second.stop()
         }
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         final class Box: @unchecked Sendable { var value: SystemProxySettings = .none }
@@ -173,7 +173,7 @@ import Testing
     /// değişiklik boştaki aria2 ve rclone'a yeniden başlatılarak verilir, motorlar yeni değerleri bildirir.
     @Test(.enabled(if: allEnginesAvailable))
     func timeoutChangesRestartIdleEnginesWithTheNewValues() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let settings = fixture.settings
         #expect(settings.aria2Timeouts == .standard && settings.rcloneTimeouts == .standard)

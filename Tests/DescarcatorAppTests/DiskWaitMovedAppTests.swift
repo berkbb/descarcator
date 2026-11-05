@@ -13,7 +13,7 @@ extension AppModelTests {
     /// kaldığı yerden biter (baytlar, ikinci kopya yok), torrent `torrent-set-location` (`move: false`) ve doğrulamayla yeni
     /// klasörde tam veriyle gönderir. Eskiden ikisi de "USB 1"i görmeden beklemeye devam ediyordu.
     @Test func waitingTransfersFollowTheirDiskBackUnderAnotherMountPath() async throws {
-        let fixture = try Fixture(appLog: AppLog(directory: nil))
+        let fixture = try await Fixture(appLog: AppLog(directory: nil))
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let probe = FakeDiskProbe()

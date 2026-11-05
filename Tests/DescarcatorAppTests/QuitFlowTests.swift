@@ -253,7 +253,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) {
-            DispatchQueue.global().asyncAfter(deadline: .now() + 30) { _exit(97) }
+            ChildWatchdog.arm(30)
             let code = await MainActor.run { QuitFlowTests.runHide() }
             exit(code)
         }
@@ -312,7 +312,7 @@ import Testing
         defer { Task { await LayoutProcessSlots.shared.release() } }
         // `.failure`: her sıfır dışı kod (AppKit'in kendi çıkışı 0 olur ve eşleşmez); kodun 42 olduğu aşağıda denetlenir.
         let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) { [entry = entry as String] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 30) { _exit(97) }
+            ChildWatchdog.arm(30)
             let code = await QuitEntryPointTests.run(entry)
             exit(code)
         }

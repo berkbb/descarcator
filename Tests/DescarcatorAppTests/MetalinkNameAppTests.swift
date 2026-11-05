@@ -31,7 +31,7 @@ struct MetalinkNameAppTests {
     }
 
     @Test func aMultiFileMetalinkNeverWritesIntoAnExistingFolder() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         var toasts: [String] = []
@@ -99,7 +99,7 @@ struct MetalinkNameAppTests {
     /// "Project/" klasörüne yazar (ölçüldü); belgeyi artık uygulama indirir ve yerel Metalink gibi ekler. Okuyucunun okumadığı
     /// belge eklenmez; aria2'de duraklatılmış bir Metalink'in diskte henüz olmayan klasörü de kullanılmış sayılır.
     @Test func aMetalinkLinkIsDownloadedByTheAppAndCheckedLikeALocalOne() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         var toasts: [String] = []

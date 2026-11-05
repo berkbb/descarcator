@@ -36,7 +36,7 @@ final class Fixture {
     private var helpers: [EngineProcess] = []
 
     init(root existing: URL? = nil, suite existingSuite: String? = nil, keychain existingKeychain: TemporaryKeychain? = nil,
-         appLog: AppLog = .shared) throws {
+         appLog: AppLog = .shared) async throws {
         root = existing ?? DownloadTrash.resolved(FileManager.default.temporaryDirectory
             .appendingPathComponent("DescarcatorApp-\(UUID().uuidString)", isDirectory: true))
         try FileManager.default.createDirectory(at: root.appendingPathComponent("downloads"), withIntermediateDirectories: true)
@@ -57,7 +57,7 @@ final class Fixture {
         for kind in EngineKind.allCases {
             if let url = vendoredEngine(kind) { settings.setCustomEnginePath(url.path, for: kind) }
         }
-        keychain = try existingKeychain ?? TemporaryKeychain(in: root)
+        if let existingKeychain { keychain = existingKeychain } else { keychain = try await TemporaryKeychain(in: root) }
         model = AppModel(settings: settings, supportDirectory: root.appendingPathComponent("support", isDirectory: true),
                          keychain: RcloneKeychain(keychain: keychain.url), appLog: appLog)
         // Test birimleri Finder'da görünmez (`-o nobrowse`): Finder onlara dokunmaz.
@@ -81,7 +81,7 @@ final class Fixture {
         // Test yarıda kaldıysa klasörde bir birim bağlı kalmış olabilir: silmeden önce (silme bağlı birimin içine inerdi)
         // zorla kaldırılır.
         _ = await MountRecovery.recoverStale(roots: [root], points: [])
-        keychain.delete()
+        await keychain.delete()
         store.remove()
         try? FileManager.default.removeItem(at: root)
     }
@@ -189,6 +189,13 @@ final class Fixture {
         }
     }
 
+    /// `ftpConnections(to:from:)`, bir GCD iş parçacığında (madde 495: `waitUntil` koşulunda ana aktörü tutmaz).
+    nonisolated func connections(to port: UInt16, from pid: Int32?) async -> Int? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: self.ftpConnections(to: port, from: pid)) }
+        }
+    }
+
     /// 127.0.0.1:`port` ile kurulmuş TCP bağlantıları (`lsof`). `pid` verilirse yalnızca o sürecin uçları sayılır;
     /// verilmezse sunucu dinliyorsa 0 (dinlemiyorsa nil) döner.
     nonisolated func ftpConnections(to port: UInt16, from pid: Int32?) -> Int? {
@@ -236,13 +243,19 @@ final class Fixture {
 /// Koşul gerçekleşene kadar modeli yeniler (en çok `timeout` saniye).
 @MainActor
 func waitUntil(_ model: AppModel, timeout: TimeInterval = 30, _ condition: () -> Bool) async -> Bool {
+    await waitUntilAwaiting(model, timeout: timeout) { condition() }
+}
+
+/// `waitUntil`, beklenebilen bir koşulla (madde 495: `lsof` gibi süreç başlatan okumalar ana aktörü tutmadan beklenir).
+@MainActor
+func waitUntilAwaiting(_ model: AppModel, timeout: TimeInterval = 30, _ condition: () async -> Bool) async -> Bool {
     let deadline = Date().addingTimeInterval(timeout)
     while Date() < deadline {
         await model.refresh()
-        if condition() { return true }
+        if await condition() { return true }
         try? await Task.sleep(for: .milliseconds(250))
     }
-    if condition() { return true }
+    if await condition() { return true }
     let states = model.transfers.map { "\($0.id) \($0.name) \($0.status) \($0.completedBytes)/\($0.totalBytes ?? -1) \($0.errorMessage ?? "")" }
     let torrents = await transmissionTimeoutDump(model)
     Issue.record("Zaman aşımı; aktarımlar:\n\(states.joined(separator: "\n"))\(torrents)")
@@ -288,15 +301,22 @@ func transmissionTimeoutDump(_ model: AppModel) async -> String {
 final class TemporaryKeychain: @unchecked Sendable {
     let url: URL
 
-    init(in directory: URL) throws {
+    init(in directory: URL) async throws {
         url = directory.appendingPathComponent("test-\(UUID().uuidString).keychain")
-        try Self.security("create-keychain -p \(Secret.token()) \"\(url.path)\"\nset-keychain-settings \"\(url.path)\"\n")
+        try await Self.security("create-keychain -p \(Secret.token()) \"\(url.path)\"\nset-keychain-settings \"\(url.path)\"\n")
         guard FileManager.default.fileExists(atPath: url.path) else { throw CocoaError(.fileNoSuchFile) }
     }
 
-    func delete() { try? Self.security("delete-keychain \"\(url.path)\"\n") }
+    func delete() async { try? await Self.security("delete-keychain \"\(url.path)\"\n") }
 
-    private static func security(_ input: String) throws {
+    /// Madde 495: `security` bir GCD iş parçacığında beklenir; her `Fixture` açılışı ve temizliği ana aktörü tutmaz.
+    private static func security(_ input: String) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            DispatchQueue.global(qos: .userInitiated).async { continuation.resume(with: Result { try runSecurity(input) }) }
+        }
+    }
+
+    private static func runSecurity(_ input: String) throws {
         let process = Process()
         process.executableURL = RcloneKeychain.tool
         process.arguments = ["-i"]
@@ -442,6 +462,17 @@ func until(timeout: TimeInterval = 30, _ condition: () -> Bool) async -> Bool {
     return condition()
 }
 
+/// `until`, beklenebilen bir koşulla (madde 495: `hdiutil` gibi süreç başlatan denemeler ana aktörü tutmaz).
+@MainActor
+func untilAwaiting(timeout: TimeInterval = 30, _ condition: () async -> Bool) async -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+        if await condition() { return true }
+        try? await Task.sleep(for: .milliseconds(100))
+    }
+    return await condition()
+}
+
 /// Terminal'deki gibi: Ayarlar'da gösterilen satırları çalıştırıp rclone komutu verir.
 func runInTerminal(_ setup: String, _ command: String, rclone: URL) async throws -> OneShot.Output {
     try await OneShot.run(URL(fileURLWithPath: "/bin/zsh"), arguments: ["-f", "-c", setup + "\n" + command, "zsh", rclone.path], timeout: 60)
@@ -481,7 +512,7 @@ func makeTorrent(name: String, data: Data, pieceLength: Int = 16 << 10, announce
 @MainActor
 struct AppModelTests {
     @Test func launchesAllEnginesAndDownloadsALinkWithQuarantine() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -514,7 +545,7 @@ struct AppModelTests {
         // Uygulama yeniden açılınca bitmiş aria2 indirmesi (aria2 oturumuna yazılmaz) kayıttan gelir.
         await fixture.shutdown()
         await server.terminate(gracePeriod: 2)
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         await reopened.model.launch()
         // Şifreli rclone yapılandırması yeniden açılışta anahtar zincirindeki parolayla açılır.
@@ -527,7 +558,7 @@ struct AppModelTests {
     }
 
     @Test func torrentLifecycleThroughTheModel() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -579,7 +610,7 @@ struct AppModelTests {
     }
 
     @Test func remoteBrowserListsDownloadsAndUploads() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -655,7 +686,7 @@ struct AppModelTests {
     /// Bağlantı içeren düz metin yapılandırma yalnızca onayla şifrelenir; yedek kalır, Terminal satırları çalışır,
     /// Terminal'de eklenen bağlantı yeniden başlatmadan görünür, şifreleme geri alınabilir.
     @Test func plainConfigIsEncryptedOnlyAfterConsent() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let rclone = try #require(vendoredEngine(.rclone))
         let config = fixture.settings.rcloneConfigURL
@@ -698,7 +729,7 @@ struct AppModelTests {
     }
 
     @Test func declinedEncryptionIsNotOfferedAgain() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let config = fixture.settings.rcloneConfigURL
         try FileManager.default.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -710,7 +741,7 @@ struct AppModelTests {
         #expect(fixture.settings.rcloneEncryptConfig == false)
         await fixture.shutdown()
 
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         await reopened.model.launch()
         #expect(reopened.model.alert == nil)
@@ -722,7 +753,7 @@ struct AppModelTests {
     /// başarılı oturum ve sonraki soru, vazgeçme ve zaman aşımı. Bitmiş bağlantının denenmesi (kökün listelenmesi)
     /// Google'a gitmemesi için burada değiştirilir; gerçek denemeyi `unfinishedSignInsLeaveNoRemote` sınar.
     @Test func browserSignInCompletesCancelsAndTimesOut() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -789,7 +820,7 @@ struct AppModelTests {
     /// vazgeçilince bağlantı silinir, rclone akışı bitse de kökü listelenemeyen bağlantı kaydedilmez. Ayrı, internete
     /// çıkamayan bir rclone kullanılır: Google ve Microsoft'a hiç gidilmez, oradaki her istek hemen hata verir.
     @Test func unfinishedSignInsLeaveNoRemote() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let client = try await fixture.offlineRclone()
         let provider = try FakeOAuthProvider()
@@ -846,7 +877,7 @@ struct AppModelTests {
     /// Kayıtlarda girilecek yönlendirme adresleri paketteki rclone'un gönderdikleriyle aynıdır ve verilen istemci kimliği
     /// sağlayıcıya iletilir. rclone'un 127.0.0.1:53682 adresi bir kez açılır, yönlendirme izlenmez (sağlayıcıya gidilmez).
     @Test func oauthRedirectsMatchTheBundledRclone() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let client = try await fixture.offlineRclone()
         for service in OAuthService.allCases {
@@ -883,7 +914,7 @@ struct AppModelTests {
     /// Hizmetin Descarcator kaydı varken yeni bağlantı o kayıtla açılır: rclone paylaşılan Google istemcisi sorusunu
     /// sormaz, sağlayıcı Descarcator'ın istemci kimliğini görür.
     @Test func newRemotesUseDescarcatorsClientWithoutTheSharedClientQuestion() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let client = try await fixture.offlineRclone()
         let provider = try FakeOAuthProvider()
@@ -917,7 +948,7 @@ struct AppModelTests {
     /// rclone'un paylaşılan istemcisini kullanan bağlantı tek tıkla Descarcator'ın istemcisine geçer; vazgeçilir ya da
     /// yeni oturum denenemezse bağlantı tıpatıp önceki hâline döner (silinmez), Yeniden Dene baştan başlar.
     @Test func existingRemotesSignInAgainWithDescarcatorsClient() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -980,7 +1011,7 @@ struct AppModelTests {
         #expect(reauthorized["auth_url"] == fake["auth_url"] && reauthorized["type"] == "drive")
         #expect(model.remotes.first?.usesDescarcatorClient(model.oauthRegistrations) == true)
         #expect(!model.offersDescarcatorClient(try #require(model.remotes.first)))
-        #expect(model.toast?.message == fixture.settings.t(.toastReauthorized, "Paylaşılan"))
+        #expect(model.shownToasts.last == fixture.settings.t(.toastReauthorized, "Paylaşılan"))
 
         // Yeni oturum denenemez (kök listelenemez) → önceki belirteç geri yazılır, neden gösterilir; Yeniden Dene baştan başlar.
         failsVerification = true
@@ -1003,7 +1034,7 @@ struct AppModelTests {
     /// Bağlantı düzenleme (⌘E), ad değiştirme, çoğaltma, başlangıç klasörü ve anonim FTP; testin başlattığı yerel FTP
     /// sunucularıyla (`rclone serve ftp`, yalnızca 127.0.0.1).
     @Test func connectionsAreEditedRenamedAndDuplicated() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -1136,7 +1167,7 @@ struct AppModelTests {
     /// FTP bağlantıları kapanır (sunucu sürecinin uçları `lsof` ile sayılır), başka bir bağlantınınki açık kalır. Süren
     /// aktarımlar sorulmadan kesilmez: sürerlerse bağlantı onlar bitince kapanır, duraklatılırlarsa hemen.
     @Test func disconnectClosesOnlyThatRemotesConnections() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -1146,7 +1177,7 @@ struct AppModelTests {
         try Data(repeating: 5, count: 4_000_000).write(to: served.appendingPathComponent("buyuk.bin"))
         let (server, port) = try await fixture.serveFTP(served, user: "berk", password: "test-parolasi")
         let (otherServer, otherPort) = try await fixture.serveFTP(served)
-        func open(_ process: EngineProcess, _ port: UInt16) -> Int { fixture.ftpConnections(to: port, from: process.pid) ?? -1 }
+        func open(_ process: EngineProcess, _ port: UInt16) async -> Int { await fixture.connections(to: port, from: process.pid) ?? -1 }
         func throttle(_ limit: Int) async {
             fixture.settings.downloadLimitKB = limit
             fixture.settings.uploadLimitKB = limit
@@ -1173,19 +1204,26 @@ struct AppModelTests {
                                                        isAnonymous: true), mode: .new)
         #expect(await browse("diger"))
         #expect(await browse("ftp"))
-        #expect(await waitUntil(model, timeout: 10) { open(server, port) >= 1 && open(otherServer, otherPort) >= 1 })
+        #expect(await waitUntilAwaiting(model, timeout: 10) {
+            let mine = await open(server, port), other = await open(otherServer, otherPort)
+            return mine >= 1 && other >= 1
+        })
         #expect(model.openSessions == ["ftp", "diger"] && model.disconnectTarget() == "ftp")
 
         // Aktarım yok, onay kapalı: hemen kesilir; yalnızca bu sunucunun bağlantıları kapanır.
         model.requestDisconnect()
-        #expect(await waitUntil(model, timeout: 10) { open(server, port) == 0 })
+        #expect(await waitUntilAwaiting(model, timeout: 10) { await open(server, port) == 0 })
         #expect(model.mainBrowser.browser == nil && model.mainBrowser.disconnectedRemote == "ftp" && model.alert == nil)
         #expect(!model.openSessions.contains("ftp") && model.disconnectTarget() == nil)
-        #expect(open(otherServer, otherPort) >= 1 && model.openSessions.contains("diger"), "başka bağlantının oturumu açık kalır")
+        let otherStaysOpen = await open(otherServer, otherPort)
+        #expect(otherStaysOpen >= 1 && model.openSessions.contains("diger"), "başka bağlantının oturumu açık kalır")
 
         // Bağlan: oturum yeniden açılır. "Bağlantıyı kesmeden önce sor" açıkken önce onay istenir.
         #expect(await browse("ftp"))
-        #expect(await waitUntil(model, timeout: 10) { open(server, port) >= 1 && model.openSessions.contains("ftp") })
+        #expect(await waitUntilAwaiting(model, timeout: 10) {
+            let count = await open(server, port)
+            return count >= 1 && model.openSessions.contains("ftp")
+        })
         fixture.settings.confirmDisconnect = true
         model.requestDisconnect("ftp")
         let confirmation = try #require(model.alert)
@@ -1193,7 +1231,10 @@ struct AppModelTests {
         let confirm = try #require(confirmation.action)
         model.alert = nil
         confirm()
-        #expect(await waitUntil(model, timeout: 10) { open(server, port) == 0 && model.mainBrowser.browser == nil })
+        #expect(await waitUntilAwaiting(model, timeout: 10) {
+            let count = await open(server, port)
+            return count == 0 && model.mainBrowser.browser == nil
+        })
         fixture.settings.confirmDisconnect = false
 
         // Süren aktarım, "Sürsünler": aktarım biter, bağlantı ancak sonra kapanır.
@@ -1209,11 +1250,16 @@ struct AppModelTests {
         model.alert = nil
         keepRunning()
         #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser == nil && model.pendingDisconnects.contains("ftp") })
-        #expect(model.transfer(kept)?.status == .downloading && open(server, port) >= 1, "aktarım sürerken bağlantı açık kalır")
+        let keptDownloading = model.transfer(kept)?.status == .downloading
+        let keptOpen = await open(server, port)
+        #expect(keptDownloading && keptOpen >= 1, "aktarım sürerken bağlantı açık kalır")
         #expect(model.openSessions.contains("ftp"))
         await throttle(0)
         #expect(await waitUntil(model, timeout: 60) { model.transfer(kept)?.status == .completed })
-        #expect(await waitUntil(model, timeout: 10) { open(server, port) == 0 && !model.pendingDisconnects.contains("ftp") })
+        #expect(await waitUntilAwaiting(model, timeout: 10) {
+            let count = await open(server, port)
+            return count == 0 && !model.pendingDisconnects.contains("ftp")
+        })
         #expect(!model.openSessions.contains("ftp"))
 
         // "Duraklat ve Bağlantıyı Kes": aktarım duraklatılır (sonra sürdürülebilir), bağlantı hemen kapanır.
@@ -1224,7 +1270,8 @@ struct AppModelTests {
         model.resolveSameName(try #require(model.mainBrowser.sameNameRequest), choice: .keepBoth)
         #expect(await waitUntil(model) { model.transfers.contains { $0.name == "buyuk.bin" && $0.id != kept && $0.status == .downloading } })
         let stopped = try #require(model.transfers.first { $0.name == "buyuk.bin" && $0.id != kept }?.id)
-        #expect(open(otherServer, otherPort) >= 1, "başka bağlantının oturumu açık kalır")
+        let otherOpen = await open(otherServer, otherPort)
+        #expect(otherOpen >= 1, "başka bağlantının oturumu açık kalır")
         model.requestDisconnect("ftp")
         let stop = try #require(model.alert?.secondaryAction)
         model.alert = nil
@@ -1235,7 +1282,7 @@ struct AppModelTests {
         #expect(model.transfer(stopped).map(AppModel.canResume) == true)
         // Bağlantı çoğu zaman hemen kapanır. Aktarım rclone dosyayı açarken duraklatıldıysa rclone o bağlantıyı bırakılmış
         // arka uca sonradan geri koyabilir; o zaman rclone'un boşta kalma süresiyle (1 dk) kapanır.
-        #expect(await waitUntil(model, timeout: 90) { open(server, port) == 0 })
+        #expect(await waitUntilAwaiting(model, timeout: 90) { await open(server, port) == 0 })
         await throttle(0)
     }
 
@@ -1243,7 +1290,7 @@ struct AppModelTests {
     /// yeniden tanınır; iCloud Drive ve Proton Drive adım adım kurulur, sunucuya ulaşılamazsa bağlantı kalmaz. İnternete
     /// çıkamayan bir rclone kullanılır: her istek kapalı bir yerel vekil kapısında hemen hata verir.
     @Test func moreConnectionTypesAreCreatedOffline() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let client = try await fixture.offlineRclone()
         let key = fixture.root.appendingPathComponent("hizmet-hesabi.json").path
@@ -1288,7 +1335,7 @@ struct AppModelTests {
     /// S3 ve Google Cloud Storage'ın yeni yüklemeler için varsayılanları yapılandırmaya rclone'un seçenek adlarıyla yazılır ve
     /// düzenlemede okunur; Yeni Bağlantı sayfasının önerileri tek bir `config/providers` çağrısıyla gelir.
     @Test func uploadDefaultsAreWrittenAndSuggested() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let client = try await fixture.offlineRclone()
         let aws = ConnectionDraft(name: "aws", profile: .amazonS3, values: [
@@ -1320,7 +1367,7 @@ struct AppModelTests {
     /// Bu ağda: sunucu çıkmazsa "Aranıyor…" bir süre sonra "Sunucu bulunamadı" olur; durdurunca ya da yeniden başlayınca
     /// sıfırlanır. Gerçek tarayıcı açılmaz (yerel ağ izni istenmez): yalnızca zamanlayıcı denenir.
     @Test func nearbySearchSaysNothingWasFoundAfterAWhile() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let interval = AppModel.nearbyQuietInterval
@@ -1344,7 +1391,7 @@ struct AppModelTests {
     /// Bu ağda (Bonjour): seçilen sunucunun adresi çözülür ve bağlantı sayfası sunucu, kapı ve boş bir adla dolu açılır;
     /// çözülemezse neden gösterilir. Yerel ağ taranmaz: çözümleme testte değiştirilir.
     @Test func nearbyServersOpenAPrefilledConnectionSheet() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         #expect(!fixture.settings.discoverNearbyServers, "tarama kullanıcı açınca başlar")
@@ -1374,7 +1421,7 @@ struct AppModelTests {
     /// bağlantısında hayır; imzalı bağlantılar klasörlere verilmez). Ön imzalı adres istenen süreyi taşır, panoya kopyalanır
     /// ve dosyayı gerçekten indirir. Her şey 127.0.0.1'de kalır (`rclone serve s3`).
     @Test func shareLinksAreCreatedForBackendsThatSupportThem() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -1431,7 +1478,7 @@ struct AppModelTests {
     /// temizliği yeni işin `.partial` dosyasını siler ("chtimes … .partial: no such file or directory"). Duraklatıp
     /// hemen sürdürmek, eski iş bitene kadar yeni işi bekletmelidir.
     @Test func rclonePauseAndImmediateResumeKeepThePartialFile() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -1471,7 +1518,7 @@ struct AppModelTests {
     }
 
     @Test func engineFailureIsReportedAndRestartable() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         fixture.settings.setCustomEnginePath("/nonexistent/aria2c", for: .aria2)
         let model = fixture.model
@@ -1526,7 +1573,7 @@ struct ViewRenderTests {
 
     @Test(arguments: ["tr", "en", "ro"])
     func everyScreenRendersInEveryLanguage(code: String) async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let settings = fixture.settings
         settings.language = AppLanguage(rawValue: code) ?? .tr

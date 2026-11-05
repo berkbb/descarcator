@@ -15,7 +15,7 @@ extension AppModelTests {
     /// silinir; Yeniden Dene onu Çöp Sepeti'ne taşır ve aynı özetle yeniden indirir (dosyanın baytları karşılaştırılır);
     /// Çöp Sepeti'ne taşınamazsa yeniden denenmez; Başka Klasöre İndir özeti korur.
     @Test func checksumMatchMismatchRetryAndAnotherFolderThroughTheModel() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -95,7 +95,7 @@ extension AppModelTests {
         await model.resumeTransfers([badID])
         #expect(trashed == ["kit.pdf", "kit.pdf.aria2"])
         #expect(try Data(contentsOf: trash.appendingPathComponent("kit.pdf")) == tampered)
-        #expect(model.toast?.message == settings.t(.toastChecksumRetryTrashed, "kit.pdf"))
+        #expect(model.shownToasts.last == settings.t(.toastChecksumRetryTrashed, "kit.pdf"))
         #expect(model.transfer(badID) == nil)
         let retried = try #require(model.transfers.first { $0.name == "kit.pdf" })
         #expect(model.records[retried.id]?.expectedChecksum == Self.expectedSHA256(genuine))
@@ -112,7 +112,7 @@ extension AppModelTests {
         model.moveToTrash = { _ in throw CocoaError(.fileWriteNoPermission) }
         await model.resumeTransfers([stuckID])
         #expect(model.transfer(stuckID)?.status == .failed)
-        #expect(model.toast?.message == settings.t(.checksumRetryTrashFailed, "stuck.iso"))
+        #expect(model.shownToasts.last == settings.t(.checksumRetryTrashFailed, "stuck.iso"))
         #expect(try Data(contentsOf: fixture.downloads.appendingPathComponent("stuck.iso")) == tampered)
 
         // Başka Klasöre İndir: diski takılı olmayan klasöre eklenen indirme diski bekler (sınamanın bağlama tablosu; gerçek
@@ -136,7 +136,7 @@ extension AppModelTests {
         #expect(await model.downloadElsewhere(laterID, to: elsewhere))
         // aria2 yeni istemciyle sürdürüldü (eskiden "motora ulaşılamıyor" ile duraklatılmış kalıyordu).
         #expect(await model.aria2.pid != pidBefore, "kum havuzu yeni klasör için aria2'yi yeniden başlattı")
-        #expect(model.toast?.message == settings.t(.toastDownloadElsewhere, "later.pdf"))
+        #expect(model.shownToasts.last == settings.t(.toastDownloadElsewhere, "later.pdf"))
         let moved = try #require(model.transfers.first { $0.name == "later.pdf" })
         #expect(moved.id != laterID && model.records[moved.id]?.expectedChecksum == Self.expectedSHA256(genuine))
         let current = try #require(await model.aria2.client)
@@ -149,7 +149,7 @@ extension AppModelTests {
     /// Madde 69: indirmeler sürerken çıkılıp yeniden açılınca aria2 özeti oturum dosyasından, uygulama kayıttan okur; uyan
     /// indirme doğrulanmış, uymayan hatalı biter (dosya yerinde).
     @Test func checksumSurvivesQuittingDuringTheDownload() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -174,7 +174,7 @@ extension AppModelTests {
         let session = try String(contentsOf: fixture.root.appendingPathComponent("support/aria2/aria2.session"), encoding: .utf8)
         #expect(session.components(separatedBy: "checksum=" + Self.expectedSHA256(right).aria2Value).count == 3, "\(session)")
 
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         let second = reopened.model
         await second.launch()
@@ -198,7 +198,7 @@ extension AppModelTests {
     /// çıkarılır. İki yeniden açılışta da sunucuya istek gitmez, satırlar hatalı kalır, bildirim gelmez, uymayan dosyanın
     /// baytları ve değişiklik tarihi aynı kalır; Yeniden Dene isteği yine gönderir.
     @Test func failedDownloadsAreNotRestartedFromTheSessionAtRelaunch() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -260,7 +260,7 @@ extension AppModelTests {
         }
 
         // 1) Olağan çıkıştan sonra.
-        let first = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let first = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await first.shutdown() }
         first.settings.notifyOnFinish = true
         first.model.notificationSink = { notifications.append($0) }
@@ -270,7 +270,7 @@ extension AppModelTests {
 
         // 2) Kayıtlar yazıldıktan sonra, sonuçlar aria2'den silinmeden kapanmış uygulama: oturum aria2'nin kaydıyla geri konur.
         try Data(savedByAria2.utf8).write(to: sessionURL)
-        let second = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let second = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await second.cleanUp() }
         second.settings.notifyOnFinish = true
         second.model.notificationSink = { notifications.append($0) }

@@ -38,7 +38,7 @@ extension AppModelTests {
     /// Disk yokken başlatılan çalışma hata vermez, "Disk bekleniyor" olur ve diske dokunmaz; kaldırılınca bekleme biter.
     /// Aynı disk (UUID) başka bir bağlama noktasında takılınca çift oraya taşınır ve çalışma biter (baytlar denetlenir).
     @Test func aSyncRunWaitsForItsDiskAndFinishesWhenItIsBackUnderAnotherPath() async throws {
-        let fixture = try Fixture(appLog: AppLog(directory: nil))
+        let fixture = try await Fixture(appLog: AppLog(directory: nil))
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let probe = FakeDiskProbe()
@@ -97,7 +97,7 @@ extension AppModelTests {
     /// listings"): çalışma kendiliğinden `--resync` yapmadan açıklayıcı bir hatayla biter, çift karşılaştırma bekler.
     /// Hiçbir dosya silinmez ya da üzerine yazılmaz; kullanıcının karşılaştırması ve onayıyla iki taraf eşitlenir.
     @Test func aTwoWayRunWhoseDiskLeavesHalfWayAsksForACompareAndLosesNothing() async throws {
-        let fixture = try Self.shortFixture()
+        let fixture = try await Self.shortFixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let probe = FakeDiskProbe()
@@ -197,7 +197,7 @@ extension AppModelTests {
     /// dosya ne karşılaştırmanın planına ne de sonraki çalışmalara girer; kullanıcının "notes.partial"ı ve biçime uyan ama
     /// çalışmadan önce oluşmuş dosyası eşitlenir. Artıklar yalnızca onaydan sonra (testin Çöp Sepeti'ne) taşınır.
     @Test func leftoverRclonePartialsAreLeftOutOfComparesAndRunsAndGoToTheTrashOnlyAfterConfirmation() async throws {
-        let fixture = try Self.shortFixture()
+        let fixture = try await Self.shortFixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let trash = FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
@@ -287,7 +287,7 @@ extension AppModelTests {
     /// "Bu disk takılınca eşitle": açılışta zaten takılı olan disk çalışma başlatmaz; disk çıkarılıp yeniden takılınca
     /// çift bir kez çalışır (sunucudaki yeni dosya gelir), sonraki yenilemelerde yeniden çalışmaz.
     @Test func theRunOnConnectOptionSyncsAPairOnceWhenItsDiskIsConnected() async throws {
-        let fixture = try Fixture(appLog: AppLog(directory: nil))
+        let fixture = try await Fixture(appLog: AppLog(directory: nil))
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let probe = FakeDiskProbe()

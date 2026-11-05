@@ -166,7 +166,7 @@ extension AppModelTests {
         defer { try? FileManager.default.removeItem(at: logs) }
         let mirror = SystemLogCapture()
         let log = AppLog(directory: logs, systemLog: mirror.sink)
-        let fixture = try Fixture(appLog: log)
+        let fixture = try await Fixture(appLog: log)
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -226,7 +226,7 @@ extension AppModelTests {
     /// bir hata değil, "cancelled".
     @Test func aCancelledEngineStartIsLoggedAsCancelled() async throws {
         let log = AppLog(directory: nil)
-        let fixture = try Fixture(appLog: log)
+        let fixture = try await Fixture(appLog: log)
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let start = Task { await model.startEngine(.aria2) }

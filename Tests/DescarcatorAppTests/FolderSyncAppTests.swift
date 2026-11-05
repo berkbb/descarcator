@@ -53,14 +53,14 @@ extension AppModelTests {
 
     /// Kısa yollu bir test klasörü: bisync çalışma dosyasını iki yolun çözülmüş adından adlandırır ve testin `alias`
     /// bağlantısı uzun geçici klasör yolunu verir (255 bayt sınırı; uzun yollar `oneWaySync…` testinde reddedilir).
-    static func shortFixture() throws -> Fixture {
+    static func shortFixture() async throws -> Fixture {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("ds-" + UUID().uuidString.prefix(8), isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        return try Fixture(root: DownloadTrash.resolved(root))
+        return try await Fixture(root: DownloadTrash.resolved(root))
     }
 
     @Test func twoWaySyncNeverDeletesOrOverwritesForGood() async throws {
-        let fixture = try Self.shortFixture()
+        let fixture = try await Self.shortFixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let trash = FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
@@ -169,7 +169,7 @@ extension AppModelTests {
     }
 
     @Test func oneWaySyncCopiesOnlyMissingOrNewerFiles() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()

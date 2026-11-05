@@ -25,7 +25,7 @@ import Testing
         defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language, scenario, widths = widths as [Int]] in
             // Düzen istisnasız döngüye girerse test takılmaz: süreç 97 koduyla biter.
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.run(language: language, scenario: scenario, widths: widths) }
             exit(code)
         }
@@ -39,7 +39,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [scenario, screenHeight] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run {
                 WindowLayoutHarness.run(language: "tr", scenario: scenario, widths: [860, 1120], sheetScreenHeight: CGFloat(screenHeight))
             }
@@ -53,7 +53,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language, screenHeight] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runQuitPanel(language: language, screenHeight: CGFloat(screenHeight)) }
             exit(code)
         }
@@ -66,7 +66,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runFixedWidthViews(language: language) }
             exit(code)
         }
@@ -80,7 +80,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language, inspector, widths = widths as [Int]] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runTransferRows(language: language, inspector: inspector, widths: widths) }
             exit(code)
         }
@@ -98,7 +98,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language, scenario, widths = widths as [Int]] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runInspector(language: language, scenario: scenario, widths: widths) }
             exit(code)
         }
@@ -114,7 +114,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runContentMinimums(language: language) }
             exit(code)
         }
@@ -129,7 +129,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language, widths = widths as [Int]] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 90) { _exit(97) }
+            ChildWatchdog.arm(90)
             let code = await MainActor.run { WindowLayoutHarness.runFilterClicks(language: language, widths: widths) }
             exit(code)
         }
@@ -142,7 +142,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runEngineSettings(language: language, widths: [520, 600, 760]) }
             exit(code)
         }
@@ -156,7 +156,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runTorrentSettings(language: language, widths: [520, 600, 760]) }
             exit(code)
         }
@@ -173,7 +173,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language, widths = widths as [Int]] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run {
                 WindowLayoutHarness.firstFailure(InspectorTab.allCases.map { tab in
                     ("\(tab)", { WindowLayoutHarness.runInspectorTab(language: language, tab: tab, widths: widths) })
@@ -192,7 +192,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run {
                 WindowLayoutHarness.firstFailure([560, 640, 760].flatMap { height in
                     WindowLayoutHarness.AddTorrentCase.allCases.map { kind in
@@ -215,7 +215,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run {
                 WindowLayoutHarness.firstFailure([560, 640, 760].flatMap { height in [false, true].map { creating in
                     ("\(height) creating=\(creating)", {
@@ -234,7 +234,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [scenario, screenHeight] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run {
                 WindowLayoutHarness.run(language: "ro", scenario: scenario, widths: [860, 1120], sheetScreenHeight: CGFloat(screenHeight))
             }
@@ -248,7 +248,7 @@ import Testing
 /// paketin yüzlerce eşzamanlı süreci makineyi doldurdu ve her alt süreç 60 sn bekçisine takıldı (97), ana daldaki aynı
 /// testler ~65 sn'de geçerken (reflexion episode 45). İşlemci sayısı kadar süreç de tam koşuda yetmedi: süreçler işlemciyi
 /// ve pencere sunucusunu paylaşır, yeni çizim testleri eklendikçe `browserNavigationStatesLayOut`'un süreçleri 60 sn'yi
-/// aştı (madde 162, reflexion episode 106). Bekçi değişmez; her süreç yalnızca kendi işini ölçer.
+/// aştı (madde 162, reflexion episode 106). Bekçi (`ChildWatchdog`) takılmayı yakalar; süresi bir durumun süresidir.
 actor LayoutProcessSlots {
     /// Aynı anda pencere çizen alt süreç sayısı.
     static let windowDrawingLimit = 2
@@ -268,6 +268,40 @@ actor LayoutProcessSlots {
 
     func release() {
         if waiters.isEmpty { available += 1 } else { waiters.removeFirst().resume() }
+    }
+}
+
+/// Pencere çizen alt süreçlerin takılma bekçisi: `arm(_:)` kurulduktan sonra `seconds` boyunca ilerleme olmazsa süreç 97 ile
+/// çıkar. `WindowLayoutHarness.firstFailure` her durumdan sonra `progress()` ile bekçiyi yeniden kurar, böylece çok durumlu
+/// bir alt süreçte süre bütün sürecin değil, bir durumun süresidir. Bütün süreç için tek süre tam koşunun yükünde aşılıyordu:
+/// `browserNavigationStatesLayOut`'un en alt süreci 11 durumu 60 sn'de bitiremedi ve 97 ile çıktı, tek başına geçerken
+/// (madde 495). Takılan bir durum yine yakalanır.
+enum ChildWatchdog {
+    private static let queue = DispatchQueue(label: "Descarcator.ChildWatchdog")
+    /// Yalnızca `queue` üzerinde okunur ve yazılır.
+    nonisolated(unsafe) private static var pending: DispatchWorkItem?
+    nonisolated(unsafe) private static var seconds: Double?
+
+    /// Bekçiyi kurar: `seconds` içinde `progress()` çağrılmazsa süreç 97 ile çıkar.
+    static func arm(_ seconds: Double) {
+        queue.sync {
+            Self.seconds = seconds
+            schedule(seconds)
+        }
+    }
+
+    /// Bir durum bitti: kurulmuş bekçi baştan sayar (kurulmamışsa bir şey yapmaz).
+    static func progress() {
+        queue.sync {
+            if let seconds { schedule(seconds) }
+        }
+    }
+
+    private static func schedule(_ seconds: Double) {
+        pending?.cancel()
+        let item = DispatchWorkItem { _exit(97) }
+        pending = item
+        queue.asyncAfter(deadline: .now() + seconds, execute: item)
     }
 }
 
@@ -1207,6 +1241,7 @@ enum WindowLayoutHarness {
     static func firstFailure(_ cases: [(String, () -> Int32)]) -> Int32 {
         for (name, run) in cases {
             let code = run()
+            ChildWatchdog.progress()
             if code != 0 {
                 FileHandle.standardError.write(Data("\(name): \(code)\n".utf8))
                 return code

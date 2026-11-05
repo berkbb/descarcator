@@ -198,7 +198,7 @@ struct TransferActionsAppTests {
     /// motor bırakır, sıradaki hiç başlamaz, yarım veri yerinde kalır (ya da seçilirse Çöp Sepeti'ne taşınır). Gönderilen
     /// torrent sorulmadan durur ve "bitti" olur. Durdurulanlar uygulama yeniden açılınca da durdurulmuş kalır.
     @Test func stopCancelsQueuedAndActiveTransfersOfEveryEngine() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let settings = fixture.settings
         // Her motorda tek etkin aktarım (ikincisi sırada); yavaş aktarım (yerelden yerele rclone iki yönü de sınırlar).
@@ -299,7 +299,7 @@ struct TransferActionsAppTests {
 
         // Uygulama yeniden açılınca durdurulanlar listede ve durdurulmuş kalır (motorda yokları "hata" sayılmaz).
         await fixture.shutdown()
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         await reopened.model.launch()
         #expect(await waitUntil(reopened.model) { reopened.model.transfers.count == 8 && Self.status(reopened.model, "seed.bin") == .completed })
@@ -312,7 +312,7 @@ struct TransferActionsAppTests {
     /// duraklatılan aktarımlar kalır. Yalnızca liste temizlenir: indirilen ve yarım dosyalar diskte kalır, biten torrent
     /// Transmission'dan verisi silinmeden kaldırılır.
     @Test func clearListKeepsUnfinishedWorkAndNeverTouchesData() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let settings = fixture.settings
         settings.downloadLimitKB = 100
@@ -405,7 +405,7 @@ struct TransferActionsAppTests {
     /// sorulur. "Kaldır" motoru durdurur ve veriyi bırakır; "Kaldır ve Verileri Çöp Sepeti'ne Taşı" yalnızca indirmenin
     /// kendi öğelerini taşır; yüklemelerde Çöp Sepeti seçeneği yoktur ve yerel dosyaya dokunulmaz.
     @Test func inlineRemoveAsksOnlyForUnfinishedTransfers() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let settings = fixture.settings
         settings.downloadLimitKB = 100

@@ -8,7 +8,7 @@ import Testing
 /// indirme klasörü seçilse de işaretlenmez; eşitleme yedekleri Ayarlar'daki seçeneği izler. Yalnızca geçici klasörler.
 @Suite @MainActor struct BackupExclusionAppTests {
     @Test func incompleteFolderAndSyncBackupsFollowTheirSettings() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let first = fixture.root.appendingPathComponent("Yarım", isDirectory: true)

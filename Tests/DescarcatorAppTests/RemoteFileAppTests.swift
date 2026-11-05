@@ -70,7 +70,7 @@ extension AppModelTests {
     /// sürümler listelenir ve geri yüklenir; ayar kapalıysa sürüm saklanmaz. S3'te sunucu sürüm listelemeyi desteklemese de
     /// (yerel `rclone serve s3`: NotImplemented) Descarcator'ın sürümleri gösterilir.
     @Test func replacedFilesKeepTheirPreviousVersions() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         // Sürüm saklama varsayılan olarak kapalıdır (web barındırmada klasör web'den erişilebilir); bu test açar.
         #expect(!fixture.settings.keepRemoteVersions)
@@ -145,7 +145,7 @@ extension AppModelTests {
     /// Bitirince değişikliksiz kopya silinir, yüklenmemiş değişiklik "Vazgeç" ile Çöp Sepeti'ne taşınır; çıkışta bırakılan
     /// kopya sonraki açılışta Çöp Sepeti'ne taşınır.
     @Test func editingUploadsSavesAfterOneConfirmation() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         fixture.settings.keepRemoteVersions = true
         let model = fixture.model
@@ -237,7 +237,7 @@ extension AppModelTests {
         model.alert = nil
         await fixture.shutdown()
         #expect(Self.text(third.file) == "<p>c</p>")
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         let secondTrash = FakeTrash(fixture.root.appendingPathComponent("cop2", isDirectory: true))
         reopened.model.moveToTrash = { try secondTrash.move($0) }
@@ -251,7 +251,7 @@ extension AppModelTests {
     /// düzenleme oturumunun yolu güncellenir, "Taşı…" (çakışan öğe taşınmaz), çoğaltma, Finder'a sürükleme sözü (normal
     /// indirme, yeni ad, karantina) ve klasör indirmesinin dosya dosya ilerlemesi.
     @Test func remoteItemsAreRenamedMovedDuplicatedAndDraggedOut() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         fixture.settings.keepRemoteVersions = true
         let model = fixture.model
@@ -403,7 +403,7 @@ extension AppModelTests {
     /// sonra biten eski liste, yeni durumun (yeniden adlandırılan klasörün) üzerine yazmaz; yükleniyor göstergesini de
     /// yenisi sürerken kapatmaz.
     @Test func olderBrowserListingsNeverReplaceNewerOnes() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -439,7 +439,7 @@ extension AppModelTests {
 
     /// Madde 43: boş dosya oluşturulur ve seçilir; aynı adlı öğe varsa ya da ad geçersizse oluşturulmaz.
     @Test func emptyFilesAreCreatedButNeverReplaceAnItem() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -463,7 +463,7 @@ extension AppModelTests {
     /// kendi iletisiyle reddedilir ve rclone'a hiçbir şey gitmez (rclone'un FTP kodlaması satır sonunu "␊" yapıp adı
     /// değiştirirdi: sunucudaki klasör aynı kalır); eşitleme çiftinin sunucu klasörü de aynı kuralla kaydedilmez.
     @Test func typedNamesWithControlCharactersNeverReachTheServer() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -515,7 +515,7 @@ extension AppModelTests {
     /// Madde 42: gerçek rclone bölümünden (gizlenmiş parolayla) adres; parola hiçbir zaman panoya gitmez. rclone yolu her
     /// bağlantıda kopyalanır.
     @Test func addressesAreCopiedWithoutPasswords() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         var copied: [String] = []
@@ -537,7 +537,7 @@ extension AppModelTests {
     /// Madde 35: Hızlı Bakış dosyayı 0700 önbelleğe karantinayla indirir; panel kapanınca önbellek silinir; sınırdan büyük
     /// dosya indirilmez; önceki oturumdan kalan önbellek açılışta silinir.
     @Test func quickLookUsesAQuarantinedCacheThatIsRemoved() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let leftover = model.quickLookDirectory.appendingPathComponent("eski/onceki.pdf")
@@ -580,7 +580,7 @@ extension AppModelTests {
     /// Madde 38: "Şuraya İndir…" ve "Farklı İndir…" (var olan öğe önce Çöp Sepeti'ne), "İndirince aç" yalnızca karantinadan
     /// sonra ve kod çalıştırabilen dosyada açmadan Finder'da gösterme.
     @Test func downloadsGoToTheChosenFolderOrNameAndOpenAfterQuarantine() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         var opened: [(url: URL, quarantined: Bool)] = []
@@ -623,7 +623,7 @@ extension AppModelTests {
     /// dosyalara dokunulmaz), ikisini de tut, yerine koy (yalnızca onaydan sonra; yerel öğe Çöp Sepeti'ne, uzak öğenin önceki
     /// sürümü saklanır; FTP'de aynı boyutlu dosya da yazılır).
     @Test func sameNameChoicesAreAppliedPerTransfer() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         fixture.settings.keepRemoteVersions = true
         let model = fixture.model
@@ -710,7 +710,7 @@ extension AppModelTests {
     /// Madde 85: önceki oturumdan kalan düzenleme kopyasının adı "._config" (FileManager klasör listelerinde göstermez): kopya
     /// Çöp Sepeti'ne taşınır ve söylenir; klasörüyle birlikte kalıcı olarak silinmez.
     @Test func editingLeftoversNamedLikeAppleDoubleGoToTheTrash() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let trash = FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
@@ -742,7 +742,7 @@ extension AppModelTests {
     /// ve bitmemiş bir yüklemenin adını taşıyanlar hiçbir zaman aynı hedefe gitmez. Sonrakiler, sunucudaki adlar için
     /// seçilen ne olursa olsun yeni ad alır; sayfa sunucuyla çakışan her adı bir kez sorar; bildirim yeni adı söyler.
     @Test func uploadBatchesNeverTargetOneNameTwice() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -816,7 +816,7 @@ extension AppModelTests {
     /// rclone'un söylemediği kural ayrımsızdır (sorar); yalnızca `sensitive` iki adı da sorulmadan tutar. Sürdür ve yerine koy
     /// sunucudaki adı hedefler, ikisini de tut ayrımsız boş ad verir.
     @Test func serverClashesFollowTheServersNameRule() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         fixture.settings.keepRemoteVersions = true
@@ -878,7 +878,7 @@ extension AppModelTests {
     /// sorar ve bağlantı ayrımlı kalır; sunucu listede olmayan tam adı bulursa sorar ve bağlantı ayrımsız hatırlanır
     /// (sonraki yükleme sunucuya sormadan sorar). Tam adı listede olan ya da sunucuda benzeri olmayan adlar sorulmaz.
     @Test func caseVariantUploadsAskWhenTheServerCannotBeAsked() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let remote = RemoteConnection(name: "sunucu", type: "sftp")
@@ -929,7 +929,7 @@ extension AppModelTests {
     /// aynı adlı dosyalar, büyük küçük harfi farklı bir dosya ve aynı adlı iki klasör tek yüklemede; sonra sunucudakiyle
     /// çakışan aynı adlı iki dosya "yerine koy" ile. Sunucudaki her sonuç bayt bayt kendi kaynağıdır.
     @Test func sameNamedUploadsOfOneBatchAllArriveIntact() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -989,7 +989,7 @@ extension AppModelTests {
     /// gibi kaldı). Şimdi aynı adlı öğe penceresi sorar: ikisini de tut ayrımsız boş ad verir, sürdür ve yerine koy sunucudaki
     /// adı hedefler (yerine koyma önceki sürümü ".descarcator-versions"ta saklar), atla hiçbir şey yüklemez.
     @Test func caseVariantUploadsAreAskedAboutOnCaseInsensitiveServers() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         fixture.settings.keepRemoteVersions = true
         let model = fixture.model
@@ -1074,7 +1074,7 @@ extension AppModelTests {
     /// kendi adıyla yüklenir ve ikisi de kalır. Sonra `fsinfo` okunamıyor: aynı yükleme güvenli tarafta kalıp sorar; okuma
     /// düzelince yanıt bir kez okunur. Yapılandırmada bir bölüm değişince ad kuralı unutulur ve yeniden okunur.
     @Test func caseVariantUploadsKeepBothNamesOnCaseSensitiveServers() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -1158,7 +1158,7 @@ extension AppModelTests {
     /// aldı. Şimdi yüklenen ad önce sunucuya sorulur (`operations/stat`): sunucu listede olmayan tam adı bulur, bağlantı
     /// ayrımsız sayılır ve aynı adlı öğe penceresi sorar; ikisini de tut ve yerine koy madde 136'daki gibidir.
     @Test func caseVariantUploadsAreAskedAboutOnWebDAVServersOnCaseInsensitiveDisks() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         fixture.settings.keepRemoteVersions = true
         let model = fixture.model
@@ -1224,7 +1224,7 @@ extension AppModelTests {
     /// soruyu sorar (Vazgeç ikisine de dokunmaz; Yerine Koy öncekini ".descarcator-versions"ta saklar); Yeni Dosya sunucudaki
     /// öğenin adıyla reddedilir.
     @Test func caseOnlyRenamesWorkAndCaseVariantsAskOnCaseInsensitiveServers() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         fixture.settings.keepRemoteVersions = true
         let model = fixture.model
@@ -1302,7 +1302,7 @@ extension AppModelTests {
     /// Madde 149, büyük küçük harfi gerçekten ayıran sunucu (rclone `memory`, `CaseInsensitive: false`): "a.txt" → "B.txt"
     /// "b.txt"nin yanına sorulmadan yapılır ve iki ad da kalır; yalnızca harfleri değişen ad tek taşımayla değişir.
     @Test func renamesKeepBothCaseVariantsOnCaseSensitiveServers() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -1344,11 +1344,11 @@ extension AppModelTests {
     /// kuralı okunur: sorulmadan iki dosya da kalır (rclone'un `operations/stat`'ı orada da harf ayrımsız arar: madde 148'in
     /// sorusu yerine birim sorulur). Yalnızca harfleri değişen ad (dosya ve klasör) tek taşımayla değişir.
     @Test func caseVariantUploadsKeepBothNamesOnCaseSensitiveLocalVolumes() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let disk = try await AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), megabytes: 16,
                                         fileSystem: "Case-sensitive APFS", prefix: "DescCase")
-        defer { disk.cleanUp() }
+        defer { await disk.cleanUp() }
         let model = fixture.model
         await model.launch()
         let server = try #require(disk.mountPoint).appendingPathComponent("sunucu", isDirectory: true)
@@ -1402,8 +1402,8 @@ extension AppModelTests {
         #expect(Self.text(server.appendingPathComponent("B.txt")) == "sunucudaki b")
         #expect(Self.text(server.appendingPathComponent("docs/in.txt")) == "klasördeki")
         await fixture.shutdown()
-        disk.cleanUp()
-        #expect(!AppTestDiskImage.attachedTestImages().contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
+        await disk.cleanUp()
+        #expect(!(await AppTestDiskImage.attachedTestImages()).contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
     }
 }
 

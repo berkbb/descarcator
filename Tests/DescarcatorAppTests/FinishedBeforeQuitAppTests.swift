@@ -56,7 +56,7 @@ extension AppModelTests {
     /// Olağan çıkış: aria2 durdurulmadan önce durumları bir kez daha okunur ve olağan bitiş yolu çalışır (karantina çıkış
     /// bitmeden, tek bildirim, geçmiş, "İndirince aç" bir kez). Yeniden açılışta hiçbiri yinelenmez.
     @Test func aDownloadFinishedJustBeforeQuittingIsCompletedOnceAtQuit() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -83,7 +83,7 @@ extension AppModelTests {
         #expect(model.transferHistory.filter { $0.transferID == id.description }.map(\.result) == [.completed])
 
         // Yeniden açılış: kayıt tamamlanmış; bildirim, açma ya da yeni geçmiş kaydı yok.
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         let second = reopened.model
         reopened.settings.notifyOnFinish = true
@@ -109,7 +109,7 @@ extension AppModelTests {
     /// kayıt "iniyor" diye yazılır. Yeniden açılışta dosya tam boyutta ve `.aria2` dosyası yok: olağan bitiş yolu bir kez
     /// çalışır (karantina, bildirim, geçmiş, "İndirince aç").
     @Test func aDownloadFinishedAfterAria2StoppedIsCompletedAtTheNextLaunch() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -126,7 +126,7 @@ extension AppModelTests {
         #expect(model.records[id]?.status == .downloading, "çıkış aria2'ye soramadı")
         #expect(notifications.isEmpty && opened.isEmpty)
 
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         let second = reopened.model
         reopened.settings.notifyOnFinish = true
@@ -157,7 +157,7 @@ extension AppModelTests {
     /// dosyasıyla yerindedir; yeniden açılışta aktarım "motorda yok" hatası olur (bildirim, karantina, geçmiş yok), Yeniden
     /// Dene denetim dosyasıyla kaldığı yerden sürer ve aynı dosyayı bitirir ("ad.1.uzantı" değil).
     @Test func aPartialDownloadLostFromTheSessionStaysFailedAndRetryResumesIt() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -181,7 +181,7 @@ extension AppModelTests {
         #expect(try String(contentsOf: session, encoding: .utf8).contains("yarim.bin"))
         try Data().write(to: session)
 
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         let second = reopened.model
         reopened.settings.notifyOnFinish = true
@@ -213,7 +213,7 @@ extension AppModelTests {
     /// ikinci bir kopya indiriyordu ("tamam.1.bin"). Şimdi Yeniden Dene önce madde 59'un denetimini çalıştırır: tam dosya
     /// olağan yoldan bir kez biter (karantina, bildirim, geçmiş), aria2'ye hiçbir şey eklenmez.
     @Test func retryingADownloadMissingInEngineWithACompleteFileFinishesItWithoutASecondCopy() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         fixture.settings.notifyOnFinish = true
@@ -266,7 +266,7 @@ extension AppModelTests {
     /// geçmiş); bitmiş iş durdurulup "kesildi" diye kaydedilmez, yeniden açılışta tamamlanmıştır ve hiçbir şey yinelenmez.
     @Test func aServerDownloadFinishedJustBeforeQuittingIsCompletedAtQuit() async throws {
         // Kendi günlüğü: paylaşılan günlükte paralel testlerin "rclone job(s) stopped" satırları olur.
-        let fixture = try Fixture(appLog: AppLog(directory: nil))
+        let fixture = try await Fixture(appLog: AppLog(directory: nil))
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -336,7 +336,7 @@ extension AppModelTests {
                 "bitmiş iş durdurulmadı")
 
         // Yeniden açılış: kayıt tamamlanmış ("kesildi" değil, Sürdür yok); bildirim ya da yeni geçmiş kaydı yok.
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         let second = reopened.model
         reopened.settings.notifyOnFinish = true
@@ -357,7 +357,7 @@ extension AppModelTests {
     /// yenileme döngüsü durdurulduktan sonra biter. Çıkış onu olağan yoldan bitirir (karantina çıkış bitmeden, tek bildirim,
     /// geçmiş); yeniden açılışta hiçbiri yinelenmez.
     @Test func aTorrentFinishedJustBeforeQuittingIsCompletedAtQuit() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -412,7 +412,7 @@ extension AppModelTests {
                 "\(notifications)")
         #expect(model.transferHistory.filter { $0.transferID == id.description }.map(\.result) == [.completed])
 
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         let second = reopened.model
         reopened.settings.notifyOnFinish = true
@@ -432,7 +432,7 @@ extension AppModelTests {
 /// "kesildi" diye kaydedilmez, yeniden açılışta tamamlanmıştır ve hiçbir şey yinelenmez.
 extension AppModelTests {
     @Test func aSyncRunFinishedJustBeforeQuittingIsSettledFinishedAtQuit() async throws {
-        let fixture = try Fixture(appLog: AppLog(directory: nil))
+        let fixture = try await Fixture(appLog: AppLog(directory: nil))
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -495,7 +495,7 @@ extension AppModelTests {
         #expect(model.syncPairStore.load().first { $0.id == pairID }?.lastSummary == atQuit?.syncSummary)
 
         // Yeniden açılış: çalışma tamamlanmış ("kesildi" değil, Sürdür yok); bildirim ya da yeni geçmiş kaydı yok.
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         let second = reopened.model
         reopened.settings.notifyOnFinish = true

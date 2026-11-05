@@ -93,7 +93,7 @@ struct TorrentNameAppTests {
     /// Ekleme penceresi: aynı adlı (aynı boyutlu, başka içerikli) dosya varken Vazgeç, Atla ve onaysız "yerine koy" hiçbir şey
     /// eklemez; "ikisini de tut" (varsayılan) torrenti "film 2.bin" olarak indirir. Kullanıcının dosyası adını ve içeriğini korur.
     @Test func keepBothSkipAndCancelLeaveTheSameNamedFileUntouched() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         try bindAppTransmissionToLoopback(fixture)
@@ -126,7 +126,7 @@ struct TorrentNameAppTests {
         model.updateCurrentPendingTorrent { $0.nameChoice = .skip }
         await model.addCurrentPendingTorrent()
         #expect(model.addTorrentRequest == nil)
-        #expect(model.toast?.message == fixture.settings.t(.toastSkipped, 1))
+        #expect(model.shownToasts.last == fixture.settings.t(.toastSkipped, 1))
         #expect(await Self.daemonHashes(model).isEmpty && model.transfers.isEmpty && untouched())
 
         // Yerine koy ikinci onay olmadan yapılmaz.
@@ -141,7 +141,7 @@ struct TorrentNameAppTests {
         try seeder.introduce(hash, to: model)
         await model.addCurrentPendingTorrent()
         #expect(model.addTorrentRequest == nil && model.alert == nil, "\(model.alert?.message ?? "")")
-        #expect(model.toast?.message == fixture.settings.t(.toastTorrentKeptBoth, "film.bin", "film 2.bin"))
+        #expect(model.shownToasts.last == fixture.settings.t(.toastTorrentKeptBoth, "film.bin", "film 2.bin"))
         let id = TransferID(engine: .transmission, native: hash)
         #expect(model.records[id]?.nameCheck == nil && model.records[id]?.directory == fixture.downloads.path)
         #expect(await waitUntil(model, timeout: 60) { model.transfer(id)?.status == .seeding })
@@ -156,7 +156,7 @@ struct TorrentNameAppTests {
 
     /// Yerine koy (ikinci onaydan sonra): var olan dosya önce (testin) Çöp Sepeti'ne taşınır, sonra torrent kendi adıyla iner.
     @Test func replaceMovesTheOldItemToTheTrashFirst() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let trash = AppModelTests.FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
@@ -190,7 +190,7 @@ struct TorrentNameAppTests {
     /// olduğunu söyler. "İkisini de tut" "albüm 2"ye indirir, klasöre dokunmaz; torrent kaldırılıp "var olan veriyi kullan"
     /// ile yeniden eklenince var olan dosya doğrulanır, yalnızca eksik dosya iner ve torrent gönderir.
     @Test func multiFileFolderThatPartlyExists() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         try bindAppTransmissionToLoopback(fixture)
@@ -240,7 +240,7 @@ struct TorrentNameAppTests {
     /// "ikisini de tut" uygulanır ve söylenir. Bilgisini bekleyen magnet hazırlık klasöründe durur: listede hedef klasör
     /// görünür, kaldırılınca hazırlık klasörü de gider.
     @Test func directAddAndAddLinksKeepBothAndSaySo() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         // Balon 3 sn sonra kalkar: bekleme uzun sürse de kaçmasın diye gösterilen her balon kaydedilir (madde 157).
@@ -306,7 +306,7 @@ struct TorrentNameAppTests {
     /// tut" (varsayılan) yeni adla indirir, "atla" torrenti kaldırır, "var olan veriyi kullan" diskteki doğru veriyi gönderir.
     /// Kullanıcının dosyalarına hiçbir aşamada dokunulmaz.
     @Test func magnetsAreCheckedWhenTheirFileListArrives() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         try bindAppTransmissionToLoopback(fixture)
@@ -340,7 +340,7 @@ struct TorrentNameAppTests {
         await model.addCurrentPendingTorrent()
         #expect(model.records[id("film.bin")] != nil)
         #expect(await waitUntil(model, timeout: 60) {
-            model.transfer(id("film.bin"))?.name == "film 2.bin" && model.toast?.message == fixture.settings.t(.toastTorrentKeptBoth, "film.bin", "film 2.bin")
+            model.transfer(id("film.bin"))?.name == "film 2.bin" && model.shownToasts.contains(fixture.settings.t(.toastTorrentKeptBoth, "film.bin", "film 2.bin"))
         })
         #expect(await waitUntil(model, timeout: 60) { model.transfer(id("film.bin"))?.status == .seeding })
         #expect(try Data(contentsOf: fixture.downloads.appendingPathComponent("film 2.bin")) == Self.payload + Data("film.bin".utf8))
@@ -352,7 +352,7 @@ struct TorrentNameAppTests {
         model.updateCurrentPendingTorrent { $0.nameChoice = .skip }
         await model.addCurrentPendingTorrent()
         #expect(await waitUntil(model, timeout: 60) {
-            model.records[id("klip.bin")] == nil && model.toast?.message == fixture.settings.t(.toastTorrentNameSkipped, "klip.bin")
+            model.records[id("klip.bin")] == nil && model.shownToasts.contains(fixture.settings.t(.toastTorrentNameSkipped, "klip.bin"))
         })
         #expect(await !Self.daemonHashes(model).contains(hashes["klip.bin"]!))
 

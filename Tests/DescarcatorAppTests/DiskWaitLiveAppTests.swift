@@ -32,12 +32,17 @@ final class AppTestDiskImage: @unchecked Sendable {
         try record(attachOutput: output)
     }
 
-    deinit { cleanUp() }
+    /// Test `cleanUp`'ı çağırdıysa yalnızca dosya silinir; çağırmadıysa son çare olarak burada zorla çıkarılır.
+    deinit {
+        if let target = device ?? mountPoint?.path { _ = try? Self.run(["detach", target, "-force"]) }
+        try? FileManager.default.removeItem(at: image)
+    }
 
     private var attachArguments: [String] { ["attach", "-nobrowse", "-noautoopen", "-plist", image.path] }
 
-    func attach() throws {
-        try record(attachOutput: Self.run(attachArguments))
+    /// Madde 495: `attach`, `detach`, `cleanUp` ve `attachedTestImages` da `hdiutil`'i bir GCD iş parçacığında bekler.
+    func attach() async throws {
+        try record(attachOutput: await Self.runOffTheMainActor(attachArguments))
     }
 
     private func record(attachOutput output: Data) throws {
@@ -49,16 +54,16 @@ final class AppTestDiskImage: @unchecked Sendable {
     }
 
     @discardableResult
-    func detach(force: Bool = false) -> Bool {
+    func detach(force: Bool = false) async -> Bool {
         guard let target = device ?? mountPoint?.path else { return true }
-        guard (try? Self.run(["detach", target] + (force ? ["-force"] : []))) != nil else { return false }
+        guard (try? await Self.runOffTheMainActor(["detach", target] + (force ? ["-force"] : []))) != nil else { return false }
         mountPoint = nil
         device = nil
         return true
     }
 
-    func cleanUp() {
-        if mountPoint != nil { detach(force: true) }
+    func cleanUp() async {
+        if mountPoint != nil { await detach(force: true) }
         try? FileManager.default.removeItem(at: image)
     }
 
@@ -108,8 +113,8 @@ final class AppTestDiskImage: @unchecked Sendable {
         return data
     }
 
-    static func attachedTestImages() -> [String] {
-        guard let data = try? run(["info", "-plist"]),
+    static func attachedTestImages() async -> [String] {
+        guard let data = try? await runOffTheMainActor(["info", "-plist"]),
               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
               let images = plist["images"] as? [[String: Any]] else { return [] }
         return images.compactMap { $0["image-path"] as? String }.filter { path in
@@ -124,7 +129,7 @@ extension AppModelTests {
     /// klasöre indirilir; rclone'un hatası adı da taşır. Yalnızca hata kısmı okunur: bol yerli diskte aktarım "yer bekliyor"
     /// olmaz (eskiden olurdu, sürer, yeniden hata verir ve dönerdi), hata verir; geçmiş "disk dolu" değil "yazılamadı" der.
     @Test func aFileNamedLikeAFullDiskNeverWaitsForSpace() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         // Başlangıç diskinde 500 GB boş (sınama gerçek diskin dolu olup olmamasına bağlı değil).
@@ -159,7 +164,7 @@ extension AppModelTests {
     /// aria2 ve rclone indirmeleri: disk çıkarılınca (sahte bağlama tablosu, gerçek motorlar) bekler ve motorda durur;
     /// uygulama disk yokken yeniden açılınca hatalı değil bekliyor görünür; disk gelince kaldıkları yerden biter.
     @Test func downloadsWaitForAnEjectedDiskAcrossARelaunchAndFinish() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let probe = FakeDiskProbe()
         let disk = fixture.root.appendingPathComponent("FakeUSB", isDirectory: true)
@@ -208,7 +213,7 @@ extension AppModelTests {
 
         // Disk yokken uygulama yeniden açılır: aktarımlar hatalı değil, bekliyor.
         await fixture.shutdown()
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         reopened.model.diskProbe = probe
         await reopened.model.launch()
@@ -232,7 +237,7 @@ extension AppModelTests {
 
     /// Gönderen torrent: disk çıkarılınca bekler ve Transmission'da durur; disk gelince doğrulanıp yeniden gönderir.
     @Test func seedingTorrentWaitsForItsDiskAndIsVerifiedWhenItReturns() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let probe = FakeDiskProbe()
         let disk = fixture.root.appendingPathComponent("FakeUSB", isDirectory: true)
@@ -267,10 +272,10 @@ extension AppModelTests {
     /// zorlanmadan çıkarılır, geri takılınca kaldığı yerden bayt bayt aynı biter. Sonra disk doldurulur: yeni indirme yer
     /// bekler, yer açılınca biter.
     @Test func aRealDiskImageIsEjectedFilledAndResumedByteForByte() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let disk = try await AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true))
-        defer { disk.cleanUp() }
+        defer { await disk.cleanUp() }
         let model = fixture.model
         fixture.settings.notifyOnFinish = true
         var titles: [String] = []
@@ -293,19 +298,23 @@ extension AppModelTests {
         #expect(await waitUntil(model, timeout: 40) { (model.transfers.first?.completedBytes ?? 0) > 600_000 })
         let id = try #require(model.transfers.first?.id)
         #expect(model.records[id]?.volume?.name == disk.name && model.records[id]?.volume?.uuid != nil)
-        #expect(!disk.detach(), "indirirken disk meşgul")
+        // Madde 495: `detach` artık ana aktörü tutmaz; uygulama bu arada `willUnmountNotification`'ı yanıtlar, aktarımı
+        // duraklatıp diski boşaltırdı (bir sonraki adımın sınadığı davranış). Burada yalnızca motorun açık dosyaları sınanır.
+        model.stopObservingVolumes()
+        #expect(!(await disk.detach()), "indirirken disk meşgul")
+        model.observeVolumes()
 
         // Finder çıkarmak üzere: aktarım duraklar, dosyalar kapanır, disk zorlanmadan çıkarılır.
         model.volumeWillUnmount(mount.path)
         #expect(await waitUntil(model) { model.transfer(id)?.status == .waitingForDisk })
-        #expect(await until(timeout: 15) { disk.detach() })
+        #expect(await untilAwaiting(timeout: 15) { await disk.detach() })
         model.volumeDidChange(mount.path)
         await model.refresh()
         #expect(model.transfer(id)?.diskWait?.reason == .diskMissing)
         #expect(!FileManager.default.fileExists(atPath: mount.path), "takılı olmayan diskin klasörü oluşturulmaz")
         #expect(titles.filter { $0.contains(disk.name) }.count == 1)
 
-        try disk.attach()
+        try await disk.attach()
         fixture.settings.downloadLimitKB = 0
         model.applyEngineSettings()
         model.volumeDidChange(mount.path)
@@ -332,7 +341,7 @@ extension AppModelTests {
         #expect(try Data(contentsOf: finished) == big, "\(finished.lastPathComponent) in \(names)")
         #expect(!names.contains { $0.hasSuffix(".aria2") }, "\(names)")
         await fixture.shutdown()
-        disk.cleanUp()
-        #expect(!AppTestDiskImage.attachedTestImages().contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
+        await disk.cleanUp()
+        #expect(!(await AppTestDiskImage.attachedTestImages()).contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
     }
 }

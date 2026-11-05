@@ -10,7 +10,7 @@ import Testing
 /// `AppModelTests` ile aynı sırada çalışır.
 extension AppModelTests {
     @Test func cancellingTheTaskThatStartedTheLaunchStillStartsEveryEngine() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         fixture.settings.showAddTorrentWindow = true

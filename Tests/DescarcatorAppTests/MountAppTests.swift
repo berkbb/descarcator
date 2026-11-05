@@ -27,7 +27,7 @@ extension AppModelTests {
     }
 
     @Test func mountsAConnectionUploadsFromTheCacheAndUnmounts() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -83,7 +83,7 @@ extension AppModelTests {
 
     /// Kaldırmadan önce bekleyen yüklemeler sorulur: "Yüklemeler Bitince Kaldır" önce yükler, sonra kaldırır.
     @Test func unmountWaitsForPendingUploadsWhenAsked() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         model.mountWriteBackSeconds = 600
@@ -107,7 +107,7 @@ extension AppModelTests {
     /// Çıkış: bekleyen yükleme beklenirse sunucuya ulaşır; "Şimdi Çık" denirse önbellekte kalır, birim çıkışta
     /// kaldırılır ve açılışta yeniden bağlanınca yüklenir (veri kaybolmaz).
     @Test func quitKeepsPendingWritesAndTheNextLaunchRemountsAndUploadsThem() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         model.mountWriteBackSeconds = 600
@@ -138,7 +138,7 @@ extension AppModelTests {
         // Açılışta yeniden bağlanacaklar listesi korunur.
         #expect(model.settings.mountedVolumes["yerel"] == path)
 
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         await reopened.model.launch()
         #expect(reopened.model.volume("yerel")?.state == .mounted)
@@ -148,7 +148,7 @@ extension AppModelTests {
 
         // Ayar kapalıysa açılışta bağlanmaz (liste korunur).
         await reopened.shutdown()
-        let third = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let third = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await third.cleanUp() }
         third.settings.remountAtLaunch = false
         await third.model.launch()
@@ -160,7 +160,7 @@ extension AppModelTests {
     /// Birimin rclone'u ölünce (SIGKILL) bağlama ölü kalır (Finder askıda kalırdı): uygulama bunu fark eder, birimi süre
     /// sınırı içinde zorla kaldırır, kullanıcıya söyler ve birimi "bağlanamadı" olarak gösterir (Yeniden Bağla).
     @Test func unexpectedExitIsRecoveredAndReported() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -186,7 +186,7 @@ extension AppModelTests {
 
     /// Finder'dan çıkarılan birim (umount) listeden ve açılışta bağlanacaklardan çıkar.
     @Test func volumeEjectedInFinderIsForgotten() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -201,7 +201,7 @@ extension AppModelTests {
 
     /// Önceki oturumdan kalan ölü birim (rclone'u ölmüş) açılışta, motorlar başlarken zorla kaldırılır ve söylenir.
     @Test func staleMountFromAnEarlierSessionIsRecoveredAtLaunch() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let server = fixture.root.appendingPathComponent("eski-sunucu", isDirectory: true)
@@ -232,7 +232,7 @@ extension AppModelTests {
     /// FTP'de aynı boyutlu değişiklik (reflexion 18'deki tuzak) birimden sunucuya ulaşır: VFS önbelleği dosyayı eşitlik
     /// denetimi yapmadan yükler.
     @Test func sameSizeEditThroughAnFTPVolumeReachesTheServer() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -255,7 +255,7 @@ extension AppModelTests {
     /// sürerken ve dosyanın adı yükleme sırasında değişince birim hiçbir dosyayı başarısız saymaz, bildirim göstermez;
     /// dosya yeni adıyla sunucuya ulaşır.
     @Test func runningAndRestartedUploadsAreNotReportedAsFailed() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         // Yazma sürerken yükleme başlamasın: yükleme aşağıda `uploadNow` ile başlatılır.
@@ -310,7 +310,7 @@ extension AppModelTests {
     /// başarısız denemeden sonra gelir (önce değil), bir kez gelir ve nedeni o dosyanın hatasıdır; kenar çubuğu ve
     /// çıkış penceresi de dosyayı gösterir.
     @Test func repeatedUploadFailuresAreReportedOnceNamingTheFile() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         model.mountWriteBackSeconds = 1
@@ -357,7 +357,7 @@ extension AppModelTests {
     /// sayısına girmez, kaldırmayı ve çıkışı bekletmez; ".htaccess" yüklenir. Ayarlar › Birimler'deki "." anahtarı açıkken
     /// ".env" alıkonur, kapanınca yüklenir.
     @Test func metadataNamesStayOffTheServerAndDotFilesFollowTheSetting() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         #expect(!model.settings.mountSkipDotFiles)

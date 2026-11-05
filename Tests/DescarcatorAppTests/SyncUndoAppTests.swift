@@ -8,7 +8,7 @@ import Testing
 /// sahte Çöp Sepeti'ne taşınır (kullanıcının Çöp Sepeti'ne dokunulmaz) ve geri alma bir daha sunulmaz.
 extension AppModelTests {
     @Test func undoLastRunShowsTheCountFirstAndTrashesOnlyWhatTheRunAdded() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let trash = FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))

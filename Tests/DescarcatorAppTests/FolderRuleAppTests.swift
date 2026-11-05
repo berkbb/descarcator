@@ -370,7 +370,7 @@ extension AppModelTests {
     /// bağlantıdaki ada bakar (yönlendirme ve Content-Disposition; aria2'nin verdiği ad ölçülür). Diski takılı olmayan
     /// kural klasörü oluşturulmaz, indirme diski bekler. Bütün dosyalar bayt bayt karşılaştırılır.
     @Test func aria2LinksLandInTheirRuleFoldersByteForByte() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -479,7 +479,7 @@ extension AppModelTests {
     /// verisinin çoğunu tutan türün klasörüne; magnet, bilgisi gelince (veri yalnızca hazırlık klasörüne inmişken) kuralın
     /// klasörüne alınır. Eşi olmayan magnetin kaydı kararı saklar. Bütün dosyalar bayt bayt karşılaştırılır.
     @Test func torrentsAndMagnetsLandInTheirRuleFoldersByteForByte() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -563,7 +563,7 @@ extension AppModelTests {
     /// öbürlerini ve klasörleri varsayılan klasöre indirir; kural klasöründe aynı adlı dosya varsa sorulur ve "ikisini de
     /// tut" orada uygulanır; Şuraya İndir… kurala bakmaz. Bütün dosyalar bayt bayt karşılaştırılır.
     @Test func serverDownloadsFollowRulesByTheFileName() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings

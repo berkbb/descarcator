@@ -9,7 +9,7 @@ import Testing
 extension AppModelTests {
     /// Son bağlantı ve klasör açılışta geri gelir (madde 41); geçmiş kaydedilir, açılır ve temizlenir (madde 52).
     @Test func lastConnectionAndHistoryAreRestored() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -29,7 +29,7 @@ extension AppModelTests {
         #expect(await Self.browse(model, "yerel", path: "Belgeler/2026") { model.mainBrowser.browser?.entries.count == 1 })
 
         await fixture.shutdown()
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         await reopened.model.launch()
         #expect(reopened.model.sidebarSelection == .remote("yerel"))
@@ -42,7 +42,7 @@ extension AppModelTests {
         await reopened.shutdown()
         reopened.settings.lastConnectionPath = "Yok/Klasör"
         reopened.settings.lastConnectionShown = false
-        let third = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let third = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await third.cleanUp() }
         await third.model.launch()
         #expect(third.model.sidebarSelection == .filter(.all))
@@ -57,7 +57,7 @@ extension AppModelTests {
         #expect(third.model.recentConnections.isEmpty && third.settings.connectionHistory.entries.isEmpty)
         await third.shutdown()
         third.settings.reopenLastConnection = false
-        let fourth = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let fourth = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await fourth.cleanUp() }
         await fourth.model.launch()
         #expect(fourth.model.mainBrowser.browser == nil)

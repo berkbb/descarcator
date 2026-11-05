@@ -22,7 +22,7 @@ struct TorrentQueueAppTests {
     /// kapalıyken bitti olarak listede kalır.
     @Test func finishedSeedingLeavesTheListAndKeepsTheData() async throws {
         // Kendi günlüğü: zaman aşımı dökümü yalnızca bu koşunun başlama denetimi kayıtlarını gösterir (madde 146).
-        let fixture = try Fixture(appLog: AppLog(directory: nil))
+        let fixture = try await Fixture(appLog: AppLog(directory: nil))
         defer { await fixture.cleanUp() }
         let model = fixture.model
         // Balon 3 sn sonra kalkar; kaldırma beklemesi uzun sürebildiğinden gösterilen her balon kaydedilir (madde 157).
@@ -69,7 +69,7 @@ struct TorrentQueueAppTests {
     /// duraklattığı torrent ise durmuş kalır.
     @Test func aTorrentStoppedAfterItsStartIsStartedAgainButNeverAPausedOne() async throws {
         let log = AppLog(directory: nil)
-        let fixture = try Fixture(appLog: log)
+        let fixture = try await Fixture(appLog: log)
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -143,7 +143,7 @@ struct TorrentQueueAppTests {
     /// (var olan dosyaya dokunulmaz); "yerine koy" ile var olan öğe önce (testin) Çöp Sepeti'ne. Taşınan verinin genişletilmiş
     /// öznitelikleri (karantina) korunur, torrent gönderimi sürer.
     @Test func moveDataNeverOverwritesAtTheTarget() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let trash = AppModelTests.FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
@@ -178,7 +178,7 @@ struct TorrentQueueAppTests {
         #expect(await model.moveTorrentData(id, to: second, choice: .keepBoth))
         #expect(try Data(contentsOf: second.appendingPathComponent("film.bin")) == other, "var olan dosya bayt bayt aynı")
         #expect(try Data(contentsOf: second.appendingPathComponent("film 2.bin")) == Self.payload)
-        #expect(model.toast?.message == fixture.settings.t(.toastTorrentKeptBoth, "film.bin", "film 2.bin"))
+        #expect(model.shownToasts.last == fixture.settings.t(.toastTorrentKeptBoth, "film.bin", "film 2.bin"))
         #expect(await waitUntil(model, timeout: 30) { model.transfer(id)?.status == .seeding && model.transfer(id)?.name == "film 2.bin" })
 
         // Yerine koy: var olan "film 2.bin" önce Çöp Sepeti'ne.
@@ -197,7 +197,7 @@ struct TorrentQueueAppTests {
     /// için doğrudan `session-set` ile verilen 127.0.0.1 http adresinden sınanır: Transmission https'te sertifikayı sistem
     /// güven deposuyla doğrular ve testin sertifikasına güvenmez. Haftalık güncelleme zamanı gelince başlar.
     @Test func blocklistUpdatesOnlyWhenEnabled() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -266,7 +266,7 @@ struct TorrentQueueAppTests {
     /// iki dosyası bayt bayt aynı kalır; karantina ve bitiş, taşındıktan sonra hedefteki öğeye uygulanır. Klasör kum havuzu
     /// izinlerine eklenir (motor boşken izinle yeniden başlar).
     @Test func incompleteFolderHoldsDownloadsUntilTheyFinish() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         try bindAppTransmissionToLoopback(fixture)
@@ -301,7 +301,7 @@ struct TorrentQueueAppTests {
         #expect(try Data(contentsOf: fixture.downloads.appendingPathComponent("film 2.bin")) == late, "hedefteki dosya bayt bayt aynı")
         #expect(try Data(contentsOf: incomplete.appendingPathComponent("film.bin")) == mine, "yarım klasördeki dosya bayt bayt aynı")
         #expect(Self.names(incomplete) == ["film.bin"])
-        #expect(model.toast?.message == fixture.settings.t(.toastTorrentKeptBoth, "film 2.bin", "film 2 2.bin"))
+        #expect(model.shownToasts.contains(fixture.settings.t(.toastTorrentKeptBoth, "film 2.bin", "film 2 2.bin")))
         #expect(await waitUntil(model, timeout: 10) { DownloadQuarantine.value(of: fixture.downloads.appendingPathComponent("film 2 2.bin")) != nil })
         // Transmission'ın kendi yarım klasörü hep kapalıdır.
         #expect(try await model.transmission.client?.call("session-get")["incomplete-dir-enabled"] == false)
@@ -321,7 +321,7 @@ struct TorrentQueueAppTests {
     /// sürükleyerek taşımak listeyi değiştirir, kaydedilir; her motor yalnızca kendi aktarımlarının sırasını görünen sıraya
     /// göre alır. Hemen Sürdür torrenti `torrent-start-now` ile başlatır, bağlantıyı listenin ve aria2'nin en üstüne alır.
     @Test func listOrderDrivesEachEngineQueue() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()

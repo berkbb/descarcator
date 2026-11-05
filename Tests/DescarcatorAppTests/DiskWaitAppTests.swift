@@ -385,7 +385,7 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
         let moved = try #require(model.records[item.id])
         #expect(moved.status == .queued && moved.diskWait == nil && moved.volume == nil && moved.completedBytes == 0)
         #expect(moved.directory == folder.path && moved.rclone?.dstFs == folder.path && moved.rclone?.dstRemote == "r1.bin")
-        #expect(model.toast?.message == "“r1.bin” now downloads to the new folder")
+        #expect(model.shownToasts.last == "“r1.bin” now downloads to the new folder")
     }
 
     @Test func waitsAreSavedAndShownInEveryLanguage() async throws {

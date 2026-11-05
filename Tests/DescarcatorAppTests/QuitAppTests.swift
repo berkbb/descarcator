@@ -81,7 +81,7 @@ extension AppModelTests {
     }
 
     @Test func quitDuringAnActiveDownloadAndTorrentResumesBothAfterRelaunch() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         try bindAppTransmissionToLoopback(fixture)
         let model = fixture.model
@@ -89,7 +89,7 @@ extension AppModelTests {
         #expect(EngineKind.allCases.allSatisfy { model.engineStates[$0]?.isRunning == true })
 
         // Boştayken çıkış süresi (karşılaştırma için).
-        let idle = try Fixture()
+        let idle = try await Fixture()
         defer { await idle.cleanUp() }
         await idle.model.launch()
         await idle.model.prepareForTermination()
@@ -98,7 +98,7 @@ extension AppModelTests {
         // Boştayken (eskiden 4 sn): aria2'nin olay döngüsü SIGTERM'i en geç 1 sn içinde görür.
         #expect(idleTimings.total < 2_500, "\(idleTimings)")
         // Bağlı bir Finder birimiyle (yerel `alias` bağlantısı, bekleyen yükleme yok).
-        let withVolume = try Fixture()
+        let withVolume = try await Fixture()
         defer { await withVolume.cleanUp() }
         await withVolume.model.launch()
         _ = try await Self.localServer(withVolume, files: ["not.txt": "merhaba\n"])
@@ -164,7 +164,7 @@ extension AppModelTests {
 
         // Yeniden açılış: ikisi de kaldığı yerden sürer ve biter. Gönderenin sınırı kaldırılır (test kısa sürsün).
         _ = try await seeder.client.call("session-set", ["speed-limit-up-enabled": false])
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         let second = reopened.model
         await second.launch()

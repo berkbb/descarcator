@@ -16,7 +16,7 @@ extension WindowLayoutTests {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 90) { _exit(97) }
+            ChildWatchdog.arm(90)
             let code = await MainActor.run {
                 WindowLayoutHarness.firstFailure([560, 640, 760].flatMap { height in
                     WindowLayoutHarness.SyncBackupsCase.allCases.map { state in

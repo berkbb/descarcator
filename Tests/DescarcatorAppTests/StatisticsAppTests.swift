@@ -8,7 +8,7 @@ import Testing
 /// arasında `statistics.json`'da kalır; üç motorun kendi bildirdikleri okunur. `AppModelTests` ile aynı sırada çalışır.
 extension AppModelTests {
     @Test func statisticsCountAria2AndRcloneAndSurviveARelaunch() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -52,7 +52,7 @@ extension AppModelTests {
         await fixture.shutdown()
         let file = fixture.root.appendingPathComponent("support/statistics.json")
         #expect((try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? NSNumber)?.intValue == 0o600)
-        let relaunched = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let relaunched = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         relaunched.model.loadStatistics()
         #expect(relaunched.model.appStatistics.total(.aria2) == ByteTotals(downloaded: 1_500_000))
         #expect(relaunched.model.appStatistics.total(.rclone) == ByteTotals(downloaded: 300_000))
@@ -67,7 +67,7 @@ extension AppModelTests {
     /// tüm zamanlar toplamına eklenir. İkinci oturumda izleyici kapalıdır, daemon kendisi çıkar ve `stats.json`'ı yazar:
     /// üçüncü açılış o oturumu iki kez saymaz.
     @Test func transmissionStatisticsSurviveAQuitThatEndsTheDaemonBeforeItsOwnWrite() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         try bindAppTransmissionToLoopback(fixture)
         let model = fixture.model
@@ -100,7 +100,7 @@ extension AppModelTests {
         tracker.stop()
 
         // Yeniden açılış: daemon'un dosyası bu oturumu içermez (eski hata); uygulama ekler.
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         let second = reopened.model
         await second.launch()
@@ -122,7 +122,7 @@ extension AppModelTests {
         #expect(FileManager.default.fileExists(atPath: statsFile.path), "daemon yazdı")
 
         // Üçüncü açılış: yazılan oturum iki kez sayılmaz.
-        let third = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let third = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await third.cleanUp() }
         await third.model.launch()
         #expect(third.model.appStatistics.transmissionAtStop == nil)

@@ -14,7 +14,7 @@ extension AppModelTests {
     /// kapanış bildirimi karışmaz); "yerel"in bağlantısı kesilince onu gösteren her tarayıcı boşalır, B'ye dokunulmaz;
     /// B'nin penceresi kapanınca bekleyen sorusu hiçbir şey yapmadan iptal edilir ve Hızlı Bakış'ı biter.
     @Test func twoBrowserWindowsKeepTheirOwnState() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -102,7 +102,7 @@ extension AppModelTests {
     /// B'de çıkar (A'da ve ana pencerede değil) ve süresi bitince kalkar; ana penceredeki çoğaltma ana pencerenin balonunu
     /// kullanır ve B'yi de yeniler; kapanan pencerenin balonu silinir, kapandıktan sonra gelen balon ana pencerede gösterilir.
     @Test func browserWindowsOnOneFolderReloadTogetherAndToastWhereTheyActed() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = model.settings
@@ -148,7 +148,7 @@ extension AppModelTests {
         // Ana penceredeki çoğaltma ana pencerenin balonunu kullanır; A ve B de yenilenir.
         let secondCopy = UniqueName.copyName(of: "rapor-2026.txt", word: settings.t(.copyWord), taken: names(main))
         model.duplicate([try #require(main.browser?.entries.first { $0.name == "rapor-2026.txt" })])
-        #expect(await waitUntil(model, timeout: 15) { model.toast?.message == duplicated })
+        #expect(await waitUntil(model, timeout: 15) { model.shownToasts.contains(duplicated) })
         #expect(mainToasts.contains(duplicated) && a.toast == nil && b.toast == nil)
         #expect(await waitUntil(model, timeout: 15) { allShow(["rapor-2026.txt", "Arsiv", "bos.txt", firstCopy, secondCopy]) })
 
@@ -166,7 +166,7 @@ extension AppModelTests {
     /// Açılışta yalnızca ana pencerenin tarayıcısı geri gelir (madde 41): tarayıcı penceresinde gezinmek son bağlantıyı
     /// değiştirmez (geçmişe yazılır) ve pencereler geri yüklenmez.
     @Test func workspaceRestoreKeepsOnlyTheMainBrowser() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -180,7 +180,7 @@ extension AppModelTests {
         #expect(model.recentConnections.contains { $0.remote == "ikinci" && $0.path == "B/ic" })
 
         await fixture.shutdown()
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         await reopened.model.launch()
         #expect(reopened.model.sidebarSelection == .remote("yerel") && reopened.model.browserWindows.isEmpty)
@@ -198,7 +198,7 @@ extension WindowLayoutTests {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         await #expect(processExitsWith: .success) { [language] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run {
                 WindowLayoutHarness.firstFailure(WindowLayoutHarness.BrowserWindowCase.allCases.map { state in
                     ("\(state)", { WindowLayoutHarness.runBrowserWindow(language: language, state: state) })

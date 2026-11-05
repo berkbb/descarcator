@@ -11,7 +11,7 @@ extension AppModelTests {
     /// Klasör yüklemesi başlamadan bir kez sorulur (sayı ve mantıksal boyut); Vazgeç hiçbir şey başlatmaz, aktarım
     /// duraklatılmış kalır; Dışarıda Bırak köke bağlı kurallarla onları işin dışında tutar ve aktarım bunu söyler.
     @Test func iCloudOnlyFilesAreAskedAboutBeforeAnUploadStarts() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -64,7 +64,7 @@ extension AppModelTests {
     /// Madde 478: eşitleme çiftinde Dışarıda Bırak çifte yazılır; zamanlanmış sonraki çalışma sormadan dışarıda bırakır.
     /// Çiftin ayarlarındaki Yeniden Sor yanıtı hemen unutur (sayfanın kaydı onu geri getirmez), sonraki çalışma yeniden sorar.
     @Test func leaveThemOutIsRememberedPerSyncPairUntilAskedAgain() async throws {
-        let fixture = try Self.shortFixture()
+        let fixture = try await Self.shortFixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings
@@ -128,7 +128,7 @@ extension CreateTorrentAppTests {
     /// transmission-create dışlayamaz: iCloud'da bekleyen dosyası olan kaynakta yalnızca "Önce iCloud'dan İndir" ya da
     /// Vazgeç sorulur; Vazgeç hiçbir dosya yazmaz.
     @Test func iCloudOnlyFilesAreAskedAboutBeforeCreating() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()

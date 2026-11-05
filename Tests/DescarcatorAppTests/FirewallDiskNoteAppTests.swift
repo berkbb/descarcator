@@ -102,7 +102,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 90) { _exit(97) }
+            ChildWatchdog.arm(90)
             let code = await MainActor.run { WindowLayoutHarness.runFirewallDiskNotes(language: language, widths: [460, 520, 600]) }
             exit(code)
         }

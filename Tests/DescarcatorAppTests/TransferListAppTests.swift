@@ -17,7 +17,7 @@ struct TransferListAppTests {
     /// Kenar çubuğundaki etiket listeyi süzer; grubun klasörü o etiketle eklenen aktarımlara verilir (klasör aria2'nin ve
     /// Transmission'ın kum havuzuna olağan izin akışıyla girer).
     @Test func labelsPersistAndGroupsChooseTheFolder() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         fixture.settings.showAddTorrentWindow = false
@@ -78,7 +78,7 @@ struct TransferListAppTests {
         // Yeniden açılış: aria2'nin etiketi transfers.json'dan, torrentinki Transmission'dan.
         await fixture.shutdown()
         await server.terminate(gracePeriod: 2)
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         await reopened.model.launch()
         #expect(await waitUntil(reopened.model) {
@@ -98,7 +98,7 @@ struct TransferListAppTests {
     /// taşımaları ondan bağımsızdır, sürükleme yalnızca liste sırasında açıktır; seçim ve satır biçimi yeniden açılışta kalır.
     /// Bitmemiş torrentin parça çubuğu ikinci, küçük bir istekle gelir ve sık satırlarda istenmez.
     @Test func sortingAndPieceBarThroughTheModel() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         fixture.settings.startAddedTorrents = false
@@ -161,7 +161,7 @@ struct TransferListAppTests {
 
         // Yeniden açılış: sıralama ve satır biçimi ayarlarda kalır.
         await fixture.shutdown()
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         #expect(reopened.settings.transferSort == TransferSort(key: .name, ascending: true))
         #expect(reopened.settings.compactRows && reopened.settings.showPieceBar)
@@ -175,7 +175,7 @@ struct TransferListAppTests {
     /// Çöp Sepeti'ne gider; okunamayan ve yinelenen dosyalar yerinde kalır, hiçbir dosya silinmez. Ekleme penceresi
     /// açıkken dosya pencereye gelir.
     @Test func watchFolderAddsFinishedTorrentFilesOnce() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         fixture.settings.showAddTorrentWindow = false
@@ -213,10 +213,11 @@ struct TransferListAppTests {
 
         // Okunamayan dosya: bir kez söylenir, eklenmez, yerinde kalır.
         try Data("bu bir torrent değil".utf8).write(to: folder.appendingPathComponent("bozuk.torrent"))
-        #expect(await waitUntil(model) { model.toast?.message == fixture.settings.t(.toastWatchUnreadable, "bozuk.torrent") })
+        #expect(await waitUntil(model) { model.shownToasts.contains(fixture.settings.t(.toastWatchUnreadable, "bozuk.torrent")) })
         // Aynı torrentin kopyası: yineleme.
+        model.shownToasts.removeAll()
         try first.write(to: folder.appendingPathComponent("kopya.torrent"))
-        #expect(await waitUntil(model) { model.toast?.message == fixture.settings.t(.toastDuplicate, 1) })
+        #expect(await waitUntil(model) { model.shownToasts.contains(fixture.settings.t(.toastDuplicate, 1)) })
         await model.waitForWatchFolderAdds()
         #expect(Self.torrentNames(model).count == 2)
 
@@ -237,7 +238,7 @@ struct TransferListAppTests {
         await fixture.shutdown()
         let fourth = makeTorrent(name: "dördüncü.bin", data: Data(repeating: 4, count: 50_000))
         try fourth.write(to: folder.appendingPathComponent("dördüncü.torrent"))
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         reopened.settings.trashAddedTorrentFiles = false
         try bindAppTransmissionToLoopback(reopened)
@@ -263,7 +264,7 @@ struct TransferListAppTests {
     /// Madde 443: açılışta izleme klasörü ana iş parçacığında okunmaz (ne listesi ne dosyası); açılıştan önce klasöre konan
     /// torrent yine bir kez eklenir ve sonraki taramalar (üst üste istenenler de) onu bir daha eklemez ya da yineleme demez.
     @Test func launchScansTheWatchFolderOffTheMainThread() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         fixture.settings.showAddTorrentWindow = false
@@ -300,7 +301,7 @@ struct TransferListAppTests {
     /// yazılmaz (önce testin Çöp Sepeti'ne); paylaşım kopyası uygulamanın 0700 klasöründe torrentin adıyla. Açılan .torrent
     /// "Çöp Sepeti'ne taşı" açıkken taşınır, ama yalnızca eklendiyse: zaten listede olanın dosyası yerinde kalır.
     @Test func torrentFilesAreSavedSharedAndTrashedOnlyWhenAdded() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         fixture.settings.showAddTorrentWindow = false
@@ -322,8 +323,9 @@ struct TransferListAppTests {
         // Zaten listede: dosyası yerinde kalır.
         let again = fixture.root.appendingPathComponent("yine.torrent")
         try torrent.write(to: again)
+        model.shownToasts.removeAll()
         model.open([again])
-        #expect(await waitUntil(model) { model.toast?.message == fixture.settings.t(.toastDuplicate, 1) })
+        #expect(await waitUntil(model) { model.shownToasts.contains(fixture.settings.t(.toastDuplicate, 1)) })
         #expect(FileManager.default.fileExists(atPath: again.path) && trash.items.count == 1)
 
         #expect(model.canExportTorrentFile(transfer))
@@ -355,7 +357,7 @@ struct TransferListAppTests {
     /// dosya yalnızca boyutla (ve öyle denir), aria2 indirmesi doğrulanamaz denir; bozulan kopya bozuk bulunur. Ses yalnızca
     /// bildirimle gelir (`notificationSink`; testte ses çalınmaz), gönderim bitince de.
     @Test func finishActionsVerifyHonestlyAndRingWithTheNotification() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let settings = fixture.settings

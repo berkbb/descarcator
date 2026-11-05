@@ -98,7 +98,7 @@ import Testing
 
         // A pair that is gone: Sync Now says so and starts nothing.
         await model.handleNotificationTap(.syncNow([UUID()]))
-        #expect(model.toast?.message == settings.t(.toastNoticeSyncPairGone))
+        #expect(model.shownToasts.last == settings.t(.toastNoticeSyncPairGone))
         #expect(model.records.isEmpty)
 
         // Off: no line, no reminder.
@@ -118,7 +118,7 @@ import Testing
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(97) }
+            ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runSyncReminderLayouts(language: language) }
             exit(code)
         }

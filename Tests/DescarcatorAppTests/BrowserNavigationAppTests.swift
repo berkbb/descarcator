@@ -13,7 +13,7 @@ extension AppModelTests {
     /// öğeler gizlenip gösterilir; alt klasörlerde arama iç içe öğeleri bulur ve sonuçlarla çalışılabilir; başka bir
     /// klasöre geçince arama temizlenir.
     @Test func browserSearchFiltersTheFolderAndSubfolders() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -71,7 +71,7 @@ extension AppModelTests {
     /// Madde 30: bilgi paneli boyutu, MIME türünü, izinleri ve sahibi gösterir; yerel diskte (yavaş özet) özetler
     /// kendiliğinden hesaplanmaz, istenince doğru hesaplanır; özet bildirmeyen FTP'de SHA-256 indirilerek hesaplanır.
     @Test func infoPanelShowsMetadataAndChecksumsOnDemand() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -113,7 +113,7 @@ extension AppModelTests {
     /// Madde 40: klasör yüklemesi ve indirmesi `.DS_Store`, `._*` ve `.git`'i (içiyle) atlar, `.htaccess` gibi adlar
     /// aktarılır; tek tek seçilen dosya süzülmez; süzgeç kapatılınca her şey aktarılır.
     @Test func folderTransfersSkipExcludedNames() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -160,7 +160,7 @@ extension AppModelTests {
     /// Madde 34: Geri ve İleri geçmişi Finder'daki gibi: yeni bir klasör İleri'yi temizler, aynı klasör eklenmez, başka bir
     /// bağlantı geçmişi sıfırlar; geçmiş sınırlıdır. Geri ve İleri aramayı temizler.
     @Test func backAndForwardFollowFinder() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let one = RemoteConnection(name: "bir", type: "sftp")

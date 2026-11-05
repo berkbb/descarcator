@@ -331,7 +331,7 @@ final class FakeSleepGuard: SleepGuarding, @unchecked Sendable {
 /// ve kısa bekleme; `AppModelTests` ile aynı sırada çalışır.
 extension AppModelTests {
     @Test func aLiveDownloadHoldsAndReleasesTheSleepGuard() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let fake = FakeSleepGuard()

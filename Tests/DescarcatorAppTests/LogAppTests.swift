@@ -13,7 +13,7 @@ extension AppModelTests {
     /// parolaları hiçbir satırda yoktur. Kapatılınca dosyalar hemen bırakılır, motorlar yeniden hata düzeyine döner. Günlük
     /// klasörü her motorun kum havuzunda okunamaz ve yazılamaz.
     @Test func verboseLogsTurnOnAndOffAndRestartIdleEngines() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         #expect(!fixture.settings.verboseEngineLogs)
@@ -87,7 +87,7 @@ extension AppModelTests {
 
     /// İleti Günlüğü'nün Kopyala'sı defterdeki (arındırılmış) satırları eskiden yeniye, motor adıyla verir.
     @Test func messageLogCopiesScrubbedLinesOldestFirst() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let book = EngineLogBook(engine: .aria2)
         let process = EngineProcess(executableURL: URL(fileURLWithPath: "/bin/sh"),
@@ -102,7 +102,7 @@ extension AppModelTests {
 
     /// Finder'da Göster: günlük klasörü (yoksa 0700 oluşturulur) gösterilir.
     @Test func showInFinderRevealsTheLogFolder() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         var revealed: [URL] = []

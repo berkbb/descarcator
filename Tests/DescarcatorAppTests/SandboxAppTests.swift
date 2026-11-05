@@ -30,7 +30,7 @@ extension AppModelTests {
     }
 
     @Test func enginesRunInTheirSandboxesByDefault() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         #expect(EngineKind.allCases.allSatisfy { fixture.settings.isSandboxed($0) })
@@ -67,7 +67,7 @@ extension AppModelTests {
     /// aria2 indirirken yeni bir klasöre eklenen bağlantı duraklatılmış eklenir ve klasör izni bekler; süren indirme
     /// kesilmez. İndirme bitince aria2 o klasöre izinle yeniden başlatılır ve bekleyen indirme kendiliğinden biter.
     @Test func aria2WaitsForANewFolderWithoutCuttingTheRunningDownload() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         fixture.settings.downloadLimitKB = 700
@@ -101,7 +101,7 @@ extension AppModelTests {
     /// Transmission'da gönderim sürerken yeni bir klasör: indiren torrent olmadığı için daemon hemen yeniden başlatılır;
     /// gönderen torrent kaybolmaz ve yeniden gönderir.
     @Test func transmissionRestartsForANewFolderWhileOnlySeeding() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -128,7 +128,7 @@ extension AppModelTests {
     /// rclone bir indirmeyi sürdürürken başka bir klasöre indirme bekler; iş bitince rclone yeniden başlatılır ve bekleyen
     /// indirme başlar. Yerel klasöre giden bağlantının (alias) hedefi yapılandırmadan okunur ve yazılabilir olur.
     @Test func rcloneWaitsForANewFolderUntilItsJobFinishes() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -169,7 +169,7 @@ extension AppModelTests {
     /// tek yoklama hemen false dönüyordu ve iki yönlü eşitlemenin Karşılaştır'ı tam test koşularında böyle başarısız oldu
     /// (`twoWaySyncNeverDeletesOrOverwritesForGood`).
     @Test func rcloneFolderAccessWaitsForAShortCallInsteadOfFailing() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         await model.launch()
@@ -197,7 +197,7 @@ extension AppModelTests {
     /// `sandbox-exec` yoksa motorlar sessizce kum havuzu olmadan çalıştırılmaz: başlamazlar ve tek bir uyarı kum havuzu
     /// olmadan çalıştırmayı önerir. Kullanıcı seçince çalışırlar; Ayarlar'dan kum havuzu yeniden açılabilir.
     @Test func aMissingSandboxIsReportedAndRunningWithoutItIsTheUsersChoice() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         model.sandboxLauncher = fixture.root.appendingPathComponent("no-sandbox-exec")
@@ -226,7 +226,7 @@ extension AppModelTests {
 
     /// Kişisel veri klasöründeki bir öğe yüklenmez (rclone'un kum havuzu okuyamaz): baştan söylenir, öbürleri yüklenir.
     @Test func uploadsFromProtectedFoldersAreRefusedUpFront() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let home = fixture.root.appendingPathComponent("home", isDirectory: true)
@@ -279,7 +279,7 @@ extension AppModelTests {
     /// denetler, eski kodda anahtarın baytları sunucuya giderdi. Aktarım dışarıda bıraktığını söyler; tek başına seçilen
     /// ikinci ad baştan reddedilir.
     @Test func hardLinksToPersonalFilesAreLeftOut() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let (_, key, secret, server) = try await protectedHome(fixture)
@@ -310,7 +310,7 @@ extension AppModelTests {
     /// Madde 91: seçilen klasörün içindeki kişisel veri klasörleri (sahte ev klasöründe `.ssh` ve `Library/Keychains`)
     /// köke bağlı kurallarla dışarıda kalır: kum havuzu okuma hatası yerine yükleme biter ve aktarım bunu söyler.
     @Test func protectedSubfoldersOfAnUploadedFolderAreExcluded() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let (home, _, secret, server) = try await protectedHome(fixture)
@@ -374,7 +374,7 @@ extension AppModelTests {
     /// aktörün dışında yapar: yavaş bir tarama sürerken ana aktördeki sayaç saymayı sürdürür, sonuçlar arka plansız
     /// hesaplananla aynıdır. Motor başlatılmaz; ev klasörü sahtedir.
     @Test func personalDataChecksRunOffTheMainActor() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         let home = fixture.root.appendingPathComponent("home", isDirectory: true)

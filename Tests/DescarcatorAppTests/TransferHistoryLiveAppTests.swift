@@ -9,7 +9,7 @@ extension AppModelTests {
     /// torrent indirmesi doğru boyutla birer "bitti" kaydı bırakır; gönderimi durdurup yeniden başlatmak, yenilemeler ve
     /// yeniden açılış yeni kayıt yazmaz; geçmiş yeniden açılışta okunur; dosya 0600'dür ve sunucunun yalnızca adını taşır.
     @Test func realDownloadsLeaveExactlyOneHistoryEntryAcrossARelaunch() async throws {
-        let fixture = try Fixture()
+        let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
         try bindAppTransmissionToLoopback(fixture)
@@ -69,7 +69,7 @@ extension AppModelTests {
         #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
         let text = try String(contentsOf: file, encoding: .utf8)
         #expect(!text.contains("s3cr3t") && !text.contains("token") && !text.contains("announce"), "sorgu ve izleyiciler saklanmaz")
-        let reopened = try Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
         await reopened.model.launch()
         #expect(await waitUntil(reopened.model, timeout: 30) {
