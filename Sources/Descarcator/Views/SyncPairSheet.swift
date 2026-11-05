@@ -388,6 +388,11 @@ struct SyncPairRow: View {
         .buttonStyle(.borderless)
         .help(model.syncStatusText(pair))
         .accessibilityIdentifier("descarcator.sidebar.sync")
+        // Finder'dan bırakılan öğeler çiftin sunucudaki klasörüne yüklenir (madde 97; `requestUpload`'ın soruları ve
+        // denetimleriyle, çift çalışırken alınmaz).
+        .dropDestination(for: URL.self) { urls, _ in
+            _ = model.uploadDropped(urls, onSyncPair: pair.id)
+        }
         .contextMenu {
             Button(settings.t(.syncNow), systemImage: "arrow.triangle.2.circlepath") { model.syncNow(pair.id) }
                 .disabled(running || model.engineStates[.rclone]?.isRunning != true)

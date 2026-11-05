@@ -598,6 +598,10 @@ final class AppModel {
     /// Açılış bitmeden Hizmetler menüsünden ya da tarayıcı eklentisinden gelen bağlantılar (madde 8): açılışın sonunda tek bir
     /// Bağlantı Ekle sayfasında gösterilir (art arda gelenler birleşir).
     @ObservationIgnored var pendingIncomingLinks: IncomingLinks.Batch?
+    /// "Descarcator ile Yükle" sayfası (madde 97): Finder hizmetinin ya da hedefi belirsiz bir kestirmenin öğeleri.
+    var uploadTargetRequest: UploadTargetRequest?
+    /// Açılış bitmeden Finder hizmetinden gelen yüklenecek öğeler (madde 97): açılışın sonunda sayfada gösterilir.
+    @ObservationIgnored var pendingUploadItems: [URL] = []
     /// Ayarlar › Genel'deki tarayıcı eklentisi klasörünün son durumu (madde 8).
     var browserExtensionState: BrowserExtensionState?
     /// Paketteki eklenti (`Contents/Resources/BrowserExtension/Chromium`); testler geçici bir kopya verir.
@@ -877,6 +881,8 @@ final class AppModel {
         open(opens)
         // Açılış beklenirken Hizmetler menüsünden ya da tarayıcıdan gelen bağlantılar (madde 8): tek bir Bağlantı Ekle sayfası.
         let receivedLinks = presentPendingIncomingLinks()
+        // Açılış beklenirken Finder hizmetinden gelen yüklenecek öğeler (madde 97): "Descarcator ile Yükle" sayfası.
+        let receivedUploads = presentPendingUploadItems()
         // Tarayıcı eklentisinin kopyası daha eski bir sürümse paketteki sürümle yenilenir (madde 8; kopya yoksa yazılmaz).
         refreshBrowserExtensionIfStale()
         // İzleme klasörü (madde 19) motorlar hazırken başlar: klasörde bekleyen dosyalar da eklenir. Açılışın kullanıcının
@@ -885,7 +891,7 @@ final class AppModel {
         presentConfigEncryptionNotices()
         reportStaleMounts(staleReport)
         // Son bağlantı ve klasör (madde 41); açılan dosya ya da bağlantı sayfası varsa o öndedir.
-        if opens.isEmpty && !receivedLinks { restoreWorkspace() }
+        if opens.isEmpty && !receivedLinks && !receivedUploads { restoreWorkspace() }
         // Önceki oturumdan kalan düzenleme kopyaları (yüklenmemiş değişiklikler) Çöp Sepeti'ne taşınır; Hızlı Bakış
         // önbelleği (yalnızca uygulamanın indirdiği kopyalar) silinir.
         recoverEditingLeftovers()
@@ -2997,9 +3003,11 @@ final class AppModel {
 
     /// Bağlantıyı tarayıcıda açar. - Parameter path: Açılacak klasör (geçmiş, son bağlantı); verilmezse tarayıcı bu
     /// bağlantıda zaten açıksa olduğu yerde kalır, değilse başlangıç klasöründe açılır.
-    func selectRemote(_ name: String, path: String? = nil, in session: BrowserSession? = nil) {
+    /// - Returns: Başlayan listeleme (madde 97'nin yüklemeleri onu bekler); tarayıcı zaten oradaysa nil.
+    @discardableResult
+    func selectRemote(_ name: String, path: String? = nil, in session: BrowserSession? = nil) -> Task<Void, Never>? {
         let session = session ?? mainBrowser
-        guard let remote = remotes.first(where: { $0.name == name }) else { return }
+        guard let remote = remotes.first(where: { $0.name == name }) else { return nil }
         session.disconnectedRemote = nil
         pendingDisconnects.remove(name)
         let folder = path.map(RemotePath.normalized)
@@ -3008,8 +3016,9 @@ final class AppModel {
             session.selection = []
             session.renamingEntry = nil
             resetBrowserSearch(in: session)
-            Task { await reloadBrowser(in: session) }
+            return Task { await reloadBrowser(in: session) }
         }
+        return nil
     }
 
     /// Bağlantıyı bu klasörde açar ve (`show` ise) kenar çubuğunda seçer (geçmiş ve açılışta son bağlantı).

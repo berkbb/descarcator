@@ -84,6 +84,8 @@ struct ContentView: View {
         }
         .animation(.spring(duration: 0.35), value: model.toast)
         .sheet(item: $model.addLinksRequest) { AddLinksSheet(request: $0) }
+        // "Descarcator ile Yükle" (madde 97): Finder hizmetinin ve hedefi belirsiz kestirmenin öğeleri.
+        .sheet(item: $model.uploadTargetRequest) { UploadTargetSheet(request: $0) }
         .sheet(item: $model.addTorrentRequest) { _ in AddTorrentSheet() }
         .sheet(item: $model.createTorrentRequest) { _ in CreateTorrentSheet() }
         .sheet(item: $model.newConnectionRequest) { NewConnectionSheet(request: $0) }

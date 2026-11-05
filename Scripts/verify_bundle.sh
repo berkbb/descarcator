@@ -104,7 +104,7 @@ for key in NSLocalNetworkUsageDescription NSDesktopFolderUsageDescription NSDocu
   done
 done
 
-# Kestirmeler ve Siri (madde 6): üst veri üç eylemi ve kestirme sağlayıcısını listeler, adları ikilideki türlerdir; her
+# Kestirmeler ve Siri (madde 6): üst veri dört eylemi (madde 97: Dosyaları Yükle) ve kestirme sağlayıcısını listeler, adları ikilideki türlerdir; her
 # başlık ve parametre adı her dilin Localizable.strings'inde, her Siri cümlesi her dilin AppShortcuts.strings'inde
 # (aynı anahtarlarla ve uygulama adıyla) bulunur.
 ACTIONS="$APP/Contents/Resources/Metadata.appintents/extract.actionsdata"
@@ -121,7 +121,7 @@ else
   # Çıktılar bir kez okunur ("| grep -q" pipefail altında SIGPIPE ile başarısız sayılabilir).
   SYMBOLS_ARM64="$(nm -arch arm64 "$APP/Contents/MacOS/Descarcator" 2>/dev/null)"
   SYMBOLS_X86_64="$(nm -arch x86_64 "$APP/Contents/MacOS/Descarcator" 2>/dev/null)"
-  for intent in AddLinkIntent PauseAllIntent ResumeAllIntent; do
+  for intent in AddLinkIntent PauseAllIntent ResumeAllIntent UploadFilesIntent; do
     mangled="$(meta "actions.$intent.mangledTypeName")"
     [[ "$mangled" == 11Descarcator* ]] || { fail "Üst veride eylem yok ya da modülü yanlış: $intent"; continue; }
     grep -qF " _\$s${mangled}Mn" <<< "$SYMBOLS_ARM64" || fail "Üst verideki tür ikilide yok (arm64): $mangled"
@@ -133,6 +133,8 @@ else
   [ "$(meta "actions.AddLinkIntent.supportedModes")" = 2 ] || fail "Bağlantı Ekle uygulamayı öne getirmiyor (supportedModes)"
   [ "$(meta "actions.PauseAllIntent.supportedModes")" = 1 ] || fail "Tümünü Duraklat arka planda çalışmıyor (supportedModes)"
   [ "$(meta "actions.ResumeAllIntent.supportedModes")" = 1 ] || fail "Tümünü Sürdür arka planda çalışmıyor (supportedModes)"
+  [ "$(meta "actions.UploadFilesIntent.supportedModes")" = 2 ] || fail "Dosyaları Yükle uygulamayı öne getirmiyor (supportedModes)"
+  [ "$(meta "actions.UploadFilesIntent.parameters")" = 3 ] || fail "Dosyaları Yükle'nin üç parametresi yok"
   [[ "$(meta autoShortcutProviderMangledName)" == 11Descarcator* ]] || fail "Üst veride kestirme sağlayıcısı yok"
   SHORTCUTS="$(meta autoShortcuts)"
   [ "${SHORTCUTS:-0}" = 3 ] || fail "Üst veride 3 kestirme yok (${SHORTCUTS:-0})"
@@ -159,7 +161,8 @@ fi
 
 # Hizmetler menüsü: Finder hizmeti "Descarcator ile İndir" (madde 6) yalnızca BitTorrent belgelerini, "Bağlantıları
 # Descarcator ile İndir" (madde 8) yalnızca metin türlerini alır (dosya türleri ya da public.url değil: Finder'ın dosya
-# seçimleri, public.file-url, public.url'ye uyar); iki girdinin adı farklı ve her dilde çevrilmiş.
+# seçimleri, public.file-url, public.url'ye uyar), "Descarcator ile Yükle" (madde 97) yalnızca dosya ve klasörleri
+# (public.item) alır; üç girdinin adı farklı ve her dilde çevrilmiş.
 service_value() { /usr/libexec/PlistBuddy -c "Print :NSServices:$1" "$APP/Contents/Info.plist" 2>/dev/null; }
 [ "$(service_value 0:NSMessage)" = downloadTorrentFiles ] \
   || fail "Info.plist Finder hizmetini (NSServices downloadTorrentFiles) bildirmiyor"
@@ -171,11 +174,17 @@ service_value 0:NSSendTypes >/dev/null && fail "Finder hizmeti metin türleri (N
 [ "$(service_value 1:NSSendTypes | sed -n 's/^ *//p' | grep -v '[{}]' | sort | tr '\n' ' ')" = "public.html public.rtf public.utf8-plain-text " ] \
   || fail "Bağlantı hizmeti yalnızca düz metin, RTF ve HTML almalı"
 service_value 1:NSSendFileTypes >/dev/null && fail "Bağlantı hizmeti dosya (NSSendFileTypes) almamalı"
-service_value 2 >/dev/null && fail "Info.plist ikiden çok hizmet bildiriyor"
+[ "$(service_value 2:NSMessage)" = uploadFiles ] \
+  || fail "Info.plist yükleme hizmetini (NSServices uploadFiles) bildirmiyor"
+[ "$(service_value 2:NSSendFileTypes | sed -n 's/^ *//p' | grep -v '[{}]')" = public.item ] \
+  || fail "Yükleme hizmeti yalnızca dosya ve klasörleri (public.item) almalı"
+service_value 2:NSSendTypes >/dev/null && fail "Yükleme hizmeti metin türleri (NSSendTypes) almamalı"
+service_value 3 >/dev/null && fail "Info.plist üçten çok hizmet bildiriyor"
 /usr/libexec/PlistBuddy -c "Print :UTImportedTypeDeclarations:0:UTTypeIdentifier" "$APP/Contents/Info.plist" 2>/dev/null | grep -qx org.bittorrent.torrent \
   || fail "Info.plist org.bittorrent.torrent türünü bildirmiyor"
-SERVICE_TITLES="$(printf '%s\n%s\n' "$(service_value 0:NSMenuItem:default)" "$(service_value 1:NSMenuItem:default)" | sort)"
-[ "$(sort -u <<< "$SERVICE_TITLES" | grep -c .)" = 2 ] || fail "İki hizmetin adı aynı ya da boş"
+SERVICE_TITLES="$(printf '%s\n%s\n%s\n' "$(service_value 0:NSMenuItem:default)" "$(service_value 1:NSMenuItem:default)" \
+  "$(service_value 2:NSMenuItem:default)" | sort)"
+[ "$(sort -u <<< "$SERVICE_TITLES" | grep -c .)" = 3 ] || fail "Üç hizmetin adı aynı ya da boş"
 for lproj in "${LPROJS[@]}"; do
   [ "$(strings_keys "$APP/Contents/Resources/$lproj/ServicesMenu.strings")" = "$SERVICE_TITLES" ] \
     || fail "$lproj/ServicesMenu.strings hizmetlerin adlarını ($(tr '\n' ' ' <<< "$SERVICE_TITLES")) çevirmiyor"

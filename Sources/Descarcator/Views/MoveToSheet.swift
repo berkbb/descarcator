@@ -42,23 +42,12 @@ struct MoveToSheet: View {
                         .truncationMode(.middle)
                 }
             }
-            HStack(spacing: 6) {
-                Button {
-                    path = RemotePath.parent(path)
-                } label: {
-                    Label(settings.t(.browserUp), systemImage: "chevron.up")
-                        .labelStyle(.iconOnly)
-                }
-                .help(settings.t(.browserUp))
-                .disabled(path.isEmpty)
-                Label(OpenSafety.visibleName(([request.remote.name] + RemotePath.components(path)).joined(separator: " › ")),
-                      systemImage: RemoteIcon.systemImage(for: request.remote.type))
-                    .lineLimit(1)
-                    .truncationMode(.head)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            RemoteFolderPicker(remote: request.remote, path: $path, folders: folders, error: error,
+                               height: min(Self.listHeight, SheetHeight.limit(screenHeight: screenHeight, chrome: Self.chromeHeight)),
+                               identifier: "descarcator.move.folders") { folder in
+                // Taşınan klasörün içine taşınamaz.
+                request.entries.contains { $0.isDirectory && RemotePath.normalized($0.path) == RemotePath.normalized(folder.path) }
             }
-            .font(.callout)
-            list
             if let error {
                 Text(error)
                     .font(.caption)
@@ -81,44 +70,6 @@ struct MoveToSheet: View {
         .padding(20)
         .frame(width: 520)
         .task(id: path) { await load() }
-    }
-
-    private var list: some View {
-        let height = min(Self.listHeight, SheetHeight.limit(screenHeight: screenHeight, chrome: Self.chromeHeight))
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 2) {
-                if let folders {
-                    if folders.isEmpty {
-                        Text(settings.t(.moveNoFolders))
-                            .foregroundStyle(.secondary)
-                            .padding(8)
-                    }
-                    ForEach(folders) { folder in
-                        let moved = request.entries.contains { $0.isDirectory && RemotePath.normalized($0.path) == RemotePath.normalized(folder.path) }
-                        Button {
-                            path = folder.path
-                        } label: {
-                            Label(OpenSafety.visibleName(folder.name), systemImage: "folder")
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        // Taşınan klasörün içine taşınamaz.
-                        .disabled(moved)
-                    }
-                } else if error == nil {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                        .padding(8)
-                }
-            }
-        }
-        .frame(height: height)
-        .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 8))
-        .accessibilityIdentifier("descarcator.move.folders")
     }
 
     private func load() async {

@@ -69,6 +69,35 @@ struct ResumeAllIntent: AppIntent {
     }
 }
 
+/// Dosyaları Yükle (madde 97): Kestirmeler'de ve Hızlı Eylem olarak (Finder'da seçilenler kestirmenin girdisidir) dosya ve
+/// klasörleri bir bağlantıya yükler, `requestUpload`'ın yoluyla (aynı adlı öğe sayfası, korunan klasörler). Uygulama öne
+/// gelir: bağlantı verilmez ya da bulunamazsa "Descarcator ile Yükle" sayfası sorar; aynı adlı öğe varsa sayfası sorar.
+struct UploadFilesIntent: AppIntent {
+    static let title: LocalizedStringResource = "intentUploadTitle"
+    static let description = IntentDescription("intentUploadDescription")
+    static let supportedModes: IntentModes = .foreground
+
+    @Parameter(title: "intentFilesParameter", supportedContentTypes: [.item], inputConnectionBehavior: .connectToPreviousIntentResult)
+    var files: [IntentFile]
+
+    @Parameter(title: "intentConnectionParameter")
+    var connection: String?
+
+    @Parameter(title: "syncRemoteFolder")
+    var folder: String?
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        do {
+            let message = try await ShortcutActions.uploadFiles(files.compactMap(\.fileURL), connection: connection, folder: folder,
+                                                                model: ShortcutActions.model())
+            return .result(dialog: IntentDialog(LocalizedStringResource("\(message)")))
+        } catch let failure as ShortcutActions.Failure {
+            throw ShortcutIntentError(message: failure.message)
+        }
+    }
+}
+
 /// Kestirmenin gösterdiği hata: uygulamanın dilindeki ileti, bağlantıyı içermez.
 struct ShortcutIntentError: Error, CustomLocalizedStringResourceConvertible {
     let message: String

@@ -52,6 +52,11 @@ struct SidebarView: View {
                     }
                         .help(remote.type)
                         .tag(SidebarItem.remote(remote.name))
+                        // Finder'dan bırakılan öğeler bu bağlantıya yüklenir (madde 97; açık klasörüne ya da başlangıç
+                        // klasörüne, `requestUpload`'ın soruları ve denetimleriyle).
+                        .dropDestination(for: URL.self) { urls, _ in
+                            _ = model.uploadDropped(urls, onConnection: remote.name)
+                        }
                         .contextMenu {
                             // Bağlantı ayrı bir tarayıcı penceresinde (madde 37): iki sunucu yan yana.
                             Button(settings.t(.browserOpenInNewWindow), systemImage: "macwindow.badge.plus") {

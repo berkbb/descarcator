@@ -222,9 +222,11 @@ extension AppModel {
     /// "Rapor.pdf"i yüklerken sunucudaki "rapor.pdf"nin içeriğini değiştirir, "klasor" sunucudaki "Klasor"a yazılır.
     /// rclone ayrımlı dese de böyle adlar önce sunucuya sorulur (madde 148, `uploadNamesIgnoreCase(on:folder:probing:)`).
     /// Her tarayıcı penceresi kendi klasörüne yükler ve sorusunu kendisi gösterir (madde 37).
-    func requestUpload(_ urls: [URL], in session: BrowserSession? = nil) {
+    /// - Returns: Sunucuya sorulan adların görevi (madde 148); başka uygulamalardan gelen yüklemeler (madde 97) onu bekler.
+    @discardableResult
+    func requestUpload(_ urls: [URL], in session: BrowserSession? = nil) -> Task<Void, Never>? {
         let session = session ?? mainBrowser
-        guard let state = session.browser else { return }
+        guard let state = session.browser else { return nil }
         let items = urls.filter(\.isFileURL)
         // Kişisel veri klasörlerindeki öğeleri rclone'un kum havuzu okumaz (madde 1): yükleme yarıda kalmasın, baştan söylenir.
         // Çok adlı bir dosya korunan yerlerin taranmasını gerektirir: o denetim arka planda biter, yükleme sonra sürer
@@ -232,19 +234,20 @@ extension AppModel {
         guard isSandboxed(.rclone), items.contains(where: { PersonalDataLinks.needsIdentityCheck(atPath: $0.path) }) else {
             let protected = isSandboxed(.rclone)
                 ? Self.protectedUploads(items, links: personalDataLinks(), home: sandboxHome, sandbox: activeSandboxes[.rclone]) : []
-            continueUpload(items, protected: protected, into: state, in: session)
-            return
+            return continueUpload(items, protected: protected, into: state, in: session)
         }
-        Task {
+        return Task {
             let protected = await protectedUploads(items)
             // Hedef seçildiği klasördür; pencere bu arada kapandıysa söylenecekler ana pencerede söylenir.
-            continueUpload(items, protected: protected, into: state, in: session.isClosed ? mainBrowser : session)
+            await continueUpload(items, protected: protected, into: state, in: session.isClosed ? mainBrowser : session)?.value
         }
     }
 
     /// Korunan öğeler çıkarılır ve söylenir; geri kalanlar aynı adlı öğeler sorularak yüklenir.
+    /// - Returns: Sunucuya sorulan adların görevi (madde 148); yoksa nil.
+    @discardableResult
     private func continueUpload(_ checked: [URL], protected: [(item: URL, folder: String)], into state: RemoteBrowserState,
-                                in session: BrowserSession) {
+                                in session: BrowserSession) -> Task<Void, Never>? {
         var items = checked
         if let first = protected.first {
             items.removeAll { item in protected.contains { $0.item == item } }
@@ -252,15 +255,15 @@ extension AppModel {
                                 message: settings.t(.uploadProtectedMessage, OpenSafety.visibleName(first.item.lastPathComponent),
                                                     OpenSafety.visibleName(first.folder))), in: session)
         }
-        guard !items.isEmpty else { return }
+        guard !items.isEmpty else { return nil }
         let ignoresCase = uploadNamesIgnoreCase(on: state.remote)
         // Madde 148: ayrımlı denen sunucuda adı sunucudakinden yalnızca harfleriyle ayrılan öğeler önce sunucuya sorulur.
         let probes = ignoresCase ? [] : Self.caseVariantNames(items.map(\.lastPathComponent), in: state.entries)
         guard !probes.isEmpty else {
             askOrUpload(items, into: state, ignoringCase: ignoresCase, in: session)
-            return
+            return nil
         }
-        Task {
+        return Task {
             let ignoresCase = await uploadNamesIgnoreCase(on: state.remote, folder: state.path, probing: probes)
             // Pencere bu arada kapandıysa soru ana pencerede sorulur (yükleme kaybolmaz).
             askOrUpload(items, into: state, ignoringCase: ignoresCase, in: session.isClosed ? mainBrowser : session)

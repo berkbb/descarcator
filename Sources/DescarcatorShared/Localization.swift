@@ -370,7 +370,11 @@ public enum LKey: String, CaseIterable, Sendable {
     case intentAddLinkTitle, intentAddLinkDescription, intentLinkParameter, intentFolderParameter, intentPauseAllTitle
     case intentPauseAllDescription, intentResumeAllTitle, intentResumeAllDescription, intentAdded, intentInAddWindow
     case intentDuplicate, intentPaused, intentResumed, intentErrorEmptyLink, intentErrorUnsupportedLink
-    case intentErrorFolder, intentErrorNotRunning, intentErrorAddFailed, serviceNoTorrentFiles
+    case intentErrorFolder, intentErrorNotRunning, intentErrorAddFailed, serviceNoTorrentFiles, intentUploadTitle
+    case intentUploadDescription, intentFilesParameter, intentConnectionParameter, intentUploadAsking
+    case intentUploadChoose, intentUploadNothing, intentErrorNoFiles, intentErrorUploadFolder, serviceNoUploadItems
+    case uploadTargetTitle, uploadTargetNote, uploadTargetConnection, uploadTargetNoConnections, uploadTargetUpload
+    case uploadTargetShowFolders
     // Başka uygulamalardan gelen bağlantılar ve tarayıcı eklentisi (madde 8)
     case serviceNoLinks, addLinksReceived, addLinksLeftOut, toastBrowserLinksRefused, toastOpenedLinksRefused
     case settingsBrowserExtension, settingsBrowserExtensionTitle, settingsBrowserExtensionNote

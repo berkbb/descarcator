@@ -1328,6 +1328,22 @@ GROUPS = [
 ("intentErrorNotRunning", "Descarcator'ın motorları çalışmıyor.", "Descarcator's engines are not running.", "Motoarele Descarcator nu rulează."),
 ("intentErrorAddFailed", "Bağlantı eklenemedi; nedeni Descarcator'da gösteriliyor.", "The link could not be added; Descarcator shows why.", "Legătura nu a putut fi adăugată; Descarcator arată motivul."),
 ("serviceNoTorrentFiles", "Seçilenler arasında .torrent dosyası yok.", "The selection contains no .torrent files.", "Selecția nu conține fișiere .torrent."),
+("intentUploadTitle", "Dosyaları Yükle", "Upload Files", "Încarcă fișiere"),
+("intentUploadDescription", "Dosyaları ve klasörleri Descarcator'daki bir bağlantıya yükler. Bağlantı verilmezse ya da bulunamazsa Descarcator öne gelir ve sorar; sunucuda aynı adlı öğe varsa ne yapılacağını sorar, hiçbir şeyin üzerine yazmaz.", "Uploads files and folders to a connection in Descarcator. If no connection is given or it cannot be found, Descarcator comes forward and asks; if the server has an item with the same name, it asks what to do and never overwrites anything.", "Încarcă fișiere și dosare într-o conexiune din Descarcator. Dacă nu se dă nicio conexiune sau aceasta nu poate fi găsită, Descarcator trece în prim-plan și întreabă; dacă serverul are un element cu același nume, întreabă ce să facă și nu suprascrie nimic."),
+("intentFilesParameter", "Dosyalar", "Files", "Fișiere"),
+("intentConnectionParameter", "Sunucu bağlantısı", "Connection", "Conexiune"),
+("intentUploadAsking", "Sunucuda aynı adlı öğeler var: Descarcator ne yapılacağını soruyor.", "The server has items with the same name: Descarcator asks what to do.", "Serverul are elemente cu același nume: Descarcator întreabă ce să facă."),
+("intentUploadChoose", "Bağlantıyı ve klasörü Descarcator'da seçin.", "Choose the connection and folder in Descarcator.", "Alegeți conexiunea și dosarul în Descarcator."),
+("intentUploadNothing", "Hiçbir öğe yüklenmedi; nedeni Descarcator'da gösteriliyor.", "No item was uploaded; Descarcator shows why.", "Niciun element nu a fost încărcat; Descarcator arată motivul."),
+("intentErrorNoFiles", "Kestirme yüklenecek bir dosya ya da klasör vermedi.", "The shortcut gave no file or folder to upload.", "Scurtătura nu a dat niciun fișier sau dosar de încărcat."),
+("intentErrorUploadFolder", "Sunucudaki klasör açılamadı: %@", "The folder on the server could not be opened: %@", "Dosarul de pe server nu a putut fi deschis: %@"),
+("serviceNoUploadItems", "Seçilenler arasında yüklenebilecek bir dosya ya da klasör yok.", "The selection contains no file or folder that can be uploaded.", "Selecția nu conține niciun fișier sau dosar care poate fi încărcat."),
+("uploadTargetTitle", "Descarcator ile Yükle", "Upload with Descarcator", "Încarcă cu Descarcator"),
+("uploadTargetNote", "Buraya Yükle'ye basana kadar hiçbir şey yüklenmez. Sunucuda aynı adlı öğe varsa ne yapılacağı sorulur.", "Nothing is uploaded until you click Upload Here. If the server has an item with the same name, Descarcator asks what to do.", "Nimic nu este încărcat până nu apăsați Încarcă aici. Dacă serverul are un element cu același nume, Descarcator întreabă ce să facă."),
+("uploadTargetConnection", "Bağlantı", "Connection", "Conexiune"),
+("uploadTargetNoConnections", "Henüz bağlantı yok: önce Dosya › Yeni Bağlantı… ile bir bağlantı ekleyin.", "There is no connection yet: first add one with File › New Connection…", "Nu există încă nicio conexiune: adăugați mai întâi una cu Fișier › Conexiune nouă…"),
+("uploadTargetUpload", "Buraya Yükle", "Upload Here", "Încarcă aici"),
+("uploadTargetShowFolders", "Klasörleri Göster", "Show Folders", "Afișează dosarele"),
 ]),
 ("Başka uygulamalardan gelen bağlantılar ve tarayıcı eklentisi (madde 8)", [
 ("serviceNoLinks", "Seçilen metinde eklenebilecek bir http, https, ftp ya da magnet bağlantısı yok (kullanıcı adı ya da parola içeren bağlantılar alınmaz).", "The selection contains no http, https, ftp or magnet link that can be added (links with a user name or password are not taken).", "Selecția nu conține niciun link http, https, ftp sau magnet care poate fi adăugat (linkurile cu nume de utilizator sau parolă nu sunt preluate)."),
@@ -1648,6 +1664,7 @@ APP_SHORTCUTS = [
 SERVICES_MENU = [
 ("Download with Descarcator", "Descarcator ile İndir", "Download with Descarcator", "Descarcă cu Descarcator"),
 ("Download Links with Descarcator", "Bağlantıları Descarcator ile İndir", "Download Links with Descarcator", "Descarcă linkurile cu Descarcator"),
+("Upload with Descarcator", "Descarcator ile Yükle", "Upload with Descarcator", "Încarcă cu Descarcator"),
 ]
 
 # Chrome ve Edge eklentisinin metinleri (madde 8): (anahtar, Türkçe, İngilizce, Romence, çevirmen notu).

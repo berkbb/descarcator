@@ -11,12 +11,16 @@ import Foundation
 /// Sepeti'ne taşı"). "Bağlantıları Descarcator ile İndir" (madde 8): herhangi bir uygulamada seçilen metnin bağlantıları
 /// (düz metin, RTF'nin bağlantı öznitelikleri, HTML'nin `href` değerleri) `IncomingLinks` ile denetlenir ve yalnızca Bağlantı
 /// Ekle sayfasını doldurur; hiçbir şey eklenmez ya da başlatılmaz. Bu girdi yalnızca metin türleri ister (dosya ya da
-/// `public.url` değil: Finder'ın dosya seçimleri onlara uyar), adı da torrent hizmetinden farklıdır.
+/// `public.url` değil: Finder'ın dosya seçimleri onlara uyar), adı da torrent hizmetinden farklıdır. "Descarcator ile Yükle"
+/// (madde 97): Finder'da seçilen dosya ve klasörler (`public.item`) yalnızca "Descarcator ile Yükle" sayfasını açar;
+/// bağlantı ve sunucudaki klasör seçilip Buraya Yükle'ye basılana kadar hiçbir şey yüklenmez.
 final class FinderServiceProvider: NSObject {
     /// Info.plist'teki `NSMessage` ile aynı ad (`downloadTorrentFiles:userData:error:`).
     static let message = "downloadTorrentFiles"
     /// Seçilen metnin bağlantıları (madde 8; `downloadLinks:userData:error:`).
     static let linksMessage = "downloadLinks"
+    /// Seçilen dosya ve klasörleri yükleme (madde 97; `uploadFiles:userData:error:`).
+    static let uploadMessage = "uploadFiles"
 
     private let model: () -> AppModel
 
@@ -53,6 +57,22 @@ final class FinderServiceProvider: NSObject {
             return model.settings.t(.serviceNoLinks)
         }
         model.receiveLinks(batch, from: .servicesMenu)
+        return nil
+    }
+
+    /// "Descarcator ile Yükle"nin işleyicisi (madde 97). Hata iletisi uygulamanın dilindedir ve yolları içermez.
+    @objc func uploadFiles(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        if let message = handleUpload(pasteboard) { error.pointee = message as NSString }
+    }
+
+    /// Panodaki var olan dosya ve klasörler (sembolik bağlar ve dosya olmayan adresler değil) sayfaya gider.
+    /// - Returns: Hata iletisi; yüklenecek öğe varsa nil.
+    func handleUpload(_ pasteboard: NSPasteboard) -> String? {
+        let model = model()
+        let urls = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        let items = AppModel.uploadableItems(urls)
+        guard !items.isEmpty else { return model.settings.t(.serviceNoUploadItems) }
+        model.receiveUploadItems(items)
         return nil
     }
 

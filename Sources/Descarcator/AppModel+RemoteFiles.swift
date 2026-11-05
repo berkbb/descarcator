@@ -259,9 +259,7 @@ extension AppModel {
     /// Hedef seçiminde gösterilecek klasörler.
     func folders(in path: String, for request: MoveRequest) async throws -> [RemoteEntry] {
         if let preview = request.preview { return preview }
-        guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
-        return try await client.list(request.remote, path: path).filter(\.isDirectory)
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return try await remoteFolders(in: path, on: request.remote)
     }
 
     /// Öğe bu klasöre taşınabilir: zaten orada değil ve klasör kendisinin içinde değil.

@@ -177,6 +177,23 @@
 				<string>public.html</string>
 			</array>
 		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Upload with Descarcator</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>uploadFiles</string>
+			<key>NSPortName</key>
+			<string>Descarcator</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.item</string>
+			</array>
+		</dict>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Descarcator finds SFTP, SMB, WebDAV and FTP servers on your local network when you ask it to, so you can connect to them with one click.</string>

@@ -67,6 +67,34 @@ enum ShortcutActions {
         return model.settings.t(.intentResumed, await model.resumeAllNow())
     }
 
+    /// Dosyaları Yükle (madde 97). Bağlantı adı tam olarak (yoksa büyük küçük harf ayrımsız tek bir adla) bulunursa öğeler
+    /// `uploadFromOtherApp` ile o bağlantının klasörüne (verilmezse açık ya da başlangıç klasörüne) yüklenir; bulunamazsa
+    /// "Descarcator ile Yükle" sayfası açılır ve kullanıcı seçer. Yanıt yerel yolları ya da bağlantının adını içermez.
+    static func uploadFiles(_ urls: [URL], connection: String?, folder: String?, model: AppModel) async throws -> String {
+        let settings = model.settings
+        let items = AppModel.uploadableItems(urls)
+        guard !items.isEmpty else { throw Failure(message: settings.t(.intentErrorNoFiles)) }
+        try await waitForEngines(model)
+        guard model.engineStates[.rclone]?.isRunning == true else { throw Failure(message: settings.t(.intentErrorNotRunning)) }
+        let wanted = (connection ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let folded = model.remotes.filter { $0.name.caseInsensitiveCompare(wanted) == .orderedSame }
+        let folder = folder.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+        guard let remote = model.remotes.first(where: { $0.name == wanted }) ?? (folded.count == 1 ? folded.first : nil) else {
+            model.presentMainWindow()
+            model.beginUploadTarget(items, folder: folder)
+            return settings.t(.intentUploadChoose)
+        }
+        switch await model.uploadFromOtherApp(items, toRemote: remote.name, folder: folder) {
+        case .started(let count): return settings.t(.toastUploadAdded, count)
+        case .asking: return settings.t(.intentUploadAsking)
+        case .nothingStarted: return settings.t(.intentUploadNothing)
+        case .noConnection:
+            model.beginUploadTarget(items, folder: folder)
+            return settings.t(.intentUploadChoose)
+        case .folderFailed(let message): throw Failure(message: settings.t(.intentErrorUploadFolder, message))
+        }
+    }
+
     /// Uygulama kestirme için yeni açıldıysa motorlar başlayana kadar beklenir; hiçbiri çalışmıyorsa söylenir.
     static func waitForEngines(_ model: AppModel) async throws {
         guard await model.waitForLaunch(timeout: launchTimeout), !model.isTerminating,
