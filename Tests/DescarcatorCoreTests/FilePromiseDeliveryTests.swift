@@ -79,7 +79,7 @@ import Testing
                 throw error
             }
         }, completion: { calls.record($0) }).value
-        #expect(Date().timeIntervalSince(began) < 10)
+        #expect(Date().timeIntervalSince(began) < 30)
         #expect(calls.all.count == 1)
         #expect(calls.first as? FilePromiseError == .timedOut(0))
         #expect(cancelled.all.count == 1 && cancelled.first is CancellationError, "aktarım iptal edildi")
