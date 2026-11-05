@@ -339,12 +339,15 @@ extension AppModelTests {
         let dragOut = RemoteDragOut()
         dragOut.install(model: model)
         defer { dragOut.uninstall() }
+        // Bırakılan yer bir Finder penceresi (madde 457: gerçek bir bırakma yok, yerin sahibi seçilir).
+        dragOut.finderProbe = { _ in true }
         let promise = RemoteFilePromise(entry: try entry("index.php"), remote: try #require(model.mainBrowser.browser?.remote),
                                         fileType: "public.php-script", delegate: dragOut)
         #expect(dragOut.filePromiseProvider(promise, fileNameForType: "public.php-script") == "index.php")
         var completed: [Bool] = []
         dragOut.filePromiseProvider(promise, writePromiseTo: drop.appendingPathComponent("index.php")) { completed.append($0 == nil) }
-        #expect(completed == [true])
+        // Finder'ın sözü indirme bitmeden, aktarım eklenir eklenmez tamamlanır.
+        #expect(await waitUntil(model, timeout: 5) { completed == [true] })
         #expect(await waitUntil(model) { model.transfers.contains { $0.name == "index 2.php" && $0.status == .completed } })
         #expect(Self.text(drop.appendingPathComponent("index 2.php")) == "y" && Self.text(drop.appendingPathComponent("index.php")) == "yerel")
         #expect(await waitUntil(model, timeout: 5) { DownloadQuarantine.value(of: drop.appendingPathComponent("index 2.php")) != nil })
