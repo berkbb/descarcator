@@ -457,4 +457,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsRejectNever, settingsRejectInvalidValue, settingsRejectInvalidEntry, settingsRejectNotAbsolute
     case settingsRejectProtected, settingsImportButton, settingsImportDone, menuDiagnosticReport, diagnosticsTitle
     case diagnosticsNote, diagnosticsSave, diagnosticsFileName, diagnosticsSaveFailed
+    // Bitince diski çıkar ve Mac'i uyut (madde 80, 101)
+    case settingsWhenDoneSection, settingsEjectDisk, settingsEjectNoDisk, settingsEjectNote, settingsSleepWhileSeeding
+    case toastDiskEjected, notifyEjectFailedTitle, notifyEjectFailedBody, menuSleepWhenDone, sleepArmedNotice
+    case sleepCountdownNotice, sleepNowButton, notifySleepTitle, notifySleepBody, toastSleepFailed
 }

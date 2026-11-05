@@ -1653,6 +1653,7 @@ GROUPS = [
 ("diagnosticsSave", "Kaydet…", "Save…", "Salvează…"),
 ("diagnosticsFileName", "Descarcator Tanılama Raporu.txt", "Descarcator Diagnostic Report.txt", "Raport de diagnosticare Descarcator.txt"),
 ("diagnosticsSaveFailed", "Rapor kaydedilemedi", "The report could not be saved", "Raportul nu a putut fi salvat"),
+]),
 ("Bitince diski çıkar ve Mac'i uyut (madde 80, 101)", [
 ("settingsWhenDoneSection", "Aktarımlar bitince", "When transfers finish", "Când se termină transferurile"),
 ("settingsEjectDisk", "“%@” diskini aktarımları bitince çıkar", "Eject “%@” when its transfers finish", "Scoate „%@” când i se termină transferurile"),
