@@ -225,4 +225,63 @@ import Testing
         let changed = before.changedFiles(in: LocalFolderSnapshot.take(workspace.root)).map(\.lastPathComponent)
         #expect(changed == ["alt/eski.txt", "gelen.txt"].map { URL(fileURLWithPath: $0).lastPathComponent })
     }
+
+    /// Madde 370: yalnızca rclone'un tam yarım dosya biçimi (`<ad>.<8 küçük onaltılık>.partial`) ve yalnızca `<ad>` yanında
+    /// duruyorsa ya da kesilmiş bir çalışma sırasında oluştuysa artıktır; köke bağlı, kaçışlı bir kuralla dışlanır.
+    @Test func onlyRclonesExactPartialNamesFromAnInterruptedRunOrBesideTheirFileAreLeftovers() throws {
+        #expect(RclonePartials.baseName(of: "a.txt.1a2b3c4d.partial") == "a.txt")
+        #expect(RclonePartials.baseName(of: "x.00000000.partial") == "x")
+        for name in ["report.partial", "a.txt.partial", "a.txt.1A2B3C4G.partial", "a.txt.1A2B3C4D.partial", "a.txt.1a2b3c4.partial",
+                     "a.txt.1a2b3c4d5.partial", "a.txt-1a2b3c4d.partial", ".1a2b3c4d.partial", "a.txt.1a2b3c4d.partial2", "a.txt.1a2b3c4d.PARTIAL"] {
+            #expect(RclonePartials.baseName(of: name) == nil, "\(name)")
+        }
+        let start = Date(timeIntervalSince1970: 1_792_950_000)
+        let run = DateInterval(start: start, duration: 60)
+        let before = start - 3_600
+        let during = start + 30
+        let files: [String: Date] = [
+            "big.bin.1a2b3c4d.partial": during,          // kesilmiş çalışmada oluştu, yanında dosyası yok: artık
+            "alt/a.txt": before, "alt/a.txt.0badf00d.partial": before,  // yanında dosyası var: artık
+            "a.txt.0badf00d.partial": before,            // dosyası başka klasörde: kullanıcının
+            "old.bin.deadbeef.partial": before,          // biçime uyar ama çalışmadan önce oluştu: kullanıcının
+            "notes.partial": during, "a.txt.partial": during, "a.txt.1A2B3C4G.partial": during,
+        ]
+        let scan = RclonePartials.leftovers(files: files, interruptedRuns: [run, DateInterval(start: start - 86_400, duration: 60)])
+        #expect(scan.paths == ["alt/a.txt.0badf00d.partial", "big.bin.1a2b3c4d.partial"])
+        #expect(scan.matchedRuns == [run], "a run that left nothing behind is forgotten")
+        #expect(RclonePartials.leftovers(files: files, interruptedRuns: []).paths == ["alt/a.txt.0badf00d.partial"])
+
+        // Kesilen aynı çalışma birleşir; sınırın ötesindekiler unutulur; eski kayıtlarda alan yok.
+        var pair = SyncPair(localPath: "/x", remote: "srv", remotePath: "", mode: .twoWay)
+        pair.noteInterruptedRun(run)
+        pair.noteInterruptedRun(DateInterval(start: start, duration: 120))
+        #expect(pair.interruptedRuns == [DateInterval(start: start, duration: 120)])
+        for index in 1...RclonePartials.maxInterruptedRuns { pair.noteInterruptedRun(DateInterval(start: start + Double(index) * 1_000, duration: 1)) }
+        #expect(pair.interruptedRuns.count == RclonePartials.maxInterruptedRuns && pair.interruptedRuns.first?.start == start + 1_000)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        #expect(try decoder.decode(SyncPair.self, from: encoder.encode(pair)).interruptedRuns == pair.interruptedRuns)
+        let legacy = Data(#"{"id":"\#(UUID().uuidString)","localPath":"/x","remote":"srv"}"#.utf8)
+        #expect(try decoder.decode(SyncPair.self, from: legacy).interruptedRuns.isEmpty)
+
+        // Kural yalnızca o dosyayı dışlar (glob karakterleri kaçışlı, köke bağlı).
+        #expect(RclonePartials.excludeRule("alt/a[1]{x,y}*?\\.txt.1a2b3c4d.partial") == #"/alt/a\[1\]\{x,y\}\*\?\\.txt.1a2b3c4d.partial"#)
+        var sync = SyncRun.make(pair, backups: URL(fileURLWithPath: "/S"), links: URL(fileURLWithPath: "/L"), workdir: URL(fileURLWithPath: "/W"))
+        sync.leftoverPartials = ["big.bin.1a2b3c4d.partial"]
+        #expect(sync.call(dryRun: true, exclusions: [])
+            .parameters["_filter"] == ["ExcludeRule": ["/.descarcator-sync-backups/**", "/big.bin.1a2b3c4d.partial"]])
+
+        // Gerçek klasör: oluşturma zamanıyla.
+        let workspace = try Workspace()
+        try workspace.write("big.bin.1a2b3c4d.partial", Data("yarım".utf8))
+        try workspace.write("notes.partial", Data("benim".utf8))
+        try workspace.write("old.bin.deadbeef.partial", Data("benim".utf8))
+        try FileManager.default.setAttributes([.creationDate: Date(timeIntervalSinceNow: -3_600)], ofItemAtPath: workspace.url("old.bin.deadbeef.partial").path)
+        let now = DateInterval(start: Date(timeIntervalSinceNow: -60), end: Date(timeIntervalSinceNow: 60))
+        let found = RclonePartials.scan(workspace.root, interruptedRuns: [now])
+        #expect(found.paths == ["big.bin.1a2b3c4d.partial"] && found.complete)
+        #expect(!RclonePartials.scan(workspace.url("yok"), interruptedRuns: [now]).complete, "a missing folder never forgets a run")
+    }
 }

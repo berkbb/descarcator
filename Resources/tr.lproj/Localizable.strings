@@ -996,6 +996,10 @@
 "syncTrashTitle" = "Yerel yedekler Çöp Sepeti'ne taşınsın mı?";
 "syncTrashMessage" = "“%@” eşitlemesinin Mac'teki yedekleri Çöp Sepeti'ne taşınır; Çöp Sepeti boşaltılana kadar geri alınabilirler. Sunucudaki yedeklere dokunulmaz.";
 "syncTrashButton" = "Çöp Sepeti'ne Taşı";
+"syncLeftoversNote" = "Eşitlemenin dışında tutulan yarım rclone kopyaları: %ld. Bir kopyalama sürerken disk çıkarılınca kalırlar (“ad.1a2b3c4d.partial”).";
+"syncLeftoversTrash" = "Çöp Sepeti'ne Taşı…";
+"syncLeftoversTrashTitle" = "Yarım rclone kopyaları Çöp Sepeti'ne taşınsın mı?";
+"syncLeftoversTrashMessage" = "Mac'teki klasörden %ld yarım kopya Çöp Sepeti'ne taşınır; Çöp Sepeti boşaltılana kadar geri alınabilirler. Sunucuya ve öbür dosyalara dokunulmaz.";
 "syncNoBackups" = "Bu eşitlemenin henüz yerel yedeği yok";
 "syncSummaryFormat" = "Kopyalanan: %ld · Yedeğe taşınan: %ld · Çakışan: %ld";
 "notifySyncedTitle" = "Eşitleme bitti";

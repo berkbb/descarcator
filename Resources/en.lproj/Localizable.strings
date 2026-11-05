@@ -996,6 +996,10 @@
 "syncTrashTitle" = "Move the local backups to the Trash?";
 "syncTrashMessage" = "The Mac backups of the sync “%@” are moved to the Trash; they can be put back until the Trash is emptied. Backups on the server are not touched.";
 "syncTrashButton" = "Move to Trash";
+"syncLeftoversNote" = "Unfinished rclone copies left out of the sync: %ld. They stay behind when a disk is disconnected during a copy (“name.1a2b3c4d.partial”).";
+"syncLeftoversTrash" = "Move to Trash…";
+"syncLeftoversTrashTitle" = "Move the unfinished rclone copies to the Trash?";
+"syncLeftoversTrashMessage" = "%ld unfinished copies are moved from the folder on this Mac to the Trash; they can be put back until the Trash is emptied. The server and other files are not touched.";
 "syncNoBackups" = "This sync has no local backups yet";
 "syncSummaryFormat" = "Copied: %ld · Backed up: %ld · Conflicts: %ld";
 "notifySyncedTitle" = "Sync finished";

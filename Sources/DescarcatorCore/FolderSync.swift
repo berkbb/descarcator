@@ -88,6 +88,9 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     public var volume: DiskVolume?
     /// Disk takılınca bir kez eşitle (madde 99; kapalı varsayılan). Yalnızca Descarcator açıkken görülen bir takma sayılır.
     public var runWhenDiskConnected: Bool
+    /// Madde 370: diski çalışırken giden çalışmaların zaman aralıkları (kaydın eklenmesinden diskin gidişine; en çok
+    /// `RclonePartials.maxInterruptedRuns`). Bu aralıklarda oluşan rclone yarım dosyaları artıktır. Eski kayıtlarda boş.
+    public var interruptedRuns: [DateInterval] = []
 
     public init(id: UUID = UUID(), localPath: String, remote: String, remotePath: String, mode: SyncMode, intervalMinutes: Int? = nil,
                 maxDeletePercent: Int = FolderSync.defaultMaxDeletePercent, hasBaseline: Bool = false, confirmed: Bool = false,
@@ -112,7 +115,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, localPath, remote, remotePath, mode, intervalMinutes, maxDeletePercent, hasBaseline, confirmed, createdAt, lastRun
-        case lastSummary, lastError, volume, runWhenDiskConnected
+        case lastSummary, lastError, volume, runWhenDiskConnected, interruptedRuns
     }
 
     public init(from decoder: Decoder) throws {
@@ -137,6 +140,18 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         // Madde 99'dan önceki kayıtlar: disk bilinmez (sıradaki çalışmada ya da düzenlemede öğrenilir), seçenek kapalı.
         volume = try? container.decodeIfPresent(DiskVolume.self, forKey: .volume)
         runWhenDiskConnected = (try? container.decodeIfPresent(Bool.self, forKey: .runWhenDiskConnected)) ?? false
+        interruptedRuns = (try? container.decodeIfPresent([DateInterval].self, forKey: .interruptedRuns)) ?? []
+    }
+
+    /// Madde 370: diski çalışırken giden bir çalışma. Sonuncuyla kesişen aralık (aynı çalışmanın yeniden kesilmesi) onunla
+    /// birleşir; sınırın ötesindeki en eski aralıklar unutulur.
+    public mutating func noteInterruptedRun(_ run: DateInterval) {
+        if let last = interruptedRuns.last, last.intersects(run) {
+            interruptedRuns[interruptedRuns.count - 1] = DateInterval(start: min(last.start, run.start), end: max(last.end, run.end))
+        } else {
+            interruptedRuns.append(run)
+        }
+        interruptedRuns = Array(interruptedRuns.suffix(RclonePartials.maxInterruptedRuns))
     }
 
     /// Klasörün diski bulundu (madde 99): disk aynı UUID'yle başka bir bağlama noktasında ("USB 1") takılıysa yerel yol
@@ -244,6 +259,9 @@ public struct SyncRun: Codable, Equatable, Sendable {
     /// (hiçbir dosyaya dokunmadan) biter. Kilit kalmaz. O zaman çalışma kendiliğinden `--resync` yapmaz: çift kullanıcının
     /// karşılaştırmasını bekler ve hata bunu açıklar. Eski kayıtlarda nil.
     public var interruptedByDisk: Bool?
+    /// Madde 370: yerel klasördeki rclone artıkları (köke göre yollar, `RclonePartials`): her başlatmadan ve
+    /// karşılaştırmadan önce yeniden bulunur, köke bağlı dışlama kurallarıyla eşitlemenin dışında tutulur. Eski kayıtlarda nil.
+    public var leftoverPartials: [String]?
 
     /// FAT ve exFAT disklerinde kullanılan pay (Copiator rsync'e `--modify-window=1` verir).
     public static let fatModifyWindow = "2s"
@@ -281,10 +299,12 @@ public struct SyncRun: Codable, Equatable, Sendable {
     }
 
     /// rc çağrısı ve parametreleri. Uzaktaki yedek klasörü her yönde eşitlemenin dışında tutulur (`_filter`); hedef
-    /// klasörün içindeki yedek klasörüne rclone ancak süzgeçle izin verir.
+    /// klasörün içindeki yedek klasörüne rclone ancak süzgeçle izin verir. rclone'un yerelde kalmış yarım dosyaları
+    /// (madde 370) yalnızca kendi tam yollarıyla dışlanır.
     /// - Parameter protectedRules: Yerel klasörün içindeki, kum havuzunun okumadığı yerler (madde 90–91).
     public func call(dryRun: Bool, exclusions: [String], protectedRules: [String] = []) -> (path: String, parameters: [String: JSONValue]) {
-        let filter = TransferExclusions.filter(exclusions, extraRules: ["/" + FolderSync.backupFolderName + "/**"] + protectedRules) ?? [:]
+        let extraRules = ["/" + FolderSync.backupFolderName + "/**"] + protectedRules + (leftoverPartials ?? []).map(RclonePartials.excludeRule)
+        let filter = TransferExclusions.filter(exclusions, extraRules: extraRules) ?? [:]
         // FAT ve exFAT'teki yerel klasörde zaman payı (madde 82; ölçüldü: "2s" ve 2000000000 ns aynı sonucu verir).
         var shared: [String: JSONValue] = ["SuffixKeepExtension": true]
         if let modifyWindow { shared["ModifyWindow"] = .string(modifyWindow) }
@@ -623,5 +643,86 @@ public struct LocalFolderSnapshot: Equatable, Sendable {
         return later.files.compactMap { path, stamp in
             files[path] == stamp || known.contains("\(stamp.inode):\(stamp.size):\(stamp.modified)") ? nil : root.appendingPathComponent(path)
         }.sorted { $0.path < $1.path }
+    }
+}
+
+/// rclone'un yarım dosyaları (madde 370). rclone v1.75.2 bir dosyayı `<ad>.<8 küçük onaltılık>.partial` adıyla yazar ve
+/// bitince adını değiştirir; iş durdurulunca (`job/stop`) yarım dosyayı siler, ama disk yazarken zorla çıkarılırsa dosya
+/// kalır (madde 210'da ölçüldü: 4 dosya) ve iki yönlü eşitlemenin sonraki karşılaştırması onu sunucuya kopyalanacak yeni
+/// bir dosya sayıyordu. Artık sayılan yalnızca tam bu biçimdeki dosyadır ve ya `<ad>` yanında durur ya da çiftin diskçe
+/// kesilmiş bir çalışması sırasında oluşmuştur (`SyncPair.interruptedRuns`, dosyanın oluşturma zamanıyla). Kullanıcının
+/// ".partial" ile biten öbür dosyaları ("rapor.partial", "a.txt.partial", büyük harfli ya da onaltılık olmayan ekler) ve
+/// biçime uyan ama kesilmiş bir çalışmanın dışında oluşmuş, yanında `<ad>` olmayan dosyalar her zaman eşitlenir. Artıklar
+/// silinmez: eşitlemenin dışında tutulur ve kullanıcı onaylarsa Çöp Sepeti'ne taşınır.
+public enum RclonePartials {
+    public static let suffix = ".partial"
+    /// Oluşturma zamanının payı (HFS+ saniyeye yuvarlar; `sync-pairs.json`'daki tarihler de saniyedir).
+    public static let tolerance: TimeInterval = 2
+    /// Çiftin sakladığı en çok kesilmiş çalışma.
+    public static let maxInterruptedRuns = 16
+
+    /// `<ad>.<8 küçük onaltılık>.partial` → `<ad>` (boş olamaz); başka her ad nil. rclone eki `%08x` ile yazar.
+    public static func baseName(of name: String) -> String? {
+        let bytes = Array(name.utf8)
+        let tail = Array(suffix.utf8)
+        guard bytes.count > tail.count + 9, bytes.suffix(tail.count).elementsEqual(tail) else { return nil }
+        let hashEnd = bytes.count - tail.count
+        let hashStart = hashEnd - 8
+        guard bytes[hashStart - 1] == UInt8(ascii: "."),
+              bytes[hashStart..<hashEnd].allSatisfy({ (0x30...0x39).contains($0) || (0x61...0x66).contains($0) }) else { return nil }
+        return String(decoding: bytes[..<(hashStart - 1)], as: UTF8.self)
+    }
+
+    /// Bir taramanın sonucu. `paths`: artıklar (köke göre, sıralı). `matchedRuns`: biçime uyan bir dosyanın oluştuğu
+    /// kesilmiş çalışmalar (öbürleri artık bırakmamıştır). `complete`: klasör açıldı ve dosya sınırına varılmadı (eski
+    /// aralıklar yalnızca o zaman unutulur).
+    public struct Scan: Equatable, Sendable {
+        public var paths: [String]
+        public var matchedRuns: [DateInterval]
+        public var complete: Bool
+    }
+
+    /// Dosyalardan (köke göre yol → oluşturma zamanı) artıklar.
+    public static func leftovers(files: [String: Date], interruptedRuns: [DateInterval], complete: Bool = true) -> Scan {
+        var paths: [String] = []
+        var matched = Set<Int>()
+        for (path, created) in files {
+            let slash = path.lastIndex(of: "/")
+            let name = slash.map { String(path[path.index(after: $0)...]) } ?? path
+            guard let base = baseName(of: name) else { continue }
+            let basePath = slash.map { String(path[...$0]) + base } ?? base
+            let runs = interruptedRuns.indices.filter {
+                DateInterval(start: interruptedRuns[$0].start - tolerance, end: interruptedRuns[$0].end + tolerance).contains(created)
+            }
+            matched.formUnion(runs)
+            if files[basePath] != nil || !runs.isEmpty { paths.append(path) }
+        }
+        return Scan(paths: paths.sorted(), matchedRuns: interruptedRuns.indices.filter(matched.contains).map { interruptedRuns[$0] },
+                    complete: complete)
+    }
+
+    /// Klasörün taranması (`readdir`, bağlantılar izlenmez; madde 85).
+    public static func scan(_ root: URL, interruptedRuns: [DateInterval]) -> Scan {
+        let path = root.standardizedFileURL.path
+        var info = stat()
+        let opened = lstat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR && DirectoryEntries.names(atPath: path) != nil
+        let entries = DirectoryEntries.regularFiles(under: path, limit: LocalFolderSnapshot.maxFiles)
+        var files: [String: Date] = [:]
+        for (relative, info) in entries {
+            let birth = info.st_birthtimespec
+            files[relative] = Date(timeIntervalSince1970: TimeInterval(birth.tv_sec) + TimeInterval(birth.tv_nsec) / 1_000_000_000)
+        }
+        return leftovers(files: files, interruptedRuns: interruptedRuns, complete: opened && entries.count < LocalFolderSnapshot.maxFiles)
+    }
+
+    /// rclone dışlama kuralı: eşitlenen klasörün köküne bağlı ("/alt/a.txt.1a2b3c4d.partial"), glob karakterleri kaçışlı
+    /// (rclone v1.75.2 ile denendi: yalnızca o dosya dışlanır).
+    public static func excludeRule(_ path: String) -> String {
+        var rule = "/"
+        for character in path {
+            if "\\*?[]{}".contains(character) { rule.append("\\") }
+            rule.append(character)
+        }
+        return rule
     }
 }

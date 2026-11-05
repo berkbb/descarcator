@@ -28,6 +28,7 @@ struct SyncPairSheet: View {
                         fields(request.draft)
                         notes(request)
                         plan(request.plan)
+                        leftovers(request)
                     }
                     // Sabit genişlik: uzun etiketler ve yollar kısalır, içerik sayfanın genişliğini aşmaz.
                     .frame(width: Self.width - 40 - Self.scrollerGutter, alignment: .leading)
@@ -222,6 +223,24 @@ struct SyncPairSheet: View {
             }
         }
         .accessibilityIdentifier("descarcator.sync.plan")
+    }
+
+    /// Madde 370: karşılaştırmanın dışında tuttuğu rclone yarım dosyaları ve onaylı Çöp Sepeti'ne taşıma.
+    @ViewBuilder
+    private func leftovers(_ request: SyncPairRequest) -> some View {
+        if case .done = request.plan, !request.leftoverPartials.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Label(settings.t(.syncLeftoversNote, request.leftoverPartials.count), systemImage: "doc.badge.ellipsis")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help(request.leftoverPartials.prefix(20).map(OpenSafety.visibleName).joined(separator: "\n"))
+                Button(settings.t(.syncLeftoversTrash), systemImage: "trash") { model.requestTrashSyncLeftovers() }
+                    .controlSize(.small)
+                    .accessibilityIdentifier("descarcator.sync.leftovers.trash")
+            }
+            .accessibilityIdentifier("descarcator.sync.leftovers")
+        }
     }
 
     private func buttons(_ request: SyncPairRequest) -> some View {

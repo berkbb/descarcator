@@ -192,6 +192,98 @@ extension AppModelTests {
         #expect(replaced.count == 1 && Self.text(backups.appendingPathComponent(replaced.first ?? "")) == "yerel a", "the server's old a.txt is kept")
     }
 
+    /// Madde 370: diski yarıda giden iki yönlü çalışmadan kalan rclone yarım dosyaları (zorla çıkarmanın bıraktığı gibi:
+    /// `job/stop` kendi dosyalarını siler, bu yüzden test onu çalışma sürerken yazar) ve yanında dosyası duran bir yarım
+    /// dosya ne karşılaştırmanın planına ne de sonraki çalışmalara girer; kullanıcının "notes.partial"ı ve biçime uyan ama
+    /// çalışmadan önce oluşmuş dosyası eşitlenir. Artıklar yalnızca onaydan sonra (testin Çöp Sepeti'ne) taşınır.
+    @Test func leftoverRclonePartialsAreLeftOutOfComparesAndRunsAndGoToTheTrashOnlyAfterConfirmation() async throws {
+        let fixture = try Self.shortFixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let trash = FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
+        model.moveToTrash = { try trash.move($0) }
+        let probe = FakeDiskProbe()
+        let disk = try Self.syncDisk(fixture, probe, uuid: "DESCSYNC-UUID-370")
+        await model.launch()
+        let server = try await Self.localServer(fixture, files: [:])
+        let site = server.appendingPathComponent("site", isDirectory: true)
+        let local = disk.appendingPathComponent("Site", isDirectory: true)
+        try Self.write("yerel a", to: local.appendingPathComponent("a.txt"))
+        model.beginSyncPair(remote: "yerel", path: "site")
+        model.updateSyncDraft {
+            $0.localPath = local.path
+            $0.mode = .twoWay
+        }
+        _ = try #require(await Self.compare(model))
+        model.saveSyncDraft(runNow: true)
+        let id = try #require(model.syncPairs.first?.id)
+        #expect(await waitUntil(model, timeout: 60) { Self.syncRun(model)?.status == .completed }, "\(Self.syncRun(model)?.errorMessage ?? "")")
+
+        // Kısılmış bir yükleme sürerken rclone'un yarım dosyası (yanında dosyası yok) kalır ve disk gider.
+        for index in 0..<12 {
+            try Data((0..<524_288).map { UInt8(truncatingIfNeeded: $0 &* (2 * index + 3)) }).write(to: local.appendingPathComponent("up-\(index).bin"))
+        }
+        // İki sınır da (madde 210'un testi gibi): yalnızca yükleme sınırıyla bu çalışma hemen bitti.
+        fixture.settings.downloadLimitKB = 300
+        fixture.settings.uploadLimitKB = 300
+        model.applyEngineSettings()
+        model.syncNow(id)
+        #expect(await waitUntil(model, timeout: 30) {
+            Self.syncRunCount(model) == 2 && Self.syncRun(model).map { $0.rclone?.jobID != nil && $0.completedBytes > 0 } == true
+        }, "\(String(describing: Self.syncRun(model)?.status))")
+        let run = try #require(Self.syncRun(model))
+        let leftover = "down-0.bin.1a2b3c4d.partial"
+        try Self.write("yarım", to: local.appendingPathComponent(leftover))
+        probe.eject(disk.path)
+        #expect(await waitUntil(model, timeout: 15) { model.records[run.id]?.status == .waitingForDisk })
+        #expect(model.syncPair(id)?.interruptedRuns.count == 1, "the interrupted run is kept with the pair")
+        fixture.settings.downloadLimitKB = 0
+        fixture.settings.uploadLimitKB = 0
+        model.applyEngineSettings()
+        probe.attach(disk.path, name: "Sync USB", uuid: "DESCSYNC-UUID-370")
+        #expect(await waitUntil(model, timeout: 60) { model.records[run.id]?.status.isFinished == true })
+        #expect(model.records[run.id]?.rclone?.sync?.leftoverPartials == [leftover], "the resumed run leaves it out too")
+
+        // Yanında dosyası duran yarım dosya (zamanı ne olursa olsun) ve kullanıcının dosyaları.
+        let old = Date(timeIntervalSinceNow: -3_600)
+        let besideItsFile = "a.txt.0badf00d.partial"
+        try Self.write("yarım a", to: local.appendingPathComponent(besideItsFile))
+        try Self.write("benim", to: local.appendingPathComponent("notes.partial"))
+        try Self.write("benim de", to: local.appendingPathComponent("old.bin.deadbeef.partial"))
+        for name in [besideItsFile, "old.bin.deadbeef.partial"] {
+            try FileManager.default.setAttributes([.creationDate: old], ofItemAtPath: local.appendingPathComponent(name).path)
+        }
+        model.beginEditSyncPair(id)
+        let plan = try #require(await Self.compare(model))
+        let planned = Set(plan.items.map(\.path))
+        #expect(planned.contains("notes.partial") && planned.contains("old.bin.deadbeef.partial"), "\(planned.sorted())")
+        #expect(!planned.contains(leftover) && !planned.contains(besideItsFile), "\(planned.sorted())")
+        #expect(model.syncPairRequest?.leftoverPartials == [besideItsFile, leftover])
+        model.saveSyncDraft(runNow: true)
+        #expect(await waitUntil(model, timeout: 60) { Self.syncRunCount(model) == 3 && Self.syncRun(model)?.status == .completed },
+                "\(Self.syncRun(model)?.errorMessage ?? "")")
+        let onServer = Set(Self.files(site))
+        #expect(onServer.contains("notes.partial") && onServer.contains("old.bin.deadbeef.partial") && onServer.contains("up-11.bin"))
+        #expect(!onServer.contains(leftover) && !onServer.contains(besideItsFile), "\(onServer.sorted())")
+
+        // Çöp Sepeti'ne taşıma yalnızca onaydan sonra; kullanıcının dosyalarına dokunulmaz.
+        model.beginEditSyncPair(id)
+        _ = try #require(await Self.compare(model))
+        #expect(model.syncPairRequest?.leftoverPartials == [besideItsFile, leftover])
+        model.requestTrashSyncLeftovers()
+        let confirm = try #require(model.alert?.action)
+        #expect(model.alert?.isDestructive == true && trash.items.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: local.appendingPathComponent(leftover).path))
+        model.alert = nil
+        confirm()
+        #expect(await waitUntil(model, timeout: 10) { model.syncPairRequest?.leftoverPartials.isEmpty == true })
+        #expect(Set(trash.items.map(\.lastPathComponent)) == [leftover, besideItsFile] && trash.items.count == 2)
+        for name in ["notes.partial", "old.bin.deadbeef.partial", "a.txt"] {
+            #expect(FileManager.default.fileExists(atPath: local.appendingPathComponent(name).path), "\(name)")
+        }
+        #expect(model.syncPair(id)?.interruptedRuns.isEmpty == true, "a run whose leftovers are gone is forgotten")
+    }
+
     /// "Bu disk takılınca eşitle": açılışta zaten takılı olan disk çalışma başlatmaz; disk çıkarılıp yeniden takılınca
     /// çift bir kez çalışır (sunucudaki yeni dosya gelir), sonraki yenilemelerde yeniden çalışmaz.
     @Test func theRunOnConnectOptionSyncsAPairOnceWhenItsDiskIsConnected() async throws {

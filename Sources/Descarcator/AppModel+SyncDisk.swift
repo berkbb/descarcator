@@ -95,7 +95,8 @@ extension AppModel {
                 continue
             }
             // rclone işi başlamışsa çalışma yarıda kalır (madde 210): iki yönlüde rclone sonra yeni bir karşılaştırma ister.
-            if record.rclone?.jobID != nil { records[id]?.rclone?.sync?.interruptedByDisk = true }
+            // Madde 370: çalışmanın zaman aralığı çifte yazılır (bu arada kalan rclone yarım dosyaları eşitlenmez).
+            if record.rclone?.jobID != nil { noteSyncInterruption(id) }
             await enterDiskWait(id, wait, engineStatus: record.status)
         }
         return resumed

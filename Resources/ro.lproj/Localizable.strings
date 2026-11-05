@@ -996,6 +996,10 @@
 "syncTrashTitle" = "Mutați copiile de rezervă locale în Coș?";
 "syncTrashMessage" = "Copiile de rezervă de pe Mac ale sincronizării „%@” sunt mutate în Coș; pot fi recuperate până la golirea Coșului. Copiile de rezervă de pe server nu sunt atinse.";
 "syncTrashButton" = "Mută în Coș";
+"syncLeftoversNote" = "Copii rclone neterminate excluse din sincronizare: %ld. Rămân în urmă când un disc este deconectat în timpul unei copieri („nume.1a2b3c4d.partial”).";
+"syncLeftoversTrash" = "Mută în Coș…";
+"syncLeftoversTrashTitle" = "Mutați copiile rclone neterminate în Coș?";
+"syncLeftoversTrashMessage" = "%ld copii neterminate sunt mutate din dosarul de pe acest Mac în Coș; pot fi recuperate până la golirea Coșului. Serverul și celelalte fișiere nu sunt atinse.";
 "syncNoBackups" = "Această sincronizare nu are încă copii de rezervă locale";
 "syncSummaryFormat" = "Copiate: %ld · Mutate în copia de rezervă: %ld · În conflict: %ld";
 "notifySyncedTitle" = "Sincronizare încheiată";

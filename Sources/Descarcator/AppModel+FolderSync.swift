@@ -18,6 +18,8 @@ struct SyncPairRequest: Identifiable {
     var plan: PlanState = .none
     /// Karşılaştırmanın yapıldığı taslak: yollar ya da yön değişince "Eşitle" yeniden karşılaştırma ister.
     var comparedDraft: SyncPair?
+    /// Madde 370: karşılaştırmanın dışında tuttuğu rclone yarım dosyaları (yerel klasöre göre yollar).
+    var leftoverPartials: [String] = []
 
     /// Taslak karşılaştırıldığı gibi mi (eşitlemeyi değiştiren alanlar aynı).
     var isCompared: Bool {
@@ -125,12 +127,16 @@ extension AppModel {
         syncCompareTask = Task { [weak self] in
             guard let self else { return }
             let result: SyncPairRequest.PlanState
+            var leftovers: [String] = []
             do {
                 // Klasör izni rclone'u yeniden başlatabilir: istemci hazırlıktan sonra alınır.
                 try await self.prepareSyncFolders(draft)
                 guard let client = await self.rclone.client else { throw EngineError.notFound(.rclone) }
-                let run = SyncRun.make(draft, backups: self.syncBackupsDirectory, links: self.syncLinksDirectory, workdir: self.syncWorkDirectory,
+                var run = SyncRun.make(draft, backups: self.syncBackupsDirectory, links: self.syncLinksDirectory, workdir: self.syncWorkDirectory,
                                        localFileSystem: self.destinationFileSystem(of: draft.localPath))
+                // Madde 370: rclone'un yerelde kalmış yarım dosyaları plana girmez.
+                leftovers = await self.syncLeftoverPartials(draft)
+                run.leftoverPartials = leftovers.isEmpty ? nil : leftovers
                 // Korunan yerler (madde 90–91) karşılaştırmada da dışarıda kalır (okuma hatası yerine).
                 let check = await self.protectedContents(of: RcloneSpec(srcFs: draft.localPath, srcRemote: nil, dstFs: run.remoteFs,
                                                                          dstRemote: nil, isDirectory: true, sync: run), direction: .upload)
@@ -144,6 +150,7 @@ extension AppModel {
             }
             guard !Task.isCancelled, self.syncPairRequest?.draft.id == draft.id else { return }
             self.syncPairRequest?.plan = result
+            self.syncPairRequest?.leftoverPartials = leftovers
             if case .done = result { self.syncPairRequest?.comparedDraft = draft }
         }
     }
@@ -162,6 +169,8 @@ extension AppModel {
             guard request.isCompared else { return }
             pair.confirmed = true
         }
+        // Sayfa açıkken yazılmış kesilmiş çalışmalar (madde 370) taslağın eski kopyasıyla silinmez.
+        if let stored = syncPair(pair.id) { pair.interruptedRuns = stored.interruptedRuns }
         // Yerel klasörün diski (madde 99): yol değiştiyse eskisi unutulur; takılı çıkarılabilen disk yazılır.
         if pair.recordedVolume == nil { pair.volume = nil }
         if pair.volume?.uuid == nil, case .mounted(let volume) = syncDiskState(pair) { pair.volume = volume }
@@ -274,7 +283,7 @@ extension AppModel {
         // Disk çalışırken çıkarıldı (madde 99): hata değil bekleme; disk gelince çalışma yeniden sıraya girer (klasörün
         // önceki hâli saklı kalır: bu denemede gelen dosyalar da bitince karantinaya alınır).
         if !status.success, let pair = syncPair(run.pairID), let wait = syncDiskWait(pair) {
-            records[id]?.rclone?.sync?.interruptedByDisk = true
+            noteSyncInterruption(id)
             markWaiting(id, wait)
             return
         }
@@ -446,6 +455,60 @@ extension AppModel {
                                   self.alert = AlertItem(title: self.settings.t(.errorTitle), message: self.settings.engineError(error))
                               }
                           }, isDestructive: true)
+    }
+
+    // MARK: rclone'un yarım dosyaları (madde 370)
+
+    /// Başlamış çalışmanın diski gitti: çalışma kesildi sayılır ve zaman aralığı (kaydın eklenmesinden şimdiye; dosyaların
+    /// oluşturma zamanıyla karşılaştırıldığı için gerçek saat) çifte yazılır. Bu aralıkta oluşan yarım dosyalar artıktır.
+    func noteSyncInterruption(_ id: TransferID) {
+        guard let record = records[id], let run = record.rclone?.sync else { return }
+        records[id]?.rclone?.sync?.interruptedByDisk = true
+        let now = Date()
+        updatePair(run.pairID) { $0.noteInterruptedRun(DateInterval(start: min(record.addedAt, now), end: now)) }
+    }
+
+    /// Çiftin yerel klasöründeki rclone artıkları (köke göre yollar). Tarama tamamsa artık bırakmamış kesilmiş çalışmalar
+    /// çiftten düşer (tarama sürerken yazılan yeni bir kesilme korunur). - Parameter pair: Kayıtlı çift ya da sayfanın taslağı.
+    func syncLeftoverPartials(_ pair: SyncPair) async -> [String] {
+        let root = pair.localURL
+        let runs = syncPair(pair.id).map { $0.localPath == pair.localPath ? $0.interruptedRuns : [] } ?? pair.interruptedRuns
+        let scan = await Task.detached(priority: .utility) { RclonePartials.scan(root, interruptedRuns: runs) }.value
+        if scan.complete, scan.matchedRuns != runs, syncPair(pair.id)?.localPath == pair.localPath {
+            updatePair(pair.id) { stored in stored.interruptedRuns.removeAll { runs.contains($0) && !scan.matchedRuns.contains($0) } }
+        }
+        return scan.paths
+    }
+
+    /// Karşılaştırmanın dışında tuttuğu yarım dosyalar, onaylanınca Çöp Sepeti'ne taşınır (kalıcı silme yok).
+    func requestTrashSyncLeftovers() {
+        guard let request = syncPairRequest, let pair = request.comparedDraft, !request.leftoverPartials.isEmpty else { return }
+        let paths = request.leftoverPartials
+        alert = AlertItem(title: settings.t(.syncLeftoversTrashTitle), message: settings.t(.syncLeftoversTrashMessage, paths.count),
+                          actionTitle: settings.t(.syncTrashButton), action: { [weak self] in
+                              Task { await self?.trashSyncLeftovers(pair, paths: paths) }
+                          }, isDestructive: true)
+    }
+
+    /// Onaydan sonra klasör yeniden taranır: yalnızca onaylanan ve hâlâ artık sayılan sıradan dosyalar, yerel klasörün
+    /// içindeyse taşınır.
+    func trashSyncLeftovers(_ pair: SyncPair, paths: [String]) async {
+        let current = Set(await syncLeftoverPartials(pair))
+        var failed = 0
+        for path in paths where current.contains(path) {
+            let item = pair.localURL.appendingPathComponent(path)
+            var info = stat()
+            do {
+                try DownloadTrash.check(item, inside: pair.localURL)
+                guard lstat(item.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { continue }
+                try moveToTrash(item)
+            } catch {
+                failed += 1
+            }
+        }
+        let remaining = await syncLeftoverPartials(pair)
+        if syncPairRequest?.comparedDraft?.id == pair.id { syncPairRequest?.leftoverPartials = remaining }
+        if failed > 0 { showToast(settings.t(.toastTrashFailed, failed), systemImage: "exclamationmark.triangle") }
     }
 
     // MARK: Metinler

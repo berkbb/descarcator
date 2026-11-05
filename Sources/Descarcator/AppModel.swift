@@ -1393,7 +1393,7 @@ final class AppModel {
         let queued = records.values.filter { $0.id.engine == .rclone && $0.status == .queued && stoppingRcloneTransfers[$0.id] == nil }
             .sorted { ($0.queueKey, $0.id) < ($1.queueKey, $1.id) }
         for record in queued where slots > 0 || startNowRcloneTransfers.contains(record.id) {
-            guard let spec = record.rclone else { continue }
+            guard var spec = record.rclone else { continue }
             // Eşitlemenin yerel klasörünün diski takılı değil (madde 99): başlamaz, bekler.
             if let run = spec.sync, let pair = syncPair(run.pairID), let wait = syncDiskWait(pair) {
                 markWaiting(record.id, wait)
@@ -1413,6 +1413,14 @@ final class AppModel {
             if startNowRcloneTransfers.remove(record.id) == nil { slots -= 1 }
             startingRcloneTransfers.insert(record.id)
             defer { startingRcloneTransfers.remove(record.id) }
+            // Madde 370: eşitlemenin yerel klasöründe kalmış rclone yarım dosyaları her başlatmada yeniden bulunur ve
+            // eşitlemenin dışında tutulur (sunucuya kopyalanmaz).
+            if let run = spec.sync, var pair = syncPair(run.pairID) {
+                pair.localPath = run.localPath
+                let leftovers = await syncLeftoverPartials(pair)
+                spec.sync?.leftoverPartials = leftovers.isEmpty ? nil : leftovers
+                records[record.id]?.rclone?.sync?.leftoverPartials = spec.sync?.leftoverPartials
+            }
             do {
                 // Klasörün içindeki korunan yerler ve kişisel dosyaların ikinci adları (madde 90–91) dışarıda kalır;
                 // aktarımın satırı ve ayrıntısı bunu söyler.
