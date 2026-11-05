@@ -27,6 +27,23 @@ struct MenuBarContent: View {
                     .help(settings.t(.batteryHoldNotice))
                     .accessibilityIdentifier("descarcator.menuBar.batteryHold")
             }
+            // Eşitlenmeyen elle çalışan çiftler (madde 116).
+            if let overdue = model.overdueSyncText {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Label(overdue, systemImage: "arrow.triangle.2.circlepath")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .help(overdue)
+                    Spacer(minLength: 4)
+                    Button(settings.t(.syncNow)) { model.syncOverduePairs(model.overdueSyncPairs) }
+                        .buttonStyle(.borderless)
+                        .font(.caption)
+                        .fixedSize()
+                }
+                .accessibilityIdentifier("descarcator.menuBar.syncReminder")
+            }
 
             let active = model.transfers.filter { $0.status.isActive }
             if active.isEmpty {

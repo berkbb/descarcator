@@ -218,7 +218,8 @@ public enum LKey: String, CaseIterable, Sendable {
     // Ayarlar
     case settingsGeneral, settingsTransfers, settingsTorrents, settingsConnections, settingsEngines, settingsLanguage
     case languageSystem, restartWarningTitle, restartMenuBarNotice, settingsAppearance, appearanceSystem
-    case appearanceLight, appearanceDark, settingsNotify, settingsMenuBar, settingsDockProgress, settingsDockSpeed
+    case appearanceLight, appearanceDark, settingsNotify, settingsSyncReminder, settingsSyncReminderOff
+    case settingsSyncReminderDays, settingsSyncReminderNote, settingsMenuBar, settingsDockProgress, settingsDockSpeed
     case settingsMenuBarSpeed, settingsPreventSleep, settingsPreventSleepNote, settingsPowerSection
     case settingsKeepDisplayAwake, settingsKeepDisplayAwakeNote, settingsPauseOnCriticalBattery
     case settingsPauseOnCriticalBatteryNote, settingsConfirmQuit, settingsDefaultApp, settingsDefaultAppButton
@@ -244,7 +245,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsDiscoverNearbyNote, settingsRcloneEncryptNote, settingsRcloneTerminal, settingsRcloneTerminalNote
     case settingsRcloneCopy, settingsEngineStatus, settingsEnginePath, settingsEngineSource, settingsEngineBundled
     case settingsEngineCustom, settingsEngineChoose, settingsEngineChooseMessage, settingsEngineUseBundled
-    case settingsEngineSandbox, settingsEngineSandboxOff, settingsEngineSandboxNote, settingsEnginesNote
+    case settingsEngineSandbox, settingsEngineSandboxOff, settingsEngineSandboxNote, settingsEngineBackgroundPriority
+    case settingsEngineBackgroundPriorityNote, settingsEnginesNote
     // Hakkında ve lisanslar
     case aboutVersion, aboutPoweredBy, aboutEngineCredit, aboutRepository, aboutCopyright, aboutAppLicense
     case aboutAria2License, aboutTransmissionLicense, aboutRcloneLicense, aboutNotices, licensePublisher, licenseLabel
@@ -327,6 +329,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case syncTrashTitle, syncTrashMessage, syncTrashButton, syncLeftoversNote, syncLeftoversTrash
     case syncLeftoversTrashTitle, syncLeftoversTrashMessage, syncNoBackups, syncUndoTitle, syncUndoMessageDownload
     case syncUndoMessageTwoWay, syncUndoNothing, syncUndoDone, syncSummaryFormat, notifySyncedTitle
+    case notifySyncReminderTitle, notifySyncReminderOne, notifySyncReminderNever, notifySyncReminderMany
+    case menuBarSyncOverdueOne, menuBarSyncOverdueMany, toastNoticeSyncPairGone
     // Tarayıcı: geçmiş
     case menuGo, browserBack, browserForward
     // Alternatif hız (madde 14)

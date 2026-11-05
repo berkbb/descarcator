@@ -609,6 +609,10 @@
 "appearanceLight" = "Light";
 "appearanceDark" = "Dark";
 "settingsNotify" = "Notify when a transfer finishes";
+"settingsSyncReminder" = "Remind about folder pairs not synced for";
+"settingsSyncReminderOff" = "Off";
+"settingsSyncReminderDays" = "%ld days";
+"settingsSyncReminderNote" = "When a pair that runs only with Sync Now has not synced successfully for this long, a notification with a Sync Now button and a line in the menu bar window remind you. If its folder is on a disk that is not connected, the notification comes when the disk is connected. At most once a day for each pair; nothing runs by itself.";
 "settingsMenuBar" = "Show the menu bar icon (torrents keep seeding when the window is closed)";
 "settingsDockProgress" = "Show progress on the Dock icon";
 "settingsDockSpeed" = "Show download and upload speed on the Dock icon";
@@ -721,6 +725,8 @@
 "settingsEngineSandbox" = "Run in a sandbox";
 "settingsEngineSandboxOff" = "Sandbox off: the engine can reach your files as much as Descarcator can.";
 "settingsEngineSandboxNote" = "In its sandbox, each engine can write only to its own folders and the download folders it is given, cannot read personal data (SSH keys, keychains, browser profiles, Mail, Messages) and cannot start other programs. A download into a new folder restarts the engine with access to that folder once its running transfers finish. rclone's Finder volumes follow rclone's setting. Changing the setting restarts the engine.";
+"settingsEngineBackgroundPriority" = "Run the engines at background priority";
+"settingsEngineBackgroundPriorityNote" = "aria2, Transmission and rclone run in macOS's background class: their disk and processor use come after other apps, so a large transfer does not slow the Mac down. Transfers may take longer while you use the Mac. Finder volumes are not affected. Takes effect the next time the engines start (an engine's Restart button or the next launch of the app).";
 "settingsEnginesNote" = "The engines run as separate programs with a password-protected control channel on this Mac only (127.0.0.1). They are stopped when the app quits or crashes.";
 "aboutVersion" = "Version %1$@ (%2$@)";
 "aboutPoweredBy" = "Bundled engines";
@@ -1068,6 +1074,13 @@
 "syncUndoDone" = "Items moved to the Trash: %ld";
 "syncSummaryFormat" = "Copied: %ld · Backed up: %ld · Conflicts: %ld";
 "notifySyncedTitle" = "Sync finished";
+"notifySyncReminderTitle" = "Folder sync is overdue";
+"notifySyncReminderOne" = "“%1$@” has not synced successfully for %2$ld days.";
+"notifySyncReminderNever" = "“%@” has never synced successfully.";
+"notifySyncReminderMany" = "%1$ld folder pairs are overdue for a sync: %2$@";
+"menuBarSyncOverdueOne" = "“%@” is overdue for a sync";
+"menuBarSyncOverdueMany" = "Folder pairs overdue for a sync: %ld";
+"toastNoticeSyncPairGone" = "This folder pair no longer exists";
 "menuGo" = "Go";
 "browserBack" = "Back";
 "browserForward" = "Forward";

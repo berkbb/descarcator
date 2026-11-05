@@ -607,7 +607,7 @@ public actor TransmissionService {
     ///   izleyicilere, web tohumlarına ve torrent adreslerine bunlarla gider; madde 48). Hiçbir zaman parola içermez.
     public func start(executable: URL, downloadDirectory: URL, settings: TransmissionConfiguration.Settings, sandbox setup: SandboxSetup?,
                       environment extra: [String: String] = [:], logging: EngineLogging = EngineLogging(),
-                      onExit: @escaping @Sendable (String) -> Void) async throws -> String {
+                      backgroundPriority: Bool = false, onExit: @escaping @Sendable (String) -> Void) async throws -> String {
         await stop()
         try PrivateFiles.directory(configDirectory)
         try FileManager.default.createDirectory(at: downloadDirectory, withIntermediateDirectories: true)
@@ -633,7 +633,8 @@ public actor TransmissionService {
                     executableURL: executable,
                     arguments: ["--foreground", "--config-dir", configDirectory.path, "--log-level=\(logging.verbose ? "debug" : "error")"],
                     environment: EngineProcess.baseEnvironment(extra: extra.merging(["TRANSMISSION_HOME": configDirectory.path]) { _, own in own }),
-                    workingDirectory: configDirectory, sandbox: launch, scrubber: scrubber, logBook: logging.book
+                    workingDirectory: configDirectory, sandbox: launch, scrubber: scrubber, logBook: logging.book,
+                    backgroundPriority: backgroundPriority
                 )
             },
             makeClient: { TransmissionClient(port: $0, user: user, password: password, transport: transport) },

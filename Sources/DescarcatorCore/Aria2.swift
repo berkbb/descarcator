@@ -487,8 +487,9 @@ public actor Aria2Service {
     ///   - logging: Ayrıntılı günlük ve arındırılmış çıktının defteri (madde 51); RPC simgesi her satırdan silinir.
     ///   - failedGIDs: Uygulamanın hatalı bildiği indirmeler (madde 75): önceki aria2 durdurulup oturumu yazıldıktan sonra,
     ///     aria2 `input-file` olarak okumadan önce oturumdan çıkarılır; aria2 onları kendiliğinden yeniden başlatmaz.
+    ///   - backgroundPriority: Madde 119: macOS'un arka plan sınıfında (`EngineProcess.backgroundPriority`).
     public func start(executable: URL, downloadDirectory: URL, settings: Aria2Configuration.Settings, sandbox setup: SandboxSetup?,
-                      logging: EngineLogging = EngineLogging(), failedGIDs: Set<String> = [],
+                      logging: EngineLogging = EngineLogging(), failedGIDs: Set<String> = [], backgroundPriority: Bool = false,
                       onExit: @escaping @Sendable (String) -> Void) async throws -> String {
         await stop()
         try PrivateFiles.directory(stateDirectory)
@@ -518,7 +519,7 @@ public actor Aria2Service {
                     return EngineProcess(
                         executableURL: executable, arguments: ["--conf-path=\(configuration.path)"],
                         environment: EngineProcess.baseEnvironment(), workingDirectory: stateDirectory, sandbox: launch,
-                        scrubber: scrubber, logBook: logging.book
+                        scrubber: scrubber, logBook: logging.book, backgroundPriority: backgroundPriority
                     )
                 },
                 makeClient: { Aria2Client(port: $0, secret: secret, transport: transport) },

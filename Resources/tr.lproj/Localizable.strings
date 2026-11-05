@@ -609,6 +609,10 @@
 "appearanceLight" = "Açık";
 "appearanceDark" = "Koyu";
 "settingsNotify" = "Aktarım bitince bildirim göster";
+"settingsSyncReminder" = "Eşitlenmeyen klasör çiftlerini hatırlat";
+"settingsSyncReminderOff" = "Kapalı";
+"settingsSyncReminderDays" = "%ld gün";
+"settingsSyncReminderNote" = "Yalnızca Şimdi Eşitle ile çalışan bir çift bu kadar gün başarıyla eşitlenmediyse bir bildirim (Şimdi Eşitle düğmesiyle) ve menü çubuğu penceresinde bir satır gösterilir. Klasörü takılı olmayan bir diskteyse bildirim disk takılınca gelir. Her çift için günde en çok bir kez; hiçbir şey kendiliğinden çalışmaz.";
 "settingsMenuBar" = "Menü çubuğu simgesini göster (pencere kapansa da torrentler gönderilmeye devam eder)";
 "settingsDockProgress" = "Dock simgesinde ilerlemeyi göster";
 "settingsDockSpeed" = "Dock simgesinde indirme ve yükleme hızını göster";
@@ -721,6 +725,8 @@
 "settingsEngineSandbox" = "Kum havuzunda çalıştır";
 "settingsEngineSandboxOff" = "Kum havuzu kapalı: motor dosyalarınıza Descarcator kadar erişebilir.";
 "settingsEngineSandboxNote" = "Kum havuzunda her motor yalnızca kendi klasörlerine ve kendisine verilen indirme klasörlerine yazabilir, kişisel verileri (SSH anahtarları, anahtar zincirleri, tarayıcı profilleri, Mail, Mesajlar) okuyamaz ve başka program başlatamaz. Yeni bir klasöre indirme, motorun süren aktarımları bitince motoru o klasöre izinle yeniden başlatır. rclone'un Finder birimleri rclone'un ayarını izler. Ayar değişince motor yeniden başlatılır.";
+"settingsEngineBackgroundPriority" = "Motorları arka plan önceliğiyle çalıştır";
+"settingsEngineBackgroundPriorityNote" = "aria2, Transmission ve rclone macOS'un arka plan sınıfında çalışır: disk ve işlemci kullanımları öteki uygulamalardan sonra gelir, büyük bir aktarım Mac'i yavaşlatmaz. Mac'i kullanırken aktarımlar daha uzun sürebilir. Finder birimleri etkilenmez. Motorların bir sonraki başlayışında geçerli olur (motorun Yeniden Başlat düğmesi ya da uygulamanın bir sonraki açılışı).";
 "settingsEnginesNote" = "Motorlar ayrı programlar olarak, yalnızca bu Mac'te (127.0.0.1) parola korumalı bir denetim kanalıyla çalışır. Uygulama kapanınca ya da çökünce durdurulurlar.";
 "aboutVersion" = "Sürüm %1$@ (%2$@)";
 "aboutPoweredBy" = "Uygulamayla gelen motorlar";
@@ -1068,6 +1074,13 @@
 "syncUndoDone" = "Çöp Sepeti'ne taşınan öğe: %ld";
 "syncSummaryFormat" = "Kopyalanan: %ld · Yedeğe taşınan: %ld · Çakışan: %ld";
 "notifySyncedTitle" = "Eşitleme bitti";
+"notifySyncReminderTitle" = "Eşitleme gecikti";
+"notifySyncReminderOne" = "“%1$@” %2$ld gündür başarıyla eşitlenmedi.";
+"notifySyncReminderNever" = "“%@” henüz hiç başarıyla eşitlenmedi.";
+"notifySyncReminderMany" = "%1$ld klasör çifti eşitlenmeyi bekliyor: %2$@";
+"menuBarSyncOverdueOne" = "“%@” eşitlenmeyi bekliyor";
+"menuBarSyncOverdueMany" = "Eşitlenmeyi bekleyen klasör çifti: %ld";
+"toastNoticeSyncPairGone" = "Bu klasör çifti artık yok";
 "menuGo" = "Git";
 "browserBack" = "Geri";
 "browserForward" = "İleri";

@@ -380,6 +380,9 @@ final class AppModel {
     /// "Bu disk takılınca eşitle" (madde 99): çiftin diskinin son görülen hâli (takılı mı); açılıştan sonraki ilk bakış
     /// yalnızca kaydedilir, takılı olmadığı görülen disk takılınca çift bir kez çalışır.
     @ObservationIgnored var syncDiskPresence: [UUID: Bool] = [:]
+    /// Madde 116: ayarlanan gün sayısı kadar başarıyla eşitlenmeyen elle çalışan çiftler (menü çubuğu penceresindeki satır;
+    /// her yenilemede `remindOverdueSyncPairs` yazar).
+    var overdueSyncPairs: [UUID] = []
     static let syncRetryInterval: TimeInterval = 60
     /// rclone'un S3 sağlayıcıları için önerdiği uç noktalar ve bölgeler (Yeni Bağlantı sayfası açılınca bir kez okunur).
     private(set) var s3Hints: [String: S3ProviderHints] = [:]
@@ -923,8 +926,10 @@ final class AppModel {
         guard !isTerminating else { return }
         engineStates[kind] = .starting
         let started = ContinuousClock.now
+        // Madde 119: arka plan önceliği yalnızca başlatmada verilir (çalışan motor değişmez).
+        let background = settings.engineBackgroundPriority
         appLog.info(.engine, "Starting \(kind.rawValue) (sandbox \(isSandboxed(kind) ? "on" : "off"), "
-                    + "\(settings.customEnginePath(kind) == nil ? "bundled" : "custom") engine)")
+                    + "\(settings.customEnginePath(kind) == nil ? "bundled" : "custom") engine\(background ? ", background priority" : ""))")
         do {
             let info = try await EngineLocator.probe(kind, customPath: settings.customEnginePath(kind))
             engineInfos[kind] = info
@@ -947,7 +952,7 @@ final class AppModel {
                 let failed = Set(records.values.filter { $0.id.engine == .aria2 && $0.status == .failed }.map(\.id.native))
                 version = try await aria2.start(executable: info.url, downloadDirectory: settings.downloadDirectory,
                                                 settings: aria2Settings, sandbox: sandboxSetup(for: .aria2), logging: logging,
-                                                failedGIDs: failed, onExit: onExit)
+                                                failedGIDs: failed, backgroundPriority: background, onExit: onExit)
                 activeSandboxes[.aria2] = await aria2.sandbox
                 let leftOut = await aria2.sessionEntriesLeftOut
                 if leftOut > 0 { appLog.info(.engine, "aria2: \(leftOut) failed download(s) left out of its session") }
@@ -958,7 +963,8 @@ final class AppModel {
                 if settings.peerPortRandomOnStart { transmissionSettings.peerPort = activePeerPort ?? PeerPort.random() }
                 version = try await transmission.start(executable: info.url, downloadDirectory: settings.downloadDirectory,
                                                        settings: transmissionSettings, sandbox: sandboxSetup(for: .transmission),
-                                                       environment: network.environment, logging: logging, onExit: onExit)
+                                                       environment: network.environment, logging: logging,
+                                                       backgroundPriority: background, onExit: onExit)
                 activeSandboxes[.transmission] = await transmission.sandbox
                 activePeerPort = try? await transmission.client?.peerPort()
                 blocklistRules = try? await transmission.client?.blocklistSize()
@@ -968,7 +974,8 @@ final class AppModel {
                 await prepareRcloneSandbox(passwordCommand: passwordCommand)
                 version = try await rclone.start(executable: info.url, configFile: settings.rcloneConfigURL,
                                                  passwordCommand: passwordCommand, sandbox: sandboxSetup(for: .rclone),
-                                                 network: network.rclone ?? RcloneNetwork(), logging: logging, onExit: onExit)
+                                                 network: network.rclone ?? RcloneNetwork(), logging: logging,
+                                                 backgroundPriority: background, onExit: onExit)
                 activeSandboxes[.rclone] = await rclone.sandbox
                 watchRcloneConfig()
             }
@@ -1219,6 +1226,8 @@ final class AppModel {
         await refreshNetworkSettings()
         updateBlocklistIfDue()
         await scheduleDueSyncRuns()
+        // Madde 116: kendiliğinden sıraya girenlerden sonra (o çiftlerin çalışması sürüyordur, hatırlatılmaz).
+        remindOverdueSyncPairs()
         await startQueuedRcloneTransfers()
         await updateSessions()
         await refreshVolumes()
@@ -3717,6 +3726,14 @@ final class AppModel {
     func notifyPower(title: String, body: String) {
         guard settings.notifyOnFinish else { return }
         postNotification(title: title, body: body, userInfo: [:])
+    }
+
+    /// Eşitlenmeyen çiftlerin hatırlatması (madde 116): kendi ayarı vardır (Ayarlar › Genel; 0 kapalı), Şimdi Eşitle
+    /// düğmesiyle gelir; bildirim yalnızca çiftlerin kimliklerini taşır (yol ya da ad değil, adlar metindedir).
+    func notifySyncReminder(title: String, body: String, pairs: [UUID]) {
+        postNotification(title: title, body: body,
+                         userInfo: [NotificationActions.syncPairsKey: pairs.map(\.uuidString).joined(separator: ",")],
+                         category: NotificationActions.syncReminderCategory)
     }
 
     /// Finder birimlerinin bildirimleri (bağlandı, kaldırıldı, yükleme başarısız; Ayarlar › Birimler).

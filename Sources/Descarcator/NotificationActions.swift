@@ -10,6 +10,8 @@ nonisolated enum NotificationButton: String, CaseIterable, Equatable, Sendable {
     case showInFinder = "descarcator.showInFinder"
     case retry = "descarcator.retry"
     case privacySettings = "descarcator.privacySettings"
+    /// Madde 116: eşitlenmeyen çiftlerin hatırlatmasında Şimdi Eşitle.
+    case syncNow = "descarcator.syncNow"
 
     var titleKey: LKey {
         switch self {
@@ -17,6 +19,7 @@ nonisolated enum NotificationButton: String, CaseIterable, Equatable, Sendable {
         case .showInFinder: .notifyActionShowInFinder
         case .retry: .notifyActionRetry
         case .privacySettings: .openPrivacySettings
+        case .syncNow: .syncNow
         }
     }
 }
@@ -31,14 +34,19 @@ nonisolated enum NotificationActions {
     static let failedCategory = "descarcator.failed"
     /// macOS'un engellediği klasöre yazamayan aktarım (madde 447): Gizlilik ayarları ve Yeniden Dene.
     static let blockedCategory = "descarcator.blocked"
+    /// Eşitlenmeyen elle çalışan çiftler (madde 116): Şimdi Eşitle.
+    static let syncReminderCategory = "descarcator.syncReminder"
     static let transferKey = "transfer"
     static let volumeKey = "volume"
+    /// Hatırlatılan çiftlerin kimlikleri, virgülle (madde 116).
+    static let syncPairsKey = "syncPairs"
 
     static func buttons(in category: String) -> [NotificationButton] {
         switch category {
         case finishedCategory: [.open, .showInFinder]
         case failedCategory: [.retry]
         case blockedCategory: [.privacySettings, .retry]
+        case syncReminderCategory: [.syncNow]
         default: []
         }
     }
@@ -47,7 +55,7 @@ nonisolated enum NotificationActions {
     /// uygulamayı öne getirmez: dosya kendi uygulamasında, öğe Finder'da açılır, yeniden deneme arka planda başlar;
     /// söylenecek bir şey varsa (aktarım yok, öğe taşınmış) ana pencere kısa bildirimle açılır.
     static func categories(_ title: (LKey) -> String) -> Set<UNNotificationCategory> {
-        Set([finishedCategory, failedCategory, blockedCategory].map { category in
+        Set([finishedCategory, failedCategory, blockedCategory, syncReminderCategory].map { category in
             UNNotificationCategory(identifier: category,
                                    actions: buttons(in: category).map { UNNotificationAction(identifier: $0.rawValue, title: title($0.titleKey), options: []) },
                                    intentIdentifiers: [])
@@ -61,6 +69,13 @@ nonisolated enum NotificationTap: Equatable, Sendable {
     case body(transfer: TransferID?, volume: String?)
     /// Düğme: aktarım yeniden aranır, durumu denetlenir.
     case button(NotificationButton, TransferID)
+    /// Hatırlatmanın Şimdi Eşitle düğmesi (madde 116): çiftler yeniden aranır.
+    case syncNow([UUID])
+
+    /// Düğmeler uygulamanın açılışını (kayıtlar, motorlar) bekler; bildirimin kendisi beklemez.
+    var waitsForLaunch: Bool {
+        if case .body = self { false } else { true }
+    }
 
     /// - Returns: nil: kapatma ya da tanınmayan düğme (kategorisine ait olmayan, kimliksiz); hiçbir şey yapılmaz.
     init?(actionIdentifier: String, category: String, userInfo: [AnyHashable: Any]) {
@@ -72,7 +87,15 @@ nonisolated enum NotificationTap: Equatable, Sendable {
             return nil
         default:
             guard let button = NotificationButton(rawValue: actionIdentifier),
-                  NotificationActions.buttons(in: category).contains(button), let transfer else { return nil }
+                  NotificationActions.buttons(in: category).contains(button) else { return nil }
+            if button == .syncNow {
+                let pairs = ((userInfo[NotificationActions.syncPairsKey] as? String) ?? "").split(separator: ",")
+                    .compactMap { UUID(uuidString: String($0)) }
+                guard !pairs.isEmpty else { return nil }
+                self = .syncNow(pairs)
+                return
+            }
+            guard let transfer else { return nil }
             self = .button(button, transfer)
         }
     }

@@ -106,6 +106,11 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     /// Madde 455: son başarılı çalışmanın zaman aralığı ve Mac'te oluşturduğu öğeler (Son Çalışmayı Geri Al). Yeni bir
     /// çalışma sıraya girince, geri alınınca ve yerel klasör ya da yön değişince silinir; eski kayıtlarda nil.
     public var lastRunUndo: SyncRunUndo?
+    /// Madde 116: son başarılı çalışmanın bittiği an (`lastRun` sıraya girişin anıdır, başarısız çalışmada da yazılır).
+    /// Eski kayıtlarda nil: `SyncReminder.lastSuccess` son çalışmadan ya da oluşturulmadan çıkarır.
+    public var lastSuccess: Date?
+    /// Madde 116: çiftin son "eşitlenmedi" hatırlatması (günde en çok bir kez); eski kayıtlarda nil.
+    public var lastReminded: Date?
 
     public init(id: UUID = UUID(), localPath: String, remote: String, remotePath: String, mode: SyncMode, intervalMinutes: Int? = nil,
                 maxDeletePercent: Int = FolderSync.defaultMaxDeletePercent, hasBaseline: Bool = false, confirmed: Bool = false,
@@ -130,7 +135,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, localPath, remote, remotePath, mode, intervalMinutes, maxDeletePercent, hasBaseline, confirmed, createdAt, lastRun
-        case lastSummary, lastError, volume, runWhenDiskConnected, interruptedRuns, iCloudOnly, lastRunUndo
+        case lastSummary, lastError, volume, runWhenDiskConnected, interruptedRuns, iCloudOnly, lastRunUndo, lastSuccess, lastReminded
     }
 
     public init(from decoder: Decoder) throws {
@@ -158,6 +163,8 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         interruptedRuns = (try? container.decodeIfPresent([DateInterval].self, forKey: .interruptedRuns)) ?? []
         iCloudOnly = (try? container.decodeIfPresent(String.self, forKey: .iCloudOnly)).flatMap(ICloudOnlyAnswer.init(rawValue:)) ?? .ask
         lastRunUndo = (try? container.decodeIfPresent(SyncRunUndo.self, forKey: .lastRunUndo)) ?? nil
+        lastSuccess = (try? container.decodeIfPresent(Date.self, forKey: .lastSuccess)) ?? nil
+        lastReminded = (try? container.decodeIfPresent(Date.self, forKey: .lastReminded)) ?? nil
     }
 
     /// Madde 370: diski çalışırken giden bir çalışma. Sonuncuyla kesişen aralık (aynı çalışmanın yeniden kesilmesi) onunla

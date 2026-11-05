@@ -17,6 +17,9 @@ extension AppModel {
             }
             presentMainWindow()
             if let transfer, self.transfer(transfer) != nil { select(transfer) }
+        case .syncNow(let pairs):
+            appLog.info(.app, "Notification button: sync now (\(pairs.count) pair(s))")
+            syncOverduePairs(pairs)
         case .button(let button, let id):
             logNotificationButton(button, id)
             // Gizlilik ayarları (madde 447) aktarımın durumundan bağımsızdır.
@@ -32,7 +35,7 @@ extension AppModel {
             switch button {
             case .open, .showInFinder: await showFinishedItem(transfer, opening: button == .open)
             case .retry: await retryFromNotification(transfer)
-            case .privacySettings: break
+            case .privacySettings, .syncNow: break
             }
         }
     }
@@ -93,6 +96,7 @@ extension NotificationButton {
         case .showInFinder: "show in Finder"
         case .retry: "retry"
         case .privacySettings: "privacy settings"
+        case .syncNow: "sync now"
         }
     }
 }

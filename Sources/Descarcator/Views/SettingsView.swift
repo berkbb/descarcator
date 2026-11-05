@@ -50,6 +50,16 @@ struct GeneralSettings: View {
             }
             Section {
                 Toggle(settings.t(.settingsNotify), isOn: $settings.notifyOnFinish)
+                // Eşitlenmeyen elle çalışan çiftlerin hatırlatması (madde 116).
+                Picker(selection: $settings.syncReminderDays) {
+                    ForEach(SyncReminder.choices, id: \.self) { days in
+                        Text(days == 0 ? settings.t(.settingsSyncReminderOff) : settings.t(.settingsSyncReminderDays, days)).tag(days)
+                    }
+                } label: {
+                    Text(settings.t(.settingsSyncReminder))
+                    Text(settings.t(.settingsSyncReminderNote))
+                }
+                .accessibilityIdentifier("descarcator.settings.syncReminder")
                 Toggle(settings.t(.settingsMenuBar), isOn: $settings.showMenuBarIcon)
                 Toggle(settings.t(.settingsMenuBarSpeed), isOn: $settings.showMenuBarSpeed)
                     .disabled(!settings.showMenuBarIcon)
@@ -1054,6 +1064,14 @@ struct EngineSettings: View {
                         Image(systemName: kind.systemImage)
                     }
                 }
+            }
+            // Madde 119: arka plan önceliği motorların bir sonraki başlatılışında geçerlidir (çalışan motor yeniden başlatılmaz).
+            Section {
+                Toggle(isOn: Binding(get: { settings.engineBackgroundPriority }, set: { settings.engineBackgroundPriority = $0 })) {
+                    Text(settings.t(.settingsEngineBackgroundPriority))
+                    Text(settings.t(.settingsEngineBackgroundPriorityNote))
+                }
+                .accessibilityIdentifier("descarcator.settings.engineBackgroundPriority")
             }
             LogSettingsSection(model: model, settings: settings)
             Section {

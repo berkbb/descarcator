@@ -396,7 +396,7 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, @
     /// Düğme, uygulamayı açtıysa açılış (kayıtlar, motorlar) bitince işlenir; bildirimin kendisi eskisi gibi hemen.
     @MainActor private static func deliver(_ tap: NotificationTap) async {
         let model = AppModel.shared
-        if case .button = tap, !model.launchFinished {
+        if tap.waitsForLaunch, !model.launchFinished {
             guard await model.waitForLaunch(timeout: ShortcutActions.launchTimeout), !model.isTerminating else { return }
         }
         await model.handleNotificationTap(tap)

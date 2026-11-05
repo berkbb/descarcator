@@ -147,6 +147,8 @@ final class AppSettings {
         static let retentionRule = "retentionRule"
         static let serverRetentionConsent = "serverRetentionConsent"
         static let syncBackupsOutOfTimeMachine = "syncBackupsOutOfTimeMachine"
+        static let syncReminderDays = "syncReminderDays"
+        static let engineBackgroundPriority = "engineBackgroundPriority"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, showDockSpeed, showMenuBarSpeed, preventSleep,
             keepDisplayAwake, pauseOnCriticalBattery, confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -164,7 +166,7 @@ final class AppSettings {
             rcloneLowLevelRetries, rcloneRetrySleep, verboseEngineLogs, labelGroups, transferSortKey, transferSortAscending,
             compactRows, showPieceBar, watchFolderPath, trashAddedTorrentFiles, verifyAfterDownload, finishSound,
             extractArchivesWhenDone, folderRulesEnabled, folderRules, keepTransferHistory, keyboardShortcuts, retentionRule, serverRetentionConsent,
-            syncBackupsOutOfTimeMachine,
+            syncBackupsOutOfTimeMachine, syncReminderDays, engineBackgroundPriority,
         ]
     }
 
@@ -406,6 +408,15 @@ final class AppSettings {
     var syncBackupsOutOfTimeMachine: Bool {
         didSet { defaults.set(syncBackupsOutOfTimeMachine, forKey: Key.syncBackupsOutOfTimeMachine) }
     }
+    /// Madde 116: elle çalışan bir çift bu kadar gün başarıyla eşitlenmediyse hatırlatılır (`SyncReminder`); 0 kapalı.
+    /// Eski sürümlerde anahtar yoktur: varsayılan 7 gün.
+    var syncReminderDays: Int { didSet { defaults.set(syncReminderDays, forKey: Key.syncReminderDays) } }
+    /// Madde 119: motorlar (aria2, transmission-daemon, rclone rcd) macOS'un arka plan sınıfında başlatılır
+    /// (`Process.qualityOfService = .background`; disk G/Ç'si ve işlemci önceliği düşer). Yalnızca motorun bir sonraki
+    /// başlatılışında geçerlidir; Finder birimleri etkilenmez. Varsayılan kapalı.
+    var engineBackgroundPriority: Bool {
+        didSet { defaults.set(engineBackgroundPriority, forKey: Key.engineBackgroundPriority) }
+    }
     /// Tarayıcı adı "." ile başlayan öğeleri de gösterir (madde 29; ⌘⇧.). Varsayılan açık: önceki sürümler hepsini
     /// gösteriyordu ve web barındırmada `.htaccess` gibi dosyalar görünür olmalı.
     var browserShowsHiddenFiles: Bool { didSet { defaults.set(browserShowsHiddenFiles, forKey: Key.browserShowsHiddenFiles) } }
@@ -558,6 +569,8 @@ final class AppSettings {
         retentionRule = defaults.data(forKey: Key.retentionRule).flatMap { try? JSONDecoder().decode(RetentionRule.self, from: $0) } ?? .off
         serverRetentionConsent = Set(defaults.stringArray(forKey: Key.serverRetentionConsent) ?? [])
         syncBackupsOutOfTimeMachine = defaults.object(forKey: Key.syncBackupsOutOfTimeMachine) as? Bool ?? false
+        syncReminderDays = SyncReminder.sanitized(defaults.object(forKey: Key.syncReminderDays) as? Int)
+        engineBackgroundPriority = defaults.object(forKey: Key.engineBackgroundPriority) as? Bool ?? false
         browserShowsHiddenFiles = defaults.object(forKey: Key.browserShowsHiddenFiles) as? Bool ?? true
         transferExclusionsEnabled = defaults.object(forKey: Key.transferExclusionsEnabled) as? Bool ?? true
         transferExclusionPatterns = (defaults.stringArray(forKey: Key.transferExclusionPatterns)?.filter(TransferExclusions.isValid))
@@ -656,6 +669,8 @@ final class AppSettings {
         retentionRule = .off
         serverRetentionConsent = []
         syncBackupsOutOfTimeMachine = false
+        syncReminderDays = SyncReminder.defaultDays
+        engineBackgroundPriority = false
         browserShowsHiddenFiles = true
         transferExclusionsEnabled = true
         transferExclusionPatterns = TransferExclusions.defaultPatterns

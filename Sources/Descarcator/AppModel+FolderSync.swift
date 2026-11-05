@@ -326,6 +326,8 @@ extension AppModel {
                 if run.resync { pair.hasBaseline = true }
                 pair.lastSummary = summary
                 pair.lastError = nil
+                // Madde 116: hatırlatma son başarılı çalışmadan sayılır.
+                pair.lastSuccess = clock()
                 // Madde 455: karantina önce bittiyse geri alma kaydı beklemededir; bitmediyse karantina kendisi yazar.
                 pair.lastRunUndo = syncUndoCaptures.removeValue(forKey: id)
             }

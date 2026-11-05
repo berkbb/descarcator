@@ -609,6 +609,10 @@
 "appearanceLight" = "Luminos";
 "appearanceDark" = "Întunecat";
 "settingsNotify" = "Notifică la finalizarea unui transfer";
+"settingsSyncReminder" = "Amintește de perechile de dosare nesincronizate de";
+"settingsSyncReminderOff" = "Dezactivat";
+"settingsSyncReminderDays" = "%ld zile";
+"settingsSyncReminderNote" = "Când o pereche care rulează doar cu Sincronizează acum nu s-a sincronizat cu succes de atâta timp, o notificare cu butonul Sincronizează acum și un rând în fereastra din bara de meniu vă amintesc. Dacă dosarul ei este pe un disc care nu este conectat, notificarea apare când discul este conectat. Cel mult o dată pe zi pentru fiecare pereche; nimic nu pornește singur.";
 "settingsMenuBar" = "Afișează pictograma în bara de meniu (torrentele continuă partajarea când fereastra este închisă)";
 "settingsDockProgress" = "Afișează progresul pe pictograma din Dock";
 "settingsDockSpeed" = "Afișează viteza de descărcare și de încărcare pe pictograma din Dock";
@@ -721,6 +725,8 @@
 "settingsEngineSandbox" = "Rulează în sandbox";
 "settingsEngineSandboxOff" = "Sandbox dezactivat: motorul poate accesa fișierele dvs. la fel ca Descarcator.";
 "settingsEngineSandboxNote" = "În sandbox, fiecare motor poate scrie doar în dosarele proprii și în dosarele de descărcare primite, nu poate citi date personale (chei SSH, portchei, profiluri de browser, Mail, Mesaje) și nu poate porni alte programe. O descărcare într-un dosar nou repornește motorul cu acces la acel dosar după ce se termină transferurile în curs. Volumele Finder ale rclone urmează setarea rclone. Modificarea setării repornește motorul.";
+"settingsEngineBackgroundPriority" = "Rulează motoarele cu prioritate de fundal";
+"settingsEngineBackgroundPriorityNote" = "aria2, Transmission și rclone rulează în clasa de fundal a macOS: folosirea discului și a procesorului vine după celelalte aplicații, astfel încât un transfer mare nu încetinește Mac-ul. Transferurile pot dura mai mult cât timp folosiți Mac-ul. Volumele Finder nu sunt afectate. Se aplică la următoarea pornire a motoarelor (butonul Repornește al unui motor sau următoarea deschidere a aplicației).";
 "settingsEnginesNote" = "Motoarele rulează ca programe separate, cu un canal de control protejat prin parolă doar pe acest Mac (127.0.0.1). Sunt oprite când aplicația se închide sau se blochează.";
 "aboutVersion" = "Versiunea %1$@ (%2$@)";
 "aboutPoweredBy" = "Motoare incluse";
@@ -1068,6 +1074,13 @@
 "syncUndoDone" = "Elemente mutate în Coș: %ld";
 "syncSummaryFormat" = "Copiate: %ld · Mutate în copia de rezervă: %ld · În conflict: %ld";
 "notifySyncedTitle" = "Sincronizare încheiată";
+"notifySyncReminderTitle" = "Sincronizarea dosarului a întârziat";
+"notifySyncReminderOne" = "„%1$@” nu s-a sincronizat cu succes de %2$ld zile.";
+"notifySyncReminderNever" = "„%@” nu s-a sincronizat niciodată cu succes.";
+"notifySyncReminderMany" = "%1$ld perechi de dosare așteaptă sincronizarea: %2$@";
+"menuBarSyncOverdueOne" = "„%@” așteaptă sincronizarea";
+"menuBarSyncOverdueMany" = "Perechi de dosare care așteaptă sincronizarea: %ld";
+"toastNoticeSyncPairGone" = "Această pereche de dosare nu mai există";
 "menuGo" = "Navigare";
 "browserBack" = "Înapoi";
 "browserForward" = "Înainte";

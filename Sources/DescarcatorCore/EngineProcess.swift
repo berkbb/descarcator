@@ -24,6 +24,10 @@ public final class EngineProcess: @unchecked Sendable {
     public let scrubber: LogScrubber
     /// Arındırılmış satırların defteri (motorlar; yardımcı süreçlerde nil).
     public let logBook: EngineLogBook?
+    /// Madde 119: süreç macOS'un arka plan sınıfında başlatılır (`Process.qualityOfService = .background`). Sınıf
+    /// `sandbox-exec`'ten motora geçer (sandbox-exec motoru yerinde çalıştırır) ve görevin bütününe uygulanır: ölçüldü,
+    /// `proc_pidinfo` ile görevin zamanlama önceliği 31 yerine 4 (`EnginePriorityTests`). Disk G/Ç'si de kısılır.
+    public let backgroundPriority: Bool
 
     private let process = Process()
     private let stdoutPipe = Pipe()
@@ -43,10 +47,11 @@ public final class EngineProcess: @unchecked Sendable {
 
     public init(executableURL: URL, arguments: [String], environment: [String: String], workingDirectory: URL? = nil,
                 sandboxProfile: URL? = nil, sandboxLauncher: URL = EngineSandbox.launcher,
-                scrubber: LogScrubber = LogScrubber(), logBook: EngineLogBook? = nil) {
+                scrubber: LogScrubber = LogScrubber(), logBook: EngineLogBook? = nil, backgroundPriority: Bool = false) {
         self.executableURL = executableURL
         self.scrubber = scrubber
         self.logBook = logBook
+        self.backgroundPriority = backgroundPriority
         self.arguments = arguments
         self.environment = environment
         self.sandboxProfile = sandboxProfile
@@ -60,6 +65,7 @@ public final class EngineProcess: @unchecked Sendable {
         }
         process.environment = environment
         if let workingDirectory { process.currentDirectoryURL = workingDirectory }
+        if backgroundPriority { process.qualityOfService = .background }
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = stdoutPipe
         process.standardError = stderrPipe

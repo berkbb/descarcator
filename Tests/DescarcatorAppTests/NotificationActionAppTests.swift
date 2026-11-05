@@ -22,10 +22,13 @@ import UserNotifications
         let (settings, cleanUp) = try Self.settings(language)
         defer { cleanUp() }
         let categories = NotificationActions.categories { settings.t($0) }
-        #expect(Set(categories.map(\.identifier)) == ["descarcator.finished", "descarcator.failed", "descarcator.blocked"])
+        #expect(Set(categories.map(\.identifier)) == ["descarcator.finished", "descarcator.failed", "descarcator.blocked", "descarcator.syncReminder"])
         let finished = try #require(categories.first { $0.identifier == NotificationActions.finishedCategory })
         let failed = try #require(categories.first { $0.identifier == NotificationActions.failedCategory })
         let blocked = try #require(categories.first { $0.identifier == NotificationActions.blockedCategory })
+        // Madde 116: eşitlenmeyen çiftlerin hatırlatmasında Şimdi Eşitle.
+        let reminder = try #require(categories.first { $0.identifier == NotificationActions.syncReminderCategory })
+        #expect(reminder.actions.map(\.identifier) == ["descarcator.syncNow"] && reminder.actions.map(\.title) == [settings.t(.syncNow)])
         #expect(finished.actions.map(\.identifier) == ["descarcator.open", "descarcator.showInFinder"])
         #expect(finished.actions.map(\.title) == [settings.t(.notifyActionOpen), settings.t(.notifyActionShowInFinder)])
         #expect(failed.actions.map(\.identifier) == ["descarcator.retry"])
@@ -34,7 +37,7 @@ import UserNotifications
         #expect(blocked.actions.map(\.identifier) == ["descarcator.privacySettings", "descarcator.retry"])
         #expect(blocked.actions.map(\.title) == [settings.t(.openPrivacySettings), settings.t(.notifyActionRetry)])
         // Düğmeler uygulamayı öne getirmez, yıkıcı değildir, kilit gerektirmez; kapatma uygulamaya bildirilmez.
-        for action in finished.actions + failed.actions + blocked.actions {
+        for action in finished.actions + failed.actions + blocked.actions + reminder.actions {
             #expect(action.options == [])
             #expect(!action.title.isEmpty && !action.title.hasPrefix("notify") && !action.title.hasPrefix("open"))
         }

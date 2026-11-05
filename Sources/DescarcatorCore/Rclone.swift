@@ -801,7 +801,7 @@ public actor RcloneService {
     ///     nil: kum havuzu yok.
     public func start(executable: URL, configFile: URL, passwordCommand: String? = nil, sandbox setup: SandboxSetup?,
                       network: RcloneNetwork = RcloneNetwork(), logging: EngineLogging = EngineLogging(),
-                      onExit: @escaping @Sendable (String) -> Void) async throws -> String {
+                      backgroundPriority: Bool = false, onExit: @escaping @Sendable (String) -> Void) async throws -> String {
         await stop()
         try PrivateFiles.directory(stateDirectory)
         // Yapılandırma dosyası yoksa oluşturulmaz: rclone ilk bağlantı eklenince dosyayı kendisi yazar. Kum havuzunda
@@ -829,7 +829,8 @@ public actor RcloneService {
                                               passwordCommand: passwordCommand, timeouts: network.timeouts, verboseLog: logging.verbose),
                     // Parola ortam değişkeniyle verilir: komut satırı her kullanıcıya görünür.
                     environment: EngineProcess.baseEnvironment(extra: network.environment.merging(["RCLONE_RC_USER": user, "RCLONE_RC_PASS": password]) { _, own in own }),
-                    workingDirectory: stateDirectory, sandbox: launch, scrubber: scrubber, logBook: logging.book
+                    workingDirectory: stateDirectory, sandbox: launch, scrubber: scrubber, logBook: logging.book,
+                    backgroundPriority: backgroundPriority
                 )
             },
             makeClient: { RcloneClient(port: $0, user: user, password: password, transport: transport) },
