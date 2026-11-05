@@ -248,7 +248,7 @@
 "settingsShowAddWindow" = "Afișează fereastra de adăugare la deschiderea fișierelor torrent și a linkurilor magnet";
 "settingsShowAddWindowNote" = "Fereastra vă permite să alegeți dosarul fiecărui torrent, fișierele sale și dacă pornește imediat.";
 "settingsIncompleteFolder" = "Păstrează descărcările neterminate într-un dosar separat";
-"settingsIncompleteFolderNote" = "Torrentele se descarcă în acest dosar și se mută în dosarul lor când se termină; dacă numele este folosit acolo, sunt salvate cu un nume nou. Linkurile aria2 se descarcă în propriul dosar.";
+"settingsIncompleteFolderNote" = "Torrentele se descarcă în acest dosar și se mută în dosarul lor când se termină; dacă numele este folosit acolo, sunt salvate cu un nume nou. Linkurile aria2 se descarcă în propriul dosar. Time Machine nu face copii de rezervă ale acestui dosar decât dacă în el sunt păstrate descărcări.";
 "settingsIncompleteFolderPath" = "Dosar pentru descărcări neterminate";
 "menuCreateTorrent" = "Creează torrent…";
 "createTorrentTitle" = "Creează torrent";
@@ -733,6 +733,8 @@
 "settingsRetentionWeekly" = "Păstrează una pe săptămână (săptămâni)";
 "settingsRetentionMonthly" = "Păstrează una pe lună (luni)";
 "settingsRetentionNote" = "După o sincronizare de dosare reușită și după o înlocuire care a păstrat o versiune anterioară, copiile de rezervă și versiunile mai vechi care depășesc aceste reguli sunt eliminate. Sunt atinse doar elementele cu numele datate proprii ale Descarcator. Cele de pe acest Mac sunt mutate în Coș. 0 dezactivează o regulă; cu toate regulile la 0, totul este păstrat.";
+"settingsSyncBackupsTimeMachine" = "Păstrează copiile de rezervă ale sincronizării în afara Time Machine";
+"settingsSyncBackupsTimeMachineNote" = "Copiile de rezervă ale sincronizării de pe acest Mac rămân în dosarul propriu al Descarcator și nu sunt copiate din nou de Time Machine. Copiile de rezervă de pe servere nu sunt afectate.";
 "settingsRetentionServers" = "Elimină și pe aceste servere (definitiv)";
 "settingsRetentionServersNote" = "Pe un server nu există Coș: eliminarea de acolo nu poate fi anulată. Dacă opțiunea nu este activată pentru o conexiune, nimic nu este eliminat pe acel server.";
 "settingsRetentionLocalNote" = "Nimic nu este eliminat aici pe conexiunile ale căror fișiere sunt pe acest Mac (dosare locale, aliasuri și conexiuni care le învelesc); mutați elementele vechi de acolo în Coș din Finder.";

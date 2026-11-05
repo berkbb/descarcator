@@ -370,7 +370,10 @@ extension AppModel {
         if case .missing(let volume) = syncDiskState(pair) { throw SyncPrepareError.diskMissing(volume.name) }
         let local = pair.localURL
         try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+        let backupsExisted = FileManager.default.fileExists(atPath: syncBackupsDirectory.path)
         try FileManager.default.createDirectory(at: syncBackupsDirectory, withIntermediateDirectories: true)
+        // Yeni oluşturulan yedek klasörü seçeneğe göre Time Machine dışında tutulur (madde 458; işaret yapışkandır).
+        if !backupsExisted, settings.syncBackupsOutOfTimeMachine { await applyBackupExclusions() }
         guard await prepareFolderAccess(local, for: .rclone), await prepareFolderAccess(syncBackupsDirectory, for: .rclone) else {
             throw SyncPrepareError.engineBusy
         }

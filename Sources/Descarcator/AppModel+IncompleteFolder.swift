@@ -29,10 +29,15 @@ extension AppModel {
         }
     }
 
-    /// Ayarlar'dan: yarım indirme klasörünü seçer (kum havuzu izni hemen istenir; motor meşgulse boşalınca verilir).
-    func setIncompleteFolder(_ url: URL?) {
+    /// Ayarlar'dan: yarım indirme klasörünü seçer (kum havuzu izni hemen istenir; motor meşgulse boşalınca verilir). Klasör
+    /// izin istenirken oluşturulur, sonra Time Machine dışında tutulur; bırakılan klasörün işareti kaldırılır (madde 458).
+    @discardableResult
+    func setIncompleteFolder(_ url: URL?) -> Task<Void, Never> {
+        let previous = settings.incompleteDirectory
         settings.incompleteDirectoryPath = url?.standardizedFileURL.path
-        guard let url else { return }
-        Task { _ = await prepareFolderAccess(url, for: .transmission) }
+        return Task {
+            if let url { _ = await prepareFolderAccess(url, for: .transmission) }
+            await applyBackupExclusions(released: previous)
+        }
     }
 }

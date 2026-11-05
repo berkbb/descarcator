@@ -146,6 +146,7 @@ final class AppSettings {
         static let keyboardShortcuts = "keyboardShortcuts"
         static let retentionRule = "retentionRule"
         static let serverRetentionConsent = "serverRetentionConsent"
+        static let syncBackupsOutOfTimeMachine = "syncBackupsOutOfTimeMachine"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, showDockSpeed, showMenuBarSpeed, preventSleep,
             keepDisplayAwake, pauseOnCriticalBattery, confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -163,6 +164,7 @@ final class AppSettings {
             rcloneLowLevelRetries, rcloneRetrySleep, verboseEngineLogs, labelGroups, transferSortKey, transferSortAscending,
             compactRows, showPieceBar, watchFolderPath, trashAddedTorrentFiles, verifyAfterDownload, finishSound,
             extractArchivesWhenDone, folderRulesEnabled, folderRules, keepTransferHistory, keyboardShortcuts, retentionRule, serverRetentionConsent,
+            syncBackupsOutOfTimeMachine,
         ]
     }
 
@@ -399,6 +401,11 @@ final class AppSettings {
     var serverRetentionConsent: Set<String> {
         didSet { defaults.set(serverRetentionConsent.sorted(), forKey: Key.serverRetentionConsent) }
     }
+    /// Mac'teki eşitleme yedekleri (`<destek>/SyncBackups`) Time Machine dışında tutulsun (madde 458; varsayılan kapalı:
+    /// yedekler Time Machine'e de girer).
+    var syncBackupsOutOfTimeMachine: Bool {
+        didSet { defaults.set(syncBackupsOutOfTimeMachine, forKey: Key.syncBackupsOutOfTimeMachine) }
+    }
     /// Tarayıcı adı "." ile başlayan öğeleri de gösterir (madde 29; ⌘⇧.). Varsayılan açık: önceki sürümler hepsini
     /// gösteriyordu ve web barındırmada `.htaccess` gibi dosyalar görünür olmalı.
     var browserShowsHiddenFiles: Bool { didSet { defaults.set(browserShowsHiddenFiles, forKey: Key.browserShowsHiddenFiles) } }
@@ -550,6 +557,7 @@ final class AppSettings {
         keepRemoteVersions = defaults.object(forKey: Key.keepRemoteVersions) as? Bool ?? false
         retentionRule = defaults.data(forKey: Key.retentionRule).flatMap { try? JSONDecoder().decode(RetentionRule.self, from: $0) } ?? .off
         serverRetentionConsent = Set(defaults.stringArray(forKey: Key.serverRetentionConsent) ?? [])
+        syncBackupsOutOfTimeMachine = defaults.object(forKey: Key.syncBackupsOutOfTimeMachine) as? Bool ?? false
         browserShowsHiddenFiles = defaults.object(forKey: Key.browserShowsHiddenFiles) as? Bool ?? true
         transferExclusionsEnabled = defaults.object(forKey: Key.transferExclusionsEnabled) as? Bool ?? true
         transferExclusionPatterns = (defaults.stringArray(forKey: Key.transferExclusionPatterns)?.filter(TransferExclusions.isValid))
@@ -647,6 +655,7 @@ final class AppSettings {
         keepRemoteVersions = false
         retentionRule = .off
         serverRetentionConsent = []
+        syncBackupsOutOfTimeMachine = false
         browserShowsHiddenFiles = true
         transferExclusionsEnabled = true
         transferExclusionPatterns = TransferExclusions.defaultPatterns

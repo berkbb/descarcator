@@ -248,7 +248,7 @@
 "settingsShowAddWindow" = "Show the add window when opening torrent files and magnet links";
 "settingsShowAddWindowNote" = "The window lets you choose each torrent's folder, its files and whether it starts right away.";
 "settingsIncompleteFolder" = "Keep unfinished downloads in a separate folder";
-"settingsIncompleteFolderNote" = "Torrents download into this folder and move to their own folder when finished; if the name is used there, they are saved under a new name. aria2 links download in their own folder.";
+"settingsIncompleteFolderNote" = "Torrents download into this folder and move to their own folder when finished; if the name is used there, they are saved under a new name. aria2 links download in their own folder. Time Machine does not back up this folder unless downloads are kept in it.";
 "settingsIncompleteFolderPath" = "Folder for unfinished downloads";
 "menuCreateTorrent" = "Create Torrent…";
 "createTorrentTitle" = "Create Torrent";
@@ -733,6 +733,8 @@
 "settingsRetentionWeekly" = "Keep one per week (weeks)";
 "settingsRetentionMonthly" = "Keep one per month (months)";
 "settingsRetentionNote" = "After a successful folder sync, and after a replacement that kept a previous version, older sync backups and versions beyond these rules are removed. Only items with Descarcator's own dated names are touched. Those on this Mac are moved to the Trash. 0 turns a rule off; with every rule at 0, everything is kept.";
+"settingsSyncBackupsTimeMachine" = "Keep sync backups out of Time Machine";
+"settingsSyncBackupsTimeMachineNote" = "Sync backups on this Mac stay in Descarcator's own folder and are not backed up again by Time Machine. Backups on servers are not affected.";
 "settingsRetentionServers" = "Also remove on these servers (permanent)";
 "settingsRetentionServersNote" = "There is no Trash on a server: removal there cannot be undone. Unless this is turned on for a connection, nothing is removed on that server.";
 "settingsRetentionLocalNote" = "Nothing is removed here on connections whose files are on this Mac (local folders, aliases and connections that wrap them); move old items there to the Trash in Finder.";

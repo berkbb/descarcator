@@ -949,6 +949,11 @@ struct RetentionSection: View {
             Text(settings.t(.settingsRetentionNote))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            // Mac'teki eşitleme yedekleri Time Machine dışında (madde 458; uygulamanın kendi klasörü).
+            Toggle(isOn: Binding(get: { settings.syncBackupsOutOfTimeMachine }, set: { _ = model.setSyncBackupsOutOfTimeMachine($0) })) {
+                Text(settings.t(.settingsSyncBackupsTimeMachine))
+                Text(settings.t(.settingsSyncBackupsTimeMachineNote))
+            }
             // Dosyaları bu Mac'te duran bağlantılara (local, alias, onları saranlar) anahtar sunulmaz: Mac'teki veri kalıcı
             // olarak silinmez.
             let servers = model.remotes.filter { !model.remoteIsOnThisMac($0.name) }

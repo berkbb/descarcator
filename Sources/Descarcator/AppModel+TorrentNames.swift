@@ -82,7 +82,11 @@ extension AppModel {
         let incomplete = incompleteFolder(for: destination)
         // Klasör izni şimdiden istenir (motor boşsa hemen yeniden başlatılır); sonuç denetimin sonunda yeniden okunur.
         _ = await prepareFolderAccess(incomplete ?? destination, for: .transmission)
-        if incomplete != nil { _ = await prepareFolderAccess(destination, for: .transmission) }
+        if incomplete != nil {
+            _ = await prepareFolderAccess(destination, for: .transmission)
+            // Yarım klasör izin istenirken yeniden oluşturulmuş olabilir: Time Machine dışında tutulur (madde 458).
+            Task { await applyBackupExclusions() }
+        }
         guard let client = await transmission.client else { throw EngineError.notFound(.transmission) }
         try PrivateFiles.directory(torrentStagingDirectory)
         let staging = torrentStagingDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)

@@ -815,6 +815,8 @@ final class AppModel {
         syncPairs = syncPairStore.load()
         // Bekleyen torrentlerin kullanmadığı hazırlık klasörleri (motor başlamadan).
         removeUnusedStagingFolders()
+        // Yarım indirme klasörü ve (seçenek açıksa) eşitleme yedekleri Time Machine dışında (madde 458); açılışı bekletmez.
+        Task { await applyBackupExclusions() }
 
         // Üç motor aynı anda başlatılır; bu arada önceki oturumdan kalan ölü Finder birimleri (rclone'u ölmüş NFS
         // bağlamaları Finder'ı askıda bırakır) zorla kaldırılır.

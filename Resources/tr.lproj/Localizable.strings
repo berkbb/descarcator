@@ -248,7 +248,7 @@
 "settingsShowAddWindow" = "Torrent dosyaları ve magnet bağlantıları açılınca ekleme penceresini göster";
 "settingsShowAddWindowNote" = "Pencerede her torrentin klasörü, dosyaları ve hemen başlayıp başlamayacağı seçilir.";
 "settingsIncompleteFolder" = "Yarım indirmeleri ayrı bir klasörde tut";
-"settingsIncompleteFolderNote" = "Torrentler bu klasörde iner ve bitince kendi klasörlerine taşınır; ad orada kullanılıyorsa yeni bir adla kaydedilir. aria2 bağlantıları kendi klasörlerinde iner.";
+"settingsIncompleteFolderNote" = "Torrentler bu klasörde iner ve bitince kendi klasörlerine taşınır; ad orada kullanılıyorsa yeni bir adla kaydedilir. aria2 bağlantıları kendi klasörlerinde iner. Time Machine, içinde indirmeler saklanmadıkça bu klasörü yedeklemez.";
 "settingsIncompleteFolderPath" = "Yarım indirme klasörü";
 "menuCreateTorrent" = "Torrent Oluştur…";
 "createTorrentTitle" = "Torrent Oluştur";
@@ -733,6 +733,8 @@
 "settingsRetentionWeekly" = "Haftada birini tut (hafta)";
 "settingsRetentionMonthly" = "Ayda birini tut (ay)";
 "settingsRetentionNote" = "Başarılı bir klasör eşitlemesinden ve önceki sürümü saklayan bir yerine koymadan sonra, bu kuralların dışında kalan eski eşitleme yedekleri ve sürümler kaldırılır. Yalnızca Descarcator'ın kendi tarihli adlarını taşıyan öğelere dokunulur. Bu Mac'tekiler Çöp Sepeti'ne taşınır. 0 kuralı kapatır; bütün kurallar 0 ise her şey saklanır.";
+"settingsSyncBackupsTimeMachine" = "Eşitleme yedeklerini Time Machine dışında tut";
+"settingsSyncBackupsTimeMachineNote" = "Bu Mac'teki eşitleme yedekleri Descarcator'ın kendi klasöründe kalır ve Time Machine onları yeniden yedeklemez. Sunucudaki yedekler etkilenmez.";
 "settingsRetentionServers" = "Bu sunucularda da kaldır (kalıcı)";
 "settingsRetentionServersNote" = "Sunucuda Çöp Sepeti yoktur: oradaki kaldırma geri alınamaz. Bir bağlantı için açılmadıkça o sunucuda hiçbir şey kaldırılmaz.";
 "settingsRetentionLocalNote" = "Dosyaları bu Mac'te duran bağlantılarda (yerel klasörler, alias'lar ve onları saran bağlantılar) burada hiçbir şey kaldırılmaz; oradaki eski öğeleri Finder'da Çöp Sepeti'ne taşıyın.";
