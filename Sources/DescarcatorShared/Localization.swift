@@ -80,9 +80,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case menuAbout, menuAddLinks, menuOpenTorrent, menuNewConnection, menuNewBrowserWindow, menuEditConnection
     case menuDuplicateConnection, menuTransfer, menuResume, menuPause, menuResumeAll, menuPauseAll, menuRetry
     case menuResumeNow, menuQueue, menuMoveTop, menuMoveUp, menuMoveDown, menuMoveBottom, menuReveal, menuCopySource
-    case menuRemove, menuRemoveAndTrash, menuRemoveCompleted, menuClearAll, menuClearFilter, menuClearHelp
-    case menuClearFilterHelp, menuInspector, menuWebsite, menuEngineWebsite, menuVerify, menuReannounce, menuMoveData
-    case menuDownloadElsewhere, downloadElsewhereConflictTitle, downloadElsewhereConflictMessage
+    case menuRemove, menuShowInTrash, menuRemoveAndTrash, menuRemoveCompleted, menuClearAll, menuClearFilter
+    case menuClearHelp, menuClearFilterHelp, menuInspector, menuWebsite, menuEngineWebsite, menuVerify, menuReannounce
+    case menuMoveData, menuDownloadElsewhere, downloadElsewhereConflictTitle, downloadElsewhereConflictMessage
     case downloadElsewhereMissingMessage, toastDownloadElsewhere, panelOpenTorrent
     // Araç çubuğu
     case toolbarAddLinks, toolbarOpenTorrent, toolbarNewConnection, toolbarResume, toolbarPause, toolbarRemove
@@ -102,7 +102,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case diskWaitSpace, diskWaitSpaceUnknown, diskWaitHelp, progressOf, progressRemaining, progressPeers
     case progressRatio, noteInterrupted, noteMissingInEngine, noteRestartsCurrentFile, noteWaitingForFolderAccess
     case noteQueuedToSeed, noteStalled, notePausedWhileWaitingForDisk, noteNoSpaceDespiteFreeSpace, noteBlockedByMacOS
-    case blockedByMacOSHelp, openPrivacySettings, noteChecksumMismatch, noteTooLargeForFat
+    case blockedByMacOSHelp, openPrivacySettings, noteChecksumMismatch, noteTooLargeForFat, noteDataInTrash
     // Ayrıntılar
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
