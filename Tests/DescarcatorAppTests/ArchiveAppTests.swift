@@ -322,6 +322,38 @@ final class ArchiveLookupStub: ArchiveAppLookup {
         #expect(model.appLog.entries.filter { $0.level == .warning && $0.message.hasPrefix("Archives handed over") }.count == 2)
     }
 
+    /// Madde 460: "Buraya Çıkar" hizmetinin ana iş parçacığını tuttuğu süre App Log'a yazılır, yolsuz; eşiğin (500 ms)
+    /// üstünde uyarı. Sahte hizmet gerçek çağrı gibi ana iş parçacığını tutar; Arhivar açılmaz.
+    @Test func extractHereLogsHowLongTheServiceBlocksWithoutPaths() async throws {
+        let fixture = try ArchiveFixture()
+        let (model, _, cleanUp) = try ArchiveFixture.makeModel()
+        defer { cleanUp() }
+        let recorder = ArchiveHandoffRecorder()
+        recorder.install(on: model)
+        model.injectForPreview(fixture.transfers)
+        let action = try #require(model.archiveActions(for: [fixture.zip.id]).first { $0.kind == .extractHere })
+        let durations = { model.appLog.entries.filter { $0.message.hasPrefix("Archive service call took") } }
+        await model.performArchiveAction(action)
+        let quick = try #require(durations().last)
+        #expect(quick.level == .info && quick.message.hasSuffix(" ms for 1 archive(s)"))
+
+        let blocking = AppModel.archiveServiceSlowMilliseconds + 50
+        model.performArchiveService = { urls, _ in
+            Thread.sleep(forTimeInterval: Double(blocking) / 1_000)
+            return !urls.isEmpty
+        }
+        await model.performArchiveAction(action)
+        #expect(durations().count == 2)
+        let slow = try #require(durations().last)
+        let milliseconds = try #require(Int(slow.message.dropFirst("Archive service call took ".count).prefix { $0.isNumber }))
+        #expect(slow.level == .warning && milliseconds >= blocking)
+        #expect(slow.message.hasSuffix("for 1 archive(s), over 500 ms on the main thread"))
+        for entry in durations() {
+            let text = entry.message + (entry.detail ?? "")
+            #expect(!text.contains(fixture.root.path) && !text.contains("paket") && !text.contains("/"))
+        }
+    }
+
     @Test func theRealHandoffNeverRunsOutsideTheAppBundle() async throws {
         // Test süreci uygulama paketi değildir: gerçek çağrılar hiçbir uygulamayı açmadan başarısız olur.
         #expect(!WorkspaceArchiveHandoff.isAppBundle)

@@ -100,6 +100,8 @@ enum WorkspaceArchiveHandoff {
 extension AppModel {
     /// Çözülen uygulamanın önbellekte kalma süresi (menüler her satırda ve her yenilemede kurulur).
     static let archiveAppCacheLifetime: TimeInterval = 2
+    /// "Buraya Çıkar" hizmet çağrısı bundan uzun sürerse App Log'a uyarı yazılır (madde 460, milisaniye).
+    static let archiveServiceSlowMilliseconds = 500
 
     /// Arşivi açacak uygulama (uzantıya göre kısa süre önbellekte).
     func archiveApp(for url: URL) -> ArchiveApp? {
@@ -181,7 +183,10 @@ extension AppModel {
         var succeeded = true
         switch kind {
         case .extractHere:
+            // `NSPerformService` ana iş parçacığında hizmetin yanıtını bekler (madde 460): süre App Log'a yazılır.
+            let started = ContinuousClock.now
             succeeded = performArchiveService(urls, app)
+            logArchiveServiceDuration(AppLog.milliseconds(since: started), count: urls.count)
             if !succeeded { showToast(settings.t(.toastArchiveServiceFailed, app.name), systemImage: "exclamationmark.triangle") }
         case .open:
             do {

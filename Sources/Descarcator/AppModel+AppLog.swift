@@ -160,6 +160,15 @@ extension AppModel {
         appLog.log(succeeded ? .info : .warning, .app, summary, detail: "app: \(app.bundleIdentifier ?? "unknown")")
     }
 
+    /// Arhivar'ın "Buraya Çıkar" hizmetinin ana iş parçacığını tuttuğu süre (madde 460): yalnızca süre ve arşiv sayısı, yol
+    /// ya da ad yok. Eşiğin üstünde uyarı (Arhivar'ın yavaş istek uyarısıyla aynı 500 ms).
+    func logArchiveServiceDuration(_ milliseconds: Int, count: Int) {
+        let slow = milliseconds > Self.archiveServiceSlowMilliseconds
+        let summary = "Archive service call took \(milliseconds) ms for \(count) archive(s)"
+            + (slow ? ", over \(Self.archiveServiceSlowMilliseconds) ms on the main thread" : "")
+        appLog.log(slow ? .warning : .info, .app, summary)
+    }
+
     /// İndirme bitince çıkarılmadı (madde 70): özet motor ve neden, ayrıntı yalnızca kimlik.
     func logAutoExtractSkipped(_ id: TransferID, _ reason: AutoExtractSkip) {
         appLog.info(transferCategory(id), "Automatic extraction skipped (\(id.engine.rawValue)): \(reason.rawValue)", detail: "id: \(id.description)")
