@@ -62,7 +62,14 @@ Three engines ship inside the app as universal (Apple Silicon + Intel) binaries 
 1. Build the `.dmg` (see Development) or download `Descarcator-<version>.dmg` from the Releases page once it is published.
 2. Optionally verify the download: `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`.
 3. Open the `.dmg` and drag **Descarcator** into **Applications**.
-4. **First launch:** Descarcator is ad-hoc signed, so macOS warns the first time. Go to **System Settings › Privacy & Security** and click **Open Anyway**. macOS may also ask whether `transmission-daemon` may accept incoming connections; allow it for faster torrents.
+4. **First launch:** Descarcator is ad-hoc signed, so macOS warns the first time.
+   - Go to **System Settings › Privacy & Security** and click **Open Anyway**.
+   - Or, instead of the step above, remove the quarantine flag in Terminal. Only do this for a copy you downloaded from the Releases page:
+     ```bash
+     xattr -dr com.apple.quarantine /Applications/Descarcator.app
+     ```
+     This removes the quarantine flag from Descarcator only; every other app and download keeps its own.
+   - macOS may also ask whether `transmission-daemon` may accept incoming connections; allow it for faster torrents.
 5. To open `.torrent`, `.metalink` and `.meta4` files and magnet links with Descarcator by default (and see its document icons in Finder), use **Settings › General › Make Default for Torrents, Metalinks and Magnets**.
 6. Shortcuts, Siri and the Services menu pick the app up after its first launch (Descarcator refreshes the Services menu when it starts, so no logout is needed after an update). If **Download with Descarcator** (for `.torrent` files in Finder) or **Download Links with Descarcator** (for selected text in any app) does not appear in the Services menu, turn it on in **System Settings › Keyboard › Keyboard Shortcuts › Services** (under **Files and Folders** and **Text**).
 7. For the Chrome and Edge extension, see below.
