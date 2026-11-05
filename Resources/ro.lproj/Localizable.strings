@@ -766,6 +766,9 @@
 "errorRemoteTooLarge" = "Fișierul este prea mare pentru Privire rapidă (cel mult %@).";
 "errorRemoteInvalidName" = "Acest nume nu poate fi folosit: nu poate fi gol și nu poate conține „/”.";
 "errorRemoteNameControl" = "Acest nume nu poate fi folosit: nu poate conține caractere de control, cum ar fi sfârșituri de rând, tabulatoare sau marcaje invizibile de direcție.";
+"dragOutFailed" = "„%@” nu a putut fi predat celeilalte aplicații.";
+"dragOutFolderRefused" = "„%@” este un dosar: dosarele pot fi trase doar în Finder. Trageți-l într-o fereastră Finder sau descărcați-l mai întâi.";
+"dragOutTimedOut" = "Descărcarea nu s-a terminat în %ld minute.";
 "browserEdit" = "Editează";
 "browserEditWith" = "Editează cu";
 "browserEditWithOther" = "Altă aplicație…";

@@ -42,7 +42,7 @@ extension AppModel {
         folders.append(torrentShareDirectory)
         // Birimlerin önbelleği (sunucudaki dosyaların kopyaları) yalnızca birimlerindir.
         if kind != nil { folders.append(mountCacheDirectory) }
-        if kind != .rclone { folders += [editingDirectory, quickLookDirectory, stagingDirectory, syncBackupsDirectory] }
+        if kind != .rclone { folders += [editingDirectory, quickLookDirectory, dragOutDirectory, stagingDirectory, syncBackupsDirectory] }
         // aria2 ve Transmission bağlı Finder birimlerinden (sunucudaki dosyalar) okuyamaz.
         if kind == .aria2 || kind == .transmission { folders.append(mountRoot) }
         // İzleme klasörünün işlenmiş dosyaları (madde 19) kullanıcının yollarını tutar: uygulamanındır.
@@ -56,7 +56,8 @@ extension AppModel {
     var stagingDirectory: URL { supportDirectory.appendingPathComponent("staging", isDirectory: true) }
 
     /// Motorun şu an yazabilmesi gereken klasörler: varsayılan indirme klasörü, aktarımlarının klasörleri, bekleyen yeni
-    /// klasörler; rclone'da ayrıca düzenleme ve Hızlı Bakış klasörleri ve yerel klasörlere giden bağlantıların hedefleri.
+    /// klasörler; rclone'da ayrıca düzenleme, Hızlı Bakış ve sürükleme (madde 457) klasörleri ve yerel klasörlere giden
+    /// bağlantıların hedefleri.
     func requiredWritableFolders(for kind: EngineKind) -> [URL] {
         var folders = [settings.downloadDirectory]
         // İndirme klasörü kurallarının klasörleri (madde 71) varsayılan klasör gibi önceden verilir: kurala uyan bir indirme
@@ -67,7 +68,7 @@ extension AppModel {
         for record in records.values where record.id.engine == kind { folders += sandboxFolders(for: record) }
         folders += (pendingFolderGrants[kind] ?? []).sorted().map { URL(fileURLWithPath: $0, isDirectory: true) }
         if kind == .rclone {
-            folders += [editingDirectory, quickLookDirectory]
+            folders += [editingDirectory, quickLookDirectory, dragOutDirectory]
             // Klasör eşitleme (madde 31): çiftlerin yerel klasörleri ve Mac'teki yedekler.
             folders.append(syncBackupsDirectory)
             folders += syncPairs.map(\.localURL)

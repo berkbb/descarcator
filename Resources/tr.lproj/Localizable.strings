@@ -766,6 +766,9 @@
 "errorRemoteTooLarge" = "Dosya Hızlı Bakış için çok büyük (en çok %@).";
 "errorRemoteInvalidName" = "Bu ad kullanılamaz: boş olamaz ve “/” içeremez.";
 "errorRemoteNameControl" = "Bu ad kullanılamaz: satır sonu, sekme ya da görünmez yön işareti gibi denetim karakterleri içeremez.";
+"dragOutFailed" = "“%@” diğer uygulamaya verilemedi.";
+"dragOutFolderRefused" = "“%@” bir klasör: klasörler yalnızca Finder'a sürüklenebilir. Klasörü bir Finder penceresine sürükleyin ya da önce indirin.";
+"dragOutTimedOut" = "İndirme %ld dakika içinde bitmedi.";
 "browserEdit" = "Düzenle";
 "browserEditWith" = "Şununla Düzenle";
 "browserEditWithOther" = "Başka Uygulama…";

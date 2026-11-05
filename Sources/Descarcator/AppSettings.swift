@@ -855,6 +855,8 @@ final class AppSettings {
         case ConnectionChangeError.mounted: t(.connectionMounted)
         case RemoteFileError.exists(let name): t(.errorRemoteExists, OpenSafety.visibleName(name))
         case RemoteFileError.tooLarge(let limit): t(.errorRemoteTooLarge, bytes(limit))
+        case FilePromiseError.folder(let name): t(.dragOutFolderRefused, OpenSafety.visibleName(name))
+        case FilePromiseError.timedOut(let seconds): t(.dragOutTimedOut, max(1, seconds / 60))
         case RemoteFileError.invalidName: t(.errorRemoteInvalidName)
         case RemoteFileError.controlCharacters: t(.errorRemoteNameControl)
         case ChecksumRetryError.notMovedToTrash(let name): t(.checksumRetryTrashFailed, OpenSafety.visibleName(name))

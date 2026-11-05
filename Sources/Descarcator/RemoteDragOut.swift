@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import AppKit
 import DescarcatorCore
+import Synchronization
 import UniformTypeIdentifiers
 
 /// Uzak tarayıcıdan Finder'a sürükleme, dosya sözleriyle (`NSFilePromiseProvider`): Finder öğenin bırakıldığı klasörü
 /// verince Descarcator oraya normal bir indirme başlatır (aktarım listesinde görünür, aynı adlı öğe varsa yeni ad seçilir,
 /// bitince karantinaya alınır). Hiçbir şey sürüklemeden önce indirilmez.
+///
+/// Finder dışındaki uygulamalar (Mail, Mesajlar, Word; madde 457) dosyayı sözün tamamlandığı anda okur: onlara bırakılan
+/// dosya önce indirilir, söz ancak dosya verilen yerde tamken tamamlanır (`AppModel.deliverPromised`). Bırakılan yerin
+/// Finder olduğu, bırakma noktasındaki en öndeki pencerenin sahibinden anlaşılır (`DropTarget`); anlaşılamazsa beklenir.
 ///
 /// SwiftUI `Table` satırlarını dosya sözüyle sürüklemenin bir yolunu vermez. Bu yüzden seçili bir satırda başlayan sol tık
 /// yerel bir olay izleyicisiyle yakalanır: fare 4 noktadan fazla sürüklenirse sürükleme oturumu başlatılır; fare
@@ -21,6 +26,23 @@ final class RemoteDragOut: NSObject {
     weak var window: NSWindow?
     private var monitor: Any?
     private weak var table: NSTableView?
+    /// Sürüklemenin son ekran noktası (Cocoa koordinatları): sözler yazılırken bırakılan yerin sahibi buradan bulunur.
+    private nonisolated let dropPoint = Mutex<CGPoint?>(nil)
+
+    /// Bırakılan yer Finder mı (testler bırakma olmadan seçer).
+    var finderProbe: (CGPoint) -> Bool = { RemoteDragOut.dropsIntoFinder(at: $0) }
+
+    static let finderBundleIdentifier = "com.apple.finder"
+
+    /// Bırakılan yer bir Finder penceresi mi (masaüstü de Finder'ındır). Pencere bulunamazsa false: söz dosya inene kadar
+    /// bekler; bu her uygulamada (Finder'da da) çalışır.
+    static func dropsIntoFinder(at point: CGPoint) -> Bool {
+        let height = CGDisplayBounds(CGMainDisplayID()).height
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        guard let pid = DropTarget.owner(at: CGPoint(x: point.x, y: height - point.y), in: DropTarget.windows(list),
+                                         excluding: ProcessInfo.processInfo.processIdentifier) else { return false }
+        return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == finderBundleIdentifier
+    }
 
     func install(model: AppModel, session: BrowserSession? = nil) {
         self.model = model
@@ -95,6 +117,15 @@ final class RemoteDragOut: NSObject {
     }
 }
 
+/// AppKit'in söz tamamlama bloğu (Sendable değil): tam bir kez çağrılır.
+nonisolated final class PromiseCompletion: @unchecked Sendable {
+    private let handler: (Error?) -> Void
+
+    init(_ handler: @escaping (Error?) -> Void) { self.handler = handler }
+
+    func callAsFunction(_ error: Error?) { handler(error) }
+}
+
 /// Sürüklenen uzak öğe: Finder'a önerilen ad ve indirilecek öğe.
 nonisolated final class RemoteFilePromise: NSFilePromiseProvider {
     let entry: RemoteEntry
@@ -114,6 +145,18 @@ extension RemoteDragOut: NSDraggingSource {
         // Yalnızca uygulamanın dışına (Finder); pencereye geri bırakmak yükleme sayılmaz.
         context == .outsideApplication ? .copy : []
     }
+
+    nonisolated func draggingSession(_ session: NSDraggingSession, willBeginAt screenPoint: NSPoint) {
+        dropPoint.withLock { $0 = screenPoint }
+    }
+
+    nonisolated func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        dropPoint.withLock { $0 = screenPoint }
+    }
+
+    nonisolated func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        dropPoint.withLock { $0 = screenPoint }
+    }
 }
 
 extension RemoteDragOut: NSFilePromiseProviderDelegate {
@@ -125,6 +168,7 @@ extension RemoteDragOut: NSFilePromiseProviderDelegate {
     nonisolated func operationQueue(for provider: NSFilePromiseProvider) -> OperationQueue { .main }
 
     /// Finder bırakılan yeri verdi: indirme aktarım listesine eklenir; söz hemen tamamlanır, dosya aktarım bitince oluşur.
+    /// Başka bir uygulama (madde 457): söz dosya verilen yere tamamen inince (ya da hatayla) tamamlanır.
     nonisolated func filePromiseProvider(_ provider: NSFilePromiseProvider, writePromiseTo url: URL,
                                          completionHandler: @escaping (Error?) -> Void) {
         guard let promise = provider as? RemoteFilePromise else {
@@ -133,7 +177,17 @@ extension RemoteDragOut: NSFilePromiseProviderDelegate {
         }
         let entry = promise.entry
         let remote = promise.remote
-        Task { @MainActor [weak self] in self?.model?.downloadPromised(entry, from: remote, to: url) }
-        completionHandler(nil)
+        let completion = PromiseCompletion(completionHandler)
+        let point = dropPoint.withLock { $0 }
+        Task { @MainActor [weak self] in
+            guard let self, let model = self.model else { return completion(CocoaError(.fileWriteUnknown)) }
+            if self.finderProbe(point ?? NSEvent.mouseLocation) {
+                model.appLog.info(.remote, "Drag out: dropped into Finder, downloading as a transfer")
+                model.downloadPromised(entry, from: remote, to: url)
+                completion(nil)
+            } else {
+                model.deliverPromised(entry, from: remote, to: url, session: self.session) { completion($0) }
+            }
+        }
     }
 }

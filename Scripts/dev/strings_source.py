@@ -815,6 +815,9 @@ GROUPS = [
 ("errorRemoteTooLarge", "Dosya Hızlı Bakış için çok büyük (en çok %@).", "The file is too large for Quick Look (at most %@).", "Fișierul este prea mare pentru Privire rapidă (cel mult %@)."),
 ("errorRemoteInvalidName", "Bu ad kullanılamaz: boş olamaz ve “/” içeremez.", "This name cannot be used: it must not be empty or contain “/”.", "Acest nume nu poate fi folosit: nu poate fi gol și nu poate conține „/”."),
 ("errorRemoteNameControl", "Bu ad kullanılamaz: satır sonu, sekme ya da görünmez yön işareti gibi denetim karakterleri içeremez.", "This name cannot be used: it must not contain control characters such as line breaks, tabs or invisible direction marks.", "Acest nume nu poate fi folosit: nu poate conține caractere de control, cum ar fi sfârșituri de rând, tabulatoare sau marcaje invizibile de direcție."),
+("dragOutFailed", "“%@” diğer uygulamaya verilemedi.", "“%@” could not be handed to the other app.", "„%@” nu a putut fi predat celeilalte aplicații."),
+("dragOutFolderRefused", "“%@” bir klasör: klasörler yalnızca Finder'a sürüklenebilir. Klasörü bir Finder penceresine sürükleyin ya da önce indirin.", "“%@” is a folder: folders can be dragged only into Finder. Drag it into a Finder window or download it first.", "„%@” este un dosar: dosarele pot fi trase doar în Finder. Trageți-l într-o fereastră Finder sau descărcați-l mai întâi."),
+("dragOutTimedOut", "İndirme %ld dakika içinde bitmedi.", "The download did not finish within %ld minutes.", "Descărcarea nu s-a terminat în %ld minute."),
 ]),
 ("Sunucuda düzenleme", [
 ("browserEdit", "Düzenle", "Edit", "Editează"),

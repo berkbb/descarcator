@@ -471,6 +471,14 @@ final class AppModel {
     /// Hızlı Bakış'ın indirmesi yerine (madde 89: pencere testleri rclone olmadan önbelleğe geçici bir dosya yazar); nil:
     /// rclone indirir.
     @ObservationIgnored var quickLookFetch: (@MainActor (RemoteEntry, URL) async throws -> Void)?
+    /// Finder dışındaki uygulamaya sürüklenen dosyanın indirmesi yerine (madde 457; testler); nil: rclone indirir.
+    @ObservationIgnored var promiseFetch: (@MainActor (RemoteEntry, URL) async throws -> Void)?
+    /// Finder dışındaki uygulamanın sözü en çok bu kadar bekler (testler kısaltır) ve işin durumu bu aralıkla okunur.
+    @ObservationIgnored var filePromiseTimeout: Duration = FilePromiseDelivery.timeout
+    @ObservationIgnored var filePromisePoll: Duration = .milliseconds(250)
+    /// Başka bir uygulamanın beklediği sözlerin geçici aktarımları (madde 457): ilerlemelerini `fetchForPromise` okur,
+    /// yenileme bitişlerini işlemez (karantina, bildirim, geçmiş yok) ve kaydedilmezler.
+    @ObservationIgnored var filePromiseTransfers: Set<TransferID> = []
     /// Aktarım listesinde Hızlı Bakış'ta gösterilen öğe (madde 66; panel kapanınca nil) ve panelde ok tuşlarıyla
     /// adımlanan öğeler. Gösterilen öğe her zaman `transferPreviewItems`'tadır; öğeler bir sonraki açılışa kadar kalır.
     var transferPreviewURL: URL?
@@ -867,6 +875,8 @@ final class AppModel {
         // önbelleği (yalnızca uygulamanın indirdiği kopyalar) silinir.
         recoverEditingLeftovers()
         try? FileManager.default.removeItem(at: quickLookDirectory)
+        // Başka uygulamalara sürüklenen dosyaların yarım kalmış kopyaları (madde 457).
+        try? FileManager.default.removeItem(at: dragOutDirectory)
         // Paylaşım için yapılan .torrent kopyaları (madde 27; uygulamanın kendi kopyaları).
         try? FileManager.default.removeItem(at: torrentShareDirectory)
         // Çıkarken bağlı olan birimler en sonda bağlanır (yavaş bir sunucu açılışın geri kalanını bekletmesin).
@@ -1452,7 +1462,8 @@ final class AppModel {
         do {
             // Pil beklemesinin duraklattıkları kayıtlarla saklanır (madde 476); tek kaynak `pausedForBattery`'dir.
             let held = pausedForBattery
-            try store.save(records.values.map { record in
+            // Sürüklenen dosyaların geçici aktarımları (madde 457) kaydedilmez: söz uygulamayla biter.
+            try store.save(records.values.filter { !filePromiseTransfers.contains($0.id) }.map { record in
                 var record = record
                 record.pausedForBattery = held.contains(record.id)
                 return record
@@ -1498,7 +1509,7 @@ final class AppModel {
     /// - Parameter only: Yalnızca bu işler okunur (çıkışta `job/list`'in artık sürmüyor dediği işler, madde 153).
     /// - Parameter timeout: Her çağrının en çok bekleyeceği süre (çıkışta kısa).
     func refreshRcloneJobs(_ client: RcloneClient, only: Set<Int>? = nil, timeout: TimeInterval = 15) async {
-        for (id, record) in records where id.engine == .rclone && record.status.isActive {
+        for (id, record) in records where id.engine == .rclone && record.status.isActive && !filePromiseTransfers.contains(id) {
             guard let job = record.rclone?.jobID, only?.contains(job) != false else { continue }
             let status = try? await client.jobStatus(job, timeout: timeout)
             let stats = try? await client.stats(job: job, timeout: timeout)
