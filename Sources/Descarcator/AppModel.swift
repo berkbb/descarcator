@@ -796,6 +796,9 @@ final class AppModel {
     /// Yenileme aralıkları: etkin aktarım varken sık, yoksa seyrek.
     static let activeInterval: Duration = .seconds(1)
     static let idleInterval: Duration = .seconds(3)
+    /// Döngünün boştaki beklemesi (`idleInterval`). Testler uzatır (madde 495): beklemenin erken bittiği, duvar saatinin
+    /// yük altında anlamsızlaşan 3 s sınırıyla değil, uzun beklemeden çok önce gelen yenilemeyle kanıtlanır.
+    @ObservationIgnored var idleRefreshInterval: Duration = AppModel.idleInterval
 
     /// - Parameter logDirectory: Günlük klasörü; verilmezse destek klasörü verildiyse onun `Logs` klasörü (testler),
     ///   yoksa `~/Library/Logs/Descarcator`.
@@ -1174,7 +1177,7 @@ final class AppModel {
                 await self.refresh()
                 // Ana pencere bu yenileme sürerken göründü (madde 459): gösterilen veriler beklemeden okunur.
                 if self.refreshAgain { continue }
-                let interval = self.transfers.contains { $0.status.isActive } ? Self.activeInterval : Self.idleInterval
+                let interval = self.transfers.contains { $0.status.isActive } ? Self.activeInterval : self.idleRefreshInterval
                 await self.waitForNextRefresh(interval)
             }
         }

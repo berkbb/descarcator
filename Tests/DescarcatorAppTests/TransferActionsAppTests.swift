@@ -127,7 +127,8 @@ struct TransferActionsAppTests {
         await model.refreshRemotes()
         model.sidebarSelection = .remote("sunucu")
         model.selectRemote("sunucu")
-        #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.count == count })
+        // Madde 495: listeleme tam koşuda yük altında 10 s'yi aşabiliyordu; varsayılan 30 s beklenir.
+        #expect(await waitUntil(model) { model.mainBrowser.browser?.entries.count == count })
     }
 
     static func link(_ port: UInt16, _ name: String) throws -> ClassifiedLink {

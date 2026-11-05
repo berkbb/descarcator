@@ -128,6 +128,13 @@ import Testing
         model.setAlternativeSpeed(true)
         fixture.settings.altDownloadLimitKB = 40
         model.applySpeedLimits()
+        // Madde 495: sınır aria2'ye arka planda ulaşır; indirme ondan önce başlarsa 600 KB yerel dosya sınırsız iner ve hiç
+        // "indiriliyor" görünmez (tam koşuda: `slow.bin completed 600000/600000`). aria2 sınırı bildirene kadar beklenir.
+        let limitDeadline = Date().addingTimeInterval(15)
+        while Date() < limitDeadline,
+              (Int((try? await model.aria2.client?.globalOptions())?["max-overall-download-limit"] ?? "0") ?? 0) == 0 {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
         #expect(await model.add([try #require(LinkClassifier.classify("http://\(Self.host)/slow.bin"))], directory: fixture.downloads).isEmpty)
         #expect(await waitUntil(model) { model.transfers.contains { $0.name == "slow.bin" && $0.status == .downloading } })
         let pids = (aria2: await model.aria2.pid, transmission: await model.transmission.pid, rclone: await model.rclone.pid)

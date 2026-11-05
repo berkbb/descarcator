@@ -123,19 +123,19 @@ final class RecordingEngineTransport: RPCTransport, @unchecked Sendable {
             }
             return model.transfer(id) != nil
         }
+        // Madde 495: boştaki bekleme 120 s'ye uzatılır. Tam koşuda ana aktör saniyelerce meşgul kalabildiğinden "3 s içinde"
+        // denetimi yükü ölçüyordu; ikinci kayıt 60 s içinde görünürse bekleme erken bitmiştir (sonraki adım 120 s'de olurdu).
+        model.idleRefreshInterval = .seconds(120)
         let first = TransferID(engine: .aria2, native: "45a1b2c3d4e5f601")
         model.records[first] = TransferRecord(id: first, name: "bir.bin", status: .paused)
         model.startRefreshing()
-        #expect(await waitForTransfer(first, within: .seconds(5)), "ilk yenileme")
+        #expect(await waitForTransfer(first, within: .seconds(30)), "ilk yenileme")
 
-        // Hiçbir aktarım sürmüyor: döngü bir sonraki yenilemeyi 3 s bekler. Pencere görününce beklemez.
+        // Hiçbir aktarım sürmüyor: döngü bir sonraki yenilemeyi bekler. Pencere görününce beklemez.
         let second = TransferID(engine: .aria2, native: "45a1b2c3d4e5f602")
         model.records[second] = TransferRecord(id: second, name: "iki.bin", status: .paused)
-        let shown = ContinuousClock.now
         model.isMainWindowVisible = true
-        // Tam koşuda ana aktör saniyelerce meşgul kalabilir (2026-11-05): varlık için daha uzun beklenir, hız sınırı tek adımdır.
-        #expect(await waitForTransfer(second, within: AppModel.idleInterval * 3))
-        #expect(ContinuousClock.now - shown < AppModel.idleInterval, "beklemeden yenilendi")
+        #expect(await waitForTransfer(second, within: .seconds(60)), "beklemeden yenilendi")
         await model.stopRefreshLoop()
     }
 }
