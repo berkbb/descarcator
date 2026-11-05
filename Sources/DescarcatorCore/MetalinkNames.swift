@@ -6,9 +6,48 @@ import Foundation
 /// ve içindekilerle karışırdı (aria2 1.37.0 ile ölçüldü: "Proje/a.1.txt" ve "Proje/b.txt" kullanıcının "Proje/other.txt"
 /// ve "Proje/a.txt" dosyalarının yanına indi; "proje/" varken de, büyük küçük harf ayrımsız APFS'te). Bu yüzden eklemeden
 /// önce hedefte adı kullanılan her üst öğe (klasör ya da tek dosya) belgenin bütün dosya adlarında Finder'daki gibi boş bir
-/// adla ("Proje 2") değiştirilir; var olan öğeye dokunulmaz (anayasa 5). Bir web bağlantısının getirdiği Metalink
-/// (`follow-metalink=true`) aria2'nin içinde açılır, önceden denetlenemez.
+/// adla ("Proje 2") değiştirilir; var olan öğeye dokunulmaz (anayasa 5). Adresi `.meta4` ya da `.metalink` ile biten web
+/// bağlantısının belgesini uygulama indirir ve aynı denetimden geçirir (madde 470, `RemoteMetalink`); okuyucunun okumadığı
+/// belge aria2'ye verilmez (madde 471); aynı klasörde bitmemiş aria2 indirmelerinin üst öğeleri de kullanılmış sayılır
+/// (madde 472: sıradaki Metalink'in klasörü diskte henüz yoktur).
 public enum MetalinkNames {
+    /// Eklemeye hazır belge: yazılmış veri, yeni adlar ve belgenin hedefteki üst öğe adları (yeni adlarıyla).
+    public struct Prepared: Equatable, Sendable {
+        public let data: Data
+        public let renames: [Rename]
+        public let topLevels: [String]
+    }
+
+    /// Belgeyi okur ve adı kullanılan üst öğelerini boş adlarla yazar (`plan` ve `rewrite`).
+    /// - Parameters:
+    ///   - name: Hata iletisindeki ad.
+    ///   - excluding: Aynı eklemede verilmiş adlar ve klasördeki bitmemiş aria2 indirmelerinin üst öğeleri.
+    /// - Throws: `MetalinkAddError.refused` (okuyucu okumadı: DTD, UTF-8 değil, `maxFiles`'tan çok dosya, bozuk);
+    ///   `RemoteFileError.exists` (yazılan belge beklenen adları vermedi).
+    public static func prepare(_ data: Data, name: String, in directory: URL, excluding: Set<String> = [], portable: Bool = false,
+                               fileManager: FileManager = .default) throws -> Prepared {
+        guard let document = try? MetalinkDocument.parse(data, detailedFiles: 0) else { throw MetalinkAddError.refused(name: name) }
+        let names = document.files.map(\.name)
+        let renames = plan(names: names, in: directory, excluding: excluding, portable: portable, fileManager: fileManager)
+        var output = data
+        if let first = renames.first {
+            guard let rewritten = rewrite(data, renames: renames) else { throw RemoteFileError.exists(first.old) }
+            output = rewritten
+        }
+        let given = Dictionary(renames.map { ($0.old, $0.new) }, uniquingKeysWith: { first, _ in first })
+        return Prepared(data: output, renames: renames, topLevels: topLevels(of: names).map { given[$0] ?? $0 })
+    }
+
+    /// Klasördeki indirmelerin üst öğe adları (madde 472): `paths` mutlak yollardır; klasörün dışındakiler sayılmaz.
+    public static func topLevels(ofPaths paths: [String], in directory: URL) -> Set<String> {
+        let prefix = directory.standardizedFileURL.path + "/"
+        return Set(paths.compactMap { path -> String? in
+            let standardized = URL(fileURLWithPath: path).standardizedFileURL.path
+            guard standardized.hasPrefix(prefix) else { return nil }
+            return topLevel(of: String(standardized.dropFirst(prefix.count)))
+        })
+    }
+
     public struct Rename: Equatable, Sendable {
         /// Belgedeki üst öğe adı.
         public let old: String
