@@ -573,6 +573,11 @@ final class AppModel {
     /// Varsayılan uygulama çağrıları (madde 63); testler sahtesini verir.
     @ObservationIgnored var defaultApp: any DefaultAppControl = WorkspaceDefaultApp()
     var loginItemStatus: SMAppService.Status = .notRegistered
+    /// Kaydet, Aç ve klasör seçme panelleri (madde 84, 118; testler sahtesini verir).
+    @ObservationIgnored var filePanels = FilePanels.system
+    /// Ayar dosyasının içe aktarma önizlemesi (madde 84) ve gösterilen tanılama raporu (madde 118).
+    var settingsImport: SettingsImportPreview?
+    var diagnosticReport: DiagnosticReport?
 
     // MARK: Motor kum havuzu (madde 1)
     /// Kişisel verileri korunan ev klasörü (testler sahte bir ev klasörü verebilir).
@@ -3852,6 +3857,8 @@ enum WindowID {
     static let messageLog = "messageLog"
     /// Uygulama Günlüğü (uygulamanın kendi olayları; Arhivar'dan uyarlandı).
     static let appLog = "appLog"
+    /// Tanılama raporu (madde 118).
+    static let diagnosticReport = "diagnosticReport"
     /// Aktarım geçmişi (madde 72).
     static let transferHistory = "transferHistory"
     /// Tarayıcı pencereleri (madde 37; `WindowGroup(for: UUID.self)`, değer oturumun kimliği).

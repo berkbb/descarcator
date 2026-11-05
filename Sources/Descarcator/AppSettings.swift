@@ -738,6 +738,10 @@ final class AppSettings {
         rcloneConfigPath.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) } ?? RcloneConfigLocation.defaultURL()
     }
 
+    /// Ayarların UserDefaults anahtarları ve saklanan değerleri (madde 118: tanılama raporunun ayar bölümü).
+    static var storedKeys: [String] { Key.all }
+    func storedValue(_ key: String) -> Any? { defaults.object(forKey: key) }
+
     func customEnginePath(_ kind: EngineKind) -> String? { customEnginePaths[kind.rawValue] }
 
     /// Motor kum havuzunda mı çalışır (madde 1).

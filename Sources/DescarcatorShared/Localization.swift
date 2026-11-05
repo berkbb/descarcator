@@ -447,4 +447,14 @@ public enum LKey: String, CaseIterable, Sendable {
     case permissionNotificationsMoveApp, permissionOpenSettings, permissionLater, settingsPermissionsSection
     case settingsPermissionNotifications, permissionStatusAllowed, permissionStatusNotAllowed
     case permissionStatusNotAsked, settingsPermissionsNote
+    // Ayarları taşıma ve tanılama raporu (madde 84, 118)
+    case settingsTransferTitle, settingsTransferNote, settingsExportButton, settingsImportEllipsis
+    case settingsExportFileName, settingsExportFailed, settingsExportDone, settingsImportFailed
+    case settingsImportNotSettings, settingsImportVersion, settingsImportTooLarge, settingsImportTitle
+    case settingsImportSummary, settingsImportRemoved, settingsImportModeLabel, settingsImportModeMerge
+    case settingsImportModeReplace, settingsImportModeMergeNote, settingsImportModeReplaceNote
+    case settingsImportMissingTitle, settingsImportMissingNote, settingsImportRejectedTitle, settingsRejectUnknown
+    case settingsRejectNever, settingsRejectInvalidValue, settingsRejectInvalidEntry, settingsRejectNotAbsolute
+    case settingsRejectProtected, settingsImportButton, settingsImportDone, menuDiagnosticReport, diagnosticsTitle
+    case diagnosticsNote, diagnosticsSave, diagnosticsFileName, diagnosticsSaveFailed
 }

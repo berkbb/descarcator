@@ -97,6 +97,16 @@ struct DescarcatorApp: App {
         .restorationBehavior(.disabled)
         .commandsRemoved()
 
+        // Tanılama raporu (madde 118): kaydetmeden önce tamamı gösterilir; hiçbir yere gönderilmez.
+        Window(settings.t(.diagnosticsTitle), id: WindowID.diagnosticReport) {
+            DiagnosticReportView()
+                .environment(model)
+                .environment(settings)
+        }
+        .defaultSize(DiagnosticReportView.defaultSize)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         // Aktarım geçmişi (madde 72): biten, hata veren, durdurulan ve kaldırılan aktarımlar.
         Window(settings.t(.menuTransferHistory), id: WindowID.transferHistory) {
             TransferHistoryView(model: model)
@@ -554,6 +564,11 @@ struct AppCommands: Commands {
             Divider()
             ForEach(EngineKind.allCases) { kind in
                 Button(settings.t(.menuEngineWebsite, kind.displayName)) { NSWorkspace.shared.open(AppLinks.website(kind)) }
+            }
+            Divider()
+            Button(settings.t(.menuDiagnosticReport)) {
+                model.prepareDiagnosticReport()
+                openWindow(id: WindowID.diagnosticReport)
             }
         }
     }

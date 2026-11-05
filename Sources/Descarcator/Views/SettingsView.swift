@@ -126,11 +126,16 @@ struct GeneralSettings: View {
             }
             // Chrome ve Edge eklentisi (madde 8).
             BrowserExtensionSection(model: model, settings: settings)
+            // Ayarları başka bir Mac'e taşıma (madde 84).
+            SettingsTransferSection(model: model, settings: settings)
             Section {
                 Button(settings.t(.settingsReset), role: .destructive) { confirmReset = true }
             }
         }
         .formStyle(.grouped)
+        .sheet(item: Binding(get: { model.settingsImport }, set: { model.settingsImport = $0 })) { preview in
+            SettingsImportSheet(preview: preview).environment(model).environment(settings)
+        }
         .onAppear {
             if initialLanguage == nil { initialLanguage = settings.language }
             model.refreshLoginItemStatus()
