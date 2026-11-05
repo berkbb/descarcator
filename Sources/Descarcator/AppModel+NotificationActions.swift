@@ -19,6 +19,11 @@ extension AppModel {
             if let transfer, self.transfer(transfer) != nil { select(transfer) }
         case .button(let button, let id):
             logNotificationButton(button, id)
+            // Gizlilik ayarları (madde 447) aktarımın durumundan bağımsızdır.
+            if button == .privacySettings {
+                openPrivacySettings()
+                return
+            }
             guard let transfer = transfer(id) else {
                 presentMainWindow()
                 showToast(settings.t(.toastNoticeGone), systemImage: "questionmark.circle")
@@ -27,6 +32,7 @@ extension AppModel {
             switch button {
             case .open, .showInFinder: await showFinishedItem(transfer, opening: button == .open)
             case .retry: await retryFromNotification(transfer)
+            case .privacySettings: break
             }
         }
     }
@@ -86,6 +92,7 @@ extension NotificationButton {
         case .open: "open"
         case .showInFinder: "show in Finder"
         case .retry: "retry"
+        case .privacySettings: "privacy settings"
         }
     }
 }

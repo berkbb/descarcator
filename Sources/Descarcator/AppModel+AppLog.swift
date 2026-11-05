@@ -139,6 +139,12 @@ extension AppModel {
         appLog.info(.transfer, "aria2 no longer lists an unfinished download: \(outcome)", detail: transferDetail(record))
     }
 
+    /// macOS'un gizlilik koruması indirme klasörüne yazdırmadı (madde 447): özet yalnızca yerin türü ve motor, yol yazılmaz.
+    func logBlockedByMacOS(_ id: TransferID, place: FolderPrivacy.Place) {
+        appLog.warning(transferCategory(id), "macOS blocked access to a download folder (\(place.rawValue), \(id.engine.rawValue))",
+                       detail: "id: \(id.description)")
+    }
+
     /// Bildirim düğmesi (madde 68): özet yalnızca düğme ve motor, ayrıntı yalnızca kimlik (yol ya da ad yok).
     func logNotificationButton(_ button: NotificationButton, _ id: TransferID) {
         appLog.info(transferCategory(id), "Notification button: \(button.logName) (\(id.engine.rawValue))", detail: "id: \(id.description)")

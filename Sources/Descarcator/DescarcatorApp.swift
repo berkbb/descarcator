@@ -266,6 +266,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await AppModel.shared.rcloneConfigChanged() }
         // Giriş öğesi Sistem Ayarları'nda onaylanmış ya da kapatılmış olabilir.
         AppModel.shared.refreshLoginItemStatus()
+        // Gizlilik ayarlarında klasöre izin verilmiş olabilir (madde 447).
+        Task { await AppModel.shared.recheckBlockedFolders() }
     }
 
     /// Finder'dan açılan .torrent / .metalink dosyaları, magnet: bağlantıları, tarayıcı eklentisinin descarcator: adresleri

@@ -4,17 +4,19 @@ import Foundation
 import UserNotifications
 
 /// Bildirimdeki düğme (madde 68, Copiator'daki gibi): "İndirme bitti" bildiriminde Aç ve Finder'da Göster, "Aktarım
-/// başarısız" bildiriminde Yeniden Dene.
+/// başarısız" bildiriminde Yeniden Dene; macOS klasöre yazdırmadıysa (madde 447) önce Gizlilik Ayarlarını Aç.
 nonisolated enum NotificationButton: String, CaseIterable, Equatable, Sendable {
     case open = "descarcator.open"
     case showInFinder = "descarcator.showInFinder"
     case retry = "descarcator.retry"
+    case privacySettings = "descarcator.privacySettings"
 
     var titleKey: LKey {
         switch self {
         case .open: .notifyActionOpen
         case .showInFinder: .notifyActionShowInFinder
         case .retry: .notifyActionRetry
+        case .privacySettings: .openPrivacySettings
         }
     }
 }
@@ -27,6 +29,8 @@ nonisolated enum NotificationActions {
     static let finishedCategory = "descarcator.finished"
     /// Başarısız aktarım (gönderildiği anda yeniden denenebiliyorsa).
     static let failedCategory = "descarcator.failed"
+    /// macOS'un engellediği klasöre yazamayan aktarım (madde 447): Gizlilik ayarları ve Yeniden Dene.
+    static let blockedCategory = "descarcator.blocked"
     static let transferKey = "transfer"
     static let volumeKey = "volume"
 
@@ -34,6 +38,7 @@ nonisolated enum NotificationActions {
         switch category {
         case finishedCategory: [.open, .showInFinder]
         case failedCategory: [.retry]
+        case blockedCategory: [.privacySettings, .retry]
         default: []
         }
     }
@@ -42,7 +47,7 @@ nonisolated enum NotificationActions {
     /// uygulamayı öne getirmez: dosya kendi uygulamasında, öğe Finder'da açılır, yeniden deneme arka planda başlar;
     /// söylenecek bir şey varsa (aktarım yok, öğe taşınmış) ana pencere kısa bildirimle açılır.
     static func categories(_ title: (LKey) -> String) -> Set<UNNotificationCategory> {
-        Set([finishedCategory, failedCategory].map { category in
+        Set([finishedCategory, failedCategory, blockedCategory].map { category in
             UNNotificationCategory(identifier: category,
                                    actions: buttons(in: category).map { UNNotificationAction(identifier: $0.rawValue, title: title($0.titleKey), options: []) },
                                    intentIdentifiers: [])

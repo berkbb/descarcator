@@ -118,6 +118,9 @@
 "noteStalled" = "Blocat: fără date de ceva timp, nu ocupă un loc în coadă";
 "notePausedWhileWaitingForDisk" = "Întrerupt în timp ce aștepta discul; la reluare, discul este verificat din nou.";
 "noteNoSpaceDespiteFreeSpace" = "Scrierea a eșuat din nou din lipsă de spațiu imediat după ce discul a raportat suficient spațiu liber (o cotă sau o limită a volumului?). Eliberați spațiu, apoi reîncercați.";
+"noteBlockedByMacOS" = "macOS a blocat accesul la acest dosar.";
+"blockedByMacOSHelp" = "Permiteți Descarcator pentru acest loc în Configurări sistem › Confidențialitate și securitate › Fișiere și dosare, apoi reîncercați.";
+"openPrivacySettings" = "Deschide configurările de confidențialitate";
 "noteChecksumMismatch" = "Fișierul nu corespunde sumei sale de control. A fost lăsat pe loc, pus în carantină și nu a fost deschis; Reîncearcă îl mută în Coș și îl descarcă din nou.";
 "noteTooLargeForFat" = "Are peste 4 GiB și nu încape pe discul FAT32 al acestui dosar. Descărcați-l într-un dosar de pe alt disc.";
 "detailNoSelection" = "Selectați un transfer pentru a vedea detaliile.";

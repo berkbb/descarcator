@@ -22,21 +22,26 @@ import UserNotifications
         let (settings, cleanUp) = try Self.settings(language)
         defer { cleanUp() }
         let categories = NotificationActions.categories { settings.t($0) }
-        #expect(Set(categories.map(\.identifier)) == ["descarcator.finished", "descarcator.failed"])
+        #expect(Set(categories.map(\.identifier)) == ["descarcator.finished", "descarcator.failed", "descarcator.blocked"])
         let finished = try #require(categories.first { $0.identifier == NotificationActions.finishedCategory })
         let failed = try #require(categories.first { $0.identifier == NotificationActions.failedCategory })
+        let blocked = try #require(categories.first { $0.identifier == NotificationActions.blockedCategory })
         #expect(finished.actions.map(\.identifier) == ["descarcator.open", "descarcator.showInFinder"])
         #expect(finished.actions.map(\.title) == [settings.t(.notifyActionOpen), settings.t(.notifyActionShowInFinder)])
         #expect(failed.actions.map(\.identifier) == ["descarcator.retry"])
         #expect(failed.actions.map(\.title) == [settings.t(.notifyActionRetry)])
+        // macOS klasöre yazdırmadı (madde 447): önce Gizlilik ayarları, sonra Yeniden Dene.
+        #expect(blocked.actions.map(\.identifier) == ["descarcator.privacySettings", "descarcator.retry"])
+        #expect(blocked.actions.map(\.title) == [settings.t(.openPrivacySettings), settings.t(.notifyActionRetry)])
         // Düğmeler uygulamayı öne getirmez, yıkıcı değildir, kilit gerektirmez; kapatma uygulamaya bildirilmez.
-        for action in finished.actions + failed.actions {
+        for action in finished.actions + failed.actions + blocked.actions {
             #expect(action.options == [])
-            #expect(!action.title.isEmpty && !action.title.hasPrefix("notify"))
+            #expect(!action.title.isEmpty && !action.title.hasPrefix("notify") && !action.title.hasPrefix("open"))
         }
-        #expect(finished.options == [] && failed.options == [])
+        #expect(finished.options == [] && failed.options == [] && blocked.options == [])
         if language == "en" {
             #expect(finished.actions.map(\.title) == ["Open", "Show in Finder"] && failed.actions.map(\.title) == ["Retry"])
+            #expect(blocked.actions.map(\.title) == ["Open Privacy Settings", "Retry"])
         }
     }
 
@@ -53,6 +58,9 @@ import UserNotifications
         #expect(NotificationTap(actionIdentifier: "descarcator.open", category: finished, userInfo: info) == .button(.open, id))
         #expect(NotificationTap(actionIdentifier: "descarcator.showInFinder", category: finished, userInfo: info) == .button(.showInFinder, id))
         #expect(NotificationTap(actionIdentifier: "descarcator.retry", category: failed, userInfo: info) == .button(.retry, id))
+        #expect(NotificationTap(actionIdentifier: "descarcator.privacySettings", category: NotificationActions.blockedCategory, userInfo: info)
+            == .button(.privacySettings, id))
+        #expect(NotificationTap(actionIdentifier: "descarcator.privacySettings", category: failed, userInfo: info) == nil)
         // Kategorisine ait olmayan düğme, bilinmeyen düğme, kimliksiz ya da bozuk kimlikli bildirim: hiçbir şey yapılmaz.
         #expect(NotificationTap(actionIdentifier: "descarcator.retry", category: finished, userInfo: info) == nil)
         #expect(NotificationTap(actionIdentifier: "descarcator.open", category: failed, userInfo: info) == nil)

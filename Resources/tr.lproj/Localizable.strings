@@ -118,6 +118,9 @@
 "noteStalled" = "Durgun: bir süredir veri gelip gitmiyor, sırada yer tutmuyor";
 "notePausedWhileWaitingForDisk" = "Diski beklerken duraklatıldı; sürdürünce disk yeniden denetlenir.";
 "noteNoSpaceDespiteFreeSpace" = "Disk yeterli boş alan bildirdikten hemen sonra yazma yine yer yetmediği için başarısız oldu (bir kota ya da birimin bir sınırı mı?). Yer açın, sonra yeniden deneyin.";
+"noteBlockedByMacOS" = "macOS bu klasöre erişimi engelledi.";
+"blockedByMacOSHelp" = "Sistem Ayarları › Gizlilik ve Güvenlik › Dosyalar ve Klasörler'de Descarcator'a bu yer için izin verin, sonra yeniden deneyin.";
+"openPrivacySettings" = "Gizlilik Ayarlarını Aç";
 "noteChecksumMismatch" = "Dosya özetine uymuyor. Yerinde bırakıldı, karantinaya alındı ve açılmadı; Yeniden Dene onu Çöp Sepeti'ne taşıyıp yeniden indirir.";
 "noteTooLargeForFat" = "4 GiB'tan büyük ve bu klasörün FAT32 diskine sığmaz. Başka bir diskteki bir klasöre indirin.";
 "detailNoSelection" = "Ayrıntıları görmek için bir aktarım seçin.";

@@ -287,6 +287,10 @@ struct TransferListView: View {
         if AppModel.canResume(transfer) {
             Button(settings.t(transfer.status == .failed ? .menuRetry : .menuResume), systemImage: "play.fill") { model.resume(ids) }
         }
+        // macOS klasöre yazdırmadı (madde 447): sık satırlarda da Gizlilik ayarlarına buradan gidilir.
+        if transfer.status == .failed, transfer.noteKey == .blockedByMacOS {
+            Button(settings.t(.openPrivacySettings), systemImage: "lock.shield") { model.openPrivacySettings() }
+        }
         if AppModel.canPause(transfer) {
             Button(settings.t(.menuPause), systemImage: "pause.fill") { model.pause(ids) }
         }
@@ -423,6 +427,15 @@ struct TransferRow: View {
                         .help(settings.diskWait(wait) + "\n" + settings.t(.diskWaitHelp))
                         .accessibilityIdentifier("descarcator.transfer.diskWait")
                 }
+                // macOS klasöre yazdırmadı (madde 447): Gizlilik ayarlarına bağlantı; Yeniden Dene satırın düğmesidir.
+                if transfer.status == .failed, transfer.noteKey == .blockedByMacOS {
+                    Button(settings.t(.openPrivacySettings)) { model.openPrivacySettings() }
+                        .buttonStyle(.link)
+                        .font(.caption)
+                        .lineLimit(1)
+                        .help(settings.t(.blockedByMacOSHelp))
+                        .accessibilityIdentifier("descarcator.transfer.privacySettings")
+                }
             }
             TransferRowButtons(transfer: transfer, model: model, settings: settings)
         }
@@ -459,6 +472,8 @@ struct TransferRow: View {
         if transfer.status == .failed {
             // Motorun "yer yok" iletisi yer bildiren birimde yanıltır (madde 137): uygulamanın notu önce.
             if transfer.noteKey == .noSpaceDespiteFreeSpace { return settings.note(.noSpaceDespiteFreeSpace) }
+            // macOS klasöre yazdırmadı (madde 447): motorun "izin verilmedi" iletisi yerine; ileti ve ne yapılacağı ipucunda.
+            if transfer.noteKey == .blockedByMacOS { return settings.note(.blockedByMacOS) }
             if let message = transfer.errorMessage { return OpenSafety.visibleName(message) }
             if let note = transfer.noteKey { return settings.note(note) }
             return settings.t(.statusFailed)

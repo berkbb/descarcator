@@ -124,6 +124,11 @@ struct TransferCompactRow: View {
             if transfer.noteKey == .noSpaceDespiteFreeSpace {
                 return [OpenSafety.visibleName(transfer.name), settings.note(.noSpaceDespiteFreeSpace), error].compactMap { $0 }.joined(separator: "\n")
             }
+            // macOS klasöre yazdırmadı (madde 447): not, ne yapılacağı, sonra motorun iletisi.
+            if transfer.noteKey == .blockedByMacOS {
+                return [OpenSafety.visibleName(transfer.name), settings.note(.blockedByMacOS), settings.t(.blockedByMacOSHelp), error]
+                    .compactMap { $0 }.joined(separator: "\n")
+            }
             let reason = error ?? transfer.noteKey.map(settings.note) ?? ""
             return [OpenSafety.visibleName(transfer.name), reason].joined(separator: "\n")
         }

@@ -366,6 +366,11 @@ final class AppModel {
     @ObservationIgnored var oauthRegistrations: OAuthRegistrations = .builtIn
     /// Oturum açma adresini açar (varsayılan tarayıcı). Testler tarayıcı yerine adresi kendileri izler.
     @ObservationIgnored var openURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    /// macOS'un engellediği indirme klasörleri (madde 447): korunan yerlerin ev klasörü, POSIX izinleri ve uygulamanın
+    /// yazma denemesi. Testler sahtelerini verir (gerçek Masaüstü'ne, Belgeler'e ve İndirilenler'e dokunulmaz).
+    @ObservationIgnored var privacyHome: String = NSHomeDirectory()
+    @ObservationIgnored var posixAllowsWriting: (String) -> Bool? = { FolderPrivacy.posixAllowsWriting($0) }
+    @ObservationIgnored var folderWriteProbe: @Sendable (URL) -> Bool = { FolderPrivacy.canCreateFile(in: $0) }
     /// Testler kurulumu başlamadan değiştirir (ör. kökün listelenmesi yerine sahte deneme).
     @ObservationIgnored var configureSetup: ((RemoteSetup) -> Void)?
     /// Vazgeçilen kurulumların, silinene kadar listede gösterilmeyen bağlantıları.
@@ -1099,6 +1104,9 @@ final class AppModel {
                     records[id] = record
                     markWaiting(id, wait)
                     continue
+                } else if isBlockedByMacOS(record, message: transfer.errorMessage) {
+                    // macOS'un gizlilik koruması klasöre yazdırmadı (madde 447): genel yazma hatası değil.
+                    record.note = .blockedByMacOS
                 }
             }
             // Ad denetimi bekleyen torrent hazırlık klasöründedir: oradaki veri silinip hedefte yeniden doğrulanır, bitmiş sayılmaz.
@@ -1159,6 +1167,12 @@ final class AppModel {
         remove(chosen, trashData: false)
         showToast(chosen.count == 1 ? settings.t(.toastSeedingFinishedRemoved, OpenSafety.visibleName(first.name))
                   : settings.t(.toastSeedingFinishedRemovedMany, chosen.count), systemImage: "checkmark.circle")
+    }
+
+    /// Kayıttan kalkan not (madde 447) görünen satırdan da kalkar: bir sonraki yenilemeyi beklemez.
+    func clearVisibleNote(_ note: TransferNote, of id: TransferID) {
+        guard let index = transfers.firstIndex(where: { $0.id == id }), transfers[index].noteKey == note else { return }
+        transfers[index].noteKey = nil
     }
 
     func rebuildTransfers(live: [TransferID: Transfer] = [:]) {
@@ -1266,6 +1280,12 @@ final class AppModel {
         recordHistory(record, result: .failed, failure: TransferHistory.failure(of: record, problem: diskProblem))
         // Yeniden Dene (madde 68) yalnızca satırın da Yeniden Dene gösterdiği aktarımlarda; tıklanınca yeniden denetlenir.
         let retryable = record.status == .failed && Self.canResume(record.transfer)
+        // macOS klasöre yazdırmadı (madde 447): bildirim bunu söyler, Gizlilik ayarlarını açar ve Yeniden Dene sunar.
+        if record.note == .blockedByMacOS, retryable {
+            notify(title: settings.t(.notifyFailedTitle), body: OpenSafety.visibleName(record.name) + "\n" + settings.note(.blockedByMacOS),
+                   id: record.id, category: NotificationActions.blockedCategory)
+            return
+        }
         notify(title: settings.t(.notifyFailedTitle), body: OpenSafety.visibleName(record.name), id: record.id,
                category: retryable ? NotificationActions.failedCategory : nil)
     }
@@ -1367,7 +1387,11 @@ final class AppModel {
                     } else {
                         records[id]?.status = .failed
                         records[id]?.errorMessage = status.error
-                        if again { records[id]?.note = .noSpaceDespiteFreeSpace }
+                        if again {
+                            records[id]?.note = .noSpaceDespiteFreeSpace
+                        } else if let current = records[id], isBlockedByMacOS(current, message: status.error) {
+                            records[id]?.note = .blockedByMacOS
+                        }
                         if let updated = records[id] { notifyFailure(updated) }
                     }
                 }
@@ -1793,7 +1817,8 @@ final class AppModel {
         switch transfer.status {
         case .paused: true
         // Yer bildiren birimde yine "yer yok" (madde 137): yer açılınca yeniden denenebilir.
-        case .failed: transfer.engine != .transmission || transfer.noteKey == nil || transfer.noteKey == .noSpaceDespiteFreeSpace
+        // macOS klasöre yazdırmadı (madde 447): izin verilince yeniden denenir.
+        case .failed: transfer.engine != .transmission || [nil, .noSpaceDespiteFreeSpace, .blockedByMacOS].contains(transfer.noteKey)
         case .completed: transfer.engine == .transmission
         default: false
         }

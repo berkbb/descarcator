@@ -811,6 +811,7 @@ final class AppSettings {
         case .checksumMismatch: t(.noteChecksumMismatch)
         case .noSpaceDespiteFreeSpace: t(.noteNoSpaceDespiteFreeSpace)
         case .tooLargeForFat: t(.noteTooLargeForFat)
+        case .blockedByMacOS: t(.noteBlockedByMacOS)
         }
     }
 

@@ -118,6 +118,9 @@
 "noteStalled" = "Stalled: no data for a while, not holding a queue slot";
 "notePausedWhileWaitingForDisk" = "Paused while waiting for its disk; resuming checks the disk again.";
 "noteNoSpaceDespiteFreeSpace" = "Writing failed again for lack of space right after the disk reported enough free space (a quota or a limit of the volume?). Free up space, then retry.";
+"noteBlockedByMacOS" = "macOS blocked access to this folder.";
+"blockedByMacOSHelp" = "Allow Descarcator for this place in System Settings › Privacy & Security › Files and Folders, then retry.";
+"openPrivacySettings" = "Open Privacy Settings";
 "noteChecksumMismatch" = "The file does not match its checksum. It was left where it is, quarantined and not opened; Retry moves it to the Trash and downloads it again.";
 "noteTooLargeForFat" = "Larger than 4 GiB and does not fit on the FAT32 disk of this folder. Download it to a folder on another disk.";
 "detailNoSelection" = "Select a transfer to see its details.";
