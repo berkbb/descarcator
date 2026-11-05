@@ -369,6 +369,8 @@
 "toastTooLargeForFat" = "„%@” are peste 4 GiB și nu încape pe discul FAT32; nu a fost adăugat";
 "toastTooLargeForFatMany" = "Fișiere neadăugate deoarece au peste 4 GiB, iar discul este FAT32: %ld";
 "addLinksFatNote" = "Acest dosar este pe un disc FAT32: fișierele de peste 4 GiB nu pot fi salvate acolo, iar o astfel de descărcare se oprește când i se știe mărimea.";
+"diskUnencryptedNote" = "Acest disc nu este criptat; oricine are discul poate citi fișierele. Criptați-l în Finder: clic dreapta › Criptează…";
+"diskUnencryptedNoteNotMac" = "Acest disc nu este criptat; oricine are discul poate citi fișierele. Finder poate cripta doar discuri formatate pentru Mac (APFS sau Mac OS Extended).";
 "addTorrentTooLargeOne" = "Acest fișier are peste 4 GiB și nu încape pe discul FAT32 al acestui dosar. Alegeți un dosar de pe alt disc.";
 "addTorrentTooLargeSome" = "Fișiere care nu vor fi descărcate deoarece au peste 4 GiB (disc FAT32): %ld";
 "toastTooLargeDeselected" = "„%@” are peste 4 GiB și nu încape pe discul FAT32; nu va fi descărcat";
@@ -630,6 +632,12 @@
 "settingsPortCheckButton" = "Verifică portul";
 "settingsPortOpen" = "%ld este deschis";
 "settingsPortClosed" = "%ld este închis";
+"settingsFirewallBlocksApp" = "Firewallul macOS blochează conexiunile de intrare pentru Transmission.";
+"settingsFirewallBlocksAll" = "Firewallul macOS blochează toate conexiunile de intrare (Configurări sistem › Rețea › Firewall › Opțiuni).";
+"settingsFirewallUnknown" = "Este posibil ca firewallul macOS să rețină conexiunile de intrare pentru Transmission.";
+"settingsFirewallCopyCommand" = "Copiază comanda";
+"settingsFirewallCopyHelp" = "Copiază această comandă Terminal, care cere o parolă de administrator. Descarcator nu schimbă nimic singur: %@";
+"toastFirewallCommandCopied" = "Comanda a fost copiată. Lipiți-o în Terminal; va cere o parolă de administrator.";
 "settingsPortCheckFailed" = "Nu s-a putut verifica";
 "settingsPortForwarding" = "Deschide automat portul în router (UPnP / NAT-PMP)";
 "settingsDHT" = "Găsește parteneri prin DHT";

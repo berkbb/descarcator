@@ -62,19 +62,27 @@ struct SyncPairSheet: View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 10) {
             GridRow {
                 label(.syncLocalFolder)
-                HStack {
-                    Text(draft.localPath.isEmpty ? settings.t(.syncNoLocalFolder) : OpenSafety.visibleName(draft.localPath))
-                        .foregroundStyle(draft.localPath.isEmpty ? .tertiary : .primary)
-                        .lineLimit(1)
-                        .truncationMode(.head)
-                        .help(OpenSafety.visibleName(draft.localPath))
-                    Spacer(minLength: 4)
-                    Button(settings.t(.buttonChoose)) {
-                        if let url = Self.chooseFolder(settings: settings, current: draft.localPath) {
-                            model.updateSyncDraft { $0.localPath = url.path }
+                let diskNote = model.diskEncryptionNote(for: draft.localPath)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(draft.localPath.isEmpty ? settings.t(.syncNoLocalFolder) : OpenSafety.visibleName(draft.localPath))
+                            .foregroundStyle(draft.localPath.isEmpty ? .tertiary : .primary)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                            .help(OpenSafety.visibleName(draft.localPath))
+                        Spacer(minLength: 4)
+                        Button(settings.t(.buttonChoose)) {
+                            if let url = Self.chooseFolder(settings: settings, current: draft.localPath) {
+                                model.updateSyncDraft { $0.localPath = url.path }
+                            }
                         }
+                        .accessibilityIdentifier("descarcator.sync.chooseLocal")
                     }
-                    .accessibilityIdentifier("descarcator.sync.chooseLocal")
+                    // Madde 453: klasörün diski ana aktörün dışında okunur.
+                    .task(id: draft.localPath) { await model.refreshDiskEncryption(for: draft.localPath) }
+                    if diskNote != .none {
+                        DiskEncryptionNoteView(note: diskNote, settings: settings, identifier: "descarcator.sync.diskEncryption")
+                    }
                 }
             }
             GridRow {

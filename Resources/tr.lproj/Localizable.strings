@@ -369,6 +369,8 @@
 "toastTooLargeForFat" = "“%@” 4 GiB'tan büyük ve FAT32 diskine sığmaz; eklenmedi";
 "toastTooLargeForFatMany" = "4 GiB'tan büyük oldukları için FAT32 diskine eklenmeyen dosya: %ld";
 "addLinksFatNote" = "Bu klasör bir FAT32 diskinde: 4 GiB'tan büyük dosyalar oraya kaydedilemez, böyle bir indirme boyutu bilinince durdurulur.";
+"diskUnencryptedNote" = "Bu disk şifreli değil; diski eline geçiren herkes dosyaları okuyabilir. Finder'da şifreleyin: sağ tıklayın › Şifrele…";
+"diskUnencryptedNoteNotMac" = "Bu disk şifreli değil; diski eline geçiren herkes dosyaları okuyabilir. Finder yalnızca Mac biçimli diskleri (APFS ya da Mac OS Genişletilmiş) şifreleyebilir.";
 "addTorrentTooLargeOne" = "Bu dosya 4 GiB'tan büyük ve bu klasörün FAT32 diskine sığmaz. Başka bir diskte bir klasör seçin.";
 "addTorrentTooLargeSome" = "4 GiB'tan büyük oldukları için indirilmeyecek dosya (FAT32 diski): %ld";
 "toastTooLargeDeselected" = "“%@” 4 GiB'tan büyük ve FAT32 diskine sığmaz; indirilmeyecek";
@@ -630,6 +632,12 @@
 "settingsPortCheckButton" = "Kapıyı Sına";
 "settingsPortOpen" = "%ld açık";
 "settingsPortClosed" = "%ld kapalı";
+"settingsFirewallBlocksApp" = "macOS güvenlik duvarı Transmission'a gelen bağlantıları engelliyor.";
+"settingsFirewallBlocksAll" = "macOS güvenlik duvarı gelen tüm bağlantıları engelliyor (Sistem Ayarları › Ağ › Güvenlik Duvarı › Seçenekler).";
+"settingsFirewallUnknown" = "macOS güvenlik duvarı Transmission'a gelen bağlantıları engelliyor olabilir.";
+"settingsFirewallCopyCommand" = "Komutu Kopyala";
+"settingsFirewallCopyHelp" = "Bu Terminal komutunu kopyalar; komut yönetici parolası ister. Descarcator kendisi hiçbir şeyi değiştirmez: %@";
+"toastFirewallCommandCopied" = "Komut kopyalandı. Terminal'e yapıştırın; yönetici parolası ister.";
 "settingsPortCheckFailed" = "Sınanamadı";
 "settingsPortForwarding" = "Yönlendiricide kapıyı otomatik aç (UPnP / NAT-PMP)";
 "settingsDHT" = "DHT ile eş bul";

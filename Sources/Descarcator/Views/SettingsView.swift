@@ -168,6 +168,12 @@ struct TransferSettings: View {
                         }
                     }
                 }
+                // Madde 453: disk ana aktörün dışında okunur.
+                .task(id: settings.downloadDirectory.path) { await model.refreshDiskEncryption(for: settings.downloadDirectory.path) }
+                let diskNote = model.diskEncryptionNote(for: settings.downloadDirectory.path)
+                if diskNote != .none {
+                    DiskEncryptionNoteView(note: diskNote, settings: settings, identifier: "descarcator.settings.diskEncryption")
+                }
             }
             FolderRulesSection(model: model, settings: settings)
             Section {
@@ -451,6 +457,9 @@ struct PortCheckRow: View {
             Text(settings.t(.settingsPortCheck))
             Text(settings.t(.settingsPortCheckNote))
         }
+        if case .closed = model.portCheck, let cause = model.portFirewallCause, cause != .none {
+            FirewallCauseRow(model: model, settings: settings, cause: cause)
+        }
     }
 
     @ViewBuilder
@@ -473,6 +482,57 @@ struct PortCheckRow: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .help(message)
+        }
+    }
+}
+
+/// Şifrelenmemiş çıkarılabilir disk notu (madde 453): klasör satırının altında gri, kısa; yalnızca bilgi verir. Disk,
+/// satırın `.task(id:)`'si ile okunur (`AppModel.refreshDiskEncryption`).
+struct DiskEncryptionNoteView: View {
+    let note: AppModel.DiskEncryptionNote
+    let settings: AppSettings
+    let identifier: String
+
+    var body: some View {
+        let text = note == .notMacFormatted ? settings.t(.diskUnencryptedNoteNotMac) : settings.t(.diskUnencryptedNote)
+        Label(text, systemImage: "lock.open")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(3)
+            .fixedSize(horizontal: false, vertical: true)
+            .help(text)
+            .accessibilityIdentifier(identifier)
+    }
+}
+
+/// Kapalı kapının macOS güvenlik duvarıyla ilgili nedeni (madde 452). "Komutu Kopyala" engeli kaldıran tek satırlık
+/// `sudo … --unblockapp` komutunu panoya yazar; uygulama yetki istemez, hiçbir ayarı değiştirmez. "Tüm gelen bağlantıları
+/// engelle" açıkken uygulama izni işe yaramaz: komut gösterilmez, yalnızca Sistem Ayarları'ndaki yer söylenir.
+struct FirewallCauseRow: View {
+    let model: AppModel
+    let settings: AppSettings
+    let cause: ApplicationFirewall.Cause
+
+    var body: some View {
+        let text = switch cause {
+        case .blocksApp: settings.t(.settingsFirewallBlocksApp)
+        case .blocksAll: settings.t(.settingsFirewallBlocksAll)
+        case .none, .unknown: settings.t(.settingsFirewallUnknown)
+        }
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Label(text, systemImage: "shield.lefthalf.filled")
+                .font(.caption)
+                .foregroundStyle(cause == .unknown ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("descarcator.settings.firewallCause")
+            if cause != .blocksAll, let command = model.firewallUnblockCommand {
+                Button(settings.t(.settingsFirewallCopyCommand)) { model.copyFirewallCommand() }
+                    .controlSize(.small)
+                    .help(settings.t(.settingsFirewallCopyHelp, command))
+                    .accessibilityIdentifier("descarcator.settings.firewallCopy")
+            }
         }
     }
 }

@@ -72,6 +72,7 @@ extension AppModel {
             return
         }
         portCheck = .checking
+        portFirewallCause = nil
         do {
             let port = try await client.peerPort() ?? activePeerPort ?? settings.peerPort
             activePeerPort = port
@@ -79,5 +80,7 @@ extension AppModel {
         } catch {
             portCheck = .failed(settings.engineError(error))
         }
+        // Madde 452: kapalı kapıda macOS güvenlik duvarının durumu okunur (yalnızca okuma sorguları).
+        if case .closed(let port) = portCheck { await readPortFirewallCause(port: port) }
     }
 }

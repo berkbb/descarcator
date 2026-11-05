@@ -369,6 +369,8 @@
 "toastTooLargeForFat" = "“%@” is larger than 4 GiB and does not fit on the FAT32 disk; it was not added";
 "toastTooLargeForFatMany" = "Files not added because they are larger than 4 GiB and the disk is FAT32: %ld";
 "addLinksFatNote" = "This folder is on a FAT32 disk: files larger than 4 GiB cannot be saved there, and such a download is stopped once its size is known.";
+"diskUnencryptedNote" = "This disk is not encrypted; anyone with the disk can read the files. Encrypt it in Finder: right-click › Encrypt…";
+"diskUnencryptedNoteNotMac" = "This disk is not encrypted; anyone with the disk can read the files. Finder can encrypt only Mac-formatted disks (APFS or Mac OS Extended).";
 "addTorrentTooLargeOne" = "This file is larger than 4 GiB and does not fit on the FAT32 disk of this folder. Choose a folder on another disk.";
 "addTorrentTooLargeSome" = "Files that will not be downloaded because they are larger than 4 GiB (FAT32 disk): %ld";
 "toastTooLargeDeselected" = "“%@” is larger than 4 GiB and does not fit on the FAT32 disk; it will not be downloaded";
@@ -630,6 +632,12 @@
 "settingsPortCheckButton" = "Check Port";
 "settingsPortOpen" = "%ld is open";
 "settingsPortClosed" = "%ld is closed";
+"settingsFirewallBlocksApp" = "The macOS firewall blocks incoming connections for Transmission.";
+"settingsFirewallBlocksAll" = "The macOS firewall blocks all incoming connections (System Settings › Network › Firewall › Options).";
+"settingsFirewallUnknown" = "The macOS firewall may be holding back incoming connections for Transmission.";
+"settingsFirewallCopyCommand" = "Copy Command";
+"settingsFirewallCopyHelp" = "Copies this Terminal command, which asks for an administrator password. Descarcator changes nothing itself: %@";
+"toastFirewallCommandCopied" = "Command copied. Paste it into Terminal; it asks for an administrator password.";
 "settingsPortCheckFailed" = "Couldn't check";
 "settingsPortForwarding" = "Open the port on the router automatically (UPnP / NAT-PMP)";
 "settingsDHT" = "Find peers with DHT";

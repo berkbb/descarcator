@@ -36,6 +36,8 @@ struct AddLinksSheet: View {
 
     /// FAT32 notunun (madde 82; en çok iki satır ve boşluğu) yüksekliği: gösterildiğinde metin alanı ve liste o kadar kısalır.
     static let fatNoteHeight: CGFloat = 46
+    /// Şifrelenmemiş disk notunun (madde 453; en çok iki satır ve boşluğu) yüksekliği.
+    static let diskNoteHeight: CGFloat = 46
 
     /// Küçük ekranlarda önce metin alanı, sonra liste kısalır (en az 130 ve 50 nk).
     private func heights(extraChrome: CGFloat) -> (editor: CGFloat, list: CGFloat) {
@@ -65,7 +67,8 @@ struct AddLinksSheet: View {
         let checksumOutcome = ChecksumInput.evaluate(checksum, links: supported)
         let plan = model.folderRulePlan(for: supported, directory: directory, followsRules: followsRules)
         let onFat = model.destinationFileSystem(of: plan.folder) == .fat
-        let heights = heights(extraChrome: onFat ? Self.fatNoteHeight : 0)
+        let diskNote = model.diskEncryptionNote(for: plan.folder.path)
+        let heights = heights(extraChrome: (onFat ? Self.fatNoteHeight : 0) + (diskNote != .none ? Self.diskNoteHeight : 0))
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "link.badge.plus")
@@ -144,6 +147,8 @@ struct AddLinksSheet: View {
                 }
             }
             .font(.callout)
+            // Madde 453: klasörün diski ana aktörün dışında okunur.
+            .task(id: plan.folder.path) { await model.refreshDiskEncryption(for: plan.folder.path) }
 
             // FAT32 hedefi (madde 82): bağlantının boyutu eklemeden önce bilinmez; sınır eklemeden önce söylenir.
             if onFat {
@@ -154,6 +159,9 @@ struct AddLinksSheet: View {
                     .lineLimit(2)
                     .help(note)
                     .accessibilityIdentifier("descarcator.addLinks.fatNote")
+            }
+            if diskNote != .none {
+                DiskEncryptionNoteView(note: diskNote, settings: settings, identifier: "descarcator.addLinks.diskEncryption")
             }
 
             checksumField(checksumOutcome)

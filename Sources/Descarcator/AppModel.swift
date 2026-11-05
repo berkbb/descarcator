@@ -415,6 +415,17 @@ final class AppModel {
         guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return .unknown }
         return await GatekeeperStatus.read()
     }
+    /// Kapalı eş kapısının güvenlik duvarıyla ilgili nedeni (madde 452; `AppModel+Firewall.swift`); nil: okunmadı.
+    var portFirewallCause: ApplicationFirewall.Cause?
+    /// `socketfilterfw`'nin okuma sorguları (testler sahtesini verir). Uygulama paketinin dışında hiçbir şey çalıştırmaz.
+    @ObservationIgnored var readFirewall: @MainActor (URL) async -> ApplicationFirewall.Snapshot = { daemon in
+        guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return .unknown }
+        return await ApplicationFirewall.read(app: daemon)
+    }
+    /// Klasörlerin şifrelenmemiş çıkarılabilir diskte olup olmadığı (madde 453; `AppModel+DiskEncryption.swift`).
+    var unencryptedDiskNotes: [String: AppModel.DiskEncryptionNote] = [:]
+    /// Klasörün diskini okuyan (testler sahtesini verir; gerçeği yalnızca kaynak değerlerini okur).
+    @ObservationIgnored var readVolumeEncryption: @MainActor (String) async -> VolumeEncryption? = { await VolumeEncryption.read(folder: $0) }
     /// Arşiv uygulamasını bulan Launch Services aramaları (madde 70; testler sahtesini verir).
     @ObservationIgnored var archiveLookup: any ArchiveAppLookup = WorkspaceArchiveLookup() { didSet { archiveAppCache = [:] } }
     /// Arşivleri verilen uygulamayla açar (testler uygulama açmadan kaydeder; gerçek açma yalnızca uygulama paketinde).

@@ -22,6 +22,8 @@ struct AddTorrentSheet: View {
     static let listHeight: CGFloat = 300
     /// Ad çakışması bölümü için ayrılan ek yükseklik; o varken dosya listesi daha kısa olabilir.
     static let conflictHeight: CGFloat = 150
+    /// Şifrelenmemiş disk notu (madde 453) için ayrılan ek yükseklik.
+    static let diskNoteHeight: CGFloat = 40
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -166,6 +168,18 @@ struct AddTorrentSheet: View {
     }
 
     private func destination(_ item: PendingTorrent) -> some View {
+        let diskNote = model.diskEncryptionNote(for: item.destination.path)
+        return VStack(alignment: .leading, spacing: 6) {
+            destinationRow(item)
+                // Madde 453: klasörün diski ana aktörün dışında okunur.
+                .task(id: item.destination.path) { await model.refreshDiskEncryption(for: item.destination.path) }
+            if diskNote != .none {
+                DiskEncryptionNoteView(note: diskNote, settings: settings, identifier: "descarcator.addTorrent.diskEncryption")
+            }
+        }
+    }
+
+    private func destinationRow(_ item: PendingTorrent) -> some View {
         HStack {
             Text(settings.t(.addLinksDestination))
                 .foregroundStyle(.secondary)
@@ -205,7 +219,8 @@ struct AddTorrentSheet: View {
     private func files(_ item: PendingTorrent) -> some View {
         let conflict = item.conflict != nil
         let height = min(Self.listHeight, SheetHeight.limit(screenHeight: screenHeight,
-                                                            chrome: Self.chromeHeight + (conflict ? Self.conflictHeight : 0),
+                                                            chrome: Self.chromeHeight + (conflict ? Self.conflictHeight : 0)
+                                                                + (model.diskEncryptionNote(for: item.destination.path) != .none ? Self.diskNoteHeight : 0),
                                                             minimum: conflict ? 60 : 120))
         let chosen = item.wanted.filter { $0 }.count
         return VStack(alignment: .leading, spacing: 8) {
