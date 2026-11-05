@@ -85,11 +85,15 @@ public struct TransferHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     public var dataTrashed: Bool
     /// Aktarım listeden kaldırıldı (bitmiş ya da hatalı olarak).
     public var removedAt: Date?
+    /// Çöp Sepeti'ne taşınan öğelerin geldiği ve Çöp Sepeti'nde düştüğü yollar (madde 454, Geri Koy). Eski kayıtlarda,
+    /// Çöp Sepeti'siz sonuçlarda ve geri konunca nil.
+    public var trashedItems: [TrashedItem]?
 
     public init(id: UUID = UUID(), transferID: String, name: String, kind: HistoryKind, direction: TransferDirection = .download,
                 result: HistoryResult, failure: HistoryFailure? = nil, totalBytes: Int64? = nil, completedBytes: Int64 = 0,
                 startedAt: Date, endedAt: Date, activeSeconds: Double? = nil, host: String? = nil, folder: String? = nil,
-                path: String? = nil, dataTrashed: Bool = false, removedAt: Date? = nil, volume: DiskVolume? = nil) {
+                path: String? = nil, dataTrashed: Bool = false, removedAt: Date? = nil, volume: DiskVolume? = nil,
+                trashedItems: [TrashedItem]? = nil) {
         self.id = id
         self.transferID = transferID
         self.name = name
@@ -108,6 +112,7 @@ public struct TransferHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         self.dataTrashed = dataTrashed
         self.removedAt = removedAt
         self.volume = volume
+        self.trashedItems = trashedItems
     }
 
     /// Kayıttan (aktarımın bittiği, hata verdiği, durdurulduğu ya da kaldırıldığı an).
@@ -124,7 +129,7 @@ public struct TransferHistoryEntry: Codable, Equatable, Identifiable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, transferID, name, kind, direction, result, failure, totalBytes, completedBytes, startedAt, endedAt, activeSeconds
-        case host, folder, path, dataTrashed, removedAt, volume
+        case host, folder, path, dataTrashed, removedAt, volume, trashedItems
     }
 
     /// Eksik ve bilinmeyen değerler varsayılanlarla okunur; yalnızca bitiş zamanı olmayan kayıt okunamaz sayılır.
@@ -148,6 +153,8 @@ public struct TransferHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         dataTrashed = (try? container.decodeIfPresent(Bool.self, forKey: .dataTrashed)) ?? false
         removedAt = (try? container.decodeIfPresent(Date.self, forKey: .removedAt)) ?? nil
         volume = (try? container.decodeIfPresent(DiskVolume.self, forKey: .volume)) ?? nil
+        let trashed = ((try? container.decodeIfPresent([TrashedItem].self, forKey: .trashedItems)) ?? nil)?.filter(\.isValid)
+        trashedItems = trashed?.isEmpty == false ? trashed : nil
     }
 
     /// Süre: uygulamanın ölçtüğü veri taşıma süresi; bilinmiyorsa eklenmeden bitişe kadar geçen zaman.

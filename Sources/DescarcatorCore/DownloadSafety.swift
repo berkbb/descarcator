@@ -171,6 +171,24 @@ public enum DownloadTrash {
         return moved
     }
 
+    /// `moveToTrash` gibi; her öğenin Çöp Sepeti'nde düştüğü yolu da verir (madde 454, Geri Koy).
+    /// - Parameter trash: Öğeyi Çöp Sepeti'ne taşır ve düştüğü yolu verir (nil: bilinmiyor; o öğe geri konamaz).
+    /// - Returns: Düştüğü yol bilinen taşınmış öğeler.
+    @discardableResult
+    public static func moveToTrashRecording(_ item: URL, engine: EngineKind, inside directory: URL,
+                                            trash: (URL) throws -> URL?) throws -> [TrashedItem] {
+        try check(item, inside: directory)
+        var moved: [TrashedItem] = []
+        for candidate in candidates(for: item, engine: engine) {
+            var info = stat()
+            guard lstat(candidate.path, &info) == 0 else { continue }
+            if let landed = try trash(candidate) {
+                moved.append(TrashedItem(original: candidate.path, trashed: landed.path, inode: TrashPutBack.inode(of: landed.path)))
+            }
+        }
+        return moved
+    }
+
     static func resolved(_ url: URL) -> URL {
         guard let real = realpath(url.path, nil) else { return url.standardizedFileURL }
         defer { free(real) }

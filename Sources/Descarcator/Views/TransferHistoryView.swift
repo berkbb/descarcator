@@ -32,8 +32,9 @@ enum TransferHistoryFilter: String, CaseIterable, Identifiable {
 }
 
 /// Pencere › Aktarım Geçmişi (madde 72): biten, hata veren, durdurulan ve bitmeden kaldırılan aktarımlar; sıralanan
-/// sütunlar, ad ve sunucu araması, sonuç süzgeci, Finder'da Göster, Geçmişten Kaldır ve Geçmişi Temizle… (yalnızca
-/// kayıtlar; dosyalara hiç dokunulmaz). Satırlar ucuzdur: biçimlendirme dışında iş yapmaz, dosyaya yalnızca düğmeyle bakılır.
+/// sütunlar, ad ve sunucu araması, sonuç süzgeci, Finder'da Göster, Geri Koy (madde 454: Descarcator'ın Çöp Sepeti'ne
+/// taşıdığı veri), Geçmişten Kaldır ve Geçmişi Temizle… (yalnızca kayıtlar; dosyalara hiç dokunulmaz). Satırlar ucuzdur:
+/// biçimlendirme dışında iş yapmaz; dosyaya yalnızca düğmeyle, seçim değişince ve bağlam menüsü açılınca bakılır.
 struct TransferHistoryView: View {
     @Environment(AppSettings.self) private var settings
     let model: AppModel
@@ -42,14 +43,19 @@ struct TransferHistoryView: View {
     @State private var searchText: String
     @State private var filter: TransferHistoryFilter
     @State private var confirmsClear = false
-    /// Finder'da Göster'in sonucu (taşınmış ya da silinmiş öğe).
+    /// Finder'da Göster'in (taşınmış ya da silinmiş öğe) ve Geri Koy'un sonucu.
     @State private var notice: String?
+    /// Alt satırdaki sonuç bir uyarı mı (turuncu); Geri Koy başarılıysa ikincil renkte.
+    @State private var noticeIsWarning = true
+    /// Seçili kayıtlardan öğeleri hâlâ Çöp Sepeti'nde olanlar (seçim değişince ve Geri Koy'dan sonra bakılır).
+    @State private var restorable: Set<TransferHistoryEntry.ID> = []
 
-    /// - Parameters: Başlangıçtaki arama ve süzgeç (düzen testleri).
-    init(model: AppModel, searchText: String = "", filter: TransferHistoryFilter = .all) {
+    /// - Parameters: Başlangıçtaki arama, süzgeç ve seçim (düzen testleri).
+    init(model: AppModel, searchText: String = "", filter: TransferHistoryFilter = .all, selection: Set<TransferHistoryEntry.ID> = []) {
         self.model = model
         _searchText = State(initialValue: searchText)
         _filter = State(initialValue: filter)
+        _selection = State(initialValue: selection)
     }
 
     static let minWidth: CGFloat = 640
@@ -83,6 +89,8 @@ struct TransferHistoryView: View {
                     .accessibilityIdentifier("descarcator.history.search")
                 iconButton(.transferHistoryShowInFinder, systemImage: "folder", id: "showInFinder") { reveal(selected) }
                     .disabled(!selected.contains { $0.path != nil })
+                iconButton(.transferHistoryPutBack, systemImage: "arrow.uturn.backward", id: "putBack") { putBack(selected) }
+                    .disabled(!selected.contains { restorable.contains($0.id) })
                 iconButton(.transferHistoryRemoveEntry, systemImage: "minus.circle", id: "remove") { remove(selected.map(\.id)) }
                     .disabled(selected.isEmpty)
                 iconButton(.transferHistoryClear, systemImage: "trash", id: "clear") { confirmsClear = true }
@@ -102,7 +110,7 @@ struct TransferHistoryView: View {
                                                 model.historyCapacity)
                 Text(note)
                     .font(.caption)
-                    .foregroundStyle(notice == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+                    .foregroundStyle(notice != nil && noticeIsWarning ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
                     .lineLimit(2)
                     .help(note)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -112,7 +120,10 @@ struct TransferHistoryView: View {
         }
         .navigationSubtitle(settings.t(.transferHistoryEntryCount, visible.count, entries.count))
         .accessibilityIdentifier("descarcator.history")
-        .onChange(of: selection) { notice = nil }
+        .onChange(of: selection, initial: true) {
+            notice = nil
+            refreshRestorable()
+        }
         .alert(settings.t(.transferHistoryClearTitle), isPresented: $confirmsClear) {
             Button(settings.t(.transferHistoryClearButton), role: .destructive) {
                 selection = []
@@ -200,6 +211,10 @@ struct TransferHistoryView: View {
             let chosen = model.transferHistory.filter { ids.contains($0.id) }
             Button(settings.t(.transferHistoryShowInFinder)) { reveal(chosen) }
                 .disabled(!chosen.contains { $0.path != nil })
+            // Geri Koy yalnızca öğeleri hâlâ Çöp Sepeti'ndeki yerinde olan kayıtlarda görünür (madde 454).
+            if chosen.contains(where: model.canPutBack) {
+                Button(settings.t(.transferHistoryPutBack)) { putBack(chosen) }
+            }
             Button(settings.t(.transferHistoryRemoveEntry)) { remove(chosen.map(\.id)) }
         }
         .overlay {
@@ -239,6 +254,7 @@ struct TransferHistoryView: View {
         if let failure = entry.failure { lines.append(settings.t(failure.titleKey)) }
         if let removed = entry.removedAt, entry.result != .removed { lines.append(settings.t(.transferHistoryRemovedOn, settings.date(removed))) }
         if entry.dataTrashed { lines.append(settings.t(.transferHistoryDataTrashed)) }
+        if entry.trashedItems != nil { lines.append(settings.t(.transferHistoryPutBackHelp)) }
         return lines.joined(separator: "\n")
     }
 
@@ -246,6 +262,7 @@ struct TransferHistoryView: View {
     private func reveal(_ chosen: [TransferHistoryEntry]) {
         let withPath = chosen.filter { $0.path != nil }
         let missing = withPath.filter { !model.revealTransferHistoryEntry($0) }
+        noticeIsWarning = true
         if missing.isEmpty {
             notice = nil
         } else if missing.count == 1, let entry = missing.first {
@@ -253,6 +270,18 @@ struct TransferHistoryView: View {
         } else {
             notice = settings.t(.toastItemsMissing, missing.count)
         }
+    }
+
+    /// Geri Koy (madde 454): sonuç alttaki satırda; öğeleri Çöp Sepeti'nde olmayan kayıtlar da söylenir.
+    private func putBack(_ chosen: [TransferHistoryEntry]) {
+        let result = model.putBackTransferHistoryEntries(Set(chosen.map(\.id)))
+        notice = result.message
+        noticeIsWarning = !result.succeeded
+        refreshRestorable()
+    }
+
+    private func refreshRestorable() {
+        restorable = Set(model.transferHistory.filter { selection.contains($0.id) && model.canPutBack($0) }.map(\.id))
     }
 
     private func remove(_ ids: [TransferHistoryEntry.ID]) {

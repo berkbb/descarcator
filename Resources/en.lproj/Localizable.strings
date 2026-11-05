@@ -309,6 +309,14 @@
 "removeTrashMessage" = "Downloaded and partial files are moved to the Trash, never deleted permanently. For uploads, the files on this Mac are not touched.";
 "removeTrashButton" = "Move to Trash";
 "toastTrashFailed" = "Items that could not be moved to the Trash: %ld";
+"toastMovedToTrashOne" = "“%@” was moved to the Trash";
+"toastMovedToTrashMany" = "Transfers whose data was moved to the Trash: %ld";
+"toastUndo" = "Undo";
+"toastPutBackOne" = "“%@” was put back";
+"toastPutBackMany" = "Items put back: %ld";
+"toastPutBackRenamed" = "“%1$@” was already there; it was put back as “%2$@”";
+"toastPutBackFailed" = "Items that could not be put back: %ld (their folder is gone or its disk is not connected)";
+"toastPutBackMissing" = "Items no longer in the Trash: %ld";
 "browserName" = "Name";
 "browserSize" = "Size";
 "browserModified" = "Modified";
@@ -1355,6 +1363,8 @@
 "transferHistoryOffNote" = "History is off: new transfers are not recorded. Existing entries can still be viewed and cleared.";
 "transferHistoryRemovedOn" = "Removed from the list: %@";
 "transferHistoryDataTrashed" = "Its data was moved to the Trash";
+"transferHistoryPutBack" = "Put Back";
+"transferHistoryPutBackHelp" = "While it is still in the Trash, Put Back returns its data to its folder";
 "transferHistoryStartedOn" = "Added: %@";
 "transferHistoryFailureChecksum" = "Did not match its checksum";
 "transferHistoryFailureDiskFull" = "The disk was full";

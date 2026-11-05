@@ -149,7 +149,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case addLinksChecksumNeedsOneLink, linkMagnet, linkTorrentURL, linkTorrentFile, linkMetalink, linkWeb
     case linkUnsupported
     // Kaldırma
-    case removeTrashTitle, removeTrashMessage, removeTrashButton, toastTrashFailed
+    case removeTrashTitle, removeTrashMessage, removeTrashButton, toastTrashFailed, toastMovedToTrashOne
+    case toastMovedToTrashMany, toastUndo, toastPutBackOne, toastPutBackMany, toastPutBackRenamed, toastPutBackFailed
+    case toastPutBackMissing
     // Uzak dosyalar
     case browserName, browserSize, browserModified, browserDownload, browserUpload, browserUploadHelp
     case browserNewFolder, browserNewFolderTitle, browserNewFolderPlaceholder, browserNewFolderCreate, browserNewFile
@@ -405,11 +407,11 @@ public enum LKey: String, CaseIterable, Sendable {
     case transferHistoryClearTitle, transferHistoryClearMessage, transferHistoryClearButton, transferHistoryEmptyTitle
     case transferHistoryEmptyMessage, transferHistoryNoMatchesTitle, transferHistoryNoMatchesMessage
     case transferHistoryEntryCount, transferHistoryKeep, transferHistoryNote, transferHistoryOffNote
-    case transferHistoryRemovedOn, transferHistoryDataTrashed, transferHistoryStartedOn
-    case transferHistoryFailureChecksum, transferHistoryFailureDiskFull, transferHistoryFailureDiskWrite
-    case transferHistoryFailureMissing, transferHistoryFailureEngine, transferHistoryKindLink
-    case transferHistoryKindTorrent, transferHistoryKindServer, transferHistoryKindSync, transferHistoryUpload
-    case transferHistoryFileSetAside
+    case transferHistoryRemovedOn, transferHistoryDataTrashed, transferHistoryPutBack, transferHistoryPutBackHelp
+    case transferHistoryStartedOn, transferHistoryFailureChecksum, transferHistoryFailureDiskFull
+    case transferHistoryFailureDiskWrite, transferHistoryFailureMissing, transferHistoryFailureEngine
+    case transferHistoryKindLink, transferHistoryKindTorrent, transferHistoryKindServer, transferHistoryKindSync
+    case transferHistoryUpload, transferHistoryFileSetAside
     // İndirme klasörü kuralları
     case settingsFolderRules, settingsFolderRulesEnabled, settingsFolderRulesEmpty, settingsFolderRulesAdd
     case settingsFolderRulesNote, folderRuleKindVideo, folderRuleKindAudio, folderRuleKindImage, folderRuleKindArchive

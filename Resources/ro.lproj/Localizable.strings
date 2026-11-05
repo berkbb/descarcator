@@ -309,6 +309,14 @@
 "removeTrashMessage" = "Fișierele descărcate și cele parțiale sunt mutate în Coș, nu sunt șterse definitiv. La încărcări, fișierele de pe acest Mac nu sunt atinse.";
 "removeTrashButton" = "Mută în Coș";
 "toastTrashFailed" = "Elemente care nu au putut fi mutate în Coș: %ld";
+"toastMovedToTrashOne" = "„%@” a fost mutat în Coș";
+"toastMovedToTrashMany" = "Transferuri ale căror date au fost mutate în Coș: %ld";
+"toastUndo" = "Anulează";
+"toastPutBackOne" = "„%@” a fost pus înapoi";
+"toastPutBackMany" = "Elemente puse înapoi: %ld";
+"toastPutBackRenamed" = "„%1$@” exista deja; a fost pus înapoi ca „%2$@”";
+"toastPutBackFailed" = "Elemente care nu au putut fi puse înapoi: %ld (dosarul lor lipsește sau discul nu este conectat)";
+"toastPutBackMissing" = "Elemente care nu mai sunt în Coș: %ld";
 "browserName" = "Nume";
 "browserSize" = "Dimensiune";
 "browserModified" = "Modificat";
@@ -1355,6 +1363,8 @@
 "transferHistoryOffNote" = "Istoricul este oprit: transferurile noi nu sunt înregistrate. Intrările existente pot fi în continuare vizualizate și golite.";
 "transferHistoryRemovedOn" = "Eliminat din listă: %@";
 "transferHistoryDataTrashed" = "Datele sale au fost mutate în Coș";
+"transferHistoryPutBack" = "Pune înapoi";
+"transferHistoryPutBackHelp" = "Cât timp sunt încă în Coș, Pune înapoi readuce datele în dosarul lor";
 "transferHistoryStartedOn" = "Adăugat: %@";
 "transferHistoryFailureChecksum" = "Nu a corespuns sumei de control";
 "transferHistoryFailureDiskFull" = "Discul era plin";

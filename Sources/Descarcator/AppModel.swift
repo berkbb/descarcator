@@ -41,6 +41,8 @@ struct Toast: Identifiable, Equatable {
     let message: String
     let systemImage: String
     var revealURL: URL?
+    /// Çöp Sepeti'ne az önce taşınan öğeler (madde 454): balon Geri Al düğmesi gösterir, düğme onları geri koyar.
+    var putBack: [TrashedItem] = []
 }
 
 struct AlertItem: Identifiable {
@@ -524,8 +526,21 @@ final class AppModel {
     @ObservationIgnored var editingRecheck: Set<UUID> = []
     /// Kopyayı düzenleyicide açar; ikinci değer seçilen uygulama (nil: varsayılan düzenleyici). Testler uygulama açmaz.
     @ObservationIgnored var openInEditor: (URL, URL?) -> Void = { EditorApps.open($0, with: $1) }
-    /// Öğeyi Çöp Sepeti'ne taşır (testler kullanıcının Çöp Sepeti'ne dokunmadan değiştirir).
-    @ObservationIgnored var moveToTrash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
+    /// Öğeyi Çöp Sepeti'ne taşır ve düştüğü yolu verir (madde 454, Geri Koy; nil: bilinmiyor). Testler kullanıcının Çöp
+    /// Sepeti'ne dokunmadan değiştirir: bunu ya da `moveToTrash`'i (o zaman yol bilinmez, Geri Koy sunulmaz).
+    @ObservationIgnored var trashItem: (URL) throws -> URL? = { url in
+        var landed: NSURL?
+        try FileManager.default.trashItem(at: url, resultingItemURL: &landed)
+        return landed as URL?
+    }
+    /// Öğeyi Çöp Sepeti'ne taşır: `trashItem` üzerinden (aynı ve tek seçenek; atanınca `trashItem`'ın yerine geçer).
+    var moveToTrash: (URL) throws -> Void {
+        get {
+            let trash = trashItem
+            return { _ = try trash($0) }
+        }
+        set { trashItem = { try newValue($0); return nil } }
+    }
     /// `~/.Trash`'in ev klasörü (madde 448; testler kullanıcının Çöp Sepeti'ne bakmasın diye geçici bir klasör verir).
     @ObservationIgnored var trashHome = FileManager.default.homeDirectoryForCurrentUser
     /// Bu yenilemede "veri yok" hatası veren, verisi Çöp Sepeti'nde olabilecek torrentler (madde 448): hata bildirimi
@@ -2314,18 +2329,24 @@ final class AppModel {
         logTransfersRemoved(chosen, trashData: trashData, stopped: false)
         Task {
             var trashProblems = 0
+            var trashedNames: [String] = []
+            var trashedItems: [TrashedItem] = []
             for transfer in chosen {
                 await detachFromEngine(transfer)
-                let trashed = trashData && moveDownloadedDataToTrash(transfer)
-                if trashData, !trashed { trashProblems += 1 }
-                recordRemovalInHistory(transfer.id, dataTrashed: trashed)
+                let items = trashData ? moveDownloadedDataToTrash(transfer) : []
+                if trashData, items == nil { trashProblems += 1 }
+                if let items, !items.isEmpty {
+                    trashedNames.append(transfer.name)
+                    trashedItems += items
+                }
+                recordRemovalInHistory(transfer.id, dataTrashed: trashData && items != nil, trashedItems: items ?? [])
                 records[transfer.id] = nil
                 selection.remove(transfer.id)
             }
             saveHistory(force: true)
             recordsDirty = true
             saveRecords(force: true)
-            if trashProblems > 0 { showToast(settings.t(.toastTrashFailed, trashProblems), systemImage: "exclamationmark.triangle") }
+            showTrashResult(problems: trashProblems, names: trashedNames, items: trashedItems)
             await refresh()
         }
     }
@@ -2351,20 +2372,20 @@ final class AppModel {
     }
 
     /// İndirmenin kendi öğesini ve motorun yarım dosyalarını Çöp Sepeti'ne taşır (yalnızca indirme klasörünün içinde;
-    /// yüklemelerde bu Mac'teki kaynaklara hiç dokunulmaz). - Returns: false: taşınamadı.
-    private func moveDownloadedDataToTrash(_ listed: Transfer) -> Bool {
-        guard listed.direction == .download else { return true }
+    /// yüklemelerde bu Mac'teki kaynaklara hiç dokunulmaz). - Returns: Çöp Sepeti'ne düşen öğeler (madde 454, Geri Koy);
+    /// nil: taşınamadı.
+    private func moveDownloadedDataToTrash(_ listed: Transfer) -> [TrashedItem]? {
+        guard listed.direction == .download else { return [] }
         // Madde 330: disk "USB 1" olarak bağlandıysa öğe oradadır; diski takılı değilse eski yolda aynı adla takılı başka bir
         // diskin öğesi hiçbir zaman Çöp Sepeti'ne taşınmaz (taşınamadı sayılır).
-        guard let transfer = onCurrentDisk(listed) else { return false }
+        guard let transfer = onCurrentDisk(listed) else { return nil }
         guard let path = transfer.localPath ?? records[transfer.id]?.localPath.map({ URL(fileURLWithPath: $0) }),
               let directory = transfer.directory ?? records[transfer.id]?.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) })
-        else { return true }
+        else { return [] }
         do {
-            try DownloadTrash.moveToTrash(path, engine: transfer.engine, inside: directory, trash: moveToTrash)
-            return true
+            return try DownloadTrash.moveToTrashRecording(path, engine: transfer.engine, inside: directory, trash: trashItem)
         } catch {
-            return false
+            return nil
         }
     }
 
@@ -2451,15 +2472,23 @@ final class AppModel {
         rebuildTransfers(live: Dictionary(uniqueKeysWithValues: transfers.filter { $0.id.engine != .rclone }.map { ($0.id, $0) }))
         Task {
             var trashProblems = 0
+            var trashedNames: [String] = []
+            var trashedItems: [TrashedItem] = []
             for transfer in chosen {
                 await detachFromEngine(transfer)
-                let trashed = trashData && moveDownloadedDataToTrash(transfer)
-                if trashData, !trashed { trashProblems += 1 }
-                if let record = records[transfer.id] { recordHistory(record, result: .stopped, dataTrashed: trashed) }
+                let items = trashData ? moveDownloadedDataToTrash(transfer) : []
+                if trashData, items == nil { trashProblems += 1 }
+                if let items, !items.isEmpty {
+                    trashedNames.append(transfer.name)
+                    trashedItems += items
+                }
+                if let record = records[transfer.id] {
+                    recordHistory(record, result: .stopped, dataTrashed: trashData && items != nil, trashedItems: items ?? [])
+                }
             }
             saveRecords(force: true)
             saveHistory(force: true)
-            if trashProblems > 0 { showToast(settings.t(.toastTrashFailed, trashProblems), systemImage: "exclamationmark.triangle") }
+            showTrashResult(problems: trashProblems, names: trashedNames, items: trashedItems)
             await refresh()
         }
     }
@@ -3638,8 +3667,10 @@ final class AppModel {
 
     /// Bildirim balonu (3 sn). Tarayıcı penceresinin işlemleri (madde 159) balonu o pencerede gösterir; ana pencerenin
     /// tarayıcısı, oturumsuz işler ve bu arada kapanan pencereler ana pencerenin balonunu kullanır.
-    func showToast(_ message: String, systemImage: String, reveal: URL? = nil, in session: BrowserSession? = nil) {
-        let shown = Toast(message: message, systemImage: systemImage, revealURL: reveal)
+    func showToast(_ message: String, systemImage: String, reveal: URL? = nil, putBack: [TrashedItem] = [],
+                   in session: BrowserSession? = nil) {
+        let shown = Toast(message: message, systemImage: systemImage, revealURL: reveal, putBack: putBack)
+        let duration = putBack.isEmpty ? Self.toastDuration : Self.undoToastDuration
         if let session, !session.isMain, !session.isClosed {
             session.toast = shown
             session.toastTask?.cancel()
@@ -3654,7 +3685,7 @@ final class AppModel {
         toastObserver?(shown)
         toastTask?.cancel()
         toastTask = Task {
-            try? await Task.sleep(for: .seconds(Self.toastDuration))
+            try? await Task.sleep(for: .seconds(duration))
             guard !Task.isCancelled else { return }
             toast = nil
         }
@@ -3662,6 +3693,8 @@ final class AppModel {
 
     /// Bildirim balonunun görünme süresi (ana pencere ve tarayıcı pencereleri).
     static let toastDuration: Double = 3
+    /// Geri Al düğmeli balonun süresi (madde 454): düğmeye basmaya zaman kalsın.
+    static let undoToastDuration: Double = 8
 
     /// - Parameter sound: Bitiş sesi (madde 24): ayar açıksa bildirim sesle gelir.
     /// - Parameter category: Bildirimin düğmeleri (madde 68; `NotificationActions`); bildirim yalnızca aktarımın kimliğini taşır.

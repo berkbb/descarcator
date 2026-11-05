@@ -309,6 +309,14 @@
 "removeTrashMessage" = "İndirilen ve yarım kalan dosyalar Çöp Sepeti'ne taşınır, kalıcı olarak silinmez. Yüklemelerde bu Mac'teki dosyalara dokunulmaz.";
 "removeTrashButton" = "Çöp Sepeti'ne Taşı";
 "toastTrashFailed" = "Çöp Sepeti'ne taşınamayan öğe: %ld";
+"toastMovedToTrashOne" = "“%@” Çöp Sepeti'ne taşındı";
+"toastMovedToTrashMany" = "Verisi Çöp Sepeti'ne taşınan aktarım: %ld";
+"toastUndo" = "Geri Al";
+"toastPutBackOne" = "“%@” geri kondu";
+"toastPutBackMany" = "Geri konan öğe: %ld";
+"toastPutBackRenamed" = "“%1$@” zaten vardı; “%2$@” olarak geri kondu";
+"toastPutBackFailed" = "Geri konamayan öğe: %ld (klasörü yok ya da diski takılı değil)";
+"toastPutBackMissing" = "Çöp Sepeti'nde artık olmayan öğe: %ld";
 "browserName" = "Ad";
 "browserSize" = "Boyut";
 "browserModified" = "Değiştirildi";
@@ -1355,6 +1363,8 @@
 "transferHistoryOffNote" = "Geçmiş kapalı: yeni aktarımlar kaydedilmiyor. Var olan kayıtlar görülebilir ve temizlenebilir.";
 "transferHistoryRemovedOn" = "Listeden kaldırıldı: %@";
 "transferHistoryDataTrashed" = "Verisi Çöp Sepeti'ne taşındı";
+"transferHistoryPutBack" = "Geri Koy";
+"transferHistoryPutBackHelp" = "Çöp Sepeti'nde durdukça Geri Koy verisini klasörüne geri koyar";
 "transferHistoryStartedOn" = "Eklendi: %@";
 "transferHistoryFailureChecksum" = "Dosya özetine uymadı";
 "transferHistoryFailureDiskFull" = "Disk doldu";

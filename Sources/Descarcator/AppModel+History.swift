@@ -55,12 +55,16 @@ extension AppModel {
 
     /// Aktarımın çalışmasının sonucu. Aynı çalışmanın kaydı varsa güncellenir (ör. hata verip sürdürülen torrent biter),
     /// yoksa eklenir; ayar kapalıyken hiçbir şey yazılmaz.
-    func recordHistory(_ record: TransferRecord, result: HistoryResult, failure: HistoryFailure? = nil, dataTrashed: Bool = false) {
+    /// - Parameter trashedItems: Çöp Sepeti'ne düşen öğeler (madde 454, Geri Koy).
+    func recordHistory(_ record: TransferRecord, result: HistoryResult, failure: HistoryFailure? = nil, dataTrashed: Bool = false,
+                       trashedItems: [TrashedItem] = []) {
         guard settings.keepTransferHistory else { return }
         var entry = TransferHistoryEntry(record: record, result: result, failure: failure, endedAt: Date(), dataTrashed: dataTrashed)
+        if record.direction == .download, !trashedItems.isEmpty { entry.trashedItems = trashedItems }
         if let index = TransferHistory.runIndex(of: record.id, startedAt: record.addedAt, in: transferHistory) {
             entry.id = transferHistory[index].id
             entry.dataTrashed = entry.dataTrashed || transferHistory[index].dataTrashed
+            entry.trashedItems = Self.joined(transferHistory[index].trashedItems, entry.trashedItems ?? [])
             transferHistory[index] = entry
         } else {
             transferHistory.append(entry)
@@ -71,20 +75,30 @@ extension AppModel {
 
     /// Aktarım listeden kaldırıldı: çalışmanın kaydı (bitti, hata verdi, durduruldu) "kaldırıldı" olarak işaretlenir;
     /// kaydı yoksa (bitmemiş aktarım) "kaldırıldı" sonucuyla eklenir.
-    func recordRemovalInHistory(_ id: TransferID, dataTrashed: Bool) {
+    func recordRemovalInHistory(_ id: TransferID, dataTrashed: Bool, trashedItems: [TrashedItem] = []) {
         guard settings.keepTransferHistory, let record = records[id] else { return }
         let now = TransferHistory.wholeSecond(Date())
         let trashed = dataTrashed && record.direction == .download
+        let items = record.direction == .download ? trashedItems : []
         if let index = TransferHistory.runIndex(of: id, startedAt: record.addedAt, in: transferHistory) {
             transferHistory[index].removedAt = now
             if trashed { transferHistory[index].dataTrashed = true }
+            transferHistory[index].trashedItems = Self.joined(transferHistory[index].trashedItems, items)
         } else {
             var entry = TransferHistoryEntry(record: record, result: .removed, endedAt: now, dataTrashed: trashed)
+            entry.trashedItems = items.isEmpty ? nil : items
             entry.removedAt = now
             transferHistory.append(entry)
             trimHistory()
         }
         historyDirty = true
+    }
+
+    /// Kaydın Çöp Sepeti öğelerine yenileri eklenir (aynı yoldan gelen eskisinin yerine geçer); boşsa nil.
+    static func joined(_ existing: [TrashedItem]?, _ added: [TrashedItem]) -> [TrashedItem]? {
+        let originals = Set(added.map(\.original))
+        let all = (existing ?? []).filter { !originals.contains($0.original) } + added
+        return all.isEmpty ? nil : all
     }
 
     /// aria2'de yeniden eklenen aktarımın (Yeniden Dene, Başka Klasöre İndir) yeni kimliği: kaydı onunla sürer.

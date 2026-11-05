@@ -77,7 +77,7 @@ struct ContentView: View {
         }
         .overlay(alignment: .bottom) {
             if let toast = model.toast {
-                ToastView(toast: toast)
+                ToastView(toast: toast, undo: toast.putBack.isEmpty ? nil : { model.undoTrash(toast) })
                     .padding(.bottom, 44)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -345,6 +345,8 @@ struct EngineDot: View {
 
 struct ToastView: View {
     let toast: Toast
+    /// Geri Al (madde 454): Çöp Sepeti'ne az önce taşınan öğeleri geri koyar.
+    var undo: (() -> Void)? = nil
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
@@ -358,6 +360,12 @@ struct ToastView: View {
             if let url = toast.revealURL {
                 Button(settings.t(.buttonShowInFinder)) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                     .buttonStyle(.borderless)
+            }
+            if let undo {
+                Button(settings.t(.toastUndo), action: undo)
+                    .buttonStyle(.borderless)
+                    .fixedSize()
+                    .accessibilityIdentifier("descarcator.toast.undo")
             }
         }
         .padding(.horizontal, 18)
