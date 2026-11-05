@@ -153,6 +153,7 @@
 "detailLeftOut" = "Dışarıda bırakılanlar";
 "detailFiles" = "Dosyalar (%ld)";
 "detailMoreFiles" = "…ve %ld dosya daha";
+"detailAutoRenamed" = "Bu adla bir dosya zaten vardı; %@ olarak kaydedildi.";
 "detailRiskyFile" = "Bu indirme açıldığında kod çalıştırabilir (%@). Kaynağına güvenmiyorsanız açmayın.";
 "detailDeceptiveName" = "Adda gerçek uzantıyı gizleyebilecek görünmez karakterler var.";
 "inspectorTabs" = "Ayrıntı sekmeleri";
@@ -284,6 +285,12 @@
 "addLinksDestination" = "Kaydedilecek yer:";
 "addLinksAdd" = "Ekle (%ld)";
 "addLinksUnsupported" = "Desteklenmeyen satır: %ld";
+"addLinksDuplicates" = "Listede olan ya da daha önce indirilmiş: %ld. Yine de eklenebilirler.";
+"addLinksSkipDuplicates" = "Yinelenenleri Atla";
+"addLinksMarkInList" = "Listede";
+"addLinksMarkInListHelp" = "Bu bağlantı listede zaten var (sürüyor, duraklatılmış ya da sırada).";
+"addLinksMarkDownloaded" = "İndirildi";
+"addLinksMarkDownloadedHelp" = "Bu sunucudan bu adla bir dosya daha önce indirildi ve hâlâ yerinde duruyor.";
 "addLinksChecksum" = "Özet:";
 "addLinksChecksumPrompt" = "İsteğe bağlı: SHA-256";
 "addLinksChecksumHint" = "Tek bir HTTP, HTTPS ya da FTP bağlantısı için: aria2 indirilen dosyayı bu özetle karşılaştırır. Bir sha256sum satırı ya da SHA256SUMS dosyasının tamamı da yapıştırılabilir.";

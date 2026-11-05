@@ -38,6 +38,10 @@ struct AddLinksSheet: View {
     static let fatNoteHeight: CGFloat = 46
     /// Şifrelenmemiş disk notunun (madde 453; en çok iki satır ve boşluğu) yüksekliği.
     static let diskNoteHeight: CGFloat = 46
+    /// Yinelenen bağlantılar satırının (madde 456; en çok iki satır, düğme ve boşluğu) yüksekliği.
+    static let duplicatesNoteHeight: CGFloat = 46
+    /// Metin değiştikten sonra yinelenenler bu kadar beklenip hesaplanır (yazarken her tuşta değil).
+    static let duplicatesDelay: Duration = .milliseconds(250)
 
     /// Küçük ekranlarda önce metin alanı, sonra liste kısalır (en az 130 ve 50 nk).
     private func heights(extraChrome: CGFloat) -> (editor: CGFloat, list: CGFloat) {
@@ -68,7 +72,9 @@ struct AddLinksSheet: View {
         let plan = model.folderRulePlan(for: supported, directory: directory, followsRules: followsRules)
         let onFat = model.destinationFileSystem(of: plan.folder) == .fat
         let diskNote = model.diskEncryptionNote(for: plan.folder.path)
-        let heights = heights(extraChrome: (onFat ? Self.fatNoteHeight : 0) + (diskNote != .none ? Self.diskNoteHeight : 0))
+        let duplicates = draft.currentDuplicates
+        let heights = heights(extraChrome: (onFat ? Self.fatNoteHeight : 0) + (diskNote != .none ? Self.diskNoteHeight : 0)
+                              + (duplicates.isEmpty ? 0 : Self.duplicatesNoteHeight))
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "link.badge.plus")
@@ -117,6 +123,9 @@ struct AddLinksSheet: View {
                                 Text(OpenSafety.visibleName(link.text))
                                     .lineLimit(1)
                                     .truncationMode(.middle)
+                                if let mark = duplicates[link.line] {
+                                    DuplicateMarkTag(mark: mark, settings: settings)
+                                }
                             }
                             .font(.caption)
                         }
@@ -124,6 +133,24 @@ struct AddLinksSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: heights.list)
+            }
+
+            // Madde 456: listede olan ya da daha önce indirilmiş bağlantılar yine eklenebilir; düğme onları metinden çıkarır.
+            if !duplicates.isEmpty {
+                let note = settings.t(.addLinksDuplicates, duplicates.count)
+                HStack(spacing: 8) {
+                    Label(note, systemImage: "doc.on.doc")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .lineLimit(2)
+                        .help(note)
+                    Spacer(minLength: 8)
+                    Button(settings.t(.addLinksSkipDuplicates)) { model.skipDuplicates(request.draft) }
+                        .controlSize(.small)
+                        .disabled(isAdding)
+                        .accessibilityIdentifier("descarcator.addLinks.skipDuplicates")
+                }
+                .accessibilityIdentifier("descarcator.addLinks.duplicates")
             }
 
             HStack {
@@ -209,6 +236,12 @@ struct AddLinksSheet: View {
             }
         }
         .padding(20)
+        // Madde 456: işaretler metin değişince, kısa bir beklemeden sonra ana aktörün dışında yeniden hesaplanır.
+        .task(id: draft.text) {
+            try? await Task.sleep(for: Self.duplicatesDelay)
+            guard !Task.isCancelled else { return }
+            await model.refreshDuplicateMarks(request.draft)
+        }
     }
 
     /// Başka bir uygulamadan gelen bağlantıların notu: hiçbir şeyin Ekle'den önce indirilmediği ve alınmayanların sayısı.
@@ -268,6 +301,22 @@ struct AddLinksSheet: View {
             case .needsOneLink: (settings.t(.addLinksChecksumNeedsOneLink), "exclamationmark.triangle", true)
             }
         }
+    }
+}
+
+/// Bağlantı satırındaki yinelenen işareti (madde 456): kısa bir etiket, açıklaması `.help`'te.
+struct DuplicateMarkTag: View {
+    let mark: DuplicateLinks.Mark
+    let settings: AppSettings
+
+    var body: some View {
+        let help = settings.t(mark == .inList ? .addLinksMarkInListHelp : .addLinksMarkDownloadedHelp)
+        Text(settings.t(mark == .inList ? .addLinksMarkInList : .addLinksMarkDownloaded))
+            .foregroundStyle(.orange)
+            .lineLimit(1)
+            .layoutPriority(1)
+            .help(help)
+            .accessibilityLabel(help)
     }
 }
 

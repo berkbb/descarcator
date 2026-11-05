@@ -109,8 +109,15 @@ enum TransferListEmptyState: Equatable {
     var receivedFromOtherApp = false
     /// Başka uygulamalardan gelip alınmayan bağlantılar (şema, kullanıcı adı ya da parola, gizli karakter, sınır).
     var leftOut = 0
+    /// Yinelenen bağlantıların işaretleri (madde 456; satır numarasına göre) ve hesaplandıkları metin: metin değişince eski
+    /// işaretler gösterilmez, yenisi ana aktörün dışında hesaplanır (`AppModel.refreshDuplicateMarks`).
+    var duplicates: [Int: DuplicateLinks.Mark] = [:]
+    var duplicatesText: String?
 
     init(text: String) { self.text = text }
+
+    /// Bu metnin işaretleri (metin işaretlerden sonra değiştiyse boş).
+    var currentDuplicates: [Int: DuplicateLinks.Mark] { duplicatesText == text ? duplicates : [:] }
 }
 
 /// Bağlantı Ekle sayfası (önceden doldurulabilir: yapıştırma, sürükle-bırak, Hizmetler menüsü, tarayıcı eklentisi).

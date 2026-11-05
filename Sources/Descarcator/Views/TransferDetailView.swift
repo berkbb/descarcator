@@ -144,6 +144,10 @@ private struct InfoTab: View {
                 if let finished = transfer.finishedAt, transfer.status.isDone { row(.detailFinished, settings.date(finished)) }
                 if let message = transfer.errorMessage { row(.detailError, OpenSafety.visibleName(message), lineLimit: nil) }
                 if let note = transfer.noteKey { row(.detailNote, settings.note(note), lineLimit: nil) }
+                // Madde 456: aria2 aynı adlı bir dosya bulduğu için indirmeyi başka bir adla kaydetti (`auto-file-renaming`).
+                if DuplicateLinks.autoRenamedOriginal(of: transfer) != nil {
+                    row(.detailNote, settings.t(.detailAutoRenamed, OpenSafety.visibleName(transfer.name)), lineLimit: nil)
+                }
                 // Diski bekleyen aktarım (madde 67): neyi beklediği ve kendiliğinden süreceği.
                 if transfer.status == .waitingForDisk, let wait = transfer.diskWait {
                     row(.detailNote, settings.diskWait(wait) + "\n" + settings.t(.diskWaitHelp), lineLimit: nil)

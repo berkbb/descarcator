@@ -153,6 +153,7 @@
 "detailLeftOut" = "Left out";
 "detailFiles" = "Files (%ld)";
 "detailMoreFiles" = "…and %ld more files";
+"detailAutoRenamed" = "A file with this name already existed; saved as %@.";
 "detailRiskyFile" = "This download can run code when opened (%@). Do not open it unless you trust its source.";
 "detailDeceptiveName" = "The name contains invisible characters that can hide its real extension.";
 "inspectorTabs" = "Detail tabs";
@@ -284,6 +285,12 @@
 "addLinksDestination" = "Save to:";
 "addLinksAdd" = "Add (%ld)";
 "addLinksUnsupported" = "Unsupported lines: %ld";
+"addLinksDuplicates" = "Already in the list or downloaded before: %ld. They can still be added.";
+"addLinksSkipDuplicates" = "Skip Duplicates";
+"addLinksMarkInList" = "In the list";
+"addLinksMarkInListHelp" = "This link is already in the list (running, paused or queued).";
+"addLinksMarkDownloaded" = "Downloaded";
+"addLinksMarkDownloadedHelp" = "A file with this name was downloaded from this server before and is still in place.";
 "addLinksChecksum" = "Checksum:";
 "addLinksChecksumPrompt" = "Optional: SHA-256";
 "addLinksChecksumHint" = "For a single HTTP, HTTPS or FTP link: aria2 checks the downloaded file against this checksum. A sha256sum line or a whole SHA256SUMS file can be pasted too.";

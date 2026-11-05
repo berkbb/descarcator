@@ -108,8 +108,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
     case detailPeerCounts, detailLocation, detailFinalLocation, detailSource, detailAdded, detailFinished, detailError
-    case detailExpectedChecksum, detailNote, detailLeftOut, detailFiles, detailMoreFiles, detailRiskyFile
-    case detailDeceptiveName
+    case detailExpectedChecksum, detailNote, detailLeftOut, detailFiles, detailMoreFiles, detailAutoRenamed
+    case detailRiskyFile, detailDeceptiveName
     // Torrent ayrıntıları
     case inspectorTabs, inspectorTabInfo, inspectorTabFiles, inspectorTabPeers, inspectorTabTrackers, filesSelectAll
     case filesSelectedSummary, filesWaitingForMetadata, filesNone, fileDownloadToggle, fileLastWanted, filePriority
@@ -142,10 +142,12 @@ public enum LKey: String, CaseIterable, Sendable {
     case panelSaveTorrent, createTorrentSeedNote, createTorrentSeedIncompleteTitle, createTorrentSeedIncomplete
     case createTorrentSeedChanged, createTorrentSeedBusy, createTorrentSeedNoParent
     // Bağlantı ekleme
-    case addLinksTitle, addLinksSubtitle, addLinksDestination, addLinksAdd, addLinksUnsupported, addLinksChecksum
-    case addLinksChecksumPrompt, addLinksChecksumHint, addLinksChecksumValid, addLinksChecksumInvalid
-    case addLinksChecksumWeak, addLinksChecksumAmbiguous, addLinksChecksumNeedsOneLink, linkMagnet, linkTorrentURL
-    case linkTorrentFile, linkMetalink, linkWeb, linkUnsupported
+    case addLinksTitle, addLinksSubtitle, addLinksDestination, addLinksAdd, addLinksUnsupported, addLinksDuplicates
+    case addLinksSkipDuplicates, addLinksMarkInList, addLinksMarkInListHelp, addLinksMarkDownloaded
+    case addLinksMarkDownloadedHelp, addLinksChecksum, addLinksChecksumPrompt, addLinksChecksumHint
+    case addLinksChecksumValid, addLinksChecksumInvalid, addLinksChecksumWeak, addLinksChecksumAmbiguous
+    case addLinksChecksumNeedsOneLink, linkMagnet, linkTorrentURL, linkTorrentFile, linkMetalink, linkWeb
+    case linkUnsupported
     // Kaldırma
     case removeTrashTitle, removeTrashMessage, removeTrashButton, toastTrashFailed
     // Uzak dosyalar
