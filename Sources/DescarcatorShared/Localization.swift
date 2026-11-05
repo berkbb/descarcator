@@ -102,7 +102,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case diskWaitSpace, diskWaitSpaceUnknown, diskWaitHelp, progressOf, progressRemaining, progressPeers
     case progressRatio, noteInterrupted, noteMissingInEngine, noteRestartsCurrentFile, noteWaitingForFolderAccess
     case noteQueuedToSeed, noteStalled, notePausedWhileWaitingForDisk, noteNoSpaceDespiteFreeSpace, noteBlockedByMacOS
-    case blockedByMacOSHelp, openPrivacySettings, noteChecksumMismatch, noteTooLargeForFat, noteDataInTrash
+    case blockedByMacOSHelp, noteFolderNotCreated, openPrivacySettings, noteChecksumMismatch, noteTooLargeForFat
+    case noteDataInTrash
     // Ayrıntılar
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
@@ -205,10 +206,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case errorSandboxUnavailable, errorSandboxFailed, sandboxFailedTitle, sandboxFailedMessage, sandboxRunWithout
     case uploadProtectedTitle, uploadProtectedMessage, leftOutProtected, leftOutProtectedHelp, leftOutICloud
     case leftOutICloudHelp, datalessTitle, datalessMessage, datalessDownloadOnlyMessage, datalessNoSpace
-    case datalessDownloadFirst, datalessLeaveOut, datalessStillInICloud, toastICloudDownloading
-    case errorEngineUnreachable, errorUnauthorized, errorHTTP, errorInvalidResponse, errorRclonePasswordMissing
-    case errorKeychain, errorRclonePasswordCharacters, errorRcloneEncryption, errorInvalidPath, errorSaveFailed
-    case errorStoreCorrupt
+    case datalessDownloadFirst, datalessLeaveOut, datalessRememberedForPair, datalessStillInICloud
+    case toastICloudDownloading, errorEngineUnreachable, errorUnauthorized, errorHTTP, errorInvalidResponse
+    case errorRclonePasswordMissing, errorKeychain, errorRclonePasswordCharacters, errorRcloneEncryption
+    case errorInvalidPath, errorSaveFailed, errorStoreCorrupt
     // Ayarlar
     case settingsGeneral, settingsTransfers, settingsTorrents, settingsConnections, settingsEngines, settingsLanguage
     case languageSystem, restartWarningTitle, restartMenuBarNotice, settingsAppearance, appearanceSystem
@@ -308,11 +309,12 @@ public enum LKey: String, CaseIterable, Sendable {
     case syncNoLocalFolder, syncRemoteFolder, syncConnection, syncMode, syncModeUpload, syncModeDownload
     case syncModeTwoWay, syncModeUploadNote, syncModeDownloadNote, syncModeTwoWayNote, syncWebNote, syncInterval
     case syncIntervalManual, syncIntervalMinutes, syncIntervalHours, syncIntervalDay, syncRunOnDiskConnect
-    case syncRunOnDiskConnectHelp, syncMaxDelete, syncCompareHint, syncBaselineNote, syncComparing, syncPlanEmpty
-    case syncPlanCopyToRemote, syncPlanCopyToLocal, syncPlanReplaceRemote, syncPlanReplaceLocal, syncPlanRemoveRemote
-    case syncPlanRemoveLocal, syncPlanConflict, syncPlanTruncated, syncSave, syncStartBaseline, syncErrorNoLocal
-    case syncErrorFolderNotAllowed, syncErrorNoConnection, syncErrorPathTooLong, syncErrorDiskMissing
-    case syncErrorEngineBusy, syncErrorTooManyDeletes, syncErrorMarkerMissing, syncErrorNeedsBaseline, syncErrorLocked
+    case syncRunOnDiskConnectHelp, syncICloudLeftOut, syncICloudAskAgain, syncMaxDelete, syncCompareHint
+    case syncBaselineNote, syncComparing, syncPlanEmpty, syncPlanCopyToRemote, syncPlanCopyToLocal
+    case syncPlanReplaceRemote, syncPlanReplaceLocal, syncPlanRemoveRemote, syncPlanRemoveLocal, syncPlanConflict
+    case syncPlanTruncated, syncSave, syncStartBaseline, syncErrorNoLocal, syncErrorFolderNotAllowed
+    case syncErrorNoConnection, syncErrorPathTooLong, syncErrorDiskMissing, syncErrorEngineBusy
+    case syncErrorTooManyDeletes, syncErrorMarkerMissing, syncErrorNeedsBaseline, syncErrorLocked
     case syncErrorDiskInterrupted, syncErrorRunning, syncRemoveTitle, syncRemoveMessage, syncRemoveButton
     case syncTrashTitle, syncTrashMessage, syncTrashButton, syncLeftoversNote, syncLeftoversTrash
     case syncLeftoversTrashTitle, syncLeftoversTrashMessage, syncNoBackups, syncSummaryFormat, notifySyncedTitle
