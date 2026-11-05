@@ -257,6 +257,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case versionsEmpty, versionsNote, versionsSourceDescarcator, versionsSourceServer, versionsRestore
     case versionsRestoreTitle, versionsRestoreMessage, versionsRestoreMessageUnkept, versionsRestoreButton
     case versionsRestored, errorRemoteExists, errorRemoteTooLarge, errorRemoteInvalidName, errorRemoteNameControl
+    case dragOutFailed, dragOutFolderRefused, dragOutTimedOut
     // Sunucuda düzenleme
     case browserEdit, browserEditWith, browserEditWithOther, sidebarEditing, editStateDownloading, editStateEditing
     case editStateModified, editStateUploading, editStateConflict, editStateFailed, editOpenAgain, editUploadNow
