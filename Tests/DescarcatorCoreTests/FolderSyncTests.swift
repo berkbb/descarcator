@@ -177,6 +177,20 @@ import Testing
         #expect(summary == SyncSummary(copied: 0, backedUp: 0, conflicts: 2))
     }
 
+    /// Madde 478: iCloud yanıtından önceki çiftler (ve bilinmeyen değer) "sor" ile okunur; hatırlanan yanıt kaydedilip okunur.
+    @Test func pairsFromBeforeItem478AskAboutICloudOnlyFiles() throws {
+        let workspace = try Workspace()
+        let store = SyncPairStore(url: workspace.url("sync-pairs.json"))
+        let old = UUID(), unknown = UUID()
+        try workspace.write("sync-pairs.json", Data(#"{"version": 1, "pairs": [{"id": "\#(old.uuidString)", "localPath": "/Users/me/Foto", "remote": "srv", "remotePath": "foto", "mode": "upload", "confirmed": true, "hasBaseline": true, "intervalMinutes": 60, "createdAt": "2026-10-01T10:00:00Z"}, {"id": "\#(unknown.uuidString)", "localPath": "/Users/me/Alt", "remote": "srv", "remotePath": "", "mode": "upload", "iCloudOnly": "always"}]}"#.utf8))
+        var pairs = store.load()
+        #expect(pairs.map(\.id) == [old, unknown] && pairs.allSatisfy { $0.iCloudOnly == .ask })
+        #expect(pairs[0].confirmed && pairs[0].intervalMinutes == 60 && pairs[0].isReady)
+        pairs[0].iCloudOnly = .leaveOut
+        try store.save(pairs)
+        #expect(store.load() == pairs && store.load().first?.iCloudOnly == .leaveOut)
+    }
+
     /// Madde 99: madde 99'dan önce yazılmış çift diski bilinmeden ve seçenek kapalı okunur; diskin birimi ve seçenek
     /// saklanır; disk aynı UUID'yle başka bir bağlama noktasında ("USB 1") takılıysa yerel yol oraya taşınır, aynı adlı
     /// başka bir disk o değildir.

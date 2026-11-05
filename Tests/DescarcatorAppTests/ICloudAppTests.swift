@@ -60,6 +60,68 @@ extension AppModelTests {
         #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent("Belgeler/alt/bulut.txt").path))
         #expect(model.alert == nil, "bir kez sorulur")
     }
+
+    /// Madde 478: eşitleme çiftinde Dışarıda Bırak çifte yazılır; zamanlanmış sonraki çalışma sormadan dışarıda bırakır.
+    /// Çiftin ayarlarındaki Yeniden Sor yanıtı hemen unutur (sayfanın kaydı onu geri getirmez), sonraki çalışma yeniden sorar.
+    @Test func leaveThemOutIsRememberedPerSyncPairUntilAskedAgain() async throws {
+        let fixture = try Self.shortFixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let settings = fixture.settings
+        await model.launch()
+        let server = try await Self.localServer(fixture, files: [:])
+        let site = server.appendingPathComponent("site", isDirectory: true)
+        let local = fixture.root.appendingPathComponent("Fotograflar", isDirectory: true)
+        try Self.write("yerel", to: local.appendingPathComponent("yerel.txt"))
+        try Self.write(String(repeating: "b", count: 2048), to: local.appendingPathComponent("bulut.heic"))
+        let injected: Set = [EngineSandbox.resolved(local).path + "/bulut.heic"]
+        SourceCheck.injectedDataless.withLock { $0.formUnion(injected) }
+        defer { SourceCheck.injectedDataless.withLock { $0.subtract(injected) } }
+
+        model.beginSyncPair(remote: "yerel", path: "site")
+        model.updateSyncDraft {
+            $0.localPath = local.path
+            $0.intervalMinutes = 15
+        }
+        _ = try #require(await Self.compare(model))
+        model.saveSyncDraft(runNow: true)
+        let id = try #require(model.syncPairs.first?.id)
+        #expect(model.syncPair(id)?.iCloudOnly == .ask)
+
+        // İlk çalışma sorar; ileti yanıtın çift için hatırlandığını söyler.
+        #expect(await waitUntil(model, timeout: 30) { model.alert?.title == settings.t(.datalessTitle) })
+        let question = try #require(model.alert)
+        #expect(question.message.contains(settings.t(.datalessRememberedForPair)), "\(question.message)")
+        model.alert = nil
+        question.action?()
+        #expect(await waitUntil(model, timeout: 60) { Self.syncRun(model)?.status.isFinished == true })
+        let first = try #require(Self.syncRun(model))
+        #expect(first.status == .completed && first.rclone?.leftOutDataless == ["bulut.heic"], "\(first.errorMessage ?? "")")
+        #expect(model.syncPair(id)?.iCloudOnly == .leaveOut && model.syncPairStore.load().first?.iCloudOnly == .leaveOut)
+        #expect(FileManager.default.fileExists(atPath: site.appendingPathComponent("yerel.txt").path))
+
+        // Aralık doldu: zamanlanmış çalışma sormadan dışarıda bırakır.
+        try Self.write("ikinci", to: local.appendingPathComponent("ikinci.txt"))
+        model.syncPairs[0].lastRun = Date(timeIntervalSinceNow: -16 * 60)
+        #expect(await waitUntil(model, timeout: 60) {
+            guard let run = Self.syncRun(model), run.id != first.id else { return false }
+            return run.status.isFinished
+        })
+        let second = try #require(Self.syncRun(model))
+        #expect(second.status == .completed && second.rclone?.leftOutDataless == ["bulut.heic"], "\(second.errorMessage ?? "")")
+        #expect(model.alert == nil)
+        #expect(FileManager.default.fileExists(atPath: site.appendingPathComponent("ikinci.txt").path))
+        #expect(!FileManager.default.fileExists(atPath: site.appendingPathComponent("bulut.heic").path))
+
+        // Yeniden Sor (çiftin ayarlarında): sayfanın kaydı yanıtı geri getirmez, sonraki çalışma yeniden sorar.
+        model.beginEditSyncPair(id)
+        model.askAgainAboutICloudOnly(id)
+        model.saveSyncDraft(runNow: false)
+        #expect(model.syncPair(id)?.iCloudOnly == .ask && model.syncPairStore.load().first?.iCloudOnly == .ask)
+        model.syncNow(id)
+        #expect(await waitUntil(model, timeout: 30) { model.alert?.title == settings.t(.datalessTitle) })
+        model.alert = nil
+    }
 }
 
 extension CreateTorrentAppTests {

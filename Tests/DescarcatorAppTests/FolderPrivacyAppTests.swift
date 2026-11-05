@@ -132,6 +132,43 @@ import Testing
         #expect(model.records[torrent.id]?.note == .blockedByMacOS)
     }
 
+    /// Madde 474: aria2'nin hata 18'i ("Download aborted.") neden taşımaz. Klasör korunan bir yerdeyse, POSIX izinleri
+    /// yazmaya izin veriyorsa ve uygulamanın kendisi de klasöre (yoksa var olan en yakın üst klasörüne) yazamıyorsa macOS
+    /// engellemiştir; yoksa satır "klasör oluşturulamadı" der.
+    @Test func aria2FolderNotCreatedIsClassifiedByTheAppsOwnWriteCheck() async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let blockedFolder = setup.home + "/Desktop/Filme/Yeni"
+        let allowedFolder = setup.home + "/Documents/Yeni"
+        let elsewhere = "/Users/Shared/Descarcari-\(UUID().uuidString.prefix(6))/Yeni"
+        setup.seams.posix = [blockedFolder: true, allowedFolder: true, elsewhere: true]
+        setup.seams.writable = [allowedFolder, elsewhere]
+        let blocked = record(.aria2, "c1", folder: blockedFolder)
+        let allowed = record(.aria2, "c2", folder: allowedFolder)
+        let plain = record(.aria2, "c3", folder: elsewhere)
+        for item in [blocked, allowed, plain] { model.records[item.id] = item }
+        func aborted(_ record: TransferRecord) -> Transfer {
+            Transfer(id: record.id, name: record.name, status: .failed, totalBytes: record.totalBytes,
+                     directory: record.directory.map { URL(fileURLWithPath: $0, isDirectory: true) }, errorMessage: "Download aborted.",
+                     noteKey: .folderNotCreated, diskProblem: .writeFailed)
+        }
+        let report = Dictionary(uniqueKeysWithValues: [blocked, allowed, plain].map { ($0.id, aborted($0)) })
+        model.merge(live: report, liveEngines: [.aria2])
+        model.rebuildTransfers(live: report)
+
+        #expect(model.transfer(blocked.id)?.noteKey == .blockedByMacOS)
+        #expect(Set(setup.seams.probed) == [blockedFolder, allowedFolder], "korunmayan yerde uygulama yazmayı denemez")
+        for id in [allowed.id, plain.id] { #expect(model.transfer(id)?.noteKey == .folderNotCreated) }
+        #expect(setup.settings.note(.folderNotCreated) == "The download folder could not be created.")
+        let byID = Dictionary(uniqueKeysWithValues: setup.notifications.items.map { ($0.userInfo["transfer"] ?? "", $0) })
+        #expect(byID[blocked.id.description]?.category == NotificationActions.blockedCategory)
+        #expect(byID[allowed.id.description]?.category == NotificationActions.failedCategory)
+        // Motor hata 18'i bildirmeyi sürdürür: uygulamanın kararı kalır.
+        model.merge(live: report, liveEngines: [.aria2])
+        #expect(model.records[blocked.id]?.note == .blockedByMacOS && model.records[allowed.id]?.note == .folderNotCreated)
+    }
+
     @Test func serverDownloadsAreClassifiedAndTheEngineSandboxKeepsItsOwnExplanation() async throws {
         let setup = try makeModel()
         defer { setup.cleanUp() }

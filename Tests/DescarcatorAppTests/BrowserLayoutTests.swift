@@ -78,7 +78,8 @@ extension WindowLayoutHarness {
     }
 
     /// Eşitleme sayfası açık ana pencere. - Returns: 0 başarı; 3 sayfa açılmadı; 4 sayfa ekrandan yüksek; 6 sayfa sabit
-    /// genişliğinden geniş; 7 "Bu disk takılınca eşitle" (madde 99) sayfada yok ya da sayfadan geniş.
+    /// genişliğinden geniş; 7 "Bu disk takılınca eşitle" (madde 99) sayfada yok ya da sayfadan geniş; 8 "Yeniden Sor" (madde 478)
+    /// hatırlanan yanıtta yok, sayfadan geniş ya da hatırlanmayan yanıtta var.
     static func runSyncSheet(language: String, state: SyncSheetCase, screenHeight: CGFloat, widths: [Int]) -> Int32 {
         // Madde 99'un seçeneği erişilebilirlik ağacında aranır (ağaç yalnızca bu anahtar açıkken kurulur; alt süreç biter).
         _ = NSApplication.shared
@@ -101,6 +102,11 @@ extension WindowLayoutHarness {
             var draft = SyncPair(localPath: long, remote: remote.name, remotePath: "public_html/wp-content/themes/a theme with a long name",
                                  mode: state == .twoWayPlan ? .twoWay : state == .uploadFailed ? .upload : .download, intervalMinutes: 360)
             draft.maxDeletePercent = 50
+            // Madde 478: düzenlenen kayıtlı çiftte "Dışarıda Bırak" hatırlanmış ("Yeniden Sor" satırı).
+            if state == .uploadFailed {
+                model.syncPairs[0].iCloudOnly = .leaveOut
+                draft.id = model.syncPairs[0].id
+            }
             var request = SyncPairRequest(draft: draft, isNew: state == .twoWayPlan)
             switch state {
             case .twoWayPlan:
@@ -133,17 +139,25 @@ extension WindowLayoutHarness {
             }
             if screenHeight >= 760 {
                 var toggle: AccessibilityAudit.Control?
-                for _ in 0..<12 where toggle == nil {
+                var askAgain: AccessibilityAudit.Control?
+                for _ in 0..<12 where toggle == nil || (state == .uploadFailed && askAgain == nil) {
                     sheet.layoutIfNeeded()
                     sheet.displayIfNeeded()
                     RunLoop.main.run(until: Date().addingTimeInterval(0.03))
                     let audit = AccessibilityAudit.Audit()
                     AccessibilityAudit.walk(sheet.contentView as Any, depth: 0, into: audit)
                     toggle = audit.controls.first { $0.identifier == "descarcator.sync.runOnDiskConnect" }
+                    askAgain = audit.controls.first { $0.identifier == "descarcator.sync.iCloudAskAgain" }
                 }
                 guard let toggle, toggle.width <= Double(SyncPairSheet.width), toggle.name.contains(settings.t(.syncRunOnDiskConnect)) else {
                     FileHandle.standardError.write(Data("sync sheet toggle \(String(describing: toggle))\n".utf8))
                     return 7
+                }
+                // Madde 478: "Yeniden Sor" yalnızca hatırlanan yanıtta, sayfanın içinde.
+                if (state == .uploadFailed) != (askAgain != nil)
+                    || askAgain.map({ $0.width <= Double(SyncPairSheet.width) && $0.name.contains(settings.t(.syncICloudAskAgain)) }) == false {
+                    FileHandle.standardError.write(Data("sync sheet ask again \(String(describing: askAgain))\n".utf8))
+                    return 8
                 }
             }
             snapshot(window, name: "\(language)-sync-sheet-\(state.rawValue)-\(Int(screenHeight))")
