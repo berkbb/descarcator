@@ -2,6 +2,16 @@
 import DescarcatorCore
 import Foundation
 
+/// Create Torrent kaynağının denetim sonucu (madde 90–92; metinler ana iş parçacığında yazılır).
+nonisolated enum TorrentSourceVerdict: Equatable, Sendable {
+    /// Kaynak bir FIFO, soket ya da aygıt dosyası.
+    case special
+    /// Korunan bir öğe ya da kişisel bir dosyanın ikinci adı (kaynağa göre yol) ve korunan yeri.
+    case protected(item: String, original: String)
+    /// Oluşturulabilir; aracın atlayacağı özel dosyaların sayısı.
+    case allowed(skippedSpecial: Int)
+}
+
 /// Torrent oluşturma penceresinin durumu (madde 5).
 struct CreateTorrentRequest: Identifiable, Equatable {
     let id = UUID()
@@ -142,25 +152,37 @@ extension AppModel {
     /// dosyaları transmission-create okumadan atlar (Transmission 4.1.4; ölçüldü: FIFO'lu klasör beklemeden oluştu), sayıları
     /// sonuçta söylenir. Transmission'ın kum havuzu açıkken klasörün içindeki kişisel veri yerleri ve kişisel dosyaların
     /// ikinci adları (sabit bağlantı) reddedilir: araç bir öğeyi dışlayamaz, `CreatorSandbox` seçilen öğenin her yerini
-    /// okutur. Aracın zaten atladığı "." ile başlayan yollar (`.ssh`, `.zsh_history`) sayılmaz.
+    /// okutur. Aracın zaten atladığı "." ile başlayan yollar (`.ssh`, `.zsh_history`) sayılmaz. Denetim ana iş parçacığında
+    /// çalışmaz (madde 442): tek bir çok adlı dosya da korunan yerlerin taranmasını gerektirir.
     func checkTorrentSource(_ source: URL) async -> (refusal: String?, skippedSpecial: Int) {
-        if SourceCheck.isSpecialFile(source) {
-            return (settings.t(.createTorrentSpecialSource, OpenSafety.visibleName(source.lastPathComponent)), 0)
-        }
         let sandboxed = isSandboxed(.transmission)
-        let links = PersonalDataLinks(home: sandboxHome)
+        let links = personalDataLinks()
+        switch await Task.detached(operation: { Self.torrentSourceVerdict(source, links: links, sandboxed: sandboxed) }).value {
+        case .special:
+            return (settings.t(.createTorrentSpecialSource, OpenSafety.visibleName(source.lastPathComponent)), 0)
+        case .protected(let item, let original):
+            return (settings.t(.createTorrentProtectedItem, OpenSafety.visibleName(item), OpenSafety.visibleName(original)), 0)
+        case .allowed(let skippedSpecial):
+            return (nil, skippedSpecial)
+        }
+    }
+
+    /// `checkTorrentSource`'un dosya sistemi kısmı (arka planda).
+    nonisolated static func torrentSourceVerdict(_ source: URL, links: PersonalDataLinks, sandboxed: Bool) -> TorrentSourceVerdict {
+        if SourceCheck.isSpecialFile(source) { return .special }
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: source.path, isDirectory: &isFolder), isFolder.boolValue else {
-            guard sandboxed, let folder = links.protectedOriginal(ofPath: EngineSandbox.resolved(source).path) else { return (nil, 0) }
-            return (settings.t(.createTorrentProtectedItem, OpenSafety.visibleName(source.lastPathComponent), OpenSafety.visibleName(folder)), 0)
+            guard sandboxed, let folder = links.protectedOriginal(ofPath: EngineSandbox.resolved(source).path) else {
+                return .allowed(skippedSpecial: 0)
+            }
+            return .protected(item: source.lastPathComponent, original: folder)
         }
-        let check = await Task.detached { SourceCheck.scan(source, links: links) }.value
+        let check = SourceCheck.scan(source, links: links)
         if sandboxed, let first = (check.protectedItems + check.personalLinks).first(where: { !SourceCheck.isHiddenFromCreator($0) }) {
-            let original = links.protectedOriginal(ofPath: EngineSandbox.resolved(source).path + "/" + first)
-                ?? (EngineSandbox.resolved(source).path + "/" + first)
-            return (settings.t(.createTorrentProtectedItem, OpenSafety.visibleName(first), OpenSafety.visibleName(original)), 0)
+            let path = EngineSandbox.resolved(source).path + "/" + first
+            return .protected(item: first, original: links.protectedOriginal(ofPath: path) ?? path)
         }
-        return (nil, check.specialFiles.filter { !SourceCheck.isHiddenFromCreator($0) }.count)
+        return .allowed(skippedSpecial: check.specialFiles.filter { !SourceCheck.isHiddenFromCreator($0) }.count)
     }
 
     private func creatorError(_ error: Error) -> String {

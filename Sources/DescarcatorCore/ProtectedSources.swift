@@ -19,17 +19,40 @@ public struct FileIdentity: Hashable, Sendable {
 /// Motorların kum havuzu kişisel veri klasörlerini YOLLA yasaklar (`EngineSandbox.personalDataFolders`/`personalDataFiles`):
 /// yüklenen ya da eşitlenen bir klasördeki, `~/.ssh/id_ed25519`'un ikinci adı olan bir dosya kum havuzundan geçer ve
 /// gönderilirdi. Çok adlı (`st_nlink > 1`) sıradan dosyalar korunan dosyaların kimlikleriyle karşılaştırılır. Korunan
-/// yerler işlem başına bir kez, yalnızca çok adlı bir dosya bulunduğunda ve en çok `scanLimit` öğe taranır.
+/// yerler işlem başına bir kez, yalnızca çok adlı bir dosya bulunduğunda ve en çok `scanLimit` öğe taranır. Tarama
+/// ana iş parçacığında çalıştırılmamalıdır (madde 442; uygulama onu arka plana alır).
 public final class PersonalDataLinks: Sendable {
     /// Kişisel veri kuralları (gerçek yollar; motor profilindekilerle aynı).
     public let rules: [EngineSandbox.Rule]
-    /// Korunan yerlerde taranacak en çok öğe (büyük bir `~/Library/Containers` işlemi bekletmesin). Liste kimlik bilgisi
-    /// klasörleriyle başlar; onlar önce taranır.
+    /// Yalnızca en üst düzeyi okunan yerler (gerçek yollar): başka uygulamaların kapları (madde 442).
+    public let topLevelOnly: Set<String>
+    /// Korunan yerlerde taranacak en çok öğe. Liste kimlik bilgisi klasörleriyle başlar; onlar önce taranır.
     public static let scanLimit = 20_000
+    /// Başka uygulamaların kapları (madde 442). İçlerine inilmez: bir kabın içini okumak macOS 14'ten (grup kapları
+    /// macOS 15'ten) beri "başka uygulamaların verilerine erişmek istiyor" sorusunu açar (Curatare 1.1.0 aynı nedenle bu
+    /// okumayı kaldırdı). En üst düzeyin adları ve öğelerin `lstat`'ı soru açmaz (2026-11-05, macOS 27: 1 039 kap ve 207
+    /// grup kabı okunurken tccd hiçbir istek kaydetmedi). Güvenli: motor kum havuzu bu yolları yolla yasaklamayı sürdürür;
+    /// açıkta kalan yalnızca bir kabın içindeki dosyanın başka bir yerdeki ikinci adıdır, onu da ancak macOS'un o kaba
+    /// zaten izin verdiği bir süreç yapabilir.
+    public static let appContainerFolders = ["Library/Containers", "Library/Group Containers"]
     private let identities = Mutex<[FileIdentity: String]?>(nil)
+    private let list: @Sendable (String) -> [String]?
 
-    public init(home: URL) {
-        rules = EngineSandbox.personalData(home: home, mounts: EngineSandbox.localNFSMounts())
+    /// - Parameter list: Klasörün adları (testler okunan klasörleri kaydeder ya da taramayı yavaşlatır).
+    public init(home: URL, list: @escaping @Sendable (String) -> [String]? = { DirectoryEntries.names(atPath: $0) }) {
+        let mounts = EngineSandbox.localNFSMounts()
+        rules = EngineSandbox.personalData(home: home, mounts: mounts)
+        topLevelOnly = Set(Self.appContainerFolders.map {
+            EngineSandbox.resolved(home.appendingPathComponent($0), avoiding: mounts).path
+        })
+        self.list = list
+    }
+
+    /// Dosya korunan yerlerin taranmasını gerektirebilir mi: çok adlı sıradan bir dosya (bağlantı izlenmez).
+    public static func needsIdentityCheck(atPath path: String) -> Bool {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return false }
+        return info.st_mode & S_IFMT == S_IFREG && info.st_nlink > 1
     }
 
     /// Yol (gerçek yol) kişisel veri kurallarından birinin içinde mi; içindeyse kuralın yolu.
@@ -58,15 +81,18 @@ public final class PersonalDataLinks: Sendable {
             if let cached { return cached }
             var found: [FileIdentity: String] = [:]
             var visited = 0
-            func visit(_ path: String, root: String, depth: Int) {
+            /// - Parameter lists: Klasörse adları okunur mu (bir kabın içine inilmez).
+            func visit(_ path: String, root: String, depth: Int, lists: Bool = true) {
                 guard visited < Self.scanLimit, depth < 16 else { return }
                 visited += 1
                 var info = stat()
                 guard lstat(path, &info) == 0 else { return }
                 switch info.st_mode & S_IFMT {
                 case S_IFREG where info.st_nlink > 1: found[FileIdentity(info)] = root
-                case S_IFDIR:
-                    for child in DirectoryEntries.names(atPath: path) ?? [] { visit(path + "/" + child, root: root, depth: depth + 1) }
+                case S_IFDIR where lists:
+                    // Kapların klasörü: adlar ve her öğenin `lstat`'ı, kapların kendileri okunmaz (madde 442).
+                    let childLists = !(depth == 0 && topLevelOnly.contains(path))
+                    for child in list(path) ?? [] { visit(path + "/" + child, root: root, depth: depth + 1, lists: childLists) }
                 default: break
                 }
             }
@@ -78,7 +104,7 @@ public final class PersonalDataLinks: Sendable {
                     // Dosya ve onunla başlayan kardeşleri (".zsh_history.LOCK").
                     let parent = (path as NSString).deletingLastPathComponent
                     let name = (path as NSString).lastPathComponent
-                    if listings[parent] == nil { listings[parent] = DirectoryEntries.names(atPath: parent) ?? [] }
+                    if listings[parent] == nil { listings[parent] = list(parent) ?? [] }
                     for child in listings[parent] ?? [] where child.hasPrefix(name) { visit(parent + "/" + child, root: path, depth: 0) }
                 case .literal(let path): visit(path, root: path, depth: 0)
                 case .hiddenItems: break

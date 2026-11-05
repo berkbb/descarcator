@@ -290,7 +290,9 @@ extension AppModelTests {
         let single = fixture.root.appendingPathComponent("tek-kopya")
         try FileManager.default.linkItem(at: key, to: single)
 
+        // Tek başına seçilen ikinci ad korunan yerlerin taranmasını gerektirir: denetim arka planda biter (madde 442).
         model.requestUpload([single])
+        #expect(await waitUntil(model, timeout: 10) { model.alert != nil })
         let alert = try #require(model.alert)
         #expect(alert.title == fixture.settings.t(.uploadProtectedTitle) && alert.message.contains("tek-kopya"))
         model.alert = nil
@@ -329,5 +331,93 @@ extension AppModelTests {
         #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent("home/.ssh").path))
         #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent("home/Library/Keychains").path))
         #expect(!Self.serverContents(server).contains { $0.range(of: secret) != nil })
+    }
+
+    /// Ana aktörde çalışırken sayan bir sayaç: ana aktör bir iş tarafından bekletilirse saymaz.
+    @MainActor final class MainTicker {
+        private(set) var ticks = 0
+        private var task: Task<Void, Never>?
+
+        func start() {
+            task = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(10))
+                    self?.ticks += 1
+                }
+            }
+        }
+
+        func stop() {
+            task?.cancel()
+            task = nil
+        }
+    }
+
+    /// Kişisel veri taramasının okuduğu klasörler ve ana iş parçacığında okunup okunmadığı.
+    final class ListerCalls: @unchecked Sendable {
+        private let lock = NSLock()
+        private var onMain = 0
+        private var all = 0
+
+        func record() {
+            let main = Thread.isMainThread
+            lock.withLock {
+                all += 1
+                if main { onMain += 1 }
+            }
+        }
+
+        var counts: (all: Int, onMain: Int) { lock.withLock { (all, onMain) } }
+    }
+
+    /// Madde 442: tek öğe denetimleri (`protectedUploads`, tek dosyalık Create Torrent) korunan yerlerin taramasını ana
+    /// aktörün dışında yapar: yavaş bir tarama sürerken ana aktördeki sayaç saymayı sürdürür, sonuçlar arka plansız
+    /// hesaplananla aynıdır. Motor başlatılmaz; ev klasörü sahtedir.
+    @Test func personalDataChecksRunOffTheMainActor() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let home = fixture.root.appendingPathComponent("home", isDirectory: true)
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".ssh"), withIntermediateDirectories: true)
+        let key = home.appendingPathComponent(".ssh/id_test")
+        try Data("gizli".utf8).write(to: key)
+        let single = fixture.root.appendingPathComponent("tek-kopya")
+        try FileManager.default.linkItem(at: key, to: single)
+        let plain = fixture.root.appendingPathComponent("notlar.txt")
+        try Data("not".utf8).write(to: plain)
+        model.sandboxHome = home
+        #expect(model.isSandboxed(.rclone) && model.isSandboxed(.transmission))
+        let calls = ListerCalls()
+        model.personalDataLister = { path in
+            calls.record()
+            Thread.sleep(forTimeInterval: 0.3)
+            return DirectoryEntries.names(atPath: path)
+        }
+        let protectedFolder = EngineSandbox.resolved(home.appendingPathComponent(".ssh")).path
+
+        let ticker = MainTicker()
+        ticker.start()
+        let uploads = await model.protectedUploads([single, plain])
+        let uploadTicks = ticker.ticks
+        let verdict = await model.checkTorrentSource(single)
+        let allTicks = ticker.ticks
+        ticker.stop()
+
+        let counts = calls.counts
+        #expect(counts.all >= 2, "\(counts)")
+        #expect(counts.onMain == 0, "tarama ana iş parçacığında çalışmamalı: \(counts)")
+        #expect(uploadTicks >= 10, "ana aktör beklememeli: \(uploadTicks)")
+        #expect(allTicks - uploadTicks >= 10, "ana aktör beklememeli: \(allTicks - uploadTicks)")
+        // Sonuçlar ana aktörde, okuyucu değiştirilmeden hesaplananla aynı.
+        let links = PersonalDataLinks(home: home)
+        let expected = AppModel.protectedUploads([single, plain], links: links, home: home, sandbox: nil)
+        #expect(uploads.map(\.item) == [single] && uploads.map(\.folder) == [protectedFolder])
+        #expect(expected.map(\.item) == uploads.map(\.item) && expected.map(\.folder) == uploads.map(\.folder))
+        #expect(AppModel.torrentSourceVerdict(single, links: links, sandboxed: true)
+            == .protected(item: "tek-kopya", original: protectedFolder))
+        #expect(verdict.refusal == fixture.settings.t(.createTorrentProtectedItem, "tek-kopya", protectedFolder))
+        // Tek adlı bir dosya taramaya hiç yol açmaz.
+        #expect(await model.checkTorrentSource(plain).refusal == nil)
+        #expect(calls.counts.all == counts.all)
     }
 }

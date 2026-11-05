@@ -220,9 +220,27 @@ extension AppModel {
     func requestUpload(_ urls: [URL], in session: BrowserSession? = nil) {
         let session = session ?? mainBrowser
         guard let state = session.browser else { return }
-        var items = urls.filter(\.isFileURL)
+        let items = urls.filter(\.isFileURL)
         // Kişisel veri klasörlerindeki öğeleri rclone'un kum havuzu okumaz (madde 1): yükleme yarıda kalmasın, baştan söylenir.
-        let protected = protectedUploads(items)
+        // Çok adlı bir dosya korunan yerlerin taranmasını gerektirir: o denetim arka planda biter, yükleme sonra sürer
+        // (madde 442). Öteki öğelerin denetimi yalnızca yollara bakar ve hemen biter.
+        guard isSandboxed(.rclone), items.contains(where: { PersonalDataLinks.needsIdentityCheck(atPath: $0.path) }) else {
+            let protected = isSandboxed(.rclone)
+                ? Self.protectedUploads(items, links: personalDataLinks(), home: sandboxHome, sandbox: activeSandboxes[.rclone]) : []
+            continueUpload(items, protected: protected, into: state, in: session)
+            return
+        }
+        Task {
+            let protected = await protectedUploads(items)
+            // Hedef seçildiği klasördür; pencere bu arada kapandıysa söylenecekler ana pencerede söylenir.
+            continueUpload(items, protected: protected, into: state, in: session.isClosed ? mainBrowser : session)
+        }
+    }
+
+    /// Korunan öğeler çıkarılır ve söylenir; geri kalanlar aynı adlı öğeler sorularak yüklenir.
+    private func continueUpload(_ checked: [URL], protected: [(item: URL, folder: String)], into state: RemoteBrowserState,
+                                in session: BrowserSession) {
+        var items = checked
         if let first = protected.first {
             items.removeAll { item in protected.contains { $0.item == item } }
             showAlert(AlertItem(title: settings.t(.uploadProtectedTitle),

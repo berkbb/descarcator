@@ -321,18 +321,29 @@ extension AppModel {
 
     /// Kum havuzundaki rclone'un okuyamayacağı yükleme kaynakları ve onları içeren kişisel veri klasörü. Kişisel bir
     /// dosyanın başka bir yerdeki ikinci adı (sabit bağlantı, madde 90) da yüklenmez: kum havuzu yolu denetler, içeriği
-    /// okutup gönderirdi; o zaman klasör, asıl dosyanın korunan yeridir.
-    func protectedUploads(_ items: [URL]) -> [(item: URL, folder: String)] {
+    /// okutup gönderirdi; o zaman klasör, asıl dosyanın korunan yeridir. Denetim ana iş parçacığında çalışmaz (madde 442):
+    /// çok adlı bir dosya korunan yerlerin taranmasını gerektirir ve büyük bir tarama arayüzü dondururdu.
+    func protectedUploads(_ items: [URL]) async -> [(item: URL, folder: String)] {
         guard isSandboxed(.rclone) else { return [] }
-        let links = PersonalDataLinks(home: sandboxHome)
-        return items.compactMap { item in
-            guard let folder = EngineSandbox.protectedItem(containing: item, home: sandboxHome) else {
+        let links = personalDataLinks()
+        let home = sandboxHome
+        let sandbox = activeSandboxes[.rclone]
+        return await Task.detached { Self.protectedUploads(items, links: links, home: home, sandbox: sandbox) }.value
+    }
+
+    nonisolated static func protectedUploads(_ items: [URL], links: PersonalDataLinks, home: URL,
+                                             sandbox: EngineSandbox?) -> [(item: URL, folder: String)] {
+        items.compactMap { item in
+            guard let folder = EngineSandbox.protectedItem(containing: item, home: home) else {
                 return links.protectedOriginal(ofPath: item.path).map { (item: item, folder: $0) }
             }
-            if activeSandboxes[.rclone]?.allowsReading(item) == true { return nil }
+            if sandbox?.allowsReading(item) == true { return nil }
             return (item, folder)
         }
     }
+
+    /// Bu işlemin kişisel veri denetimi (madde 90; klasör okuyucusu testlerde değiştirilebilir).
+    func personalDataLinks() -> PersonalDataLinks { PersonalDataLinks(home: sandboxHome, list: personalDataLister) }
 
     /// Klasör yüklemesi ya da eşitlemesi başlarken (madde 90–91): yerel klasörün içindeki, rclone'un kum havuzunun
     /// okumadığı kişisel veri klasörleri ve dosyaları (eski kodda yükleme "bitti" der, onlar sessizce eksik kalırdı) ve kişisel dosyaların ikinci
@@ -348,7 +359,7 @@ extension AppModel {
         } else {
             return nil
         }
-        let links = PersonalDataLinks(home: sandboxHome)
+        let links = personalDataLinks()
         let sandbox = activeSandboxes[.rclone]
         let url = URL(fileURLWithPath: folder)
         return await Task.detached {

@@ -490,6 +490,8 @@ final class AppModel {
     // MARK: Motor kum havuzu (madde 1)
     /// Kişisel verileri korunan ev klasörü (testler sahte bir ev klasörü verebilir).
     @ObservationIgnored var sandboxHome = FileManager.default.homeDirectoryForCurrentUser
+    /// Kişisel veri taramasının klasör okuyucusu (madde 442; testler okunan klasörleri kaydeder ya da taramayı yavaşlatır).
+    @ObservationIgnored var personalDataLister: @Sendable (String) -> [String]? = { DirectoryEntries.names(atPath: $0) }
     /// `sandbox-exec` (testler bulunmayan bir yol vererek kum havuzunun başlatılamadığı durumu dener).
     @ObservationIgnored var sandboxLauncher = EngineSandbox.launcher
     /// Çalışan motorların kum havuzları (yalnızca kum havuzunda çalışanlar).
