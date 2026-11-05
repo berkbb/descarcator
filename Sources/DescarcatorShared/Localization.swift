@@ -422,4 +422,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case shortcutFixedHide, shortcutFixedHideOthers, shortcutFixedQuit, shortcutFixedCloseWindow
     case shortcutFixedMinimize, shortcutFixedFullScreen, shortcutFixedUndo, shortcutFixedRedo, shortcutFixedCut
     case shortcutFixedCopy, shortcutFixedPaste, shortcutFixedSelectAll
+    // İzinler (madde 450)
+    case permissionNotificationsTitle, permissionNotificationsAffected, permissionAffectsTransfers
+    case permissionAffectsSound, permissionAffectsVolumes, permissionAffectsDock, permissionNotificationsAllow
+    case permissionNotificationsMoveApp, permissionOpenSettings, permissionLater, settingsPermissionsSection
+    case settingsPermissionNotifications, permissionStatusAllowed, permissionStatusNotAllowed
+    case permissionStatusNotAsked, settingsPermissionsNote
 }

@@ -180,8 +180,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Pencere açılmadan (Finder'dan bir .torrent ya da magnet bağlantısıyla) başlatılsa da motorlar hazırlanır.
         Task { await model.launch() }
-        // Dock rozeti ve ilerleme çubuğu bildirim ayarlarındaki simge göstergesine bağlıdır.
-        Task { await model.requestBadgePermissionIfNeeded() }
+        // Dock rozeti ve ilerleme çubuğu bildirim ayarlarındaki simge göstergesine bağlıdır. Sonra izin, ana pencerenin
+        // bandı ve Ayarlar için ana aktörün dışında okunur (madde 450; açılışta izin sorulup sorulmayacağı değişmedi).
+        Task {
+            await model.requestBadgePermissionIfNeeded()
+            await model.refreshNotificationPermission()
+        }
         // ⌘Q: basılı tutma göstergesi ve sayfa açıkken çıkış.
         quitHold.activeTransfers = { [weak model] in model?.activeCount ?? 0 }
         quitHold.requestQuit = { [weak self] confirmed in self?.requestQuit(confirmedByHold: confirmed) }
@@ -268,6 +272,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppModel.shared.refreshLoginItemStatus()
         // Gizlilik ayarlarında klasöre izin verilmiş olabilir (madde 447).
         Task { await AppModel.shared.recheckBlockedFolders() }
+        // Bildirim izni de (madde 450): bant yeni duruma göre görünür ya da kalkar.
+        Task { await AppModel.shared.refreshNotificationPermission() }
     }
 
     /// Finder'dan açılan .torrent / .metalink dosyaları, magnet: bağlantıları, tarayıcı eklentisinin descarcator: adresleri

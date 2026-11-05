@@ -63,6 +63,8 @@ struct GeneralSettings: View {
                 }
                 .accessibilityIdentifier("descarcator.settings.holdToQuit")
             }
+            // Bildirim izni (madde 450): bildirimler, bitiş sesi ve Dock ilerlemesi ona bağlıdır.
+            PermissionSettingsSection(model: model, settings: settings)
             // Uyku ve güç (Copiator'dan): değişiklikler aktarımlar sürerken hemen uygulanır.
             Section(settings.t(.settingsPowerSection)) {
                 Toggle(isOn: $settings.preventSleep) {

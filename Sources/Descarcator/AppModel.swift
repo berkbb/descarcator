@@ -364,7 +364,8 @@ final class AppModel {
     private(set) var remoteSetup: RemoteSetup?
     /// Descarcator'ın kendi OAuth kayıtları (tek kaynak `OAuthRegistrations.builtIn`; testler deneme kaydı verir).
     @ObservationIgnored var oauthRegistrations: OAuthRegistrations = .builtIn
-    /// Oturum açma adresini açar (varsayılan tarayıcı). Testler tarayıcı yerine adresi kendileri izler.
+    /// Oturum açma adresini (varsayılan tarayıcı) ve Sistem Ayarları › Bildirimler'i (madde 450) açar. Testler adresi
+    /// kendileri izler.
     @ObservationIgnored var openURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// macOS'un engellediği indirme klasörleri (madde 447): korunan yerlerin ev klasörü, POSIX izinleri ve uygulamanın
     /// yazma denemesi. Testler sahtelerini verir (gerçek Masaüstü'ne, Belgeler'e ve İndirilenler'e dokunulmaz).
@@ -560,6 +561,19 @@ final class AppModel {
     @ObservationIgnored var watchAdds: [Task<Void, Never>] = []
     /// Gönderilen bildirimler (testler; ses hiçbir zaman uygulamadan çalınmaz, bildirimin sesidir).
     @ObservationIgnored var notificationSink: ((AppNotification) -> Void)?
+    /// Bildirim izninin son okunan durumu (madde 450); nil: okunmadı (testler, `swift run`).
+    var notificationAuthorization: NotificationAuthorization?
+    /// Bu oturumda bir bildirim için izin istendi ve verilmedi.
+    var notificationAskRefused = false
+    /// Bildirim izni bandına "Sonra" denildi (yalnızca bu oturum).
+    var notificationBannerDismissed = false
+    /// Bildirim izninin okuyucusu: ana aktörün dışında çağrılır; testler sahtesini verir.
+    @ObservationIgnored var notificationAuthorizationReader: @Sendable () async -> NotificationAuthorization? = {
+        await NotificationAuthorization.readFromSystem()
+    }
+    @ObservationIgnored var notificationReadGeneration = 0
+    /// Uygulama paketi (Uygulamalar klasöründe mi; "Finder'da Göster" onu seçer). Testler sahte bir yol verir.
+    @ObservationIgnored var appBundleURL = Bundle.main.bundleURL
     /// Biten indirmelerin süren karantina işaretlemesi: bildirimdeki Aç (madde 68) önce bunu bekler.
     @ObservationIgnored var quarantineTasks: [TransferID: Task<Void, Never>] = [:]
     /// Bitince yapılan doğrulamalar (madde 24; testler bekler).
@@ -3578,7 +3592,11 @@ final class AppModel {
         center.requestAuthorization(options: Self.notificationOptions) { [weak self] granted, error in
             if !granted {
                 let detail = error.map { AppLog.describe($0).detail ?? AppLog.describe($0).kind }
-                Task { @MainActor in self?.logNotificationRefused(detail) }
+                Task { @MainActor in
+                    self?.logNotificationRefused(detail)
+                    // Madde 450: bant izin verilmediğini söylesin (macOS soruyu göstermese de).
+                    await self?.notificationRequestAnswered(granted: false)
+                }
                 return
             }
             let content = UNMutableNotificationContent()

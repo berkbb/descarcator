@@ -1528,6 +1528,24 @@ GROUPS = [
 ("shortcutFixedPaste", "Yapıştır", "Paste", "Lipește"),
 ("shortcutFixedSelectAll", "Tümünü Seç", "Select All", "Selectează tot"),
 ]),
+("İzinler (madde 450)", [
+("permissionNotificationsTitle", "Bildirimlere izin verilmiyor", "Notifications are not allowed", "Notificările nu sunt permise"),
+("permissionNotificationsAffected", "Çalışmayan: %@.", "Not working: %@.", "Nu funcționează: %@."),
+("permissionAffectsTransfers", "aktarım bitti ve başarısız oldu bildirimleri", "finished and failed transfer notifications", "notificările pentru transferuri finalizate și eșuate"),
+("permissionAffectsSound", "bitiş sesi", "the finish sound", "sunetul de final"),
+("permissionAffectsVolumes", "birim bildirimleri", "volume notifications", "notificările volumelor"),
+("permissionAffectsDock", "Dock simgesindeki ilerleme", "progress on the Dock icon", "progresul de pe pictograma din Dock"),
+("permissionNotificationsAllow", "Sistem Ayarları › Bildirimler'de Descarcator'a izin verin.", "Allow Descarcator in System Settings › Notifications.", "Permiteți Descarcator în Configurări sistem › Notificări."),
+("permissionNotificationsMoveApp", "macOS, Uygulamalar klasörünün dışından açılan bir uygulamaya bildirim izni sormaz: Descarcator'ı Uygulamalar klasörüne taşıyıp oradan açın.", "macOS does not ask about notifications for an app opened outside the Applications folder: move Descarcator to Applications and open it from there.", "macOS nu cere permisiunea pentru notificări unei aplicații deschise din afara dosarului Aplicații: mutați Descarcator în Aplicații și deschideți-l de acolo."),
+("permissionOpenSettings", "Sistem Ayarları'nı Aç", "Open System Settings", "Deschide Configurări sistem"),
+("permissionLater", "Sonra", "Later", "Mai târziu"),
+("settingsPermissionsSection", "İzinler", "Permissions", "Permisiuni"),
+("settingsPermissionNotifications", "Bildirimler", "Notifications", "Notificări"),
+("permissionStatusAllowed", "İzin verildi", "Allowed", "Permise"),
+("permissionStatusNotAllowed", "İzin verilmedi", "Not allowed", "Nepermise"),
+("permissionStatusNotAsked", "Henüz sorulmadı", "Not asked yet", "Nu s-a cerut încă"),
+("settingsPermissionsNote", "macOS bildirim iznini ilk bildirimde sorar. Masaüstü, Belgeler ya da İndirilenler klasörüne, harici ya da ağ diskine ilk kez yazılırken de kendisi sorar.", "macOS asks about notifications with the first notification, and asks on its own the first time Descarcator writes into the Desktop, Documents or Downloads folder or onto an external or network disk.", "macOS cere permisiunea pentru notificări la prima notificare și întreabă singur prima dată când Descarcator scrie în dosarul Birou, Documente sau Descărcări ori pe un disc extern sau de rețea."),
+]),
 ]
 
 INFO_PLIST = {
