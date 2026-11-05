@@ -147,6 +147,7 @@ import Testing
         model.requestRemove([partial.id], trashData: true)
         let trashAction = try #require(model.alert?.action)
         trashAction()
+        model.alert = nil
         #expect(await setup.waitUntil { model.records[partial.id] == nil })
         let removed = setup.entries(partial.id)
         #expect(removed.map(\.result) == [.removed] && removed.first?.dataTrashed == true && removed.first?.path == nil)

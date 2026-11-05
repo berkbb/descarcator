@@ -663,7 +663,9 @@ struct AppModelTests {
         let offer = try #require(model.alert)
         #expect(offer.title == fixture.settings.t(.encryptTitle))
         let encrypt = try #require(offer.action)
+        // SwiftUI'nin sırası: düğmenin işi, sonra kapanış; bildiri sıradaki uyarıdır (madde 479).
         encrypt()
+        model.alert = nil
         #expect(await until { model.alert?.title == fixture.settings.t(.encryptedTitle) })
         #expect(RcloneConfigFile.state(of: config) == .encrypted)
         #expect(model.rcloneConfigState == .encrypted && fixture.settings.rcloneEncryptConfig == true)

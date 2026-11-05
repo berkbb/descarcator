@@ -194,6 +194,7 @@ import Testing
         model.requestRemove([first.id], trashData: true)
         let trashFirst = try #require(model.alert?.action)
         trashFirst()
+        model.alert = nil
         #expect(await setup.waitUntil { model.records[first.id] == nil })
         #expect(setup.trashed.map(\.path) == [real.path])
         // Disk hiç takılı değil: öbür diskin "b.bin"i Çöp Sepeti'ne taşınmaz.
