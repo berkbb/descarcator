@@ -309,20 +309,21 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsSkippedFiles, settingsSkipEnabled, settingsSkipNote, settingsSkipInvalid, settingsSkipReset
     // Klasör eşitleme
     case sidebarSync, syncNew, syncNow, syncCompare, syncEdit, syncShowLocal, syncShowBackups, syncTrashBackups
-    case syncRemove, syncRunNameUpload, syncRunNameDownload, syncRunNameTwoWay, syncStatusNeedsCompare
-    case syncStatusRunning, syncStatusLast, syncStatusFailed, syncStatusNever, syncSubtitle, syncLocalFolder
-    case syncNoLocalFolder, syncRemoteFolder, syncConnection, syncMode, syncModeUpload, syncModeDownload
-    case syncModeTwoWay, syncModeUploadNote, syncModeDownloadNote, syncModeTwoWayNote, syncWebNote, syncInterval
-    case syncIntervalManual, syncIntervalMinutes, syncIntervalHours, syncIntervalDay, syncRunOnDiskConnect
-    case syncRunOnDiskConnectHelp, syncICloudLeftOut, syncICloudAskAgain, syncMaxDelete, syncCompareHint
-    case syncBaselineNote, syncComparing, syncPlanEmpty, syncPlanCopyToRemote, syncPlanCopyToLocal
+    case syncUndoLastRun, syncRemove, syncRunNameUpload, syncRunNameDownload, syncRunNameTwoWay
+    case syncStatusNeedsCompare, syncStatusRunning, syncStatusLast, syncStatusFailed, syncStatusNever, syncSubtitle
+    case syncLocalFolder, syncNoLocalFolder, syncRemoteFolder, syncConnection, syncMode, syncModeUpload
+    case syncModeDownload, syncModeTwoWay, syncModeUploadNote, syncModeDownloadNote, syncModeTwoWayNote, syncWebNote
+    case syncInterval, syncIntervalManual, syncIntervalMinutes, syncIntervalHours, syncIntervalDay
+    case syncRunOnDiskConnect, syncRunOnDiskConnectHelp, syncICloudLeftOut, syncICloudAskAgain, syncMaxDelete
+    case syncCompareHint, syncBaselineNote, syncComparing, syncPlanEmpty, syncPlanCopyToRemote, syncPlanCopyToLocal
     case syncPlanReplaceRemote, syncPlanReplaceLocal, syncPlanRemoveRemote, syncPlanRemoveLocal, syncPlanConflict
     case syncPlanTruncated, syncSave, syncStartBaseline, syncErrorNoLocal, syncErrorFolderNotAllowed
     case syncErrorNoConnection, syncErrorPathTooLong, syncErrorDiskMissing, syncErrorEngineBusy
     case syncErrorTooManyDeletes, syncErrorMarkerMissing, syncErrorNeedsBaseline, syncErrorLocked
     case syncErrorDiskInterrupted, syncErrorRunning, syncRemoveTitle, syncRemoveMessage, syncRemoveButton
     case syncTrashTitle, syncTrashMessage, syncTrashButton, syncLeftoversNote, syncLeftoversTrash
-    case syncLeftoversTrashTitle, syncLeftoversTrashMessage, syncNoBackups, syncSummaryFormat, notifySyncedTitle
+    case syncLeftoversTrashTitle, syncLeftoversTrashMessage, syncNoBackups, syncUndoTitle, syncUndoMessageDownload
+    case syncUndoMessageTwoWay, syncUndoNothing, syncUndoDone, syncSummaryFormat, notifySyncedTitle
     // Tarayıcı: geçmiş
     case menuGo, browserBack, browserForward
     // Alternatif hız (madde 14)

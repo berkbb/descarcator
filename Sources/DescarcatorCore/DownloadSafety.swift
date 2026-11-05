@@ -96,9 +96,18 @@ public enum DirectoryEntries {
     /// Kökün altındaki sıradan dosyalar, köke göre yollarıyla ("alt/._not.txt") ve `lstat` bilgileriyle. Bağlantılar
     /// izlenmez (bağlantı gösterdiği klasöre inilmez), en çok `limit` dosya okunur.
     public static func regularFiles(under root: String, limit: Int, isCancelled: () -> Bool = { false }) -> [(path: String, info: stat)] {
+        regularFilesAndFolders(under: root, limit: limit, isCancelled: isCancelled).files
+    }
+
+    /// `regularFiles` ve yürünen alt klasörler (köke göre yollar; kök dışında). Madde 455: eşitlemenin oluşturduğu
+    /// klasörler, çalışmadan önceki ve sonraki listelerin farkıdır.
+    public static func regularFilesAndFolders(under root: String, limit: Int, isCancelled: () -> Bool = { false })
+        -> (files: [(path: String, info: stat)], folders: [String]) {
         var files: [(path: String, info: stat)] = []
+        var walked: [String] = []
         var folders = [""]
         while let relative = folders.popLast(), files.count < limit, !isCancelled() {
+            if !relative.isEmpty { walked.append(relative) }
             let folder = relative.isEmpty ? root : root + "/" + relative
             for name in names(atPath: folder) ?? [] where files.count < limit {
                 let path = relative.isEmpty ? name : relative + "/" + name
@@ -111,7 +120,7 @@ public enum DirectoryEntries {
                 }
             }
         }
-        return files
+        return (files, walked)
     }
 }
 

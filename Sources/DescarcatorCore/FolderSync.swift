@@ -103,6 +103,9 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     /// hatırlanır (sonraki çalışmalar sormadan dışarıda bırakır), "Önce iCloud'dan İndir" hatırlanmaz. Eski kayıtlarda ve
     /// bilinmeyen değerde `.ask`; çiftin ayarlarındaki "Yeniden Sor" sıfırlar.
     public var iCloudOnly: ICloudOnlyAnswer = .ask
+    /// Madde 455: son başarılı çalışmanın zaman aralığı ve Mac'te oluşturduğu öğeler (Son Çalışmayı Geri Al). Yeni bir
+    /// çalışma sıraya girince, geri alınınca ve yerel klasör ya da yön değişince silinir; eski kayıtlarda nil.
+    public var lastRunUndo: SyncRunUndo?
 
     public init(id: UUID = UUID(), localPath: String, remote: String, remotePath: String, mode: SyncMode, intervalMinutes: Int? = nil,
                 maxDeletePercent: Int = FolderSync.defaultMaxDeletePercent, hasBaseline: Bool = false, confirmed: Bool = false,
@@ -127,7 +130,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, localPath, remote, remotePath, mode, intervalMinutes, maxDeletePercent, hasBaseline, confirmed, createdAt, lastRun
-        case lastSummary, lastError, volume, runWhenDiskConnected, interruptedRuns, iCloudOnly
+        case lastSummary, lastError, volume, runWhenDiskConnected, interruptedRuns, iCloudOnly, lastRunUndo
     }
 
     public init(from decoder: Decoder) throws {
@@ -154,6 +157,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         runWhenDiskConnected = (try? container.decodeIfPresent(Bool.self, forKey: .runWhenDiskConnected)) ?? false
         interruptedRuns = (try? container.decodeIfPresent([DateInterval].self, forKey: .interruptedRuns)) ?? []
         iCloudOnly = (try? container.decodeIfPresent(String.self, forKey: .iCloudOnly)).flatMap(ICloudOnlyAnswer.init(rawValue:)) ?? .ask
+        lastRunUndo = (try? container.decodeIfPresent(SyncRunUndo.self, forKey: .lastRunUndo)) ?? nil
     }
 
     /// Madde 370: diski çalışırken giden bir çalışma. Sonuncuyla kesişen aralık (aynı çalışmanın yeniden kesilmesi) onunla
@@ -630,23 +634,27 @@ public struct LocalFolderSnapshot: Equatable, Sendable {
 
     public let root: URL
     public let files: [String: Stamp]
+    /// Yürünen alt klasörler (köke göre; madde 455: çalışmanın oluşturduğu klasörler için).
+    public let folders: Set<String>
     /// Bu kadar dosyadan sonra okunmaz (karantina da aynı sınırı kullanır).
     public static let maxFiles = DownloadQuarantine.maxItems
 
-    public init(root: URL, files: [String: Stamp]) {
+    public init(root: URL, files: [String: Stamp], folders: Set<String> = []) {
         self.root = root
         self.files = files
+        self.folders = folders
     }
 
     /// Klasör `readdir` ile yürünür (madde 85): FileManager'ın numaralandırıcısı "._" ile başlayan sıradan dosyaları
     /// göstermez, sunucudan gelen "._calis.command" karantinasız kalırdı.
     public static func take(_ root: URL) -> LocalFolderSnapshot {
         var files: [String: Stamp] = [:]
-        for (relative, info) in DirectoryEntries.regularFiles(under: root.standardizedFileURL.path, limit: maxFiles) {
+        let walk = DirectoryEntries.regularFilesAndFolders(under: root.standardizedFileURL.path, limit: maxFiles)
+        for (relative, info) in walk.files {
             let modified = Int64(info.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(info.st_mtimespec.tv_nsec)
             files[relative] = Stamp(size: Int64(info.st_size), modified: modified, inode: UInt64(info.st_ino))
         }
-        return LocalFolderSnapshot(root: root, files: files)
+        return LocalFolderSnapshot(root: root, files: files, folders: Set(walk.folders))
     }
 
     /// Bu andan sonra yeni ya da değişmiş dosyalar. Yalnızca adı ya da yeri değişen dosya (aynı inode, boyut ve zaman;

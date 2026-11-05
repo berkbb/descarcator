@@ -980,6 +980,7 @@
 "syncShowLocal" = "Yerel Klasörü Finder'da Göster";
 "syncShowBackups" = "Yerel Yedekleri Göster";
 "syncTrashBackups" = "Yerel Yedekleri Çöp Sepeti'ne Taşı…";
+"syncUndoLastRun" = "Son Çalışmayı Geri Al…";
 "syncRemove" = "Eşitlemeyi Kaldır…";
 "syncRunNameUpload" = "%@ → %@";
 "syncRunNameDownload" = "%@ ← %@";
@@ -1049,6 +1050,11 @@
 "syncLeftoversTrashTitle" = "Yarım rclone kopyaları Çöp Sepeti'ne taşınsın mı?";
 "syncLeftoversTrashMessage" = "Mac'teki klasörden %ld yarım kopya Çöp Sepeti'ne taşınır; Çöp Sepeti boşaltılana kadar geri alınabilirler. Sunucuya ve öbür dosyalara dokunulmaz.";
 "syncNoBackups" = "Bu eşitlemenin henüz yerel yedeği yok";
+"syncUndoTitle" = "Son çalışma geri alınsın mı?";
+"syncUndoMessageDownload" = "Son çalışmanın bu Mac'e eklediği %ld öğe Çöp Sepeti'ne taşınır; Çöp Sepeti boşaltılana kadar geri alınabilirler. Çalışma bittikten sonra değişen öğelere, çalışmanın değiştirdiği dosyalara ve sunucuya dokunulmaz. Sonraki eşitleme bu öğeleri yeniden indirir.";
+"syncUndoMessageTwoWay" = "Son çalışmanın bu Mac'e eklediği %ld öğe Çöp Sepeti'ne taşınır; Çöp Sepeti boşaltılana kadar geri alınabilirler. Çalışma bittikten sonra değişen öğelere, çalışmanın değiştirdiği dosyalara ve sunucuya şimdi dokunulmaz. Sonraki iki yönlü eşitleme bu öğeleri burada kaldırılmış sayar ve sunucudaki kopyalarını sunucunun yedek klasörüne taşır.";
+"syncUndoNothing" = "Son çalışmanın eklediği öğelerden geri alınacak bir şey kalmadı";
+"syncUndoDone" = "Çöp Sepeti'ne taşınan öğe: %ld";
 "syncSummaryFormat" = "Kopyalanan: %ld · Yedeğe taşınan: %ld · Çakışan: %ld";
 "notifySyncedTitle" = "Eşitleme bitti";
 "menuGo" = "Git";

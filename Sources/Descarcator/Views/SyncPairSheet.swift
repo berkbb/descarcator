@@ -398,6 +398,10 @@ struct SyncPairRow: View {
             Button(settings.t(.syncShowLocal), systemImage: "folder") { model.showSyncLocalFolder(pair.id) }
             Button(settings.t(.syncShowBackups), systemImage: "clock.arrow.circlepath") { model.showSyncBackups(pair.id) }
             Button(settings.t(.syncTrashBackups), systemImage: "trash") { model.requestTrashSyncBackups(pair.id) }
+            // Madde 455: yalnızca son çalışma başarılıysa ve oluşturduğu öğeler biliniyorsa sunulur.
+            if model.canUndoLastSyncRun(pair) {
+                Button(settings.t(.syncUndoLastRun), systemImage: "arrow.uturn.backward") { model.requestUndoLastSyncRun(pair.id) }
+            }
             Divider()
             Button(settings.t(.syncRemove), systemImage: "minus.circle", role: .destructive) { model.requestRemoveSyncPair(pair.id) }
                 .disabled(running)

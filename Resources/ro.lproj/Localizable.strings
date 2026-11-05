@@ -980,6 +980,7 @@
 "syncShowLocal" = "Afișează dosarul local în Finder";
 "syncShowBackups" = "Afișează copiile de rezervă locale";
 "syncTrashBackups" = "Mută copiile de rezervă locale în Coș…";
+"syncUndoLastRun" = "Anulează ultima rulare…";
 "syncRemove" = "Elimină sincronizarea…";
 "syncRunNameUpload" = "%@ → %@";
 "syncRunNameDownload" = "%@ ← %@";
@@ -1049,6 +1050,11 @@
 "syncLeftoversTrashTitle" = "Mutați copiile rclone neterminate în Coș?";
 "syncLeftoversTrashMessage" = "%ld copii neterminate sunt mutate din dosarul de pe acest Mac în Coș; pot fi recuperate până la golirea Coșului. Serverul și celelalte fișiere nu sunt atinse.";
 "syncNoBackups" = "Această sincronizare nu are încă copii de rezervă locale";
+"syncUndoTitle" = "Anulați ultima rulare?";
+"syncUndoMessageDownload" = "%ld elemente adăugate pe acest Mac de ultima rulare sunt mutate în Coș; pot fi recuperate până la golirea Coșului. Elementele modificate după rulare, fișierele înlocuite de rulare și serverul nu sunt atinse. Următoarea sincronizare descarcă din nou aceste elemente.";
+"syncUndoMessageTwoWay" = "%ld elemente adăugate pe acest Mac de ultima rulare sunt mutate în Coș; pot fi recuperate până la golirea Coșului. Elementele modificate după rulare, fișierele înlocuite de rulare și serverul nu sunt atinse acum. Următoarea sincronizare în ambele sensuri consideră aceste elemente eliminate aici și mută copiile lor de pe server în dosarul de rezervă al serverului.";
+"syncUndoNothing" = "Nu a mai rămas nimic de anulat din ce a adăugat ultima rulare";
+"syncUndoDone" = "Elemente mutate în Coș: %ld";
 "syncSummaryFormat" = "Copiate: %ld · Mutate în copia de rezervă: %ld · În conflict: %ld";
 "notifySyncedTitle" = "Sincronizare încheiată";
 "menuGo" = "Navigare";

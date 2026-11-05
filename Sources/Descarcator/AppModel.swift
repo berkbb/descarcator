@@ -370,6 +370,8 @@ final class AppModel {
     /// Çalışma başlamadan önce yerel klasörün dosyaları: bitince yeni ya da değişen dosyalar (sunucudan gelenler)
     /// karantinaya alınır (anayasa 7).
     @ObservationIgnored var syncSnapshots: [TransferID: LocalFolderSnapshot] = [:]
+    /// Madde 455: karantinadan sonra bulunan ama çalışması henüz bitmiş sayılmayan geri alma kayıtları (bitince çifte yazılır).
+    @ObservationIgnored var syncUndoCaptures: [TransferID: SyncRunUndo] = [:]
     /// Kendiliğinden çalışmanın son denemesi: hazırlanamayan çift (ör. rclone klasör izni için meşgul) her yenilemede
     /// değil, `syncRetryInterval` sonra yeniden denenir.
     @ObservationIgnored var syncAttempts: [UUID: Date] = [:]

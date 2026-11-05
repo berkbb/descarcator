@@ -980,6 +980,7 @@
 "syncShowLocal" = "Show Local Folder in Finder";
 "syncShowBackups" = "Show Local Backups";
 "syncTrashBackups" = "Move Local Backups to Trash…";
+"syncUndoLastRun" = "Undo Last Run…";
 "syncRemove" = "Remove Sync…";
 "syncRunNameUpload" = "%@ → %@";
 "syncRunNameDownload" = "%@ ← %@";
@@ -1049,6 +1050,11 @@
 "syncLeftoversTrashTitle" = "Move the unfinished rclone copies to the Trash?";
 "syncLeftoversTrashMessage" = "%ld unfinished copies are moved from the folder on this Mac to the Trash; they can be put back until the Trash is emptied. The server and other files are not touched.";
 "syncNoBackups" = "This sync has no local backups yet";
+"syncUndoTitle" = "Undo the last run?";
+"syncUndoMessageDownload" = "%ld items that the last run added to this Mac are moved to the Trash; they can be put back until the Trash is emptied. Items changed after the run, files the run replaced and the server are not touched. The next sync downloads these items again.";
+"syncUndoMessageTwoWay" = "%ld items that the last run added to this Mac are moved to the Trash; they can be put back until the Trash is emptied. Items changed after the run, files the run replaced and the server are not touched now. The next two-way sync counts these items as removed here and moves their server copies into the server's backup folder.";
+"syncUndoNothing" = "Nothing the last run added is left to undo";
+"syncUndoDone" = "Items moved to the Trash: %ld";
 "syncSummaryFormat" = "Copied: %ld · Backed up: %ld · Conflicts: %ld";
 "notifySyncedTitle" = "Sync finished";
 "menuGo" = "Go";

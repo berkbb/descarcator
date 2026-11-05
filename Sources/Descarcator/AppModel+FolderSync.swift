@@ -174,6 +174,8 @@ extension AppModel {
         if let stored = syncPair(pair.id) {
             pair.interruptedRuns = stored.interruptedRuns
             pair.iCloudOnly = DiskVolumes.kernelPath(stored.localPath) == DiskVolumes.kernelPath(pair.localPath) ? stored.iCloudOnly : .ask
+            // Madde 455: geri alma kaydı sayfanın eski kopyasından gelmez; yerel klasör ya da yön değişince unutulur.
+            pair.lastRunUndo = stored.localPath == pair.localPath && stored.mode == pair.mode ? stored.lastRunUndo : nil
         }
         // Yerel klasörün diski (madde 99): yol değiştiyse eskisi unutulur; takılı çıkarılabilen disk yazılır.
         if pair.recordedVolume == nil { pair.volume = nil }
@@ -233,7 +235,11 @@ extension AppModel {
             let root = pair.localURL
             syncSnapshots[recordID] = await Task.detached(priority: .utility) { LocalFolderSnapshot.take(root) }.value
         }
-        updatePair(id) { $0.lastRun = Date() }
+        // Madde 455: önceki çalışma artık son çalışma değildir; geri alınamaz.
+        updatePair(id) {
+            $0.lastRun = Date()
+            $0.lastRunUndo = nil
+        }
         let towardLocal = pair.mode == .download
         insertRecord(TransferRecord(
             id: recordID, name: syncRunName(pair), status: .queued, direction: towardLocal ? .download : .upload,
@@ -249,7 +255,10 @@ extension AppModel {
     private func enqueueWaitingSyncRun(_ pair: SyncPair, _ wait: DiskWait) {
         let run = SyncRun.make(pair, backups: syncBackupsDirectory, links: syncLinksDirectory, workdir: syncWorkDirectory)
         let recordID = TransferID(engine: .rclone, native: UUID().uuidString)
-        updatePair(pair.id) { $0.lastRun = Date() }
+        updatePair(pair.id) {
+            $0.lastRun = Date()
+            $0.lastRunUndo = nil
+        }
         let towardLocal = pair.mode == .download
         insertRecord(TransferRecord(
             id: recordID, name: syncRunName(pair), status: .queued, direction: towardLocal ? .download : .upload,
@@ -317,6 +326,8 @@ extension AppModel {
                 if run.resync { pair.hasBaseline = true }
                 pair.lastSummary = summary
                 pair.lastError = nil
+                // Madde 455: karantina önce bittiyse geri alma kaydı beklemededir; bitmediyse karantina kendisi yazar.
+                pair.lastRunUndo = syncUndoCaptures.removeValue(forKey: id)
             }
             notify(title: settings.t(.notifySyncedTitle), body: OpenSafety.visibleName(record.name) + "\n" + summaryText(summary), id: id)
             // Geçmiş (madde 72): eşitlemenin her çalışması bir kayıttır.
@@ -333,6 +344,7 @@ extension AppModel {
             }
             records[id]?.status = .failed
             records[id]?.errorMessage = message
+            syncUndoCaptures[id] = nil
             updatePair(run.pairID) { pair in
                 pair.lastError = message
                 // rclone bu durumlarda yeni bir taban çizgisi ister; işaret dosyası eksikse kullanıcı klasörleri yeniden karşılaştırmalı.
@@ -347,13 +359,32 @@ extension AppModel {
     private func quarantineSyncedFiles(_ id: TransferID, run: SyncRun) {
         guard let before = syncSnapshots.removeValue(forKey: id) else { return }
         let origin = run.remoteFs
+        let start = records[id]?.addedAt
         quarantineTasks[id] = Task.detached(priority: .utility) { [weak self] in
             let after = LocalFolderSnapshot.take(before.root)
             for file in before.changedFiles(in: after) where file.lastPathComponent != FolderSync.markerName {
                 _ = DownloadQuarantine.apply(to: file, agent: "Descarcator", origin: origin)
             }
-            await MainActor.run { _ = self?.quarantineTasks.removeValue(forKey: id) }
+            // Madde 455: aralığın sonu karantinadan sonradır (öznitelik durum değişim zamanını ilerletir).
+            let undo = start.flatMap { SyncRunUndo.capture(before: before, after: after, start: $0, end: Date()) }
+            await MainActor.run {
+                _ = self?.quarantineTasks.removeValue(forKey: id)
+                if let undo { self?.keepSyncRunUndo(undo, for: id, pairID: run.pairID) }
+            }
         }
+    }
+
+    /// Madde 455: çalışma başarıyla bittiyse ve hâlâ çiftin son çalışmasıysa geri alma kaydı çifte yazılır; çalışma henüz
+    /// bitmiş sayılmıyorsa (özet bekleniyor) `finishSyncRun` yazar. Başarısız çalışmanın kaydı tutulmaz.
+    private func keepSyncRunUndo(_ undo: SyncRunUndo, for id: TransferID, pairID: UUID) {
+        guard let record = records[id] else { return }
+        guard record.status.isFinished else {
+            syncUndoCaptures[id] = undo
+            return
+        }
+        guard record.status == .completed, activeSyncRun(pairID) == nil, let pair = syncPair(pairID),
+              pair.lastRun.map({ $0 <= record.addedAt }) ?? true else { return }
+        updatePair(pairID) { $0.lastRunUndo = undo }
     }
 
     /// Yedek klasöründeki dosyalar (`readdir`; FileManager "._" ile başlayan dosyaları saymazdı, madde 85).
