@@ -24,6 +24,7 @@ public enum SettingsTransfer {
         "blocklistLastUpdate",
         // Bu Mac'e özgü seçimler
         "mountFolderPath", "mountCachePath", "mountedVolumes", "watchFolderPath", "incompleteDirectoryPath", "keyboardShortcuts",
+        "ejectWhenDoneDisks",
         // Sunucu bağlantıları
         "lastConnection", "lastConnectionPath", "lastConnectionShown", "connectionHistory", "remoteStartFolders",
         "serverRetentionConsent",
