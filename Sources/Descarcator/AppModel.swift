@@ -527,6 +527,14 @@ final class AppModel {
     @ObservationIgnored var watchFolderStream: TorrentWatchFolder?
     @ObservationIgnored var watchTracker = WatchFolderTracker()
     @ObservationIgnored var watchRescan: Task<Void, Never>?
+    /// İzleme klasörü ana iş parçacığında okunmaz (madde 443): akışın kurulması, süren tarama, bittiğinde bir tarama
+    /// daha gerekip gerekmediği ve durdurulunca eskiyen işleri ayırt eden sayaç.
+    @ObservationIgnored var watchStart: Task<Void, Never>?
+    @ObservationIgnored var watchScan: Task<Void, Never>?
+    @ObservationIgnored var watchScanAgain = false
+    @ObservationIgnored var watchGeneration = 0
+    /// Klasörün taranması (testler ana iş parçacığında çalışmadığını denetler).
+    @ObservationIgnored var watchFolderScan: @Sendable (URL) -> [WatchedTorrentFile] = { TorrentWatchScan.candidates(in: $0) }
     /// Seçilen izleme klasörü yok ya da izlenemiyor (Ayarlar söyler).
     var watchFolderUnavailable = false
     /// İzleme klasöründen eklenmeyi bekleyen işler (testler bekler).
@@ -743,7 +751,8 @@ final class AppModel {
         let receivedLinks = presentPendingIncomingLinks()
         // Tarayıcı eklentisinin kopyası daha eski bir sürümse paketteki sürümle yenilenir (madde 8; kopya yoksa yazılmaz).
         refreshBrowserExtensionIfStale()
-        // İzleme klasörü (madde 19) motorlar hazırken başlar: klasörde bekleyen dosyalar da eklenir.
+        // İzleme klasörü (madde 19) motorlar hazırken başlar: klasörde bekleyen dosyalar da eklenir. Açılışın kullanıcının
+        // seçtiği bir klasörü okuyan tek adımı budur; klasör arka planda okunur (madde 443).
         startWatchFolder()
         presentConfigEncryptionNotices()
         reportStaleMounts(staleReport)
@@ -1699,9 +1708,9 @@ final class AppModel {
     }
 
     /// .torrent ve .metalink dosyaları küçüktür; daha büyük dosyalar okunmaz (Hızlı Bakış eklentisiyle aynı sınır).
-    static let maxMetadataFileBytes = TorrentMetainfo.maxFileBytes
+    nonisolated static let maxMetadataFileBytes = TorrentMetainfo.maxFileBytes
 
-    static func readSmallFile(_ url: URL) throws -> Data {
+    nonisolated static func readSmallFile(_ url: URL) throws -> Data {
         let size = (try url.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0
         guard size <= maxMetadataFileBytes else { throw EngineError.invalidPath(url.path) }
         return try Data(contentsOf: url)

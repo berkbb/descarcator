@@ -259,6 +259,42 @@ struct TransferListAppTests {
         #expect(reopened.model.watchFolderStream == nil && reopened.settings.watchFolderPath == nil)
     }
 
+    /// Madde 443: açılışta izleme klasörü ana iş parçacığında okunmaz (ne listesi ne dosyası); açılıştan önce klasöre konan
+    /// torrent yine bir kez eklenir ve sonraki taramalar (üst üste istenenler de) onu bir daha eklemez ya da yineleme demez.
+    @Test func launchScansTheWatchFolderOffTheMainThread() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        fixture.settings.showAddTorrentWindow = false
+        fixture.settings.startAddedTorrents = false
+        try bindAppTransmissionToLoopback(fixture)
+        let folder = fixture.root.appendingPathComponent("izlenen", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try makeTorrent(name: "açılış.bin", data: Self.payload).write(to: folder.appendingPathComponent("açılış.torrent"))
+        fixture.settings.watchFolderPath = folder.path
+        let scans = AppModelTests.ListerCalls()
+        model.watchFolderScan = { folder in
+            scans.record()
+            return TorrentWatchScan.candidates(in: folder)
+        }
+
+        await model.launch()
+        #expect(await waitUntil(model) { Self.torrentNames(model) == ["açılış.bin"] })
+        await model.waitForWatchFolderAdds()
+        model.scanWatchFolder()
+        model.scanWatchFolder()
+        model.scanWatchFolder()
+        await model.waitForWatchFolderAdds()
+        try await Task.sleep(for: .seconds(1))
+        await model.waitForWatchFolderAdds()
+        await model.refresh()
+        #expect(Self.torrentNames(model) == ["açılış.bin"])
+        #expect(model.toast?.message != fixture.settings.t(.toastDuplicate, 1))
+        #expect(!model.watchFolderUnavailable && model.watchFolderStream != nil)
+        let counts = scans.counts
+        #expect(counts.all >= 3 && counts.onMain == 0, "\(counts)")
+    }
+
     /// Torrent dosyası (madde 27): daemon'un sakladığı dosya kaydedilir (bayt bayt aynı); aynı adlı dosyanın üzerine
     /// yazılmaz (önce testin Çöp Sepeti'ne); paylaşım kopyası uygulamanın 0700 klasöründe torrentin adıyla. Açılan .torrent
     /// "Çöp Sepeti'ne taşı" açıkken taşınır, ama yalnızca eklendiyse: zaten listede olanın dosyası yerinde kalır.
