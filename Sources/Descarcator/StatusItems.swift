@@ -18,6 +18,15 @@ struct MenuBarContent: View {
             if let status = model.sleepStatus {
                 MenuBarSleepSection(status: status, advice: model.powerAdvice, snapshot: model.powerSnapshot, settings: settings)
             }
+            // Pil kritik seviyede (madde 445).
+            if model.batteryHold {
+                Label(settings.t(.batteryHoldNotice), systemImage: "battery.0percent")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+                    .help(settings.t(.batteryHoldNotice))
+                    .accessibilityIdentifier("descarcator.menuBar.batteryHold")
+            }
 
             let active = model.transfers.filter { $0.status.isActive }
             if active.isEmpty {

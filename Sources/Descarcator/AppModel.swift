@@ -613,6 +613,17 @@ final class AppModel {
     /// Engel tutulurken güç durumunun okunma aralığı (yalnızca engel tutulurken okunur).
     @ObservationIgnored var powerCheckInterval: Duration = .seconds(60)
     @ObservationIgnored var lastPowerCheck: ContinuousClock.Instant?
+    // MARK: Pil kritik seviyede (madde 445, Copiator 1.1.0'dan)
+    /// Pil kritik seviyede ve Mac pille çalışıyor: sıradan yeni aktarım ve zamanlanmış eşitleme başlamaz (`AppModel+Battery`).
+    var batteryHold = false
+    /// Pil yüzünden duraklatılan aktarımlar; güç gelince yalnızca bunlar sürer (kullanıcının arada sürdürdükleri çıkar).
+    @ObservationIgnored var pausedForBattery: Set<TransferID> = []
+    /// Uyku engeli tutulmazken güç durumunun son okunduğu an (engel tutulurken `refreshPower` okur).
+    @ObservationIgnored var lastBatteryCheck: ContinuousClock.Instant?
+    /// Sıradaki duraklatma ya da sürdürme (birbirinin ardından çalışır; testler bekler).
+    @ObservationIgnored var batteryTask: Task<Void, Never>?
+    /// Testler motor çağrıları yerine bunu verir: `true` duraklatma, `false` sürdürme.
+    @ObservationIgnored var batteryEngineAction: ((Bool, Set<TransferID>) async -> Void)?
     /// Bekleme ve güç denetimi saatleri (testler saati ilerletir).
     @ObservationIgnored var sleepClock: () -> ContinuousClock.Instant = { ContinuousClock.now }
     @ObservationIgnored var onActivityChange: (() -> Void)?
@@ -1315,7 +1326,10 @@ final class AppModel {
     /// Veri taşıyan aktarımlar uyku engelini tutar (sırada bekleyen ve gönderilen torrentler tutmaz), Dock güncellenir.
     /// Çıkarken süren son yenileme engeli yeniden almaz.
     func updateActivity() {
-        if !isTerminating { updateSleepGuard() }
+        if !isTerminating {
+            updateSleepGuard()
+            updateBatteryHold()
+        }
         onActivityChange?()
     }
 
@@ -1431,7 +1445,8 @@ final class AppModel {
         // Kum havuzu için yeniden başlatılırken iş başlatılmaz (durdurulan rcd işi keserdi).
         guard engineStates[.rclone]?.isRunning == true, !sandboxRestarts.contains(.rclone), let client = await rclone.client else { return }
         let running = records.values.filter { $0.id.engine == .rclone && $0.status.isActive && $0.status != .queued }.count
-        var slots = settings.maxActiveDownloads - running
+        // Pil kritik seviyede (madde 445): sıradan yeni aktarım başlamaz; kullanıcının sürdürdükleri "Hemen Sürdür" gibi başlar.
+        var slots = batteryHold ? 0 : settings.maxActiveDownloads - running
         // "Hemen Sürdür" (madde 18): sırayı ve sınırı beklemeden başlar.
         startNowRcloneTransfers = startNowRcloneTransfers.filter { records[$0]?.status == .queued }
         guard slots > 0 || !startNowRcloneTransfers.isEmpty else { return }
@@ -1834,14 +1849,16 @@ final class AppModel {
     }
 
     func pause(_ ids: Set<TransferID>) {
+        // Kullanıcının duraklattığı aktarım güç gelince kendiliğinden sürmez (madde 445).
+        pausedForBattery.subtract(ids)
         Task {
             await pauseNow(ids)
             await refresh()
         }
     }
 
-    /// Duraklatır ve rclone işleri gerçekten durana kadar bekler.
-    private func pauseNow(_ ids: Set<TransferID>) async {
+    /// Duraklatır ve rclone işleri gerçekten durana kadar bekler (pil beklemesi de bununla duraklatır, madde 445).
+    func pauseNow(_ ids: Set<TransferID>) async {
         // Madde 146: kullanıcının duraklattığı torrent başlama denetimince yeniden başlatılmaz.
         cancelStartConfirmations(ids)
         for transfer in transfers where ids.contains(transfer.id) && Self.canPause(transfer) {
@@ -1877,6 +1894,7 @@ final class AppModel {
 
     /// Sürdürür ve yenilemeyi bekler.
     func resumeTransfers(_ ids: Set<TransferID>) async {
+        batteryHoldResumedByUser(ids)
         refreshDiskMounts()
         for transfer in transfers where ids.contains(transfer.id) && Self.canResume(transfer) {
             // Başlamadan önce disk (madde 67): takılı değilse ya da yer yetmiyorsa aktarım bekler, motor hiç başlatılmaz.
@@ -1923,6 +1941,8 @@ final class AppModel {
                     records[transfer.id]?.status = .queued
                     records[transfer.id]?.errorMessage = nil
                     records[transfer.id]?.note = nil
+                    // Pil beklemesinde sıra durur (madde 445): elle sürdürülen aktarım sırayı beklemeden başlar.
+                    if batteryHold { startNowRcloneTransfers.insert(transfer.id) }
                     recordsDirty = true
                 }
             } catch {
@@ -1982,6 +2002,8 @@ final class AppModel {
     /// Tümünü Duraklat; bitince yenilemeyi bekler. - Returns: Duraklatılabilir durumdaki aktarımların sayısı.
     @discardableResult
     func pauseAllNow() async -> Int {
+        // Tümünü Duraklat (madde 445): pil yüzünden duraklatılanlar da artık kullanıcının; güç gelince sürmezler.
+        pausedForBattery.removeAll()
         cancelAllStartConfirmations()
         let count = transfers.filter(Self.canPause).count
         try? await aria2.client?.pauseAll()
@@ -2000,6 +2022,7 @@ final class AppModel {
     /// Tümünü Sürdür; bitince yenilemeyi bekler. - Returns: Sürdürülen aktarımların sayısı (klasör izni bekleyenler hariç).
     @discardableResult
     func resumeAllNow() async -> Int {
+        batteryHoldResumedByUser(Set(transfers.filter(Self.canResume).map(\.id)))
         // Klasör izni bekleyen aktarımlar duraklatılmış kalır (motor onlara henüz yazamaz).
         var waiting = Set(records.values.filter { $0.note == .waitingForFolderAccess }.map(\.id))
         let count = transfers.filter { transfer in
@@ -3435,6 +3458,12 @@ final class AppModel {
         guard settings.notifyOnFinish else { return }
         postNotification(title: title, body: body, userInfo: [NotificationActions.transferKey: id.description],
                          sound: sound && settings.finishSound, category: category)
+    }
+
+    /// Pil beklemesinin bildirimleri (madde 445): bitiş bildirimleri açıksa; tek bir aktarıma bağlı değildir.
+    func notifyPower(title: String, body: String) {
+        guard settings.notifyOnFinish else { return }
+        postNotification(title: title, body: body, userInfo: [:])
     }
 
     /// Finder birimlerinin bildirimleri (bağlandı, kaldırıldı, yükleme başarısız; Ayarlar › Birimler).

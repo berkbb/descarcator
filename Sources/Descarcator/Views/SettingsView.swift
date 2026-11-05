@@ -76,6 +76,12 @@ struct GeneralSettings: View {
                 }
                 .disabled(!settings.preventSleep)
                 .accessibilityIdentifier("descarcator.settings.keepDisplayAwake")
+                // Pil kritik seviyede (madde 445): uyku engelinden bağımsızdır.
+                Toggle(isOn: $settings.pauseOnCriticalBattery) {
+                    Text(settings.t(.settingsPauseOnCriticalBattery))
+                    Text(settings.t(.settingsPauseOnCriticalBatteryNote, settings.percent(Double(PowerAdvisor.criticalBatteryPercent) / 100)))
+                }
+                .accessibilityIdentifier("descarcator.settings.pauseOnCriticalBattery")
             }
             Section {
                 // Gerçek durum macOS'ten okunur (onay bekliyorsa da açık gösterilir).
@@ -126,6 +132,7 @@ struct GeneralSettings: View {
         .onChange(of: settings.showDockSpeed) { model.onActivityChange?() }
         .onChange(of: settings.preventSleep) { model.sleepSettingsChanged() }
         .onChange(of: settings.keepDisplayAwake) { model.sleepSettingsChanged() }
+        .onChange(of: settings.pauseOnCriticalBattery) { model.updateBatteryHold() }
         .confirmationDialog(settings.t(.settingsResetConfirm), isPresented: $confirmReset) {
             Button(settings.t(.settingsReset), role: .destructive) {
                 settings.resetAll()

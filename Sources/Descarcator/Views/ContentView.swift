@@ -272,8 +272,12 @@ struct StatusBar: View {
                     .accessibilityLabel(detail)
             }
             // Uyku engeli tutulurken (doğrulandı mı) ve güç uyarısı (Copiator'dan).
+            // Pil beklemesi (madde 445) rozette güç uyarısının yerini alır; rozet yokken tek başına gösterilir.
             if let status = model.sleepStatus {
-                SleepStatusBadge(status: status, advice: model.powerAdvice, snapshot: model.powerSnapshot, settings: settings)
+                SleepStatusBadge(status: status, advice: model.powerAdvice, snapshot: model.powerSnapshot, settings: settings,
+                                 batteryHold: model.batteryHold)
+            } else if model.batteryHold {
+                BatteryHoldIcon(settings: settings)
             }
             Spacer(minLength: compact ? 0 : nil)
             // Açılışta ve yeniden başlatmada motorlar birkaç saniye başlar: bu sürede dönen bir gösterge ve kısa bir not.

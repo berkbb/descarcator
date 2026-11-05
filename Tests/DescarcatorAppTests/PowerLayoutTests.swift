@@ -9,9 +9,10 @@ import Testing
 /// Uyku engeli rozeti ve güç uyarıları: durum çubuğu en dar pencerede içeriğe kalan alana (290 nk) sığar ve rozet gerçekten
 /// yer kaplar; hızlar rozetle ve rozetsiz 290 nk'de de 600 nk'deki kadar geniştir (kısalmaz, madde 65), motor adları geniş
 /// çubukta görünür, dar çubukta yalnızca noktalar kalır ama her motor erişilebilirlik adıyla durur (reflexion episode 131);
-/// menü çubuğu penceresi (320 nk) uyku satırı ve uzun uyarılarla taşmaz; Ayarlar › Genel'in "Uyku ve güç" bölümü 520 ve
-/// 600 nk'de, ayar açık ve kapalıyken düzenlenir (gruplu Form'a yükseklik verilir). Her dil tek alt süreçte (reflexion
-/// episode 45).
+/// menü çubuğu penceresi (320 nk) uyku satırı ve uzun uyarılarla taşmaz; Ayarlar › Genel'in "Uyku ve güç" bölümü (madde
+/// 445'in pil satırıyla) 520 ve 600 nk'de, ayar açık ve kapalıyken düzenlenir (gruplu Form'a yükseklik verilir). Bütün
+/// durum çubuğu ve menü çubuğu denetimleri pil beklemesiyle (madde 445: rozetin güç uyarısının yerinde ya da rozet yokken
+/// tek simge) de yapılır. Her dil tek alt süreçte (reflexion episode 45).
 @Suite struct PowerLayoutTests {
     @Test(arguments: ["tr", "en", "ro"])
     func sleepBadgeAndPowerWarningsLayOut(language: String) async {
@@ -48,35 +49,41 @@ extension WindowLayoutHarness {
             ]
             model.sleepStatus = nil
             let bare = idealWidth(StatusBar(), model: model, settings: settings)
-            for (name, status, advice) in states {
-                model.sleepStatus = status
-                model.powerAdvice = advice
-                model.powerSnapshot = status == nil ? nil : snapshot
-                let host = NSHostingController(rootView: StatusBar().environment(model).environment(settings))
-                let minimum = host.sizeThatFits(in: CGSize(width: 1, height: 10_000)).width
-                guard minimum <= MainWindowLayout.narrowestContentWidth else {
-                    FileHandle.standardError.write(Data("\(language) status bar \(name) needs \(minimum)\n".utf8))
-                    return 40
+            // Pil beklemesi (madde 445): rozet yokken ("none") tek simge, rozette güç uyarısının yerinde; menü çubuğu satırı da.
+            for hold in [false, true] {
+                model.batteryHold = hold
+                for (name, status, advice) in states.map({ (hold ? "\($0.0)-battery" : $0.0, $0.1, $0.2) }) {
+                    model.sleepStatus = status
+                    model.powerAdvice = advice
+                    model.powerSnapshot = status == nil ? nil : snapshot
+                    let host = NSHostingController(rootView: StatusBar().environment(model).environment(settings))
+                    let minimum = host.sizeThatFits(in: CGSize(width: 1, height: 10_000)).width
+                    guard minimum <= MainWindowLayout.narrowestContentWidth else {
+                        FileHandle.standardError.write(Data("\(language) status bar \(name) needs \(minimum)\n".utf8))
+                        return 40
+                    }
+                    let ideal = idealWidth(StatusBar(), model: model, settings: settings)
+                    guard (status == nil && !hold) || ideal > bare + 10 else {
+                        FileHandle.standardError.write(Data("\(language) status bar \(name): \(ideal) vs \(bare) without the badge\n".utf8))
+                        return 41
+                    }
+                    for width in [Int(MainWindowLayout.narrowestContentWidth), 600] {
+                        let code = fitsWidth(AnyView(StatusBar().environment(model).environment(settings)), width: width, height: 30,
+                                             minimumHeight: 10, name: "\(language)-statusbar-sleep-\(name)-\(width)")
+                        if code != 0 { return code }
+                    }
+                    let speeds = statusBarSpeedsAndEngines(model: model, settings: settings, name: "\(language) status bar \(name)")
+                    if speeds != 0 { return speeds }
+                    guard status != nil || hold else { continue }
+                    let menu = fitsWidth(AnyView(MenuBarContent().environment(model).environment(settings)), width: 320, height: 760,
+                                         minimumHeight: 200, name: "\(language)-menubar-sleep-\(name)")
+                    if menu != 0 { return menu }
                 }
-                let ideal = idealWidth(StatusBar(), model: model, settings: settings)
-                guard status == nil || ideal > bare + 10 else {
-                    FileHandle.standardError.write(Data("\(language) status bar \(name): \(ideal) vs \(bare) without the badge\n".utf8))
-                    return 41
-                }
-                for width in [Int(MainWindowLayout.narrowestContentWidth), 600] {
-                    let code = fitsWidth(AnyView(StatusBar().environment(model).environment(settings)), width: width, height: 30,
-                                         minimumHeight: 10, name: "\(language)-statusbar-sleep-\(name)-\(width)")
-                    if code != 0 { return code }
-                }
-                let speeds = statusBarSpeedsAndEngines(model: model, settings: settings, name: "\(language) status bar \(name)")
-                if speeds != 0 { return speeds }
-                guard status != nil else { continue }
-                let menu = fitsWidth(AnyView(MenuBarContent().environment(model).environment(settings)), width: 320, height: 760,
-                                     minimumHeight: 200, name: "\(language)-menubar-sleep-\(name)")
-                if menu != 0 { return menu }
             }
             for preventSleep in [true, false] {
                 settings.preventSleep = preventSleep
+                // "Pil çok azalınca aktarımları duraklat" satırı (madde 445) iki durumda da.
+                settings.pauseOnCriticalBattery = !preventSleep
                 for width in [520, 600] {
                     let view = AnyView(GeneralSettings().environment(model).environment(settings))
                     let code = fitsWidth(view, width: width, height: Int(generalSettingsHeight),

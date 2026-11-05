@@ -121,6 +121,8 @@ extension AppModel {
         powerSnapshot = snapshot
         powerAdvice = advice
         lastPowerCheck = sleepClock()
+        // Pil kritik seviyede (madde 445): engel tutulurken pil beklemesi bu okumayla değerlendirilir.
+        defer { evaluateBattery(snapshot) }
         if announceAll {
             let names = advice.isEmpty ? "none" : advice.map(\.rawValue).joined(separator: ", ")
             appLog.log(advice.contains(where: \.isWarning) ? .warning : .info, .app,

@@ -121,6 +121,20 @@ public enum PowerAdvisor {
     public static func newWarnings(previous: [PowerAdvice], current: [PowerAdvice]) -> [PowerAdvice] {
         current.filter { $0.isWarning && !previous.contains($0) }
     }
+
+    /// Pil beklemesinin kalkması için kritik eşiğin üstünde istenen pay (madde 445): eşiğin çevresinde gidip gelen yüzde
+    /// aktarımları duraklatıp sürdürmesin.
+    public static let batteryRecoveryMargin = 5
+
+    /// Pil kritik seviyede ve Mac pille çalışıyor (`.batteryCritical` ile aynı eşik): aktarımlar duraklatılır (madde 445).
+    public static func pausesForBattery(_ snapshot: PowerSnapshot) -> Bool {
+        snapshot.source == .battery && (snapshot.batteryPercent ?? 100) < criticalBatteryPercent
+    }
+
+    /// Adaptör takıldı (pille çalışmıyor) ya da pil eşiğin payla üstüne çıktı: pil beklemesi kalkar.
+    public static func batteryRecovered(_ snapshot: PowerSnapshot) -> Bool {
+        snapshot.source != .battery || (snapshot.batteryPercent ?? 100) >= criticalBatteryPercent + batteryRecoveryMargin
+    }
 }
 
 /// Uyku engelinin arayüzü (testler sahtesini verir: gerçek IOPM engeli alınmaz).

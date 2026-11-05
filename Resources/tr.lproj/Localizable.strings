@@ -583,6 +583,8 @@
 "settingsPowerSection" = "Uyku ve güç";
 "settingsKeepDisplayAwake" = "Ekranı da açık tut";
 "settingsKeepDisplayAwakeNote" = "Bir aktarım veri taşırken ekran da açık kalır (caffeinate -d); dizüstünde pili daha hızlı tüketir.";
+"settingsPauseOnCriticalBattery" = "Pil çok azalınca aktarımları duraklat";
+"settingsPauseOnCriticalBatteryNote" = "Mac pille çalışırken pil %@ altına inince süren indirmeler, sunucu aktarımları ve inen torrentler duraklatılır ve sıradan yeni aktarım başlamaz; böylece Mac bir aktarımın ortasında kapanmaz. Gönderim sürer. Mac güce bağlanınca yalnızca pil yüzünden duraklatılan aktarımlar sürdürülür.";
 "settingsConfirmQuit" = "Etkin aktarım varken çıkmadan önce sor";
 "settingsDefaultApp" = "Varsayılan uygulama";
 "settingsDefaultAppButton" = "Torrent, Metalink ve Magnet için Varsayılan Yap";
@@ -1254,6 +1256,11 @@
 "adviceLowPowerMode" = "Düşük Güç Modu açık: aktarımlar yavaşlayabilir.";
 "adviceDisplaySleep" = "Ekran kararabilir; bu aktarımları etkilemez. Açık kalmasını isterseniz: Ayarlar › Genel › Ekranı da açık tut.";
 "adviceLid" = "Kapağı kapatırsanız Mac uyur ve aktarımlar durur (güç adaptörü ve harici ekran bağlı değilse).";
+"batteryHoldNotice" = "Pil çok az: aktarımlar Mac güce bağlanınca sürecek.";
+"notifyBatteryPausedTitle" = "Pil çok az, aktarımlar duraklatıldı";
+"notifyBatteryPausedBody" = "Süren aktarımlar duraklatıldı ve yeni aktarım başlamıyor; Mac güce bağlanınca sürecekler.";
+"notifyBatteryResumedTitle" = "Aktarımlar sürüyor";
+"notifyBatteryResumedBody" = "Pil yüzünden duraklatılan aktarımlar sürdürülüyor; sıra ve zamanlanmış eşitlemeler de sürüyor.";
 "menuQuickLook" = "Hızlı Bakış";
 "toastItemMissing" = "“%@” bulunamadı: taşınmış ya da silinmiş";
 "toastItemsMissing" = "Taşınmış ya da silinmiş öğe: %ld";

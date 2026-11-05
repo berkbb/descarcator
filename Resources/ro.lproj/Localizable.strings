@@ -583,6 +583,8 @@
 "settingsPowerSection" = "Repaus și alimentare";
 "settingsKeepDisplayAwake" = "Menține și ecranul aprins";
 "settingsKeepDisplayAwakeNote" = "Cât timp un transfer transmite date, rămâne aprins și ecranul (caffeinate -d); pe un laptop consumă bateria mai repede.";
+"settingsPauseOnCriticalBattery" = "Întrerupe transferurile când bateria este aproape descărcată";
+"settingsPauseOnCriticalBatteryNote" = "Pe baterie, sub %@, descărcările în curs, transferurile cu servere și torrentele care se descarcă se întrerup și din coadă nu mai pornește nimic nou, astfel încât Mac-ul să nu se oprească în mijlocul unui transfer. Partajarea continuă. Când Mac-ul este conectat la alimentare, se reiau doar transferurile întrerupte din cauza bateriei.";
 "settingsConfirmQuit" = "Întreabă înainte de închidere dacă există transferuri active";
 "settingsDefaultApp" = "Aplicație implicită";
 "settingsDefaultAppButton" = "Setează implicit pentru torrente, Metalink și magnet";
@@ -1254,6 +1256,11 @@
 "adviceLowPowerMode" = "Modul consum redus este activ: transferurile pot fi mai lente.";
 "adviceDisplaySleep" = "Ecranul se poate stinge; aceasta nu afectează transferurile. Pentru a-l menține aprins: Configurări › General › Menține și ecranul aprins.";
 "adviceLid" = "Dacă închideți capacul, Mac-ul intră în repaus și transferurile se opresc (dacă nu sunt conectate adaptorul și un ecran extern).";
+"batteryHoldNotice" = "Baterie aproape descărcată: transferurile se reiau când Mac-ul este conectat la alimentare.";
+"notifyBatteryPausedTitle" = "Baterie aproape descărcată, transferuri întrerupte";
+"notifyBatteryPausedBody" = "Transferurile în curs au fost întrerupte și nu pornește nimic nou; se reiau când Mac-ul este conectat la alimentare.";
+"notifyBatteryResumedTitle" = "Transferurile continuă";
+"notifyBatteryResumedBody" = "Transferurile întrerupte din cauza bateriei se reiau, iar coada și sincronizările programate continuă.";
 "menuQuickLook" = "Privire rapidă";
 "toastItemMissing" = "„%@” nu a fost găsit: a fost mutat sau șters";
 "toastItemsMissing" = "Elemente mutate sau șterse: %ld";

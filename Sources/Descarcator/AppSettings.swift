@@ -53,6 +53,7 @@ final class AppSettings {
         static let showMenuBarSpeed = "showMenuBarSpeed"
         static let preventSleep = "preventSleep"
         static let keepDisplayAwake = "keepDisplayAwake"
+        static let pauseOnCriticalBattery = "pauseOnCriticalBattery"
         static let confirmQuit = "confirmQuit"
         static let holdToQuit = "holdToQuit"
         static let downloadDirectory = "downloadDirectory"
@@ -147,7 +148,7 @@ final class AppSettings {
         static let serverRetentionConsent = "serverRetentionConsent"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, showDockSpeed, showMenuBarSpeed, preventSleep,
-            keepDisplayAwake, confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
+            keepDisplayAwake, pauseOnCriticalBattery, confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
             seedRatioLimit, peerPort, portForwarding, dht, pex, lpd, encryption, rcloneConfigPath, rcloneEncryptConfig,
             customEnginePaths, remoteStartFolders, confirmDisconnect, discoverNearbyServers, keepRemoteVersions,
             mountFolderPath, mountCachePath, mountReadOnly, mountCacheMaxAgeDays, mountCacheMaxSizeGB, remountAtLaunch,
@@ -200,6 +201,9 @@ final class AppSettings {
     /// Uyku engeli tutulurken ekran da açık kalsın (`caffeinate -d` karşılığı); varsayılan kapalı. Eski sürümlerde anahtar
     /// yoktur: kapalı sayılır.
     var keepDisplayAwake: Bool { didSet { defaults.set(keepDisplayAwake, forKey: Key.keepDisplayAwake) } }
+    /// Pil kritik seviyedeyken (pille çalışırken %10'un altında) aktarımlar duraklasın ve sıradan yeni aktarım başlamasın
+    /// (madde 445); varsayılan açık. Eski sürümlerde anahtar yoktur: açık sayılır.
+    var pauseOnCriticalBattery: Bool { didSet { defaults.set(pauseOnCriticalBattery, forKey: Key.pauseOnCriticalBattery) } }
     /// Etkin aktarım varken çıkmadan önce sor.
     var confirmQuit: Bool { didSet { defaults.set(confirmQuit, forKey: Key.confirmQuit) } }
     /// Chrome'daki gibi: ⌘Q yaklaşık bir saniye basılı tutulunca çıkılır (basılı tutmak onay sayılır). Kapalıyken ⌘Q, Çık
@@ -463,6 +467,7 @@ final class AppSettings {
         showMenuBarSpeed = defaults.object(forKey: Key.showMenuBarSpeed) as? Bool ?? true
         preventSleep = defaults.object(forKey: Key.preventSleep) as? Bool ?? true
         keepDisplayAwake = defaults.object(forKey: Key.keepDisplayAwake) as? Bool ?? false
+        pauseOnCriticalBattery = defaults.object(forKey: Key.pauseOnCriticalBattery) as? Bool ?? true
         confirmQuit = defaults.object(forKey: Key.confirmQuit) as? Bool ?? true
         holdToQuit = defaults.object(forKey: Key.holdToQuit) as? Bool ?? true
         downloadDirectory = defaults.string(forKey: Key.downloadDirectory).map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -588,6 +593,7 @@ final class AppSettings {
         showMenuBarSpeed = true
         preventSleep = true
         keepDisplayAwake = false
+        pauseOnCriticalBattery = true
         confirmQuit = true
         holdToQuit = true
         downloadDirectory = Self.systemDownloadsDirectory

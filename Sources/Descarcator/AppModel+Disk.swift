@@ -205,6 +205,8 @@ extension AppModel {
                                                           state: state, claimed: claimed[key] ?? 0)
                 switch verdict {
                 case .proceed:
+                    // Pil beklemesinde (madde 445) disk gelse de aktarım bekler; güç gelince sonraki yenilemede sürer.
+                    if batteryHold { continue }
                     // Motor aktarımı eski klasörde tutuyor (madde 73): önce yeni klasöre alınır; olmazsa bekleme sürer.
                     let moved = movedEngineFolder(id, wait: wait, live: live)
                     guard await prepareEngineFolder(id, moved: moved, live: live) else { continue }

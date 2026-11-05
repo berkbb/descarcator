@@ -10,6 +10,8 @@ struct SleepStatusBadge: View {
     let advice: [PowerAdvice]
     let snapshot: PowerSnapshot?
     let settings: AppSettings
+    /// Pil beklemesi (madde 445): güç uyarısının yerinde beklemenin simgesi görünür (rozet en çok iki simgedir).
+    var batteryHold = false
 
     var body: some View {
         let help = SleepBadgeText.help(status, advice: advice, snapshot: snapshot, settings)
@@ -20,7 +22,9 @@ struct SleepStatusBadge: View {
                 .accessibilityLabel(SleepBadgeText.title(status, settings))
                 .accessibilityHint(help)
                 .accessibilityIdentifier("descarcator.statusBar.sleep")
-            if let warning = SleepBadgeText.topWarning(advice) {
+            if batteryHold {
+                BatteryHoldIcon(settings: settings, detail: SleepBadgeText.topWarning(advice)?.text(snapshot, settings))
+            } else if let warning = SleepBadgeText.topWarning(advice) {
                 let text = warning.text(snapshot, settings)
                 Image(systemName: warning.systemImage)
                     .foregroundStyle(.orange)
@@ -29,6 +33,21 @@ struct SleepStatusBadge: View {
                     .accessibilityIdentifier("descarcator.statusBar.power")
             }
         }
+    }
+}
+
+/// Pil kritik seviyede (madde 445): durum çubuğunda yalnızca simge; ne olduğu ve varsa güç uyarısı ipucunda.
+struct BatteryHoldIcon: View {
+    let settings: AppSettings
+    var detail: String?
+
+    var body: some View {
+        let help = [settings.t(.batteryHoldNotice), detail].compactMap(\.self).joined(separator: "\n")
+        Image(systemName: "battery.0percent")
+            .foregroundStyle(.orange)
+            .help(help)
+            .accessibilityLabel(help)
+            .accessibilityIdentifier("descarcator.statusBar.batteryHold")
     }
 }
 

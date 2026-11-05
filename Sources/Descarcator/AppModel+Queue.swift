@@ -90,6 +90,7 @@ extension AppModel {
     func resumeNow(_ ids: Set<TransferID>) {
         let chosen = transfers.filter { ids.contains($0.id) && Self.canResumeNow($0) }
         guard !chosen.isEmpty else { return }
+        batteryHoldResumedByUser(Set(chosen.map(\.id)))
         let links = Set(chosen.filter { $0.engine == .aria2 }.map(\.id))
         if !links.isEmpty {
             let full = transfers.map(\.id)

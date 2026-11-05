@@ -224,6 +224,8 @@ final class FakeSleepGuard: SleepGuarding, @unchecked Sendable {
         let harness = try Harness()
         defer { harness.cleanUp() }
         let model = harness.model
+        // %4 pilde aktarımlar duraklatılırdı (madde 445, `BatteryPauseTests`): burada yalnızca uyarılar sınanır.
+        model.settings.pauseOnCriticalBattery = false
         harness.tick([.paused], after: 120)
         #expect(harness.powerReads == 0, "engel yokken güç okunmaz")
         harness.tick([.downloading])

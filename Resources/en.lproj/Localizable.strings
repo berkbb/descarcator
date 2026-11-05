@@ -583,6 +583,8 @@
 "settingsPowerSection" = "Sleep and power";
 "settingsKeepDisplayAwake" = "Keep the display awake too";
 "settingsKeepDisplayAwakeNote" = "While a transfer moves data, the display stays on as well (caffeinate -d); on a laptop this uses the battery faster.";
+"settingsPauseOnCriticalBattery" = "Pause transfers when the battery is critically low";
+"settingsPauseOnCriticalBatteryNote" = "On battery below %@, running downloads, server transfers and downloading torrents pause and nothing new starts from the queue, so the Mac does not shut down in the middle of a transfer. Seeding continues. When the Mac is connected to power, only the transfers paused for the battery resume.";
 "settingsConfirmQuit" = "Ask before quitting while transfers are active";
 "settingsDefaultApp" = "Default app";
 "settingsDefaultAppButton" = "Make Default for Torrents, Metalinks and Magnets";
@@ -1254,6 +1256,11 @@
 "adviceLowPowerMode" = "Low Power Mode is on: transfers may be slower.";
 "adviceDisplaySleep" = "The display may turn off; this does not affect transfers. To keep it on: Settings › General › Keep the display awake too.";
 "adviceLid" = "If you close the lid, the Mac sleeps and the transfers stop (unless a power adapter and an external display are connected).";
+"batteryHoldNotice" = "Battery critically low: transfers resume when the Mac is connected to power.";
+"notifyBatteryPausedTitle" = "Battery critically low, transfers paused";
+"notifyBatteryPausedBody" = "Running transfers were paused and nothing new starts; they resume when the Mac is connected to power.";
+"notifyBatteryResumedTitle" = "Transfers continue";
+"notifyBatteryResumedBody" = "The transfers paused for the low battery resume, and the queue and scheduled sync runs continue.";
 "menuQuickLook" = "Quick Look";
 "toastItemMissing" = "“%@” was not found: it was moved or deleted";
 "toastItemsMissing" = "Items moved or deleted: %ld";

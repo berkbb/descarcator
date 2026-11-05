@@ -259,7 +259,8 @@ extension AppModel {
 
     /// Aralığı dolan hazır çiftler sıraya girer (her yenilemede); diski takılan çiftler "Bu disk takılınca eşitle" ile.
     func scheduleDueSyncRuns() async {
-        guard engineStates[.rclone]?.isRunning == true, !isTerminating else { return }
+        // Pil beklemesinde (madde 445) zamanlanmış ve disk takılınca başlayan çalışmalar bekler; güç gelince sıraya girer.
+        guard engineStates[.rclone]?.isRunning == true, !isTerminating, !batteryHold else { return }
         await scheduleDiskConnectedSyncRuns()
         let now = Date()
         for pair in syncPairs where pair.isDue(now: now) && activeSyncRun(pair.id) == nil {
