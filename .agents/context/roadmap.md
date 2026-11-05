@@ -89,7 +89,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ### Waiting for the destination disk (follow-ups found while fixing the first half of item 73, 2026-10-31)
 
-330. ⬜ **[Low] Finished downloads still point to the disk's old mount path:** a waiting transfer follows its disk to "USB 1" since item 73, but a finished download (and its history entry) on that disk keeps `/Volumes/USB/…`, so Show in Finder and Open look at the other disk named "USB" or find nothing while it is attached. Option: when such a row is opened or shown, resolve its recorded volume by UUID (`DiskVolumes.moved`) and use the rebased path, without changing the stored one.
+400. ⬜ **[Low] Say "disk not connected" for a finished item on a missing disk:** since item 330, Show in Finder, Open, Quick Look, drag-out, the archive actions and Transfer History's Show in Finder find a finished download on its disk by UUID, also under another mount path; when the disk is not connected anywhere they show the generic "was moved or deleted" toast (`toastItemMissing`). Say the disk's name and that it is not connected instead (new string in tr/en/ro).
     - **Depends on:** none open
 
 ### Folder sync and its disk (follow-ups found while building item 99, 2026-10-31)
