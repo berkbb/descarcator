@@ -697,6 +697,11 @@ final class AppModel {
     var toast: Toast?
     /// Testler: gösterilen her bildirim balonu (balon 3 sn sonra kalkar; uzun bir beklemeden sonra okunamaz, madde 157).
     @ObservationIgnored var toastObserver: ((Toast) -> Void)?
+    /// Testler: ana pencerede son gösterilen balonların iletileri, en yenisi sonda (en çok `shownToastLimit`). Balon 3 sn
+    /// sonra kalkar ya da yenisiyle değişir; yük altında bir beklemeden sonra okunan `toast` onu kaçırır (madde 495).
+    /// Görünüm bunu okumaz; uygulamanın davranışı değişmez.
+    @ObservationIgnored var shownToasts: [String] = []
+    static let shownToastLimit = 20
     var isDropTargeted = false
     var restartNoticeVisible = false
 
@@ -3738,6 +3743,8 @@ final class AppModel {
             return
         }
         toast = shown
+        shownToasts.append(message)
+        if shownToasts.count > Self.shownToastLimit { shownToasts.removeFirst(shownToasts.count - Self.shownToastLimit) }
         toastObserver?(shown)
         toastTask?.cancel()
         toastTask = Task {
