@@ -75,6 +75,44 @@ extension WindowLayoutHarness {
                     return 12
                 }
             }
+            return runPutBackRows(model: model, settings: settings, language: language)
+        }
+    }
+
+    /// Madde 454: Geri Koy sunan satırlar (öğeleri sahte bir Çöp Sepeti klasöründe) seçiliyken pencere her boyutta düzenlenir
+    /// ve araç çubuğunda adlı Geri Koy düğmesi görünür.
+    static func runPutBackRows(model: AppModel, settings: AppSettings, language: String) -> Int32 {
+        let trash = FileManager.default.temporaryDirectory.appendingPathComponent("DescarcatorPutBackLayout-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: trash) }
+        var entries = historyEntries(count: 40)
+        for index in entries.indices where index % 2 == 0 {
+            let trashed = trash.appendingPathComponent("\(index).bin")
+            FileManager.default.createFile(atPath: trashed.path, contents: Data([1]))
+            entries[index].result = .removed
+            entries[index].dataTrashed = true
+            entries[index].trashedItems = [TrashedItem(original: "/tmp/d/\(index).bin", trashed: trashed.path)]
+        }
+        model.transferHistory = entries
+        settings.keepTransferHistory = true
+        // SwiftUI erişilebilirlik ağacını yalnızca bu anahtar açıkken kurar (`AccessibilityAudit.run`); bu alt süreç sonra kapanır.
+        NSApp.setValue(true, forKey: "accessibilityEnhancedUserInterface")
+        let view = AnyView(TransferHistoryView(model: model, selection: [entries[0].id]).environment(settings))
+        let putBack = settings.t(.transferHistoryPutBack)
+        return runResizableWindow(view, minimum: CGSize(width: TransferHistoryView.minWidth, height: TransferHistoryView.minHeight),
+                                  name: "\(language)-history-putBack") { window in
+            guard let content = window.contentView else { return 9 }
+            let rows = tables(in: content).map(\.numberOfRows).max() ?? -1
+            if rows != entries.count {
+                FileHandle.standardError.write(Data("putBack: \(rows) rows, expected \(entries.count)\n".utf8))
+                return 10
+            }
+            let controls = AccessibilityAudit.audit(window).controls
+            guard controls.contains(where: { $0.name == putBack }) else {
+                let names = controls.map { "\($0.role):\($0.name):\($0.identifier)" }.joined(separator: ", ")
+                FileHandle.standardError.write(Data("putBack: no button named \(putBack) among \(names)\n".utf8))
+                return 13
+            }
             return 0
         }
     }
