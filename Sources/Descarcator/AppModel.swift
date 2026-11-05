@@ -323,6 +323,13 @@ final class AppModel {
     var selection: Set<TransferID> = []
     var sidebarSelection: SidebarItem = .filter(.all)
     var isInspectorVisible = false
+    /// Ana pencere ekranda görünüyor (madde 459; `ContentView`'daki `WindowVisibilityReader` yazar, testler doğrudan). Parça
+    /// çubukları, Ayrıntılar'daki torrentin ayrıntıları ve rclone klasör aktarımının dosyaları yalnızca bu pencerede
+    /// gösterilir (tarayıcı pencereleri göstermez): pencere kapalı, küçültülmüş, gizli ya da tümüyle örtülüyken istenmez.
+    /// Yeniden görününce yenileme beklemeden çalışır.
+    @ObservationIgnored var isMainWindowVisible = false {
+        didSet { if isMainWindowVisible, !oldValue { refreshNow() } }
+    }
     var searchText = ""
     private(set) var totalDownloadSpeed: Int64 = 0
     private(set) var totalUploadSpeed: Int64 = 0
@@ -653,6 +660,10 @@ final class AppModel {
     /// Açılışta üç motor başlatıldı (kum havuzu hataları ondan sonra tek tek gösterilir).
     @ObservationIgnored private var launchedEngines = false
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    /// Yenileme döngüsünün iki yenileme arasındaki beklemesi (`refreshNow` erken bitirir).
+    @ObservationIgnored private var refreshWait: Task<Void, Never>?
+    /// Süren yenilemeden sonra beklemeden bir yenileme daha (madde 459: pencere o sürerken göründü).
+    @ObservationIgnored private var refreshAgain = false
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var pendingOpens: [URL] = []
     @ObservationIgnored private var openWindow: (() -> Void)?
@@ -1071,16 +1082,37 @@ final class AppModel {
 
     // MARK: - Yenileme
 
-    private func startRefreshing() {
+    /// Yenileme döngüsü (açılışın sonunda; testler motorsuz modelde de başlatır).
+    func startRefreshing() {
         refreshTask?.cancel()
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
+                self.refreshAgain = false
                 await self.refresh()
+                // Ana pencere bu yenileme sürerken göründü (madde 459): gösterilen veriler beklemeden okunur.
+                if self.refreshAgain { continue }
                 let interval = self.transfers.contains { $0.status.isActive } ? Self.activeInterval : Self.idleInterval
-                try? await Task.sleep(for: interval)
+                await self.waitForNextRefresh(interval)
             }
         }
+    }
+
+    /// Sonraki yenilemeye dek bekler; `refreshNow` beklemeyi erken bitirir, döngünün iptali de.
+    private func waitForNextRefresh(_ interval: Duration) async {
+        let wait = Task { _ = try? await Task.sleep(for: interval) }
+        refreshWait = wait
+        await withTaskCancellationHandler { await wait.value } onCancel: { wait.cancel() }
+        refreshWait = nil
+    }
+
+    /// Yenilemeyi beklemeden çalıştırır (madde 459: ana pencere yeniden göründü). Süren bir yenileme varsa o bitince
+    /// beklemeden bir yenileme daha çalışır. Döngü yoksa (açılış bitmedi, model testleri) bir şey yapmaz; çıkışta döngü
+    /// iptal edilmiştir, yeniden başlamaz.
+    func refreshNow() {
+        guard let refreshTask, !refreshTask.isCancelled else { return }
+        refreshAgain = true
+        refreshWait?.cancel()
     }
 
     /// Testler: yenileme döngüsü durur ve süren yenileme biter (madde 59: bir indirme hiçbir yenileme görmeden biter).
@@ -1112,24 +1144,21 @@ final class AppModel {
                 for transfer in statuses.compactMap(Aria2Mapper.transfer) { live[transfer.id] = transfer }
             }
         }
+        var transmissionClient: TransmissionClient?
         if engineStates[.transmission]?.isRunning == true, let client = await transmission.client {
+            transmissionClient = client
             if let torrents = try? await client.torrents() {
                 liveEngines.insert(.transmission)
                 for transfer in torrents.compactMap(TransmissionMapper.transfer) { live[transfer.id] = transfer }
-                // Parça çubuğu (madde 26): yalnızca bitmemiş torrentlerin bit alanı, ikinci bir küçük istekle.
-                for (id, summary) in await pieceSummaries(Array(live.values), client: client) { live[id]?.pieces = summary }
             }
-            if let id = singleSelectedTorrent { await refreshTorrentDetail(id, client: client) }
         }
+        var rcloneClient: RcloneClient?
         if engineStates[.rclone]?.isRunning == true, let client = await rclone.client {
+            rcloneClient = client
             liveEngines.insert(.rclone)
             await refreshRcloneJobs(client)
-            // Ayrıntılarda gösterilen klasör aktarımının dosyaları (biten ve süren).
-            if let id = singleSelectedRcloneFolder, records[id]?.rclone?.isDirectory == true, let job = records[id]?.rclone?.jobID,
-               let files = try? await client.files(job: job), !files.isEmpty {
-                detailFiles = [id: files]
-            }
         }
+        await refreshDisplayData(live: &live, transmission: transmissionClient, rclone: rcloneClient)
 
         merge(live: live, liveEngines: liveEngines)
         // Verisi Çöp Sepeti'ne taşınan torrentler hata vermez, durur (madde 448).
@@ -1155,6 +1184,23 @@ final class AppModel {
         saveStatistics()
         saveHistory()
         updateActivity()
+    }
+
+    /// Yalnızca ana pencerede gösterilen veriler (madde 459): parça çubukları, Ayrıntılar'daki torrentin ayrıntıları ve rclone
+    /// klasör aktarımının dosyaları. Pencere görünmezken hiçbiri istenmez; bitişler, bildirimler, sıra ve disk beklemeleri
+    /// bunlara bakmaz (durumlar her yenilemede okunur).
+    func refreshDisplayData(live: inout [TransferID: Transfer], transmission: TransmissionClient?, rclone: RcloneClient?) async {
+        guard isMainWindowVisible else { return }
+        if let client = transmission {
+            // Parça çubuğu (madde 26): yalnızca bitmemiş torrentlerin bit alanı, ikinci bir küçük istekle.
+            for (id, summary) in await pieceSummaries(Array(live.values), client: client) { live[id]?.pieces = summary }
+            if let id = singleSelectedTorrent { await refreshTorrentDetail(id, client: client) }
+        }
+        // Ayrıntılarda gösterilen klasör aktarımının dosyaları (biten ve süren).
+        if let client = rclone, let id = singleSelectedRcloneFolder, records[id]?.rclone?.isDirectory == true,
+           let job = records[id]?.rclone?.jobID, let files = try? await client.files(job: job), !files.isEmpty {
+            detailFiles = [id: files]
+        }
     }
 
     private var singleSelectedTorrent: TransferID? {

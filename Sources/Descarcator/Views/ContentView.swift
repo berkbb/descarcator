@@ -53,6 +53,8 @@ struct ContentView: View {
                                       max: MainWindowLayout.inspector.max)
             }
         }
+        // Parça çubukları ve Ayrıntılar yalnızca pencere görünürken okunur (madde 459).
+        .background(WindowVisibilityReader { model.isMainWindowVisible = $0 })
         .navigationTitle(settings.t(.appName))
         .navigationSubtitle(subtitle)
         .toolbar { toolbarContent }

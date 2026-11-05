@@ -59,6 +59,8 @@ struct TorrentAppTests {
 
         model.selection = [id]
         model.isInspectorVisible = true
+        // Ayrıntılar yalnızca görünen ana pencerede okunur (madde 459).
+        model.isMainWindowVisible = true
         #expect(await waitUntil(model) { model.torrentDetails[id]?.files.count == 2 })
         #expect(model.torrentDetails[id]?.files.map(\.path) == ["paket/a.bin", "paket/alt/b.bin"])
         #expect(TransferDetailView.tabs(for: try #require(model.transfer(id)), files: model.detailFiles[id] ?? []) == InspectorTab.allCases)

@@ -143,7 +143,8 @@ struct TransferListAppTests {
         #expect(names() == ["B-iki.bin", "c-üç.bin", "a-bir.bin"])
         model.setSortKey(.name)
 
-        // Parça çubuğu: verisi olmayan, duraklatılmış torrentin bütün parçaları eksik.
+        // Parça çubuğu: verisi olmayan, duraklatılmış torrentin bütün parçaları eksik (yalnızca görünen ana pencerede, madde 459).
+        model.isMainWindowVisible = true
         let torrentFile = fixture.root.appendingPathComponent("parca.torrent")
         try makeTorrent(name: "parca.bin", data: Self.payload).write(to: torrentFile)
         let failed = await model.add([try #require(LinkClassifier.classify(torrentFile.path))], directory: fixture.downloads)

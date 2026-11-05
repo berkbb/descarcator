@@ -362,6 +362,7 @@ extension AppModelTests {
         let folderID = try #require(model.transfers.first { $0.name == "buyuk" }?.id)
         model.selection = [folderID]
         model.isInspectorVisible = true
+        model.isMainWindowVisible = true
         #expect(await waitUntil(model, timeout: 20) { (model.detailFiles[folderID] ?? []).contains { $0.path.hasPrefix("parca") } })
         fixture.settings.downloadLimitKB = 0
         model.applyEngineSettings()
