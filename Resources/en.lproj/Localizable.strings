@@ -218,6 +218,8 @@
 "torrentNameUseExistingShort" = "Use the existing data";
 "toastTorrentKeptBoth" = "“%1$@” already existed in the folder; the torrent is saved as “%2$@”";
 "toastTorrentKeptBothMany" = "Torrents saved under a new name because the name was in use: %ld";
+"toastMetalinkKeptBoth" = "“%1$@” already existed in the folder; the Metalink download is saved as “%2$@”";
+"toastMetalinkKeptBothMany" = "Metalink items saved under a new name because the name was in use: %ld";
 "toastTorrentNameSkipped" = "“%@” already exists in the folder; the torrent was not added";
 "torrentReplaceTrashFailed" = "“%@” could not be moved to the Trash; the torrent was not added.";
 "moveDataTitle" = "Couldn't move the data";

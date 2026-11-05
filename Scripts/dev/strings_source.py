@@ -241,6 +241,8 @@ GROUPS = [
 ("torrentNameUseExistingShort", "Var olan veriyi kullan", "Use the existing data", "Folosește datele existente"),
 ("toastTorrentKeptBoth", "“%1$@” klasörde zaten vardı; torrent “%2$@” adıyla kaydediliyor", "“%1$@” already existed in the folder; the torrent is saved as “%2$@”", "„%1$@” exista deja în dosar; torrentul se salvează ca „%2$@”"),
 ("toastTorrentKeptBothMany", "Adı kullanıldığı için yeni adla kaydedilen torrent: %ld", "Torrents saved under a new name because the name was in use: %ld", "Torrente salvate cu un nume nou, deoarece numele era folosit: %ld"),
+("toastMetalinkKeptBoth", "“%1$@” klasörde zaten vardı; Metalink indirmesi “%2$@” adıyla kaydediliyor", "“%1$@” already existed in the folder; the Metalink download is saved as “%2$@”", "„%1$@” exista deja în dosar; descărcarea Metalink se salvează ca „%2$@”"),
+("toastMetalinkKeptBothMany", "Adı kullanıldığı için yeni adla kaydedilen Metalink öğesi: %ld", "Metalink items saved under a new name because the name was in use: %ld", "Elemente Metalink salvate cu un nume nou, deoarece numele era folosit: %ld"),
 ("toastTorrentNameSkipped", "“%@” klasörde zaten var; torrent eklenmedi", "“%@” already exists in the folder; the torrent was not added", "„%@” există deja în dosar; torrentul nu a fost adăugat"),
 ("torrentReplaceTrashFailed", "“%@” Çöp Sepeti'ne taşınamadı; torrent eklenmedi.", "“%@” could not be moved to the Trash; the torrent was not added.", "„%@” nu a putut fi mutat în Coș; torrentul nu a fost adăugat."),
 ("moveDataTitle", "Veriler taşınamadı", "Couldn't move the data", "Datele nu au putut fi mutate"),

@@ -218,6 +218,8 @@
 "torrentNameUseExistingShort" = "Var olan veriyi kullan";
 "toastTorrentKeptBoth" = "“%1$@” klasörde zaten vardı; torrent “%2$@” adıyla kaydediliyor";
 "toastTorrentKeptBothMany" = "Adı kullanıldığı için yeni adla kaydedilen torrent: %ld";
+"toastMetalinkKeptBoth" = "“%1$@” klasörde zaten vardı; Metalink indirmesi “%2$@” adıyla kaydediliyor";
+"toastMetalinkKeptBothMany" = "Adı kullanıldığı için yeni adla kaydedilen Metalink öğesi: %ld";
 "toastTorrentNameSkipped" = "“%@” klasörde zaten var; torrent eklenmedi";
 "torrentReplaceTrashFailed" = "“%@” Çöp Sepeti'ne taşınamadı; torrent eklenmedi.";
 "moveDataTitle" = "Veriler taşınamadı";

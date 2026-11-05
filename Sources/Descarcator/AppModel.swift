@@ -1512,6 +1512,8 @@ final class AppModel {
         var duplicates = 0
         // Adı klasörde kullanılan ve yeni adla eklenen torrentler.
         var keptBoth: [NameCheckOutcome.Renamed] = []
+        // Üst öğesi klasörde kullanıldığı için belgede yeni adla eklenen Metalink öğeleri (madde 441).
+        var metalinkKeptBoth: [MetalinkNames.Rename] = []
         // FAT ve exFAT diskinde uygun adla inenler (madde 82) ve her klasörde bu eklemenin verdiği adlar.
         var diskRenamed: [NameCheckOutcome.Renamed] = []
         var givenNames: [String: Set<String>] = [:]
@@ -1575,10 +1577,24 @@ final class AppModel {
                     addAria2(gid, name: output ?? original, source: link.text, checksum: checksum, folder: folder, rule: rule)
                 case .metalinkFile:
                     guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
-                    let data = try metalinks[index] ?? Self.readSmallFile(URL(fileURLWithPath: link.text))
+                    var data = try metalinks[index] ?? Self.readSmallFile(URL(fileURLWithPath: link.text))
+                    // aria2 yalnızca tek tek çakışan dosyaları yeniden adlandırır: üst öğesi (klasör ya da dosya) klasörde
+                    // kullanılan Metalink var olan klasöre yazıp içindekilerle karışırdı (madde 441). Üst öğe belgede boş
+                    // bir adla değiştirilir; yazılamazsa belge eklenmez. Okuyucunun okumadığı belge eskisi gibi verilir.
+                    let names = MetalinkFiles.parse(data).map(\.name)
+                    let renames = MetalinkNames.plan(names: names, in: folder, excluding: givenNames[folder.path] ?? [],
+                                                     portable: destinationFileSystem(of: folder).restrictsNames)
+                    if let first = renames.first {
+                        guard let rewritten = MetalinkNames.rewrite(data, renames: renames) else { throw RemoteFileError.exists(first.old) }
+                        data = rewritten
+                    }
                     for gid in try await client.addMetalink(data, directory: folder, paused: holds) {
                         addAria2(gid, name: gid, source: link.text, checksum: nil, folder: folder, rule: rule)
                     }
+                    let given = Dictionary(renames.map { ($0.old, $0.new) }, uniquingKeysWith: { first, _ in first })
+                    givenNames[folder.path, default: []].formUnion(MetalinkNames.topLevels(of: names).map { given[$0] ?? $0 })
+                    var announced = Set<String>()
+                    metalinkKeptBoth += renames.filter { announced.insert($0.new).inserted }
                 case .magnet, .torrentURL, .torrentFile:
                     // Hazırlık klasörüyle eklenir, adları klasörde denetlenir; ad kullanılıyorsa "ikisini de tut" uygulanır
                     // ve söylenir. "Eklenen torrentleri hemen başlat" kapalıysa duraklatılmış kalır (klasör izni gelince de).
@@ -1622,6 +1638,11 @@ final class AppModel {
             showToast(keptBoth.count == 1
                 ? settings.t(.toastTorrentKeptBoth, OpenSafety.visibleName(renamed.old), OpenSafety.visibleName(renamed.new))
                 : settings.t(.toastTorrentKeptBothMany, keptBoth.count), systemImage: "doc.on.doc")
+        }
+        if let renamed = metalinkKeptBoth.first {
+            showToast(metalinkKeptBoth.count == 1
+                ? settings.t(.toastMetalinkKeptBoth, OpenSafety.visibleName(renamed.old), OpenSafety.visibleName(renamed.new))
+                : settings.t(.toastMetalinkKeptBothMany, metalinkKeptBoth.count), systemImage: "doc.on.doc")
         }
         announceDiskRenamed(diskRenamed)
         saveRecords(force: true)

@@ -218,6 +218,8 @@
 "torrentNameUseExistingShort" = "Folosește datele existente";
 "toastTorrentKeptBoth" = "„%1$@” exista deja în dosar; torrentul se salvează ca „%2$@”";
 "toastTorrentKeptBothMany" = "Torrente salvate cu un nume nou, deoarece numele era folosit: %ld";
+"toastMetalinkKeptBoth" = "„%1$@” exista deja în dosar; descărcarea Metalink se salvează ca „%2$@”";
+"toastMetalinkKeptBothMany" = "Elemente Metalink salvate cu un nume nou, deoarece numele era folosit: %ld";
 "toastTorrentNameSkipped" = "„%@” există deja în dosar; torrentul nu a fost adăugat";
 "torrentReplaceTrashFailed" = "„%@” nu a putut fi mutat în Coș; torrentul nu a fost adăugat.";
 "moveDataTitle" = "Datele nu au putut fi mutate";
