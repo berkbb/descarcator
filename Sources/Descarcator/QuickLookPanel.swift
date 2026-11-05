@@ -10,6 +10,8 @@ struct QuickLookPresentation: Equatable {
         case transfers
         /// Tarayıcının (madde 37: hangi tarayıcının, `BrowserSession.id`) önbelleğe indirdiği dosya.
         case browser(UUID)
+        /// Yedeklere Göz At sayfasındaki bir yedek dosyası (madde 104; yerinde gösterilir, kopyalanmaz).
+        case syncBackups
     }
 
     let owner: Owner

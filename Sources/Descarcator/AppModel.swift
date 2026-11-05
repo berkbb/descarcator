@@ -367,6 +367,10 @@ final class AppModel {
     var syncPairs: [SyncPair] = []
     /// Eşitleme sayfası (yeni çift ya da düzenleme, karşılaştırma sonucu).
     var syncPairRequest: SyncPairRequest?
+    /// Yedeklere Göz At sayfası (madde 104).
+    var syncBackupsRequest: SyncBackupsRequest?
+    /// Yedeklere Göz At sayfasının Hızlı Bakış'ta gösterdiği yedek dosyası (madde 104).
+    var syncBackupPreviewURL: URL?
     /// Süren karşılaştırma (sayfa kapanınca durdurulur).
     @ObservationIgnored var syncCompareTask: Task<Void, Never>?
     /// Çalışma başlamadan önce yerel klasörün dosyaları: bitince yeni ya da değişen dosyalar (sunucudan gelenler)

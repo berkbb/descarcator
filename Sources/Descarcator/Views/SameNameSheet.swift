@@ -20,7 +20,8 @@ struct SameNameSheet: View {
     }
 
     private var replaceDescription: String {
-        if request.direction == .download { return settings.t(.sameNameReplaceLocal) }
+        // İndirmede ve yedek geri yüklemede (madde 104) var olan öğe Mac'tedir: Çöp Sepeti'ne taşınır.
+        if request.direction != .upload { return settings.t(.sameNameReplaceLocal) }
         return settings.t(settings.keepRemoteVersions ? .sameNameReplaceRemote : .sameNameReplaceRemoteUnkept)
     }
 
@@ -28,6 +29,14 @@ struct SameNameSheet: View {
     private func shownName(_ name: String) -> String {
         guard let server = request.serverNames[name] else { return OpenSafety.visibleName(name) }
         return settings.t(.sameNameOnServer, OpenSafety.visibleName(name), OpenSafety.visibleName(server))
+    }
+
+    private var subtitle: LKey {
+        switch request.direction {
+        case .download: .sameNameDownloadSubtitle
+        case .upload: .sameNameUploadSubtitle
+        case .restore: .syncBackupsSameNameSubtitle
+        }
     }
 
     private func title(_ choice: SameNameChoice) -> String {
@@ -48,8 +57,7 @@ struct SameNameSheet: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(settings.t(.sameNameTitle)).font(.headline)
-                    Text(settings.t(request.direction == .download ? .sameNameDownloadSubtitle : .sameNameUploadSubtitle,
-                                    request.conflicts.count))
+                    Text(settings.t(subtitle, request.conflicts.count))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

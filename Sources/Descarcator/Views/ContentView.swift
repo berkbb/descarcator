@@ -92,6 +92,7 @@ struct ContentView: View {
         .sheet(item: $model.createTorrentRequest) { _ in CreateTorrentSheet() }
         .sheet(item: $model.newConnectionRequest) { NewConnectionSheet(request: $0) }
         .sheet(item: Binding(get: { model.syncPairRequest }, set: { if $0 == nil { model.closeSyncPairSheet() } })) { _ in SyncPairSheet() }
+        .sheet(item: Binding(get: { model.syncBackupsRequest }, set: { if $0 == nil { model.closeSyncBackups() } })) { SyncBackupsSheet(request: $0) }
         // Yeni etiket (madde 21): ad yazılır, seçili aktarımlara eklenir.
         .alert(settings.t(.labelNewTitle), isPresented: Binding(get: { model.labelPrompt != nil },
                                                                  set: { if !$0 { model.labelPrompt = nil } })) {

@@ -23,6 +23,8 @@ struct SameNameRequest: Identifiable {
     enum Direction: Equatable {
         case download
         case upload
+        /// Madde 104: bir eşitleme yedeğinin sürümü Mac'teki bir klasöre geri yükleniyor (`restore`).
+        case restore
     }
 
     let id = UUID()
@@ -48,6 +50,8 @@ struct SameNameRequest: Identifiable {
     var serverNames: [String: String] = [:]
     /// Yüklemede sunucudaki adlar büyük küçük harf ayrımsız karşılaştırıldı (madde 136): seçim de aynı kuralla uygulanır.
     var ignoresCase = true
+    /// Madde 104: geri yüklenen yedek sürümü.
+    var restore: BackupRestore?
 }
 
 /// İndirme ve yüklemelerde aynı adlı öğeler (madde 39), "Şuraya İndir…", "Farklı İndir…" ve "İndirince aç" (madde 38).
@@ -109,8 +113,12 @@ extension AppModel {
         // Sayfa onu soran oturumdadır (madde 37); bildirim balonu da orada gösterilir (madde 159).
         let asking = browserSessions.first { $0.sameNameRequest?.id == request.id }
         for session in browserSessions where session.sameNameRequest?.id == request.id { session.sameNameRequest = nil }
+        if syncBackupsRequest?.sameName?.id == request.id { syncBackupsRequest?.sameName = nil }
         guard choice != .replace || replaceConfirmed else { return }
         switch request.direction {
+        case .restore:
+            guard let restore = request.restore else { return }
+            Task { await restoreSyncBackup(restore, choice: choice) }
         case .download:
             guard let directory = request.directory else { return }
             startDownloads(request.entries, from: request.remote, to: directory, ruleFolders: request.ruleFolders, choice: choice,

@@ -401,7 +401,8 @@ struct SyncPairRow: View {
             Button(settings.t(.syncEdit), systemImage: "pencil") { model.beginEditSyncPair(pair.id) }
             Divider()
             Button(settings.t(.syncShowLocal), systemImage: "folder") { model.showSyncLocalFolder(pair.id) }
-            Button(settings.t(.syncShowBackups), systemImage: "clock.arrow.circlepath") { model.showSyncBackups(pair.id) }
+            Button(settings.t(.syncBrowseBackups), systemImage: "clock.arrow.circlepath") { model.beginBrowseSyncBackups(pair.id) }
+            Button(settings.t(.syncShowBackups), systemImage: "folder") { model.showSyncBackups(pair.id) }
             Button(settings.t(.syncTrashBackups), systemImage: "trash") { model.requestTrashSyncBackups(pair.id) }
             // Madde 455: yalnızca son çalışma başarılıysa ve oluşturduğu öğeler biliniyorsa sunulur.
             if model.canUndoLastSyncRun(pair) {

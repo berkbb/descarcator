@@ -73,6 +73,10 @@ extension AppModel {
     /// bir tarayıcı penceresinin indirdiği dosya (madde 37; panel onu isteyen pencerenindir), bağlantı gösterilirken ana
     /// pencerenin tarayıcısının dosyası, yoksa aktarım listesinin öğeleri.
     var quickLookPresentation: QuickLookPresentation? {
+        // Madde 104: Yedeklere Göz At sayfası açıkken onun gösterdiği yedek dosyası.
+        if let url = syncBackupPreviewURL {
+            return QuickLookPresentation(owner: .syncBackups, items: [url], current: url)
+        }
         if let session = browserWindows.values.first(where: { $0.quickLookURL != nil }), let url = session.quickLookURL {
             return QuickLookPresentation(owner: .browser(session.id), items: [url], current: url)
         }
@@ -89,6 +93,7 @@ extension AppModel {
         switch owner {
         case .transfers: endTransferQuickLook()
         case .browser(let id): if let session = browserSession(id) { endQuickLook(in: session) }
+        case .syncBackups: endSyncBackupQuickLook()
         }
     }
 
