@@ -39,6 +39,7 @@ GROUPS = [
 ("menuReveal", "Finder'da Göster", "Show in Finder", "Afișează în Finder"),
 ("menuCopySource", "Bağlantıyı Kopyala", "Copy Link", "Copiază linkul"),
 ("menuRemove", "Listeden Kaldır", "Remove from List", "Elimină din listă"),
+("menuShowInTrash", "Çöp Sepeti'nde Göster", "Show in Trash", "Afișează în Coș"),
 ("menuRemoveAndTrash", "Kaldır ve Verileri Çöp Sepeti'ne Taşı…", "Remove and Move Data to Trash…", "Elimină și mută datele în Coș…"),
 ("menuRemoveCompleted", "Bitenleri Listeden Kaldır", "Remove Completed from List", "Elimină din listă cele finalizate"),
 ("menuClearAll", "Tümünü Temizle", "Clear All", "Curăță tot"),
@@ -138,6 +139,7 @@ GROUPS = [
 ("openPrivacySettings", "Gizlilik Ayarlarını Aç", "Open Privacy Settings", "Deschide configurările de confidențialitate"),
 ("noteChecksumMismatch", "Dosya özetine uymuyor. Yerinde bırakıldı, karantinaya alındı ve açılmadı; Yeniden Dene onu Çöp Sepeti'ne taşıyıp yeniden indirir.", "The file does not match its checksum. It was left where it is, quarantined and not opened; Retry moves it to the Trash and downloads it again.", "Fișierul nu corespunde sumei sale de control. A fost lăsat pe loc, pus în carantină și nu a fost deschis; Reîncearcă îl mută în Coș și îl descarcă din nou."),
 ("noteTooLargeForFat", "4 GiB'tan büyük ve bu klasörün FAT32 diskine sığmaz. Başka bir diskteki bir klasöre indirin.", "Larger than 4 GiB and does not fit on the FAT32 disk of this folder. Download it to a folder on another disk.", "Are peste 4 GiB și nu încape pe discul FAT32 al acestui dosar. Descărcați-l într-un dosar de pe alt disc."),
+("noteDataInTrash", "Verisi Çöp Sepeti'nde, bu yüzden durdu. Listeden kaldırmak veriye dokunmaz.", "Its data is in the Trash, so it stopped. Removing it from the list leaves the data alone.", "Datele sale sunt în Coș, așa că s-a oprit. Eliminarea din listă nu atinge datele."),
 ]),
 ("Ayrıntılar", [
 ("detailNoSelection", "Ayrıntıları görmek için bir aktarım seçin.", "Select a transfer to see its details.", "Selectați un transfer pentru a vedea detaliile."),

@@ -818,6 +818,7 @@ final class AppSettings {
         case .noSpaceDespiteFreeSpace: t(.noteNoSpaceDespiteFreeSpace)
         case .tooLargeForFat: t(.noteTooLargeForFat)
         case .blockedByMacOS: t(.noteBlockedByMacOS)
+        case .dataInTrash: t(.noteDataInTrash)
         }
     }
 

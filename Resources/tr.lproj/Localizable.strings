@@ -34,6 +34,7 @@
 "menuReveal" = "Finder'da Göster";
 "menuCopySource" = "Bağlantıyı Kopyala";
 "menuRemove" = "Listeden Kaldır";
+"menuShowInTrash" = "Çöp Sepeti'nde Göster";
 "menuRemoveAndTrash" = "Kaldır ve Verileri Çöp Sepeti'ne Taşı…";
 "menuRemoveCompleted" = "Bitenleri Listeden Kaldır";
 "menuClearAll" = "Tümünü Temizle";
@@ -123,6 +124,7 @@
 "openPrivacySettings" = "Gizlilik Ayarlarını Aç";
 "noteChecksumMismatch" = "Dosya özetine uymuyor. Yerinde bırakıldı, karantinaya alındı ve açılmadı; Yeniden Dene onu Çöp Sepeti'ne taşıyıp yeniden indirir.";
 "noteTooLargeForFat" = "4 GiB'tan büyük ve bu klasörün FAT32 diskine sığmaz. Başka bir diskteki bir klasöre indirin.";
+"noteDataInTrash" = "Verisi Çöp Sepeti'nde, bu yüzden durdu. Listeden kaldırmak veriye dokunmaz.";
 "detailNoSelection" = "Ayrıntıları görmek için bir aktarım seçin.";
 "detailEngine" = "Motor";
 "detailDirection" = "Yön";

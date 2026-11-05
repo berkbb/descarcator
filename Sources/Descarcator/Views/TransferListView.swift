@@ -308,6 +308,11 @@ struct TransferListView: View {
             .disabled(!transfers(ids).contains(where: TransferItems.isFinishedDownload))
             .accessibilityIdentifier("descarcator.transfer.quickLook")
         Button(settings.t(.menuReveal), systemImage: "folder") { model.reveal(transfer.id) }
+        // Verisi Çöp Sepeti'nde duran torrent (madde 448).
+        if transfer.noteKey == .dataInTrash {
+            Button(settings.t(.menuShowInTrash), systemImage: "trash") { model.revealInTrash(transfer.id) }
+                .accessibilityIdentifier("descarcator.transfer.showInTrashMenu")
+        }
         // Biten arşivler (madde 70): o anda çözülen uygulamanın adıyla; uygulama yoksa gösterilmez.
         ArchiveMenuItems(ids: ids, model: model)
         if transfer.source != nil {
@@ -343,7 +348,8 @@ struct TransferListView: View {
         }
         Divider()
         Button(settings.t(.menuRemove), systemImage: "minus.circle") { model.requestRemove(ids, trashData: false) }
-        if transfer.direction == .download {
+        // Verisi zaten Çöp Sepeti'nde olan torrentte (madde 448) taşınacak bir şey yoktur.
+        if transfer.direction == .download, transfer.noteKey != .dataInTrash {
             Button(settings.t(.menuRemoveAndTrash), systemImage: "trash", role: .destructive) { model.requestRemove(ids, trashData: true) }
         }
     }
@@ -626,7 +632,13 @@ struct TransferRowButtons: View {
                     RowIconButton(systemImage: "arrow.clockwise.circle.fill", title: settings.t(.menuRetry), prominent: true,
                                   identifier: "descarcator.transfer.toggle") { model.resume([transfer.id]) }
                 case nil:
-                    Color.clear
+                    // Verisi Çöp Sepeti'nde duran torrent (madde 448): Çöp Sepeti'nde Göster; ✕ listeden kaldırır.
+                    if transfer.noteKey == .dataInTrash {
+                        RowIconButton(systemImage: "trash.circle", title: settings.t(.menuShowInTrash),
+                                      identifier: "descarcator.transfer.showInTrash") { model.revealInTrash(transfer.id) }
+                    } else {
+                        Color.clear
+                    }
                 }
             }
             .frame(width: Self.slot, height: Self.slot)

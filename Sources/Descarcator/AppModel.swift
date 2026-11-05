@@ -476,6 +476,11 @@ final class AppModel {
     @ObservationIgnored var openInEditor: (URL, URL?) -> Void = { EditorApps.open($0, with: $1) }
     /// Öğeyi Çöp Sepeti'ne taşır (testler kullanıcının Çöp Sepeti'ne dokunmadan değiştirir).
     @ObservationIgnored var moveToTrash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
+    /// `~/.Trash`'in ev klasörü (madde 448; testler kullanıcının Çöp Sepeti'ne bakmasın diye geçici bir klasör verir).
+    @ObservationIgnored var trashHome = FileManager.default.homeDirectoryForCurrentUser
+    /// Bu yenilemede "veri yok" hatası veren, verisi Çöp Sepeti'nde olabilecek torrentler (madde 448): hata bildirimi
+    /// `checkTrashedTorrentData` bakana kadar bekler.
+    @ObservationIgnored var trashChecks: Set<TransferID> = []
 
     // MARK: Finder'daki birimler (madde 44, 45)
     /// Finder'da bağlı (ya da bağlanan, kaldırılan, bağlanamayan) bağlantılar.
@@ -1072,6 +1077,8 @@ final class AppModel {
         }
 
         merge(live: live, liveEngines: liveEngines)
+        // Verisi Çöp Sepeti'ne taşınan torrentler hata vermez, durur (madde 448).
+        await checkTrashedTorrentData()
         // FAT32 diskine sığmayacağı boyutu bilinince anlaşılan bağlantılar hemen durdurulur (madde 202).
         await stopLinksTooLargeForDisk(live: &live)
         // Diski giden ya da dolan aktarımlar bekler, diski gelenler sürer (madde 67).
@@ -1137,6 +1144,9 @@ final class AppModel {
                 } else if isBlockedByMacOS(record, message: transfer.errorMessage) {
                     // macOS'un gizlilik koruması klasöre yazdırmadı (madde 447): genel yazma hatası değil.
                     record.note = .blockedByMacOS
+                } else if mayHaveTrashedData(record) {
+                    // Disk takılı, Transmission veri bulamadı (madde 448): veri Çöp Sepeti'ndeyse hata değil durmadır.
+                    trashChecks.insert(id)
                 }
             }
             // Ad denetimi bekleyen torrent hazırlık klasöründedir: oradaki veri silinip hedefte yeniden doğrulanır, bitmiş sayılmaz.
@@ -1148,7 +1158,7 @@ final class AppModel {
             if record.status == .failed, previous.status != .failed {
                 // Özet uymadı (madde 69): dosya yerinde, karantinada kalır, açılmaz; aria2 onu oturumdan yeniden başlatmaz.
                 if id.engine == .aria2, transfer.noteKey == .checksumMismatch { checksumMismatched(&record, transfer: transfer) }
-                notifyFailure(record, diskProblem: transfer.diskProblem)
+                if !trashChecks.contains(id) { notifyFailure(record, diskProblem: transfer.diskProblem) }
             }
             // Yalnızca bu oturumda bitmemiş görülen torrent: önceden bitmiş ve öyle bırakılmış torrentler listede kalır.
             if transfer.seedLimitReached, transfer.status == .completed, previous.status != .completed, previous.status != .stopped,

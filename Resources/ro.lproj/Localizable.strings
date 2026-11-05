@@ -34,6 +34,7 @@
 "menuReveal" = "Afișează în Finder";
 "menuCopySource" = "Copiază linkul";
 "menuRemove" = "Elimină din listă";
+"menuShowInTrash" = "Afișează în Coș";
 "menuRemoveAndTrash" = "Elimină și mută datele în Coș…";
 "menuRemoveCompleted" = "Elimină din listă cele finalizate";
 "menuClearAll" = "Curăță tot";
@@ -123,6 +124,7 @@
 "openPrivacySettings" = "Deschide configurările de confidențialitate";
 "noteChecksumMismatch" = "Fișierul nu corespunde sumei sale de control. A fost lăsat pe loc, pus în carantină și nu a fost deschis; Reîncearcă îl mută în Coș și îl descarcă din nou.";
 "noteTooLargeForFat" = "Are peste 4 GiB și nu încape pe discul FAT32 al acestui dosar. Descărcați-l într-un dosar de pe alt disc.";
+"noteDataInTrash" = "Datele sale sunt în Coș, așa că s-a oprit. Eliminarea din listă nu atinge datele.";
 "detailNoSelection" = "Selectați un transfer pentru a vedea detaliile.";
 "detailEngine" = "Motor";
 "detailDirection" = "Direcție";

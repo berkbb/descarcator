@@ -62,6 +62,8 @@ final class Fixture {
                          keychain: RcloneKeychain(keychain: keychain.url), appLog: appLog)
         // Test birimleri Finder'da görünmez (`-o nobrowse`): Finder onlara dokunmaz.
         model.mountsVisibleInFinder = false
+        // Verisi bulunamayan torrent (madde 448) kullanıcının `~/.Trash`'ine değil geçici klasördekine bakar.
+        model.trashHome = root
     }
 
     func shutdown() async {

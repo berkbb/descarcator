@@ -277,6 +277,9 @@ public enum TransferNote: String, Codable, Sendable {
     /// macOS'un gizlilik koruması indirme klasörüne yazdırmadı (madde 447, `FolderPrivacy`): satır ve bildirim bunu söyler,
     /// Gizlilik ayarlarını açar ve Yeniden Dene sunar; uygulamaya dönülünce klasöre yazılabiliyorsa not kalkar.
     case blockedByMacOS
+    /// Gönderen (ya da bitmiş) torrentin verisi bulunamadı ve en üstteki öğesi bir Çöp Sepeti'nde (madde 448): torrent hata
+    /// vermez, durur (Transmission'dan verisi silinmeden kaldırılır); Çöp Sepeti'nde Göster ve Listeden Kaldır sunulur.
+    case dataInTrash
 }
 
 /// Kenar çubuğundaki süzgeçler (Transmission'daki gibi).
