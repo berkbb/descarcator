@@ -102,7 +102,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case diskWaitSpace, diskWaitSpaceUnknown, diskWaitHelp, progressOf, progressRemaining, progressPeers
     case progressRatio, noteInterrupted, noteMissingInEngine, noteRestartsCurrentFile, noteWaitingForFolderAccess
     case noteQueuedToSeed, noteStalled, notePausedWhileWaitingForDisk, noteNoSpaceDespiteFreeSpace
-    case noteChecksumMismatch
+    case noteChecksumMismatch, noteTooLargeForFat
     // Ayrıntılar
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
@@ -160,7 +160,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case shareLinkCreate, shareLinkCopy, shareLinkCopied, shareLinkExpires, shareLinkNoExpiry, deleteRemoteTitle
     case deleteRemoteMessage, deleteRemoteButton, uploadReplaceButton, toastUploadAdded, toastUploadRenamed
     case toastUploadRenamedMany, toastDiskRenamed, toastDiskRenamedMany, toastTooLargeForFat, toastTooLargeForFatMany
-    case addLinksFatNote, addTorrentTooLargeOne, addTorrentTooLargeSome
+    case addLinksFatNote, addTorrentTooLargeOne, addTorrentTooLargeSome, toastTooLargeDeselected, toastTooLargeStopped
     // Bağlantılar
     case connectionTitle, connectionSubtitle, connectionKind, connectionName, connectionNamePrompt
     case connectionStorageNote, connectionOAuthNote, connectionHelp, connectionSave, connectionEditTitle

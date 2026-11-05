@@ -1026,6 +1026,8 @@ final class AppModel {
         }
 
         merge(live: live, liveEngines: liveEngines)
+        // FAT32 diskine sığmayacağı boyutu bilinince anlaşılan bağlantılar hemen durdurulur (madde 202).
+        await stopLinksTooLargeForDisk(live: &live)
         // Diski giden ya da dolan aktarımlar bekler, diski gelenler sürer (madde 67).
         await checkDisks(live: live)
         // Kaydı hatalı yazılan aria2 sonuçları aria2'den silinir (madde 75).
@@ -1516,6 +1518,9 @@ final class AppModel {
         var metalinkKeptBoth: [MetalinkNames.Rename] = []
         // FAT ve exFAT diskinde uygun adla inenler (madde 82) ve her klasörde bu eklemenin verdiği adlar.
         var diskRenamed: [NameCheckOutcome.Renamed] = []
+        // FAT32'ye sığmadığı için seçimden çıkarılan dosyalar ve durdurulan torrentler (madde 202).
+        var tooLarge: [String] = []
+        var stoppedTooLarge: [String] = []
         var givenNames: [String: Set<String>] = [:]
         // İndirme klasörü kuralları (madde 71): http/https/ftp bağlantısı adresteki adla, Metalink dosyalarının adlarıyla
         // kendi klasörünü alır. Torrentlerin klasörünü ad denetimi dosya listesiyle seçer (`followsFolderRules`).
@@ -1614,9 +1619,13 @@ final class AppModel {
                     case .added(_, .failed):
                         failed.append(link)
                         continue
-                    case .added(_, .placed(let renamed, let inner)):
+                    case .added(_, .placed(let renamed, let inner, let deselected)):
                         if let renamed { if renamed.forDisk { diskRenamed.append(renamed) } else { keptBoth.append(renamed) } }
                         diskRenamed += inner
+                        tooLarge += deselected
+                    case .added(_, .stoppedTooLarge(let name)):
+                        // Madde 202: torrent notuyla durduruldu (listede kalır); kaynak .torrent dosyası eklenmiş sayılır.
+                        stoppedTooLarge.append(name)
                     case .added:
                         break
                     }
@@ -1645,6 +1654,11 @@ final class AppModel {
                 : settings.t(.toastMetalinkKeptBothMany, metalinkKeptBoth.count), systemImage: "doc.on.doc")
         }
         announceDiskRenamed(diskRenamed)
+        // FAT32'ye sığmayan dosyalar ve torrentler (madde 202) en son söylenir: en önemli uyarıdır.
+        announceTooLargeDeselected(tooLarge)
+        if let name = stoppedTooLarge.first {
+            if stoppedTooLarge.count == 1 { announceTooLargeStopped(name) } else { announceTooLargeDeselected(stoppedTooLarge) }
+        }
         saveRecords(force: true)
         await refresh()
         return AddSummary(added: added, duplicates: duplicates, failed: failed)

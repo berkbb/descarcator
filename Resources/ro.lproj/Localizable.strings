@@ -119,6 +119,7 @@
 "notePausedWhileWaitingForDisk" = "Întrerupt în timp ce aștepta discul; la reluare, discul este verificat din nou.";
 "noteNoSpaceDespiteFreeSpace" = "Scrierea a eșuat din nou din lipsă de spațiu imediat după ce discul a raportat suficient spațiu liber (o cotă sau o limită a volumului?). Eliberați spațiu, apoi reîncercați.";
 "noteChecksumMismatch" = "Fișierul nu corespunde sumei sale de control. A fost lăsat pe loc, pus în carantină și nu a fost deschis; Reîncearcă îl mută în Coș și îl descarcă din nou.";
+"noteTooLargeForFat" = "Are peste 4 GiB și nu încape pe discul FAT32 al acestui dosar. Descărcați-l într-un dosar de pe alt disc.";
 "detailNoSelection" = "Selectați un transfer pentru a vedea detaliile.";
 "detailEngine" = "Motor";
 "detailDirection" = "Direcție";
@@ -358,9 +359,11 @@
 "toastDiskRenamedMany" = "Elemente salvate cu un nume nou pentru discul FAT sau exFAT: %ld";
 "toastTooLargeForFat" = "„%@” are peste 4 GiB și nu încape pe discul FAT32; nu a fost adăugat";
 "toastTooLargeForFatMany" = "Fișiere neadăugate deoarece au peste 4 GiB, iar discul este FAT32: %ld";
-"addLinksFatNote" = "Acest dosar este pe un disc FAT32: fișierele de peste 4 GiB nu pot fi salvate acolo, iar o astfel de descărcare se oprește cu o eroare la 4 GiB.";
+"addLinksFatNote" = "Acest dosar este pe un disc FAT32: fișierele de peste 4 GiB nu pot fi salvate acolo, iar o astfel de descărcare se oprește când i se știe mărimea.";
 "addTorrentTooLargeOne" = "Acest fișier are peste 4 GiB și nu încape pe discul FAT32 al acestui dosar. Alegeți un dosar de pe alt disc.";
 "addTorrentTooLargeSome" = "Fișiere care nu vor fi descărcate deoarece au peste 4 GiB (disc FAT32): %ld";
+"toastTooLargeDeselected" = "„%@” are peste 4 GiB și nu încape pe discul FAT32; nu va fi descărcat";
+"toastTooLargeStopped" = "„%@” are peste 4 GiB și nu încape pe discul FAT32; a fost oprit";
 "connectionTitle" = "Conexiune nouă";
 "connectionSubtitle" = "Adăugați un server sau un serviciu de stocare (rclone).";
 "connectionKind" = "Tip";

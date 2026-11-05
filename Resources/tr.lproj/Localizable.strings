@@ -119,6 +119,7 @@
 "notePausedWhileWaitingForDisk" = "Diski beklerken duraklatıldı; sürdürünce disk yeniden denetlenir.";
 "noteNoSpaceDespiteFreeSpace" = "Disk yeterli boş alan bildirdikten hemen sonra yazma yine yer yetmediği için başarısız oldu (bir kota ya da birimin bir sınırı mı?). Yer açın, sonra yeniden deneyin.";
 "noteChecksumMismatch" = "Dosya özetine uymuyor. Yerinde bırakıldı, karantinaya alındı ve açılmadı; Yeniden Dene onu Çöp Sepeti'ne taşıyıp yeniden indirir.";
+"noteTooLargeForFat" = "4 GiB'tan büyük ve bu klasörün FAT32 diskine sığmaz. Başka bir diskteki bir klasöre indirin.";
 "detailNoSelection" = "Ayrıntıları görmek için bir aktarım seçin.";
 "detailEngine" = "Motor";
 "detailDirection" = "Yön";
@@ -358,9 +359,11 @@
 "toastDiskRenamedMany" = "FAT ya da exFAT diski için yeni adla kaydedilen öğe: %ld";
 "toastTooLargeForFat" = "“%@” 4 GiB'tan büyük ve FAT32 diskine sığmaz; eklenmedi";
 "toastTooLargeForFatMany" = "4 GiB'tan büyük oldukları için FAT32 diskine eklenmeyen dosya: %ld";
-"addLinksFatNote" = "Bu klasör bir FAT32 diskinde: 4 GiB'tan büyük dosyalar oraya kaydedilemez, böyle bir indirme 4 GiB'ta hatayla durur.";
+"addLinksFatNote" = "Bu klasör bir FAT32 diskinde: 4 GiB'tan büyük dosyalar oraya kaydedilemez, böyle bir indirme boyutu bilinince durdurulur.";
 "addTorrentTooLargeOne" = "Bu dosya 4 GiB'tan büyük ve bu klasörün FAT32 diskine sığmaz. Başka bir diskte bir klasör seçin.";
 "addTorrentTooLargeSome" = "4 GiB'tan büyük oldukları için indirilmeyecek dosya (FAT32 diski): %ld";
+"toastTooLargeDeselected" = "“%@” 4 GiB'tan büyük ve FAT32 diskine sığmaz; indirilmeyecek";
+"toastTooLargeStopped" = "“%@” 4 GiB'tan büyük ve FAT32 diskine sığmaz; durduruldu";
 "connectionTitle" = "Yeni Bağlantı";
 "connectionSubtitle" = "Bir sunucu ya da depolama hizmeti ekleyin (rclone).";
 "connectionKind" = "Tür";

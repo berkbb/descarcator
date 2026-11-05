@@ -269,6 +269,9 @@ public enum TransferNote: String, Codable, Sendable {
     /// yazdırmıyor (kota ya da birimin bir sınırı). Aktarım beklemez, hata verir; not satırda motorun iletisinden önce
     /// gösterilir.
     case noSpaceDespiteFreeSpace
+    /// FAT32 diskine sığmayan (4 GiB − 1 bayttan büyük) dosya, boyutu eklemeden sonra bilindi (madde 202): aria2 indirmesi
+    /// hemen kaldırılır, yarım dosyası Çöp Sepeti'ne taşınır (hata); torrent hazırlık klasöründeyken durdurulur.
+    case tooLargeForFat
 }
 
 /// Kenar çubuğundaki süzgeçler (Transmission'daki gibi).

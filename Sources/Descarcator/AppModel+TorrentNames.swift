@@ -43,7 +43,11 @@ extension AppModel {
     enum NameCheckOutcome: Equatable {
         /// Hedefte; `renamed`: ad kullanılıyordu, "ikisini de tut" ile (eski ad, yeni ad).
         /// `inner`: FAT ve exFAT diskinde adı değişen iç dosyalar ve klasörler (madde 200).
-        case placed(renamed: Renamed?, inner: [Renamed] = [])
+        /// `tooLarge`: FAT32 diskine sığmadığı için seçimden çıkarılan dosyaların adları (madde 202).
+        case placed(renamed: Renamed?, inner: [Renamed] = [], tooLarge: [String] = [])
+        /// Seçili dosyaların hiçbiri FAT32 diskine sığmıyor (madde 202): torrent Transmission'dan kaldırıldı (hazırlık
+        /// klasörüyle), kaydı notuyla "durduruldu" olarak listede kalır; hedefe hiçbir şey yazılmadı.
+        case stoppedTooLarge(String)
         /// Dosya listesi henüz yok (magnet): ilk yenilemelerden biri denetler.
         case waiting
         /// Ad kullanılıyordu ve "atla" seçildi: torrent eklenmedi.
@@ -150,7 +154,7 @@ extension AppModel {
             // Bilgi geldi: torrent durdurulur (magnet veriyi hazırlık klasörüne indiriyordu). Durdurma ertelendiği için
             // beklenir; yoksa aşağıdaki başlatma kaybolurdu.
             try await client.stopAndWait([id.native])
-            let files = TransmissionMapper.detail(from: torrent).files
+            var files = TransmissionMapper.detail(from: torrent).files
             // İndirme klasörü kuralları (madde 71): dosya listesi artık bilinir, hedefe hiçbir şey yazılmadı (veri yalnızca
             // hazırlık klasöründe). Kuralın klasörü hedef olur; adlar, disk ve kum havuzu izni aşağıda orada denetlenir.
             if applyFolderRule(toStaged: id, files: files) != nil, let updated = records[id], let updatedPath = updated.directory {
@@ -170,6 +174,22 @@ extension AppModel {
             }
             let paths = files.map(\.path)
             guard let top = TorrentNames.topLevel(of: paths) else { return .waiting }
+            // FAT32 hedefi (madde 202): dosya listesi ancak şimdi bilinir (magnet, izleme klasörü, doğrudan ekleme). 4 GiB'tan
+            // büyük seçili dosyalar, veri hazırlık klasöründen çıkmadan seçimden çıkarılır; sığan seçili dosya kalmazsa torrent
+            // başlamaz: kaldırılır, kaydı notuyla durdurulmuş kalır.
+            var tooLarge: [String] = []
+            if let plan = TooLargeFilePlan.make(lengths: files.map(\.length), wanted: files.map(\.isWanted),
+                                                limit: candidates.compactMap { fileSizeLimit(for: $0) }.min()) {
+                if plan.stops {
+                    await stopTooLargeTorrent(id, name: top.name)
+                    if announces { announceTooLargeStopped(top.name) }
+                    return .stoppedTooLarge(top.name)
+                }
+                let wanted = plan.wanted(after: files.map(\.isWanted), count: files.count)
+                try await client.set([id.native], TorrentFileChoice.arguments(wanted: wanted))
+                for index in plan.unwanted { files[index].isWanted = false }
+                tooLarge = plan.unwanted.map { (files[$0].path as NSString).lastPathComponent }
+            }
             var renamed: NameCheckOutcome.Renamed?
             // Yarım indirme klasöründe inecek torrentin adı hem orada hem bitince taşınacağı hedefte denetlenir (madde 22).
             let finalDirectory = record.finalDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -272,15 +292,35 @@ extension AppModel {
                 } else {
                     announceDiskRenamed((renamed.map { [$0] } ?? []) + innerRenamed)
                 }
+                // Sığmayan dosyalar (madde 202) en son söylenir: en önemli uyarıdır.
+                announceTooLargeDeselected(tooLarge)
             }
             await refresh()
-            return .placed(renamed: renamed, inner: innerRenamed)
+            return .placed(renamed: renamed, inner: innerRenamed, tooLarge: tooLarge)
         } catch {
             // Hedefe alınamayan torrent listeden kaldırılır: hedef klasöre hiçbir zaman dokunmadan bekleyen bir torrent kalmaz.
             await discardStagedTorrent(id)
             alert = AlertItem(title: settings.t(.errorAddTitle), message: settings.engineError(error))
             return .failed
         }
+    }
+
+    /// Seçili hiçbir dosyası FAT32 diskine sığmayan torrent (madde 202): Transmission'dan (verisi silinmeden) kaldırılır,
+    /// hazırlık klasörü (yalnızca uygulamanın verisi) silinir; kayıt notuyla "durduruldu" olarak listede kalır (bağlantısı
+    /// kopyalanıp başka bir diske eklenebilir). Hedefe hiçbir şey yazılmadı.
+    func stopTooLargeTorrent(_ id: TransferID, name: String) async {
+        let staging = records[id]?.nameCheck?.staging
+        try? await transmission.client?.remove([id.native])
+        if let staging { removeStagingFolder(staging) }
+        records[id]?.nameCheck = nil
+        records[id]?.name = name
+        records[id]?.status = .stopped
+        records[id]?.note = .tooLargeForFat
+        records[id]?.errorMessage = nil
+        recordsDirty = true
+        saveRecords(force: true)
+        if let record = records[id] { recordHistory(record, result: .stopped) }
+        rebuildTransfers()
     }
 
     /// Torrentin ineceği yarım indirme klasörü (madde 22): ayar kapalıysa ya da hedefin kendisiyse nil.

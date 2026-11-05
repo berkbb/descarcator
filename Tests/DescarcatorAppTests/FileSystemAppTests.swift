@@ -166,6 +166,110 @@ import Testing
         disk.cleanUp()
         #expect(!AppTestDiskImage.attachedTestImages().contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
     }
+
+    /// Madde 202: gerçek FAT32 disk görüntüsü ve doğrudan eklenen .torrent dosyaları (magnet ve izleme klasörü torrentleri dosya
+    /// listesi gelince aynı denetimden geçer). Boyutlar yalnızca torrentin bilgisindedir (veri yok). Çok dosyalı torrentin
+    /// 5 GiB'lık dosyası hazırlık klasöründeyken seçimden çıkarılır ve söylenir; tek dosyalık 5 GiB'lık torrent başlamaz:
+    /// Transmission'dan kaldırılır, kaydı notuyla durdurulmuş kalır (yenilemeden sonra da), diske hiçbir şey yazılmaz.
+    @Test func torrentsOver4GiBAreDeselectedOrStoppedOnFat32() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let disk = try AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), megabytes: 40,
+                                        fileSystem: "MS-DOS FAT32", prefix: "DescFAT")
+        defer { disk.cleanUp() }
+        let model = fixture.model
+        fixture.settings.trashAddedTorrentFiles = false
+        var toasts: [String] = []
+        model.toastObserver = { toasts.append($0.message) }
+        await model.launch()
+        let mount = try #require(disk.mountPoint)
+        #expect(model.destinationFileSystem(of: mount) == .fat)
+        let target = mount.appendingPathComponent("Torrentler", isDirectory: true)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        let big: Int64 = 5 << 30
+        let multi = fixture.root.appendingPathComponent("arsiv.torrent")
+        try Self.torrent(name: "Arsiv", files: [("film.mkv", big), ("notlar.txt", 12)]).write(to: multi)
+        let single = fixture.root.appendingPathComponent("tek.torrent")
+        try Self.torrent(name: "tek.iso", files: [("tek.iso", big)]).write(to: single)
+
+        #expect(await model.add([ClassifiedLink(text: multi.path, kind: .torrentFile, line: 1)], directory: target).isEmpty)
+        #expect(toasts.last == fixture.settings.t(.toastTooLargeDeselected, "film.mkv"), "\(toasts)")
+        let arsiv = try #require(model.transfers.first { $0.name == "Arsiv" })
+        // Klasör izni için Transmission yeniden başlatılmış olabilir: istemci eklemeden sonra okunur.
+        let client = try #require(await model.transmission.client)
+        let torrent = try #require(try await client.torrents(fields: ["hashString", "files", "fileStats"], hashes: [arsiv.id.native]).first)
+        #expect(TransmissionMapper.detail(from: torrent).files.map(\.isWanted) == [false, true])
+        #expect(model.records[arsiv.id]?.nameCheck == nil && model.records[arsiv.id]?.directory == target.path)
+
+        #expect(await model.add([ClassifiedLink(text: single.path, kind: .torrentFile, line: 1)], directory: target).isEmpty)
+        #expect(toasts.last == fixture.settings.t(.toastTooLargeStopped, "tek.iso"), "\(toasts)")
+        let tek = try #require(model.transfers.first { $0.name == "tek.iso" })
+        #expect(tek.status == .stopped && tek.noteKey == .tooLargeForFat)
+        let current = try #require(await model.transmission.client)
+        #expect(try await current.torrents(fields: ["hashString"], hashes: [tek.id.native]).isEmpty, "Transmission'dan kaldırıldı")
+        #expect(model.records[tek.id]?.nameCheck == nil)
+        await model.refresh()
+        #expect(model.transfer(tek.id)?.status == .stopped && model.transfer(tek.id)?.noteKey == .tooLargeForFat)
+        let items = ((FileManager.default.enumerator(atPath: target.path)?.allObjects as? [String]) ?? [])
+            .filter { !($0 as NSString).lastPathComponent.hasPrefix("._") }
+        #expect(!items.contains("tek.iso") && !items.contains("Arsiv/film.mkv"), "\(items)")
+        await fixture.shutdown()
+        disk.cleanUp()
+        #expect(!AppTestDiskImage.attachedTestImages().contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
+    }
+
+    /// Madde 202: sunucu 5 GiB bildiriyor (gövde yalnızca 256 KiB, bağlantı açık kalır). FAT32 diskteki klasöre eklenen bağlantı
+    /// 4 GiB'a kadar yazmaz: boyut görülür görülmez aria2'den kaldırılır, yarım dosyası (ve varsa `.aria2` dosyası) Çöp
+    /// Sepeti'ne (testin klasörüne) taşınır, kayıt notuyla hatalıdır ve klasörde hiçbir dosya kalmaz.
+    @Test func aLinkOver4GiBStopsAtOnceOnFat32() async throws {
+        let fixture = try Fixture()
+        defer { await fixture.cleanUp() }
+        let disk = try AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), megabytes: 40,
+                                        fileSystem: "MS-DOS FAT32", prefix: "DescFAT")
+        defer { disk.cleanUp() }
+        let model = fixture.model
+        let trash = fixture.root.appendingPathComponent("trash", isDirectory: true)
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        var trashed: [String] = []
+        model.moveToTrash = { url in
+            trashed.append(url.lastPathComponent)
+            try FileManager.default.moveItem(at: url, to: trash.appendingPathComponent("\(trashed.count)-" + url.lastPathComponent))
+        }
+        var toasts: [String] = []
+        model.toastObserver = { toasts.append($0.message) }
+        await model.launch()
+        let payload = Data((0..<262_144).map { UInt8(truncatingIfNeeded: $0 &* 11 &+ 5) })
+        let server = try NamingHTTPServer(files: ["film.mkv": payload], redirects: [:], dispositions: [:])
+        server.claimedLengths = ["film.mkv": 5 << 30]
+        try await server.start()
+        defer { server.stop() }
+        let mount = try #require(disk.mountPoint)
+        #expect(model.destinationFileSystem(of: mount) == .fat)
+        let target = mount.appendingPathComponent("Indirilenler", isDirectory: true)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+
+        let link = try #require(LinkClassifier.classify(server.url("files/film.mkv")))
+        let started = Date()
+        #expect(await model.add([link], directory: target).isEmpty)
+        #expect(await waitUntil(model, timeout: 30) { model.transfers.first?.status == .failed })
+        #expect(Date().timeIntervalSince(started) < 15)
+        let transfer = try #require(model.transfers.first)
+        #expect(transfer.noteKey == .tooLargeForFat && transfer.totalBytes == 5 << 30)
+        #expect(model.records[transfer.id]?.status == .failed && model.records[transfer.id]?.note == .tooLargeForFat)
+        #expect(toasts.last == fixture.settings.t(.toastTooLargeStopped, "film.mkv"), "\(toasts)")
+        #expect(trashed.contains("film.mkv"), "\(trashed)")
+        let left = try FileManager.default.contentsOfDirectory(atPath: target.path).filter { !$0.hasPrefix("._") }
+        #expect(left.isEmpty, "\(left)")
+        // aria2 indirmeyi artık tanımıyor; sonraki yenileme kaydı değiştirmez.
+        let aria2 = try #require(await model.aria2.client)
+        let statuses = try await aria2.statuses()
+        #expect(!statuses.contains { $0["gid"]?.string == transfer.id.native })
+        await model.refresh()
+        #expect(model.transfer(transfer.id)?.status == .failed && model.transfer(transfer.id)?.noteKey == .tooLargeForFat)
+        await fixture.shutdown()
+        disk.cleanUp()
+        #expect(!AppTestDiskImage.attachedTestImages().contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
+    }
 }
 
 // MARK: - Düzen

@@ -442,7 +442,7 @@ func runInTerminal(_ setup: String, _ command: String, rclone: URL) async throws
 @MainActor
 func addSeeding(_ model: AppModel, _ torrent: URL, directory: URL) async throws {
     let outcome = try await model.addTorrentChecked(.metainfo(try Data(contentsOf: torrent)), to: directory, starts: true, choice: .useExisting)
-    guard case .added(_, .placed(renamed: nil, _)) = outcome else {
+    guard case .added(_, .placed(renamed: nil, _, _)) = outcome else {
         Issue.record("eklenmedi: \(outcome)")
         return
     }

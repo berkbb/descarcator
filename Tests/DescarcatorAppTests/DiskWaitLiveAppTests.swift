@@ -14,7 +14,7 @@ final class AppTestDiskImage: @unchecked Sendable {
     private(set) var device: String?
 
     /// Görüntülerin ad önekleri (`attachedTestImages`).
-    static let prefixes = ["DescTest", "DescCase"]
+    static let prefixes = ["DescTest", "DescCase", "DescFAT"]
 
     /// - Parameter fileSystem: `hdiutil -fs` (madde 82: "ExFAT", "MS-DOS FAT32"; madde 150: "Case-sensitive APFS").
     /// - Parameter prefix: Ad öneki (`prefixes`'ten biri).

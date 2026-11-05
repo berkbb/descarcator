@@ -20,6 +20,10 @@ final class NamingHTTPServer: @unchecked Sendable {
     let dispositions: [String: String]
     /// Her yanıt bu kadar geç gönderilir (madde 75: indirme eklendikten sonra hata versin). `start`'tan önce verilir.
     var responseDelay: TimeInterval = 0
+    /// `/files/<ad>` yanıtının bildirdiği boyut (madde 202): gövde yalnızca `files`'taki veridir, aralık desteği bildirilmez ve
+    /// GET bağlantısı `stop`'a kadar açık kalır (indirme hiç bitmez). `start`'tan önce verilir.
+    var claimedLengths: [String: Int64] = [:]
+    private var openConnections: [NWConnection] = []
 
     init(files: [String: Data], redirects: [String: String], dispositions: [String: String]) throws {
         self.files = files
@@ -49,7 +53,10 @@ final class NamingHTTPServer: @unchecked Sendable {
         }
     }
 
-    func stop() { listener.cancel() }
+    func stop() {
+        listener.cancel()
+        for connection in requestLock.withLock({ openConnections }) { connection.cancel() }
+    }
 
     func url(_ path: String) -> String { "http://127.0.0.1:\(port)/\(path)" }
 
@@ -63,8 +70,10 @@ final class NamingHTTPServer: @unchecked Sendable {
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [self] data, _, complete, error in
                 if let data { buffer.data.append(data) }
                 if let response = respond(to: buffer.data) {
+                    let staysOpen = claimsLength(buffer.data)
+                    if staysOpen { requestLock.withLock { openConnections.append(connection) } }
                     queue.asyncAfter(deadline: .now() + responseDelay) {
-                        connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
+                        connection.send(content: response, completion: .contentProcessed { _ in if !staysOpen { connection.cancel() } })
                     }
                 } else if complete || error != nil {
                     connection.cancel()
@@ -97,6 +106,10 @@ final class NamingHTTPServer: @unchecked Sendable {
         if path.hasPrefix("/get/"), let target = redirects[String(path.dropFirst(5))] {
             return reply(302, Data(), method: method, extra: "Location: /files/\(target)\r\n")
         }
+        if path.hasPrefix("/files/"), let claimed = claimedLengths[String(path.dropFirst(7))], let body = files[String(path.dropFirst(7))] {
+            let head = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: \(claimed)\r\nConnection: close\r\n\r\n"
+            return Data(head.utf8) + (method == "HEAD" ? Data() : body)
+        }
         if path.hasPrefix("/files/"), let body = files[String(path.dropFirst(7))] {
             return content(body, method: method, range: range, extra: "")
         }
@@ -105,6 +118,15 @@ final class NamingHTTPServer: @unchecked Sendable {
             return content(body, method: method, range: range, extra: "Content-Disposition: attachment; filename=\"\(name)\"\r\n")
         }
         return reply(404, Data("not found".utf8), method: method, extra: "")
+    }
+
+    /// GET `/files/<ad>` ve ad `claimedLengths`'te: bağlantı açık kalır.
+    private func claimsLength(_ request: Data) -> Bool {
+        guard let headerEnd = request.range(of: Data("\r\n\r\n".utf8)) else { return false }
+        let words = String(decoding: request[..<headerEnd.lowerBound], as: UTF8.self).prefix { $0 != "\r" }.split(separator: " ")
+        guard words.first == "GET", words.count > 1, let path = URLComponents(string: "http://127.0.0.1" + words[1])?.path,
+              path.hasPrefix("/files/") else { return false }
+        return claimedLengths[String(path.dropFirst(7))] != nil
     }
 
     private func content(_ body: Data, method: String, range: String?, extra: String) -> Data {

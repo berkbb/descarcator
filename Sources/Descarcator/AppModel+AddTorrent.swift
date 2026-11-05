@@ -230,7 +230,10 @@ extension AppModel {
                 return false
             case .added(_, .skipped):
                 showToast(settings.t(.toastSkipped, 1), systemImage: "forward")
-            case .added(_, .placed(let renamed, let inner)) where renamed != nil || !inner.isEmpty:
+            case .added(_, .stoppedTooLarge(let name)):
+                // Seçili dosyaların hiçbiri FAT32 diskine sığmıyor (madde 202): torrent notuyla durduruldu.
+                announceTooLargeStopped(name)
+            case .added(_, .placed(let renamed, let inner, let tooLarge)) where renamed != nil || !inner.isEmpty || !tooLarge.isEmpty:
                 if let renamed, !renamed.forDisk {
                     showToast(settings.t(.toastTorrentKeptBoth, OpenSafety.visibleName(renamed.old), OpenSafety.visibleName(renamed.new)),
                               systemImage: "doc.on.doc")
@@ -238,6 +241,7 @@ extension AppModel {
                     // Diske uygun adlar (madde 82, 200): üst öğe ve içindeki dosyalar ve klasörler.
                     announceDiskRenamed((renamed.map { [$0] } ?? []) + inner)
                 }
+                announceTooLargeDeselected(tooLarge)
                 trashAddedSource(item)
             case .added:
                 showToast(settings.t(.toastAdded, 1), systemImage: "arrow.down.circle.fill")

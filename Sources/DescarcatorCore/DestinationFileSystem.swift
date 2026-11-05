@@ -127,3 +127,34 @@ extension PortableName {
             .map(\.element)
     }
 }
+
+// MARK: - Boyutu eklemeden sonra bilinen dosyalar (madde 202)
+
+/// FAT32 diskine sığmayan seçili dosyalar: torrentin dosya listesi (magnet, izleme klasörü, doğrudan ekleme) ancak eklendikten
+/// sonra bilinir. Denetim veri hazırlık klasöründen çıkmadan yapılır: sığmayan dosyalar seçimden çıkarılır; seçili hiçbir
+/// dosya kalmazsa torrent başlamaz.
+public struct TooLargeFilePlan: Equatable, Sendable {
+    /// Seçimden çıkarılacak dosyaların sırası.
+    public let unwanted: [Int]
+    /// Sığan seçili dosya kalmadı: torrent durdurulur.
+    public let stops: Bool
+
+    /// - Parameters:
+    ///   - lengths: Dosyaların boyutu (torrentteki sırayla).
+    ///   - wanted: Seçili mi (eksikse seçili).
+    ///   - limit: Bir dosyanın en büyük boyutu (`DestinationFileSystem.maxFileSize`).
+    /// - Returns: nil: sınır yok ya da seçili dosyaların hepsi sığıyor.
+    public static func make(lengths: [Int64], wanted: [Bool], limit: Int64?) -> TooLargeFilePlan? {
+        guard let limit else { return nil }
+        let chosen = lengths.indices.filter { $0 >= wanted.count || wanted[$0] }
+        let unwanted = chosen.filter { lengths[$0] > limit }
+        guard !unwanted.isEmpty else { return nil }
+        return TooLargeFilePlan(unwanted: unwanted, stops: unwanted.count == chosen.count)
+    }
+
+    /// Seçimden çıkarıldıktan sonraki seçim.
+    public func wanted(after wanted: [Bool], count: Int) -> [Bool] {
+        let removed = Set(unwanted)
+        return (0..<count).map { !removed.contains($0) && ($0 >= wanted.count || wanted[$0]) }
+    }
+}

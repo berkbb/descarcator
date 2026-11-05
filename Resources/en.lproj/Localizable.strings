@@ -119,6 +119,7 @@
 "notePausedWhileWaitingForDisk" = "Paused while waiting for its disk; resuming checks the disk again.";
 "noteNoSpaceDespiteFreeSpace" = "Writing failed again for lack of space right after the disk reported enough free space (a quota or a limit of the volume?). Free up space, then retry.";
 "noteChecksumMismatch" = "The file does not match its checksum. It was left where it is, quarantined and not opened; Retry moves it to the Trash and downloads it again.";
+"noteTooLargeForFat" = "Larger than 4 GiB and does not fit on the FAT32 disk of this folder. Download it to a folder on another disk.";
 "detailNoSelection" = "Select a transfer to see its details.";
 "detailEngine" = "Engine";
 "detailDirection" = "Direction";
@@ -358,9 +359,11 @@
 "toastDiskRenamedMany" = "Items saved under a new name for the FAT or exFAT disk: %ld";
 "toastTooLargeForFat" = "“%@” is larger than 4 GiB and does not fit on the FAT32 disk; it was not added";
 "toastTooLargeForFatMany" = "Files not added because they are larger than 4 GiB and the disk is FAT32: %ld";
-"addLinksFatNote" = "This folder is on a FAT32 disk: files larger than 4 GiB cannot be saved there, and such a download stops with an error at 4 GiB.";
+"addLinksFatNote" = "This folder is on a FAT32 disk: files larger than 4 GiB cannot be saved there, and such a download is stopped once its size is known.";
 "addTorrentTooLargeOne" = "This file is larger than 4 GiB and does not fit on the FAT32 disk of this folder. Choose a folder on another disk.";
 "addTorrentTooLargeSome" = "Files that will not be downloaded because they are larger than 4 GiB (FAT32 disk): %ld";
+"toastTooLargeDeselected" = "“%@” is larger than 4 GiB and does not fit on the FAT32 disk; it will not be downloaded";
+"toastTooLargeStopped" = "“%@” is larger than 4 GiB and does not fit on the FAT32 disk; it was stopped";
 "connectionTitle" = "New Connection";
 "connectionSubtitle" = "Add a server or storage service (rclone).";
 "connectionKind" = "Type";

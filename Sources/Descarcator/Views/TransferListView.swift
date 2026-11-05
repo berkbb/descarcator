@@ -485,7 +485,7 @@ struct TransferRow: View {
             break
         }
         // Gönderim sırası ve durgun torrent notları (madde 16) gönderilen ve inen torrentte de görünür.
-        if let note = transfer.noteKey, [.paused, .queued, .seeding, .downloading].contains(transfer.status) {
+        if let note = transfer.noteKey, [.paused, .queued, .seeding, .downloading, .stopped].contains(transfer.status) {
             parts.append(settings.note(note))
         }
         if transfer.isWarning, let message = transfer.errorMessage { parts.append(OpenSafety.visibleName(message)) }

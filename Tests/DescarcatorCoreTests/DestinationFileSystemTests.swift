@@ -118,4 +118,26 @@ import Testing
             SyncRun.make(base, backups: URL(fileURLWithPath: "/S/B"), links: URL(fileURLWithPath: "/R/l"), workdir: URL(fileURLWithPath: "/R/w"))))
         #expect(old.modifyWindow == nil)
     }
+
+    /// Madde 202: boyutu eklemeden sonra bilinen torrent dosyaları. FAT32'de 4 GiB − 1 bayttan büyük seçili dosyalar seçimden
+    /// çıkarılır (tam sınırdaki dosya kalır, seçilmemiş büyük dosya dokunulmadan kalır); sığan seçili dosya kalmazsa torrent
+    /// durur; exFAT ve APFS'te (sınır yok) plan yoktur.
+    @Test func filesOverTheFat32LimitAreDeselectedAndATorrentWithNothingLeftStops() {
+        let limit = DestinationFileSystem.fat.maxFileSize
+        let big: Int64 = 5 << 30
+        let edge = DestinationFileSystem.fatMaxFileSize
+        // Çok dosyalı: 5 GiB'lık film seçimden çıkar; tam 4 GiB − 1 bayt olan ve küçük dosya kalır.
+        let multi = TooLargeFilePlan.make(lengths: [big, edge, 12], wanted: [true, true, true], limit: limit)
+        #expect(multi == TooLargeFilePlan(unwanted: [0], stops: false))
+        #expect(multi?.wanted(after: [true, true, true], count: 3) == [false, true, true])
+        // Kullanıcının seçmediği büyük dosya planı değiştirmez; eksik seçim seçili sayılır.
+        #expect(TooLargeFilePlan.make(lengths: [big, 12], wanted: [false, true], limit: limit) == nil)
+        #expect(TooLargeFilePlan.make(lengths: [12, big], wanted: [true], limit: limit) == TooLargeFilePlan(unwanted: [1], stops: false))
+        // Tek dosyalık 5 GiB'lık torrent ve seçili tek dosyası sığmayan torrent durur.
+        #expect(TooLargeFilePlan.make(lengths: [big], wanted: [true], limit: limit) == TooLargeFilePlan(unwanted: [0], stops: true))
+        #expect(TooLargeFilePlan.make(lengths: [big, 12], wanted: [true, false], limit: limit)?.stops == true)
+        // Sınır yok: exFAT ve öbürleri.
+        #expect(TooLargeFilePlan.make(lengths: [big], wanted: [true], limit: DestinationFileSystem.exfat.maxFileSize) == nil)
+        #expect(TooLargeFilePlan.make(lengths: [big], wanted: [true], limit: DestinationFileSystem.other.maxFileSize) == nil)
+    }
 }
