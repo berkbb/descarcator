@@ -80,6 +80,24 @@ func translationsAreNotEnglishFallbacks(code: String) throws {
     }
 }
 
+/// Madde 451: klasör ve disk izinlerinin gerekçeleri Info.plist'te (İngilizce, en tablosuyla aynı) ve her dilde çevrilidir.
+@Test func folderAndDiskUsageDescriptionsAreLocalized() throws {
+    let data = try Data(contentsOf: packageRoot.appendingPathComponent("Support/Info.plist"))
+    let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+    let english = try table("en", "InfoPlist")
+    for key in ["NSDesktopFolderUsageDescription", "NSDocumentsFolderUsageDescription", "NSDownloadsFolderUsageDescription",
+                "NSRemovableVolumesUsageDescription", "NSNetworkVolumesUsageDescription"] {
+        let text = try #require(plist[key] as? String, "Info.plist: \(key)")
+        #expect(text == english[key], "\(key): Info.plist ile en tablosu")
+        #expect(text.contains("sandbox"), "\(key)")
+        for code in AppLanguage.supportedCodes {
+            let value = try table(code, "InfoPlist")[key]
+            #expect(value?.hasPrefix("Descarcator") == true, "\(code): \(key)")
+            if code != "en" { #expect(value != text, "\(code): \(key) çevrilmemiş") }
+        }
+    }
+}
+
 @Test func resolvesSystemLanguage() {
     #expect(AppLanguage.system.resolvedCode(preferredLanguages: ["ro-RO", "en-US"]) == "ro")
     #expect(AppLanguage.system.resolvedCode(preferredLanguages: ["de-DE", "tr-TR"]) == "tr")

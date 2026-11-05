@@ -180,6 +180,16 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Descarcator finds SFTP, SMB, WebDAV and FTP servers on your local network when you ask it to, so you can connect to them with one click.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Descarcator writes downloads and syncs into the Desktop folders you choose. Its engines run in a sandbox and reach only the folders you choose.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Descarcator writes downloads and syncs into the Documents folders you choose. Its engines run in a sandbox and reach only the folders you choose.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Descarcator writes downloads and syncs into the Downloads folders you choose. Its engines run in a sandbox and reach only the folders you choose.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Descarcator writes downloads and syncs into the folders you choose on external disks. Its engines run in a sandbox and reach only the folders you choose.</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Descarcator writes downloads and syncs into the folders you choose on network volumes. Its engines run in a sandbox and reach only the folders you choose.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_sftp-ssh._tcp</string>
