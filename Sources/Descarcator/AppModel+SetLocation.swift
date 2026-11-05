@@ -120,6 +120,8 @@ extension AppModel {
             guard try await waitForMove(id, to: target, client: client) else { return false }
             records[id]?.directory = target.path
             records[id]?.localPath = target.appendingPathComponent(renamed?.new ?? top.name).path
+            // Taşınan öğe başka bir birimde yeni bir inode alır: Çöp Sepeti denetimi ad ve boyutla yapılır (madde 480).
+            records[id]?.topItemInode = nil
             // Kullanıcının taşıdığı ya da hedefine varan torrent artık yarım klasörden taşınmayı beklemez.
             records[id]?.finalDirectory = nil
             if let renamed { records[id]?.name = renamed.new }

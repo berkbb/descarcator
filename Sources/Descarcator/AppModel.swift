@@ -1349,6 +1349,8 @@ final class AppModel {
             }
             record.quarantined = true
         }
+        // Çöp Sepeti denetimi için en üstteki öğenin inode'u (madde 480).
+        recordTopItemInode(&record)
         // "Arşivleri çıkar" (madde 70): karantina işaretlemesinden sonra, bir kez.
         if let path = transfer.localPath ?? record.localPath.map({ URL(fileURLWithPath: $0) }) { scheduleAutoExtract(&record, path: path) }
         // Eklerken verilen özet (madde 69): aria2 indirmeyi ancak özet uyunca "complete" yapar (uymazsa hata 32).

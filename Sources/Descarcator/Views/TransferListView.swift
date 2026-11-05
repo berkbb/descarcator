@@ -309,7 +309,7 @@ struct TransferListView: View {
             .accessibilityIdentifier("descarcator.transfer.quickLook")
         Button(settings.t(.menuReveal), systemImage: "folder") { model.reveal(transfer.id) }
         // Verisi Çöp Sepeti'nde duran torrent (madde 448).
-        if transfer.noteKey == .dataInTrash {
+        if transfer.noteKey?.isTrashedData == true {
             Button(settings.t(.menuShowInTrash), systemImage: "trash") { model.revealInTrash(transfer.id) }
                 .accessibilityIdentifier("descarcator.transfer.showInTrashMenu")
         }
@@ -349,7 +349,7 @@ struct TransferListView: View {
         Divider()
         Button(settings.t(.menuRemove), systemImage: "minus.circle") { model.requestRemove(ids, trashData: false) }
         // Verisi zaten Çöp Sepeti'nde olan torrentte (madde 448) taşınacak bir şey yoktur.
-        if transfer.direction == .download, transfer.noteKey != .dataInTrash {
+        if transfer.direction == .download, transfer.noteKey?.isTrashedData != true {
             Button(settings.t(.menuRemoveAndTrash), systemImage: "trash", role: .destructive) { model.requestRemove(ids, trashData: true) }
         }
     }
@@ -635,7 +635,7 @@ struct TransferRowButtons: View {
                                   identifier: "descarcator.transfer.toggle") { model.resume([transfer.id]) }
                 case nil:
                     // Verisi Çöp Sepeti'nde duran torrent (madde 448): Çöp Sepeti'nde Göster; ✕ listeden kaldırır.
-                    if transfer.noteKey == .dataInTrash {
+                    if transfer.noteKey?.isTrashedData == true {
                         RowIconButton(systemImage: "trash.circle", title: settings.t(.menuShowInTrash),
                                       identifier: "descarcator.transfer.showInTrash") { model.revealInTrash(transfer.id) }
                     } else {

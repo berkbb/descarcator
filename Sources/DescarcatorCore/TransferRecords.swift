@@ -67,6 +67,13 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     /// yazılır): bekleme sürerken çıkılırsa açılışta bekleme yeniden kurulur, güç gelince yalnızca bunlar sürer. Eski
     /// kayıtlarda false.
     public var pausedForBattery: Bool
+    /// Torrent bitince en üstteki öğenin inode'u (madde 480; yalnızca kalıcı kimlikli birimlerde, FAT'ta nil): Çöp
+    /// Sepeti'nde aynı adlı başka bir öğe verisi sayılmaz, yeniden adlandırılan öğe de bulunur. Yol değişince (Veriyi
+    /// Taşı…) silinir; eski kayıtlarda nil (yalnızca ad ve boyut).
+    public var topItemInode: UInt64?
+    /// Verisi Çöp Sepeti'nde bulunup durdurulan torrentin oradaki adı (madde 481; "film 2.mkv" gibi yeniden adlandırılmış
+    /// olabilir): Çöp Sepeti'nde Göster bu adla bakar.
+    public var trashedName: String?
 
     public init(id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,
                 source: String? = nil, directory: String? = nil, localPath: String? = nil, totalBytes: Int64? = nil,
@@ -113,7 +120,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         case id, name, status, direction, source, directory, localPath, totalBytes, completedBytes, addedAt, finishedAt
         case errorMessage, note, quarantined, notified, sawIncomplete, rclone, openWhenDone, staysPausedAfterFolderAccess, nameCheck
         case queueOrder, finalDirectory, syncSummary, labels, verification, verificationAttempts, volume, diskWait, expectedChecksum
-        case archiveHandled, activeSeconds, leftOut, pausedForBattery
+        case archiveHandled, activeSeconds, leftOut, pausedForBattery, topItemInode, trashedName
     }
 
     /// Eksik ya da bilinmeyen alanlar varsayılanlarla okunur (geriye dönük uyumluluk).
@@ -154,6 +161,8 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         leftOut = (try? container.decodeIfPresent([String].self, forKey: .leftOut)).flatMap { $0.isEmpty ? nil : $0 }
         activeSeconds = (try? container.decodeIfPresent(Double.self, forKey: .activeSeconds)).flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 0
         pausedForBattery = (try? container.decodeIfPresent(Bool.self, forKey: .pausedForBattery)) ?? false
+        topItemInode = (try? container.decodeIfPresent(UInt64.self, forKey: .topItemInode)) ?? nil
+        trashedName = (try? container.decodeIfPresent(String.self, forKey: .trashedName)).flatMap { $0.isEmpty ? nil : $0 }
         // Bekleme durumu ile nedeni birlikte tutarlıdır: nedeni okunamayan bekleme duraklatılmış sayılır (hiçbir şey
         // kendiliğinden başlamaz), bekleme durumu olmayan kaydın nedeni atılır.
         if status == .waitingForDisk, diskWait == nil { status = .paused }
@@ -203,7 +212,11 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         // Ad denetimi bekleyen torrent motorda hazırlık klasöründedir: kayıt hedef klasörü tutar.
         if nameCheck == nil {
             if let directory = transfer.directory?.path { self.directory = directory }
-            if let path = transfer.localPath?.path { localPath = path }
+            if let path = transfer.localPath?.path {
+                // Bitişte kaydedilen inode o yoldaki öğenindir (madde 480).
+                if path != localPath { topItemInode = nil }
+                localPath = path
+            }
         }
         if let total = transfer.totalBytes { totalBytes = total }
         completedBytes = transfer.completedBytes

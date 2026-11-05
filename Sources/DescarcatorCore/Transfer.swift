@@ -283,6 +283,12 @@ public enum TransferNote: String, Codable, Sendable {
     /// aria2 indirme klasörünü oluşturamadı (madde 474, hata 18 "Download aborted.", neden yok): satır motorun iletisi yerine
     /// bunu söyler. Klasör korunan bir yerdeyse ve uygulama da oraya yazamıyorsa not `blockedByMacOS` olur.
     case folderNotCreated
+    /// Verisinin yalnızca bir kısmı Çöp Sepeti'nde (madde 481: eksik ya da küçük dosyalar, `.part` dosyaları): torrent yine
+    /// hata vermez, durur; Çöp Sepeti'nde Göster sunulur.
+    case dataPartlyInTrash
+
+    /// Verisi (ya da bir kısmı) Çöp Sepeti'nde duran torrent (madde 448, 481).
+    public var isTrashedData: Bool { self == .dataInTrash || self == .dataPartlyInTrash }
 }
 
 /// Kenar çubuğundaki süzgeçler (Transmission'daki gibi).

@@ -820,6 +820,7 @@ final class AppSettings {
         case .blockedByMacOS: t(.noteBlockedByMacOS)
         case .dataInTrash: t(.noteDataInTrash)
         case .folderNotCreated: t(.noteFolderNotCreated)
+        case .dataPartlyInTrash: t(.noteDataPartlyInTrash)
         }
     }
 
