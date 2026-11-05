@@ -103,7 +103,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case progressRatio, noteInterrupted, noteMissingInEngine, noteRestartsCurrentFile, noteWaitingForFolderAccess
     case noteQueuedToSeed, noteStalled, notePausedWhileWaitingForDisk, noteNoSpaceDespiteFreeSpace, noteBlockedByMacOS
     case blockedByMacOSHelp, noteFolderNotCreated, openPrivacySettings, noteChecksumMismatch, noteTooLargeForFat
-    case noteDataInTrash
+    case noteDataInTrash, noteDataPartlyInTrash
     // Ayrıntılar
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
