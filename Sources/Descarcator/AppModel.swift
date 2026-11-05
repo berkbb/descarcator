@@ -1486,6 +1486,28 @@ final class AppModel {
                 // Klasörün içindeki korunan yerler ve kişisel dosyaların ikinci adları (madde 90–91) dışarıda kalır;
                 // aktarımın satırı ve ayrıntısı bunu söyler.
                 let check = await protectedContents(of: spec, direction: record.direction)
+                // Madde 449: yalnızca iCloud'da duran öğeler motor başlamadan bir kez sorulur; yanıta kadar aktarım
+                // duraklatılmış bekler (Vazgeç hiçbir şey başlatmaz). Yanıttan sonra hâlâ iCloud'da olanlar motora hiç
+                // verilmez: klasörde köke bağlı kurallarla dışarıda kalır, tek dosya başlamaz.
+                let icloud = check?.datalessItems ?? []
+                if !icloud.isEmpty, let check, records[record.id] != nil {
+                    if spec.datalessAnswered != true {
+                        records[record.id]?.status = .paused
+                        recordsDirty = true
+                        askAboutDataless(record.id, check: check)
+                        continue
+                    }
+                    if spec.sync == nil, !spec.isDirectory {
+                        records[record.id]?.status = .failed
+                        records[record.id]?.errorMessage = settings.t(.datalessStillInICloud, icloud.count)
+                        recordsDirty = true
+                        continue
+                    }
+                    appLog.info(.transfer, "Left out \(icloud.count) item(s) that are only in iCloud")
+                }
+                if records[record.id] != nil, records[record.id]?.rclone?.leftOutDataless ?? [] != icloud {
+                    records[record.id]?.rclone?.leftOutDataless = icloud.isEmpty ? nil : icloud
+                }
                 let leftOut = check?.leftOut ?? []
                 if records[record.id] != nil, records[record.id]?.leftOut ?? [] != leftOut {
                     records[record.id]?.leftOut = leftOut.isEmpty ? nil : leftOut

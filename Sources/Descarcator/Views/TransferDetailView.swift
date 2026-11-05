@@ -154,6 +154,11 @@ private struct InfoTab: View {
                     row(.detailLeftOut, ([settings.t(.leftOutProtectedHelp)] + transfer.leftOut.prefix(20).map(OpenSafety.visibleName))
                         .joined(separator: "\n"), lineLimit: 8)
                 }
+                // Yalnızca iCloud'da duran, dışarıda bırakılan öğeler (madde 449).
+                if !transfer.leftOutICloud.isEmpty {
+                    row(.detailLeftOut, ([settings.t(.leftOutICloudHelp)] + transfer.leftOutICloud.prefix(20).map(OpenSafety.visibleName))
+                        .joined(separator: "\n"), lineLimit: 8)
+                }
                 if let verification = transfer.verification { row(.detailVerification, model.verificationText(verification), lineLimit: 4) }
                 if !transfer.labels.isEmpty {
                     row(.sidebarLabels, transfer.labels.map(OpenSafety.visibleName).joined(separator: ", "), lineLimit: 3)

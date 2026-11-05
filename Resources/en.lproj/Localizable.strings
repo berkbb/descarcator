@@ -549,6 +549,16 @@
 "uploadProtectedMessage" = "“%1$@” is in a folder that holds personal data (%2$@). rclone's sandbox does not read these folders. Copy the item to another folder first, or turn off rclone's sandbox in Settings › Engines.";
 "leftOutProtected" = "Protected items left out: %ld";
 "leftOutProtectedHelp" = "rclone's sandbox does not read the personal-data folders inside this folder, and second names (hard links) of personal files elsewhere are not sent either.";
+"leftOutICloud" = "iCloud items left out: %ld";
+"leftOutICloudHelp" = "These items are only in iCloud; they were left out so that rclone would not download them from iCloud.";
+"datalessTitle" = "Items Only in iCloud";
+"datalessMessage" = "%1$ld items in “%2$@” are only in iCloud (%3$@). The engine would download each one from iCloud while reading it: this is slow, fails offline and can fill the disk. Download them first, or leave them out?";
+"datalessDownloadOnlyMessage" = "%1$ld items in “%2$@” are only in iCloud (%3$@). They cannot be left out here; Descarcator can download them from iCloud first.";
+"datalessNoSpace" = "There is not enough free space on the disk to download them first.";
+"datalessDownloadFirst" = "Download from iCloud First";
+"datalessLeaveOut" = "Leave Them Out";
+"datalessStillInICloud" = "%ld items are still only in iCloud; they were not read.";
+"toastICloudDownloading" = "Downloading items from iCloud: %ld…";
 "errorEngineUnreachable" = "The engine cannot be reached.";
 "errorUnauthorized" = "The engine refused the request (authentication).";
 "errorHTTP" = "The engine returned an unexpected response (HTTP %ld).";

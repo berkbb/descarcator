@@ -349,17 +349,23 @@ extension AppModel {
     /// okumadığı kişisel veri klasörleri ve dosyaları (eski kodda yükleme "bitti" der, onlar sessizce eksik kalırdı) ve kişisel dosyaların ikinci
     /// adları (kum havuzundan geçip gönderilirdi). İkisi de köke bağlı kurallarla işin dışında tutulur. Kum havuzu
     /// kapalıysa (kullanıcı kapattı) ve tek dosyalarda denetlenmez (onlar `protectedUploads`'tan geçti).
+    /// Madde 449: kum havuzu kapalıyken de yalnızca iCloud'da duran (dataless) öğeler bulunur (tek dosya yüklemesinde
+    /// dosyanın kendisi); motor onları okusa iCloud'dan indirirdi.
     func protectedContents(of spec: RcloneSpec, direction: TransferDirection) async -> SourceCheck? {
-        guard isSandboxed(.rclone) else { return nil }
         let folder: String
         if let run = spec.sync {
             folder = run.localPath
         } else if spec.isDirectory, direction == .upload {
             folder = spec.srcFs
+        } else if direction == .upload, let name = spec.srcRemote {
+            let file = URL(fileURLWithPath: spec.srcFs).appendingPathComponent(name)
+            return await Task.detached {
+                SourceCheck.datalessSize(file).map { SourceCheck(datalessFiles: [name], datalessBytes: $0) }
+            }.value
         } else {
             return nil
         }
-        let links = personalDataLinks()
+        let links = isSandboxed(.rclone) ? personalDataLinks() : PersonalDataLinks(rules: [])
         let sandbox = activeSandboxes[.rclone]
         let url = URL(fileURLWithPath: folder)
         return await Task.detached {

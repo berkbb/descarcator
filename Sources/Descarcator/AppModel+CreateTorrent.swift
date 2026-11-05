@@ -8,8 +8,9 @@ nonisolated enum TorrentSourceVerdict: Equatable, Sendable {
     case special
     /// Korunan bir öğe ya da kişisel bir dosyanın ikinci adı (kaynağa göre yol) ve korunan yeri.
     case protected(item: String, original: String)
-    /// Oluşturulabilir; aracın atlayacağı özel dosyaların sayısı.
-    case allowed(skippedSpecial: Int)
+    /// Oluşturulabilir; aracın atlayacağı özel dosyaların sayısı ve (madde 449) yalnızca iCloud'da duran öğeler (gerçek
+    /// yollar) ile mantıksal boyutları.
+    case allowed(skippedSpecial: Int, dataless: [String] = [], datalessBytes: Int64 = 0)
 }
 
 /// Torrent oluşturma penceresinin durumu (madde 5).
@@ -93,7 +94,9 @@ extension AppModel {
     /// Torrenti oluşturur, `target`'a kaydeder ve istenirse göndermeye hazırlar.
     /// - Returns: Kaydedildi.
     @discardableResult
-    func createTorrent(saveTo target: URL) async -> Bool {
+    /// - Parameter afterICloudDownload: Kaynağın iCloud'da bekleyen dosyaları indirildi (madde 449): hâlâ bekleyen varsa
+    ///   bir daha sorulmaz, oluşturma yapılmaz.
+    func createTorrent(saveTo target: URL, afterICloudDownload: Bool = false) async -> Bool {
         guard let request = createTorrentRequest, let creation = request.creation, creation.isValid, !request.isCreating else { return false }
         guard let tool = torrentCreatorTool else {
             alert = AlertItem(title: settings.t(.createTorrentFailedTitle), message: settings.t(.createTorrentToolMissing))
@@ -111,6 +114,17 @@ extension AppModel {
         if let refusal = checked.refusal {
             if createTorrentRequest?.id == requestID { updateCreateTorrent { $0.isCreating = false } }
             alert = AlertItem(title: settings.t(.createTorrentFailedTitle), message: refusal)
+            return false
+        }
+        // Madde 449: transmission-create bir dosyayı dışarıda bırakamaz; yalnızca iCloud'da duran dosyalar varsa önce
+        // indirilmeleri sorulur (araç onları kum havuzunda okurken indirirdi), Vazgeç hiçbir şey başlatmaz.
+        if !checked.dataless.isEmpty {
+            if createTorrentRequest?.id == requestID { updateCreateTorrent { $0.isCreating = false } }
+            if afterICloudDownload {
+                alert = AlertItem(title: settings.t(.createTorrentFailedTitle), message: settings.t(.datalessStillInICloud, checked.dataless.count))
+            } else {
+                askAboutDatalessSource(checked.dataless, bytes: checked.datalessBytes, source: creation.source, target: target)
+            }
             return false
         }
         let staging = torrentCreationDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -154,35 +168,41 @@ extension AppModel {
     /// ikinci adları (sabit bağlantı) reddedilir: araç bir öğeyi dışlayamaz, `CreatorSandbox` seçilen öğenin her yerini
     /// okutur. Aracın zaten atladığı "." ile başlayan yollar (`.ssh`, `.zsh_history`) sayılmaz. Denetim ana iş parçacığında
     /// çalışmaz (madde 442): tek bir çok adlı dosya da korunan yerlerin taranmasını gerektirir.
-    func checkTorrentSource(_ source: URL) async -> (refusal: String?, skippedSpecial: Int) {
+    /// Madde 449: yalnızca iCloud'da duran dosyalar ve klasörler (`dataless`, gerçek yollar) ayrıca döner; araç "." ile
+    /// başlayanları zaten okumaz.
+    func checkTorrentSource(_ source: URL) async -> (refusal: String?, skippedSpecial: Int, dataless: [String], datalessBytes: Int64) {
         let sandboxed = isSandboxed(.transmission)
         let links = personalDataLinks()
         switch await Task.detached(operation: { Self.torrentSourceVerdict(source, links: links, sandboxed: sandboxed) }).value {
         case .special:
-            return (settings.t(.createTorrentSpecialSource, OpenSafety.visibleName(source.lastPathComponent)), 0)
+            return (settings.t(.createTorrentSpecialSource, OpenSafety.visibleName(source.lastPathComponent)), 0, [], 0)
         case .protected(let item, let original):
-            return (settings.t(.createTorrentProtectedItem, OpenSafety.visibleName(item), OpenSafety.visibleName(original)), 0)
-        case .allowed(let skippedSpecial):
-            return (nil, skippedSpecial)
+            return (settings.t(.createTorrentProtectedItem, OpenSafety.visibleName(item), OpenSafety.visibleName(original)), 0, [], 0)
+        case .allowed(let skippedSpecial, let dataless, let datalessBytes):
+            return (nil, skippedSpecial, dataless, datalessBytes)
         }
     }
 
     /// `checkTorrentSource`'un dosya sistemi kısmı (arka planda).
     nonisolated static func torrentSourceVerdict(_ source: URL, links: PersonalDataLinks, sandboxed: Bool) -> TorrentSourceVerdict {
         if SourceCheck.isSpecialFile(source) { return .special }
+        let root = EngineSandbox.resolved(source).path
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: source.path, isDirectory: &isFolder), isFolder.boolValue else {
-            guard sandboxed, let folder = links.protectedOriginal(ofPath: EngineSandbox.resolved(source).path) else {
-                return .allowed(skippedSpecial: 0)
+            if sandboxed, let folder = links.protectedOriginal(ofPath: root) {
+                return .protected(item: source.lastPathComponent, original: folder)
             }
-            return .protected(item: source.lastPathComponent, original: folder)
+            let size = SourceCheck.datalessSize(source)
+            return .allowed(skippedSpecial: 0, dataless: size == nil ? [] : [root], datalessBytes: size ?? 0)
         }
         let check = SourceCheck.scan(source, links: links)
         if sandboxed, let first = (check.protectedItems + check.personalLinks).first(where: { !SourceCheck.isHiddenFromCreator($0) }) {
-            let path = EngineSandbox.resolved(source).path + "/" + first
+            let path = root + "/" + first
             return .protected(item: first, original: links.protectedOriginal(ofPath: path) ?? path)
         }
-        return .allowed(skippedSpecial: check.specialFiles.filter { !SourceCheck.isHiddenFromCreator($0) }.count)
+        let dataless = check.datalessItems.filter { !SourceCheck.isHiddenFromCreator($0) }.map { root + "/" + $0 }
+        return .allowed(skippedSpecial: check.specialFiles.filter { !SourceCheck.isHiddenFromCreator($0) }.count,
+                        dataless: dataless, datalessBytes: dataless.isEmpty ? 0 : check.datalessBytes)
     }
 
     private func creatorError(_ error: Error) -> String {

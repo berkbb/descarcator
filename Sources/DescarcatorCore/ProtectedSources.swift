@@ -55,6 +55,11 @@ public final class PersonalDataLinks: Sendable {
         return info.st_mode & S_IFMT == S_IFREG && info.st_nlink > 1
     }
 
+    /// Verilen kurallarla (boş: kum havuzu kapalı, yalnızca iCloud ve özel dosya denetimi; madde 449).
+    public init(rules: [EngineSandbox.Rule]) {
+        self.rules = rules
+    }
+
     /// Yol (gerçek yol) kişisel veri kurallarından birinin içinde mi; içindeyse kuralın yolu.
     public func protectedItem(containing path: String) -> String? {
         rules.first { $0.matches(path) }?.path
@@ -116,7 +121,7 @@ public final class PersonalDataLinks: Sendable {
     }
 }
 
-/// Yüklenen ya da eşitlenen bir klasörün ve Create Torrent kaynağının denetimi (madde 90–92).
+/// Yüklenen ya da eşitlenen bir klasörün ve Create Torrent kaynağının denetimi (madde 90–92, 449).
 public struct SourceCheck: Equatable, Sendable {
     /// Klasörün içindeki kişisel veri klasörleri ve dosyaları (klasöre göre yollar; madde 91).
     public var protectedItems: [String] = []
@@ -124,26 +129,46 @@ public struct SourceCheck: Equatable, Sendable {
     public var personalLinks: [String] = []
     /// FIFO'lar, soketler ve aygıt dosyaları (klasöre göre yollar; madde 92).
     public var specialFiles: [String] = []
+    /// Yalnızca iCloud'da duran (dataless, `SF_DATALESS`) dosyalar (klasöre göre yollar; madde 449). Açılmazlar: okumak
+    /// her birini iCloud'dan indirtirdi (motorun kum havuzunda yavaş, çevrimdışı hata, disk dolabilir).
+    public var datalessFiles: [String] = []
+    /// İçeriği henüz iCloud'dan alınmamış (dataless) klasörler; içlerine inilmez (listelemek onları indirtirdi).
+    public var datalessFolders: [String] = []
+    /// Dataless dosyaların mantıksal boyutu (`st_size`; diskte yer kaplamazlar).
+    public var datalessBytes: Int64 = 0
     /// Tarama sınıra ulaştı (geri kalanı denetlenmedi).
     public var isTruncated = false
 
-    public init(protectedItems: [String] = [], personalLinks: [String] = [], specialFiles: [String] = [], isTruncated: Bool = false) {
+    public init(protectedItems: [String] = [], personalLinks: [String] = [], specialFiles: [String] = [], datalessFiles: [String] = [],
+                datalessFolders: [String] = [], datalessBytes: Int64 = 0, isTruncated: Bool = false) {
         self.protectedItems = protectedItems
         self.personalLinks = personalLinks
         self.specialFiles = specialFiles
+        self.datalessFiles = datalessFiles
+        self.datalessFolders = datalessFolders
+        self.datalessBytes = datalessBytes
         self.isTruncated = isTruncated
     }
 
-    /// Aktarılmayacak öğeler (sonuçta söylenir).
+    /// Aktarılmayacak korunan öğeler (sonuçta söylenir).
     public var leftOut: [String] { protectedItems + personalLinks }
+
+    /// iCloud'da bekleyen öğeler (klasörler ve dosyalar).
+    public var datalessItems: [String] { (datalessFolders + datalessFiles).sorted() }
 
     /// Taranacak en çok öğe (karantina taramasının sınırıyla aynı).
     public static let defaultLimit = 200_000
 
-    /// rclone dışlama kuralları: köke bağlı ("/" ile başlayan), glob karakterleri kaçışlı. Klasörler içerikleriyle.
+    /// rclone dışlama kuralları: köke bağlı ("/" ile başlayan), glob karakterleri kaçışlı. Klasörler içerikleriyle. Korunan
+    /// öğeler ve kişisel dosyaların ikinci adları (madde 90–91) ile iCloud'da bekleyen öğeler (madde 449): motor onları hiç
+    /// okumaz.
     public var excludeRules: [String] {
+        Self.anchoredRules(folders: protectedItems + datalessFolders, files: personalLinks + datalessFiles)
+    }
+
+    static func anchoredRules(folders: [String], files: [String]) -> [String] {
         var rules: [String] = []
-        for (path, isFolder) in protectedItems.map({ ($0, true) }) + personalLinks.map({ ($0, false) }) {
+        for (path, isFolder) in folders.map({ ($0, true) }) + files.map({ ($0, false) }) {
             for form in Set([path.precomposedStringWithCanonicalMapping, path.decomposedStringWithCanonicalMapping, path]).sorted() {
                 let anchored = "/" + Self.globEscaped(form)
                 rules.append(anchored)
@@ -163,7 +188,24 @@ public struct SourceCheck: Equatable, Sendable {
         return result
     }
 
-    /// Klasörü tarar. Bağlantılar izlenmez; korunan klasörlerin içine inilmez.
+    /// Test kapısı (madde 449): gerçek bir dataless dosya iCloud olmadan oluşturulamaz. Bu gerçek yollar (`realpath`)
+    /// dataless sayılır; boşken yalnızca `st_flags` bakılır.
+    static let injectedDataless = Mutex<Set<String>>([])
+
+    /// Öğe yalnızca iCloud'da mı (`SF_DATALESS`, `lstat` bilgisi; öğe açılmaz, açmak onu indirtirdi).
+    static func isDataless(_ path: String, _ info: stat) -> Bool {
+        info.st_flags & UInt32(SF_DATALESS) != 0 || injectedDataless.withLock { !$0.isEmpty && $0.contains(path) }
+    }
+
+    /// Tek bir dataless dosyanın mantıksal boyutu (dataless bir dosya değilse nil). Bağlantı izlenmez, dosya açılmaz.
+    public static func datalessSize(_ url: URL) -> Int64? {
+        var info = stat()
+        let path = EngineSandbox.resolved(url).path
+        guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, isDataless(path, info) else { return nil }
+        return Int64(info.st_size)
+    }
+
+    /// Klasörü tarar. Bağlantılar izlenmez; korunan klasörlerin ve dataless klasörlerin içine inilmez.
     /// - Parameters:
     ///   - folder: Seçilen klasör.
     ///   - links: İşlemin kişisel veri denetimi.
@@ -211,10 +253,15 @@ public struct SourceCheck: Equatable, Sendable {
                 var info = stat()
                 guard lstat(full, &info) == 0 else { continue }
                 switch info.st_mode & S_IFMT {
-                case S_IFDIR where !skipped.contains(full): folders.append(child)
-                case S_IFREG where info.st_nlink > 1:
+                case S_IFDIR where !skipped.contains(full):
+                    if isDataless(full, info) { check.datalessFolders.append(child) } else { folders.append(child) }
+                case S_IFREG:
+                    if isDataless(full, info) {
+                        check.datalessFiles.append(child)
+                        check.datalessBytes += Int64(info.st_size)
+                    }
                     // Korunan bir yerin kendisi (ör. çok adlı `.zsh_history`) yukarıda dışlandı.
-                    if !skipped.contains(full), links.protectedOriginal(ofPath: full, info: info) != nil {
+                    if info.st_nlink > 1, !skipped.contains(full), links.protectedOriginal(ofPath: full, info: info) != nil {
                         check.personalLinks.append(child)
                     }
                 case S_IFIFO, S_IFSOCK, S_IFCHR, S_IFBLK: check.specialFiles.append(child)
@@ -227,6 +274,7 @@ public struct SourceCheck: Equatable, Sendable {
 
     func sorted() -> SourceCheck {
         SourceCheck(protectedItems: protectedItems.sorted(), personalLinks: personalLinks.sorted(), specialFiles: specialFiles.sorted(),
+                    datalessFiles: datalessFiles.sorted(), datalessFolders: datalessFolders.sorted(), datalessBytes: datalessBytes,
                     isTruncated: isTruncated)
     }
 

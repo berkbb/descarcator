@@ -508,6 +508,8 @@ struct TransferRow: View {
         if let summary = transfer.syncSummary, transfer.status == .completed { parts.append(model.summaryText(summary)) }
         // Klasörün içinde dışarıda bırakılan korunan öğeler (madde 90–91).
         if !transfer.leftOut.isEmpty { parts.append(settings.t(.leftOutProtected, transfer.leftOut.count)) }
+        // Yalnızca iCloud'da duran, dışarıda bırakılan öğeler (madde 449).
+        if !transfer.leftOutICloud.isEmpty { parts.append(settings.t(.leftOutICloud, transfer.leftOutICloud.count)) }
         // Bitince yapılan doğrulama (madde 24).
         if let verification = transfer.verification, verification != .unavailable { parts.append(model.verificationText(verification)) }
         // Etiketler (madde 21) satırın sonunda.

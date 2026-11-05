@@ -189,6 +189,8 @@ public struct Transfer: Identifiable, Equatable, Sendable {
     public var diskWait: DiskWait?
     /// Klasör yüklemesinde ya da eşitlemesinde dışarıda bırakılan korunan öğeler (madde 90–91; kayıttan).
     public var leftOut: [String] = []
+    /// Klasör yüklemesinde ya da eşitlemesinde dışarıda bırakılan, yalnızca iCloud'da duran öğeler (madde 449; kayıttan).
+    public var leftOutICloud: [String] = []
 
     public init(
         id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,

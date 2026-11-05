@@ -616,6 +616,10 @@ public struct RcloneSpec: Codable, Equatable, Sendable {
     public var onlyMissing: Bool?
     /// Klasör eşitlemesinin bir çalışması (madde 31): `sync/copy` ya da `sync/bisync`, yedek klasörleriyle.
     public var sync: SyncRun?
+    /// Yerel taraftaki iCloud'da bekleyen (dataless) dosyalar soruldu ve yanıtlandı (madde 449): bir daha sorulmaz.
+    public var datalessAnswered: Bool?
+    /// Son başlatmada dışarıda bırakılan iCloud'da bekleyen öğeler (yerel klasöre göre yollar; madde 449).
+    public var leftOutDataless: [String]?
 
     public init(srcFs: String, srcRemote: String?, dstFs: String, dstRemote: String?, isDirectory: Bool, jobID: Int? = nil,
                 backup: RemoteBackup? = nil, replaces: Bool? = nil, onlyMissing: Bool? = nil, sync: SyncRun? = nil) {

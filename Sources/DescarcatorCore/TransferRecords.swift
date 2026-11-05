@@ -168,6 +168,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
             verification: verification, diskWait: diskWait
         )
         transfer.leftOut = leftOut ?? []
+        transfer.leftOutICloud = rclone?.leftOutDataless ?? []
         return transfer
     }
 

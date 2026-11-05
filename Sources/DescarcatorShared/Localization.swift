@@ -202,9 +202,12 @@ public enum LKey: String, CaseIterable, Sendable {
     // Hatalar
     case errorTitle, errorAddTitle, errorEngineNotFound, errorEngineLaunch, errorEngineNotResponding
     case errorSandboxUnavailable, errorSandboxFailed, sandboxFailedTitle, sandboxFailedMessage, sandboxRunWithout
-    case uploadProtectedTitle, uploadProtectedMessage, leftOutProtected, leftOutProtectedHelp, errorEngineUnreachable
-    case errorUnauthorized, errorHTTP, errorInvalidResponse, errorRclonePasswordMissing, errorKeychain
-    case errorRclonePasswordCharacters, errorRcloneEncryption, errorInvalidPath, errorSaveFailed, errorStoreCorrupt
+    case uploadProtectedTitle, uploadProtectedMessage, leftOutProtected, leftOutProtectedHelp, leftOutICloud
+    case leftOutICloudHelp, datalessTitle, datalessMessage, datalessDownloadOnlyMessage, datalessNoSpace
+    case datalessDownloadFirst, datalessLeaveOut, datalessStillInICloud, toastICloudDownloading
+    case errorEngineUnreachable, errorUnauthorized, errorHTTP, errorInvalidResponse, errorRclonePasswordMissing
+    case errorKeychain, errorRclonePasswordCharacters, errorRcloneEncryption, errorInvalidPath, errorSaveFailed
+    case errorStoreCorrupt
     // Ayarlar
     case settingsGeneral, settingsTransfers, settingsTorrents, settingsConnections, settingsEngines, settingsLanguage
     case languageSystem, restartWarningTitle, restartMenuBarNotice, settingsAppearance, appearanceSystem

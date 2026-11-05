@@ -549,6 +549,16 @@
 "uploadProtectedMessage" = "„%1$@” se află într-un dosar cu date personale (%2$@). Sandboxul rclone nu citește aceste dosare. Copiați mai întâi elementul în alt dosar sau dezactivați sandboxul rclone în Configurări › Motoare.";
 "leftOutProtected" = "Elemente protejate lăsate deoparte: %ld";
 "leftOutProtectedHelp" = "Sandboxul rclone nu citește dosarele cu date personale din acest dosar, iar al doilea nume (legăturile fixe) ale fișierelor personale nu sunt trimise nici ele.";
+"leftOutICloud" = "Elemente din iCloud lăsate deoparte: %ld";
+"leftOutICloudHelp" = "Aceste elemente sunt doar în iCloud; au fost lăsate deoparte ca rclone să nu le descarce din iCloud.";
+"datalessTitle" = "Elemente doar în iCloud";
+"datalessMessage" = "%1$ld elemente din „%2$@” sunt doar în iCloud (%3$@). Motorul le-ar descărca pe fiecare din iCloud în timp ce le citește: este lent, eșuează fără conexiune și poate umple discul. Le descărcați mai întâi sau le lăsați deoparte?";
+"datalessDownloadOnlyMessage" = "%1$ld elemente din „%2$@” sunt doar în iCloud (%3$@). Aici nu pot fi lăsate deoparte; Descarcator le poate descărca mai întâi din iCloud.";
+"datalessNoSpace" = "Pe disc nu există destul spațiu liber pentru a le descărca mai întâi.";
+"datalessDownloadFirst" = "Descarcă mai întâi din iCloud";
+"datalessLeaveOut" = "Lasă-le deoparte";
+"datalessStillInICloud" = "%ld elemente sunt încă doar în iCloud; nu au fost citite.";
+"toastICloudDownloading" = "Se descarcă elemente din iCloud: %ld…";
 "errorEngineUnreachable" = "Motorul nu poate fi contactat.";
 "errorUnauthorized" = "Motorul a refuzat cererea (autentificare).";
 "errorHTTP" = "Motorul a dat un răspuns neașteptat (HTTP %ld).";
