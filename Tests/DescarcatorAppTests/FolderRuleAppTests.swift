@@ -280,10 +280,12 @@ final class NamingHTTPServer: @unchecked Sendable {
         let labelled = setup.root.appendingPathComponent("Etiket", isDirectory: true)
         model.setDownloadFolder(labelled, forLabel: "Diziler")
         model.sidebarSelection = .label("Diziler")
+        model.addLinksRequest = nil  // Sayfa kapandı (madde 250: açık sayfaya yalnızca eklenir).
         model.beginAddLinks("https://example.org/film.mkv")
         #expect(model.addLinksRequest?.followsRules == false && model.addLinksRequest?.directory == labelled)
         // Klasörsüz etiket: kurallar uygulanır.
         model.setDownloadFolder(nil, forLabel: "Diziler")
+        model.addLinksRequest = nil  // Sayfa kapandı (madde 250: açık sayfaya yalnızca eklenir).
         model.beginAddLinks("https://example.org/film.mkv")
         #expect(model.addLinksRequest?.followsRules == true)
 
