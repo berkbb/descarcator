@@ -34,7 +34,8 @@ extension AppModel {
     }
 
     /// FAT ya da exFAT diskine eklenecek bağlantıların sunucunun verdiği adları (madde 201): aria2 `Content-Disposition`
-    /// adını yanıt gelince kullanır ve yeniden adlandırılamaz; bu yüzden eklemeden önce HEAD isteği gönderilir (aria2'nin
+    /// adını yanıt gelince kullanır ve yeniden adlandırılamaz; bu yüzden eklemeden önce HEAD isteği (adı vermezse tek baytlık
+    /// GET, madde 391) gönderilir (aria2'nin
     /// vekil sunucusuyla, sertifikalar denetlenerek). Yanıt vermeyen ya da adı vermeyen bağlantı sözlükte yoktur (bugünkü
     /// davranış: aria2 adı kendisi seçer).
     /// - Parameter links: (adres, klasör) çiftleri.

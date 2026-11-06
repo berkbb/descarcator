@@ -274,6 +274,29 @@ import Testing
 
 // MARK: - Düzen
 
+/// Madde 391: sunucunun adı HEAD yanıtında yoksa (HEAD 405 ile reddedildi ya da adsız yanıtlandı) tek baytlık bir GET
+/// (`Range: bytes=0-0`) adı bulur; HEAD adı verince GET gönderilmez. Yalnızca 127.0.0.1.
+@Suite struct ServerFileNameLoopbackTests {
+    @Test func aNameOnlyTheGetResponseGivesIsFoundByASingleByteGet() async throws {
+        let payload = Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ 1) })
+        for (refusesHead, namesOnlyOnGet, requests) in [(false, false, 1), (true, false, 2), (false, true, 2)] {
+            let server = try NamingHTTPServer(files: ["c:d?.txt": payload], redirects: [:], dispositions: ["7": "c:d?.txt"])
+            server.refusesHead = refusesHead
+            server.namesOnlyOnGet = namesOnlyOnGet
+            try await server.start()
+            defer { server.stop() }
+            let link = server.url("dl?id=7")
+            #expect(await ServerFileName.names(for: [link], proxy: nil) == [link: "c:d?.txt"], "HEAD 405: \(refusesHead)")
+            #expect(server.requestCount == requests, "HEAD 405: \(refusesHead), adsız HEAD: \(namesOnlyOnGet)")
+        }
+        // Adı hiç vermeyen sunucu: sözlükte yok (aria2 adı kendisi seçer).
+        let server = try NamingHTTPServer(files: ["plain.bin": payload], redirects: [:], dispositions: [:])
+        try await server.start()
+        defer { server.stop() }
+        #expect(await ServerFileName.names(for: [server.url("files/plain.bin")], proxy: nil).isEmpty)
+    }
+}
+
 /// Bağlantı Ekle sayfasının FAT32 notu (madde 82) her dilde 600 noktaya sığar ve en küçük ekranda (560 nk) sayfa ekrandan
 /// yüksek olmaz. Her dil tek alt süreçte.
 @Suite struct FileSystemLayoutTests {

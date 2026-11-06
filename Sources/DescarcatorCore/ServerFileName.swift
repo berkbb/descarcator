@@ -6,7 +6,9 @@ import Foundation
 /// aria2 dosyanın adını `Content-Disposition`'dan yanıt gelince alır ve veriyi hemen o ada yazar: FAT ve exFAT diskinde
 /// (madde 82) `c:d?.txt` gibi bir ad, eklemeden sonra değiştirilemez. Bu yüzden böyle bir diske eklenen bağlantı için önce
 /// bir HEAD isteği gönderilir; sunucunun verdiği ad uygun değilse aria2'ye `out` ile uygun, boş bir ad verilir.
-/// HEAD'i desteklemeyen (hata, 405, zaman aşımı) ya da adı yalnızca GET yanıtında veren sunucuda bugünkü davranış sürer.
+/// HEAD'i reddeden (405, 501), adı HEAD yanıtında vermeyen ya da adı yalnızca GET yanıtında (yönlendirmeden sonra da) veren
+/// sunucuya ikinci olarak tek baytlık bir GET (`Range: bytes=0-0`) gönderilir ve yalnızca başlıkları okunur (madde 391:
+/// aria2 adı GET yanıtından alır, 1.37.0 ile ölçüldü). Yine adı vermeyen ya da yanıt vermeyen sunucuda aria2 adı kendisi seçer.
 public enum ServerFileName {
     /// HEAD isteğinin süresi (saniye): yanıt vermeyen sunucu eklemeyi uzun süre bekletmez.
     public static let timeout: TimeInterval = 8
@@ -138,8 +140,17 @@ public enum ServerFileName {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.httpMethod = "HEAD"
         request.setValue("aria2/1.37.0", forHTTPHeaderField: "User-Agent")
-        guard let (_, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse,
-              (200..<300).contains(http.statusCode),
+        if let (_, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse,
+           (200..<300).contains(http.statusCode), let header = http.value(forHTTPHeaderField: "Content-Disposition") {
+            return fromContentDisposition(header)
+        }
+        // Madde 391: HEAD adı vermedi. Tek baytlık GET'in yalnızca başlıkları okunur; gövde beklenmeden istek iptal edilir
+        // (aralığı yok sayıp bütün dosyayı gönderen sunucudan da en çok ilk parça gelir).
+        request.httpMethod = "GET"
+        request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        guard let (bytes, response) = try? await session.bytes(for: request) else { return nil }
+        bytes.task.cancel()
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let header = http.value(forHTTPHeaderField: "Content-Disposition") else { return nil }
         return fromContentDisposition(header)
     }
