@@ -114,7 +114,8 @@ import Testing
         #expect(await model.add([try #require(LinkClassifier.classify("http://\(Self.host)/data.bin"))], directory: fixture.downloads).isEmpty)
         #expect(await model.add([try #require(LinkClassifier.classify("http://127.0.0.1:\(first.port)/data.bin"))],
                                 directory: fixture.root.appendingPathComponent("direct", isDirectory: true)).isEmpty)
-        #expect(await waitUntil(model) { model.transfers.filter { $0.name == "data.bin" && $0.status == .completed }.count == 2 })
+        // İkinci indirme yeni klasör için aria2'nin yeniden başlamasını bekler (madde 503): tek başına ~29 s, yük altında daha uzun.
+        #expect(await waitUntil(model, timeout: 90) { model.transfers.filter { $0.name == "data.bin" && $0.status == .completed }.count == 2 })
         #expect(first.requests.contains { $0.target == "http://\(Self.host)/data.bin" })
         #expect(first.requests.contains { $0.target == "/data.bin" }, "127.0.0.1 vekil sunucuya gitmez")
         for kind in [EngineKind.transmission, .rclone] {
