@@ -124,6 +124,7 @@
 "noteBlockedByMacOS" = "macOS blocked access to this folder.";
 "blockedByMacOSHelp" = "Allow Descarcator for this place in System Settings › Privacy & Security › Files and Folders, then retry.";
 "noteFolderNotCreated" = "The download folder could not be created.";
+"noteFolderNotWritable" = "The download folder cannot be written to.";
 "openPrivacySettings" = "Open Privacy Settings";
 "noteChecksumMismatch" = "The file does not match its checksum. It was left where it is, quarantined and not opened; Retry moves it to the Trash and downloads it again.";
 "noteTooLargeForFat" = "Larger than 4 GiB and does not fit on the FAT32 disk of this folder. Download it to a folder on another disk.";
@@ -234,6 +235,7 @@
 "errorMetalinkRefused" = "“%1$@” was not added: Descarcator reads a Metalink document before adding it to check its folder names, and it can read only UTF-8 documents without a DTD that list at most %2$ld files.";
 "errorMetalinkDownload" = "The Metalink document “%1$@” could not be downloaded before adding it: %2$@";
 "errorMetalinkTooLarge" = "the document is larger than %@";
+"errorMetalinkRetry" = "“%@” comes from a Metalink, and Retry cannot add it again on its own. Add the Metalink again to download its files.";
 "toastTorrentNameSkipped" = "“%@” already exists in the folder; the torrent was not added";
 "torrentReplaceTrashFailed" = "“%@” could not be moved to the Trash; the torrent was not added.";
 "moveDataTitle" = "Couldn't move the data";

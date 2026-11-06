@@ -124,6 +124,7 @@
 "noteBlockedByMacOS" = "macOS bu klasöre erişimi engelledi.";
 "blockedByMacOSHelp" = "Sistem Ayarları › Gizlilik ve Güvenlik › Dosyalar ve Klasörler'de Descarcator'a bu yer için izin verin, sonra yeniden deneyin.";
 "noteFolderNotCreated" = "İndirme klasörü oluşturulamadı.";
+"noteFolderNotWritable" = "İndirme klasörüne yazılamıyor.";
 "openPrivacySettings" = "Gizlilik Ayarlarını Aç";
 "noteChecksumMismatch" = "Dosya özetine uymuyor. Yerinde bırakıldı, karantinaya alındı ve açılmadı; Yeniden Dene onu Çöp Sepeti'ne taşıyıp yeniden indirir.";
 "noteTooLargeForFat" = "4 GiB'tan büyük ve bu klasörün FAT32 diskine sığmaz. Başka bir diskteki bir klasöre indirin.";
@@ -234,6 +235,7 @@
 "errorMetalinkRefused" = "“%1$@” eklenmedi: Descarcator klasör adlarını denetlemek için Metalink belgesini eklemeden önce okur ve yalnızca DTD içermeyen, UTF-8 ve en çok %2$ld dosya listeleyen belgeleri okuyabilir.";
 "errorMetalinkDownload" = "“%1$@” Metalink belgesi eklenmeden önce indirilemedi: %2$@";
 "errorMetalinkTooLarge" = "belge %@ sınırından büyük";
+"errorMetalinkRetry" = "“%@” bir Metalink'ten geliyor; Yeniden Dene onu tek başına yeniden ekleyemez. Dosyalarını indirmek için Metalink'i yeniden ekleyin.";
 "toastTorrentNameSkipped" = "“%@” klasörde zaten var; torrent eklenmedi";
 "torrentReplaceTrashFailed" = "“%@” Çöp Sepeti'ne taşınamadı; torrent eklenmedi.";
 "moveDataTitle" = "Veriler taşınamadı";

@@ -1245,7 +1245,9 @@ final class AppModel {
         creditActiveTime()
 
         if engineStates[.aria2]?.isRunning == true, let client = await aria2.client {
-            if let statuses = try? await client.statuses() {
+            if var statuses = try? await client.statuses() {
+                // aria2'nin bir bağlantıdan açtığı Metalink'in duraklatılmış indirmeleri (madde 482): adlar klasörde denetlenir.
+                if await checkMetalinkFollowers(statuses, client: client), let again = try? await client.statuses() { statuses = again }
                 liveEngines.insert(.aria2)
                 for transfer in statuses.compactMap(Aria2Mapper.transfer) { live[transfer.id] = transfer }
             }
@@ -1916,6 +1918,7 @@ final class AppModel {
                                                      portable: destinationFileSystem(of: folder).restrictsNames)
             for gid in try await client.addMetalink(prepared.data, directory: folder, paused: holds) {
                 addAria2(gid, name: gid, source: link.text, checksum: nil, folder: folder, rule: rule)
+                records[TransferID(engine: .aria2, native: gid)]?.fromMetalink = true
             }
             givenNames[folder.path, default: []].formUnion(prepared.topLevels)
             var announced = Set<String>()
@@ -2271,10 +2274,16 @@ final class AppModel {
     /// Özeti uymayan indirme (madde 69): aria2'nin `.aria2` dosyasıyla yeniden eklenen indirme aynı dosyanın üzerine
     /// baştan yazardı (1.37.0'da ölçüldü); uymayan dosya önce Çöp Sepeti'ne taşınır, taşınamazsa yeniden denenmez.
     func retryAria2(_ transfer: Transfer) async throws {
+        // Metalink bağlantısı ya da dosyası (madde 470) yeniden eklenmez: aria2 belgeyi yeniden açıp bütün dosyalarını yazardı.
+        // İleti bunu söyler (madde 483; eskiden "geçersiz yanıt").
+        // aria2'nin bir bağlantıdan açtığı belgenin dosyası (madde 482) kayıttan bilinir: aria2 hatalı sonucu hemen unutur.
+        let source = records[transfer.id]?.source ?? transfer.source
+        if records[transfer.id]?.fromMetalink == true
+            || source.map({ RemoteMetalink.isMetalinkURL($0) || LinkClassifier.classify($0)?.kind == .metalinkFile }) == true {
+            throw MetalinkAddError.retryRefused(name: transfer.name)
+        }
         guard let client = await aria2.client else { throw EngineError.notFound(.aria2) }
-        // Metalink bağlantısı (madde 470) yeniden eklenmez: aria2 belgeyi açıp var olan klasöre yazabilirdi.
-        guard let source = records[transfer.id]?.source ?? transfer.source,
-              let link = LinkClassifier.classify(source), link.kind == .web, !RemoteMetalink.isMetalinkURL(source) else {
+        guard let source, let link = LinkClassifier.classify(source), link.kind == .web else {
             throw RPCError.invalidResponse
         }
         let directory = transfer.directory ?? settings.downloadDirectory

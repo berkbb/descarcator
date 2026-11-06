@@ -74,6 +74,9 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     /// Verisi Çöp Sepeti'nde bulunup durdurulan torrentin oradaki adı (madde 481; "film 2.mkv" gibi yeniden adlandırılmış
     /// olabilir): Çöp Sepeti'nde Göster bu adla bakar.
     public var trashedName: String?
+    /// Bir Metalink belgesinin dosyası (madde 483; yerel ya da bağlantıdan gelen belge, aria2'nin bir bağlantıdan açtığı
+    /// belge de, madde 482): Yeniden Dene bağlantıyı yeniden eklemez, nedenini söyler. Yalnızca true yazılır; eski kayıtlarda nil.
+    public var fromMetalink: Bool?
 
     public init(id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,
                 source: String? = nil, directory: String? = nil, localPath: String? = nil, totalBytes: Int64? = nil,
@@ -120,7 +123,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         case id, name, status, direction, source, directory, localPath, totalBytes, completedBytes, addedAt, finishedAt
         case errorMessage, note, quarantined, notified, sawIncomplete, rclone, openWhenDone, staysPausedAfterFolderAccess, nameCheck
         case queueOrder, finalDirectory, syncSummary, labels, verification, verificationAttempts, volume, diskWait, expectedChecksum
-        case archiveHandled, activeSeconds, leftOut, pausedForBattery, topItemInode, trashedName
+        case archiveHandled, activeSeconds, leftOut, pausedForBattery, topItemInode, trashedName, fromMetalink
     }
 
     /// Eksik ya da bilinmeyen alanlar varsayılanlarla okunur (geriye dönük uyumluluk).
@@ -163,6 +166,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         pausedForBattery = (try? container.decodeIfPresent(Bool.self, forKey: .pausedForBattery)) ?? false
         topItemInode = (try? container.decodeIfPresent(UInt64.self, forKey: .topItemInode)) ?? nil
         trashedName = (try? container.decodeIfPresent(String.self, forKey: .trashedName)).flatMap { $0.isEmpty ? nil : $0 }
+        fromMetalink = (try? container.decodeIfPresent(Bool.self, forKey: .fromMetalink)) == true ? true : nil
         // Bekleme durumu ile nedeni birlikte tutarlıdır: nedeni okunamayan bekleme duraklatılmış sayılır (hiçbir şey
         // kendiliğinden başlamaz), bekleme durumu olmayan kaydın nedeni atılır.
         if status == .waitingForDisk, diskWait == nil { status = .paused }
@@ -236,8 +240,11 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         // Yer bildiren birimde yine "yer yok" (madde 137): not, aktarım hatalı kaldıkça kalır.
         if note == .noSpaceDespiteFreeSpace, transfer.status == .failed, transfer.noteKey == nil { return }
         // macOS klasöre yazdırmadı (madde 447): not da aktarım hatalı kaldıkça kalır.
-        // Hata 18'de (madde 474) motorun notu "klasör oluşturulamadı"dır; uygulamanın kararı kalır.
-        if note == .blockedByMacOS, transfer.status == .failed, transfer.noteKey == nil || transfer.noteKey == .folderNotCreated { return }
+        // Hata 18'de (madde 474) motorun notu "klasör oluşturulamadı", hata 16'da (madde 485) "klasöre yazılamıyor"dur;
+        // uygulamanın kararı kalır.
+        if note == .blockedByMacOS, transfer.status == .failed, transfer.noteKey == nil || transfer.noteKey?.isAria2FolderFailure == true {
+            return
+        }
         if transfer.status != .paused || note != .restartsCurrentFile { note = transfer.noteKey }
     }
 }

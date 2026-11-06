@@ -147,20 +147,26 @@ import Testing
         let blocked = record(.aria2, "c1", folder: blockedFolder)
         let allowed = record(.aria2, "c2", folder: allowedFolder)
         let plain = record(.aria2, "c3", folder: elsewhere)
-        for item in [blocked, allowed, plain] { model.records[item.id] = item }
+        // Madde 485: var olan klasöre yazılamadı (hata 16) aynı biçimde sınıflandırılır.
+        let blockedWrite = record(.aria2, "c4", folder: blockedFolder)
+        let plainWrite = record(.aria2, "c5", folder: elsewhere)
+        for item in [blocked, allowed, plain, blockedWrite, plainWrite] { model.records[item.id] = item }
         func aborted(_ record: TransferRecord) -> Transfer {
             Transfer(id: record.id, name: record.name, status: .failed, totalBytes: record.totalBytes,
                      directory: record.directory.map { URL(fileURLWithPath: $0, isDirectory: true) }, errorMessage: "Download aborted.",
-                     noteKey: .folderNotCreated, diskProblem: .writeFailed)
+                     noteKey: [blockedWrite.id, plainWrite.id].contains(record.id) ? .folderNotWritable : .folderNotCreated,
+                     diskProblem: .writeFailed)
         }
-        let report = Dictionary(uniqueKeysWithValues: [blocked, allowed, plain].map { ($0.id, aborted($0)) })
+        let report = Dictionary(uniqueKeysWithValues: [blocked, allowed, plain, blockedWrite, plainWrite].map { ($0.id, aborted($0)) })
         model.merge(live: report, liveEngines: [.aria2])
         model.rebuildTransfers(live: report)
 
-        #expect(model.transfer(blocked.id)?.noteKey == .blockedByMacOS)
+        #expect(model.transfer(blocked.id)?.noteKey == .blockedByMacOS && model.transfer(blockedWrite.id)?.noteKey == .blockedByMacOS)
         #expect(Set(setup.seams.probed) == [blockedFolder, allowedFolder], "korunmayan yerde uygulama yazmayı denemez")
         for id in [allowed.id, plain.id] { #expect(model.transfer(id)?.noteKey == .folderNotCreated) }
+        #expect(model.transfer(plainWrite.id)?.noteKey == .folderNotWritable)
         #expect(setup.settings.note(.folderNotCreated) == "The download folder could not be created.")
+        #expect(setup.settings.note(.folderNotWritable) == "The download folder cannot be written to.")
         let byID = Dictionary(uniqueKeysWithValues: setup.notifications.items.map { ($0.userInfo["transfer"] ?? "", $0) })
         #expect(byID[blocked.id.description]?.category == NotificationActions.blockedCategory)
         #expect(byID[allowed.id.description]?.category == NotificationActions.failedCategory)

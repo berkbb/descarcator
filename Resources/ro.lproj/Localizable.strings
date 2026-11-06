@@ -124,6 +124,7 @@
 "noteBlockedByMacOS" = "macOS a blocat accesul la acest dosar.";
 "blockedByMacOSHelp" = "Permiteți Descarcator pentru acest loc în Configurări sistem › Confidențialitate și securitate › Fișiere și dosare, apoi reîncercați.";
 "noteFolderNotCreated" = "Dosarul de descărcare nu a putut fi creat.";
+"noteFolderNotWritable" = "Nu se poate scrie în dosarul de descărcare.";
 "openPrivacySettings" = "Deschide configurările de confidențialitate";
 "noteChecksumMismatch" = "Fișierul nu corespunde sumei sale de control. A fost lăsat pe loc, pus în carantină și nu a fost deschis; Reîncearcă îl mută în Coș și îl descarcă din nou.";
 "noteTooLargeForFat" = "Are peste 4 GiB și nu încape pe discul FAT32 al acestui dosar. Descărcați-l într-un dosar de pe alt disc.";
@@ -234,6 +235,7 @@
 "errorMetalinkRefused" = "„%1$@” nu a fost adăugat: Descarcator citește un document Metalink înainte de a-l adăuga pentru a-i verifica numele dosarelor și poate citi doar documente UTF-8 fără DTD care listează cel mult %2$ld fișiere.";
 "errorMetalinkDownload" = "Documentul Metalink „%1$@” nu a putut fi descărcat înainte de adăugare: %2$@";
 "errorMetalinkTooLarge" = "documentul depășește %@";
+"errorMetalinkRetry" = "„%@” provine dintr-un Metalink, iar Reîncearcă nu îl poate adăuga din nou singur. Adăugați din nou Metalink-ul pentru a-i descărca fișierele.";
 "toastTorrentNameSkipped" = "„%@” există deja în dosar; torrentul nu a fost adăugat";
 "torrentReplaceTrashFailed" = "„%@” nu a putut fi mutat în Coș; torrentul nu a fost adăugat.";
 "moveDataTitle" = "Datele nu au putut fi mutate";

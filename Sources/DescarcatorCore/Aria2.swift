@@ -50,10 +50,13 @@ public struct Aria2Client: Sendable {
     /// - Parameter checksum: Beklenen özet (madde 69): aria2 dosya bitince karşılaştırır; uymazsa hata 32.
     /// - Parameter output: Dosyanın adı (`out`; madde 82: FAT ve exFAT disklerinde uygun ad). nil: aria2 adı adresten ya da
     ///   `Content-Disposition`'dan alır.
+    /// Bağlantının açtığı Metalink'in (yönlendirme, `Content-Type`, `Accept`, ftp) indirmeleri duraklatılmış oluşur
+    /// (`pause-metadata=true`, madde 482): uygulama adlarını klasörde denetledikten sonra sürdürür.
     public func addURIs(_ uris: [String], directory: URL, paused: Bool = false, checksum: ExpectedChecksum? = nil,
                         output: String? = nil) async throws -> String {
         let result = try await call("aria2.addUri", [.array(uris.map(JSONValue.string)),
-                                                     Self.options(directory, paused: paused, checksum: checksum, output: output)])
+                                                     Self.options(directory, paused: paused, checksum: checksum, output: output,
+                                                                  pauseMetadata: true)])
         guard let gid = result.string else { throw RPCError.invalidResponse }
         return gid
     }
@@ -65,9 +68,11 @@ public struct Aria2Client: Sendable {
         return result.array?.compactMap(\.string) ?? []
     }
 
-    static func options(_ directory: URL, paused: Bool, checksum: ExpectedChecksum? = nil, output: String? = nil) -> JSONValue {
+    static func options(_ directory: URL, paused: Bool, checksum: ExpectedChecksum? = nil, output: String? = nil,
+                        pauseMetadata: Bool = false) -> JSONValue {
         var options: [String: JSONValue] = ["dir": .string(directory.path)]
         if paused { options["pause"] = "true" }
+        if pauseMetadata { options["pause-metadata"] = "true" }
         if let checksum { options["checksum"] = .string(checksum.aria2Value) }
         if let output { options["out"] = .string(output) }
         return .object(options)
@@ -214,9 +219,11 @@ public enum Aria2Mapper {
             source: firstURI,
             errorMessage: errorMessage,
             // Özet uymadı (hata 32; aria2 hata metni vermez, dosya ve `.aria2` yerinde kalır).
-            // Klasör oluşturulamadı (hata 18, madde 474; ileti yalnızca "Download aborted.").
+            // Klasör oluşturulamadı (hata 18, madde 474) ya da var olan klasöre yazılamadı (hata 16, madde 485; ileti yalnızca
+            // "Download aborted.").
             noteKey: transferStatus != .failed ? nil : errorCode == Self.checksumMismatchCode ? .checksumMismatch
-                : errorCode == Self.folderNotCreatedCode ? .folderNotCreated : nil,
+                : errorCode == Self.folderNotCreatedCode ? .folderNotCreated
+                : errorCode == Self.folderNotWritableCode ? .folderNotWritable : nil,
             files: files.compactMap { file -> TransferFile? in
                 guard let path = file["path"]?.string, !path.isEmpty else { return nil }
                 return TransferFile(
@@ -232,8 +239,11 @@ public enum Aria2Mapper {
     /// aria2'nin "checksum validation failed" çıkış kodu (1.37.0'da ölçüldü: `errorMessage` boş, `completedLength` "0").
     public static let checksumMismatchCode = "32"
     /// aria2'nin "could not create directory" çıkış kodu (1.37.0'da ölçüldü, madde 474: `errorMessage` "Download aborted.",
-    /// neden yok; POSIX izni de kum havuzu da aynı biçimi verir. Var olan ama yazılamayan klasör de nedensiz hata 16 verir).
+    /// neden yok; POSIX izni de kum havuzu da aynı biçimi verir).
     public static let folderNotCreatedCode = "18"
+    /// aria2'nin "could not create new file" çıkış kodu: var olan ama yazılamayan klasöre indirme (1.37.0'da ölçüldü, madde
+    /// 485: POSIX izni de kum havuzu da `errorMessage` "Download aborted.", neden yok).
+    public static let folderNotWritableCode = "16"
 
     /// Tek dosyada dosyanın kendisi; çok dosyada indirme klasörünün altındaki ortak üst klasör.
     static func topLevelItem(paths: [String], directory: URL?) -> URL? {

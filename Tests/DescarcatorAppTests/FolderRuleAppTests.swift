@@ -23,6 +23,12 @@ final class NamingHTTPServer: @unchecked Sendable {
     /// `/files/<ad>` yanıtının bildirdiği boyut (madde 202): gövde yalnızca `files`'taki veridir, aralık desteği bildirilmez ve
     /// GET bağlantısı `stop`'a kadar açık kalır (indirme hiç bitmez). `start`'tan önce verilir.
     var claimedLengths: [String: Int64] = [:]
+    /// `/ml/<ad>` → `Content-Type: application/metalink4+xml` ile verilen Metalink belgesi (madde 482). `start`'tan sonra,
+    /// ilk istekten önce verilir (belge sunucunun kapısını adlandırır).
+    var metalinks: [String: Data] = [:]
+    /// `/dl` için HEAD 405 ile reddedilir ya da adsız yanıtlanır (madde 391). `start`'tan önce verilir.
+    var refusesHead = false
+    var namesOnlyOnGet = false
     private var openConnections: [NWConnection] = []
 
     init(files: [String: Data], redirects: [String: String], dispositions: [String: String]) throws {
@@ -115,7 +121,12 @@ final class NamingHTTPServer: @unchecked Sendable {
         }
         if path == "/dl", let id = components?.queryItems?.first(where: { $0.name == "id" })?.value, let name = dispositions[id],
            let body = files[name] {
+            if method == "HEAD", refusesHead { return reply(405, Data(), method: method, extra: "") }
+            if method == "HEAD", namesOnlyOnGet { return content(body, method: method, range: range, extra: "") }
             return content(body, method: method, range: range, extra: "Content-Disposition: attachment; filename=\"\(name)\"\r\n")
+        }
+        if path.hasPrefix("/ml/"), let body = metalinks[String(path.dropFirst(4))] {
+            return reply(200, body, method: method, extra: "", type: "application/metalink4+xml")
         }
         return reply(404, Data("not found".utf8), method: method, extra: "")
     }
@@ -142,9 +153,9 @@ final class NamingHTTPServer: @unchecked Sendable {
         return reply(200, body, method: method, extra: extra + "Accept-Ranges: bytes\r\n")
     }
 
-    private func reply(_ status: Int, _ body: Data, method: String, extra: String) -> Data {
-        let reason = [200: "OK", 206: "Partial Content", 302: "Found", 404: "Not Found"][status] ?? "OK"
-        let head = "HTTP/1.1 \(status) \(reason)\r\nContent-Type: application/octet-stream\r\nContent-Length: \(body.count)\r\n\(extra)Connection: close\r\n\r\n"
+    private func reply(_ status: Int, _ body: Data, method: String, extra: String, type: String = "application/octet-stream") -> Data {
+        let reason = [200: "OK", 206: "Partial Content", 302: "Found", 404: "Not Found", 405: "Method Not Allowed"][status] ?? "OK"
+        let head = "HTTP/1.1 \(status) \(reason)\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\n\(extra)Connection: close\r\n\r\n"
         return Data(head.utf8) + (method == "HEAD" ? Data() : body)
     }
 }

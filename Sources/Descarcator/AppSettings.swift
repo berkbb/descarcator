@@ -874,6 +874,7 @@ final class AppSettings {
         case .blockedByMacOS: t(.noteBlockedByMacOS)
         case .dataInTrash: t(.noteDataInTrash)
         case .folderNotCreated: t(.noteFolderNotCreated)
+        case .folderNotWritable: t(.noteFolderNotWritable)
         case .dataPartlyInTrash: t(.noteDataPartlyInTrash)
         }
     }
@@ -911,6 +912,7 @@ final class AppSettings {
             t(.errorMetalinkDownload, OpenSafety.visibleName(name), t(.errorMetalinkTooLarge, bytes(Int64(limit))))
         case MetalinkAddError.unreachable(let name, let message):
             t(.errorMetalinkDownload, OpenSafety.visibleName(name), OpenSafety.visibleName(message))
+        case MetalinkAddError.retryRefused(let name): t(.errorMetalinkRetry, OpenSafety.visibleName(name))
         case RcloneConfigError.encryptionFailed(let message):
             message.isEmpty ? t(.errorRcloneEncryption) : t(.errorRcloneEncryption) + "\n" + OpenSafety.visibleName(message)
         default: OpenSafety.visibleName(error.localizedDescription)

@@ -12,6 +12,9 @@ public enum MetalinkAddError: Error, Equatable, Sendable {
     case tooLarge(name: String, limit: Int)
     /// Bağlantı kurulamadı ya da yarıda kaldı (sistemin iletisiyle).
     case unreachable(name: String, message: String)
+    /// Yeniden Dene bir Metalink'ten gelen dosyayı yeniden eklemez (madde 483): bağlantıyı ya da belgeyi yeniden eklemek
+    /// aria2'ye bütün belgeyi yeniden açtırırdı. `name`: dosyanın satırdaki adı.
+    case retryRefused(name: String)
 }
 
 /// Web bağlantısıyla gelen Metalink belgesi (madde 470). aria2 `follow-metalink=true` ile bir `.meta4` bağlantısını kendisi

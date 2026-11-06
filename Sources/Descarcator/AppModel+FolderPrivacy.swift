@@ -13,8 +13,9 @@ extension AppModel {
     /// Bu hata macOS'un klasöre yazdırmamasından mı. Yalnızca indirmelerde (eşitleme çalışmaları değil) ve hata "izin
     /// verilmedi" iken klasöre bakılır (bir `stat`; birim az önce yanıt verdi).
     func isBlockedByMacOS(_ record: TransferRecord, message: String?) -> Bool {
-        // Madde 474: aria2'nin hata 18'i ("Download aborted.", klasör oluşturulamadı) neden taşımaz.
-        let folderNotCreated = record.id.engine == .aria2 && record.note == .folderNotCreated
+        // Madde 474 ve 485: aria2'nin hata 18'i (klasör oluşturulamadı) ve 16'sı (var olan klasöre yazılamadı) yalnızca
+        // "Download aborted." der, neden taşımaz.
+        let folderNotCreated = record.id.engine == .aria2 && record.note?.isAria2FolderFailure == true
         guard record.direction == .download, record.rclone?.sync == nil, let directory = record.directory,
               folderNotCreated || FolderPrivacy.isPermissionError(message: message, engine: record.id.engine) else { return false }
         let sandboxDenies = record.note == .waitingForFolderAccess || waitsForFolderAccess(record)

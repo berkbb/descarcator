@@ -163,4 +163,89 @@ struct MetalinkNameAppTests {
         #expect(await waitUntil(model) { toasts.contains(fixture.settings.t(.toastMetalinkKeptBoth, "Queued", "Queued 2")) }, "\(toasts)")
         #expect(!FileManager.default.fileExists(atPath: fixture.downloads.appendingPathComponent("Queued").path))
     }
+
+    /// Madde 482 ve 483. Adresi `.meta4` ile bitmeyen, Metalink'i `Content-Type: application/metalink4+xml` ile veren
+    /// bağlantıyı aria2 kendisi açar; `pause-metadata=true` ile belgenin indirmeleri duraklatılmış oluşur ve uygulama adlarını
+    /// denetler: "Project/" kullanılıyor, belge "Project 2" adıyla yeniden eklenir; "Fresh/" boş, indirmeler sürdürülür.
+    /// Böyle bir dosyanın Yeniden Dene'si bağlantıyı yeniden eklemez, kendi iletisini verir.
+    @Test func aMetalinkThatAria2OpensFromALinkIsCheckedBeforeItWrites() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        #expect(model.engineStates[.aria2]?.isRunning == true)
+
+        let project = fixture.downloads.appendingPathComponent("Project", isDirectory: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try Data("kullanıcının a.txt dosyası".utf8).write(to: project.appendingPathComponent("a.txt"))
+        try Data("kullanıcının başka dosyası".utf8).write(to: project.appendingPathComponent("other.txt"))
+        let before = Self.snapshot(project)
+        let a = Data((0..<120_000).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ 1) })
+        let b = Data((0..<90_000).map { UInt8(truncatingIfNeeded: $0 &* 13 &+ 5) })
+        let server = try NamingHTTPServer(files: ["a.bin": a, "b.bin": b], redirects: [:], dispositions: [:])
+        try await server.start()
+        defer { server.stop() }
+        // aria2 belgeyi adresin son bileşeniyle klasöre kaydeder ("list1"): üst öğelerden başka bir ad.
+        server.metalinks = [
+            "list1": Self.metalink([("Project/a.txt", "files/a.bin", a.count), ("Project/b.txt", "files/b.bin", b.count)], port: server.port),
+            "list2": Self.metalink([("Fresh/a.txt", "files/a.bin", a.count)], port: server.port),
+        ]
+
+        let link = try #require(LinkClassifier.classify(server.url("ml/list1")))
+        #expect(!RemoteMetalink.isMetalinkURL(link.text))
+        #expect(await model.add([link], directory: fixture.downloads).isEmpty, "\(model.alert?.message ?? "-")")
+        let kept = fixture.downloads.appendingPathComponent("Project 2", isDirectory: true)
+        #expect(await waitUntil(model, timeout: 30) {
+            Self.snapshot(kept) == ["a.txt": a, "b.txt": b]
+                && model.transfers.filter { $0.status == .completed && $0.localPath?.path.contains("/downloads/Project 2/") == true }.count == 2
+        }, "\(Self.snapshot(fixture.downloads).keys.sorted())")
+        #expect(Self.snapshot(project) == before, "var olan klasör bayt bayt aynı kalır")
+        #expect(model.shownToasts.contains(fixture.settings.t(.toastMetalinkKeptBoth, "Project", "Project 2")), "\(model.shownToasts)")
+        #expect(model.records.values.filter { $0.source == link.text }.count == 2)
+
+        let fresh = try #require(LinkClassifier.classify(server.url("ml/list2")))
+        #expect(await model.add([fresh], directory: fixture.downloads).isEmpty)
+        let freshFolder = fixture.downloads.appendingPathComponent("Fresh", isDirectory: true)
+        #expect(await waitUntil(model, timeout: 30) { Self.snapshot(freshFolder) == ["a.txt": a] },
+                "\(Self.snapshot(fixture.downloads).keys.sorted())")
+        let follower = try #require(model.transfers.first { $0.localPath?.path.hasSuffix("/downloads/Fresh/a.txt") == true })
+        #expect(model.records[follower.id]?.source == fresh.text)
+
+        // Madde 483: aria2'nin açtığı belgenin dosyası yeniden eklenmez (kayıt bilir); ileti kendisinindir.
+        #expect(model.records[follower.id]?.fromMetalink == true)
+        let aria2 = try #require(await model.aria2.client)
+        let statusesBefore = try await aria2.statuses().count
+        var failed = follower
+        failed.status = .failed
+        await #expect(throws: MetalinkAddError.retryRefused(name: follower.name)) { try await model.retryAria2(failed) }
+        #expect(try await aria2.statuses().count == statusesBefore, "bağlantı yeniden eklenmedi")
+        #expect(fixture.settings.engineError(MetalinkAddError.retryRefused(name: "a.txt"))
+                == fixture.settings.t(.errorMetalinkRetry, "a.txt"))
+        await fixture.shutdown()
+    }
+}
+
+/// Madde 483: `.meta4` bağlantısından gelen dosyanın Yeniden Dene'si (motor gerekmez: ileti aria2'ye sorulmadan verilir).
+@Suite @MainActor struct MetalinkRetryModelTests {
+    @Test func retryOfAFileFromAMetalinkLinkSaysWhy() async throws {
+        let store = try TestDefaults("DescarcatorMetalinkRetry")
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
+        defer {
+            store.remove()
+            try? FileManager.default.removeItem(at: support)
+        }
+        let settings = AppSettings(defaults: store.defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+        settings.language = .en
+        let model = AppModel(settings: settings, supportDirectory: support,
+                             keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")), appLog: AppLog(directory: nil))
+        let id = TransferID(engine: .aria2, native: "m1")
+        model.records[id] = TransferRecord(id: id, name: "a.txt", status: .failed, source: "http://127.0.0.1:9/project.meta4",
+                                           directory: support.path, queueOrder: 0)
+        model.rebuildTransfers()
+        #expect(model.transfers.first.map(AppModel.canResume) == true)
+        await model.resumeTransfers([id])
+        #expect(model.shownToasts.contains(settings.t(.errorMetalinkRetry, "a.txt")), "\(model.shownToasts)")
+        #expect(!model.shownToasts.contains(settings.t(.errorInvalidResponse)))
+        #expect(settings.t(.errorMetalinkRetry, "a.txt").hasPrefix("“a.txt” comes from a Metalink"))
+    }
 }
