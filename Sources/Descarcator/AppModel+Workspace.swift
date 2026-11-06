@@ -17,10 +17,13 @@ extension AppModel {
 
     /// Kenar çubuğunda seçim değişti: açılışta tarayıcının mı aktarımların mı gösterileceği.
     func sidebarSelectionChanged() {
+        let showedServer = settings.lastConnectionShown
         if settings.lastConnectionShown != isBrowsingRemote { settings.lastConnectionShown = isBrowsingRemote }
         // Tarayıcıya geçilince aktarım listesinin Hızlı Bakış'ı kapanır (madde 66); aktarımlara dönülünce tarayıcınınki
         // (indirmesi durur, önbelleği silinir; madde 89: önizleme gösterilen görünümündür, panel tektir).
         if isBrowsingRemote { endTransferQuickLook() } else { endQuickLook() }
+        // Madde 486: sunucu gösterilirken istenmeyen parça çubukları ve ayrıntılar, listeye dönülünce beklemeden okunur.
+        if showedServer, !isBrowsingRemote, isMainWindowVisible { refreshNow() }
     }
 
     /// Açılışta son bağlantı ve klasör tarayıcıda yeniden açılır (Cyberduck'taki "çalışma alanını kaydet"). Klasör

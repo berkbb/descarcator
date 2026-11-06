@@ -35,7 +35,8 @@ final class RecordingEngineTransport: RPCTransport, @unchecked Sendable {
 }
 
 /// Yalnızca gösterilen veriler (madde 459): parça çubukları, Ayrıntılar'daki torrentin ayrıntıları ve rclone klasör
-/// aktarımının dosyaları yalnızca ana pencere görünürken istenir (`isMainWindowVisible`, görünümün yazdığı seam). Görünmeyen
+/// aktarımının dosyaları yalnızca ana pencere görünürken ve aktarım listesini gösterirken (madde 486) istenir
+/// (`isMainWindowVisible`, görünümün yazdığı seam; `sidebarSelection`). Görünmeyen
 /// pencerenin dakikada kazandırdığı RPC çağrıları sayılır; pencere yeniden görününce yenileme beklemeden çalışır.
 @Suite @MainActor struct DisplayRefreshTests {
     static func makeModel() throws -> (AppModel, AppSettings, () -> Void) {
@@ -99,6 +100,15 @@ final class RecordingEngineTransport: RPCTransport, @unchecked Sendable {
         let folderFiles = await minute()
         #expect(folderFiles.transmission == steps && folderFiles.rclone == 2 * steps)
         #expect(model.detailFiles[folder]?.map(\.path) == ["a.bin", "b.bin"])
+
+        // Madde 486: pencere görünür ama aktarım listesi yerine bir sunucuyu gösteriyor: hiçbiri istenmez; listeye dönülünce
+        // yeniden istenir.
+        model.sidebarSelection = .remote("sunucu")
+        let server = await minute()
+        #expect(server.transmission + server.rclone == 0 && server.pieces == nil)
+        model.sidebarSelection = .filter(.all)
+        let back = await minute()
+        #expect(back.transmission == steps && back.rclone == 2 * steps)
 
         // Pencere görünmez (menü çubuğu kipinde kapalı, küçültülmüş ya da örtülü): hiçbiri istenmez.
         model.isMainWindowVisible = false

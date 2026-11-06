@@ -1292,10 +1292,10 @@ final class AppModel {
     }
 
     /// Yalnızca ana pencerede gösterilen veriler (madde 459): parça çubukları, Ayrıntılar'daki torrentin ayrıntıları ve rclone
-    /// klasör aktarımının dosyaları. Pencere görünmezken hiçbiri istenmez; bitişler, bildirimler, sıra ve disk beklemeleri
-    /// bunlara bakmaz (durumlar her yenilemede okunur).
+    /// klasör aktarımının dosyaları. Pencere görünmezken ya da aktarım listesi yerine bir sunucuyu gösterirken (madde 486)
+    /// hiçbiri istenmez; bitişler, bildirimler, sıra ve disk beklemeleri bunlara bakmaz (durumlar her yenilemede okunur).
     func refreshDisplayData(live: inout [TransferID: Transfer], transmission: TransmissionClient?, rclone: RcloneClient?) async {
-        guard isMainWindowVisible else { return }
+        guard isMainWindowVisible, !isBrowsingRemote else { return }
         if let client = transmission {
             // Parça çubuğu (madde 26): yalnızca bitmemiş torrentlerin bit alanı, ikinci bir küçük istekle.
             for (id, summary) in await pieceSummaries(Array(live.values), client: client) { live[id]?.pieces = summary }

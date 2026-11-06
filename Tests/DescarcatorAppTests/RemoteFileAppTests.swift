@@ -366,6 +366,8 @@ extension AppModelTests {
         model.selection = [folderID]
         model.isInspectorVisible = true
         model.isMainWindowVisible = true
+        // Madde 486: ana pencere sunucuyu gösterirken klasörün dosyaları istenmez; aktarım listesine dönülünce istenir.
+        model.sidebarSelection = .filter(.all)
         #expect(await waitUntil(model, timeout: 20) { (model.detailFiles[folderID] ?? []).contains { $0.path.hasPrefix("parca") } })
         fixture.settings.downloadLimitKB = 0
         model.applyEngineSettings()
