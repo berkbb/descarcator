@@ -118,7 +118,7 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case addLinks, openTorrent, createTorrent, newBrowserWindow, newConnection, editConnection, duplicateConnection, disconnect
     case mount, unmount
     case resume, pause, resumeNow, resumeAll, pauseAll, holdQueue, pauseLater, itemSpeedLimit, alternativeSpeed, sleepWhenDone
-    case reveal, copySource, moveData, saveTorrentFile, shareTorrentFile, remove, removeAndTrash, removeCompleted, clearList
+    case reveal, copySource, moveData, saveTorrentFile, shareTorrentFile, verifyAgain, remove, removeAndTrash, removeCompleted, clearList
     case back, forward, enclosingFolder, openSelection
     case statistics, messageLog, appLog, transferHistory
     case inspector, showHiddenFiles
@@ -154,6 +154,7 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .moveData: .menuMoveData
         case .saveTorrentFile: .menuSaveTorrentFile
         case .shareTorrentFile: .menuShareTorrentFile
+        case .verifyAgain: .menuVerifyAgain
         case .remove: .menuRemove
         case .removeAndTrash: .menuRemoveAndTrash
         case .removeCompleted: .menuRemoveCompleted
@@ -200,8 +201,8 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .inspector: KeyboardShortcutData("i")
         case .showHiddenFiles: KeyboardShortcutData(".", shift: true)
         case .createTorrent, .duplicateConnection, .mount, .unmount, .resumeNow, .holdQueue, .pauseLater, .itemSpeedLimit,
-             .alternativeSpeed, .sleepWhenDone, .copySource, .moveData, .saveTorrentFile, .shareTorrentFile, .removeCompleted,
-             .clearList, .statistics, .help, .diagnosticReport:
+             .alternativeSpeed, .sleepWhenDone, .copySource, .moveData, .saveTorrentFile, .shareTorrentFile, .verifyAgain,
+             .removeCompleted, .clearList, .statistics, .help, .diagnosticReport:
             nil
         }
     }

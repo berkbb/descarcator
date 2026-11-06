@@ -17,11 +17,11 @@ import Testing
         .reveal: "⇧⌘R", .openSelection: "⌘↓",
     ]
 
-    /// Madde 241'de eklenen, varsayılan kısayolu olmayan menü komutları.
+    /// Madde 241'de eklenen, varsayılan kısayolu olmayan menü komutları (Sunucuyla Yeniden Doğrula madde 500'de).
     static let withoutDefault: Set<ShortcutAction> = [
         .createTorrent, .duplicateConnection, .mount, .unmount, .resumeNow, .holdQueue, .pauseLater, .itemSpeedLimit,
-        .alternativeSpeed, .sleepWhenDone, .copySource, .moveData, .saveTorrentFile, .shareTorrentFile, .removeCompleted,
-        .clearList, .statistics, .help, .diagnosticReport,
+        .alternativeSpeed, .sleepWhenDone, .copySource, .moveData, .saveTorrentFile, .shareTorrentFile, .verifyAgain,
+        .removeCompleted, .clearList, .statistics, .help, .diagnosticReport,
     ]
 
     @Test func defaultsAreTheMenusShortcutsBeforeItem121() {

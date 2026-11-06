@@ -561,6 +561,10 @@ struct AppCommands: Commands {
             Button(settings.t(.menuShareTorrentFile)) { if let transfer = selected.first { TorrentFilePanels.share(transfer, model: model) } }
                 .keyboardShortcut(.shareTorrentFile, settings)
                 .disabled(selected.count != 1 || selected.first.map { !model.canExportTorrentFile($0) } ?? true)
+            // Biten sunucu indirmesi sunucuyla yeniden karşılaştırılır (madde 109; menüde madde 500).
+            Button(settings.t(.menuVerifyAgain)) { if let id = selected.first?.id { model.verifyAgain(id) } }
+                .keyboardShortcut(.verifyAgain, settings)
+                .disabled(selected.count != 1 || selected.first.map { !model.canVerifyAgain($0) } ?? true)
             Divider()
             Button(settings.t(.menuRemove)) { model.requestRemove(model.selection, trashData: false) }
                 .keyboardShortcut(.remove, settings)
