@@ -4,8 +4,8 @@ import Foundation
 
 /// Birden çok tarayıcı penceresi (madde 37): her pencerenin bir `BrowserSession`'ı vardır, model oturumları kaydeder.
 /// Açık oturumlar (kenar çubuğundaki yeşil nokta) bütün oturumların birleşimidir; Bağlantıyı Kes bağlantıyı her
-/// oturumda kapatır; pencere kapanınca oturumu biter (bekleyen sayfaları iptal edilir, Hızlı Bakış'ı kapanır); açılışta
-/// yalnızca ana pencerenin tarayıcısı geri gelir.
+/// oturumda kapatır; pencere kapanınca oturumu biter (bekleyen sayfaları iptal edilir, Hızlı Bakış'ı kapanır); madde
+/// 161'den beri çıkarken açık olan pencereler açılışta ana pencereden sonra geri gelir (`restoreBrowserWindows`).
 extension AppModel {
     /// Ana pencerenin tarayıcısı ve açık tarayıcı pencereleri.
     var browserSessions: [BrowserSession] { [mainBrowser] + browserWindows.values.sorted { $0.id.uuidString < $1.id.uuidString } }
@@ -15,9 +15,10 @@ extension AppModel {
     }
 
     /// Tarayıcının uyarısı: ana pencerenin tarayıcısında ana pencerenin uyarısı (`alert`, önceki gibi), tarayıcı penceresinde
-    /// o pencerenin kendi uyarısı (uygulama günlüğüne de yazılır).
+    /// o pencerenin kendi uyarısı (uygulama günlüğüne de yazılır). Pencere bu arada kapandıysa ana pencerenin uyarısı (madde
+    /// 158: bağlama ve kaldırma soruları ve hataları sonradan gelir).
     func showAlert(_ alert: AlertItem, in session: BrowserSession) {
-        if session.isMain {
+        if session.isMain || session.isClosed {
             self.alert = alert
         } else {
             session.alert = alert
@@ -45,9 +46,11 @@ extension AppModel {
 
     /// Yeni tarayıcı penceresi (Dosya › Yeni Tarayıcı Penceresi, bağlantının "Yeni Pencerede Aç" komutu). Bağlantı
     /// verilirse orada (klasör verilmezse başlangıç klasöründe) açılır; verilmezse pencere boş başlar ve bağlantı içinden seçilir.
+    /// - Parameter restoring: Açılışta geri yükleniyor (madde 161): klasör listelenemezse başlangıç klasörüne dönülür.
     @discardableResult
-    func openBrowserWindow(_ remote: String? = nil, path: String? = nil) -> BrowserSession {
+    func openBrowserWindow(_ remote: String? = nil, path: String? = nil, restoring: Bool = false) -> BrowserSession {
         let session = registerBrowserWindow(nil)
+        if restoring, let remote, let path { session.restoringPath = (remote, path) }
         if let remote { selectRemote(remote, path: path, in: session) }
         appLog.info(.app, "Browser window opened (\(browserWindows.count) open)")
         openBrowserWindowScene?(session.id)

@@ -99,6 +99,30 @@ final class QuickLookPanelController: NSObject, QLPreviewPanelDataSource, QLPrev
         model?.quickLookPanelClosed(shown.owner)
     }
 
+    // MARK: - Yanıtlayıcı zincirindeki denetim (madde 155)
+
+    /// Uygulama temsilcisi paneli aldı (`beginPreviewPanelControl`, Arhivar'daki gibi): kaynak ve temsilci yeniden verilir;
+    /// başka bir denetleyici almışken gösterilen bir şey varsa yeniden yüklenir.
+    func takeControl(of panel: QLPreviewPanel) {
+        let foreign = panel.dataSource !== self
+        attach(panel)
+        if foreign, shown != nil { panel.reloadData() }
+    }
+
+    /// Uygulama temsilcisinin denetimi bitti (`endPreviewPanelControl`): panel kapanıyor ya da yanıtlayıcı zincirinde önde
+    /// başka bir denetleyici (ör. ekli metin görünümü) onu aldı. AppKit aynı denetleyiciyi bırakıp yeniden de alabildiği için
+    /// karar sonraki turdadır: kaynak artık bu denetleyici değilse önizleme biter ve gösteren bir kez bilgilendirilir; panel
+    /// kapatılmaz (artık başkasınındır). Kapanışın kendisi `windowWillClose` ile bildirilir.
+    func controlEnded(_ panel: QLPreviewPanel) {
+        DispatchQueue.main.async { [weak self, weak panel] in
+            MainActor.assumeIsolated {
+                guard let self, let shown = self.shown, panel?.dataSource !== self else { return }
+                self.shown = nil
+                self.model?.quickLookPanelClosed(shown.owner)
+            }
+        }
+    }
+
     // MARK: - QLPreviewPanelDataSource
 
     nonisolated func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {

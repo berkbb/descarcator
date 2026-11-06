@@ -90,6 +90,7 @@ final class AppSettings {
         static let lastConnectionPath = "lastConnectionPath"
         static let lastConnectionShown = "lastConnectionShown"
         static let connectionHistory = "connectionHistory"
+        static let lastBrowserWindows = "lastBrowserWindows"
         static let unsandboxedEngines = "unsandboxedEngines"
         static let startAddedTorrents = "startAddedTorrents"
         static let showAddTorrentWindow = "showAddTorrentWindow"
@@ -167,7 +168,7 @@ final class AppSettings {
             customEnginePaths, remoteStartFolders, confirmDisconnect, discoverNearbyServers, keepRemoteVersions,
             mountFolderPath, mountCachePath, mountReadOnly, mountCacheMaxAgeDays, mountCacheMaxSizeGB, remountAtLaunch,
             mountedVolumes, notifyVolumes, mountSkipDotFiles, reopenLastConnection, lastConnection, lastConnectionPath,
-            lastConnectionShown, connectionHistory, unsandboxedEngines, startAddedTorrents, showAddTorrentWindow,
+            lastConnectionShown, connectionHistory, lastBrowserWindows, unsandboxedEngines, startAddedTorrents, showAddTorrentWindow,
             idleSeedingEnabled, idleSeedingMinutes, removeFinishedSeeding, seedQueueEnabled, seedQueueSize, stalledQueueEnabled,
             stalledMinutes, peerPortRandomOnStart, utpEnabled, peerLimitGlobal, peerLimitPerTorrent, blocklistEnabled, blocklistURL,
             blocklistWeekly, blocklistLastUpdate, incompleteDirectoryPath, browserShowsHiddenFiles,
@@ -516,6 +517,10 @@ final class AppSettings {
     var connectionHistory: ConnectionHistory {
         didSet { defaults.set(connectionHistory.propertyList, forKey: Key.connectionHistory) }
     }
+    /// Çıkarken açık olan tarayıcı pencerelerinin bağlantısı ve klasörü, açıldıkları sırayla (madde 161).
+    var lastBrowserWindows: [BrowserWindowPlace] {
+        didSet { defaults.set(lastBrowserWindows.map(\.propertyList), forKey: Key.lastBrowserWindows) }
+    }
 
     init(defaults: UserDefaults = .standard, bundle: Bundle = .main) {
         self.defaults = defaults
@@ -647,6 +652,7 @@ final class AppSettings {
         lastConnectionPath = defaults.string(forKey: Key.lastConnectionPath)
         lastConnectionShown = defaults.object(forKey: Key.lastConnectionShown) as? Bool ?? false
         connectionHistory = ConnectionHistory(propertyList: defaults.array(forKey: Key.connectionHistory))
+        lastBrowserWindows = BrowserWindowPlace.list(propertyList: defaults.array(forKey: Key.lastBrowserWindows))
     }
 
     /// Önbellek varsayılanları: 30 günde açılmayan dosyalar çıkarılır, en çok 10 GB.
@@ -769,7 +775,7 @@ final class AppSettings {
         // "AppleLanguages" en sonda silinir: dil atanırken yeniden yazılıyordu.
         // Etiket grupları da kalır (madde 21): aktarımların etiketleri silinmediği gibi grupların klasörleri de silinmez.
         // Klasör kuralları da kalır (madde 71); kurallar yukarıda kapatıldı.
-        Key.all.filter { ![Key.mountedVolumes, Key.lastConnection, Key.lastConnectionPath, Key.lastConnectionShown,
+        Key.all.filter { ![Key.mountedVolumes, Key.lastConnection, Key.lastConnectionPath, Key.lastConnectionShown, Key.lastBrowserWindows,
                            Key.labelGroups, Key.folderRules].contains($0) }
             .forEach(defaults.removeObject(forKey:))
         defaults.removeObject(forKey: "AppleLanguages")

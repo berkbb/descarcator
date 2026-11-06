@@ -66,21 +66,22 @@ extension AppModel {
         return volume(name).map(\.isFailed) ?? true
     }
 
-    func mount(_ name: String) {
-        Task { await mountNow(name) }
+    /// - Parameter session: Bağlamayı isteyen tarayıcı penceresi (madde 158): hata uyarısı orada gösterilir; nil: ana pencere.
+    func mount(_ name: String, in session: BrowserSession? = nil) {
+        Task { await mountNow(name, in: session) }
     }
 
     /// Bağlantıyı Finder'da bağlar.
     /// - Parameter atLaunch: Açılışta yeniden bağlama: başarısız olursa uyarı yerine bildirim, birim listede "bağlanamadı"
     ///   olarak kalır (Yeniden Bağla ya da Açılışta Bağlama).
     @discardableResult
-    func mountNow(_ name: String, atLaunch: Bool = false) async -> Bool {
+    func mountNow(_ name: String, atLaunch: Bool = false, in session: BrowserSession? = nil) async -> Bool {
         guard canMount(name), let executable = engineInfos[.rclone]?.url else { return isMounted(name) }
         let target: URL
         do {
             target = try await prepareMountPoint(for: name)
         } catch {
-            mountFailed(name, message: settings.engineError(error), atLaunch: atLaunch)
+            mountFailed(name, message: settings.engineError(error), atLaunch: atLaunch, in: session)
             return false
         }
         if let index = volumes.firstIndex(where: { $0.name == name }) {
@@ -99,7 +100,7 @@ extension AppModel {
         } catch {
             if mountServices[name] === service { mountServices[name] = nil }
             MountRecovery.removeEmptyMountPoint(target)
-            mountFailed(name, message: settings.engineError(error), atLaunch: atLaunch)
+            mountFailed(name, message: settings.engineError(error), atLaunch: atLaunch, in: session)
             // Birimler rclone'un kum havuzu ayarını izler: kum havuzu yüzünden bağlanamadıysa kullanıcıya sorulur.
             if !atLaunch, isSandboxed(.rclone), Self.isSandboxProblem(error) {
                 sandboxFailures[.rclone] = settings.engineError(error)
@@ -117,7 +118,7 @@ extension AppModel {
         return true
     }
 
-    private func mountFailed(_ name: String, message: String, atLaunch: Bool) {
+    private func mountFailed(_ name: String, message: String, atLaunch: Bool, in session: BrowserSession?) {
         appLog.error(.volume, "Volume could not be mounted\(atLaunch ? " at launch" : "")", detail: "name: \(name)\n\(message)")
         if atLaunch {
             if volume(name) == nil { volumes.append(FinderVolume(name: name, mountPoint: mountRoot, state: .failed(message))) }
@@ -125,7 +126,7 @@ extension AppModel {
             notifyVolume(title: settings.t(.mountFailedTitle, OpenSafety.visibleName(name)), body: message, name: name)
         } else {
             volumes.removeAll { $0.name == name && !$0.isMounted }
-            alert = AlertItem(title: settings.t(.mountFailedTitle, OpenSafety.visibleName(name)), message: message)
+            showAlert(AlertItem(title: settings.t(.mountFailedTitle, OpenSafety.visibleName(name)), message: message), in: session ?? mainBrowser)
         }
     }
 
@@ -273,7 +274,8 @@ extension AppModel {
 
     /// Kaldırmayı ister: yüklenmeyi bekleyen dosya varsa sorulur (yüklemeler bitince ya da şimdi), kullanımdaki birim
     /// zorla kaldırılmadan önce sorulur. Bağlanamamış birim için "Açılışta Bağlama": listeden çıkarılır.
-    func requestUnmount(_ name: String) {
+    /// - Parameter session: İsteyen tarayıcı penceresi (madde 158): sorular ve hatalar orada gösterilir; nil: ana pencere.
+    func requestUnmount(_ name: String, in session: BrowserSession? = nil) {
         guard let volume = volume(name) else { return }
         if volume.isFailed {
             volumes.removeAll { $0.name == name }
@@ -281,21 +283,22 @@ extension AppModel {
             return
         }
         guard volume.state == .mounted || volume.state == .waitingForUploads else { return }
-        Task { await unmountOrAsk(name) }
+        Task { await unmountOrAsk(name, in: session) }
     }
 
     /// Kaldırmanın beklenen kısmı: yüklenmeyi bekleyen dosya varsa sorar, yoksa kaldırır (Bağlamayı Kaldır kestirmesi,
     /// madde 98, bunu bekler).
-    func unmountOrAsk(_ name: String) async {
+    func unmountOrAsk(_ name: String, in session: BrowserSession? = nil) async {
         let pending = await pendingMountUploads(only: name)
-        if pending > 0 { askBeforeUnmounting(name, pending: pending) } else { await unmount(name, force: false) }
+        if pending > 0 { askBeforeUnmounting(name, pending: pending, in: session) } else { await unmount(name, force: false, in: session) }
     }
 
-    private func askBeforeUnmounting(_ name: String, pending: Int) {
-        alert = AlertItem(
+    private func askBeforeUnmounting(_ name: String, pending: Int, in session: BrowserSession?) {
+        showAlert(AlertItem(
             title: settings.t(.unmountPendingTitle, pending), message: settings.t(.unmountPendingMessage, OpenSafety.visibleName(name)),
             actionTitle: settings.t(.unmountWaitButton), action: { [weak self] in Task { await self?.unmountWhenUploaded(name) } },
-            secondaryTitle: settings.t(.unmountNowButton), secondaryAction: { [weak self] in Task { await self?.unmount(name, force: false) } })
+            secondaryTitle: settings.t(.unmountNowButton),
+            secondaryAction: { [weak self] in Task { await self?.unmount(name, force: false, in: session) } }), in: session ?? mainBrowser)
     }
 
     /// Yüklemeler bitince kaldırır (birim satırında bekleyen sayı görünür; menüden "Şimdi Kaldır" seçilebilir).
@@ -310,8 +313,8 @@ extension AppModel {
         await unmount(name, force: false)
     }
 
-    /// Birimi kaldırır. Kullanımdaysa (açık dosyalar) ve `force` değilse sorulur.
-    func unmount(_ name: String, force: Bool) async {
+    /// Birimi kaldırır. Kullanımdaysa (açık dosyalar) ve `force` değilse sorulur (isteyen tarayıcı penceresinde, madde 158).
+    func unmount(_ name: String, force: Bool, in session: BrowserSession? = nil) async {
         guard let service = mountServices[name] else {
             if volume(name) != nil { volumeRemoved(name, pending: 0) }
             return
@@ -327,13 +330,14 @@ extension AppModel {
             if mountServices[name] === service { volumeRemoved(name, pending: pending) }
         case .busy:
             updateVolume(name) { $0.state = previous == .waitingForUploads ? .mounted : previous }
-            alert = AlertItem(
+            showAlert(AlertItem(
                 title: settings.t(.unmountBusyTitle, OpenSafety.visibleName(name)), message: settings.t(.unmountBusyMessage),
-                actionTitle: settings.t(.unmountForceButton), action: { [weak self] in Task { await self?.unmount(name, force: true) } },
-                isDestructive: true)
+                actionTitle: settings.t(.unmountForceButton), action: { [weak self] in Task { await self?.unmount(name, force: true, in: session) } },
+                isDestructive: true), in: session ?? mainBrowser)
         case .failed(let message):
             updateVolume(name) { $0.state = .mounted }
-            alert = AlertItem(title: settings.t(.unmountFailedTitle, OpenSafety.visibleName(name)), message: OpenSafety.visibleName(message))
+            showAlert(AlertItem(title: settings.t(.unmountFailedTitle, OpenSafety.visibleName(name)), message: OpenSafety.visibleName(message)),
+                      in: session ?? mainBrowser)
         }
     }
 

@@ -49,6 +49,37 @@ extension AppModelTests {
         return (id, payload, file)
     }
 
+    /// Madde 152: çıkışta gönderilen bildirim, motorlar durdurulmadan önce Bildirim Merkezi'nin yanıtına dek beklenir; yanıt
+    /// vermeyen bir gönderim çıkışı en çok `quitNotificationWait` tutar. Gerçek bildirim gönderilmez (testin gönderimi).
+    @Test func quitWaitsForNotificationsToReachNotificationCenter() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        model.settings.notifyOnFinish = true
+        final class Delivered { var titles: [String] = [] }
+        let delivered = Delivered()
+        model.notificationDelivery = { notification in
+            try? await Task.sleep(for: .milliseconds(300))
+            delivered.titles.append(notification.title)
+            return .delivered
+        }
+        model.notifyPower(title: "bir", body: "")
+        #expect(delivered.titles.isEmpty && model.notificationDeliveries.count == 1)
+        await model.finishBeforeQuit()
+        #expect(delivered.titles == ["bir"] && model.notificationDeliveries.isEmpty)
+
+        model.notificationDelivery = { _ in
+            try? await Task.sleep(for: .seconds(30))
+            return .delivered
+        }
+        model.notifyPower(title: "iki", body: "")
+        let started = ContinuousClock.now
+        await model.finishBeforeQuit()
+        let waited = ContinuousClock.now - started
+        #expect(waited >= AppModel.quitNotificationWait && waited < .seconds(20) && model.notificationDeliveries.count == 1, "\(waited)")
+        model.notificationDeliveries.values.forEach { $0.cancel() }
+    }
+
     private static func finishedNotifications(_ list: [AppNotification], _ settings: AppSettings) -> [AppNotification] {
         list.filter { $0.title == settings.t(.notifyFinishedTitle) }
     }

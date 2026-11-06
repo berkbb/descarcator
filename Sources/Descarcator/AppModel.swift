@@ -36,6 +36,15 @@ struct AppNotification: Equatable {
     var category: String? = nil
 }
 
+/// Bir bildirimin Bildirim Merkezi'ne verilişinin sonucu (madde 152).
+enum NotificationDelivery: Equatable, Sendable {
+    case delivered
+    /// İzin verilmedi (ayrıntı günlüğe yazılır).
+    case refused(String?)
+    /// `add` hata döndürdü.
+    case failed
+}
+
 struct Toast: Identifiable, Equatable {
     let id = UUID()
     let message: String
@@ -691,6 +700,11 @@ final class AppModel {
     @ObservationIgnored var watchAdds: [Task<Void, Never>] = []
     /// Gönderilen bildirimler (testler; ses hiçbir zaman uygulamadan çalınmaz, bildirimin sesidir).
     @ObservationIgnored var notificationSink: ((AppNotification) -> Void)?
+    /// Bildirimin Bildirim Merkezi'ne verilişi (madde 152). nil: gerçek pakette `deliverToNotificationCenter`, başka
+    /// süreçlerde hiçbiri; testler kendi gönderimlerini verir (gerçek bildirim gönderilmez).
+    @ObservationIgnored var notificationDelivery: (@MainActor (AppNotification) async -> NotificationDelivery)?
+    /// Henüz yanıtı gelmemiş gönderimler (çıkış bekler).
+    @ObservationIgnored var notificationDeliveries: [UUID: Task<Void, Never>] = [:]
     /// Bildirim izninin son okunan durumu (madde 450); nil: okunmadı (testler, `swift run`).
     var notificationAuthorization: NotificationAuthorization?
     /// Bu oturumda bir bildirim için izin istendi ve verilmedi.
@@ -1250,6 +1264,8 @@ final class AppModel {
         // Uyku engeli beklemeden ve duyurmadan bırakılır (motorlar dururken Mac'in uyanık kalması gerekmez).
         stopSleepGuardForQuit()
         settings.lastConnectionShown = isBrowsingRemote
+        // Madde 161: açık tarayıcı pencereleri (pencereler çıkışta gizlenir, kapatılmaz: oturumları buradadır).
+        settings.lastBrowserWindows = browserWindowPlaces
         // Finder birimleri kaldırılır (bekleyen yüklemeler çıkış penceresinde beklendi ya da kullanıcı "Şimdi Çık" dedi:
         // önbellekte kalırlar ve bir sonraki bağlamada yüklenir). Liste korunur: açılışta yeniden bağlanırlar. Her adımın
         // süresi günlüğe yazılır.
@@ -3626,7 +3642,10 @@ final class AppModel {
     /// paylaşılan istemcisini kullanıyorsa ve hizmetin Descarcator kaydı varsa Descarcator'ın istemcisine geçilir;
     /// kendi istemci kimliği olan bağlantı onu korur. Vazgeçilirse ya da yeni oturum denenemezse bağlantı eski hâline
     /// döner (silinmez).
-    func beginReauthorization(_ name: String) async {
+    /// - Parameter session: Tarayıcı penceresinin bildiriminden başlatıldıysa (madde 158) bağlantı sayfası ana penceredir:
+    ///   önce o öne getirilir (`beginSyncPair` gibi).
+    func beginReauthorization(_ name: String, from session: BrowserSession? = nil) async {
+        if let session, !session.isMain { presentMainWindow() }
         await awaitSetupCleanup(name)
         guard remoteSetup == nil, let client = await rclone.client else {
             if remoteSetup == nil { alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.errorEngineUnreachable)) }
@@ -3644,7 +3663,8 @@ final class AppModel {
                                     mode: .reauthorize(original: original),
                                     usesDescarcatorClient: switches || remote.usesDescarcatorClient(oauthRegistrations),
                                     client: client, settings: settings, openURL: { [weak self] in self?.openURL($0) })
-            // Ana penceredeki kenar çubuğundan ya da tarayıcı uyarısından başlatılır (pencere zaten açıktır).
+            // Ana penceredeki kenar çubuğundan ya da tarayıcı uyarısından başlatılır (tarayıcı penceresinden gelince ana pencere
+            // yukarıda öne getirildi).
             start(setup, parameters: parameters)
             // Sayfa zaten açıksa (Yeniden Dene) yenisi açılmaz: kapanan sayfa kurulumu durdururdu.
             if newConnectionRequest == nil { newConnectionRequest = NewConnectionRequest() }
@@ -4015,28 +4035,55 @@ final class AppModel {
     /// Bildirimler yalnızca gerçek uygulama paketinde gösterilir (testlerde ve `swift run`'da değil). Bitiş sesi (madde 24)
     /// bildirimin sesidir (`UNNotificationSound.default`): macOS onu Odak'ta (Rahatsız Etme) ve Descarcator'ın bildirim
     /// ayarlarında ses kapalıyken çalmaz; uygulama hiçbir zaman kendisi ses çalmaz. Testler `notificationSink` ile görür.
+    /// Madde 152: her gönderim `notificationDeliveries`'te izlenir; çıkış motorları durdurmadan önce onları en çok
+    /// `quitNotificationWait` bekler (`finishBeforeQuit`), süreç Bildirim Merkezi yanıt vermeden bitmesin.
     private func postNotification(title: String, body: String, userInfo: [String: String], sound: Bool = false, category: String? = nil) {
-        notificationSink?(AppNotification(title: title, body: body, userInfo: userInfo, playsSound: sound, category: category))
-        guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return }
-        let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: Self.notificationOptions) { [weak self] granted, error in
-            if !granted {
-                let detail = error.map { AppLog.describe($0).detail ?? AppLog.describe($0).kind }
-                Task { @MainActor in
-                    self?.logNotificationRefused(detail)
-                    // Madde 450: bant izin verilmediğini söylesin (macOS soruyu göstermese de).
-                    await self?.notificationRequestAnswered(granted: false)
-                }
-                return
+        let notification = AppNotification(title: title, body: body, userInfo: userInfo, playsSound: sound, category: category)
+        notificationSink?(notification)
+        let options = Self.notificationOptions
+        let deliver = notificationDelivery
+            ?? (Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier ? { await Self.deliverToNotificationCenter($0, options: options) } : nil)
+        guard let deliver else { return }
+        let id = UUID()
+        notificationDeliveries[id] = Task { [weak self] in
+            let result = await deliver(notification)
+            self?.notificationDeliveries[id] = nil
+            if case .refused(let detail) = result {
+                self?.logNotificationRefused(detail)
+                // Madde 450: bant izin verilmediğini söylesin (macOS soruyu göstermese de).
+                await self?.notificationRequestAnswered(granted: false)
             }
-            let content = UNMutableNotificationContent()
-            content.title = title
-            content.body = body
-            content.userInfo = userInfo
-            if let category { content.categoryIdentifier = category }
-            if sound { content.sound = .default }
-            center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
         }
+    }
+
+    /// Bildirimi Bildirim Merkezi'ne verir; izin yanıtından ve `add`'in yanıtından sonra döner (madde 152).
+    nonisolated static func deliverToNotificationCenter(_ notification: AppNotification,
+                                                        options: UNAuthorizationOptions) async -> NotificationDelivery {
+        await withCheckedContinuation { continuation in
+            let center = UNUserNotificationCenter.current()
+            center.requestAuthorization(options: options) { granted, error in
+                guard granted else {
+                    continuation.resume(returning: .refused(error.map { AppLog.describe($0).detail ?? AppLog.describe($0).kind }))
+                    return
+                }
+                let content = UNMutableNotificationContent()
+                content.title = notification.title
+                content.body = notification.body
+                content.userInfo = notification.userInfo
+                if let category = notification.category { content.categoryIdentifier = category }
+                if notification.playsSound { content.sound = .default }
+                center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { error in
+                    continuation.resume(returning: error == nil ? .delivered : .failed)
+                }
+            }
+        }
+    }
+
+    /// Süren bildirim gönderimleri biter ya da süre dolar (madde 152). - Returns: Hepsi bitti.
+    func waitForNotificationDeliveries(limit: Duration) async -> Bool {
+        let deadline = ContinuousClock.now + limit
+        while !notificationDeliveries.isEmpty, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
+        return notificationDeliveries.isEmpty
     }
 
     // MARK: - Ekran dışı çizim testleri

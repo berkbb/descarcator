@@ -163,9 +163,30 @@ extension AppModelTests {
         model.closeBrowserWindow(a.id)
     }
 
-    /// Açılışta yalnızca ana pencerenin tarayıcısı geri gelir (madde 41): tarayıcı penceresinde gezinmek son bağlantıyı
-    /// değiştirmez (geçmişe yazılır) ve pencereler geri yüklenmez.
-    @Test func workspaceRestoreKeepsOnlyTheMainBrowser() async throws {
+    /// Madde 158: tarayıcı penceresinin bildiriminden başlayan yeniden oturum açma ana pencerenin bağlantı sayfasındadır:
+    /// ana pencere önce öne gelir (yanıtı da orada görünür); ana pencerenin tarayıcısından başlayınca öne getirilmez.
+    @Test func reauthorizingFromABrowserWindowBringsTheMainWindowForward() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        _ = NSApplication.shared
+        var activations = 0
+        model.activateApp = { activations += 1 }
+        model.registerWindowOpener {}
+        let window = model.openBrowserWindow()
+        // rclone çalışmıyor: yanıt ana pencerenin uyarısıdır.
+        await model.beginReauthorization("yerel", from: window)
+        #expect(activations == 1 && model.alert?.message == model.settings.t(.errorEngineUnreachable) && window.alert == nil)
+        model.alert = nil
+        await model.beginReauthorization("yerel", from: model.mainBrowser)
+        #expect(activations == 1 && model.alert != nil)
+        model.closeBrowserWindow(window.id)
+    }
+
+    /// Açılışta önce ana pencerenin tarayıcısı geri gelir (madde 41): tarayıcı penceresinde gezinmek son bağlantıyı
+    /// değiştirmez (geçmişe yazılır). Madde 161: çıkarken bağlantı gösteren tarayıcı pencereleri ondan sonra kendi klasörlerinde
+    /// yeniden açılır; boş pencere ve çıkıştan önce kapatılan pencere açılmaz.
+    @Test func workspaceRestoreReopensBrowserWindowsAfterTheMainOne() async throws {
         let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let model = fixture.model
@@ -175,18 +196,30 @@ extension AppModelTests {
         #expect(await Self.browse(model, "yerel", path: "A") { model.mainBrowser.browser?.entries.count == 1 })
         let window = model.openBrowserWindow("ikinci", path: "B/ic")
         #expect(await waitUntil(model, timeout: 15) { window.browser?.entries.count == 1 && window.browser?.isLoading == false })
+        let closed = model.openBrowserWindow("yerel", path: "A")
+        model.closeBrowserWindow(closed.id)
+        _ = model.openBrowserWindow()
         model.sidebarSelectionChanged()
         #expect(model.settings.lastConnection == "yerel" && model.settings.lastConnectionPath == "A" && model.settings.lastConnectionShown)
         #expect(model.recentConnections.contains { $0.remote == "ikinci" && $0.path == "B/ic" })
 
         await fixture.shutdown()
+        #expect(fixture.settings.lastBrowserWindows == [BrowserWindowPlace(remote: "ikinci", path: "B/ic")])
         let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
         defer { await reopened.cleanUp() }
+        var opened: [UUID] = []
+        reopened.model.registerBrowserWindowOpener { opened.append($0) }
         await reopened.model.launch()
-        #expect(reopened.model.sidebarSelection == .remote("yerel") && reopened.model.browserWindows.isEmpty)
+        #expect(reopened.model.sidebarSelection == .remote("yerel"))
         #expect(await waitUntil(reopened.model, timeout: 15) {
             reopened.model.mainBrowser.browser?.path == "A" && reopened.model.mainBrowser.browser?.entries.first?.name == "rapor.txt"
         })
+        let restored = try #require(reopened.model.browserWindows.values.first)
+        #expect(reopened.model.browserWindows.count == 1 && opened == [restored.id])
+        #expect(await waitUntil(reopened.model, timeout: 15) {
+            restored.browser?.path == "B/ic" && restored.browser?.entries.first?.name == "x.txt" && restored.browser?.isLoading == false
+        })
+        #expect(reopened.model.settings.lastConnection == "yerel", "geri yüklenen pencere son bağlantıyı değiştirmez")
     }
 }
 

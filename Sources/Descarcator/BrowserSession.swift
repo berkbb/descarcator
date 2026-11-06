@@ -11,7 +11,8 @@ import SwiftUI
 @Observable
 final class BrowserSession: Identifiable {
     let id: UUID
-    /// Ana pencerenin oturumu: son bağlantı ve açılışta geri yükleme (madde 41) yalnızca onundur, uyarıları ana pencerenin
+    /// Ana pencerenin oturumu: son bağlantı (madde 41) yalnızca onundur (tarayıcı pencereleri çıkarken ayrıca kaydedilir,
+    /// madde 161), uyarıları ana pencerenin
     /// uyarısıdır (`AppModel.alert`), Ayrıntılar'ı ana pencereninkidir.
     let isMain: Bool
     let settings: AppSettings
@@ -37,8 +38,11 @@ final class BrowserSession: Identifiable {
     @ObservationIgnored var listing = 0
     /// Bağlantısı kesilip bu oturumda kalan bağlantı ("Bağlantı kesildi" ve Bağlan düğmesi gösterilir).
     var disconnectedRemote: String?
-    /// Açılışta geri yüklenen klasör (yalnızca ana pencere); listelenemezse başlangıç klasörüne dönülür.
+    /// Açılışta geri yüklenen klasör (ana pencere ve madde 161'den beri tarayıcı pencereleri); listelenemezse başlangıç
+    /// klasörüne dönülür.
     @ObservationIgnored var restoringPath: (remote: String, path: String)?
+    /// Açılış anı: çıkarken pencereler bu sırayla kaydedilir (madde 161).
+    @ObservationIgnored let opened = ContinuousClock.now
 
     // MARK: Sayfalar
     var shareLinkRequest: ShareLinkRequest?

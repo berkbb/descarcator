@@ -339,7 +339,7 @@ struct RemoteBrowserView: View {
                 .lineLimit(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help(settings.t(.browserSharedClientSwitch))
-            Button(settings.t(.reauthTitle)) { Task { await model.beginReauthorization(remote.name) } }
+            Button(settings.t(.reauthTitle)) { Task { await model.beginReauthorization(remote.name, from: session) } }
                 .disabled(model.engineStates[.rclone]?.isRunning != true)
                 .accessibilityIdentifier("descarcator.browser.reauthorize")
         }
@@ -410,7 +410,7 @@ struct RemoteBrowserView: View {
             // Finder'da bağlama ya da kaldırma (madde 44).
             if model.isMounted(state.remote.name) {
                 Button {
-                    model.requestUnmount(state.remote.name)
+                    model.requestUnmount(state.remote.name, in: session)
                 } label: {
                     Label(settings.t(.volumeUnmount), systemImage: "externaldrive.badge.minus")
                 }
@@ -418,7 +418,7 @@ struct RemoteBrowserView: View {
                 .accessibilityIdentifier("descarcator.browser.unmount")
             } else {
                 Button {
-                    model.mount(state.remote.name)
+                    model.mount(state.remote.name, in: session)
                 } label: {
                     Label(settings.t(.volumeMount), systemImage: "externaldrive.badge.plus")
                 }

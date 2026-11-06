@@ -93,6 +93,13 @@ extension AppModelTests {
         let point = try #require(model.volume("yerel")?.mountPoint)
         try Data("bekleyen\n".utf8).write(to: point.appendingPathComponent("bekleyen.txt"))
         #expect(await waitUntil(model, timeout: 15) { (model.volume("yerel")?.pendingUploads ?? 0) > 0 })
+        // Madde 158: tarayıcı penceresinin araç çubuğundan istenince soru o penceredir, ana pencerede değil.
+        let window = model.openBrowserWindow()
+        model.requestUnmount("yerel", in: window)
+        #expect(await waitUntil(model, timeout: 15) { window.alert != nil })
+        #expect(window.alert?.title == model.settings.t(.unmountPendingTitle, model.volume("yerel")?.pendingUploads ?? 0) && model.alert == nil)
+        window.alert = nil
+        model.closeBrowserWindow(window.id)
         model.requestUnmount("yerel")
         #expect(await waitUntil(model, timeout: 15) { model.alert != nil })
         #expect(model.alert?.title == model.settings.t(.unmountPendingTitle, model.volume("yerel")?.pendingUploads ?? 0))

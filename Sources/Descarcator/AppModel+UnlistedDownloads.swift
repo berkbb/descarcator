@@ -18,6 +18,8 @@ import Foundation
 extension AppModel {
     /// Çıkışta bitiş işlerinin (karantina, "İndirince aç", arşiv çıkarma) en çok bekleneceği süre.
     static let quitFinishWait: Duration = .seconds(10)
+    /// Çıkışta bildirimlerin Bildirim Merkezi'ne verilmesi en çok bu kadar beklenir (madde 152).
+    static let quitNotificationWait: Duration = .seconds(3)
 
     /// aria2'nin listelemediği, kaydı bitmemiş indirme: dosyası arka planda denetlenir (ölü bir ağ biriminde `lstat`
     /// ana iş parçacığını bekletmesin, büyük dosyanın özeti saniyeler sürer). Bu sırada aktarım "denetleniyor"dur.
@@ -176,11 +178,20 @@ extension AppModel {
         }
         rebuildTransfers(live: live)
         let finished = records.filter { $0.value.status.isDone && !doneBefore.contains($0.key) }
-        guard !finished.isEmpty else { return }
-        let done = await waitForFinishWork(limit: Self.quitFinishWait)
-        let counts = EngineKind.allCases.map { kind in "\(kind.rawValue) \(finished.keys.filter { $0.engine == kind }.count)" }
-        appLog.info(.transfer, "Quit: \(finished.count) transfer(s) finished since the last refresh (\(counts.joined(separator: ", "))); finish work "
-                    + "\(done ? "done" : "still running") after \(AppLog.milliseconds(since: started)) ms")
+        if !finished.isEmpty {
+            let done = await waitForFinishWork(limit: Self.quitFinishWait)
+            let counts = EngineKind.allCases.map { kind in "\(kind.rawValue) \(finished.keys.filter { $0.engine == kind }.count)" }
+            appLog.info(.transfer, "Quit: \(finished.count) transfer(s) finished since the last refresh (\(counts.joined(separator: ", "))); finish work "
+                        + "\(done ? "done" : "still running") after \(AppLog.milliseconds(since: started)) ms")
+        }
+        // Madde 152: "İndirme bitti" ve öbür bildirimler (karantinadan sonraki açma ve çıkarmanınkiler de) Bildirim Merkezi
+        // yanıt verene dek beklenir; süreç motorlar durunca çıkar ve yolda kalan istek kaybolabilirdi.
+        let pending = notificationDeliveries.count
+        guard pending > 0 else { return }
+        let waited = ContinuousClock.now
+        let delivered = await waitForNotificationDeliveries(limit: Self.quitNotificationWait)
+        appLog.log(delivered ? .info : .warning, .app, "Quit: \(pending) notification(s) \(delivered ? "handed to" : "still on the way to") "
+                   + "Notification Center after \(AppLog.milliseconds(since: waited)) ms")
     }
 
     /// Karantina (ve ardından "İndirince aç") ile arşiv çıkarma biter ya da süre dolar. - Returns: Hepsi bitti.

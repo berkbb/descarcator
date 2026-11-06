@@ -45,6 +45,26 @@ import Testing
         }
         QuickLookPanelHarness.check(result)
     }
+
+    /// Madde 155: uygulama temsilcisi yanıtlayıcı zincirinde paneli kabul eder; aldığında kaynak ve temsilci paylaşılan
+    /// denetleyicinindir. Önde başka bir denetleyici paneli alınca aktarım listesinin önizlemesi bir kez biter ve panel ona
+    /// kalır; AppKit aynı denetleyiciyi bırakıp yeniden alınca (kaynak değişmeden) önizleme sürer.
+    @Test func theAppDelegateHandsThePreviewPanelToTheController() async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
+        let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent, \.standardErrorContent]) {
+            DispatchQueue.global().asyncAfter(deadline: .now() + QuickLookPanelHarness.watchdog) { _exit(97) }
+            let code = await QuickLookPanelHarness.onMainRunLoop { QuickLookPanelHarness.runPanelControl() }
+            QuickLookPanelHarness.finished(code)
+        }
+        QuickLookPanelHarness.check(result)
+    }
+}
+
+/// Paneli yanıtlayıcı zincirinde alan başka bir denetleyici (ör. ekli bir metin görünümü) yerine.
+final class ForeignPreviewSource: NSObject, QLPreviewPanelDataSource {
+    func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { 0 }
+    func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! { nil }
 }
 
 @MainActor
@@ -301,6 +321,59 @@ enum QuickLookPanelHarness {
         guard let table = WindowLayoutHarness.transferTable(in: window), window.makeFirstResponder(table),
               window.firstResponder === table else { return nil }
         return table
+    }
+
+    // MARK: - Yanıtlayıcı zincirindeki denetim (madde 155)
+
+    /// - Returns: 0 başarı; 2 kurulum; 40 temsilci kabul etmedi; 41 alınca kaynak ya da temsilci denetleyicinin değil;
+    ///   42 aynı denetleyici bırakıp alınca önizleme bitti; 43 başkası alınca önizleme bitmedi ya da panel ona kalmadı;
+    ///   44 sonraki Boşluk yeniden göstermedi.
+    static func runPanelControl() -> Int32 {
+        guard let store = try? TestDefaults("DescarcatorQuickLookControl") else { return 2 }
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
+        defer {
+            store.remove()
+            try? FileManager.default.removeItem(at: support)
+        }
+        guard (try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)) != nil else { return 2 }
+        let first = support.appendingPathComponent("bir.txt"), second = support.appendingPathComponent("iki.txt")
+        guard (try? Data("1".utf8).write(to: first)) != nil, (try? Data("2".utf8).write(to: second)) != nil else { return 2 }
+        let settings = AppSettings(defaults: store.defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+        let model = AppModel(settings: settings, supportDirectory: support.appendingPathComponent("support", isDirectory: true),
+                             keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")))
+        _ = NSApplication.shared
+        let controller = QuickLookPanelController.shared
+        model.transferPreviewItems = [first, second]
+        model.transferPreviewURL = first
+        controller.show(model.quickLookPresentation, for: model)
+        hidePanel()
+        defer { controller.close() }
+        guard let panel, controller.shown != nil else { return 2 }
+        let delegate = AppDelegate()
+        guard delegate.acceptsPreviewPanelControl(panel) else { return 40 }
+        let foreign = ForeignPreviewSource()
+        panel.dataSource = foreign
+        panel.delegate = nil
+        delegate.beginPreviewPanelControl(panel)
+        guard panel.dataSource === controller, panel.delegate === controller,
+              panel.dataSource?.numberOfPreviewItems(in: panel) == 2 else { return 41 }
+        // AppKit aynı denetleyiciyi bırakıp yeniden alır: kaynak değişmedi, önizleme sürer.
+        delegate.endPreviewPanelControl(panel)
+        delegate.beginPreviewPanelControl(panel)
+        pause(100)
+        guard controller.shown != nil, model.transferPreviewURL == first else { return 42 }
+        // Önde başka bir denetleyici paneli aldı: önizleme bir kez biter, panel onundur (kaynak değiştirilmez).
+        delegate.endPreviewPanelControl(panel)
+        panel.dataSource = foreign
+        pause(100)
+        guard controller.shown == nil, model.transferPreviewURL == nil, model.quickLookPresentation == nil,
+              panel.dataSource === foreign else { return 43 }
+        // Sonraki Boşluk paneli yeniden alır.
+        model.transferPreviewURL = second
+        controller.show(model.quickLookPresentation, for: model)
+        guard panel.dataSource === controller, controller.shown?.current == second,
+              panel.currentPreviewItemIndex == 1 else { return 44 }
+        return 0
     }
 
     // MARK: - Aktarım listesi

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import AppKit
 import DescarcatorCore
+@preconcurrency import QuickLookUI
 import SwiftUI
 import UserNotifications
 
@@ -215,6 +216,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         QuickLookKeys.install()
         // Hizmetler menüsünün girdileri oturumu kapatıp açmadan görünsün (madde 96; yalnızca gerçek pakette).
         DynamicServices.refreshAtLaunch()
+    }
+
+    // MARK: Hızlı Bakış paneli (madde 155)
+
+    /// `QLPreviewPanel` anahtar pencere değişince denetleyicisini yanıtlayıcı zincirinde arar; uygulama temsilcisi zincirin
+    /// sonundadır. Panel kabul eden ilk yanıtlayıcıya geçer, o bırakınca temsilciye döner ve paylaşılan denetleyiciye verilir.
+    nonisolated override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        true
+    }
+
+    nonisolated override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated {
+            guard let panel else { return }
+            QuickLookPanelController.shared.takeControl(of: panel)
+        }
+    }
+
+    nonisolated override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated {
+            guard let panel else { return }
+            QuickLookPanelController.shared.controlEnded(panel)
+        }
     }
 
     /// Klavyeden gelen çıkış isteği (⌘Q) ve sayfa açıkken gelen her çıkış isteği (madde 60). Basılı tutma onay sayılır;
