@@ -106,20 +106,36 @@ extension AppModel {
             if settings.finishSound { features.append(.permissionAffectsSound) }
         }
         if settings.notifyVolumes { features.append(.permissionAffectsVolumes) }
-        if settings.showDockProgress, let authorization = notificationAuthorization,
-           authorization.status != .notDetermined, !authorization.badges {
-            features.append(.permissionAffectsDock)
-        }
+        if settings.showDockProgress, badgesHideDockProgress { features.append(.permissionAffectsDock) }
         return features
     }
 
-    /// Ana penceredeki turuncu bant: uyarılara izin yok, bildirime bağlı bir ayar açık ve bu oturumda "Sonra" denmedi.
-    var showsNotificationPermissionBanner: Bool {
-        !notificationBannerDismissed && notificationPermissionState == .notAllowed && !notificationDependentFeatures.isEmpty
+    /// Uygulama bildirimlere kayıtlı (izin yanıtlandı) ve rozetler kapalı: macOS Dock simgesindeki ilerlemeyi gizler (madde
+    /// 484). Ayarlar › Genel › İzinler bunu her zaman söyler; bant yalnızca Dock ilerlemesi açıkken.
+    var badgesHideDockProgress: Bool {
+        guard let authorization = notificationAuthorization else { return false }
+        return authorization.status != .notDetermined && !authorization.badges
     }
 
-    /// Bandın açıklaması: çalışmayanlar ve yapılacak iş.
+    /// Ana penceredeki turuncu bant: uyarılara izin yok ve bildirime bağlı bir ayar açık, ya da uyarılara izin var ama
+    /// rozetler kapalı ve Dock ilerlemesi açık (madde 484); bu oturumda "Sonra" denmedi.
+    var showsNotificationPermissionBanner: Bool {
+        guard !notificationBannerDismissed else { return false }
+        switch notificationPermissionState {
+        case .notAllowed: return !notificationDependentFeatures.isEmpty
+        case .allowed: return settings.showDockProgress && badgesHideDockProgress
+        case .notAsked, .unknown: return false
+        }
+    }
+
+    /// Bandın başlığı: uyarılara izin varken (madde 484) yalnızca rozetler kapalıdır.
+    var notificationBannerTitle: LKey {
+        notificationPermissionState == .allowed ? .permissionBadgesOffTitle : .permissionNotificationsTitle
+    }
+
+    /// Bandın açıklaması: çalışmayanlar ve yapılacak iş; uyarılara izin varken gizlenen Dock ilerlemesi (madde 484).
     var notificationBannerDetail: String {
+        if notificationPermissionState == .allowed { return settings.t(.permissionDockHiddenByBadges) }
         let items = notificationDependentFeatures.map { settings.t($0) }
         let formatter = ListFormatter()
         formatter.locale = settings.locale

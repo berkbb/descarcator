@@ -57,6 +57,7 @@ import Testing
     static let allowed = NotificationAuthorization(status: .allowed, alerts: true, badges: true)
     static let denied = NotificationAuthorization(status: .denied, alerts: false, badges: false)
     static let notAsked = NotificationAuthorization(status: .notDetermined, alerts: false, badges: false)
+    static let badgesOff = NotificationAuthorization(status: .allowed, alerts: true, badges: false)
 
     @Test func bannerAppearsOnlyWhenNotAllowedAndANotificationOptionIsOn() async throws {
         let (model, settings, reader, _, cleanUp) = try Self.model()
@@ -139,6 +140,43 @@ import Testing
         #expect(NotificationPermissionButton.title(.openSettings) == .permissionOpenSettings)
     }
 
+    /// Madde 484: uyarılara izin var ama rozetler kapalı: macOS Dock ilerlemesini gizler. Ayarlar › Genel › İzinler bunu her
+    /// zaman söyler, bant yalnızca Dock ilerlemesi açıkken (başlığı "rozetler kapalı", açıklaması Dock ilerlemesi). Eski
+    /// kodda bant hiç görünmüyordu.
+    @Test func badgesOffHideDockProgressAndTheAppSaysSo() async throws {
+        let (model, settings, reader, opened, cleanUp) = try Self.model(language: "en")
+        defer { cleanUp() }
+        settings.showDockProgress = true
+        reader.set(Self.badgesOff)
+        await model.refreshNotificationPermission()
+        #expect(model.notificationPermissionState == .allowed && model.badgesHideDockProgress)
+        #expect(model.showsNotificationPermissionBanner)
+        #expect(model.notificationBannerTitle == .permissionBadgesOffTitle)
+        #expect(model.notificationBannerDetail == settings.t(.permissionDockHiddenByBadges))
+        model.performNotificationPermissionAction()
+        #expect(opened.urls == [AppLinks.notificationSettings] && opened.revealed.isEmpty)
+        // Dock ilerlemesi kapalı: bant yok, Ayarlar yine söyler.
+        settings.showDockProgress = false
+        #expect(!model.showsNotificationPermissionBanner && model.badgesHideDockProgress)
+        // Rozetler açık ya da izin henüz sorulmadı (uygulama kayıtlı değil): söylenmez.
+        settings.showDockProgress = true
+        for authorization in [Self.allowed, Self.notAsked] {
+            reader.set(authorization)
+            await model.refreshNotificationPermission()
+            #expect(!model.badgesHideDockProgress && !model.showsNotificationPermissionBanner)
+        }
+        // Uyarılara da izin yok: eski bant, listesinde Dock ilerlemesi.
+        reader.set(Self.denied)
+        await model.refreshNotificationPermission()
+        #expect(model.notificationBannerTitle == .permissionNotificationsTitle)
+        #expect(model.notificationDependentFeatures.contains(.permissionAffectsDock))
+        // "Sonra" bu oturumda gizler.
+        reader.set(Self.badgesOff)
+        await model.refreshNotificationPermission()
+        model.dismissNotificationPermissionBanner()
+        #expect(!model.showsNotificationPermissionBanner && model.badgesHideDockProgress)
+    }
+
     @Test func applicationsFolderIsRecognized() {
         #expect(AppModel.isInApplicationsFolder(URL(fileURLWithPath: "/Applications/Descarcator.app")))
         #expect(AppModel.isInApplicationsFolder(URL(fileURLWithPath: "/Applications/Araçlar/Descarcator.app")))
@@ -185,13 +223,15 @@ extension WindowLayoutHarness {
             ("outside", NotificationPermissionModelTests.notAsked, URL(fileURLWithPath: "/private/tmp/Build/Descarcator.app"), true),
             ("allowed", NotificationPermissionModelTests.allowed, URL(fileURLWithPath: "/Applications/Descarcator.app"), false),
             ("notAsked", NotificationPermissionModelTests.notAsked, URL(fileURLWithPath: "/Applications/Descarcator.app"), false),
+            ("badgesOff", NotificationPermissionModelTests.badgesOff, URL(fileURLWithPath: "/Applications/Descarcator.app"), false),
         ]
         for (name, authorization, bundle, refused) in states {
             model.notificationAuthorizationReader = { authorization }
             model.appBundleURL = bundle
             model.notificationAskRefused = refused
             await model.refreshNotificationPermission()
-            if model.notificationPermissionState == .notAllowed {
+            // Madde 484: rozetler kapalıyken (uyarılara izin varken de) bant Dock ilerlemesini söyler.
+            if model.notificationPermissionState == .notAllowed || model.badgesHideDockProgress {
                 guard model.showsNotificationPermissionBanner else { return 50 }
                 let banner = AnyView(NotificationPermissionBanner(model: model, settings: settings))
                 let host = NSHostingController(rootView: banner)

@@ -3,7 +3,8 @@ import DescarcatorCore
 import SwiftUI
 
 /// Ana pencerenin üstündeki turuncu bant (madde 450, Copiator ve Curatare'den): uyarılara izin yokken ve bildirime bağlı
-/// bir ayar açıkken neyin çalışmadığı, Sistem Ayarları (ya da Uygulamalar dışındayken Finder'da Göster) ve "Sonra".
+/// bir ayar açıkken neyin çalışmadığı (uyarılara izin var ama rozetler kapalıyken Dock ilerlemesi, madde 484), Sistem
+/// Ayarları (ya da Uygulamalar dışındayken Finder'da Göster) ve "Sonra".
 /// Ayrıntılar sütununun `safeAreaInset`'indedir: yüksekliği genişliğe bağlı değildir (başlık tek satır, açıklama her
 /// zaman iki satırlık yer, düğmeler tek satır; tam metin ipucunda), en dar içerik genişliğine (290 nk) sığar.
 struct NotificationPermissionBanner: View {
@@ -21,7 +22,7 @@ struct NotificationPermissionBanner: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 6) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(settings.t(.permissionNotificationsTitle))
+                            Text(settings.t(model.notificationBannerTitle))
                                 .font(.headline)
                                 .lineLimit(1)
                             Text(detail)
@@ -85,6 +86,14 @@ struct PermissionSettingsSection: View {
                                      ? .permissionNotificationsMoveApp : .permissionNotificationsAllow))
                     .accessibilityIdentifier("descarcator.settings.permission.notifications")
                 }
+            }
+            // Madde 484: rozetler kapalıyken Dock ilerlemesi görünmez (Dock ilerlemesi kapalı olsa da söylenir).
+            if model.badgesHideDockProgress {
+                Label(settings.t(.permissionDockHiddenByBadges), systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("descarcator.settings.permission.dockBadges")
             }
             Text(settings.t(.settingsPermissionsNote))
                 .font(.caption)
