@@ -164,6 +164,9 @@
 "detailFiles" = "Dosyalar (%ld)";
 "detailMoreFiles" = "…ve %ld dosya daha";
 "detailAutoRenamed" = "Bu adla bir dosya zaten vardı; %@ olarak kaydedildi.";
+"identicalCopyTitle" = "İndirilen dosya var olanın aynısı";
+"identicalCopyMessage" = "“%1$@”, klasörde zaten olan “%2$@” ile bayt bayt aynı. Yeni kopya Çöp Sepeti'ne taşınsın mı? Var olan dosyaya dokunulmaz.";
+"identicalCopyChanged" = "Dosyalardan biri değişti; hiçbir şey Çöp Sepeti'ne taşınmadı";
 "detailRiskyFile" = "Bu indirme açıldığında kod çalıştırabilir (%@). Kaynağına güvenmiyorsanız açmayın.";
 "detailDeceptiveName" = "Adda gerçek uzantıyı gizleyebilecek görünmez karakterler var.";
 "inspectorTabs" = "Ayrıntı sekmeleri";
@@ -328,6 +331,7 @@
 "toastPutBackRenamed" = "“%1$@” zaten vardı; “%2$@” olarak geri kondu";
 "toastPutBackFailed" = "Geri konamayan öğe: %ld (klasörü yok ya da diski takılı değil)";
 "toastPutBackMissing" = "Çöp Sepeti'nde artık olmayan öğe: %ld";
+"removeTrashSize" = "Çöp Sepeti'ne gidecek indirilen veri: %@.";
 "browserName" = "Ad";
 "browserSize" = "Boyut";
 "browserModified" = "Değiştirildi";
@@ -1110,6 +1114,11 @@
 "syncUndoMessageTwoWay" = "Son çalışmanın bu Mac'e eklediği %ld öğe Çöp Sepeti'ne taşınır; Çöp Sepeti boşaltılana kadar geri alınabilirler. Çalışma bittikten sonra değişen öğelere, çalışmanın değiştirdiği dosyalara ve sunucuya şimdi dokunulmaz. Sonraki iki yönlü eşitleme bu öğeleri burada kaldırılmış sayar ve sunucudaki kopyalarını sunucunun yedek klasörüne taşır.";
 "syncUndoNothing" = "Son çalışmanın eklediği öğelerden geri alınacak bir şey kalmadı";
 "syncUndoDone" = "Çöp Sepeti'ne taşınan öğe: %ld";
+"syncUndoPutBackTitle" = "Çalışmanın değiştirdiği dosyalar geri yüklensin mi?";
+"syncUndoPutBackMessage" = "Son çalışma bu Mac'te %ld dosyayı değiştirdi ya da kaldırdı; önceki sürümleri onun yedeğinde. Geri Koy onları yerlerine kopyalar: çalışmanın oraya yazdığı dosya önce Çöp Sepeti'ne taşınır, çalışmadan sonra değişen dosyalara dokunulmaz. Geri yüklenen dosyalar bugünün tarihini alır, sonraki eşitleme onları korur. Yedek değişmez.";
+"syncUndoPutBackButton" = "Geri Koy";
+"syncUndoPutBackDone" = "Yedekten geri yüklenen dosya: %ld";
+"syncUndoPutBackFailed" = "Geri yüklenemeyen dosya: %ld";
 "syncSummaryFormat" = "Kopyalanan: %ld · Yedeğe taşınan: %ld · Çakışan: %ld";
 "syncServerBackupsNotCounted" = "sunucudaki yedekler sayılmadı";
 "syncSymlinks" = "Sembolik bağlar";

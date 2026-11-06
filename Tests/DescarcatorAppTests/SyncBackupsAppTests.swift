@@ -105,4 +105,45 @@ struct SyncBackupsAppTests {
         model.closeSyncBackups()
         #expect(model.syncBackupsRequest == nil && model.syncBackupPreviewURL == nil)
     }
+
+    /// Madde 454 ve 494: yerine koyarak geri yüklemenin Çöp Sepeti'ne (fixture'ın sahte Çöp Sepeti'ne) taşıdığı dosya
+    /// balonun Geri Al düğmesiyle "ad 2" olarak geri konur; eşitlenen klasöre geri yüklenen dosya bugünün tarihini alır,
+    /// başka bir klasöre geri yüklenen yedeğin tarihini korur.
+    @Test func replacingRestoreOffersUndoAndARestoreInTheSyncFolderGetsTodaysDate() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let local = fixture.root.appendingPathComponent("yerel", isDirectory: true)
+        let pair = SyncPair(localPath: local.path, remote: "sunucu", remotePath: "site", mode: .download)
+        model.syncPairs = [pair]
+        let old = Date(timeIntervalSince1970: 1_700_000_000)
+        let backup = model.syncBackups(pair.id).appendingPathComponent("2026-10-26 09.00.00.000/rapor.txt")
+        let current = local.appendingPathComponent("rapor.txt")
+        for (url, content) in [(backup, "v1"), (current, "şimdiki")] {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(content.utf8).write(to: url)
+        }
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: backup.path)
+        func modified(_ url: URL) -> Date? { (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date }
+        model.beginBrowseSyncBackups(pair.id)
+        let versions = await model.syncBackupVersions(of: "rapor.txt", in: await model.syncBackupList(pair.id))
+        let started = Date()
+
+        model.requestRestoreSyncBackup(versions[0])
+        model.resolveSameName(try #require(model.syncBackupsRequest?.sameName), choice: .replace, replaceConfirmed: true)
+        #expect(await Self.waitUntil { model.toast?.putBack.isEmpty == false })
+        let toast = try #require(model.toast)
+        #expect(Self.text(current) == "v1" && toast.putBack.map(\.original) == [current.path])
+        #expect(toast.putBack.allSatisfy { $0.trashed.contains("/Trash.test/") }, "the fixture's fake Trash")
+        #expect(try #require(modified(current)) > started.addingTimeInterval(-1) && modified(backup) == old)
+
+        model.undoTrash(toast)
+        #expect(Self.text(local.appendingPathComponent("rapor 2.txt")) == "şimdiki" && Self.text(current) == "v1", "never over a name")
+
+        let elsewhere = fixture.root.appendingPathComponent("baska", isDirectory: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        model.requestRestoreSyncBackup(versions[0], to: elsewhere)
+        #expect(await Self.waitUntil { Self.text(elsewhere.appendingPathComponent("rapor.txt")) == "v1" })
+        #expect(modified(elsewhere.appendingPathComponent("rapor.txt")) == old)
+    }
 }

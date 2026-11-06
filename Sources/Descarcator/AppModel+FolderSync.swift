@@ -383,8 +383,12 @@ extension AppModel {
             for file in before.changedFiles(in: after) where file.lastPathComponent != FolderSync.markerName {
                 _ = DownloadQuarantine.apply(to: file, agent: "Descarcator", origin: origin)
             }
-            // Madde 455: aralığın sonu karantinadan sonradır (öznitelik durum değişim zamanını ilerletir).
-            let undo = start.flatMap { SyncRunUndo.capture(before: before, after: after, start: $0, end: Date()) }
+            // Madde 455: aralığın sonu karantinadan sonradır (öznitelik durum değişim zamanını ilerletir). Madde 488: çalışmanın
+            // değiştirdiği ya da kaldırdığı dosyalar Mac'teki yedeğindeyse geri almadan sonra geri yüklenmeleri sunulur.
+            let backup = URL(fileURLWithPath: run.localBackup, isDirectory: true)
+            let backedUp = !DirectoryEntries.regularFiles(under: backup.path, limit: 1).isEmpty
+            let undo = start.flatMap { SyncRunUndo.capture(before: before, after: after, start: $0, end: Date(),
+                                                           backup: backedUp ? backup.lastPathComponent : nil) }
             await MainActor.run {
                 _ = self?.quarantineTasks.removeValue(forKey: id)
                 if let undo { self?.keepSyncRunUndo(undo, for: id, pairID: run.pairID) }

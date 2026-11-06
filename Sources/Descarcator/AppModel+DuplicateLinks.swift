@@ -48,4 +48,36 @@ extension AppModel {
         draft.duplicatesText = draft.text
         appLog.info(.transfer, "Add Links: \(marks.count) duplicate link(s) skipped")
     }
+
+    /// Madde 456: aria2'nin başka adla kaydettiği indirme özgün dosyayla aynı (`IdenticalCopy`): yeni kopyanın Çöp
+    /// Sepeti'ne taşınması sorulur. Özgün dosyaya hiç dokunulmaz.
+    func offerTrashingIdenticalCopy(_ copy: URL, original: URL, directory: URL) {
+        appLog.info(.transfer, "Downloads: an auto-renamed download is identical to the file it was named after")
+        alert = AlertItem(title: settings.t(.identicalCopyTitle),
+                          message: settings.t(.identicalCopyMessage, OpenSafety.visibleName(copy.lastPathComponent),
+                                              OpenSafety.visibleName(original.lastPathComponent)),
+                          actionTitle: settings.t(.removeTrashButton),
+                          action: { [weak self] in self?.trashIdenticalCopy(copy, original: original, directory: directory) },
+                          isDestructive: true)
+    }
+
+    /// Onaydan sonra: iki dosya hâlâ aynıysa (ana iş parçacığının dışında yeniden karşılaştırılır) yalnızca yeni kopya Çöp
+    /// Sepeti'ne taşınır; balonun Geri Al düğmesi onu geri koyar (madde 454).
+    func trashIdenticalCopy(_ copy: URL, original: URL, directory: URL) {
+        Task {
+            let verdict = await Task.detached(priority: .userInitiated) { IdenticalCopy.compare(copy, original) }.value
+            guard verdict == .identical else {
+                showToast(settings.t(.identicalCopyChanged), systemImage: "exclamationmark.triangle")
+                return
+            }
+            do {
+                try DownloadTrash.check(copy, inside: directory)
+                let items = try trashRecording(copy)
+                showToast(settings.t(.toastMovedToTrashOne, OpenSafety.visibleName(copy.lastPathComponent)), systemImage: "trash",
+                          putBack: items)
+            } catch {
+                showToast(settings.t(.toastTrashFailed, 1), systemImage: "exclamationmark.triangle")
+            }
+        }
+    }
 }

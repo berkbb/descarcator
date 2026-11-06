@@ -36,12 +36,21 @@ extension AppModel {
         return items.contains(where: TrashPutBack.isInTrash)
     }
 
-    /// Balonun Geri Al düğmesi: öğeler geri konur, sonucu yeni balon söyler.
-    func undoTrash(_ shown: Toast) {
+    /// Balonun Geri Al düğmesi: öğeler geri konur, sonucu yeni balon (balonun penceresinde) söyler.
+    func undoTrash(_ shown: Toast, in session: BrowserSession? = nil) {
         guard !shown.putBack.isEmpty else { return }
         if toast?.id == shown.id { toast = nil }
+        if let session, session.toast?.id == shown.id { session.toast = nil }
         let result = putBack(shown.putBack)
-        showToast(result.message, systemImage: result.succeeded ? "arrow.uturn.backward" : "exclamationmark.triangle", reveal: result.reveal)
+        showToast(result.message, systemImage: result.succeeded ? "arrow.uturn.backward" : "exclamationmark.triangle", reveal: result.reveal,
+                  in: session)
+    }
+
+    /// Öğeyi Çöp Sepeti'ne taşır (`trashItem`); düştüğü yer biliniyorsa onu verir (madde 454: Yerine Koy'un, sağlama
+    /// özetinin Yeniden Dene'sinin ve yedekten geri yüklemenin Çöp Sepeti'ne taşıdığı öğe Geri Al ile geri konabilir).
+    func trashRecording(_ url: URL) throws -> [TrashedItem] {
+        guard let landed = try trashItem(url) else { return [] }
+        return [TrashedItem(original: url.path, trashed: landed.path, inode: TrashPutBack.inode(of: landed.path))]
     }
 
     /// Aktarım Geçmişi › Geri Koy: seçili kayıtların Çöp Sepeti'ndeki öğeleri.

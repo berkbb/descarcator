@@ -29,6 +29,7 @@ extension AppModelTests {
         #expect(!model.canUndoLastSyncRun(upload), "a run without a recorded window is not offered")
 
         model.requestUndoLastSyncRun(pair.id)
+        #expect(await waitUntil(model) { model.alert != nil }, "the plan is made off the main thread")
         let alert = try #require(model.alert)
         #expect(alert.title == fixture.settings.t(.syncUndoTitle))
         #expect(alert.message == fixture.settings.t(.syncUndoMessageDownload, 3))
@@ -38,6 +39,7 @@ extension AppModelTests {
         model.alert = nil
         confirm()
 
+        #expect(await waitUntil(model) { model.toast?.message == fixture.settings.t(.syncUndoDone, 3) }, "the undo runs off the main thread")
         #expect(trash.items.map(\.lastPathComponent).sorted() == ["alt", "derin.txt", "yeni.txt"])
         #expect(Self.files(local) == ["eski.txt"])
         #expect(model.toast?.message == fixture.settings.t(.syncUndoDone, 3))
@@ -46,5 +48,49 @@ extension AppModelTests {
         #expect(model.syncPairStore.load().first { $0.id == pair.id }?.lastRunUndo == nil, "offered once, also after a relaunch")
         model.requestUndoLastSyncRun(pair.id)
         #expect(model.alert == nil)
+    }
+
+    /// Madde 488: geri almadan sonra çalışmanın değiştirdiği ve kaldırdığı dosyalar onun yedeğinden geri yüklenir
+    /// (çalışmanın yazdığı sürüm fixture'ın sahte Çöp Sepeti'ne); geri yüklenenler bugünün tarihini alır (madde 494).
+    @Test func undoLastRunOffersToPutBackWhatTheRunReplacedFromItsBackup() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let local = fixture.root.appendingPathComponent("Site", isDirectory: true)
+        let start = Date()
+        try Self.write("sunucudan", to: local.appendingPathComponent("a.txt"))
+        try Self.write("sunucudan", to: local.appendingPathComponent("yeni.txt"))
+        var pair = SyncPair(localPath: local.path, remote: "srv", remotePath: "www", mode: .twoWay, confirmed: true, lastRun: start)
+        let stamp = FolderSync.stamp(start)
+        let backup = model.syncBackups(pair.id).appendingPathComponent(stamp, isDirectory: true)
+        let old = Date(timeIntervalSince1970: 1_700_000_000)
+        try Self.write("önceki a", to: backup.appendingPathComponent("a.txt"), modified: old)
+        try Self.write("silinen b", to: backup.appendingPathComponent("klasor/b.txt"), modified: old)
+        pair.lastRunUndo = SyncRunUndo(start: start, end: Date(), files: ["yeni.txt"], backup: stamp)
+        model.syncPairs = [pair]
+
+        model.requestUndoLastSyncRun(pair.id)
+        #expect(await waitUntil(model) { model.alert != nil })
+        let confirm = try #require(model.alert?.action)
+        model.alert = nil
+        confirm()
+        #expect(await waitUntil(model) { model.alert?.title == fixture.settings.t(.syncUndoPutBackTitle) })
+        let question = try #require(model.alert)
+        #expect(question.message == fixture.settings.t(.syncUndoPutBackMessage, 2) && !question.isDestructive)
+        #expect(model.toast?.message == fixture.settings.t(.syncUndoDone, 1) && Self.files(local) == ["a.txt"])
+        #expect(try String(contentsOf: local.appendingPathComponent("a.txt"), encoding: .utf8) == "sunucudan", "nothing before the answer")
+
+        let putBack = try #require(question.action)
+        model.alert = nil
+        putBack()
+        #expect(await waitUntil(model) { model.toast?.message == fixture.settings.t(.syncUndoPutBackDone, 2) })
+        #expect(try String(contentsOf: local.appendingPathComponent("a.txt"), encoding: .utf8) == "önceki a")
+        #expect(try String(contentsOf: local.appendingPathComponent("klasor/b.txt"), encoding: .utf8) == "silinen b")
+        let modified = try #require(try FileManager.default.attributesOfItem(atPath: local.appendingPathComponent("a.txt").path)[.modificationDate] as? Date)
+        #expect(modified > start.addingTimeInterval(-1), "restored files get today's date")
+        #expect(Self.files(backup) == ["a.txt", "klasor/b.txt"], "the backup is not changed")
+        let trashed = Self.files(fixture.root.appendingPathComponent("Trash.test", isDirectory: true))
+        #expect(trashed.contains { $0.hasSuffix("-a.txt") } && trashed.contains { $0.hasSuffix("-yeni.txt") }, "the fixture's fake Trash")
+        #expect(model.syncPair(pair.id)?.lastRunUndo == nil)
     }
 }

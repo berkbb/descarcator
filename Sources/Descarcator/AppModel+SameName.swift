@@ -168,6 +168,8 @@ extension AppModel {
         var added = 0
         var skipped = 0
         var trashFailures = 0
+        // Yerine koymanın Çöp Sepeti'ne taşıdıkları (madde 454: balonun Geri Al düğmesi onları "ad 2" olarak geri koyar).
+        var replaced: [TrashedItem] = []
         var diskRenamed: [NameCheckOutcome.Renamed] = []
         for entry in entries {
             let directory = ruleFolders[entry.path] ?? defaultDirectory
@@ -185,7 +187,7 @@ extension AppModel {
                 spec.onlyMissing = true
             } else if choice == .replace {
                 do {
-                    try moveToTrash(existing)
+                    replaced += try trashRecording(existing)
                 } catch {
                     trashFailures += 1
                     continue
@@ -209,7 +211,7 @@ extension AppModel {
             }
             added += 1
         }
-        reportStarted(added: added, skipped: skipped, trashFailures: trashFailures, upload: false, session: session)
+        reportStarted(added: added, skipped: skipped, trashFailures: trashFailures, upload: false, putBack: replaced, session: session)
         announceDiskRenamed(diskRenamed)
     }
 
@@ -219,9 +221,10 @@ extension AppModel {
         let session = session ?? mainBrowser
         guard let remote = session.browser?.remote else { return }
         let directory = target.deletingLastPathComponent()
+        var replaced: [TrashedItem] = []
         if Self.localItemExists(target) {
             do {
-                try moveToTrash(target)
+                replaced = try trashRecording(target)
             } catch {
                 showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.t(.toastTrashFailed, 1)), in: session)
                 return
@@ -233,7 +236,7 @@ extension AppModel {
             totalBytes: entry.isDirectory ? nil : entry.size, sawIncomplete: true, rclone: RcloneSpec.into(target, entry: entry, from: remote),
             openWhenDone: openWhenDone
         ))
-        reportStarted(added: 1, skipped: 0, trashFailures: 0, upload: false, session: session)
+        reportStarted(added: 1, skipped: 0, trashFailures: 0, upload: false, putBack: replaced, session: session)
     }
 
     /// İndirme bitti ve karantinaya alındı: dosya varsayılan uygulamasıyla, klasör Finder'da açılır. Kod çalıştırabilen
@@ -448,7 +451,7 @@ extension AppModel {
     ///   sorulmadığı bu adı bildirimden öğrenir (satır da yeni adı gösterir).
     /// - Parameter session: İşlemi yapan tarayıcı: balon orada gösterilir (madde 159).
     private func reportStarted(added: Int, skipped: Int, trashFailures: Int, upload: Bool, renamed: [(old: String, new: String)] = [],
-                               session: BrowserSession?) {
+                               putBack: [TrashedItem] = [], session: BrowserSession?) {
         if trashFailures > 0 {
             showToast(settings.t(.toastTrashFailed, trashFailures), systemImage: "exclamationmark.triangle", in: session)
         } else if renamed.count == 1, let only = renamed.first {
@@ -458,7 +461,7 @@ extension AppModel {
             showToast(settings.t(.toastUploadRenamedMany, renamed.count), systemImage: "doc.on.doc", in: session)
         } else if added > 0 {
             showToast(settings.t(upload ? .toastUploadAdded : .toastAdded, added),
-                      systemImage: upload ? "arrow.up.circle.fill" : "arrow.down.circle.fill", in: session)
+                      systemImage: upload ? "arrow.up.circle.fill" : "arrow.down.circle.fill", putBack: putBack, in: session)
         } else if skipped > 0 {
             showToast(settings.t(.toastSkipped, skipped), systemImage: "forward", in: session)
         }

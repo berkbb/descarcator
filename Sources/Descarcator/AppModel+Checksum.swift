@@ -38,12 +38,24 @@ extension AppModel {
     /// Yeniden denemeden önce: özeti uymayan dosya ve denetim dosyası Çöp Sepeti'ne. - Returns: Taşınan dosyanın adı
     /// (nil: taşınacak dosya yoktu ya da aktarımın özeti uymamıştı). - Throws: `ChecksumRetryError` (taşınamadı).
     func trashChecksumMismatch(_ transfer: Transfer, directory: URL) throws -> String? {
+        try trashChecksumMismatchRecording(transfer, directory: directory)?.name
+    }
+
+    /// `trashChecksumMismatch` gibi; Çöp Sepeti'nde düştüğü yeri bilinen öğeler de verilir (madde 454: balonun Geri Al
+    /// düğmesi onları geri koyar; yeniden indirilen dosya adı aldıysa uymayan dosya "ad 2" olarak konur).
+    func trashChecksumMismatchRecording(_ transfer: Transfer, directory: URL) throws -> (name: String, items: [TrashedItem])? {
         let record = records[transfer.id]
         guard record?.note == .checksumMismatch || transfer.noteKey == .checksumMismatch,
               let path = record?.localPath.map({ URL(fileURLWithPath: $0) }) ?? transfer.localPath else { return nil }
+        let trash = trashItem
+        var items: [TrashedItem] = []
         do {
-            let moved = try DownloadTrash.moveToTrash(path, engine: .aria2, inside: directory, trash: moveToTrash)
-            return moved.contains(path) ? path.lastPathComponent : nil
+            let moved = try DownloadTrash.moveToTrash(path, engine: .aria2, inside: directory) { url in
+                if let landed = try trash(url) {
+                    items.append(TrashedItem(original: url.path, trashed: landed.path, inode: TrashPutBack.inode(of: landed.path)))
+                }
+            }
+            return moved.contains(path) ? (path.lastPathComponent, items) : nil
         } catch {
             throw ChecksumRetryError.notMovedToTrash(path.lastPathComponent)
         }

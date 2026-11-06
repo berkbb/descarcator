@@ -1619,11 +1619,22 @@ final class AppModel {
             let reveals = settings.revealAfterDownload && !opens && record.id.engine != .rclone
             // "İndirince aç" ve bildirimdeki Aç (madde 68): dosya ancak karantinaya alındıktan sonra açılır.
             let id = record.id
+            // Madde 456: aria2 aynı adlı bir dosya bulduğu için başka adla kaydettiyse (`ad.1.uzantı`) özgünüyle
+            // karşılaştırılır (boyut, sonra SHA-256; ana iş parçacığının dışında); aynıysa yeni kopyanın Çöp Sepeti'ne
+            // taşınması sunulur.
+            let original = record.id.engine == .aria2 && transfer.files.count <= 1
+                ? record.source.flatMap(DuplicateLinks.fileName(of:))
+                    .flatMap { DuplicateLinks.autoRenamedOriginal(name: path.lastPathComponent, expected: $0) }
+                    .map { path.deletingLastPathComponent().appendingPathComponent($0) }
+                : nil
             quarantineTasks[id] = Task.detached(priority: .utility) { [weak self] in
                 DownloadQuarantine.apply(to: path, agent: "Descarcator", origin: origin)
                 await MainActor.run { _ = self?.quarantineTasks.removeValue(forKey: id) }
                 if opens { await self?.openAfterDownload(path) }
                 if reveals { await self?.revealAfterDownload(path) }
+                if let original, IdenticalCopy.compare(path, original) == .identical {
+                    await self?.offerTrashingIdenticalCopy(path, original: original, directory: path.deletingLastPathComponent())
+                }
             }
             record.quarantined = true
         }
@@ -2457,7 +2468,7 @@ final class AppModel {
             throw RPCError.invalidResponse
         }
         let directory = transfer.directory ?? settings.downloadDirectory
-        let trashed = try trashChecksumMismatch(transfer, directory: directory)
+        let trashed = try trashChecksumMismatchRecording(transfer, directory: directory)
         try? await client.remove(transfer.id.native)
         let checksum = records[transfer.id]?.expectedChecksum
         // FAT ve exFAT'te (madde 82) ilk eklemenin verdiği uygun ad korunur: `.aria2` dosyasıyla aynı adda sürer.
@@ -2468,7 +2479,10 @@ final class AppModel {
         var record = TransferRecord(id: TransferID(engine: .aria2, native: gid), name: old.name, status: .queued, source: source,
                                     directory: directory.path, addedAt: old.addedAt, sawIncomplete: true, openWhenDone: old.openWhenDone,
                                     queueOrder: old.queueOrder, labels: old.labels, expectedChecksum: checksum)
-        if let trashed { showToast(settings.t(.toastChecksumRetryTrashed, OpenSafety.visibleName(trashed)), systemImage: "trash") }
+        // Madde 454: Geri Al uymayan dosyayı geri koyar (yeniden indirilen dosya adı aldıysa "ad 2" olarak).
+        if let trashed {
+            showToast(settings.t(.toastChecksumRetryTrashed, OpenSafety.visibleName(trashed.name)), systemImage: "trash", putBack: trashed.items)
+        }
         // Kaldığı yerden süren indirme (madde 67): ilerleme ve diski korunur.
         record.completedBytes = old.completedBytes
         record.totalBytes = old.totalBytes
@@ -2562,8 +2576,12 @@ final class AppModel {
             remove(chosen, trashData: false)
             return
         }
+        // Madde 454: soru Çöp Sepeti'ne gidecek verinin boyutunu da söyler (motorların bildirdiği indirilen bayt; disk okunmaz).
+        let size = chosen.filter { $0.direction == .download }.map(\.completedBytes).saturatingSum()
+        let message = size > 0 ? settings.t(.removeTrashMessage) + "\n\n" + settings.t(.removeTrashSize, settings.bytes(size))
+            : settings.t(.removeTrashMessage)
         alert = AlertItem(
-            title: settings.t(.removeTrashTitle, chosen.count), message: settings.t(.removeTrashMessage),
+            title: settings.t(.removeTrashTitle, chosen.count), message: message,
             actionTitle: settings.t(.removeTrashButton), action: { [weak self] in self?.remove(chosen, trashData: true) },
             isDestructive: true
         )
@@ -3956,7 +3974,7 @@ final class AppModel {
             session.toast = shown
             session.toastTask?.cancel()
             session.toastTask = Task { [weak session] in
-                try? await Task.sleep(for: .seconds(Self.toastDuration))
+                try? await Task.sleep(for: .seconds(duration))
                 guard !Task.isCancelled else { return }
                 session?.toast = nil
             }

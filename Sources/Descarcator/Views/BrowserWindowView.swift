@@ -46,7 +46,7 @@ struct BrowserWindowContent: View {
             // Bu pencerenin işlemlerinin bildirim balonu (madde 159), ana penceredekiyle aynı görünüm ve süre.
             .overlay(alignment: .bottom) {
                 if let toast = session.toast {
-                    ToastView(toast: toast)
+                    ToastView(toast: toast, undo: toast.putBack.isEmpty ? nil : { model.undoTrash(toast, in: session) })
                         .padding(.bottom, 44)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .accessibilityElement(children: .combine)

@@ -301,7 +301,17 @@ import Testing
         let file = RemoteEntry(path: "Belgeler/rapor.pdf", name: "rapor.pdf", size: 1_234_567, modified: nil, isDirectory: false)
         switch group {
         case "sheets":
+            // Yedeklere Göz At (madde 494): sayfa önceden okunmuş verilerle açılır (düzen testlerindeki gibi).
+            let backupPair = SyncPair(localPath: support.path, remote: "ev-nas", remotePath: "site", mode: .twoWay)
+            model.syncPairs.append(backupPair)
+            let backup = SyncBackupBrowser.Backup(name: "2026-10-26 17.33.00.123", date: Date(timeIntervalSince1970: 1_793_000_000),
+                                                  url: model.syncBackups(backupPair.id).appendingPathComponent("2026-10-26 17.33.00.123"))
+            var backupsRequest = SyncBackupsRequest(pairID: backupPair.id)
+            backupsRequest.preview = SyncBackupsPreview(backups: [backup], listing: SyncBackupBrowser.Listing(
+                files: [SyncBackupBrowser.Version(backup: backup, relativePath: "docs/rapor.pdf", size: 1_234_567, modified: backup.date)],
+                isTruncated: false))
             return [
+                ("sync-backups", AnyView(SyncBackupsSheet(request: backupsRequest)), NSSize(width: SyncBackupsSheet.width, height: 640), 4),
                 ("add-links", AnyView(AddLinksSheet(request: AddLinksRequest(text: "https://example.com/a.iso", directory: support))), NSSize(width: 600, height: 460), 4),
                 ("add-links-received", AnyView(AddLinksSheet(request: receivedRequest(support))), NSSize(width: 600, height: 460), 4),
                 ("new-connection", AnyView(NewConnectionSheet(request: NewConnectionRequest(draft: ConnectionDraft(name: "ev-nas", profile: .sftp)))), NSSize(width: 560, height: 700), 4),

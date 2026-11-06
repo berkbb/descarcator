@@ -164,6 +164,9 @@
 "detailFiles" = "Files (%ld)";
 "detailMoreFiles" = "…and %ld more files";
 "detailAutoRenamed" = "A file with this name already existed; saved as %@.";
+"identicalCopyTitle" = "The download is identical to an existing file";
+"identicalCopyMessage" = "“%1$@” is byte for byte the same as “%2$@”, which was already in the folder. Move the new copy to the Trash? The existing file is not touched.";
+"identicalCopyChanged" = "One of the files changed; nothing was moved to the Trash";
 "detailRiskyFile" = "This download can run code when opened (%@). Do not open it unless you trust its source.";
 "detailDeceptiveName" = "The name contains invisible characters that can hide its real extension.";
 "inspectorTabs" = "Detail tabs";
@@ -328,6 +331,7 @@
 "toastPutBackRenamed" = "“%1$@” was already there; it was put back as “%2$@”";
 "toastPutBackFailed" = "Items that could not be put back: %ld (their folder is gone or its disk is not connected)";
 "toastPutBackMissing" = "Items no longer in the Trash: %ld";
+"removeTrashSize" = "Downloaded data going to the Trash: %@.";
 "browserName" = "Name";
 "browserSize" = "Size";
 "browserModified" = "Modified";
@@ -1110,6 +1114,11 @@
 "syncUndoMessageTwoWay" = "%ld items that the last run added to this Mac are moved to the Trash; they can be put back until the Trash is emptied. Items changed after the run, files the run replaced and the server are not touched now. The next two-way sync counts these items as removed here and moves their server copies into the server's backup folder.";
 "syncUndoNothing" = "Nothing the last run added is left to undo";
 "syncUndoDone" = "Items moved to the Trash: %ld";
+"syncUndoPutBackTitle" = "Put back the files the run replaced?";
+"syncUndoPutBackMessage" = "The last run replaced or removed %ld files on this Mac; their previous versions are in its backup. Put Back copies them to their places: a file the run wrote there is moved to the Trash first, and files changed after the run are not touched. Restored files get today's date, so the next sync keeps them. The backup is not changed.";
+"syncUndoPutBackButton" = "Put Back";
+"syncUndoPutBackDone" = "Files put back from the backup: %ld";
+"syncUndoPutBackFailed" = "Files that could not be put back: %ld";
 "syncSummaryFormat" = "Copied: %ld · Backed up: %ld · Conflicts: %ld";
 "syncServerBackupsNotCounted" = "server backups not counted";
 "syncSymlinks" = "Symbolic links";

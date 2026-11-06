@@ -164,6 +164,9 @@
 "detailFiles" = "Fișiere (%ld)";
 "detailMoreFiles" = "…și încă %ld fișiere";
 "detailAutoRenamed" = "Exista deja un fișier cu acest nume; salvat ca %@.";
+"identicalCopyTitle" = "Descărcarea este identică cu un fișier existent";
+"identicalCopyMessage" = "„%1$@” este identic octet cu octet cu „%2$@”, care era deja în dosar. Mutați copia nouă în Coș? Fișierul existent nu este atins.";
+"identicalCopyChanged" = "Unul dintre fișiere s-a schimbat; nimic nu a fost mutat în Coș";
 "detailRiskyFile" = "Această descărcare poate rula cod la deschidere (%@). Nu o deschideți dacă nu aveți încredere în sursă.";
 "detailDeceptiveName" = "Numele conține caractere invizibile care pot ascunde extensia reală.";
 "inspectorTabs" = "File de detalii";
@@ -328,6 +331,7 @@
 "toastPutBackRenamed" = "„%1$@” exista deja; a fost pus înapoi ca „%2$@”";
 "toastPutBackFailed" = "Elemente care nu au putut fi puse înapoi: %ld (dosarul lor lipsește sau discul nu este conectat)";
 "toastPutBackMissing" = "Elemente care nu mai sunt în Coș: %ld";
+"removeTrashSize" = "Date descărcate care vor ajunge în Coș: %@.";
 "browserName" = "Nume";
 "browserSize" = "Dimensiune";
 "browserModified" = "Modificat";
@@ -1110,6 +1114,11 @@
 "syncUndoMessageTwoWay" = "%ld elemente adăugate pe acest Mac de ultima rulare sunt mutate în Coș; pot fi recuperate până la golirea Coșului. Elementele modificate după rulare, fișierele înlocuite de rulare și serverul nu sunt atinse acum. Următoarea sincronizare în ambele sensuri consideră aceste elemente eliminate aici și mută copiile lor de pe server în dosarul de rezervă al serverului.";
 "syncUndoNothing" = "Nu a mai rămas nimic de anulat din ce a adăugat ultima rulare";
 "syncUndoDone" = "Elemente mutate în Coș: %ld";
+"syncUndoPutBackTitle" = "Restaurați fișierele înlocuite de rulare?";
+"syncUndoPutBackMessage" = "Ultima rulare a înlocuit sau eliminat %ld fișiere pe acest Mac; versiunile lor anterioare sunt în copia ei de rezervă. Pune înapoi le copiază la locurile lor: un fișier scris acolo de rulare este mutat mai întâi în Coș, iar fișierele modificate după rulare nu sunt atinse. Fișierele restaurate primesc data de azi, astfel că următoarea sincronizare le păstrează. Copia de rezervă nu se schimbă.";
+"syncUndoPutBackButton" = "Pune înapoi";
+"syncUndoPutBackDone" = "Fișiere puse înapoi din copia de rezervă: %ld";
+"syncUndoPutBackFailed" = "Fișiere care nu au putut fi puse înapoi: %ld";
 "syncSummaryFormat" = "Copiate: %ld · Mutate în copia de rezervă: %ld · În conflict: %ld";
 "syncServerBackupsNotCounted" = "copiile de rezervă de pe server nu au fost numărate";
 "syncSymlinks" = "Legături simbolice";

@@ -29,9 +29,14 @@ extension AppModelTests {
         let trash = fixture.root.appendingPathComponent("trash", isDirectory: true)
         try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
         var trashed: [String] = []
-        model.moveToTrash = { url in
+        // Düştüğü yeri de verir (madde 454): Yeniden Dene'nin balonu Geri Al sunar.
+        var retryUndo: [TrashedItem] = []
+        model.toastObserver = { if $0.message == settings.t(.toastChecksumRetryTrashed, "kit.pdf") { retryUndo = $0.putBack } }
+        model.trashItem = { url in
             trashed.append(url.lastPathComponent)
-            try FileManager.default.moveItem(at: url, to: trash.appendingPathComponent(url.lastPathComponent))
+            let target = trash.appendingPathComponent(url.lastPathComponent)
+            try FileManager.default.moveItem(at: url, to: target)
+            return target
         }
         await model.launch()
         #expect(model.engineStates[.aria2]?.isRunning == true)
@@ -96,6 +101,7 @@ extension AppModelTests {
         #expect(trashed == ["kit.pdf", "kit.pdf.aria2"])
         #expect(try Data(contentsOf: trash.appendingPathComponent("kit.pdf")) == tampered)
         #expect(model.shownToasts.last == settings.t(.toastChecksumRetryTrashed, "kit.pdf"))
+        #expect(retryUndo.map { ($0.original as NSString).lastPathComponent } == ["kit.pdf", "kit.pdf.aria2"], "the toast offers Undo")
         #expect(model.transfer(badID) == nil)
         let retried = try #require(model.transfers.first { $0.name == "kit.pdf" })
         #expect(model.records[retried.id]?.expectedChecksum == Self.expectedSHA256(genuine))

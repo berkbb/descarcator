@@ -111,7 +111,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
     case detailPeerCounts, detailLocation, detailFinalLocation, detailSource, detailAdded, detailFinished, detailError
     case detailExpectedChecksum, detailNote, detailLeftOut, detailFiles, detailMoreFiles, detailAutoRenamed
-    case detailRiskyFile, detailDeceptiveName
+    case identicalCopyTitle, identicalCopyMessage, identicalCopyChanged, detailRiskyFile, detailDeceptiveName
     // Torrent ayrıntıları
     case inspectorTabs, inspectorTabInfo, inspectorTabFiles, inspectorTabPeers, inspectorTabTrackers, filesSelectAll
     case filesSelectedSummary, filesWaitingForMetadata, filesNone, fileDownloadToggle, fileLastWanted, filePriority
@@ -153,7 +153,7 @@ public enum LKey: String, CaseIterable, Sendable {
     // Kaldırma
     case removeTrashTitle, removeTrashMessage, removeTrashButton, toastTrashFailed, toastMovedToTrashOne
     case toastMovedToTrashMany, toastUndo, toastPutBackOne, toastPutBackMany, toastPutBackRenamed, toastPutBackFailed
-    case toastPutBackMissing
+    case toastPutBackMissing, removeTrashSize
     // Uzak dosyalar
     case browserName, browserSize, browserModified, browserDownload, browserUpload, browserUploadHelp
     case browserNewFolder, browserNewFolderTitle, browserNewFolderPlaceholder, browserNewFolderCreate, browserNewFile
@@ -336,9 +336,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case syncErrorDiskInterrupted, syncErrorRunning, syncRemoveTitle, syncRemoveMessage, syncRemoveButton
     case syncTrashTitle, syncTrashMessage, syncTrashButton, syncLeftoversNote, syncLeftoversTrash
     case syncLeftoversTrashTitle, syncLeftoversTrashMessage, syncNoBackups, syncUndoTitle, syncUndoMessageDownload
-    case syncUndoMessageTwoWay, syncUndoNothing, syncUndoDone, syncSummaryFormat, syncServerBackupsNotCounted
-    case syncSymlinks, syncMinSize, syncMaxSize, syncSizeNoLimit, syncErrorSizeRange, syncExcludedNote
-    case notifySyncedTitle, notifySyncReminderTitle, notifySyncReminderOne, notifySyncReminderNever
+    case syncUndoMessageTwoWay, syncUndoNothing, syncUndoDone, syncUndoPutBackTitle, syncUndoPutBackMessage
+    case syncUndoPutBackButton, syncUndoPutBackDone, syncUndoPutBackFailed, syncSummaryFormat
+    case syncServerBackupsNotCounted, syncSymlinks, syncMinSize, syncMaxSize, syncSizeNoLimit, syncErrorSizeRange
+    case syncExcludedNote, notifySyncedTitle, notifySyncReminderTitle, notifySyncReminderOne, notifySyncReminderNever
     case notifySyncReminderMany, menuBarSyncOverdueOne, menuBarSyncOverdueMany, toastNoticeSyncPairGone
     // Tarayıcı: geçmiş
     case menuGo, browserBack, browserForward

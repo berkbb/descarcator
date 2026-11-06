@@ -22,23 +22,34 @@ public struct SyncRunUndo: Codable, Equatable, Sendable {
     public var files: [String]
     /// Çalışmanın oluşturduğu klasörler, yerel klasöre göre.
     public var folders: [String]
+    /// Madde 488: çalışmanın Mac'teki tarihli yedeğinin adı (`FolderSync.stamp`), yedekte dosya varsa. Geri almadan sonra
+    /// çalışmanın değiştirdiği ya da kaldırdığı dosyaların geri yüklenmesi sunulur. Eski kayıtlarda nil.
+    public var backup: String?
 
     /// Kaydedilen en çok öğe; fazlası varsa geri alma sunulmaz (yarım bir geri alma yanıltıcı olurdu; Copiator'la aynı).
     public static let maxItems = 5_000
     /// Tarih payı: `sync-pairs.json`'daki tarihler saniyeye yuvarlanır, bazı dosya sistemleri de saniyeyi yuvarlar.
     public static let tolerance: TimeInterval = 2
 
-    public init(start: Date, end: Date, files: [String], folders: [String] = []) {
+    public init(start: Date, end: Date, files: [String], folders: [String] = [], backup: String? = nil) {
         self.start = start
         self.end = end
         self.files = files
         self.folders = folders
+        self.backup = backup
+    }
+
+    /// Çalışmanın aralığı, payıyla.
+    public func window(tolerance: TimeInterval = SyncRunUndo.tolerance) -> ClosedRange<Date> {
+        start.addingTimeInterval(-tolerance)...end.addingTimeInterval(tolerance)
     }
 
     /// Çalışmadan önceki ve sonraki hâlden: önce olmayan yollar. Adı ya da yeri değişen dosya (aynı inode, boyut ve
     /// zaman; ör. iki yönlüde çakışan yerel dosyanın yeni adı) ve işaret dosyası sayılmaz. Hiçbir şey eklenmediyse ya da
-    /// `maxItems` aşıldıysa nil.
-    public static func capture(before: LocalFolderSnapshot, after: LocalFolderSnapshot, start: Date, end: Date) -> SyncRunUndo? {
+    /// `maxItems` aşıldıysa nil. - Parameter backup: Dosya içeren yedeğin adı (madde 488): çalışma hiçbir şey eklemediyse
+    /// de yedeğin geri yüklenmesi sunulur.
+    public static func capture(before: LocalFolderSnapshot, after: LocalFolderSnapshot, start: Date, end: Date,
+                               backup: String? = nil) -> SyncRunUndo? {
         let known = Set(before.files.values.map { "\($0.inode):\($0.size):\($0.modified)" })
         let files = after.files.compactMap { path, stamp -> String? in
             guard before.files[path] == nil, !known.contains("\(stamp.inode):\(stamp.size):\(stamp.modified)"),
@@ -46,8 +57,8 @@ public struct SyncRunUndo: Codable, Equatable, Sendable {
             return path
         }.sorted()
         let folders = after.folders.subtracting(before.folders).sorted()
-        guard !files.isEmpty || !folders.isEmpty, files.count + folders.count <= maxItems else { return nil }
-        return SyncRunUndo(start: start, end: end, files: files, folders: folders)
+        guard !files.isEmpty || !folders.isEmpty || backup != nil, files.count + folders.count <= maxItems else { return nil }
+        return SyncRunUndo(start: start, end: end, files: files, folders: folders, backup: backup)
     }
 
     /// Şimdi Çöp Sepeti'ne taşınacak öğeler (onaydan önce sayısı gösterilir).

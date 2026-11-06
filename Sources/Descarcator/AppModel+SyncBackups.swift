@@ -46,6 +46,9 @@ struct BackupRestore: Equatable {
     let source: URL
     let folder: URL
     let name: String
+    /// Hedef çiftin eşitlenen klasöründe (madde 494): geri yüklenen dosya geri yükleme anının tarihini alır, sonraki
+    /// çalışma onu yeniden değiştirmez ve gönderir (`SyncBackupRestore.markRestored`).
+    var inSyncFolder = false
 }
 
 /// Madde 104: bir çiftin Mac'teki tarihli yedeklerine göz atma, arama, bir dosyanın sürümleri, geri yükleme ve iki yedeğin
@@ -122,7 +125,10 @@ extension AppModel {
             let parent = (version.relativePath as NSString).deletingLastPathComponent
             target = parent.isEmpty ? pair.localURL : pair.localURL.appendingPathComponent(parent, isDirectory: true)
         }
-        let restore = BackupRestore(source: version.url, folder: target, name: version.name)
+        let root = MountPaths.canonicalRoot(pair.localURL)
+        let resolvedTarget = MountPaths.canonicalRoot(target)
+        let restore = BackupRestore(source: version.url, folder: target, name: version.name,
+                                    inSyncFolder: resolvedTarget == root || resolvedTarget.hasPrefix(root + "/"))
         guard Self.localItemExists(target.appendingPathComponent(version.name)) else {
             Task { await restoreSyncBackup(restore, choice: .keepBoth) }
             return
@@ -137,6 +143,8 @@ extension AppModel {
     /// bir adın üzerine hiçbir zaman yazmaz.
     func restoreSyncBackup(_ restore: BackupRestore, choice: SameNameChoice) async {
         let target: URL
+        // Yerine koymanın Çöp Sepeti'ne taşıdığı öğe (madde 454, 494): balonun Geri Al düğmesi onu "ad 2" olarak geri koyar.
+        var replaced: [TrashedItem] = []
         switch choice {
         case .skip:
             return
@@ -144,7 +152,7 @@ extension AppModel {
             target = restore.folder.appendingPathComponent(restore.name)
             if Self.localItemExists(target) {
                 do {
-                    try moveToTrash(target)
+                    replaced = try trashRecording(target)
                 } catch {
                     alert = AlertItem(error: error, settings: settings)
                     return
@@ -154,11 +162,13 @@ extension AppModel {
             target = UniqueName.available(for: restore.name, in: restore.folder)
         }
         let source = restore.source
+        let marks = restore.inSyncFolder
         let failure = await CancelFlag.run { _ -> String? in
             do {
                 try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 // `copyItem` hedef ad varsa hata verir: arada konan bir öğenin üzerine de yazılmaz.
                 try FileManager.default.copyItem(at: source, to: target)
+                if marks { SyncBackupRestore.markRestored(target) }
                 return nil
             } catch {
                 return error.localizedDescription
@@ -170,7 +180,7 @@ extension AppModel {
         }
         appLog.info(.transfer, "Sync backups: a version was restored")
         showToast(settings.t(.versionsRestored, OpenSafety.visibleName(target.lastPathComponent)), systemImage: "clock.arrow.circlepath",
-                  reveal: target)
+                  reveal: target, putBack: replaced)
     }
 
     /// "Şuraya Geri Yükle…": klasör seçilir, sonra aynı akış.
