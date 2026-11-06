@@ -77,6 +77,8 @@ struct SameNameRequest: Identifiable {
     var serverNames: [String: String] = [:]
     /// Yüklemede sunucudaki adlar büyük küçük harf ayrımsız karşılaştırıldı (madde 136): seçim de aynı kuralla uygulanır.
     var ignoresCase = true
+    /// Madde 103: Yükle… penceresinde bu yükleme için seçilen sembolik bağ seçeneği (klasörlere uygulanır); nil: ayar.
+    var symlinks: SymlinkMode?
     /// Madde 104: geri yüklenen yedek sürümü.
     var restore: BackupRestore?
 }
@@ -159,7 +161,7 @@ extension AppModel {
                            openWhenDone: request.openWhenDone, session: asking)
         case .upload:
             startUploads(request.items, to: request.remote, folder: request.folder, existing: request.existing, choices: choices,
-                         ignoringCase: request.ignoresCase, session: asking)
+                         ignoringCase: request.ignoresCase, symlinks: request.symlinks, session: asking)
         }
     }
 
@@ -276,9 +278,12 @@ extension AppModel {
     /// Her tarayıcı penceresi kendi klasörüne yükler ve sorusunu kendisi gösterir (madde 37).
     /// - Parameter target: Açık klasörden başka bir klasör ve onun listesi (madde 131: yol çubuğuna bırakılanlar); nil:
     ///   tarayıcının açık klasörü.
+    /// - Parameter symlinks: Madde 103: Yükle… penceresinde bu yükleme için seçilen sembolik bağ seçeneği (klasörlere);
+    ///   nil: Ayarlar'daki seçenek.
     /// - Returns: Sunucuya sorulan adların görevi (madde 148); başka uygulamalardan gelen yüklemeler (madde 97) onu bekler.
     @discardableResult
-    func requestUpload(_ urls: [URL], in session: BrowserSession? = nil, into target: RemoteBrowserState? = nil) -> Task<Void, Never>? {
+    func requestUpload(_ urls: [URL], in session: BrowserSession? = nil, into target: RemoteBrowserState? = nil,
+                       symlinks: SymlinkMode? = nil) -> Task<Void, Never>? {
         let session = session ?? mainBrowser
         guard let state = target ?? session.browser else { return nil }
         let items = urls.filter(\.isFileURL)
@@ -288,12 +293,13 @@ extension AppModel {
         guard isSandboxed(.rclone), items.contains(where: { PersonalDataLinks.needsIdentityCheck(atPath: $0.path) }) else {
             let protected = isSandboxed(.rclone)
                 ? Self.protectedUploads(items, links: personalDataLinks(), home: sandboxHome, sandbox: activeSandboxes[.rclone]) : []
-            return continueUpload(items, protected: protected, into: state, in: session)
+            return continueUpload(items, protected: protected, into: state, in: session, symlinks: symlinks)
         }
         return Task {
             let protected = await protectedUploads(items)
             // Hedef seçildiği klasördür; pencere bu arada kapandıysa söylenecekler ana pencerede söylenir.
-            await continueUpload(items, protected: protected, into: state, in: session.isClosed ? mainBrowser : session)?.value
+            await continueUpload(items, protected: protected, into: state, in: session.isClosed ? mainBrowser : session,
+                                 symlinks: symlinks)?.value
         }
     }
 
@@ -301,7 +307,7 @@ extension AppModel {
     /// - Returns: Sunucuya sorulan adların görevi (madde 148); yoksa nil.
     @discardableResult
     private func continueUpload(_ checked: [URL], protected: [(item: URL, folder: String)], into state: RemoteBrowserState,
-                                in session: BrowserSession) -> Task<Void, Never>? {
+                                in session: BrowserSession, symlinks: SymlinkMode?) -> Task<Void, Never>? {
         var items = checked
         if let first = protected.first {
             items.removeAll { item in protected.contains { $0.item == item } }
@@ -314,14 +320,20 @@ extension AppModel {
         // Madde 148: ayrımlı denen sunucuda adı sunucudakinden yalnızca harfleriyle ayrılan öğeler önce sunucuya sorulur.
         let probes = ignoresCase ? [] : Self.caseVariantNames(items.map(\.lastPathComponent), in: state.entries)
         guard !probes.isEmpty else {
-            askOrUpload(items, into: state, ignoringCase: ignoresCase, in: session)
+            askOrUpload(items, into: state, ignoringCase: ignoresCase, in: session, symlinks: symlinks)
             return nil
         }
         return Task {
             let ignoresCase = await uploadNamesIgnoreCase(on: state.remote, folder: state.path, probing: probes)
             // Pencere bu arada kapandıysa soru ana pencerede sorulur (yükleme kaybolmaz).
-            askOrUpload(items, into: state, ignoringCase: ignoresCase, in: session.isClosed ? mainBrowser : session)
+            askOrUpload(items, into: state, ignoringCase: ignoresCase, in: session.isClosed ? mainBrowser : session, symlinks: symlinks)
         }
+    }
+
+    /// Madde 103: bağları izleyen (`copy_links`) aktarımın yerel kökü: izlenen klasör yüklemesi ya da Mac'ten sunucuya çift.
+    static func followedRoot(of spec: RcloneSpec, direction: TransferDirection) -> String? {
+        if let run = spec.sync { return run.mode == .upload && run.symlinks == .follow ? run.localPath : nil }
+        return direction == .upload && spec.isDirectory && spec.symlinks == .follow ? spec.srcFs : nil
     }
 
     /// Adı sunucudaki bir öğeden yalnızca büyük küçük harfle ayrılan, tam adı listede olmayan adlar (madde 148).
@@ -333,7 +345,8 @@ extension AppModel {
     }
 
     /// Sunucudaki adlarla çakışan öğeleri sorar, çakışma yoksa yüklemeyi başlatır.
-    private func askOrUpload(_ items: [URL], into state: RemoteBrowserState, ignoringCase ignoresCase: Bool, in session: BrowserSession) {
+    private func askOrUpload(_ items: [URL], into state: RemoteBrowserState, ignoringCase ignoresCase: Bool, in session: BrowserSession,
+                             symlinks: SymlinkMode?) {
         let server = RemoteNameIndex(state.entries, ignoringCase: ignoresCase)
         // Sayfa yalnızca gerçekten sunucudakiyle karşılaşacak öğeleri sorar (madde 86): bu yüklemede aynı adı taşıyan sonraki
         // öğeler ve bitmemiş bir yüklemenin adını taşıyanlar her seçimde yeni ad alır (`startUploads`), sorulmaz.
@@ -344,7 +357,7 @@ extension AppModel {
         }
         guard !conflicting.isEmpty else {
             startUploads(items, to: state.remote, folder: state.path, existing: state.entries, choices: SameNameChoices(all: .keepBoth),
-                         ignoringCase: ignoresCase, session: session)
+                         ignoringCase: ignoresCase, symlinks: symlinks, session: session)
             return
         }
         var serverNames: [String: String] = [:]
@@ -357,7 +370,8 @@ extension AppModel {
         session.sameNameRequest = SameNameRequest(
             direction: .upload, remote: state.remote, items: items, folder: state.path, existing: state.entries,
             conflicts: conflicting.map(\.lastPathComponent), foldersConflict: !folders.isEmpty,
-            folderConflicts: Set(folders.map(\.lastPathComponent)), serverNames: serverNames, ignoresCase: ignoresCase)
+            folderConflicts: Set(folders.map(\.lastPathComponent)), serverNames: serverNames, ignoresCase: ignoresCase,
+            symlinks: symlinks)
     }
 
     /// Bitmemiş (sırada, yüklenen, duraklatılan, diski bekleyen ya da hata veren) yüklemelerin bu uzak klasörde hedeflediği
@@ -381,7 +395,7 @@ extension AppModel {
     ///   adı yalnızca harfleriyle ayrılarak karşılanırsa yerine koyma ve sürdürme sunucudaki adı hedefler: rclone var olan
     ///   öğeyi her arka uçta tam adıyla bulur, önceki sürümü saklar ve ad sunucudaki gibi kalır.
     private func startUploads(_ items: [URL], to remote: RemoteConnection, folder: String, existing: [RemoteEntry], choices: SameNameChoices,
-                              ignoringCase: Bool, session: BrowserSession?) {
+                              ignoringCase: Bool, symlinks: SymlinkMode? = nil, session: BrowserSession?) {
         let server = RemoteNameIndex(existing, ignoringCase: ignoringCase)
         // Yeni ad ne sunucudaki adları ne bu yüklemedeki öğelerin kendi adlarını kullanır (büyük küçük harf ayrımsız).
         var taken = server.names.union(items.map(\.lastPathComponent))
@@ -436,6 +450,8 @@ extension AppModel {
             }
             taken.insert(target)
             targeted.insert(UniqueName.caseFolded(target))
+            // Madde 103: pencerede seçilen sembolik bağ seçeneği bu klasör yüklemesine yazılır (ilk başlatma ayarı okumaz).
+            if isDirectory, let symlinks { spec.symlinks = symlinks }
             var record = TransferRecord(
                 id: TransferID(engine: .rclone, native: UUID().uuidString), name: spec.dstRemote ?? RemotePath.lastComponent(spec.dstFs),
                 status: .queued, direction: .upload, source: item.path, directory: item.deletingLastPathComponent().path,
@@ -468,6 +484,30 @@ extension AppModel {
             showToast(settings.t(.toastSkipped, skipped), systemImage: "forward", in: session)
         }
         if added > 0 { Task { await refresh() } }
+    }
+}
+
+/// Madde 103: Yükle… penceresinin sembolik bağ seçeneği (bu yüklemenin klasörlerine; Ayarlar'daki seçenekle başlar).
+enum UploadPanel {
+    /// Pencerenin ek görünümü: etiket ve seçenekler (sırası `SymlinkMode.allCases`).
+    static func symlinkOption(_ settings: AppSettings) -> (view: NSView, popUp: NSPopUpButton) {
+        let popUp = NSPopUpButton(frame: .zero, pullsDown: false)
+        popUp.addItems(withTitles: SymlinkMode.allCases.map { settings.t($0.titleKey) })
+        popUp.selectItem(at: SymlinkMode.allCases.firstIndex(of: settings.uploadSymlinks) ?? 0)
+        popUp.setAccessibilityIdentifier("descarcator.upload.symlinks")
+        let label = NSTextField(labelWithString: settings.t(.settingsUploadSymlinks))
+        popUp.setAccessibilityTitle(label.stringValue)
+        let stack = NSStackView(views: [label, popUp])
+        stack.orientation = .horizontal
+        stack.spacing = 8
+        stack.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
+        return (stack, popUp)
+    }
+
+    /// Seçilen seçenek (geçersiz seçimde Ayarlar'daki).
+    static func chosen(_ popUp: NSPopUpButton, settings: AppSettings) -> SymlinkMode {
+        let index = popUp.indexOfSelectedItem
+        return SymlinkMode.allCases.indices.contains(index) ? SymlinkMode.allCases[index] : settings.uploadSymlinks
     }
 }
 

@@ -295,3 +295,79 @@ extension AppModelTests {
         #expect(model.syncPair(id)?.lastSummary == SyncSummary(copied: 1, backedUp: 1))
     }
 }
+
+/// Madde 113 ve 103 (2026-11-06'nın kalanları): iki yönlü çakışma kuralı ve Yükle… penceresinin sembolik bağ seçeneği,
+/// gerçek rclone ve yerel bir `alias` sunucusuyla.
+extension AppModelTests {
+    /// Kural seçilince çakışmanın kaybedeni kendi tarafının yedeklerine taşınır, kazanan iki tarafta kalır; çakışma adlı
+    /// dosya oluşmaz ve hiçbir sürüm kaybolmaz.
+    @Test func twoWayConflictPolicyMovesTheLoserToTheBackups() async throws {
+        let fixture = try await Self.shortFixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let server = try await Self.localServer(fixture, files: [:])
+        let site = server.appendingPathComponent("site", isDirectory: true)
+        let local = fixture.root.appendingPathComponent("Yerel", isDirectory: true)
+        let old = Date(timeIntervalSinceNow: -7_200)
+        for name in ["a.txt", "b.txt", "c.txt"] {
+            try Self.write("ortak " + name, to: local.appendingPathComponent(name), modified: old)
+            try Self.write("ortak " + name, to: site.appendingPathComponent(name), modified: old)
+        }
+        model.beginSyncPair(remote: "yerel", path: "site")
+        model.updateSyncDraft {
+            $0.localPath = local.path
+            $0.mode = .twoWay
+            $0.conflictPolicy = .newer
+        }
+        _ = try #require(await Self.compare(model))
+        model.saveSyncDraft(runNow: true)
+        let id = try #require(model.syncPairs.first?.id)
+        #expect(await waitUntil(model, timeout: 60) { Self.syncRun(model)?.status.isFinished == true })
+        #expect(Self.syncRun(model)?.status == .completed && model.syncPair(id)?.conflictPolicy == .newer)
+
+        try Self.write("Mac'te eski", to: local.appendingPathComponent("a.txt"), modified: Date(timeIntervalSinceNow: -60))
+        try Self.write("sunucuda yeni", to: site.appendingPathComponent("a.txt"), modified: Date(timeIntervalSinceNow: 60))
+        let run = try #require(await Self.runSync(model, id))
+        #expect(run.status == .completed, "\(run.errorMessage ?? "")")
+        #expect(run.rclone?.sync?.conflictPolicy == .newer)
+        for root in [local, site] {
+            #expect(Self.text(root.appendingPathComponent("a.txt")) == "sunucuda yeni")
+            #expect(!Self.files(root).contains { $0.contains("conflict") }, "\(Self.files(root))")
+        }
+        let backups = Self.files(model.syncBackups(id))
+        #expect(backups.count == 1 && backups.first?.hasSuffix("/a.txt") == true, "\(backups)")
+        #expect(Self.text(model.syncBackups(id).appendingPathComponent(try #require(backups.first))) == "Mac'te eski")
+        #expect(run.syncSummary?.conflicts == 1 && run.syncSummary?.backedUp == 1, "\(String(describing: run.syncSummary))")
+    }
+
+    /// Yükle… penceresinde seçilen seçenek bu yüklemeye yazılır (Ayarlar'dakinin yerine); izlemede bağ döngüsü varsa yükleme
+    /// başlamaz ve sunucuya hiçbir şey yazılmaz (rclone döngüyü fark etmez, ölçüldü).
+    @Test func uploadWindowChoosesSymlinksAndFollowStopsAtALoop() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let server = try await Self.localServer(fixture, files: ["hedef/.keep": ""])
+        #expect(await Self.browse(model, "yerel", path: "hedef") { model.mainBrowser.browser?.entries.map(\.name) == [".keep"] })
+        let loop = fixture.root.appendingPathComponent("Dongu", isDirectory: true)
+        try Self.write("a", to: loop.appendingPathComponent("alt/a.txt"))
+        try FileManager.default.createSymbolicLink(atPath: loop.appendingPathComponent("alt/yukari").path, withDestinationPath: "..")
+        let plain = fixture.root.appendingPathComponent("Duz", isDirectory: true)
+        try Self.write("b", to: plain.appendingPathComponent("b.txt"))
+        try FileManager.default.createSymbolicLink(atPath: plain.appendingPathComponent("bag.txt").path, withDestinationPath: "b.txt")
+        #expect(fixture.settings.uploadSymlinks == .skip)
+
+        model.requestUpload([loop], symlinks: .follow)
+        #expect(await waitUntil(model, timeout: 30) { model.records.values.contains { $0.name == "Dongu" && $0.status == .failed } })
+        let failed = try #require(model.records.values.first { $0.name == "Dongu" })
+        #expect(failed.rclone?.symlinks == .follow && failed.rclone?.jobID == nil)
+        #expect(failed.errorMessage == fixture.settings.t(.symlinkLoopError, "alt/yukari"))
+        #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent("hedef/Dongu").path), "sunucuya bir şey yazılmadı")
+
+        model.requestUpload([plain], symlinks: .links)
+        #expect(await waitUntil(model, timeout: 60) { model.records.values.contains { $0.name == "Duz" && $0.status == .completed } })
+        #expect(model.records.values.first { $0.name == "Duz" }?.rclone?.symlinks == .links)
+        #expect(Self.files(server.appendingPathComponent("hedef/Duz")) == ["b.txt", "bag.txt.rclonelink"])
+    }
+}

@@ -26,6 +26,7 @@ struct SyncPairRequest: Identifiable {
         guard case .done = plan, let compared = comparedDraft else { return false }
         return compared.localPath == draft.localPath && compared.remote == draft.remote && compared.remotePath == draft.remotePath
             && compared.mode == draft.mode && compared.maxDeletePercent == draft.maxDeletePercent && compared.sameSelection(as: draft)
+            && compared.conflictPolicy == draft.conflictPolicy
     }
 }
 
@@ -177,7 +178,8 @@ extension AppModel {
             pair.confirmed = false
             // Madde 420: benzer adlar klasöre aittir; yeni klasör yeniden denetlenir.
             if old.localPath != pair.localPath { pair.portableNames = false }
-        } else if let old = syncPair(pair.id), !old.sameSelection(as: pair) {
+        } else if let old = syncPair(pair.id), !old.sameSelection(as: pair) || old.conflictPolicy != pair.conflictPolicy {
+            // Madde 113: çakışma kuralı taban çizgisini değiştirmez ama ne olacağını değiştirir: önce karşılaştırılır.
             pair.confirmed = false
         }
         if runNow {

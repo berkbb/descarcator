@@ -1030,6 +1030,7 @@
 "symlinkLinks" = "Transferă drept legături";
 "symlinkFollow" = "Urmează (copiază ținta)";
 "skippedSymlinks" = "Legături simbolice omise: %ld";
+"symlinkLoopError" = "Legăturile nu au fost urmate: „%@” indică unul dintre propriile dosare (o buclă fără sfârșit). Omiteți legăturile sau transferați-le drept legături.";
 "sidebarSync" = "Sincronizare dosare";
 "syncNew" = "Sincronizează dosarul…";
 "syncNow" = "Sincronizează acum";
@@ -1127,6 +1128,11 @@
 "syncSizeNoLimit" = "Fără limită";
 "syncErrorSizeRange" = "Dimensiunea celui mai mic fișier nu poate depăși pe cea a celui mai mare.";
 "syncExcludedNote" = "Omise de lista din Configurări: %@";
+"syncConflicts" = "Conflicte";
+"syncConflictKeepBoth" = "Păstrează-le pe amândouă";
+"syncConflictNewer" = "Câștigă cel mai nou (celălalt în copii de rezervă)";
+"syncConflictMac" = "Câștigă Mac-ul (copia de pe server în copii de rezervă)";
+"syncConflictServer" = "Câștigă serverul (copia de pe Mac în copii de rezervă)";
 "notifySyncedTitle" = "Sincronizare încheiată";
 "notifySyncReminderTitle" = "Sincronizarea dosarului a întârziat";
 "notifySyncReminderOne" = "„%1$@” nu s-a sincronizat cu succes de %2$ld zile.";

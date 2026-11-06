@@ -1030,6 +1030,7 @@
 "symlinkLinks" = "Transfer as links";
 "symlinkFollow" = "Follow (copy what they point to)";
 "skippedSymlinks" = "Symbolic links skipped: %ld";
+"symlinkLoopError" = "Links were not followed: “%@” points to one of its own folders (an endless loop). Skip the links or transfer them as links.";
 "sidebarSync" = "Folder Sync";
 "syncNew" = "Sync Folder…";
 "syncNow" = "Sync Now";
@@ -1127,6 +1128,11 @@
 "syncSizeNoLimit" = "No limit";
 "syncErrorSizeRange" = "The smallest file size cannot be larger than the largest.";
 "syncExcludedNote" = "Skipped by the list in Settings: %@";
+"syncConflicts" = "Conflicts";
+"syncConflictKeepBoth" = "Keep both";
+"syncConflictNewer" = "Newer wins (the other to backups)";
+"syncConflictMac" = "Mac wins (server copy to backups)";
+"syncConflictServer" = "Server wins (Mac copy to backups)";
 "notifySyncedTitle" = "Sync finished";
 "notifySyncReminderTitle" = "Folder sync is overdue";
 "notifySyncReminderOne" = "“%1$@” has not synced successfully for %2$ld days.";

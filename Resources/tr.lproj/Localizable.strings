@@ -1030,6 +1030,7 @@
 "symlinkLinks" = "Bağ olarak aktar";
 "symlinkFollow" = "İzle (gösterdiği öğeyi kopyala)";
 "skippedSymlinks" = "Atlanan sembolik bağ: %ld";
+"symlinkLoopError" = "Bağlar izlenmedi: “%@” kendi klasörlerinden birini gösteriyor (sonu gelmeyen bir döngü). Bağları atlayın ya da bağ olarak aktarın.";
 "sidebarSync" = "Klasör Eşitleme";
 "syncNew" = "Klasörü Eşitle…";
 "syncNow" = "Şimdi Eşitle";
@@ -1127,6 +1128,11 @@
 "syncSizeNoLimit" = "Sınır yok";
 "syncErrorSizeRange" = "En küçük dosya boyutu en büyükten büyük olamaz.";
 "syncExcludedNote" = "Ayarlardaki listeyle atlananlar: %@";
+"syncConflicts" = "Çakışmalar";
+"syncConflictKeepBoth" = "İkisini de sakla";
+"syncConflictNewer" = "Yeni olan kazanır (öbürü yedeğe)";
+"syncConflictMac" = "Mac kazanır (sunucudaki yedeğe)";
+"syncConflictServer" = "Sunucu kazanır (Mac'teki yedeğe)";
 "notifySyncedTitle" = "Eşitleme bitti";
 "notifySyncReminderTitle" = "Eşitleme gecikti";
 "notifySyncReminderOne" = "“%1$@” %2$ld gündür başarıyla eşitlenmedi.";

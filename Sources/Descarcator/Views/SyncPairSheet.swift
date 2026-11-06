@@ -188,6 +188,22 @@ struct SyncPairSheet: View {
                     .accessibilityIdentifier("descarcator.sync.symlinks")
                 }
             }
+            // Madde 113: iki yönlü çakışmalar (kural seçilirse kaybeden kendi tarafının yedeklerine taşınır).
+            if draft.mode == .twoWay {
+                GridRow {
+                    label(.syncConflicts)
+                    Picker(settings.t(.syncConflicts), selection: Binding(get: { draft.conflictPolicy },
+                                                                          set: { policy in model.updateSyncDraft { $0.conflictPolicy = policy } })) {
+                        ForEach(ConflictPolicy.allCases) { policy in
+                            Text(settings.t(policy.titleKey)).tag(policy)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityIdentifier("descarcator.sync.conflicts")
+                }
+            }
         }
         .font(.callout)
     }
@@ -466,6 +482,17 @@ struct SyncPairRow: View {
             Divider()
             Button(settings.t(.syncRemove), systemImage: "minus.circle", role: .destructive) { model.requestRemoveSyncPair(pair.id) }
                 .disabled(running)
+        }
+    }
+}
+
+extension ConflictPolicy {
+    var titleKey: LKey {
+        switch self {
+        case .keepBoth: .syncConflictKeepBoth
+        case .newer: .syncConflictNewer
+        case .mac: .syncConflictMac
+        case .server: .syncConflictServer
         }
     }
 }

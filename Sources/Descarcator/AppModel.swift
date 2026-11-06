@@ -1954,6 +1954,19 @@ final class AppModel {
                     }
                     if records[record.id] != nil { records[record.id]?.rclone?.sync?.portableNames = spec.sync?.portableNames }
                 }
+                // Madde 103: izlenen bağlar arasında döngü varsa (rclone onu fark etmez, ölçüldü) aktarım başlamaz.
+                if let root = Self.followedRoot(of: spec, direction: record.direction) {
+                    let patterns = settings.activeTransferExclusions
+                    if let loop = await Task.detached(priority: .utility, operation: { SymlinkMode.loop(under: root, excluding: patterns) }).value {
+                        let message = settings.t(.symlinkLoopError, OpenSafety.visibleName(loop))
+                        records[record.id]?.status = .failed
+                        records[record.id]?.errorMessage = message
+                        if let run = spec.sync { updatePair(run.pairID) { $0.lastError = message } }
+                        recordsDirty = true
+                        appLog.info(.transfer, "Follow refused: a symbolic link loops back to one of its folders")
+                        continue
+                    }
+                }
                 let job = try await spec.start(with: client, exclusions: settings.activeTransferExclusions,
                                                protectedRules: check?.excludeRules ?? [])
                 guard records[record.id] != nil else {
@@ -3452,8 +3465,12 @@ final class AppModel {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
         panel.prompt = settings.t(.browserUpload)
+        // Madde 103: klasörlerdeki sembolik bağlar bu yükleme için seçilir (Ayarlar'daki seçenekle başlar).
+        let option = UploadPanel.symlinkOption(settings)
+        panel.accessoryView = option.view
+        panel.isAccessoryViewDisclosed = true
         guard panel.runModal() == .OK else { return }
-        requestUpload(panel.urls, in: session)
+        requestUpload(panel.urls, in: session, symlinks: UploadPanel.chosen(option.popUp, settings: settings))
     }
 
     func makeFolder(named name: String, in session: BrowserSession? = nil) {

@@ -319,7 +319,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsSkippedFiles, settingsSkipEnabled, settingsSkipNote, settingsSkipInvalid, settingsSkipReset
     case settingsSkipPresets, settingsSkipPresetAdd, settingsSkipPresetAdded, excludePresetDeveloper
     case excludePresetVersionControl, excludePresetCaches, excludePresetMacOS, settingsUploadSymlinks
-    case settingsSymlinksNote, symlinkSkip, symlinkLinks, symlinkFollow, skippedSymlinks
+    case settingsSymlinksNote, symlinkSkip, symlinkLinks, symlinkFollow, skippedSymlinks, symlinkLoopError
     // Klasör eşitleme
     case sidebarSync, syncNew, syncNow, syncCompare, syncEdit, syncDuplicate, syncShowLocal, syncShowBackups
     case syncTrashBackups, syncUndoLastRun, syncRemove, syncRunNameUpload, syncRunNameDownload, syncRunNameTwoWay
@@ -339,7 +339,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case syncUndoMessageTwoWay, syncUndoNothing, syncUndoDone, syncUndoPutBackTitle, syncUndoPutBackMessage
     case syncUndoPutBackButton, syncUndoPutBackDone, syncUndoPutBackFailed, syncSummaryFormat
     case syncServerBackupsNotCounted, syncSymlinks, syncMinSize, syncMaxSize, syncSizeNoLimit, syncErrorSizeRange
-    case syncExcludedNote, notifySyncedTitle, notifySyncReminderTitle, notifySyncReminderOne, notifySyncReminderNever
+    case syncExcludedNote, syncConflicts, syncConflictKeepBoth, syncConflictNewer, syncConflictMac, syncConflictServer
+    case notifySyncedTitle, notifySyncReminderTitle, notifySyncReminderOne, notifySyncReminderNever
     case notifySyncReminderMany, menuBarSyncOverdueOne, menuBarSyncOverdueMany, toastNoticeSyncPairGone
     // Tarayıcı: geçmiş
     case menuGo, browserBack, browserForward

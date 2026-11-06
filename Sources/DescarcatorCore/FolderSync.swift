@@ -18,6 +18,42 @@ import Foundation
 // rclone v1.75.2'nin `sync/bisync` rc çağrısı `maxDelete`'i yüzde olarak alır ve verilmezse 0 sayar (her silme durdurur):
 // değer her zaman gönderilir. `force`, `filtersFile`, `checkSync`, `noCleanup` ve `createEmptySrcDirs` gönderilmez.
 
+/// Madde 113: iki yönlü çiftte iki tarafta da değişen dosya. rclone v1.75.2'de ölçüldü (2026-11-06, `alias` uzakları):
+/// `conflictLoser num` kaybedeni `.conflict1` adıyla iki tarafa da kopyalar; `conflictLoser delete` `backupDir1`/`backupDir2`
+/// varken kaybedeni kendi tarafının yedek klasörüne taşır ve kazananı iki tarafa da koyar (hiçbir şey kalıcı olarak
+/// silinmez); kazanan yoksa (`newer` ile zamanlar eşit) iki sürüm de yeniden adlandırılarak kalır. Kural bu yüzden
+/// kaybedeni yedeklerde tutar; varsayılan ikisini de saklamaktır.
+public enum ConflictPolicy: String, Codable, CaseIterable, Identifiable, Sendable {
+    /// İki sürüm de çakışma adıyla kalır (`conflictResolve none`, `conflictLoser num`).
+    case keepBoth
+    /// Değiştirilme zamanı yeni olan kazanır (`newer`).
+    case newer
+    /// Mac'teki sürüm kazanır (`path1`).
+    case mac
+    /// Sunucudaki sürüm kazanır (`path2`).
+    case server
+
+    public var id: String { rawValue }
+
+    /// Bilinmeyen değer (daha yeni bir sürümün kaydı) ikisini de saklamak sayılır.
+    public init(from decoder: Decoder) throws {
+        self = ConflictPolicy(rawValue: (try? decoder.singleValueContainer().decode(String.self)) ?? "") ?? .keepBoth
+    }
+
+    /// rclone `conflictResolve`.
+    public var resolve: String {
+        switch self {
+        case .keepBoth: "none"
+        case .newer: "newer"
+        case .mac: "path1"
+        case .server: "path2"
+        }
+    }
+
+    /// rclone `conflictLoser`: kazanan varken kaybeden yedek klasörüne taşınır (`delete` ile `backupDir1`/`backupDir2`).
+    public var loser: String { self == .keepBoth ? "num" : "delete" }
+}
+
 /// Eşitlemenin yönü.
 public enum SyncMode: String, Codable, CaseIterable, Identifiable, Sendable {
     /// Mac → sunucu (tek yönlü, `sync/copy`).
@@ -131,6 +167,8 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     /// exFAT diskteyken ve düz ya da benzer ad taşımadığı kanıtlanınca açılır (iki yönlüde yeni bir taban çizgisiyle); açıkken
     /// her çalışmadan önce düz ad aranır. Klasör değişince kapanır.
     public var portableNames = false
+    /// Madde 113: iki yönlü çakışmalarda ne olacağı (varsayılan ve eski kayıtlarda ikisini de sakla).
+    public var conflictPolicy: ConflictPolicy = .keepBoth
 
     public init(id: UUID = UUID(), localPath: String, remote: String, remotePath: String, mode: SyncMode, intervalMinutes: Int? = nil,
                 maxDeletePercent: Int = FolderSync.defaultMaxDeletePercent, hasBaseline: Bool = false, confirmed: Bool = false,
@@ -156,7 +194,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, localPath, remote, remotePath, mode, intervalMinutes, maxDeletePercent, hasBaseline, confirmed, createdAt, lastRun
         case lastSummary, lastError, volume, runWhenDiskConnected, interruptedRuns, iCloudOnly, lastRunUndo, lastSuccess, lastReminded
-        case diskMountedAt, minSizeBytes, maxSizeBytes, symlinks, portableNames
+        case diskMountedAt, minSizeBytes, maxSizeBytes, symlinks, portableNames, conflictPolicy
     }
 
     public init(from decoder: Decoder) throws {
@@ -191,6 +229,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         maxSizeBytes = (try? container.decodeIfPresent(Int64.self, forKey: .maxSizeBytes)).flatMap { $0 > 0 ? $0 : nil }
         symlinks = (try? container.decodeIfPresent(SymlinkMode.self, forKey: .symlinks)) ?? .skip
         portableNames = (try? container.decodeIfPresent(Bool.self, forKey: .portableNames)) ?? false
+        conflictPolicy = (try? container.decodeIfPresent(ConflictPolicy.self, forKey: .conflictPolicy)) ?? .keepBoth
     }
 
     /// Madde 113: boyut sınırları tutarlı (en küçük en büyükten büyük değil).
@@ -332,6 +371,8 @@ public struct SyncRun: Codable, Equatable, Sendable {
     /// Madde 420: yerel taraf `PortableEncoding` ile (klasör, kısa bağ ve yerel yedek klasörü aynı bağlantı dizesiyle);
     /// eski kayıtlarda nil.
     public var portableNames: Bool?
+    /// Madde 113: iki yönlü çakışma kuralı; eski kayıtlarda ve ikisini de saklarken nil.
+    public var conflictPolicy: ConflictPolicy?
 
     /// FAT ve exFAT disklerinde kullanılan pay (Copiator rsync'e `--modify-window=1` verir).
     public static let fatModifyWindow = "2s"
@@ -371,6 +412,7 @@ public struct SyncRun: Codable, Equatable, Sendable {
         // suffix", ölçüldü) ve izlemek Mac'e yazarken bağların gösterdiği yerlere yazardı. Orada bağlar atlanır.
         run.symlinks = pair.mode == .upload && pair.symlinks != .skip ? pair.symlinks : nil
         run.portableNames = pair.portableNames ? true : nil
+        run.conflictPolicy = pair.mode == .twoWay && pair.conflictPolicy != .keepBoth ? pair.conflictPolicy : nil
         return run
     }
 
@@ -397,6 +439,7 @@ public struct SyncRun: Codable, Equatable, Sendable {
         let local = portable ? PortableEncoding.localFs(localPath, links: links) : links.localFs(localPath)
         let backup = portable ? PortableEncoding.localFs(localBackup) : localBackup
         let path1 = linkPath ?? localPath
+        let policy = conflictPolicy ?? .keepBoth
         switch mode {
         case .twoWay:
             var parameters: [String: JSONValue] = [
@@ -404,7 +447,8 @@ public struct SyncRun: Codable, Equatable, Sendable {
                 "backupDir1": .string(backup), "backupDir2": .string(remoteBackup),
                 "checkAccess": true, "checkFilename": .string(FolderSync.markerName),
                 "maxDelete": .number(Double(maxDeletePercent)),
-                "conflictResolve": "none", "conflictLoser": "num", "conflictSuffix": .string(FolderSync.conflictSuffix),
+                "conflictResolve": .string(policy.resolve), "conflictLoser": .string(policy.loser),
+                "conflictSuffix": .string(FolderSync.conflictSuffix),
                 "resilient": true, "recover": true, "maxLock": .string(FolderSync.maxLock),
                 "_config": .object(shared), "_filter": filter,
             ]
@@ -684,7 +728,9 @@ extension RcloneClient {
         let unlisted = run.mode != .download && !listRemoteBackups
         if run.mode != .download, listRemoteBackups, let count = try? await remoteBackupCount(of: run) { remoteBackupFiles = count }
         let backedUp = localBackupFiles + remoteBackupFiles
-        let copied = run.mode == .twoWay ? stats.transfers - 2 * conflicts : stats.transfers - stats.deletes
+        // Madde 113: kuralla çözülen çakışma tek kopyalamadır (kazanan); kaybeden yedeğe taşınır ve yedeklerde sayılır.
+        let perConflict = (run.conflictPolicy ?? .keepBoth) == .keepBoth ? 2 : 1
+        let copied = run.mode == .twoWay ? stats.transfers - perConflict * conflicts : stats.transfers - stats.deletes
         return SyncSummary(copied: max(0, copied) + (run.carriedCopies ?? 0), backedUp: backedUp, conflicts: conflicts,
                            remoteBackupsListed: unlisted ? false : nil)
     }

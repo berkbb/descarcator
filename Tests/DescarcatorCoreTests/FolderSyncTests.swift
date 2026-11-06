@@ -172,6 +172,54 @@ import Testing
         #expect(SymlinkMode.skip.localFs("/a") == "/a" && SymlinkMode.follow.localFs("srv:a") == "srv:a")
     }
 
+    /// Madde 113: çakışma kuralı bisync'e `conflictResolve` ve kaybedeni yedeğe taşıyan `conflictLoser delete` olarak gider;
+    /// varsayılan, eski kayıtlar ve bilinmeyen değer ikisini de saklar. Tek yönlü çiftte kural yoktur.
+    @Test func conflictPoliciesReachBisync() throws {
+        var pair = SyncPair(localPath: "/Users/x/Site", remote: "srv", remotePath: "site", mode: .twoWay)
+        func parameters(_ pair: SyncPair) -> [String: JSONValue] {
+            SyncRun.make(pair, backups: URL(fileURLWithPath: "/S"), links: URL(fileURLWithPath: "/R/l"), workdir: URL(fileURLWithPath: "/R/b"))
+                .call(dryRun: false, exclusions: []).parameters
+        }
+        #expect(parameters(pair)["conflictResolve"] == "none" && parameters(pair)["conflictLoser"] == "num")
+        for (policy, resolve) in [(ConflictPolicy.newer, "newer"), (.mac, "path1"), (.server, "path2")] {
+            pair.conflictPolicy = policy
+            #expect(parameters(pair)["conflictResolve"] == .string(resolve) && parameters(pair)["conflictLoser"] == "delete")
+            #expect(parameters(pair)["backupDir1"] != nil && parameters(pair)["backupDir2"] != nil, "kaybeden yedeğe taşınır")
+        }
+        pair.mode = .upload
+        #expect(SyncRun.make(pair, backups: URL(fileURLWithPath: "/S"), links: URL(fileURLWithPath: "/R/l"),
+                             workdir: URL(fileURLWithPath: "/R/b")).conflictPolicy == nil)
+        let later = try JSONDecoder().decode(SyncPair.self, from: Data(#"{"id":"\#(UUID().uuidString)","localPath":"/a","remote":"srv","conflictPolicy":"later"}"#.utf8))
+        let old = try JSONDecoder().decode(SyncPair.self, from: Data(#"{"id":"\#(UUID().uuidString)","localPath":"/a","remote":"srv"}"#.utf8))
+        #expect(later.conflictPolicy == .keepBoth && old.conflictPolicy == .keepBoth)
+        pair.conflictPolicy = .server
+        #expect(try JSONDecoder().decode(SyncPair.self, from: JSONEncoder().encode(pair)).conflictPolicy == .server)
+    }
+
+    /// Madde 103: izlemede bağ döngüsü başlamadan bulunur (rclone onu fark etmez, ölçüldü); kardeş klasöre ve dosyaya giden
+    /// bağlar, dışlanan adlar ve kırık bağlar döngü değildir.
+    @Test func symlinkLoopsAreFoundBeforeFollowing() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("loop-" + UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fm = FileManager.default
+        try fm.createDirectory(at: root.appendingPathComponent("a/b"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: root.appendingPathComponent("c"), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: root.appendingPathComponent("a/b/x.txt"))
+        try fm.createSymbolicLink(atPath: root.appendingPathComponent("a/to-c").path, withDestinationPath: "../c")
+        try fm.createSymbolicLink(atPath: root.appendingPathComponent("c/x").path, withDestinationPath: "../a/b/x.txt")
+        try fm.createSymbolicLink(atPath: root.appendingPathComponent("broken").path, withDestinationPath: "nowhere")
+        #expect(SymlinkMode.loop(under: root.path) == nil)
+        try fm.createSymbolicLink(atPath: root.appendingPathComponent("a/b/up").path, withDestinationPath: "../..")
+        #expect(SymlinkMode.loop(under: root.path) == "a/b/up")
+        #expect(SymlinkMode.loop(under: root.path, excluding: ["up"]) == nil)
+        try fm.removeItem(at: root.appendingPathComponent("a/b/up"))
+        // Kökün dışındaki bir klasör üzerinden geri dönen döngü de (a → c → kök → a).
+        try fm.createSymbolicLink(atPath: root.appendingPathComponent("c/back").path, withDestinationPath: "..")
+        #expect(["c/back", "a/to-c/back"].contains(SymlinkMode.loop(under: root.path) ?? ""))
+        #expect(SymlinkMode.loop(under: root.appendingPathComponent("a").path)?.hasPrefix("to-c/back/") == true)
+        #expect(SymlinkMode.loop(under: root.appendingPathComponent("missing").path) == nil)
+    }
+
     /// Eski ya da eksik kayıtlar varsayılanlarla okunur; bilinmeyen yön iki yönlü sayılır ve yeniden karşılaştırılmadan
     /// çalışmaz; bozuk dosya kenara alınır.
     @Test func pairsDecodeBackwardCompatibly() throws {
