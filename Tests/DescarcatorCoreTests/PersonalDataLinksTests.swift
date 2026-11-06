@@ -56,6 +56,36 @@ import Testing
         }
     }
 
+    /// Madde 473: Takvim ve Kişiler klasörleri (`Library/Calendars`, `Library/Application Support/AddressBook`) hiç
+    /// listelenmez; macOS onları kendi izinleriyle korur. Klasörlerin kendisi motorun kurallarında kalır.
+    @Test func identityWalkNeverListsCalendarsOrContacts() throws {
+        let workspace = try Workspace("PersonalDataLinks")
+        let home = try workspace.mkdir("home")
+        let event = try workspace.write("home/Library/Calendars/takvim.ics", Data("etkinlik".utf8))
+        let card = try workspace.write("home/Library/Application Support/AddressBook/kisi.vcf", Data("kişi".utf8))
+        let key = try workspace.write("home/.ssh/id_test", Data("gizli anahtar".utf8))
+        let elsewhere = try workspace.mkdir("baska")
+        for (original, name) in [(event, "takvim"), (card, "kisi"), (key, "anahtar")] {
+            try FileManager.default.linkItem(at: original, to: elsewhere.appendingPathComponent(name))
+        }
+        let listed = ListedFolders()
+        let links = PersonalDataLinks(home: home) { path in
+            listed.paths.withLock { $0.append(path) }
+            return DirectoryEntries.names(atPath: path)
+        }
+        let real = EngineSandbox.resolved(home)
+        let prompting = PersonalDataLinks.promptingFolders.map { real.appendingPathComponent($0).path }
+        #expect(links.unlisted == Set(prompting))
+        #expect(links.protectedOriginal(ofPath: elsewhere.appendingPathComponent("anahtar").path) == real.appendingPathComponent(".ssh").path)
+        #expect(links.protectedOriginal(ofPath: elsewhere.appendingPathComponent("takvim").path) == nil)
+        #expect(links.protectedOriginal(ofPath: elsewhere.appendingPathComponent("kisi").path) == nil)
+        let paths = listed.paths.withLock { $0 }
+        #expect(!paths.contains { path in prompting.contains { path == $0 || path.hasPrefix($0 + "/") } }, "\(paths)")
+        for folder in PersonalDataLinks.promptingFolders {
+            #expect(EngineSandbox.personalDataFolders(home: home).contains(home.appendingPathComponent(folder).path))
+        }
+    }
+
     /// Tek adlı dosyalar ve klasörler taramaya yol açmaz; çok adlı sıradan dosya açar (bağlantı izlenmez).
     @Test func onlyMultiLinkRegularFilesNeedTheWalk() throws {
         let workspace = try Workspace("PersonalDataLinks")

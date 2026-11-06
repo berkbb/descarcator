@@ -35,6 +35,12 @@ public final class PersonalDataLinks: Sendable {
     /// açıkta kalan yalnızca bir kabın içindeki dosyanın başka bir yerdeki ikinci adıdır, onu da ancak macOS'un o kaba
     /// zaten izin verdiği bir süreç yapabilir.
     public static let appContainerFolders = ["Library/Containers", "Library/Group Containers"]
+    /// Hiç listelenmeyen yerler (gerçek yollar; madde 473): Takvim ve Kişiler verileri. macOS bu klasörlerin kendisini
+    /// Takvimler ve Kişiler izniyle korur; içlerini okumak "takvimlerinize/kişilerinize erişmek istiyor" sorusunu açabilir.
+    /// Yalnızca klasörün kendisine `lstat` yapılır. Motor kum havuzu bu yolları yolla yasaklamayı sürdürür.
+    public let unlisted: Set<String>
+    /// Takvim ve Kişiler klasörleri (madde 473; ev klasörüne göre).
+    public static let promptingFolders = ["Library/Calendars", "Library/Application Support/AddressBook"]
     private let identities = Mutex<[FileIdentity: String]?>(nil)
     private let list: @Sendable (String) -> [String]?
 
@@ -45,6 +51,7 @@ public final class PersonalDataLinks: Sendable {
         topLevelOnly = Set(Self.appContainerFolders.map {
             EngineSandbox.resolved(home.appendingPathComponent($0), avoiding: mounts).path
         })
+        unlisted = Set(Self.promptingFolders.map { EngineSandbox.resolved(home.appendingPathComponent($0), avoiding: mounts).path })
         self.list = list
     }
 
@@ -59,6 +66,7 @@ public final class PersonalDataLinks: Sendable {
     public init(rules: [EngineSandbox.Rule], list: @escaping @Sendable (String) -> [String]? = { DirectoryEntries.names(atPath: $0) }) {
         self.rules = rules
         topLevelOnly = []
+        unlisted = []
         self.list = list
     }
 
@@ -96,7 +104,7 @@ public final class PersonalDataLinks: Sendable {
                 guard lstat(path, &info) == 0 else { return }
                 switch info.st_mode & S_IFMT {
                 case S_IFREG where info.st_nlink > 1: found[FileIdentity(info)] = root
-                case S_IFDIR where lists:
+                case S_IFDIR where lists && !(depth == 0 && unlisted.contains(path)):
                     // Kapların klasörü: adlar ve her öğenin `lstat`'ı, kapların kendileri okunmaz (madde 442).
                     let childLists = !(depth == 0 && topLevelOnly.contains(path))
                     for child in list(path) ?? [] { visit(path + "/" + child, root: root, depth: depth + 1, lists: childLists) }
