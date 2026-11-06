@@ -22,6 +22,8 @@ struct SyncBackupsSheet: View {
     /// Sayfada listelerin dışında kalan bölümler (başlık, kip seçici, not, düğmeler, boşluklar, pencere çerçevesi).
     static let chromeHeight: CGFloat = 290
     static let maxListHeight: CGFloat = 380
+    /// Bildirim balonunun sayfanın altına uzaklığı: düğme satırının üstünde (madde 501).
+    static let toastBottom: CGFloat = 60
 
     private var listHeight: CGFloat {
         min(Self.maxListHeight, SheetHeight.limit(screenHeight: screenHeight, chrome: Self.chromeHeight))
@@ -87,6 +89,17 @@ struct SyncBackupsSheet: View {
         }
         .padding(20)
         .frame(width: Self.width)
+        // Madde 501: sayfa açıkken ana pencerenin bildirim balonu sayfada gösterilir (ana pencerenin balonu sayfanın altında
+        // kalır): Yerine Koy'un Geri Al düğmesine sayfa kapanmadan basılabilir.
+        .overlay(alignment: .bottom) {
+            if let toast = model.toast {
+                ToastView(toast: toast, undo: toast.putBack.isEmpty ? nil : { model.undoTrash(toast) })
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, Self.toastBottom)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(duration: 0.35), value: model.toast)
         .task { backups = await model.syncBackupList(request.pairID) }
         .sheet(item: Binding(get: { model.syncBackupsRequest?.sameName },
                              set: { if $0 == nil { model.syncBackupsRequest?.sameName = nil } })) { SameNameSheet(request: $0) }

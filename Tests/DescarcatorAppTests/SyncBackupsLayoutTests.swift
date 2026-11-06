@@ -42,7 +42,8 @@ extension WindowLayoutHarness {
     }
 
     /// Yedeklere Göz At sayfası açık ana pencere. - Returns: 0 başarı; 3 sayfa açılmadı; 4 sayfa ekrandan yüksek; 5 yedekler okunmadı; 6 sayfa
-    /// sabit genişliğinden geniş; 7 okunan liste görünmedi ya da sayfadan geniş.
+    /// sabit genişliğinden geniş; 7 okunan liste görünmedi ya da sayfadan geniş; 8 Yerine Koy balonunun Geri Al düğmesi sayfada
+    /// değil (madde 501).
     static func runSyncBackupsSheet(language: String, state: SyncBackupsCase, screenHeight: CGFloat, widths: [Int]) -> Int32 {
         _ = NSApplication.shared
         NSApp.setValue(true, forKey: "accessibilityEnhancedUserInterface")
@@ -70,6 +71,9 @@ extension WindowLayoutHarness {
             switch state {
             case .browse:
                 preview.listing = SyncBackupBrowser.files(in: backups[0])
+                // Madde 501: Yerine Koy'un Geri Al düğmeli balonu sayfanın içinde gösterilir.
+                model.toast = Toast(message: settings.t(.versionsRestored, "\(name) 20.jpg"), systemImage: "clock.arrow.circlepath",
+                                    revealURL: URL(fileURLWithPath: long), putBack: [TrashedItem(original: long + "/a", trashed: "/t/a")])
             case .search:
                 request.query = "GOİNG 4"
                 preview.results = SyncBackupBrowser.search(request.query, in: backups)
@@ -123,6 +127,15 @@ extension WindowLayoutHarness {
             guard list != nil, listWidth <= SyncBackupsSheet.width else {
                 FileHandle.standardError.write(Data("backups sheet list \(state): \(list != nil), \(listWidth)\n".utf8))
                 return 7
+            }
+            if state == .browse {
+                let undo = accessibilityElement("descarcator.toast.undo", in: sheet.contentView as Any)
+                let frame = (undo?.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue ?? .null
+                guard !frame.isNull, sheet.frame.insetBy(dx: -0.5, dy: -0.5).contains(frame) else {
+                    FileHandle.standardError.write(Data("backups sheet toast undo \(frame) outside \(sheet.frame)\n".utf8))
+                    return 8
+                }
+                model.toast = nil
             }
             model.closeSyncBackups()
             return 0

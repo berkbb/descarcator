@@ -85,7 +85,8 @@ struct ContentView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if let toast = model.toast {
+            // Yedeklere Göz At açıkken balon sayfadadır (madde 501).
+            if let toast = model.toast, model.syncBackupsRequest == nil {
                 ToastView(toast: toast, undo: toast.putBack.isEmpty ? nil : { model.undoTrash(toast) })
                     .padding(.bottom, 44)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
