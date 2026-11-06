@@ -50,4 +50,28 @@ import Testing
         await model.setSyncBackupsOutOfTimeMachine(false).value
         #expect(!BackupExclusion.isExcluded(model.syncBackupsDirectory))
     }
+
+    /// Madde 487: bir torrentin klasörü sonradan (ad denetiminde indirme klasörü kuralıyla) yarım klasörün içine düşerse
+    /// işaret açılışı ya da sonraki eklemeyi beklemeden kaldırılır. Eski kodda işaret açılışa kadar kalırdı.
+    @Test func aTransferFolderPlacedInsideTheIncompleteFolderLaterLiftsTheMarkAtOnce() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let incomplete = fixture.root.appendingPathComponent("Yarım", isDirectory: true)
+        let inside = incomplete.appendingPathComponent("Filme", isDirectory: true)
+        try FileManager.default.createDirectory(at: inside, withIntermediateDirectories: true)
+        await model.setIncompleteFolder(incomplete).value
+        #expect(BackupExclusion.isExcluded(incomplete))
+
+        fixture.settings.folderRulesEnabled = true
+        _ = try #require(model.addFolderRule(kind: nil, extensions: ["mkv"], folder: inside))
+        let id = TransferID(engine: .transmission, native: String(repeating: "4a", count: 20))
+        var record = TransferRecord(id: id, name: "film", status: .paused, directory: incomplete.path)
+        record.finalDirectory = fixture.downloads.path
+        record.nameCheck = TorrentNameCheck(choice: .keepBoth, starts: false, staging: fixture.root.path, followsFolderRules: true)
+        model.insertRecord(record)
+        #expect(model.applyFolderRule(toStaged: id, files: [TransferFile(path: "film/film.mkv", length: 4, completed: 0)]) != nil)
+        #expect(model.records[id]?.finalDirectory == inside.standardizedFileURL.path)
+        #expect(await waitUntil(model, timeout: 30) { !BackupExclusion.isExcluded(incomplete) }, "the mark is lifted without a launch or add")
+    }
 }

@@ -109,6 +109,8 @@ extension AppModel {
         records[id]?.directory = (incomplete ?? folder).path
         records[id]?.finalDirectory = incomplete == nil ? nil : folder.path
         logFolderRuleApplied(id, rule)
+        // Kuralın klasörü yarım klasörün içinde olabilir (madde 487).
+        recheckBackupExclusion()
         return rule
     }
 

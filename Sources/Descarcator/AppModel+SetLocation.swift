@@ -127,6 +127,8 @@ extension AppModel {
             if let renamed { records[id]?.name = renamed.new }
             recordsDirty = true
             saveRecords(force: true)
+            // Yeni klasör yarım klasörün içinde olabilir ya da torrent oradan çıkmış olabilir (madde 487).
+            recheckBackupExclusion()
             if let renamed {
                 showToast(settings.t(.toastTorrentKeptBoth, OpenSafety.visibleName(renamed.old), OpenSafety.visibleName(renamed.new)),
                           systemImage: "doc.on.doc")
@@ -141,6 +143,7 @@ extension AppModel {
                 records[id]?.finalDirectory = nil
                 recordsDirty = true
                 saveRecords(force: true)
+                recheckBackupExclusion()
                 alert = AlertItem(title: settings.t(.moveDataTitle),
                                   message: settings.t(.moveDataIncompleteFailed, OpenSafety.visibleName(target.path)) + "\n"
                                       + settings.engineError(error))
