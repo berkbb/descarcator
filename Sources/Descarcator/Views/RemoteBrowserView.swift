@@ -271,9 +271,7 @@ struct RemoteBrowserView: View {
     }
 
     private func icon(for entry: RemoteEntry) -> NSImage {
-        if entry.isDirectory { return NSWorkspace.shared.icon(for: .folder) }
-        let ext = (entry.name as NSString).pathExtension
-        return NSWorkspace.shared.icon(for: UTType(filenameExtension: ext) ?? .data)
+        FileIconCache.icon(forName: entry.name, isDirectory: entry.isDirectory)
     }
 
     private func pathBar(_ state: RemoteBrowserState) -> some View {

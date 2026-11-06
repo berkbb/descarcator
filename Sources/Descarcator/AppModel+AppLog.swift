@@ -169,6 +169,23 @@ extension AppModel {
         appLog.log(slow ? .warning : .info, .app, summary)
     }
 
+    /// Önceki oturumdan (öldürülen uygulamadan) kalıp açılışta durdurulan motorlar (madde 94): her biri için bir satır. Ad
+    /// yalnızca motorun çalıştırılabilir dosyasının adıdır (`aria2c`, `rclone`…); beklenmeyen bir ad "engine" yazılır, yol
+    /// hiçbir zaman yazılmaz.
+    func logReapedEngines(_ reaped: [ChildProcessGuard.Record]) {
+        for record in reaped {
+            appLog.warning(.engine, "Stopped \(Self.reapedEngineName(record.name)) (process \(record.pid)) left running by a session "
+                           + "that ended without quitting")
+        }
+    }
+
+    /// Kayıttaki adın günlüğe yazılan biçimi: kısa, yalnızca harf, rakam, "-", "_" ve "." (yol ya da başka bir şey değil).
+    static func reapedEngineName(_ name: String) -> String {
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")
+        guard !name.isEmpty, name.count <= 64, name != ".", name != "..", name.unicodeScalars.allSatisfy(allowed.contains) else { return "engine" }
+        return name
+    }
+
     /// İndirme bitince çıkarılmadı (madde 70): özet motor ve neden, ayrıntı yalnızca kimlik.
     func logAutoExtractSkipped(_ id: TransferID, _ reason: AutoExtractSkip) {
         appLog.info(transferCategory(id), "Automatic extraction skipped (\(id.engine.rawValue)): \(reason.rawValue)", detail: "id: \(id.description)")

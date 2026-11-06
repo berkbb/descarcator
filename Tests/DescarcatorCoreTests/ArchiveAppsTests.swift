@@ -180,3 +180,45 @@ final class FakeArchiveLookup: ArchiveAppLookup {
         #expect(try !JSONDecoder().decode(TransferRecord.self, from: odd).archiveHandled)
     }
 }
+
+/// Madde 77: çok parçalı arşivin takımı ve klasör indirmesinin arşiv eylemleri.
+@Suite struct SplitArchiveSetTests {
+    @Test func aSetIsCompleteOnlyWhenEveryNumberedPartIsAFinishedDownload() throws {
+        let rar = try #require(SplitArchiveSet(name: "Film.part1.rar"))
+        #expect(rar.partNumber(of: "film.PART02.rar") == 2 && rar.partNumber(of: "dizi.part2.rar") == nil)
+        #expect(rar.partNumber(of: "film.7z.002") == nil && rar.partNumber(of: "film.part2.rar.aria2") == nil)
+        #expect(SplitArchiveSet(name: "film.rar") == nil && SplitArchiveSet(name: "film.zip") == nil && SplitArchiveSet(name: "film.r00") == nil)
+        let seven = try #require(SplitArchiveSet(name: "yedek.7z.001"))
+        #expect(seven.partNumber(of: "yedek.7z.003") == 3 && seven.partNumber(of: "yedek.001") == nil && seven.partNumber(of: "yedek.7z.0001") == nil)
+
+        let parts = ["film.part1.rar", "film.part2.rar", "film.part3.rar"]
+        let folder = parts + ["notlar.txt", "film.part3.rar.aria2"]
+        func complete(_ first: String = "film.part1.rar", in names: [String] = folder, finished: [String] = parts,
+                      pending: [String] = []) -> [String]? {
+            SplitArchiveSet.completeParts(firstPart: first, folderNames: names, finished: Set(finished), pending: Set(pending))
+        }
+        #expect(complete() == parts)
+        #expect(complete(finished: parts.map { $0.uppercased() }) == parts, "adlar büyük-küçük harf gözetmeden")
+        #expect(complete(pending: ["film.part4.rar"]) == nil, "takımdan bir indirme sürüyor")
+        #expect(complete(finished: Array(parts.prefix(2))) == nil, "bir parça bir indirmeye ait değil")
+        #expect(complete(in: ["film.part1.rar", "film.part3.rar"]) == nil, "eksik numara")
+        #expect(complete(in: ["film.part1.rar", "film.part01.rar", "film.part2.rar"]) == nil, "aynı numara iki kez")
+        #expect(complete(in: ["film.part1.rar"]) == nil, "tek parça")
+        #expect(complete("film.part2.rar") == nil, "birinci parça değil")
+        #expect(complete("yedek.7z.001", in: ["yedek.7z.001", "yedek.7z.002"], finished: ["yedek.7z.001", "yedek.7z.002"])
+            == ["yedek.7z.001", "yedek.7z.002"])
+    }
+
+    @Test func folderArchivesAreGroupedByAppLikeSelectedRows() {
+        let arhivar = ArchiveApp(url: FakeArchiveLookup.arhivar, name: "Arhivar", bundleIdentifier: ArchiveApps.arhivarBundleIdentifier)
+        let utility = ArchiveApp(url: FakeArchiveLookup.archiveUtility, name: "Archive Utility",
+                                 bundleIdentifier: ArchiveApps.archiveUtilityBundleIdentifier)
+        let id = TransferID(engine: .transmission, native: "7a1b8d2f3e4c6b7a8d9e0f1a2b3c4d5e6f7a8b77")
+        let actions = ArchiveAction.folderActions(transfer: id, archives: [("a.zip", arhivar), ("b.cab", utility), ("c.rar", arhivar)])
+        #expect(actions == [ArchiveAction(kind: .extractHere, app: arhivar, transfers: [id], folderItems: ["a.zip", "c.rar"]),
+                            ArchiveAction(kind: .open, app: utility, transfers: [id], folderItems: ["b.cab"])])
+        #expect(Set(actions.map(\.id)).count == actions.count)
+        #expect(ArchiveAction.folderActions(transfer: id, archives: [("a.zip", arhivar)]).map(\.kind) == [.open, .extractHere])
+        #expect(ArchiveAction.folderActions(transfer: id, archives: []).isEmpty)
+    }
+}

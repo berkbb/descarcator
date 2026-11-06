@@ -950,7 +950,8 @@ final class AppModel {
         _ = try? PrivateFiles.directory(supportDirectory)
         // Önceki oturumdan (SIGKILL ile kapanmış uygulamadan) kalan motorlar durdurulur.
         let processFile = supportDirectory.appendingPathComponent("running-processes.json")
-        ChildProcessGuard.reapOrphans(stateFile: processFile)
+        // Madde 94: durdurulan her motor App Log'a yazılır (yolsuz).
+        logReapedEngines(ChildProcessGuard.reapOrphans(stateFile: processFile))
         ChildProcessGuard.configure(stateFile: processFile)
 
         loadRecords()
@@ -2004,6 +2005,26 @@ final class AppModel {
             let rule = rulesApply ? folderRule(for: link, metalink: metalinks[index]) : nil
             targets[index] = (rule?.targetURL(at: clock()) ?? directory, rule)
         }
+        // Madde 78: adresinde dosya adı olmayan bağlantıların (`/dl?id=7`) kuralı sunucunun verdiği adla seçilir. Ad,
+        // kullanıcı Ekle'ye bastıktan sonra ve veri yazılmadan önce sorulur (HEAD; adı vermezse tek baytlık GET, madde 391);
+        // yanıt vermeyen ya da adı vermeyen sunucuda bugünkü gibi varsayılan klasör kullanılır. Sorulan adlar FAT ve exFAT
+        // denetiminde de kullanılır (aynı bağlantıya ikinci kez sorulmaz).
+        var probedNames: [String: String] = [:]
+        var probedLinks = Set<String>()
+        if rulesApply {
+            let asked = links.indices.filter {
+                links[$0].kind == .web && !remoteMetalinks.contains($0) && targets[$0]?.rule == nil
+                    && DownloadFolderRules.needsServerName(links[$0].text)
+            }.prefix(DownloadFolderRules.maxServerNameProbes)
+            if !asked.isEmpty {
+                probedLinks = Set(asked.map { links[$0].text })
+                probedNames = await ServerFileName.names(for: Array(probedLinks), proxy: engineProxy)
+                for index in asked {
+                    guard let name = probedNames[links[index].text], let rule = folderRule(forName: name) else { continue }
+                    targets[index] = (rule.folderURL, rule)
+                }
+            }
+        }
         // Kum havuzu klasöre henüz izin vermiyorsa (motor meşgul) aktarım duraklatılmış eklenir ve klasör izni bekler. Bütün
         // klasörler eklemeden önce istenir: motor ilk eklemeden sonra meşgul olurdu.
         var waits: [String: Bool] = [:]
@@ -2049,8 +2070,9 @@ final class AppModel {
             metalinkKeptBoth += prepared.renames.filter { announced.insert($0.new).inserted }
         }
         // FAT ve exFAT'e inecek bağlantıların sunucudaki adları (madde 201; HEAD, eklemeden önce, aynı anda birkaçı).
-        let serverNames = await serverFileNames(for: links.indices.filter { links[$0].kind == .web && !remoteMetalinks.contains($0) }
-            .map { (links[$0].text, targets[$0]?.folder ?? directory) })
+        let serverNames = await serverFileNames(for: links.indices.filter {
+            links[$0].kind == .web && !remoteMetalinks.contains($0) && !probedLinks.contains(links[$0].text)
+        }.map { (links[$0].text, targets[$0]?.folder ?? directory) }).merging(probedNames) { first, _ in first }
         for (index, link) in links.enumerated() {
             let folder = targets[index]?.folder ?? directory
             let rule = targets[index]?.rule

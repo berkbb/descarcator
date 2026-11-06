@@ -421,8 +421,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case notifyActionOpen, notifyActionShowInFinder, notifyActionRetry, toastNoticeGone, toastNoticeNotFinished
     case toastNoticeNotFailed, toastNoticeCannotRetry
     // Arşivler
-    case menuOpenInApp, menuExtractHereWithApp, settingsExtractArchives, settingsExtractArchivesNote
-    case settingsGatekeeperOff, toastArchiveAppFailed, toastArchiveServiceFailed
+    case menuOpenInApp, menuExtractHereWithApp, menuOpenFolderArchiveInApp, menuExtractFolderArchivesWithApp
+    case settingsExtractArchives, settingsExtractArchivesNote, settingsGatekeeperOff, toastArchiveAppFailed
+    case toastArchiveServiceFailed
     // Aktarım geçmişi (madde 72)
     case menuTransferHistory, transferHistorySearchPrompt, transferHistoryFilterAll, transferHistoryResultCompleted
     case transferHistoryResultFailed, transferHistoryResultStopped, transferHistoryResultRemoved

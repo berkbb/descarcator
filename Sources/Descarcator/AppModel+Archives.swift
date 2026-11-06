@@ -132,6 +132,11 @@ extension AppModel {
         // Yalnızca seçilenler sıralanır (görünen sırayla aynı: sıralama eşitlikte liste sırasını korur); 2 000 satırlık
         // listede her satırın menüsü bütün listeyi sıralamasın.
         let chosen = transfers.filter { ids.contains($0.id) && inSidebarScope($0) }
+        // Madde 77: tek bir biten klasör indirmesinde (çok dosyalı torrent, sunucudan klasör) en üstteki arşivler.
+        if chosen.count == 1, let folder = chosen.first, case .available(let url) = itemState(of: folder), Self.isFolder(url) {
+            let archives = folderArchives(in: url).compactMap { item in archiveApp(for: item).map { (name: item.lastPathComponent, app: $0) } }
+            return ArchiveAction.folderActions(transfer: folder.id, archives: archives)
+        }
         let archives = settings.transferSort.sorted(chosen).compactMap { transfer -> (id: TransferID, app: ArchiveApp)? in
             guard archiveItem(of: transfer) != .notEligible, let path = transfer.localPath, let app = archiveApp(for: path) else { return nil }
             return (transfer.id, app)
@@ -139,8 +144,31 @@ extension AppModel {
         return ArchiveAction.actions(for: archives)
     }
 
+    /// Klasör indirmesinde menüde en çok bu kadar arşiv sunulur (ad sırasıyla ilkleri).
+    static let folderArchiveLimit = 100
+
+    /// Klasörün en üstündeki arşivler (alt klasörlere inilmez): adı arşivinki olan sıradan dosyalar (bağlantı değil; çok
+    /// parçalı arşivlerin yalnızca ilk parçası), Finder'ın ad sırasıyla. `readdir` ile okunur (`DirectoryEntries`).
+    func folderArchives(in folder: URL) -> [URL] {
+        let names = (DirectoryEntries.names(atPath: folder.path) ?? []).filter { name in
+            guard ArchiveKinds.isArchive(URL(fileURLWithPath: name)) else { return false }
+            var info = stat()
+            return lstat(folder.appendingPathComponent(name).path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
+        }
+        return names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.prefix(Self.folderArchiveLimit)
+            .map { folder.appendingPathComponent($0) }
+    }
+
+    static func isFolder(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
+    }
+
     func archiveActionTitle(_ action: ArchiveAction) -> String {
-        settings.t(action.kind == .open ? .menuOpenInApp : .menuExtractHereWithApp, action.app.name)
+        if !action.folderItems.isEmpty {
+            return settings.t(action.kind == .open ? .menuOpenFolderArchiveInApp : .menuExtractFolderArchivesWithApp, action.app.name)
+        }
+        return settings.t(action.kind == .open ? .menuOpenInApp : .menuExtractHereWithApp, action.app.name)
     }
 
     /// Kod çalıştırabilen ya da adı gerçek uzantısını gizleyen öğe ("İndirince aç"ın kuralları): verilmez.
@@ -154,8 +182,30 @@ extension AppModel {
         var urls: [URL] = []
         var missing: [Transfer] = []
         var risky: URL?
+        var missingInFolder: [String] = []
         for id in action.transfers {
             guard let transfer = transfer(id) else { continue }
+            if !action.folderItems.isEmpty {
+                // Madde 77: klasördeki arşivler tıklama anında yeniden denetlenir (yerinde, sıradan dosya, arşiv adı).
+                switch itemState(of: transfer) {
+                case .available(let folder) where Self.isFolder(folder):
+                    await quarantineTasks[id]?.value
+                    let present = Set(folderArchives(in: folder).map(\.lastPathComponent))
+                    for name in action.folderItems {
+                        let url = folder.appendingPathComponent(name)
+                        guard present.contains(name) else {
+                            missingInFolder.append(name)
+                            continue
+                        }
+                        if Self.archiveIsRisky(url) { risky = risky ?? url } else if !urls.contains(url) { urls.append(url) }
+                    }
+                case .missing:
+                    missing.append(transfer)
+                default:
+                    break
+                }
+                continue
+            }
             switch archiveItem(of: transfer) {
             case .available(let url):
                 await quarantineTasks[id]?.value
@@ -167,6 +217,10 @@ extension AppModel {
             }
         }
         reportMissingItems(missing)
+        // Klasörde artık olmayan arşivler adlarıyla söylenir (klasörün kendisi yerinde).
+        if let message = missingItemsMessage(missingInFolder, disks: missingInFolder.map { _ in nil }) {
+            showToast(message, systemImage: "questionmark.folder")
+        }
         if let risky {
             showToast(settings.t(.openAfterRisky, OpenSafety.visibleName(risky.lastPathComponent)), systemImage: "exclamationmark.shield",
                       reveal: risky)
@@ -208,10 +262,20 @@ extension AppModel {
     /// kararlaştırılır (`archiveHandled` kayıtla saklanır; yeniden açılışta bir daha yapılmaz). "İndirince aç" istenen
     /// indirme çıkarılmaz (kullanıcı onu açmak istedi), klasör eşitlemeleri ve yüklemeler hiç.
     func scheduleAutoExtract(_ record: inout TransferRecord, path: URL) {
+        let id = record.id
+        // Madde 77: çok parçalı arşivin bir parçası bitti. Takım, her parçası biten bir indirme olunca birinci parçadan bir kez
+        // çıkarılır (karar yenileme kayıtları yazdıktan sonra verilir).
+        if settings.extractArchivesWhenDone, record.direction == .download, record.rclone?.sync == nil,
+           SplitArchiveSet(name: path.lastPathComponent) != nil, autoExtractTasks[id] == nil {
+            autoExtractTasks[id] = Task { [weak self] in
+                await self?.autoExtractSplitArchive(containing: path)
+                self?.autoExtractTasks[id] = nil
+            }
+            return
+        }
         guard settings.extractArchivesWhenDone, !record.archiveHandled, record.direction == .download, record.sawIncomplete,
               record.rclone?.sync == nil, !record.openWhenDone, ArchiveKinds.isArchive(path) else { return }
         record.archiveHandled = true
-        let id = record.id
         autoExtractTasks[id] = Task { [weak self] in
             await self?.autoExtract(id)
             self?.autoExtractTasks[id] = nil
@@ -247,7 +311,18 @@ extension AppModel {
         case .missing: return .failure(.itemMissing)
         case .notEligible: return .failure(.notAnArchive)
         }
-        guard ArchiveKinds.isAutoExtractable(url) else { return .failure(.notAnArchive) }
+        if ArchiveKinds.isSplitFirstVolume(url) {
+            // Madde 77: bütün parçalar biten indirmeler; her biri karantinada ve riskli değil.
+            guard let parts = splitArchiveParts(of: transfer) else { return .failure(.splitPartsPending) }
+            for part in parts.dropFirst() {
+                guard let path = part.localPath, records[part.id]?.quarantined == true, DownloadQuarantine.value(of: path) != nil else {
+                    return .failure(.notQuarantined)
+                }
+                guard !Self.archiveIsRisky(path) else { return .failure(.risky) }
+            }
+        } else {
+            guard ArchiveKinds.isAutoExtractable(url) else { return .failure(.notAnArchive) }
+        }
         // Karantina işareti dosyada gerçekten var (işaretlenemeyen dosya verilmez).
         guard record.quarantined, DownloadQuarantine.value(of: url) != nil else { return .failure(.notQuarantined) }
         guard !Self.archiveIsRisky(url) else { return .failure(.risky) }
@@ -267,6 +342,52 @@ extension AppModel {
             return .failure(.torrentNeedsArhivar)
         }
         return .success(AutoExtractTarget(url: url, app: app))
+    }
+
+    // MARK: Çok parçalı arşivler (madde 77)
+
+    /// Bir parçası biten takım: birinci parçanın aktarımı bu oturumda indirildiyse, "İndirince aç" istenmediyse ve henüz
+    /// karar verilmediyse, bütün parçaların karantina işaretlemesi beklenir; takım tamamsa birinci parça bir kez çıkarılır.
+    /// Tamam değilse bir şey yazılmaz: son parça bitince yeniden bakılır.
+    func autoExtractSplitArchive(containing path: URL) async {
+        guard let set = SplitArchiveSet(name: path.lastPathComponent) else { return }
+        let folder = path.deletingLastPathComponent().standardizedFileURL.path
+        let members = transfers.filter { transfer in
+            guard transfer.direction == .download, let url = transfer.localPath?.standardizedFileURL else { return false }
+            return url.deletingLastPathComponent().path == folder && set.partNumber(of: url.lastPathComponent) != nil
+        }
+        guard let first = members.first(where: { set.partNumber(of: $0.localPath?.lastPathComponent ?? "") == 1 }) else { return }
+        for member in members { await quarantineTasks[member.id]?.value }
+        guard settings.extractArchivesWhenDone, let record = records[first.id], !record.archiveHandled, record.sawIncomplete,
+              record.rclone?.sync == nil, !record.openWhenDone, transfer(first.id)?.status.isDone == true,
+              splitArchiveParts(of: first) != nil else { return }
+        records[first.id]?.archiveHandled = true
+        recordsDirty = true
+        await autoExtract(first.id)
+    }
+
+    /// Birinci parçanın takımı tamamsa parçaların aktarımları (numara sırasıyla), değilse nil: klasördeki parçalar 1…n,
+    /// her biri listede biten bir indirmenin yerindeki sıradan dosyası, takımdan bitmemiş indirme yok.
+    func splitArchiveParts(of first: Transfer) -> [Transfer]? {
+        guard let url = first.localPath?.standardizedFileURL, let set = SplitArchiveSet(name: url.lastPathComponent) else { return nil }
+        let folder = url.deletingLastPathComponent()
+        guard Self.isFolder(folder), let names = DirectoryEntries.names(atPath: folder.path) else { return nil }
+        var finished: [String: Transfer] = [:]
+        var pending: Set<String> = []
+        for transfer in transfers where transfer.direction == .download {
+            guard let path = transfer.localPath?.standardizedFileURL, path.deletingLastPathComponent().path == folder.path,
+                  set.partNumber(of: path.lastPathComponent) != nil else { continue }
+            var info = stat()
+            if case .available = itemState(of: transfer), lstat(path.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG {
+                finished[path.lastPathComponent.lowercased()] = transfer
+            } else {
+                pending.insert(path.lastPathComponent)
+            }
+        }
+        guard let parts = SplitArchiveSet.completeParts(firstPart: url.lastPathComponent, folderNames: names,
+                                                        finished: Set(finished.keys), pending: pending) else { return nil }
+        let result = parts.compactMap { finished[$0.lowercased()] }
+        return result.count == parts.count ? result : nil
     }
 
     /// Testler: süren çıkarmalar biter.

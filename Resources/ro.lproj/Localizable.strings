@@ -1434,8 +1434,10 @@
 "toastNoticeCannotRetry" = "„%@” nu poate fi reîncercat acum";
 "menuOpenInApp" = "Deschide în %1$@";
 "menuExtractHereWithApp" = "Extrage aici cu %1$@";
+"menuOpenFolderArchiveInApp" = "Deschide arhiva din dosar în %1$@";
+"menuExtractFolderArchivesWithApp" = "Extrage arhivele din dosar cu %1$@";
 "settingsExtractArchives" = "Extrage arhivele";
-"settingsExtractArchivesNote" = "Dacă Arhivar este instalat, extrage arhivele finalizate (zip, 7z, rar, tar și altele) lângă descărcare; altfel Utilitar arhivare extrage arhivele pentru care este aplicația implicită pe acest Mac, după propriile setări. Torrentele sunt extrase doar cu Arhivar. Nu se extrage nimic cât timp Arhivar este setat să înlocuiască elementele existente, iar arhivele în mai multe părți, fișierele care nu s-au potrivit cu suma de control și cele care pot rula cod nu sunt extrase niciodată automat.";
+"settingsExtractArchivesNote" = "Dacă Arhivar este instalat, extrage arhivele finalizate (zip, 7z, rar, tar și altele) lângă descărcare; altfel Utilitar arhivare extrage arhivele pentru care este aplicația implicită pe acest Mac, după propriile setări. Torrentele sunt extrase doar cu Arhivar. Nu se extrage nimic cât timp Arhivar este setat să înlocuiască elementele existente, iar fișierele care nu s-au potrivit cu suma de control și cele care pot rula cod nu sunt extrase niciodată automat. O arhivă în mai multe părți este extrasă din prima parte după ce fiecare parte din dosarul ei este o descărcare finalizată.";
 "settingsGatekeeperOff" = "Aplicațiile și scripturile descărcate nu sunt verificate de macOS cât timp Gatekeeper este dezactivat.";
 "toastArchiveAppFailed" = "%1$@ nu a putut deschide arhivele";
 "toastArchiveServiceFailed" = "%1$@ nu a preluat arhivele. Activați „Extrage aici cu %1$@” în Configurări sistem › Tastatură › Scurtături de tastatură › Servicii.";

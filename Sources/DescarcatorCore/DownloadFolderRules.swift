@@ -174,6 +174,21 @@ public enum DownloadFolderRules {
         return last.removingPercentEncoding ?? last
     }
 
+    /// Madde 78: adı büyük olasılıkla sunucunun verdiği (`Content-Disposition`) bağlantıların uzantıları: sunucu betikleri.
+    public static let serverScriptExtensions: Set<String> = ["php", "asp", "aspx", "jsp", "cgi", "pl", "py", "do", "action", "ashx"]
+    /// Bir eklemede kural için sunucuya adı sorulan en çok bağlantı (HEAD, `ServerFileName.timeout` ile; ekleme beklemesin).
+    public static let maxServerNameProbes = 20
+
+    /// Madde 78: http/https bağlantısının adresinde bir dosya adı yok (yol boş, ad uzantısız ya da bir sunucu betiği):
+    /// kural, eklemeden önce sunucunun verdiği ada bakar. Adresinde uzantılı bir ad olan bağlantıya sorulmaz (yönlendirmenin
+    /// hedefinin adı bilinmez; kural adresteki adla seçilir).
+    public static func needsServerName(_ link: String) -> Bool {
+        guard let url = URL(string: link), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) else { return false }
+        guard let name = nameInLink(link) else { return true }
+        let ext = (name as NSString).pathExtension.lowercased()
+        return ext.isEmpty || serverScriptExtensions.contains(ext)
+    }
+
     /// Kullanıcının yazdığı uzantılar ("mkv, .MP4; *.avi tar.gz"): virgül, noktalı virgül ya da boşlukla ayrılır, baştaki
     /// "*." ve "." atılır, küçük harfe çevrilir; geçersizler ayrı döner.
     public static func parseExtensions(_ text: String) -> (extensions: [String], invalid: [String]) {

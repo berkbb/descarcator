@@ -455,12 +455,12 @@ extension AppModelTests {
             model.transfers.filter { $0.source?.hasPrefix("http://127.0.0.1:\(naming.port)") == true && $0.status == .completed }.count == 2
         })
         // Ölçüldü (aria2 1.37.0): yönlendirilen indirme hedefin adını alır ("gercek.iso"), ama kural eklenirken bilinen adla
-        // ("video.mp4") seçildi: dosya Movies'e iner. Content-Disposition'ın adı ("film.mkv") ancak yanıtla bilinir; bağlantıda
-        // ad yok ("dl"), dosya varsayılan klasöre iner. Hiçbir dosya sonradan taşınmaz.
+        // ("video.mp4") seçildi: dosya Movies'e iner. Madde 78: bağlantıda ad yok ("dl"), kural eklemeden önce sunucunun
+        // verdiği ada ("film.mkv", Content-Disposition) bakar: dosya Movies'e iner. Hiçbir dosya sonradan taşınmaz.
         #expect(try Data(contentsOf: movies.appendingPathComponent("gercek.iso")) == redirected)
-        #expect(try Data(contentsOf: fixture.downloads.appendingPathComponent("film.mkv")) == disposed)
-        #expect(Self.names(movies) == ["gercek.iso", "klip.mp4"])
-        #expect(!Self.names(images).contains("gercek.iso") && !Self.names(movies).contains("film.mkv"))
+        #expect(try Data(contentsOf: movies.appendingPathComponent("film.mkv")) == disposed)
+        #expect(Self.names(movies) == ["film.mkv", "gercek.iso", "klip.mp4"])
+        #expect(!Self.names(images).contains("gercek.iso") && !Self.names(fixture.downloads).contains("film.mkv"))
 
         // Diski takılı olmayan kural klasörü (sınamanın bağlama tablosu; gerçek bir diske dokunulmaz): klasör oluşturulmaz,
         // indirme duraklatılmış eklenir ve diski bekler (madde 67).

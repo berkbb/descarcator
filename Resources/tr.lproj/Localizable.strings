@@ -1434,8 +1434,10 @@
 "toastNoticeCannotRetry" = "“%@” şu an yeniden denenemiyor";
 "menuOpenInApp" = "%1$@ ile Aç";
 "menuExtractHereWithApp" = "%1$@ ile Buraya Çıkar";
+"menuOpenFolderArchiveInApp" = "Klasördeki Arşivi %1$@ ile Aç";
+"menuExtractFolderArchivesWithApp" = "Klasördeki Arşivleri %1$@ ile Çıkar";
 "settingsExtractArchives" = "Arşivleri çıkar";
-"settingsExtractArchivesNote" = "Arhivar kuruluysa biten arşivleri (zip, 7z, rar, tar ve diğerleri) indirmenin yanına çıkarır; değilse türün Mac'teki varsayılan uygulaması Arşiv İzlencesi olan arşivleri Arşiv İzlencesi kendi ayarlarına göre çıkarır. Torrentler yalnızca Arhivar ile çıkarılır. Arhivar var olan öğelerin yerine yazacak biçimde ayarlıysa hiçbir şey çıkarılmaz; çok parçalı arşivler, özeti uymayan ve kod çalıştırabilen dosyalar da hiçbir zaman kendiliğinden çıkarılmaz.";
+"settingsExtractArchivesNote" = "Arhivar kuruluysa biten arşivleri (zip, 7z, rar, tar ve diğerleri) indirmenin yanına çıkarır; değilse türün Mac'teki varsayılan uygulaması Arşiv İzlencesi olan arşivleri Arşiv İzlencesi kendi ayarlarına göre çıkarır. Torrentler yalnızca Arhivar ile çıkarılır. Arhivar var olan öğelerin yerine yazacak biçimde ayarlıysa hiçbir şey çıkarılmaz; özeti uymayan ve kod çalıştırabilen dosyalar da hiçbir zaman kendiliğinden çıkarılmaz. Çok parçalı bir arşiv, klasöründeki bütün parçaları biten indirmeler olunca ilk parçasından çıkarılır.";
 "settingsGatekeeperOff" = "Gatekeeper kapalı olduğu sürece indirilen uygulamalar ve betikler macOS tarafından denetlenmez.";
 "toastArchiveAppFailed" = "%1$@ arşivleri açamadı";
 "toastArchiveServiceFailed" = "%1$@ arşivleri almadı. Sistem Ayarları › Klavye › Klavye Kestirmeleri › Servisler'de “%1$@ ile Buraya Çıkar”ı açın.";

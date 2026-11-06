@@ -64,6 +64,78 @@ public enum ArchiveKinds {
     }
 }
 
+/// Numaralı parçalardan oluşan çok parçalı bir arşiv (madde 77): ".partN.rar" ya da ".7z.001" biçimindeki adlar (eski
+/// ".rar" + ".r00" biçimi sayılmaz). Adlar büyük-küçük harf gözetilmeden karşılaştırılır.
+public struct SplitArchiveSet: Equatable, Sendable {
+    public enum Style: Sendable {
+        /// "film.part1.rar", "film.part01.rar"
+        case rarParts
+        /// "film.7z.001", "film.zip.001", "film.001"
+        case numbered
+    }
+
+    public let style: Style
+    /// Parça numarası ve uzantısı olmadan ad (küçük harf): "film" ya da "film.7z".
+    public let stem: String
+
+    /// Adın ait olduğu takım; numaralı bir parça değilse nil.
+    public init?(name: String) {
+        guard let parsed = Self.parse(name) else { return nil }
+        style = parsed.style
+        stem = parsed.stem
+    }
+
+    /// Adın bu takımdaki parça numarası; takımdan değilse nil.
+    public func partNumber(of name: String) -> Int? {
+        guard let parsed = Self.parse(name), parsed.style == style, parsed.stem == stem else { return nil }
+        return parsed.number
+    }
+
+    private static func parse(_ name: String) -> (style: Style, stem: String, number: Int)? {
+        let lower = name.lowercased()
+        let ext = (lower as NSString).pathExtension
+        let rest = (lower as NSString).deletingPathExtension
+        if ext == "rar" {
+            let part = (rest as NSString).pathExtension
+            let stem = (rest as NSString).deletingPathExtension
+            guard part.hasPrefix("part"), !stem.isEmpty else { return nil }
+            let digits = part.dropFirst(4)
+            guard !digits.isEmpty, digits.count <= 6, digits.allSatisfy({ $0.isASCII && $0.isNumber }), let number = Int(digits),
+                  number > 0 else { return nil }
+            return (.rarParts, stem, number)
+        }
+        guard ext.count == 3, ext.allSatisfy({ $0.isASCII && $0.isNumber }), let number = Int(ext), number > 0, !rest.isEmpty else { return nil }
+        return (.numbered, rest, number)
+    }
+
+    /// Takım tamam mı: klasördeki parçaların numaraları tam olarak 1…n (n ≥ 2, aynı numara iki kez yok), her parça biten bir
+    /// indirmenin dosyası ve takımın hiçbir parçası bitmemiş bir indirmenin hedefi değil. Tamamsa parçalar numara sırasıyla.
+    /// - Parameters:
+    ///   - firstPart: Birinci parçanın adı.
+    ///   - folderNames: Klasördeki bütün adlar (`DirectoryEntries.names`).
+    ///   - finished: Biten indirmelerin bu klasördeki dosyalarının adları.
+    ///   - pending: Bitmemiş indirmelerin bu klasördeki hedeflerinin adları.
+    public static func completeParts(firstPart: String, folderNames: [String], finished: Set<String>, pending: Set<String>) -> [String]? {
+        guard let set = SplitArchiveSet(name: firstPart), set.partNumber(of: firstPart) == 1 else { return nil }
+        guard !pending.contains(where: { set.partNumber(of: $0) != nil }) else { return nil }
+        var byNumber: [Int: String] = [:]
+        for name in folderNames {
+            guard let number = set.partNumber(of: name) else { continue }
+            guard byNumber[number] == nil else { return nil }
+            byNumber[number] = name
+        }
+        let count = byNumber.count
+        guard count >= 2 else { return nil }
+        let finishedNames = Set(finished.map { $0.lowercased() })
+        var parts: [String] = []
+        for number in 1...count {
+            guard let name = byNumber[number], finishedNames.contains(name.lowercased()) else { return nil }
+            parts.append(name)
+        }
+        return parts
+    }
+}
+
 /// Bir arşivi açacak uygulama ve onunla neler yapılabileceği.
 public struct ArchiveApp: Equatable, Hashable, Sendable {
     public var url: URL
@@ -153,14 +225,17 @@ public struct ArchiveAction: Equatable, Sendable, Identifiable {
     public var kind: Kind
     public var app: ArchiveApp
     public var transfers: [TransferID]
+    /// Madde 77: biten bir klasör indirmesinin (tek aktarım) en üstteki arşivlerinin adları; boşsa aktarımların kendi öğeleri.
+    public var folderItems: [String]
 
-    public init(kind: Kind, app: ArchiveApp, transfers: [TransferID]) {
+    public init(kind: Kind, app: ArchiveApp, transfers: [TransferID], folderItems: [String] = []) {
         self.kind = kind
         self.app = app
         self.transfers = transfers
+        self.folderItems = folderItems
     }
 
-    public var id: String { kind.rawValue + "|" + app.url.path }
+    public var id: String { kind.rawValue + "|" + app.url.path + (folderItems.isEmpty ? "" : "|folder") }
 
     /// Arşivlerden menü eylemleri: aynı uygulamaya düşenler birlikte (uygulamalar ilk görüldükleri sırayla), her grupta
     /// önce Aç (Arhivar'da yalnızca tek arşivle), sonra Arhivar'da Buraya Çıkar.
@@ -176,6 +251,25 @@ public struct ArchiveAction: Equatable, Sendable, Identifiable {
             let ids = groups[app] ?? []
             if !app.opensOneArchiveAtATime || ids.count == 1 { result.append(ArchiveAction(kind: .open, app: app, transfers: ids)) }
             if app.canExtractHere { result.append(ArchiveAction(kind: .extractHere, app: app, transfers: ids)) }
+        }
+        return result
+    }
+
+    /// Madde 77: bir klasör indirmesinin en üstteki arşivlerinden menü eylemleri (`actions(for:)` gibi gruplanır).
+    public static func folderActions(transfer: TransferID, archives: [(name: String, app: ArchiveApp)]) -> [ArchiveAction] {
+        var order: [ArchiveApp] = []
+        var groups: [ArchiveApp: [String]] = [:]
+        for archive in archives {
+            if groups[archive.app] == nil { order.append(archive.app) }
+            groups[archive.app, default: []].append(archive.name)
+        }
+        var result: [ArchiveAction] = []
+        for app in order {
+            let names = groups[app] ?? []
+            if !app.opensOneArchiveAtATime || names.count == 1 {
+                result.append(ArchiveAction(kind: .open, app: app, transfers: [transfer], folderItems: names))
+            }
+            if app.canExtractHere { result.append(ArchiveAction(kind: .extractHere, app: app, transfers: [transfer], folderItems: names)) }
         }
         return result
     }
@@ -195,4 +289,5 @@ public enum AutoExtractSkip: String, Error, Equatable, Sendable {
     case defaultAppDoesNotExtract = "the default app for this type is not one that extracts archives"
     case arhivarReplaces = "Arhivar is set to replace existing items"
     case torrentNeedsArhivar = "torrents are extracted only with Arhivar"
+    case splitPartsPending = "not every part of the split archive is a finished download yet"
 }

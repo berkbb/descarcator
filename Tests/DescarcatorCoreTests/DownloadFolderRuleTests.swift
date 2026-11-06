@@ -167,3 +167,17 @@ import Testing
         #expect(try JSONDecoder().decode(TorrentNameCheck.self, from: JSONEncoder().encode(new)) == new)
     }
 }
+
+/// Madde 78: adresinde dosya adı olmayan bağlantılarda kural sunucunun verdiği ada bakar.
+@Suite struct ServerNamedLinkTests {
+    @Test func onlyHTTPLinksWithoutAFileNameAskTheServer() {
+        for link in ["https://example.org/dl?id=7", "http://example.org/", "https://example.org", "https://example.org/get/download",
+                     "https://example.org/download.PHP?file=9", "https://example.org/a/b.aspx"] {
+            #expect(DownloadFolderRules.needsServerName(link), "\(link)")
+        }
+        for link in ["https://example.org/film.mkv", "https://example.org/get/video.mp4?x=1", "ftp://example.org/dl",
+                     "magnet:?xt=urn:btih:abc", "/Users/someone/dl", "file:///tmp/dl"] {
+            #expect(!DownloadFolderRules.needsServerName(link), "\(link)")
+        }
+    }
+}

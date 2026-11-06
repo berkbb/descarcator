@@ -731,13 +731,9 @@ struct TransferIcon: View {
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            if let path = transfer.localPath, FileManager.default.fileExists(atPath: path.path) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: path.path))
-                    .resizable()
-            } else {
-                Image(nsImage: NSWorkspace.shared.icon(for: .data))
-                    .resizable()
-            }
+            // Madde 95: simge önbellekten (dosya değişince yeniden okunur); öğe yoksa genel veri simgesi.
+            Image(nsImage: transfer.localPath.map { FileIconCache.icon(forFile: $0.path) } ?? FileIconCache.icon(for: .data))
+                .resizable()
             Image(systemName: badge)
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(.white, .tint)
