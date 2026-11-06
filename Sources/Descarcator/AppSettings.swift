@@ -144,6 +144,8 @@ final class AppSettings {
         static let extractArchivesWhenDone = "extractArchivesWhenDone"
         static let revealAfterDownload = "revealAfterDownload"
         static let confirmDropUploads = "confirmDropUploads"
+        static let sameNameDefault = "sameNameDefault"
+        static let trashUploadedAfterVerify = "trashUploadedAfterVerify"
         static let folderRulesEnabled = "folderRulesEnabled"
         static let folderRules = "folderRules"
         static let keepTransferHistory = "keepTransferHistory"
@@ -176,7 +178,7 @@ final class AppSettings {
             compactRows, showPieceBar, watchFolderPath, trashAddedTorrentFiles, verifyAfterDownload, finishSound,
             extractArchivesWhenDone, folderRulesEnabled, folderRules, keepTransferHistory, keyboardShortcuts, retentionRule, serverRetentionConsent,
             retentionVersionFolders, syncBackupsOutOfTimeMachine, syncReminderDays, engineBackgroundPriority, ejectWhenDoneDisks, sleepWhileSeeding,
-            ejectStopsSeeding, resumeInterruptedAtLaunch, revealAfterDownload, confirmDropUploads,
+            ejectStopsSeeding, resumeInterruptedAtLaunch, revealAfterDownload, confirmDropUploads, sameNameDefault, trashUploadedAfterVerify,
         ]
     }
 
@@ -410,6 +412,12 @@ final class AppSettings {
     /// Bırakılan öğeleri yüklemeden önce sor (madde 128; varsayılan kapalı): herkese açık bir sunucuya yanlışlıkla bırakılan
     /// dosya geri alınamaz.
     var confirmDropUploads: Bool { didSet { defaults.set(confirmDropUploads, forKey: Key.confirmDropUploads) } }
+    /// Aynı adlı öğeler sayfasında önceden seçili seçim (madde 110; varsayılan İkisini de tut, Copiator
+    /// `defaultConflictPolicy`). Sayfa yine sorar; yerine koyma hiçbir zaman önceden seçilmez (okunursa İkisini de tut).
+    var sameNameDefault: SameNameChoice { didSet { defaults.set(sameNameDefault.rawValue, forKey: Key.sameNameDefault) } }
+    /// Yüklenen dosyaları doğrulanınca Çöp Sepeti'ne taşı (madde 114; varsayılan kapalı, açılırken onaylanır): yalnızca tek
+    /// dosyalar, yalnızca sunucudaki kopyanın özeti aynı çıkınca; hiçbir şey silinmez.
+    var trashUploadedAfterVerify: Bool { didSet { defaults.set(trashUploadedAfterVerify, forKey: Key.trashUploadedAfterVerify) } }
     /// Sunucudaki bir dosyanın üzerine yazılırken (yükleme, düzenleme, sürüm geri yükleme) önceki sürüm
     /// ".descarcator-versions" klasöründe saklansın (Cyberduck ve Mountain Duck'taki sürüm saklama gibi; varsayılan kapalı:
     /// web barındırmada bu klasör web'den erişilebilir olabilir, eski PHP dosyaları çalıştırılabilir kalır).
@@ -604,6 +612,9 @@ final class AppSettings {
         remoteStartFolders = (defaults.dictionary(forKey: Key.remoteStartFolders) as? [String: String]) ?? [:]
         confirmDisconnect = defaults.object(forKey: Key.confirmDisconnect) as? Bool ?? false
         confirmDropUploads = defaults.object(forKey: Key.confirmDropUploads) as? Bool ?? false
+        sameNameDefault = SameNameChoice(rawValue: defaults.string(forKey: Key.sameNameDefault) ?? "")
+            .flatMap { SameNameChoice.defaultChoices.contains($0) ? $0 : nil } ?? .keepBoth
+        trashUploadedAfterVerify = defaults.object(forKey: Key.trashUploadedAfterVerify) as? Bool ?? false
         discoverNearbyServers = defaults.object(forKey: Key.discoverNearbyServers) as? Bool ?? false
         keepRemoteVersions = defaults.object(forKey: Key.keepRemoteVersions) as? Bool ?? false
         retentionRule = defaults.data(forKey: Key.retentionRule).flatMap { try? JSONDecoder().decode(RetentionRule.self, from: $0) } ?? .off
@@ -711,6 +722,8 @@ final class AppSettings {
         remoteStartFolders = [:]
         confirmDisconnect = false
         confirmDropUploads = false
+        sameNameDefault = .keepBoth
+        trashUploadedAfterVerify = false
         discoverNearbyServers = false
         keepRemoteVersions = false
         retentionRule = .off

@@ -1685,6 +1685,11 @@ struct ViewRenderTests {
                                                       conflicts: (1...8).map { "dosya \($0).txt" }, foldersConflict: true,
                                                       serverNames: ["dosya 1.txt": "Dosya 1.txt"])),
                model: model, settings: settings, size: NSSize(width: 520, height: 520), name: "\(code)-samename-upload")
+        // Madde 110: öğe başına seçim (her satırda kısa seçim adları, klasörde Sürdür de).
+        await render(SameNameSheet(request: SameNameRequest(direction: .upload, remote: RemoteConnection(name: "ev-nas", type: "sftp"),
+                                                      conflicts: ["Klasör", "rapor.pdf", "a rather long theme template file name.php"],
+                                                      foldersConflict: true, folderConflicts: ["Klasör"]), startsPerItem: true),
+               model: model, settings: settings, size: NSSize(width: 520, height: 460), name: "\(code)-samename-peritem")
         // Bağlantısı kesilen bağlantı: "Bağlantı kesildi" ve Bağlan düğmesi.
         let browsing = model.mainBrowser.browser
         model.mainBrowser.browser = nil

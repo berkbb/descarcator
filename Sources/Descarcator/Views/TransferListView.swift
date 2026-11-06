@@ -346,8 +346,14 @@ struct TransferListView: View {
         if transfer.source != nil {
             Button(settings.t(.menuCopySource), systemImage: "doc.on.clipboard") { model.copySource(transfer.id) }
         }
-        // Diski gelmeyecek bekleyen aktarım başka bir klasöre (baştan) indirilir (madde 67).
-        if transfer.status == .waitingForDisk {
+        // Madde 111: bağlantı indirmesi doldurulmuş Bağlantı Ekle sayfasına çoğaltılır.
+        if model.canDuplicate(transfer) {
+            Button(settings.t(.menuDuplicateTransfer), systemImage: "plus.square.on.square") { model.duplicateTransfer(transfer.id) }
+                .accessibilityIdentifier("descarcator.transfer.duplicate")
+        }
+        // Diski gelmeyecek bekleyen aktarım başka bir klasöre (baştan) indirilir (madde 67); sırada bekleyen ya da
+        // duraklatılan, henüz veri gelmemiş indirme de (madde 111).
+        if transfer.status == .waitingForDisk || model.canDownloadElsewhere(transfer) {
             Button(settings.t(.menuDownloadElsewhere), systemImage: "externaldrive.badge.plus") {
                 if let target = TorrentPanels.chooseFolder(settings: settings, current: settings.downloadDirectory) {
                     model.requestDownloadElsewhere(transfer.id, to: target)

@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+import Testing
+@testable import Descarcator
+@testable import DescarcatorCore
+
+extension AppModelTests {
+    /// Madde 110 (model, motorsuz): aynı adlı öğelerde öğe başına seçim (ada göre; verilmeyen adlara hepsine seçilen),
+    /// bir öğe bile yerine konacaksa onaysız hiçbir şey olmaz; Ayarlar'daki önceden seçili seçim yerine koyma olamaz ve
+    /// klasör çakışması yokken Sürdür İkisini de tut olur.
+    @Test func sameNameChoicesCanBeGivenPerItem() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let remote = RemoteConnection(name: "sunucu", type: "alias")
+        let local = fixture.root.appendingPathComponent("yerel", isDirectory: true)
+        try FileManager.default.createDirectory(at: local.appendingPathComponent("Klasor/ic"), withIntermediateDirectories: true)
+        let names = ["a.txt", "b.txt", "c.txt", "d.txt"]
+        var items: [URL] = []
+        for name in names {
+            items.append(local.appendingPathComponent(name))
+            try Data(name.utf8).write(to: local.appendingPathComponent(name))
+        }
+        items.append(local.appendingPathComponent("Klasor", isDirectory: true))
+        let onServer = names.map { RemoteEntry(path: "p/\($0)", name: $0, size: 5, modified: nil, isDirectory: false) }
+            + [RemoteEntry(path: "p/Klasor", name: "Klasor", size: nil, modified: nil, isDirectory: true)]
+        model.mainBrowser.browser = RemoteBrowserState(remote: remote, path: "p", entries: onServer)
+        let perItem: [String: SameNameChoice] = ["a.txt": .keepBoth, "b.txt": .skip, "c.txt": .replace, "Klasor": .resume]
+
+        model.requestUpload(items)
+        let request = try #require(model.mainBrowser.sameNameRequest)
+        #expect(request.conflicts == names + ["Klasor"] && request.folderConflicts == ["Klasor"])
+        model.resolveSameName(request, choice: .keepBoth, perItem: perItem)
+        #expect(model.records.isEmpty, "yerine koyma onaysız yapılmaz")
+
+        model.requestUpload(items)
+        model.resolveSameName(try #require(model.mainBrowser.sameNameRequest), choice: .skip, perItem: perItem, replaceConfirmed: true)
+        #expect(Self.uploadTargets(model, in: "p", on: remote) == ["Klasor", "a 2.txt", "c.txt"])
+        let bySource = Dictionary(model.records.values.compactMap { record in record.localPath.map { (URL(fileURLWithPath: $0).lastPathComponent, record) } },
+                                  uniquingKeysWith: { $1 })
+        #expect(bySource["c.txt"]?.rclone?.replaces == true && bySource["Klasor"]?.rclone?.onlyMissing == true)
+        #expect(bySource["b.txt"] == nil && bySource["d.txt"] == nil, "d.txt'ye hepsine seçilen (atla) uygulanır")
+
+        #expect(SameNameSheet.initialChoice(.resume, foldersConflict: false) == .keepBoth)
+        #expect(SameNameSheet.initialChoice(.resume, foldersConflict: true) == .resume)
+        #expect(SameNameSheet.initialChoice(.skip, foldersConflict: false) == .skip)
+        fixture.settings.sameNameDefault = .skip
+        let bundle = Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main
+        #expect(AppSettings(defaults: fixture.defaults, bundle: bundle).sameNameDefault == .skip)
+        fixture.defaults.set(SameNameChoice.replace.rawValue, forKey: "sameNameDefault")
+        #expect(AppSettings(defaults: fixture.defaults, bundle: bundle).sameNameDefault == .keepBoth, "yerine koyma önceden seçilmez")
+    }
+}
+
+extension AppModelTests {
+    /// Madde 111 (model, motorsuz): sırada bekleyen ya da duraklatılan, henüz veri gelmemiş sunucu indirmesinin klasörü
+    /// değişir (duraklatılan duraklatılmış kalır; yeni klasörde aynı ad varsa yeni ad); veri gelmiş olan değişmez. Bağlantı
+    /// indirmesi Bağlantı Ekle sayfasına, eşitleme çifti yeni bir çift olarak sayfaya çoğaltılır; hiçbir şey eklenmez.
+    @Test func queuedDownloadsChangeFolderAndTransfersDuplicateIntoSheets() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let remote = RemoteConnection(name: "sunucu", type: "alias")
+        let entry = RemoteEntry(path: "belgeler/rapor.pdf", name: "rapor.pdf", size: 10, modified: nil, isDirectory: false)
+        let old = fixture.downloads
+        let new = fixture.root.appendingPathComponent("yeni", isDirectory: true)
+        try FileManager.default.createDirectory(at: new, withIntermediateDirectories: true)
+        try Data("var".utf8).write(to: new.appendingPathComponent("rapor.pdf"))
+        func record(_ status: TransferStatus, completed: Int64 = 0) -> TransferID {
+            let id = TransferID(engine: .rclone, native: UUID().uuidString)
+            let target = old.appendingPathComponent("rapor.pdf")
+            model.insertRecord(TransferRecord(id: id, name: entry.name, status: status, direction: .download, source: remote.fs + entry.path,
+                                              directory: old.path, localPath: target.path, totalBytes: 10, completedBytes: completed,
+                                              sawIncomplete: true, rclone: RcloneSpec.into(target, entry: entry, from: remote)))
+            return id
+        }
+        let queued = record(.queued), paused = record(.paused), started = record(.paused, completed: 4)
+        #expect(model.canDownloadElsewhere(try #require(model.transfer(queued))))
+        #expect(!model.canDownloadElsewhere(try #require(model.transfer(started))), "yarım veri eski klasörde kalmasın")
+        #expect(await model.downloadElsewhere(queued, to: new))
+        #expect(await model.downloadElsewhere(paused, to: new))
+        #expect(await !model.downloadElsewhere(started, to: new))
+        #expect(model.records[queued]?.status == .queued && model.records[paused]?.status == .paused)
+        #expect(model.records[queued]?.rclone?.dstFs == new.path && model.records[queued]?.rclone?.dstRemote == "rapor 2.pdf")
+        #expect(model.records[paused]?.rclone?.dstRemote == "rapor 3.pdf", "taşınan ikinci indirme birincinin adını almaz")
+        #expect(model.records[started]?.rclone?.dstFs == old.path)
+        #expect(Self.text(new.appendingPathComponent("rapor.pdf")) == "var")
+
+        let link = TransferID(engine: .aria2, native: "0123456789abcdef")
+        model.insertRecord(TransferRecord(id: link, name: "dosya.iso", status: .completed, source: "https://example.com/dosya.iso",
+                                          directory: new.path, labels: ["iş"]))
+        #expect(!model.canDuplicate(try #require(model.transfer(queued))))
+        model.duplicateTransfer(link)
+        let added = try #require(model.addLinksRequest)
+        #expect(added.text == "https://example.com/dosya.iso" && added.directory.path == new.path && added.label == "iş")
+        #expect(model.records.count == 4, "çoğaltma hiçbir şey eklemez")
+
+        var pair = SyncPair(localPath: new.path, remote: "sunucu", remotePath: "yedek", mode: .twoWay, intervalMinutes: 60, hasBaseline: true,
+                            confirmed: true)
+        pair.maxSizeBytes = 1_000
+        model.syncPairs = [pair]
+        model.beginDuplicateSyncPair(pair.id)
+        let copy = try #require(model.syncPairRequest)
+        #expect(copy.isNew && copy.draft.id != pair.id && copy.draft.localPath == pair.localPath && copy.draft.remotePath == "yedek")
+        #expect(copy.draft.mode == .twoWay && copy.draft.intervalMinutes == 60 && copy.draft.maxSizeBytes == 1_000)
+        #expect(!copy.draft.hasBaseline && !copy.draft.confirmed && model.syncPairs.count == 1)
+    }
+}
+
+extension TransferActionsAppTests {
+    /// Madde 114: ayar açıkken başlatılan tek dosya yüklemesi bitince sunucudaki kopya özetle doğrulanır ve kaynak yalnızca
+    /// özet aynıysa Çöp Sepeti'ne (testin klasörü) taşınır; klasörler ve ayar kapalıyken başlatılanlar yerinde kalır.
+    @Test func verifiedUploadsMoveOnlyTheirSourceFilesToTheTrash() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let settings = fixture.settings
+        model.activateApp = {}
+        let trash = AppModelTests.FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
+        model.moveToTrash = { try trash.move($0) }
+        settings.trashUploadedAfterVerify = true
+        await model.launch()
+        let server = try await Self.uploadServer(fixture)
+        let (file, folder, _) = try Self.uploadItems(fixture)
+        let bytes = try Data(contentsOf: file)
+        func completed() -> Int { model.transfers.filter { $0.direction == .upload && $0.status == .completed }.count }
+
+        #expect(await model.uploadFromOtherApp([file, folder], toRemote: "sunucu", folder: "Gelen") == .started(2))
+        #expect(await waitUntil(model) { completed() == 2 })
+        #expect(await waitUntil(model) { !trash.items.isEmpty })
+        await model.waitForVerifications()
+        #expect(trash.items == [file] && !FileManager.default.fileExists(atPath: file.path))
+        #expect(FileManager.default.fileExists(atPath: folder.path), "klasörler yerinde kalır")
+        #expect(try Data(contentsOf: server.appendingPathComponent("Gelen/veri.bin")) == bytes)
+        let record = try #require(model.records.values.first { $0.localPath == file.path })
+        #expect(record.trashSourceAfterUpload == nil)
+        if case .checksumMatched = record.verification {} else { Issue.record("özet karşılaştırılmadı: \(String(describing: record.verification))") }
+        #expect(model.shownToasts.contains(settings.t(.toastUploadTrashed, "veri.bin")))
+
+        // Ayar kapalıyken başlatılan yükleme yerinde kalır.
+        settings.trashUploadedAfterVerify = false
+        let second = file.deletingLastPathComponent().appendingPathComponent("ikinci.txt")
+        try Data("ikinci".utf8).write(to: second)
+        #expect(await model.uploadFromOtherApp([second], toRemote: "sunucu", folder: "Gelen") == .started(1))
+        #expect(await waitUntil(model) { completed() == 3 })
+        await model.waitForVerifications()
+        #expect(trash.items == [file] && FileManager.default.fileExists(atPath: second.path))
+    }
+}

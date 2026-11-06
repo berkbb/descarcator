@@ -836,9 +836,17 @@ private struct ConnectionSettings: View {
     @State private var entersPassword = false
     @State private var password = ""
     @State private var failure: String?
+    /// Madde 114: "Yüklenen dosyaları doğrulanınca Çöp Sepeti'ne taşı" yalnızca onaydan sonra açılır.
+    @State private var confirmsTrashUploads = false
 
     var body: some View {
         form
+            .alert(settings.t(.trashUploadedConfirmTitle), isPresented: $confirmsTrashUploads) {
+                Button(settings.t(.trashUploadedConfirmButton)) { settings.trashUploadedAfterVerify = true }
+                Button(settings.t(.buttonCancel), role: .cancel) {}
+            } message: {
+                Text(settings.t(.trashUploadedConfirmMessage))
+            }
             .confirmationDialog(settings.t(pendingEncryption == false ? .decryptTitle : .encryptTitle),
                                 isPresented: Binding(get: { pendingEncryption != nil }, set: { if !$0 { pendingEncryption = nil } }),
                                 presenting: pendingEncryption) { enabled in
@@ -992,6 +1000,28 @@ private struct ConnectionSettings: View {
                 // Madde 128: bırakılan öğeler yüklenmeden önce sorulur.
                 Toggle(settings.t(.settingsConfirmDropUploads), isOn: $settings.confirmDropUploads)
                     .accessibilityIdentifier("descarcator.settings.confirmDropUploads")
+                // Madde 110: aynı adlı öğeler sayfasında önceden seçili olan (sayfa yine sorar).
+                Picker(selection: $settings.sameNameDefault) {
+                    ForEach(SameNameChoice.defaultChoices) { option in
+                        Text(settings.t(option.shortTitle)).tag(option)
+                    }
+                } label: {
+                    Text(settings.t(.settingsSameNameDefault))
+                    Text(settings.t(.settingsSameNameDefaultNote))
+                }
+                .accessibilityIdentifier("descarcator.settings.sameNameDefault")
+                // Madde 114: açılırken onaylanır; kapatmak onaysızdır.
+                LabeledContent {
+                    Toggle(settings.t(.settingsTrashUploaded), isOn: Binding(get: { settings.trashUploadedAfterVerify }, set: { on in
+                        if on { confirmsTrashUploads = true } else { settings.trashUploadedAfterVerify = false }
+                    }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .accessibilityIdentifier("descarcator.settings.trashUploaded")
+                } label: {
+                    Text(settings.t(.settingsTrashUploaded))
+                    Text(settings.t(.settingsTrashUploadedNote))
+                }
                 Toggle(settings.t(.settingsReopenLastConnection), isOn: $settings.reopenLastConnection)
                 Button(settings.t(.historyClear)) { model.clearHistory() }
                     .disabled(settings.connectionHistory.entries.isEmpty)

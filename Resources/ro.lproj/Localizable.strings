@@ -48,6 +48,7 @@
 "menuReannounce" = "Cere trackerelor mai mulți parteneri";
 "menuMoveData" = "Mută datele în…";
 "menuDownloadElsewhere" = "Descarcă în alt dosar…";
+"menuDuplicateTransfer" = "Duplică…";
 "downloadElsewhereConflictTitle" = "Dosarul ales are un element cu același nume";
 "downloadElsewhereConflictMessage" = "„%@” există deja în acest dosar și nu este suprascris. Alegeți alt dosar.";
 "downloadElsewhereMissingMessage" = "Discul dosarului ales nu este conectat. Alegeți alt dosar.";
@@ -389,6 +390,8 @@
 "uploadReplaceButton" = "Înlocuiește";
 "toastUploadAdded" = "Adăugate la încărcări: %ld";
 "toastUploadRenamed" = "Altă încărcare folosește numele „%1$@”; acest element se încarcă drept „%2$@”";
+"toastUploadTrashed" = "„%@” a fost verificat pe server și mutat în Coș";
+"toastUploadKept" = "„%@” rămâne pe loc: copia de pe server nu a putut fi verificată prin suma de control";
 "toastUploadRenamedMany" = "Elemente încărcate cu un nume nou, deoarece altă încărcare folosește numele: %ld";
 "toastDiskRenamed" = "„%1$@” se salvează drept „%2$@”: discurile FAT și exFAT nu permit unele caractere în nume";
 "toastDiskRenamedMany" = "Elemente salvate cu un nume nou pentru discul FAT sau exFAT: %ld";
@@ -857,6 +860,12 @@
 "sameNameContinue" = "Continuă";
 "sameNameReplaceButton" = "Înlocuiește…";
 "sameNameConfirmTitle" = "Înlocuiți elementele cu același nume (%ld)?";
+"sameNameShortKeepBoth" = "Păstrează ambele";
+"sameNameShortSkip" = "Omite";
+"sameNameShortResume" = "Reia";
+"sameNameShortReplace" = "Înlocuiește";
+"sameNamePerItem" = "Alege pentru fiecare element";
+"sameNamePerItemNote" = "Selectați un element și apăsați 1 (păstrează ambele), 2 (omite) sau 3 (înlocuiește).";
 "toastSkipped" = "Elemente omise: %ld";
 "sidebarVolumes" = "Montate în Finder";
 "sidebarRecent" = "Deschise recent";
@@ -1022,6 +1031,7 @@
 "syncNow" = "Sincronizează acum";
 "syncCompare" = "Compară";
 "syncEdit" = "Editează sincronizarea…";
+"syncDuplicate" = "Duplică sincronizarea…";
 "syncShowLocal" = "Afișează dosarul local în Finder";
 "syncShowBackups" = "Afișează copiile de rezervă locale";
 "syncTrashBackups" = "Mută copiile de rezervă locale în Coș…";
@@ -1731,6 +1741,13 @@
 "settingsRevealAfterDownload" = "Afișează în Finder la final";
 "settingsRevealAfterDownloadNote" = "Descărcările finalizate de linkuri și torente sunt selectate în Finder după ce sunt puse în carantină. Elementele setate să se deschidă după descărcare sunt deschise în schimb.";
 "settingsConfirmDropUploads" = "Întreabă înainte de a încărca elementele plasate";
+"settingsSameNameDefault" = "Alegerea preselectată pentru elementele cu același nume";
+"settingsSameNameDefaultNote" = "Sunteți întrebat în continuare. Reia se aplică doar dosarelor; Înlocuiește nu este niciodată preselectat și cere mereu confirmare.";
+"settingsTrashUploaded" = "Mută fișierele încărcate în Coș după verificare";
+"settingsTrashUploadedNote" = "Doar fișiere individuale și doar când suma de control a copiei de pe server corespunde fișierului de pe acest Mac. Dosarele și fișierele încărcate pe servere care nu raportează sume de control (cum ar fi FTP) rămân pe loc. Nimic nu este șters.";
+"trashUploadedConfirmTitle" = "Mutați fișierele încărcate în Coș?";
+"trashUploadedConfirmMessage" = "Fiecare încărcare de fișier pornită de acum înainte este comparată prin suma de control cu copia de pe server când se termină; dacă sumele se potrivesc, fișierul de pe acest Mac este mutat în Coș. După golirea Coșului, copia de pe server este singura.";
+"trashUploadedConfirmButton" = "Activează";
 "uploadDropConfirmTitle" = "Încărcați în „%@”?";
 "uploadDropConfirmMessage" = "Elemente de încărcat: %ld. Un fișier încărcat pe un server nu poate fi retras.";
 "uploadDropFolderFailed" = "„%@” nu a putut fi listat, deci nu s-a încărcat nimic";

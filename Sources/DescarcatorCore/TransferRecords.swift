@@ -93,6 +93,10 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     /// Bir Metalink belgesinin dosyası (madde 483; yerel ya da bağlantıdan gelen belge, aria2'nin bir bağlantıdan açtığı
     /// belge de, madde 482): Yeniden Dene bağlantıyı yeniden eklemez, nedenini söyler. Yalnızca true yazılır; eski kayıtlarda nil.
     public var fromMetalink: Bool?
+    /// Madde 114: "Yüklenen dosyaları doğrulanınca Çöp Sepeti'ne taşı" açıkken başlatılan tek dosya yüklemesi: bitince
+    /// sunucudaki kopya özetle doğrulanır, aynıysa kaynak Çöp Sepeti'ne taşınır; sonuç ne olursa olsun bir kez (sonra nil).
+    /// Yalnızca true yazılır; eski kayıtlarda nil.
+    public var trashSourceAfterUpload: Bool?
     /// Zaman çizelgesi (madde 107): ne zaman başladığı, duraklatıldığı, diski beklediği, doğrulandığı, hata verdiği ya da
     /// motoruna yeniden eklendiği. Eklenme zamanı `addedAt`'tir. Yol, ad ya da ileti tutmaz; en çok `TransferEvent.limit`
     /// olay. nil: henüz olay yok (eski kayıtlar da).
@@ -145,6 +149,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         case errorMessage, note, quarantined, notified, sawIncomplete, rclone, openWhenDone, staysPausedAfterFolderAccess, nameCheck
         case queueOrder, finalDirectory, syncSummary, labels, verification, verificationAttempts, volume, diskWait, expectedChecksum
         case archiveHandled, activeSeconds, leftOut, pausedForBattery, topItemInode, trashedName, fromMetalink, pausedForQueueHold, speedLimitKB, timeline
+        case trashSourceAfterUpload
     }
 
     /// Eksik ya da bilinmeyen alanlar varsayılanlarla okunur (geriye dönük uyumluluk).
@@ -190,6 +195,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         topItemInode = (try? container.decodeIfPresent(UInt64.self, forKey: .topItemInode)) ?? nil
         trashedName = (try? container.decodeIfPresent(String.self, forKey: .trashedName)).flatMap { $0.isEmpty ? nil : $0 }
         fromMetalink = (try? container.decodeIfPresent(Bool.self, forKey: .fromMetalink)) == true ? true : nil
+        trashSourceAfterUpload = (try? container.decodeIfPresent(Bool.self, forKey: .trashSourceAfterUpload)) == true ? true : nil
         timeline = (try? container.decodeIfPresent(TransferEventList.self, forKey: .timeline)).flatMap { $0.events.isEmpty ? nil : $0.events }
         // Bekleme durumu ile nedeni birlikte tutarlıdır: nedeni okunamayan bekleme duraklatılmış sayılır (hiçbir şey
         // kendiliğinden başlamaz), bekleme durumu olmayan kaydın nedeni atılır.

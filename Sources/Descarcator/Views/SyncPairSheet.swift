@@ -451,6 +451,9 @@ struct SyncPairRow: View {
             Button(settings.t(.syncCompare), systemImage: "list.bullet.rectangle") { model.beginEditSyncPair(pair.id, compare: true) }
                 .disabled(running || model.engineStates[.rclone]?.isRunning != true)
             Button(settings.t(.syncEdit), systemImage: "pencil") { model.beginEditSyncPair(pair.id) }
+            // Madde 111: aynı klasörler ve seçeneklerle yeni bir çift, sayfada değiştirilip kaydedilir.
+            Button(settings.t(.syncDuplicate), systemImage: "plus.square.on.square") { model.beginDuplicateSyncPair(pair.id) }
+                .accessibilityIdentifier("descarcator.sidebar.syncDuplicate")
             Divider()
             Button(settings.t(.syncShowLocal), systemImage: "folder") { model.showSyncLocalFolder(pair.id) }
             Button(settings.t(.syncBrowseBackups), systemImage: "clock.arrow.circlepath") { model.beginBrowseSyncBackups(pair.id) }

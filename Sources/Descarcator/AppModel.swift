@@ -1631,6 +1631,8 @@ final class AppModel {
         }
         // Bitince doğrulama (madde 24): yalnızca bu oturumda indirilmiş veri, bir kez (onarılan torrent bir kez daha).
         if settings.verifyAfterDownload, shouldVerify(record) { startVerification(&record) }
+        // Madde 114: doğrulanan yüklemenin kaynağı Çöp Sepeti'ne (yalnızca özet aynıysa).
+        startUploadTrashIfVerified(&record)
     }
 
     /// - Parameter diskProblem: Motorun bildirdiği disk sorunu (geçmişteki hata türü için; aria2 bunu iletide değil kodda verir).

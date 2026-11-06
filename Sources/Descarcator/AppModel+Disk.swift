@@ -651,8 +651,14 @@ extension AppModel {
     /// "Başka Klasöre İndir…": diski gelmeyecek bekleyen aktarım seçilen klasörde (baştan) sürer. Eski diskteki yarım veriye
     /// dokunulmaz. Torrentte seçilen klasörde aynı adlı bir öğe varsa üzerine yazılmaz, başka bir klasör istenir.
     func canDownloadElsewhere(_ transfer: Transfer) -> Bool {
+        // Madde 111: sırada bekleyen ya da duraklatılan bağlantı ve sunucu indirmesi de, henüz veri gelmemişse (eski klasörde
+        // yarım veri kalmasın; torrentlerde Veriyi Taşı… vardır). Sürükleme aktarımları (madde 457) taşınmaz.
+        let movable = transfer.status == .waitingForDisk
+            || ((transfer.status == .queued || transfer.status == .paused) && transfer.direction == .download
+                && transfer.engine != .transmission && transfer.completedBytes == 0 && (records[transfer.id]?.completedBytes ?? 0) == 0
+                && !filePromiseTransfers.contains(transfer.id))
         // Klasör eşitlemesinin çalışması (madde 99) çiftin klasörüne bağlıdır: başka klasöre taşınmaz, kaldırılır.
-        transfer.status == .waitingForDisk && records[transfer.id]?.nameCheck == nil && records[transfer.id]?.rclone?.sync == nil
+        return movable && records[transfer.id]?.nameCheck == nil && records[transfer.id]?.rclone?.sync == nil
             && !movingTransfers.contains(transfer.id)
             // Bir Metalink bağlantısının dosyası (madde 470, 482) adresle yeniden eklenemez: aria2 belgeyi kendisi açardı.
             && !(transfer.engine == .aria2 && (RemoteMetalink.isMetalinkURL(records[transfer.id]?.source ?? "")
@@ -673,6 +679,8 @@ extension AppModel {
             return false
         }
         let name = OpenSafety.visibleName(record.name)
+        // Madde 111: kullanıcının duraklattığı indirme yeni klasörde de duraklatılmış kalır.
+        let staysPaused = transfer.status == .paused
         do {
             switch id.engine {
             case .aria2:
@@ -697,7 +705,7 @@ extension AppModel {
                 if selection.remove(id) != nil { selection.insert(moved.id) }
                 rekeyHistory(from: id, to: moved.id)
                 insertRecord(moved)
-                if await !mustWaitForFolderAccess(moved.transfer) {
+                if !staysPaused, await !mustWaitForFolderAccess(moved.transfer) {
                     // Yeni klasör için aria2 kum havuzu genişletilerek yeniden başlatılmış olabilir (yeni kapı ve gizli
                     // simge): eski istemci "motora ulaşılamıyor" derdi (madde 69 sınanırken bulundu).
                     try await (await aria2.client ?? client).unpause(gid)
@@ -727,7 +735,13 @@ extension AppModel {
                 try await client.start([id.native])
             case .rclone:
                 guard var spec = record.rclone else { return false }
-                let target = UniqueName.available(for: record.localPath.map { ($0 as NSString).lastPathComponent } ?? record.name, in: folder)
+                // Madde 111: bu klasöre inecek başka bitmemiş indirmelerin adları da kullanılmaz (biri ötekinin üzerine yazmasın).
+                let reserved = Set(records.values.filter { $0.id != id && $0.direction == .download && !$0.status.isFinished }
+                    .compactMap(\.localPath).map { URL(fileURLWithPath: $0) }
+                    .filter { $0.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path }
+                    .map(\.lastPathComponent))
+                let target = UniqueName.available(for: record.localPath.map { ($0 as NSString).lastPathComponent } ?? record.name, in: folder,
+                                                  excluding: reserved)
                 if spec.isDirectory {
                     spec.dstFs = target.path
                 } else {
@@ -741,12 +755,12 @@ extension AppModel {
                 records[id]?.volume = nil
                 records[id]?.diskWait = nil
                 records[id]?.completedBytes = 0
-                records[id]?.status = .queued
+                records[id]?.status = staysPaused ? .paused : .queued
                 records[id]?.noteEvent(.restarted)
             }
             recordsDirty = true
             saveRecords(force: true)
-            appLog.info(id.engine == .transmission ? .torrent : .transfer, "Transfer waiting for its disk moved to another folder: \(id.engine.rawValue)",
+            appLog.info(id.engine == .transmission ? .torrent : .transfer, "Transfer moved to another folder before finishing: \(id.engine.rawValue)",
                         detail: "id: \(id.description)\nname: \(record.name)\nfolder: \(folder.path)")
             showToast(settings.t(.toastDownloadElsewhere, name), systemImage: "folder")
             await refresh()

@@ -48,6 +48,7 @@
 "menuReannounce" = "İzleyicilerden Yeni Eş İste";
 "menuMoveData" = "Verileri Başka Klasöre Taşı…";
 "menuDownloadElsewhere" = "Başka Klasöre İndir…";
+"menuDuplicateTransfer" = "Çoğalt…";
 "downloadElsewhereConflictTitle" = "Seçilen klasörde aynı adlı bir öğe var";
 "downloadElsewhereConflictMessage" = "“%@” bu klasörde zaten var ve üzerine yazılmaz. Başka bir klasör seçin.";
 "downloadElsewhereMissingMessage" = "Seçilen klasörün diski takılı değil. Başka bir klasör seçin.";
@@ -389,6 +390,8 @@
 "uploadReplaceButton" = "Üzerine Yaz";
 "toastUploadAdded" = "Yüklemeye eklendi: %ld";
 "toastUploadRenamed" = "“%1$@” adını başka bir yükleme kullanıyor; bu öğe “%2$@” adıyla yükleniyor";
+"toastUploadTrashed" = "“%@” sunucuda doğrulandı ve Çöp Sepeti'ne taşındı";
+"toastUploadKept" = "“%@” yerinde kaldı: sunucudaki kopya özetle doğrulanamadı";
 "toastUploadRenamedMany" = "Adını başka bir yükleme kullandığı için yeni adla yüklenen öğe: %ld";
 "toastDiskRenamed" = "“%1$@” “%2$@” adıyla kaydediliyor: FAT ve exFAT diskleri adlarda bazı karakterlere izin vermez";
 "toastDiskRenamedMany" = "FAT ya da exFAT diski için yeni adla kaydedilen öğe: %ld";
@@ -857,6 +860,12 @@
 "sameNameContinue" = "Devam";
 "sameNameReplaceButton" = "Yerine Koy…";
 "sameNameConfirmTitle" = "Aynı adlı öğeler (%ld) değiştirilsin mi?";
+"sameNameShortKeepBoth" = "İkisini de tut";
+"sameNameShortSkip" = "Atla";
+"sameNameShortResume" = "Sürdür";
+"sameNameShortReplace" = "Yerine koy";
+"sameNamePerItem" = "Her öğe için ayrı seç";
+"sameNamePerItemNote" = "Bir öğe seçip 1 (ikisini de tut), 2 (atla) ya da 3 (yerine koy) tuşuna basın.";
 "toastSkipped" = "Atlanan öğe: %ld";
 "sidebarVolumes" = "Finder'da bağlı";
 "sidebarRecent" = "Son açılanlar";
@@ -1022,6 +1031,7 @@
 "syncNow" = "Şimdi Eşitle";
 "syncCompare" = "Karşılaştır";
 "syncEdit" = "Eşitlemeyi Düzenle…";
+"syncDuplicate" = "Eşitlemeyi Çoğalt…";
 "syncShowLocal" = "Yerel Klasörü Finder'da Göster";
 "syncShowBackups" = "Yerel Yedekleri Göster";
 "syncTrashBackups" = "Yerel Yedekleri Çöp Sepeti'ne Taşı…";
@@ -1731,6 +1741,13 @@
 "settingsRevealAfterDownload" = "Bitince Finder'da göster";
 "settingsRevealAfterDownloadNote" = "Biten bağlantı ve torrent indirmeleri karantinaya alındıktan sonra Finder'da seçilir. İndirince açılacak öğeler açılır, ayrıca gösterilmez.";
 "settingsConfirmDropUploads" = "Bırakılan öğeleri yüklemeden önce sor";
+"settingsSameNameDefault" = "Aynı adlı öğelerde önceden seçili olan";
+"settingsSameNameDefaultNote" = "Soru yine sorulur. Sürdür yalnızca klasörlerde geçerlidir; yerine koyma hiçbir zaman önceden seçilmez ve her zaman ayrıca onaylanır.";
+"settingsTrashUploaded" = "Yüklenen dosyaları doğrulanınca Çöp Sepeti'ne taşı";
+"settingsTrashUploadedNote" = "Yalnızca tek dosyalar ve yalnızca sunucudaki kopyanın özeti bu Mac'tekiyle aynı çıkınca. Klasörler ve özet bildirmeyen sunuculara (FTP gibi) yüklenen dosyalar yerinde kalır. Hiçbir şey silinmez.";
+"trashUploadedConfirmTitle" = "Yüklenen dosyalar Çöp Sepeti'ne taşınsın mı?";
+"trashUploadedConfirmMessage" = "Bundan sonra başlatılan her dosya yüklemesi bitince sunucudaki kopyayla özetle karşılaştırılır; özetler aynıysa bu Mac'teki dosya Çöp Sepeti'ne taşınır. Çöp Sepeti boşaltılınca dosyanın tek kopyası sunucudaki olur.";
+"trashUploadedConfirmButton" = "Aç";
 "uploadDropConfirmTitle" = "“%@” klasörüne yüklensin mi?";
 "uploadDropConfirmMessage" = "Yüklenecek öğe: %ld. Sunucuya yüklenen bir dosya geri alınamaz.";
 "uploadDropFolderFailed" = "“%@” listelenemedi; hiçbir şey yüklenmedi";

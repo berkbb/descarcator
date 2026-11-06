@@ -16,6 +16,31 @@ enum SameNameChoice: String, CaseIterable, Identifiable {
     case replace
 
     var id: String { rawValue }
+
+    /// Ayarlar'da sayfanın önceden seçili seçimi olabilenler (madde 110): yerine koyma hiçbir zaman önceden seçilmez.
+    static let defaultChoices: [SameNameChoice] = [.keepBoth, .skip, .resume]
+
+    /// Kısa adı (Ayarlar ve öğe başına seçim, madde 110).
+    var shortTitle: LKey {
+        switch self {
+        case .keepBoth: .sameNameShortKeepBoth
+        case .skip: .sameNameShortSkip
+        case .resume: .sameNameShortResume
+        case .replace: .sameNameShortReplace
+        }
+    }
+}
+
+/// Aynı adlı öğeler için verilen seçim: hepsine bir seçim ya da ada göre öğe başına (madde 110). Sorulmayan (çakışmayan)
+/// öğelerde seçim kullanılmaz.
+struct SameNameChoices: Equatable {
+    var all: SameNameChoice
+    var perItem: [String: SameNameChoice] = [:]
+
+    func choice(for name: String) -> SameNameChoice { perItem[name] ?? all }
+
+    /// Bir öğe bile yerine konacaksa ayrıca onay gerekir.
+    var replaces: Bool { all == .replace || perItem.values.contains(.replace) }
 }
 
 /// Aynı adlı öğeler için seçim sayfası.
@@ -45,6 +70,8 @@ struct SameNameRequest: Identifiable {
     let conflicts: [String]
     /// Aynı adlı öğelerden biri iki tarafta da klasör: "Sürdür" anlamlıdır.
     let foldersConflict: Bool
+    /// İki tarafta da klasör olan aynı adlı öğeler (madde 110: öğe başına seçimde "Sürdür" yalnızca bunlarda sunulur).
+    var folderConflicts: Set<String> = []
     /// Yüklemede adı sunucudakinden yalnızca büyük küçük harfle ayrılan öğeler: yüklenen ad → sunucudaki ad (madde 136;
     /// sayfa ikisini de gösterir).
     var serverNames: [String: String] = [:]
@@ -91,14 +118,14 @@ extension AppModel {
         }
         let conflicting = entries.filter { Self.localItemExists(folder($0).appendingPathComponent(localDownloadName($0.name, in: folder($0)))) }
         guard !conflicting.isEmpty else {
-            startDownloads(entries, from: remote, to: directory, ruleFolders: ruleFolders, choice: .keepBoth, openWhenDone: openWhenDone,
-                           session: session)
+            startDownloads(entries, from: remote, to: directory, ruleFolders: ruleFolders, choices: SameNameChoices(all: .keepBoth),
+                           openWhenDone: openWhenDone, session: session)
             return
         }
+        let folders = conflicting.filter { $0.isDirectory && Self.isLocalDirectory(folder($0).appendingPathComponent(localDownloadName($0.name, in: folder($0)))) }
         session.sameNameRequest = SameNameRequest(
             direction: .download, remote: remote, entries: entries, directory: directory, ruleFolders: ruleFolders, openWhenDone: openWhenDone,
-            conflicts: conflicting.map(\.name),
-            foldersConflict: conflicting.contains { $0.isDirectory && Self.isLocalDirectory(folder($0).appendingPathComponent(localDownloadName($0.name, in: folder($0)))) })
+            conflicts: conflicting.map(\.name), foldersConflict: !folders.isEmpty, folderConflicts: Set(folders.map(\.name)))
     }
 
     /// Sunucudaki öğenin klasördeki adı: "/" ve ":" kullanılmaz; FAT ve exFAT diskinde (madde 82) Windows'un okuyamayacağı
@@ -109,28 +136,33 @@ extension AppModel {
     }
 
     /// Seçimi uygular. Yerine koyma yalnızca kullanıcı ayrıca onayladıktan sonra yapılır (`replaceConfirmed`).
-    func resolveSameName(_ request: SameNameRequest, choice: SameNameChoice, replaceConfirmed: Bool = false) {
+    /// - Parameter perItem: Öğe başına seçimler (madde 110; ada göre); verilmeyen adlara `choice` uygulanır. Bir öğe bile
+    ///   yerine konacaksa onay gerekir.
+    func resolveSameName(_ request: SameNameRequest, choice: SameNameChoice, perItem: [String: SameNameChoice] = [:],
+                         replaceConfirmed: Bool = false) {
         // Sayfa onu soran oturumdadır (madde 37); bildirim balonu da orada gösterilir (madde 159).
         let asking = browserSessions.first { $0.sameNameRequest?.id == request.id }
         for session in browserSessions where session.sameNameRequest?.id == request.id { session.sameNameRequest = nil }
         if syncBackupsRequest?.sameName?.id == request.id { syncBackupsRequest?.sameName = nil }
-        guard choice != .replace || replaceConfirmed else { return }
+        let choices = SameNameChoices(all: choice, perItem: perItem)
+        guard !choices.replaces || replaceConfirmed else { return }
         switch request.direction {
         case .restore:
             guard let restore = request.restore else { return }
-            Task { await restoreSyncBackup(restore, choice: choice) }
+            let chosen = choices.choice(for: request.conflicts.first ?? "")
+            Task { await restoreSyncBackup(restore, choice: chosen) }
         case .download:
             guard let directory = request.directory else { return }
-            startDownloads(request.entries, from: request.remote, to: directory, ruleFolders: request.ruleFolders, choice: choice,
+            startDownloads(request.entries, from: request.remote, to: directory, ruleFolders: request.ruleFolders, choices: choices,
                            openWhenDone: request.openWhenDone, session: asking)
         case .upload:
-            startUploads(request.items, to: request.remote, folder: request.folder, existing: request.existing, choice: choice,
+            startUploads(request.items, to: request.remote, folder: request.folder, existing: request.existing, choices: choices,
                          ignoringCase: request.ignoresCase, session: asking)
         }
     }
 
     private func startDownloads(_ entries: [RemoteEntry], from remote: RemoteConnection, to defaultDirectory: URL,
-                                ruleFolders: [String: URL] = [:], choice: SameNameChoice, openWhenDone: Bool, session: BrowserSession?) {
+                                ruleFolders: [String: URL] = [:], choices: SameNameChoices, openWhenDone: Bool, session: BrowserSession?) {
         // Her klasörde verilen adlar (kurallar dosyaları başka klasörlere gönderebilir).
         var reservedNames: [String: Set<String>] = [:]
         var added = 0
@@ -142,6 +174,7 @@ extension AppModel {
             let reserved = reservedNames[directory.path] ?? []
             let localName = localDownloadName(entry.name, in: directory)
             let existing = directory.appendingPathComponent(localName)
+            let choice = choices.choice(for: entry.name)
             var spec: RcloneSpec
             var target: URL
             if !Self.localItemExists(existing) || choice == .keepBoth {
@@ -305,8 +338,8 @@ extension AppModel {
             return reserved.insert(key).inserted && server.entry(named: item.lastPathComponent) != nil
         }
         guard !conflicting.isEmpty else {
-            startUploads(items, to: state.remote, folder: state.path, existing: state.entries, choice: .keepBoth, ignoringCase: ignoresCase,
-                         session: session)
+            startUploads(items, to: state.remote, folder: state.path, existing: state.entries, choices: SameNameChoices(all: .keepBoth),
+                         ignoringCase: ignoresCase, session: session)
             return
         }
         var serverNames: [String: String] = [:]
@@ -315,11 +348,11 @@ extension AppModel {
                 serverNames[item.lastPathComponent] = current.name
             }
         }
+        let folders = conflicting.filter { Self.isLocalDirectory($0) && server.entry(named: $0.lastPathComponent)?.isDirectory == true }
         session.sameNameRequest = SameNameRequest(
             direction: .upload, remote: state.remote, items: items, folder: state.path, existing: state.entries,
-            conflicts: conflicting.map(\.lastPathComponent),
-            foldersConflict: conflicting.contains { Self.isLocalDirectory($0) && server.entry(named: $0.lastPathComponent)?.isDirectory == true },
-            serverNames: serverNames, ignoresCase: ignoresCase)
+            conflicts: conflicting.map(\.lastPathComponent), foldersConflict: !folders.isEmpty,
+            folderConflicts: Set(folders.map(\.lastPathComponent)), serverNames: serverNames, ignoresCase: ignoresCase)
     }
 
     /// Bitmemiş (sırada, yüklenen, duraklatılan, diski bekleyen ya da hata veren) yüklemelerin bu uzak klasörde hedeflediği
@@ -342,7 +375,7 @@ extension AppModel {
     /// - Parameter ignoringCase: Sunucudaki adlarla karşılaştırma büyük küçük harf ayrımsız (madde 136). Sunucudaki öğe
     ///   adı yalnızca harfleriyle ayrılarak karşılanırsa yerine koyma ve sürdürme sunucudaki adı hedefler: rclone var olan
     ///   öğeyi her arka uçta tam adıyla bulur, önceki sürümü saklar ve ad sunucudaki gibi kalır.
-    private func startUploads(_ items: [URL], to remote: RemoteConnection, folder: String, existing: [RemoteEntry], choice: SameNameChoice,
+    private func startUploads(_ items: [URL], to remote: RemoteConnection, folder: String, existing: [RemoteEntry], choices: SameNameChoices,
                               ignoringCase: Bool, session: BrowserSession?) {
         let server = RemoteNameIndex(existing, ignoringCase: ignoringCase)
         // Yeni ad ne sunucudaki adları ne bu yüklemedeki öğelerin kendi adlarını kullanır (büyük küçük harf ayrımsız).
@@ -365,7 +398,7 @@ extension AppModel {
                 spec = RcloneSpec.upload(item, isDirectory: isDirectory, to: remote, folder: folder, name: target)
                 renamed.append((name, target))
             } else if let current = server.entry(named: name) {
-                switch choice {
+                switch choices.choice(for: name) {
                 case .keepBoth:
                     target = UniqueName.free(name, taken: taken.union(targeted), ignoringCase: true)
                     spec = RcloneSpec.upload(item, isDirectory: isDirectory, to: remote, folder: folder, name: target)
@@ -398,11 +431,14 @@ extension AppModel {
             }
             taken.insert(target)
             targeted.insert(UniqueName.caseFolded(target))
-            insertRecord(TransferRecord(
+            var record = TransferRecord(
                 id: TransferID(engine: .rclone, native: UUID().uuidString), name: spec.dstRemote ?? RemotePath.lastComponent(spec.dstFs),
                 status: .queued, direction: .upload, source: item.path, directory: item.deletingLastPathComponent().path,
                 localPath: item.path, totalBytes: size, sawIncomplete: true, rclone: spec
-            ))
+            )
+            // Madde 114: ayar açıkken başlatılan tek dosya yüklemesi doğrulanınca kaynağı Çöp Sepeti'ne taşınır.
+            if settings.trashUploadedAfterVerify, Self.isRegularFile(item) { record.trashSourceAfterUpload = true }
+            insertRecord(record)
             added += 1
         }
         reportStarted(added: added, skipped: skipped, trashFailures: 0, upload: true, renamed: renamed, session: session)

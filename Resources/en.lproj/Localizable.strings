@@ -48,6 +48,7 @@
 "menuReannounce" = "Ask Trackers for More Peers";
 "menuMoveData" = "Move Data To…";
 "menuDownloadElsewhere" = "Download to Another Folder…";
+"menuDuplicateTransfer" = "Duplicate…";
 "downloadElsewhereConflictTitle" = "The chosen folder has an item with the same name";
 "downloadElsewhereConflictMessage" = "“%@” already exists in this folder and is not overwritten. Choose another folder.";
 "downloadElsewhereMissingMessage" = "The disk of the chosen folder is not connected. Choose another folder.";
@@ -389,6 +390,8 @@
 "uploadReplaceButton" = "Replace";
 "toastUploadAdded" = "Added to uploads: %ld";
 "toastUploadRenamed" = "Another upload uses the name “%1$@”; this item is uploaded as “%2$@”";
+"toastUploadTrashed" = "“%@” was verified on the server and moved to the Trash";
+"toastUploadKept" = "“%@” stays where it is: the copy on the server could not be verified by checksum";
 "toastUploadRenamedMany" = "Items uploaded under a new name because another upload uses the name: %ld";
 "toastDiskRenamed" = "“%1$@” is saved as “%2$@”: FAT and exFAT disks do not allow some characters in names";
 "toastDiskRenamedMany" = "Items saved under a new name for the FAT or exFAT disk: %ld";
@@ -857,6 +860,12 @@
 "sameNameContinue" = "Continue";
 "sameNameReplaceButton" = "Replace…";
 "sameNameConfirmTitle" = "Replace the items with the same name (%ld)?";
+"sameNameShortKeepBoth" = "Keep Both";
+"sameNameShortSkip" = "Skip";
+"sameNameShortResume" = "Resume";
+"sameNameShortReplace" = "Replace";
+"sameNamePerItem" = "Choose for each item";
+"sameNamePerItemNote" = "Select an item and press 1 (keep both), 2 (skip) or 3 (replace).";
 "toastSkipped" = "Items skipped: %ld";
 "sidebarVolumes" = "Mounted in Finder";
 "sidebarRecent" = "Recent";
@@ -1022,6 +1031,7 @@
 "syncNow" = "Sync Now";
 "syncCompare" = "Compare";
 "syncEdit" = "Edit Sync…";
+"syncDuplicate" = "Duplicate Sync…";
 "syncShowLocal" = "Show Local Folder in Finder";
 "syncShowBackups" = "Show Local Backups";
 "syncTrashBackups" = "Move Local Backups to Trash…";
@@ -1731,6 +1741,13 @@
 "settingsRevealAfterDownload" = "Show in Finder when finished";
 "settingsRevealAfterDownloadNote" = "Finished link and torrent downloads are selected in Finder after they are quarantined. Items set to open after download are opened instead.";
 "settingsConfirmDropUploads" = "Ask before uploading dropped items";
+"settingsSameNameDefault" = "Preselected choice for items with the same name";
+"settingsSameNameDefaultNote" = "You are still asked. Resume applies only to folders; Replace is never preselected and always asks for confirmation.";
+"settingsTrashUploaded" = "Move uploaded files to the Trash once verified";
+"settingsTrashUploadedNote" = "Only single files, and only when the checksum of the copy on the server matches the file on this Mac. Folders, and files uploaded to servers that report no checksum (such as FTP), stay where they are. Nothing is deleted.";
+"trashUploadedConfirmTitle" = "Move uploaded files to the Trash?";
+"trashUploadedConfirmMessage" = "Each file upload started from now on is compared by checksum with the copy on the server when it finishes; when the checksums match, the file on this Mac is moved to the Trash. Once the Trash is emptied, the copy on the server is the only one.";
+"trashUploadedConfirmButton" = "Turn On";
 "uploadDropConfirmTitle" = "Upload to “%@”?";
 "uploadDropConfirmMessage" = "Items to upload: %ld. A file uploaded to a server cannot be taken back.";
 "uploadDropFolderFailed" = "“%@” could not be listed, so nothing was uploaded";
