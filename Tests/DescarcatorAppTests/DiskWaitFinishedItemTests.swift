@@ -135,7 +135,9 @@ import Testing
         setup.opened = []
         model.reveal(record.id)
         #expect(setup.revealed.isEmpty && setup.openedFolders.isEmpty, "the other disk named USB is never shown")
-        #expect(model.toast?.message == setup.settings.t(.toastItemMissing, "raport.pdf"))
+        // Madde 400: kısa bildirim diskin adını ve takılı olmadığını söyler ("taşınmış ya da silinmiş" değil).
+        let notConnected = setup.settings.t(.toastItemDiskNotConnected, "raport.pdf", "USB")
+        #expect(model.toast?.message == notConnected)
         model.toast = nil
         await model.handleNotificationTap(.button(.open, record.id))
         await model.handleNotificationTap(.button(.showInFinder, record.id))
@@ -145,6 +147,15 @@ import Testing
         #expect(model.dragItemProvider(for: record.id) == nil)
         #expect(!model.revealTransferHistoryEntry(entry))
         #expect(setup.revealed.isEmpty && setup.opened.isEmpty)
+        #expect(model.shownToasts.suffix(4) == Array(repeating: notConnected, count: 4), "\(model.shownToasts)")
+        // Geçmiş penceresi aynı metni kullanır; disk takılıyken ve UUID'siz kayıtta eski metin.
+        #expect(model.missingItemsMessage([entry.name], disks: [model.disconnectedDisk(of: entry)]) == notConnected)
+        #expect(model.disconnectedDisk(of: legacyEntry) == nil && model.disconnectedDisk(of: legacy.transfer) == nil)
+        let usb = try #require(model.disconnectedDisk(of: record.transfer))
+        let other = DiskVolume(mountPath: "/Volumes/Alt", name: "Alt", uuid: "ALT-UUID")
+        #expect(model.missingItemsMessage(["a", "b"], disks: [usb, usb]) == setup.settings.t(.toastItemsDiskNotConnected, 2, "USB"))
+        #expect(model.missingItemsMessage(["a", "b"], disks: [usb, other]) == setup.settings.t(.toastItemsMissing, 2))
+        #expect(model.missingItemsMessage(["a", "b"], disks: [usb, nil]) == setup.settings.t(.toastItemsMissing, 2))
 
         // Disk kendi yerine döndü (öbür disk çıkarıldı): kaydedilen yol.
         try FileManager.default.removeItem(at: disk)

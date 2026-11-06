@@ -263,13 +263,8 @@ struct TransferHistoryView: View {
         let withPath = chosen.filter { $0.path != nil }
         let missing = withPath.filter { !model.revealTransferHistoryEntry($0) }
         noticeIsWarning = true
-        if missing.isEmpty {
-            notice = nil
-        } else if missing.count == 1, let entry = missing.first {
-            notice = settings.t(.toastItemMissing, OpenSafety.visibleName(entry.name))
-        } else {
-            notice = settings.t(.toastItemsMissing, missing.count)
-        }
+        // Diski takılı değilse diskin adı (madde 400).
+        notice = model.missingItemsMessage(missing.map(\.name), disks: missing.map { model.disconnectedDisk(of: $0) })
     }
 
     /// Geri Koy (madde 454): sonuç alttaki satırda; öğeleri Çöp Sepeti'nde olmayan kayıtlar da söylenir.

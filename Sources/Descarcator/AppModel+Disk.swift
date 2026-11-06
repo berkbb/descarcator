@@ -411,6 +411,21 @@ extension AppModel {
         return TransferItems.state(of: located)
     }
 
+    /// Biten indirmenin diski (UUID'li, çıkarılabilir) hiçbir yerde takılı değilse o disk (madde 400: kısa bildirim diskin
+    /// adını söyler); takılıysa, UUID'siz ya da bilinmiyorsa nil.
+    func disconnectedDisk(of transfer: Transfer) -> DiskVolume? {
+        guard let volume = records[transfer.id]?.volume, volume.uuid != nil, Self.isRemovable(volume),
+              onCurrentDisk(transfer) == nil else { return nil }
+        return volume
+    }
+
+    /// Geçmiş kaydının diski hiçbir yerde takılı değilse o disk (madde 400).
+    func disconnectedDisk(of entry: TransferHistoryEntry) -> DiskVolume? {
+        guard entry.path != nil, let volume = entry.volume, volume.uuid != nil, Self.isRemovable(volume),
+              currentPath(of: entry) == nil else { return nil }
+        return volume
+    }
+
     /// Geçmiş kaydının yolu, diskinin şu anki yerinde (madde 330). - Returns: nil: kaydın diski hiçbir yerde takılı değil.
     func currentPath(of entry: TransferHistoryEntry) -> String? {
         guard let path = entry.path else { return nil }

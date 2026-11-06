@@ -121,11 +121,25 @@ extension AppModel {
         }
     }
 
-    /// "… bulunamadı: taşınmış ya da silinmiş" (birden çoksa sayısı).
+    /// "… bulunamadı: taşınmış ya da silinmiş" (birden çoksa sayısı); hepsi takılı olmayan tek bir diskteyse diskin adı
+    /// (madde 400).
     func reportMissingItems(_ missing: [Transfer]) {
-        guard let first = missing.first else { return }
-        let message = missing.count == 1 ? settings.t(.toastItemMissing, OpenSafety.visibleName(first.name))
-            : settings.t(.toastItemsMissing, missing.count)
+        guard let message = missingItemsMessage(missing.map(\.name), disks: missing.map(disconnectedDisk(of:))) else { return }
         showToast(message, systemImage: "questionmark.folder")
+    }
+
+    /// Yerinde olmayan öğelerin metni (madde 400): öğelerin hepsi takılı olmayan aynı diskteyse (UUID'siyle) "“a.iso”,
+    /// “USB” diskinde ve disk takılı değil", yoksa "taşınmış ya da silinmiş". - Parameter disks: Her öğenin takılı olmayan
+    /// diski (`disconnectedDisk`); nil: disk takılı ya da bilinmiyor. - Returns: Öğe yoksa nil.
+    func missingItemsMessage(_ names: [String], disks: [DiskVolume?]) -> String? {
+        guard let first = names.first else { return nil }
+        let found = disks.compactMap { $0 }
+        let disk = found.count == names.count && Set(found.map(\.uuid)).count == 1 ? found.first : nil
+        switch (names.count, disk) {
+        case (1, let disk?): return settings.t(.toastItemDiskNotConnected, OpenSafety.visibleName(first), OpenSafety.visibleName(disk.name))
+        case (1, nil): return settings.t(.toastItemMissing, OpenSafety.visibleName(first))
+        case (_, let disk?): return settings.t(.toastItemsDiskNotConnected, names.count, OpenSafety.visibleName(disk.name))
+        case (_, nil): return settings.t(.toastItemsMissing, names.count)
+        }
     }
 }
