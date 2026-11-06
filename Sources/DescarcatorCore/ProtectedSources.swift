@@ -41,17 +41,21 @@ public final class PersonalDataLinks: Sendable {
     public let unlisted: Set<String>
     /// Takvim ve Kişiler klasörleri (madde 473; ev klasörüne göre).
     public static let promptingFolders = ["Library/Calendars", "Library/Application Support/AddressBook"]
+    /// Bu işlemin tarama sınırı (testler küçültür).
+    let limit: Int
     private let identities = Mutex<[FileIdentity: String]?>(nil)
     private let list: @Sendable (String) -> [String]?
 
     /// - Parameter list: Klasörün adları (testler okunan klasörleri kaydeder ya da taramayı yavaşlatır).
-    public init(home: URL, list: @escaping @Sendable (String) -> [String]? = { DirectoryEntries.names(atPath: $0) }) {
+    public init(home: URL, limit: Int = scanLimit,
+                list: @escaping @Sendable (String) -> [String]? = { DirectoryEntries.names(atPath: $0) }) {
         let mounts = EngineSandbox.localNFSMounts()
         rules = EngineSandbox.personalData(home: home, mounts: mounts)
         topLevelOnly = Set(Self.appContainerFolders.map {
             EngineSandbox.resolved(home.appendingPathComponent($0), avoiding: mounts).path
         })
         unlisted = Set(Self.promptingFolders.map { EngineSandbox.resolved(home.appendingPathComponent($0), avoiding: mounts).path })
+        self.limit = limit
         self.list = list
     }
 
@@ -67,6 +71,7 @@ public final class PersonalDataLinks: Sendable {
         self.rules = rules
         topLevelOnly = []
         unlisted = []
+        limit = Self.scanLimit
         self.list = list
     }
 
@@ -86,44 +91,72 @@ public final class PersonalDataLinks: Sendable {
     func protectedOriginal(ofPath path: String, info: stat) -> String? {
         // Tek adlı dosyalar (neredeyse tümü) taramaya hiç yol açmaz.
         guard info.st_mode & S_IFMT == S_IFREG, info.st_nlink > 1 else { return nil }
+        // Madde 361: önce kimlik (bir sözlük araması, neredeyse her zaman boş). Yol yalnızca kimlik korunan bir dosyanınkiyse
+        // çözülür: `realpath`, bağlama tablosu ve kuralların Unicode biçimi çok adlı her dosyada ödenmez.
+        guard let original = protectedIdentities()[FileIdentity(info)] else { return nil }
         if protectedItem(containing: EngineSandbox.resolved(URL(fileURLWithPath: path)).path) != nil { return nil }
-        return protectedIdentities()[FileIdentity(info)]
+        return original
+    }
+
+    /// Bir korunan yerin yürüyüşü: köke göre bekleyen öğeler (yol, derinlik, klasörse adları okunur mu).
+    private struct Walk {
+        let root: String
+        var pending: [(path: String, depth: Int, lists: Bool)]
     }
 
     /// Korunan yerlerdeki çok adlı dosyaların kimlikleri ve korunan yerleri; ilk gerektiğinde bir kez taranır.
+    ///
+    /// Madde 361: her korunan yer kendi yığınıyla yürünür ve her turda kalan sınırın eşit payını alır. Payını bitirmeyen
+    /// yerin artanı aynı turda sonrakilere kalır; payı yetmeyen yer sonraki turda kalanla sürer. Büyük ve okunabilir bir
+    /// `Library/Mail` sınırı tek başına tüketemez, sonraki yerler yine taranır. Toplam yine en çok `limit` öğe; liste kimlik
+    /// bilgisi klasörleriyle başlar, her turda önce onlar yürünür.
     private func protectedIdentities() -> [FileIdentity: String] {
         identities.withLock { cached in
             if let cached { return cached }
             var found: [FileIdentity: String] = [:]
-            var visited = 0
-            /// - Parameter lists: Klasörse adları okunur mu (bir kabın içine inilmez).
-            func visit(_ path: String, root: String, depth: Int, lists: Bool = true) {
-                guard visited < Self.scanLimit, depth < 16 else { return }
-                visited += 1
-                var info = stat()
-                guard lstat(path, &info) == 0 else { return }
-                switch info.st_mode & S_IFMT {
-                case S_IFREG where info.st_nlink > 1: found[FileIdentity(info)] = root
-                case S_IFDIR where lists && !(depth == 0 && unlisted.contains(path)):
-                    // Kapların klasörü: adlar ve her öğenin `lstat`'ı, kapların kendileri okunmaz (madde 442).
-                    let childLists = !(depth == 0 && topLevelOnly.contains(path))
-                    for child in list(path) ?? [] { visit(path + "/" + child, root: root, depth: depth + 1, lists: childLists) }
-                default: break
+            func advance(_ walk: inout Walk, by share: Int) -> Int {
+                var used = 0
+                while used < share, let item = walk.pending.popLast() {
+                    used += 1
+                    var info = stat()
+                    guard lstat(item.path, &info) == 0 else { continue }
+                    switch info.st_mode & S_IFMT {
+                    case S_IFREG where info.st_nlink > 1: found[FileIdentity(info)] = walk.root
+                    case S_IFDIR where item.lists && item.depth < 15 && !(item.depth == 0 && unlisted.contains(item.path)):
+                        // Kapların klasörü: adlar ve her öğenin `lstat`'ı, kapların kendileri okunmaz (madde 442).
+                        let childLists = !(item.depth == 0 && topLevelOnly.contains(item.path))
+                        for child in (list(item.path) ?? []).reversed() {
+                            walk.pending.append((item.path + "/" + child, item.depth + 1, childLists))
+                        }
+                    default: break
+                    }
                 }
+                return used
             }
+            var walks: [Walk] = []
             var listings: [String: [String]] = [:]
             for rule in rules {
                 switch rule {
-                case .subpath(let path): visit(path, root: path, depth: 0)
+                case .subpath(let path), .literal(let path): walks.append(Walk(root: path, pending: [(path, 0, true)]))
                 case .prefix(let path):
                     // Dosya ve onunla başlayan kardeşleri (".zsh_history.LOCK").
                     let parent = (path as NSString).deletingLastPathComponent
                     let name = (path as NSString).lastPathComponent
                     if listings[parent] == nil { listings[parent] = list(parent) ?? [] }
-                    for child in listings[parent] ?? [] where child.hasPrefix(name) { visit(parent + "/" + child, root: path, depth: 0) }
-                case .literal(let path): visit(path, root: path, depth: 0)
+                    let siblings = (listings[parent] ?? []).filter { $0.hasPrefix(name) }
+                    walks.append(Walk(root: path, pending: siblings.reversed().map { (parent + "/" + $0, 0, true) }))
                 case .hiddenItems: break
                 }
+            }
+            var budget = limit
+            while budget > 0, !walks.isEmpty {
+                var unfinished: [Walk] = []
+                for index in walks.indices where budget > 0 {
+                    var walk = walks[index]
+                    budget -= advance(&walk, by: max(1, budget / (walks.count - index)))
+                    if !walk.pending.isEmpty { unfinished.append(walk) }
+                }
+                walks = unfinished
             }
             cached = found
             return found

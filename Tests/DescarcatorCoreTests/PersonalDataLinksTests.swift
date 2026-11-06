@@ -86,6 +86,30 @@ import Testing
         }
     }
 
+    /// Madde 361: büyük ve okunabilir bir `Library/Mail` kimlik taramasının sınırını tek başına tüketemez. Her korunan yer kalan
+    /// sınırın eşit payını alır: küçük sınırla Mail'den sonra gelen Signal klasöründeki dosyanın ikinci adı yine tanınır; geniş
+    /// sınırda küçük yerlerin artanı Mail'e kalır ve Mail'in derindeki dosyası da tanınır.
+    @Test func aLargeMailFolderCannotUseUpTheIdentityLimit() throws {
+        let workspace = try Workspace("PersonalDataLinks")
+        let home = try workspace.mkdir("home")
+        for index in 0..<150 { try workspace.write("home/Library/Mail/V10/posta-\(index).emlx", Data("ileti".utf8)) }
+        let mail = try workspace.write("home/Library/Mail/V10/zz/derin.emlx", Data("derin".utf8))
+        let signal = try workspace.write("home/Library/Application Support/Signal/db.sqlite", Data("sohbet".utf8))
+        let key = try workspace.write("home/.ssh/id_test", Data("gizli anahtar".utf8))
+        let elsewhere = try workspace.mkdir("baska")
+        for (original, name) in [(mail, "posta"), (signal, "sohbet"), (key, "anahtar")] {
+            try FileManager.default.linkItem(at: original, to: elsewhere.appendingPathComponent(name))
+        }
+        let real = EngineSandbox.resolved(home)
+        let small = PersonalDataLinks(home: home, limit: 120)
+        #expect(small.protectedOriginal(ofPath: elsewhere.appendingPathComponent("anahtar").path) == real.appendingPathComponent(".ssh").path)
+        #expect(small.protectedOriginal(ofPath: elsewhere.appendingPathComponent("sohbet").path)
+            == real.appendingPathComponent("Library/Application Support/Signal").path, "Mail sınırı tüketmedi")
+        let wide = PersonalDataLinks(home: home, limit: 1_000)
+        #expect(wide.protectedOriginal(ofPath: elsewhere.appendingPathComponent("posta").path) == real.appendingPathComponent("Library/Mail").path)
+        #expect(wide.protectedOriginal(ofPath: elsewhere.appendingPathComponent("sohbet").path) != nil)
+    }
+
     /// Tek adlı dosyalar ve klasörler taramaya yol açmaz; çok adlı sıradan dosya açar (bağlantı izlenmez).
     @Test func onlyMultiLinkRegularFilesNeedTheWalk() throws {
         let workspace = try Workspace("PersonalDataLinks")
