@@ -153,8 +153,6 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
     - **Depends on:** none open
 502. ⬜ **[Low] Portable names leftovers:** clashes with items already at the destination are left to the same-name sheet; item 90's protected rules and the iCloud rules still use names on disk on a look-alike pair (not measured). (Leftover-file exclusions use rclone's decoded names, a Resume merge keeps look-alike names, Browse Backups shows server names, and two-way sync with encoding was verified live, all on 2026-11-06.)
     - **Depends on:** none open
-505. ⬜ **[Medium] A server folder download that fails outright leaves its received files unquarantined:** since 2026-11-06 files received before a quit are quarantined when the run resumes (the before-state is saved in `<support>/run-before-states/`), but a server folder download that fails without a quit never runs `complete()`, so its received files stay without the quarantine attribute. Run the same quarantine pass when such a run fails or is removed.
-    - **Depends on:** none open
 
 ### Torrent Features (Transmission parity)
 
