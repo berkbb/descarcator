@@ -126,6 +126,20 @@ private struct InfoTab: View {
                     row(.detailSpeed, "↓ " + settings.speed(transfer.downloadSpeed) + "  ↑ " + settings.speed(transfer.uploadSpeed))
                 }
                 if let eta = transfer.etaSeconds { row(.detailRemaining, settings.duration(seconds: eta)) }
+                // Aktarım başına hız sınırı (madde 112): değer düğmedir, "Hız Sınırı…" penceresini açar.
+                if AppModel.supportsItemLimit(transfer), model.records[transfer.id]?.rclone?.sync == nil {
+                    GridRow {
+                        Text(settings.t(.detailSpeedLimit))
+                            .foregroundStyle(.secondary)
+                            .gridColumnAlignment(.trailing)
+                        Button(model.records[transfer.id]?.speedLimitKB.map { settings.speed(Int64($0) * 1000) } ?? settings.t(.itemLimitNone)) {
+                            model.itemLimitRequest = ItemLimitRequest(ids: [transfer.id])
+                        }
+                        .buttonStyle(.link)
+                        .help(settings.t(.menuItemSpeedLimit))
+                        .accessibilityIdentifier("descarcator.detail.speedLimit")
+                    }
+                }
                 if let peers = transfer.connections {
                     row(transfer.engine == .transmission ? .detailPeers : .detailConnections, String(peers))
                 }

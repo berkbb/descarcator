@@ -484,6 +484,15 @@ struct AppCommands: Commands {
                 .keyboardShortcut(.resumeAll, settings)
             Button(settings.t(.menuPauseAll)) { model.pauseAll() }
                 .keyboardShortcut(.pauseAll, settings)
+            // Kuyruğu beklet (madde 105) ve sonra duraklat (madde 106).
+            Toggle(settings.t(.menuHoldQueue), isOn: Binding(get: { settings.queueHeld }, set: { model.setQueueHeld($0) }))
+            Button(settings.t(.menuPauseLater)) { model.pauseLaterRequest = PauseLaterRequest(selection: model.selection) }
+            if model.scheduledPause != nil {
+                Button(settings.t(.menuCancelScheduledPause)) { model.cancelScheduledPause() }
+            }
+            // Aktarım başına hız sınırı (madde 112).
+            Button(settings.t(.menuItemSpeedLimit)) { model.itemLimitRequest = ItemLimitRequest(ids: model.selection) }
+                .disabled(model.itemLimitTargets(model.selection).isEmpty)
             // Alternatif hız sınırları (madde 14).
             Toggle(settings.t(.menuAltSpeed), isOn: Binding(get: { settings.altSpeedEnabled }, set: { model.setAlternativeSpeed($0) }))
             // Tek seferlik: uyutunca ya da vazgeçilince kapanır (madde 101).

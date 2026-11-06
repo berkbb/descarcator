@@ -667,9 +667,20 @@ public struct RcloneSpec: Codable, Equatable, Sendable {
                           dstFs: remote.fs + RemotePath.normalized(folder), dstRemote: name, isDirectory: false)
     }
 
+    /// Bu aktarımın hız sınırı (madde 112; KB/sn, 1000 bayt): iş başlarken `TransferRecord.speedLimitKB`'den yazılır.
+    public var speedLimitKB: Int?
+
     /// Bu işe özgü rclone ayarları (`_config`).
+    /// Hız sınırı (madde 112): rclone'un genel `BwLimit`'i bütün süreçteki tek kovadır, `_config` ile işe özgü verilemez
+    /// (ölçüldü: yok sayılır); `BwLimitFile` ise her dosyanın kendi kovasıdır ve `_config` ile o işe uygulanır (127.0.0.1,
+    /// 2 MiB, 512 KiB/sn: 4,1 sn; sınırsız 0,1 sn). Klasör işlerinde dosyalar birer birer kopyalanır (`Transfers` 1): işin
+    /// toplamı da sınırı aşmaz.
     public var config: [String: JSONValue] {
         var config: [String: JSONValue] = [:]
+        if let kilobytes = speedLimitKB, kilobytes > 0 {
+            config["BwLimitFile"] = .string("\(kilobytes.multipliedReportingOverflow(by: 1000).partialValue)B")
+            if isDirectory { config["Transfers"] = 1 }
+        }
         if replaces == true { config["IgnoreTimes"] = true }
         if onlyMissing == true { config["IgnoreExisting"] = true }
         backup?.config.forEach { config[$0.key] = $0.value }

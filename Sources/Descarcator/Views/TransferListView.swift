@@ -309,6 +309,11 @@ struct TransferListView: View {
         }
         QueueMenu(ids: ids, model: model, settings: settings)
         LabelsMenu(ids: ids, model: model, settings: settings)
+        // Aktarım başına hız sınırı (madde 112): bağlantılar ve sunucu aktarımları.
+        if !model.itemLimitTargets(ids).isEmpty {
+            Button(settings.t(.menuItemSpeedLimit), systemImage: "speedometer") { model.itemLimitRequest = ItemLimitRequest(ids: ids) }
+                .accessibilityIdentifier("descarcator.transfer.speedLimit")
+        }
         Divider()
         // Hızlı Bakış (madde 66): biten indirmelerin öğeleri; Boşluk da açar.
         Button(settings.t(.menuQuickLook), systemImage: "eye") { model.quickLookTransfers(ids) }

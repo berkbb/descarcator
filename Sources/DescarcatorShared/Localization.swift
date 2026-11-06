@@ -478,4 +478,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case syncBackupsRestoreTo, syncBackupsOlder, syncBackupsNewer, syncBackupsAdded, syncBackupsChanged
     case syncBackupsRemoved, syncBackupsSame, syncBackupsNeedsTwo, syncBackupsSameNameSubtitle
     case syncBackupsSourceMissing, syncBackupsFolderMissing
+    // Kuyruğu beklet, sonra duraklat, aktarım başına hız sınırı (madde 105, 106, 112)
+    case menuHoldQueue, queueHeldNotice, queueReleaseButton, noteHeldInQueue, menuPauseLater, menuCancelScheduledPause
+    case pauseLaterTitle, pauseLaterAll, pauseLaterSelected, pauseLaterAtTime, pauseLaterAfter, pauseLaterMinutes
+    case pauseLaterSchedule, pauseLaterNote, scheduledPauseAllNotice, scheduledPauseSelectedNotice
+    case notifyScheduledPauseTitle, notifyScheduledPauseBody, menuItemSpeedLimit, itemLimitTitle, itemLimitToggle
+    case itemLimitApply, itemLimitServerNote, detailSpeedLimit, itemLimitNone
 }

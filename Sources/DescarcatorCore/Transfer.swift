@@ -289,6 +289,9 @@ public enum TransferNote: String, Codable, Sendable {
     /// Verisinin yalnızca bir kısmı Çöp Sepeti'nde (madde 481: eksik ya da küçük dosyalar, `.part` dosyaları): torrent yine
     /// hata vermez, durur; Çöp Sepeti'nde Göster sunulur.
     case dataPartlyInTrash
+    /// Kuyruk bekletiliyor (madde 105): sıradaki aktarım başlamasın diye motorda duraklatıldı ya da (rclone) sırada bekliyor;
+    /// yalnızca gösterilir, kayda yazılmaz. Kuyruk sürdürülünce kendiliğinden başlar.
+    case heldInQueue
 
     /// Verisi (ya da bir kısmı) Çöp Sepeti'nde duran torrent (madde 448, 481).
     public var isTrashedData: Bool { self == .dataInTrash || self == .dataPartlyInTrash }

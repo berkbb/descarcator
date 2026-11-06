@@ -144,6 +144,16 @@ public struct Aria2Client: Sendable {
         try await call("aria2.changePosition", [.string(gid), .number(Double(max(0, position))), "POS_SET"]).int ?? position
     }
 
+    /// Tek indirmenin seçeneklerini değiştirir (`aria2.changeOption`; madde 112: `max-download-limit`).
+    public func changeOptions(_ gid: String, _ options: [String: String]) async throws {
+        try await call("aria2.changeOption", [.string(gid), .object(options.mapValues(JSONValue.string))])
+    }
+
+    /// Tek indirmenin şu an geçerli seçenekleri (`aria2.getOption`; değerler metindir).
+    public func options(_ gid: String) async throws -> [String: String] {
+        (try await call("aria2.getOption", [.string(gid)]).object ?? [:]).compactMapValues(\.string)
+    }
+
     public func changeGlobalOptions(_ options: [String: String]) async throws {
         try await call("aria2.changeGlobalOption", [.object(options.mapValues(JSONValue.string))])
     }
@@ -377,6 +387,11 @@ public enum Aria2Configuration {
             return ["max-concurrent-downloads": String(settings.maxConcurrent)]
                 .merging(Aria2Configuration.speedOptions(SpeedLimits(download: settings.downloadLimit, upload: settings.uploadLimit))) { _, new in new }
         }
+    }
+
+    /// Tek indirmenin hız sınırı (madde 112): KB/sn (1000 bayt); nil ya da 0 sınırsız.
+    public static func itemLimitOptions(kilobytes: Int?) -> [String: String] {
+        ["max-download-limit": String(max(0, kilobytes ?? 0).multipliedReportingOverflow(by: 1000).partialValue)]
     }
 
     /// Toplam hız sınırları (bayt/sn; 0 sınırsız).

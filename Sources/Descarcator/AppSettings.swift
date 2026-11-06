@@ -152,9 +152,10 @@ final class AppSettings {
         static let ejectWhenDoneDisks = "ejectWhenDoneDisks"
         static let sleepWhileSeeding = "sleepWhileSeeding"
         static let ejectStopsSeeding = "ejectStopsSeeding"
+        static let queueHeld = "queueHeld"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, showDockSpeed, showMenuBarSpeed, preventSleep,
-            keepDisplayAwake, pauseOnCriticalBattery, confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
+            keepDisplayAwake, pauseOnCriticalBattery, queueHeld, confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
             seedRatioLimit, peerPort, portForwarding, dht, pex, lpd, encryption, rcloneConfigPath, rcloneEncryptConfig,
             customEnginePaths, remoteStartFolders, confirmDisconnect, discoverNearbyServers, keepRemoteVersions,
             mountFolderPath, mountCachePath, mountReadOnly, mountCacheMaxAgeDays, mountCacheMaxSizeGB, remountAtLaunch,
@@ -219,6 +220,8 @@ final class AppSettings {
     var holdToQuit: Bool { didSet { defaults.set(holdToQuit, forKey: Key.holdToQuit) } }
     /// Yeni indirmelerin varsayılan klasörü.
     var downloadDirectory: URL { didSet { defaults.set(downloadDirectory.path, forKey: Key.downloadDirectory) } }
+    /// Kuyruk bekletiliyor (madde 105, Copiator `queueHeld`): sıradaki aktarımlar başlamaz, sürenler sürer. Kalıcıdır.
+    var queueHeld: Bool { didSet { defaults.set(queueHeld, forKey: Key.queueHeld) } }
     /// Aynı anda en çok kaç indirme (her motorda ayrı uygulanır).
     var maxActiveDownloads: Int { didSet { defaults.set(maxActiveDownloads, forKey: Key.maxActiveDownloads) } }
     /// aria2: bir sunucuya en çok bağlantı (dosya parçalara bölünür).
@@ -502,6 +505,7 @@ final class AppSettings {
         downloadDirectory = defaults.string(forKey: Key.downloadDirectory).map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? Self.systemDownloadsDirectory
         maxActiveDownloads = Self.clamp(defaults.object(forKey: Key.maxActiveDownloads) as? Int ?? 5, Self.activeDownloadRange)
+        queueHeld = defaults.object(forKey: Key.queueHeld) as? Bool ?? false
         connectionsPerServer = Self.clamp(defaults.object(forKey: Key.connectionsPerServer) as? Int ?? 8, Self.connectionsRange)
         downloadLimitKB = Self.clamp(defaults.object(forKey: Key.downloadLimitKB) as? Int ?? 0, Self.speedLimitRange)
         uploadLimitKB = Self.clamp(defaults.object(forKey: Key.uploadLimitKB) as? Int ?? 0, Self.speedLimitRange)
@@ -633,6 +637,7 @@ final class AppSettings {
         holdToQuit = true
         downloadDirectory = Self.systemDownloadsDirectory
         maxActiveDownloads = 5
+        queueHeld = false
         connectionsPerServer = 8
         downloadLimitKB = 0
         uploadLimitKB = 0
@@ -876,6 +881,7 @@ final class AppSettings {
         case .folderNotCreated: t(.noteFolderNotCreated)
         case .folderNotWritable: t(.noteFolderNotWritable)
         case .dataPartlyInTrash: t(.noteDataPartlyInTrash)
+        case .heldInQueue: t(.noteHeldInQueue)
         }
     }
 

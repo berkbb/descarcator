@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import DescarcatorCore
+import Foundation
+
+/// Zamanlanmış duraklatma (madde 106): verilen anda tüm ya da seçili aktarımlar duraklatılır.
+struct ScheduledPause: Equatable {
+    var date: Date
+    /// nil: o anda duraklatılabilen bütün aktarımlar.
+    var targets: Set<TransferID>?
+}
+
+/// "Sonra Duraklat…" penceresi: açıldığında seçili olanlar.
+struct PauseLaterRequest: Identifiable {
+    let id = UUID()
+    let selection: Set<TransferID>
+}
+
+/// "Hız Sınırı…" penceresi (madde 112).
+struct ItemLimitRequest: Identifiable {
+    let id = UUID()
+    let ids: Set<TransferID>
+}
+
+// MARK: - Kuyruğu beklet (madde 105, Copiator `queueHeld`)
+
+/// Kuyruk bekletilirken sıradaki aktarımlar başlamaz, sürenler sürer. rclone sırası uygulamanındır: yeni iş başlatılmaz
+/// (pil beklemesi gibi). aria2 ve Transmission kendi sıralarını yürütür: sırada bekleyen (`queued`) her aktarım motorda
+/// duraklatılır ve `pausedForQueueHold`'a yazılır (bekletme sürerken eklenen ya da sıraya düşenler de bir sonraki
+/// yenilemede). Kuyruk sürünce yalnızca bunlardan hâlâ duraklatılmış olanlar sürer; pil beklemesi sürüyorsa onlar pilin
+/// duraklattıklarına katılır ve güç gelince sürer. Elle Sürdür, Hemen Sürdür ve Tümünü Sürdür bekletmeyi o aktarım için
+/// aşar (pil beklemesindeki gibi); elle Duraklat onu bekletmeden çıkarır (kuyruk sürünce kendiliğinden sürmez).
+extension AppModel {
+    func setQueueHeld(_ held: Bool) {
+        guard settings.queueHeld != held else { return }
+        settings.queueHeld = held
+        if held {
+            appLog.info(.app, "Queue held: queued transfers do not start until the queue is released; running ones continue")
+            showToast(settings.t(.queueHeldNotice), systemImage: "pause.circle")
+            updateQueueHold()
+        } else {
+            releaseQueueHold()
+        }
+    }
+
+    /// Bekletmenin duraklatacakları: aria2 ve Transmission'ın sırasında bekleyenler (rclone sırası `settings.queueHeld` ile
+    /// bekler), elle sürdürülenler dışında.
+    static func queueHoldCandidates(_ transfers: [Transfer], exempt: Set<TransferID>) -> Set<TransferID> {
+        Set(transfers.filter { $0.engine != .rclone && $0.status == .queued && !exempt.contains($0.id) }.map(\.id))
+    }
+
+    /// Her yenilemede: bekletme sürerken sıraya düşenler duraklatılır.
+    func updateQueueHold() {
+        guard settings.queueHeld, !isTerminating else { return }
+        let ids = Self.queueHoldCandidates(transfers, exempt: queueHoldExempt).subtracting(pausedForQueueHold)
+        guard !ids.isEmpty else { return }
+        pausedForQueueHold.formUnion(ids)
+        appLog.info(.app, "Queue held: paused \(ids.count) queued transfer(s) so that they do not start")
+        runQueueAction(pause: true, ids)
+    }
+
+    /// Kullanıcı bekletme sürerken aktarımları sürdürüyor: bunlar bekletmeden çıkar, yeniden duraklatılmaz.
+    func queueHoldResumedByUser(_ ids: Set<TransferID>) {
+        pausedForQueueHold.subtract(ids)
+        if settings.queueHeld { queueHoldExempt.formUnion(ids) }
+    }
+
+    /// Açılışta: bekletme sürerken çıkılmışsa duraklattıkları yeniden bilinir (kuyruk sürünce onlar sürer).
+    func restoreQueueHold() {
+        let held = Set(records.values.filter(\.pausedForQueueHold).map(\.id))
+        guard settings.queueHeld, !held.isEmpty else { return }
+        pausedForQueueHold = held
+        appLog.info(.app, "Queue hold restored from the last session: \(held.count) transfer(s) it paused wait for the queue")
+    }
+
+    private func releaseQueueHold() {
+        let ids = pausedForQueueHold
+        pausedForQueueHold = []
+        queueHoldExempt = []
+        appLog.info(.app, "Queue released: resuming the \(ids.count) transfer(s) the hold paused")
+        guard !ids.isEmpty else { return }
+        // Pil beklemesi sürüyor (madde 445): bunlar da güç gelince sürer.
+        if batteryHold {
+            pausedForBattery.formUnion(ids)
+            return
+        }
+        let previous = queueTask
+        queueTask = Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            let paused = Set(self.transfers.filter { ids.contains($0.id) && $0.status == .paused }.map(\.id))
+            guard !paused.isEmpty else { return }
+            await self.performQueueAction(pause: false, paused)
+        }
+    }
+
+    private func runQueueAction(pause: Bool, _ ids: Set<TransferID>) {
+        let previous = queueTask
+        queueTask = Task { [weak self] in
+            await previous?.value
+            await self?.performQueueAction(pause: pause, ids)
+        }
+    }
+
+    /// Kullanıcının Duraklat ve Sürdür'ü ile aynı yollar (testler motor yerine `queueEngineAction` verir).
+    private func performQueueAction(pause: Bool, _ ids: Set<TransferID>) async {
+        if let queueEngineAction {
+            await queueEngineAction(pause, ids)
+        } else if pause {
+            await pauseNow(ids)
+            await refresh()
+        } else {
+            // Bekletmenin kendi sürdürmesi: elle sürdürme sayılmaz (`resumeTransfers` kümeleri zaten boşalmış bulur).
+            await resumeTransfers(ids)
+        }
+    }
+}
+
+// MARK: - Sonra duraklat (madde 106, Copiator `--stop-at` / `--stop-after`)
+
+/// Tüm ya da seçili aktarımlar verilen saatte ya da N dakika sonra bir kez duraklatılır (kullanıcının Duraklat'ı gibi:
+/// pil ve kuyruk beklemesinden çıkarlar, elle sürdürülebilir); bildirim mevcut bildirim yolundan gider. Zamanlama
+/// yenilemede (`updateActivity`) `clock` ile denetlenir; Mac uykudayken geçen an uyanınca hemen işler. Yalnızca bu
+/// oturumdadır.
+extension AppModel {
+    static let pauseLaterMinuteRange = 1...1440
+
+    /// Saat ve dakikanın `now`'dan sonraki ilk karşılığı (geçtiyse ertesi gün).
+    static func nextOccurrence(ofTimeIn time: Date, after now: Date, calendar: Calendar = .current) -> Date {
+        let parts = calendar.dateComponents([.hour, .minute], from: time)
+        return calendar.nextDate(after: now, matching: DateComponents(hour: parts.hour, minute: parts.minute, second: 0),
+                                 matchingPolicy: .nextTime) ?? now.addingTimeInterval(60)
+    }
+
+    /// - Parameter targets: nil tümü.
+    func schedulePause(at date: Date, targets: Set<TransferID>?) {
+        scheduledPause = ScheduledPause(date: date, targets: targets.flatMap { $0.isEmpty ? nil : $0 })
+        let seconds = Int(max(0, date.timeIntervalSince(clock())))
+        appLog.info(.app, "Pause scheduled in \(seconds) s for \(targets.map { "\($0.count) selected transfer(s)" } ?? "all transfers")")
+    }
+
+    func schedulePause(afterMinutes minutes: Int, targets: Set<TransferID>?) {
+        let minutes = min(max(minutes, Self.pauseLaterMinuteRange.lowerBound), Self.pauseLaterMinuteRange.upperBound)
+        schedulePause(at: clock().addingTimeInterval(TimeInterval(minutes) * 60), targets: targets)
+    }
+
+    func cancelScheduledPause() {
+        guard scheduledPause != nil else { return }
+        scheduledPause = nil
+        appLog.info(.app, "Scheduled pause cancelled")
+    }
+
+    /// Her yenilemede: zamanı geldiyse bir kez duraklatır.
+    func checkScheduledPause() {
+        guard let pending = scheduledPause, clock() >= pending.date else { return }
+        scheduledPause = nil
+        let ids = Set(transfers.filter { (pending.targets?.contains($0.id) ?? true) && Self.canPause($0) }.map(\.id))
+        pausedForBattery.subtract(ids)
+        pausedForQueueHold.subtract(ids)
+        appLog.info(.app, "Scheduled pause reached: pausing \(ids.count) transfer(s)")
+        showToast(settings.t(.notifyScheduledPauseTitle), systemImage: "pause.circle")
+        notifyPower(title: settings.t(.notifyScheduledPauseTitle), body: settings.t(.notifyScheduledPauseBody, ids.count))
+        guard !ids.isEmpty else { return }
+        runScheduledPause(ids)
+    }
+
+    private func runScheduledPause(_ ids: Set<TransferID>) {
+        let previous = queueTask
+        queueTask = Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            if let action = self.queueEngineAction {
+                await action(true, ids)
+            } else {
+                await self.pauseTransfers(ids)
+            }
+        }
+    }
+}
+
+// MARK: - Aktarım başına hız sınırı (madde 112)
+
+/// Bağlantılar (aria2 `max-download-limit`, GID başına, hemen geçerli) ve sunucu aktarımları (rclone işinin `_config`'i:
+/// `BwLimitFile`, klasörlerde dosyalar birer birer; süren iş değişmez, sınır iş yeniden başlayınca geçerlidir). Torrentlerin
+/// sınırları Ayrıntılar › Ayarlar'dadır (madde 13); klasör eşitlemeleri kendi ayarlarıyla çalışır.
+extension AppModel {
+    static func supportsItemLimit(_ transfer: Transfer) -> Bool {
+        switch transfer.engine {
+        case .aria2: transfer.direction == .download && !transfer.status.isDone
+        case .rclone: transfer.syncSummary == nil && !transfer.status.isDone
+        case .transmission: false
+        }
+    }
+
+    func itemLimitTargets(_ ids: Set<TransferID>) -> [Transfer] {
+        transfers.filter { ids.contains($0.id) && Self.supportsItemLimit($0) && records[$0.id]?.rclone?.sync == nil }
+    }
+
+    /// Seçilenlerin ortak sınırı (KB/sn); farklıysa ya da yoksa nil.
+    func itemLimit(_ ids: Set<TransferID>) -> Int? {
+        let limits = Set(itemLimitTargets(ids).map { records[$0.id]?.speedLimitKB ?? 0 })
+        guard limits.count == 1, let only = limits.first, only > 0 else { return nil }
+        return only
+    }
+
+    /// - Parameter kilobytes: KB/sn (1000 bayt); nil ya da 0 sınırsız.
+    func setItemLimit(_ kilobytes: Int?, for ids: Set<TransferID>) async {
+        let limit = kilobytes.flatMap { $0 > 0 ? min($0, AppSettings.speedLimitRange.upperBound) : nil }
+        let targets = itemLimitTargets(ids)
+        guard !targets.isEmpty else { return }
+        for transfer in targets {
+            records[transfer.id]?.speedLimitKB = limit
+            recordsDirty = true
+            guard transfer.engine == .aria2 else { continue }
+            let options = Aria2Configuration.itemLimitOptions(kilobytes: limit)
+            do {
+                if let aria2ItemOptions {
+                    try await aria2ItemOptions(transfer.id.native, options)
+                } else {
+                    try await aria2.client?.changeOptions(transfer.id.native, options)
+                }
+            } catch {
+                showToast(settings.engineError(error), systemImage: "exclamationmark.triangle")
+            }
+        }
+        appLog.info(.transfer, "Speed limit \(limit.map { "\($0) KB/s" } ?? "removed") for \(targets.count) transfer(s)")
+        saveRecords(force: true)
+    }
+}

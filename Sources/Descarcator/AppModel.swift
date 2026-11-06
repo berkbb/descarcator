@@ -757,6 +757,26 @@ final class AppModel {
     @ObservationIgnored var batteryTask: Task<Void, Never>?
     /// Testler motor çağrıları yerine bunu verir: `true` duraklatma, `false` sürdürme.
     @ObservationIgnored var batteryEngineAction: ((Bool, Set<TransferID>) async -> Void)?
+    // MARK: Kuyruğu beklet, sonra duraklat, aktarım başına hız sınırı (madde 105, 106, 112)
+    /// Kuyruk bekletilirken sıradan çıkıp başlamasın diye duraklatılan aria2 ve Transmission aktarımları; kuyruk sürünce
+    /// yalnızca bunlar sürer. Kayıtlarla saklanır (`TransferRecord.pausedForQueueHold`).
+    @ObservationIgnored var pausedForQueueHold: Set<TransferID> = [] {
+        didSet { if pausedForQueueHold != oldValue { recordsDirty = true } }
+    }
+    /// Kuyruk bekletilirken elle sürdürülenler (Sürdür, Hemen Sürdür, Tümünü Sürdür): yeniden duraklatılmaz.
+    @ObservationIgnored var queueHoldExempt: Set<TransferID> = []
+    /// Bekletmenin ve zamanlanmış duraklatmanın sıradaki motor işi (birbirinin ardından çalışır; testler bekler).
+    @ObservationIgnored var queueTask: Task<Void, Never>?
+    /// Testler motor çağrıları yerine bunu verir: `true` duraklatma, `false` sürdürme.
+    @ObservationIgnored var queueEngineAction: ((Bool, Set<TransferID>) async -> Void)?
+    /// Zamanlanmış duraklatma (madde 106); nil: yok. Yalnızca bu oturumda tutulur.
+    var scheduledPause: ScheduledPause?
+    /// "Sonra Duraklat…" penceresi.
+    var pauseLaterRequest: PauseLaterRequest?
+    /// "Hız Sınırı…" penceresi (madde 112).
+    var itemLimitRequest: ItemLimitRequest?
+    /// Testler aria2 yerine bunu verir: indirmenin GID'i ve `aria2.changeOption` seçenekleri.
+    @ObservationIgnored var aria2ItemOptions: ((String, [String: String]) async throws -> Void)?
     /// Bekleme ve güç denetimi saatleri (testler saati ilerletir).
     @ObservationIgnored var sleepClock: () -> ContinuousClock.Instant = { ContinuousClock.now }
     @ObservationIgnored var onActivityChange: (() -> Void)?
@@ -974,6 +994,7 @@ final class AppModel {
             alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.errorStoreCorrupt, url.lastPathComponent))
         }
         restoreBatteryHold()
+        restoreQueueHold()
     }
 
     /// Motoru (yeniden) başlatır.
@@ -1486,6 +1507,15 @@ final class AppModel {
             result[index].totalBytes = result[index].totalBytes ?? record.totalBytes
             if result[index].status == .waitingForDisk { result[index].noteKey = nil }
         }
+        // Kuyruk bekletiliyor (madde 105): bekletmenin duraklattıkları ve sıradaki rclone aktarımları bunu söyler.
+        if settings.queueHeld {
+            for index in result.indices where result[index].noteKey == nil {
+                let id = result[index].id
+                let held = pausedForQueueHold.contains(id) && result[index].status == .paused
+                let waiting = id.engine == .rclone && result[index].status == .queued && !startNowRcloneTransfers.contains(id)
+                if held || waiting { result[index].noteKey = .heldInQueue }
+            }
+        }
         // Listedeki sıra (madde 18): taşınan aktarımların yeri, öbürlerinin eklenme zamanı.
         let key = { (transfer: Transfer) in self.records[transfer.id]?.queueKey ?? (transfer.addedAt ?? .distantPast).timeIntervalSince1970 }
         result.sort { (key($0), $0.id) < (key($1), $1.id) }
@@ -1556,10 +1586,12 @@ final class AppModel {
         do {
             // Pil beklemesinin duraklattıkları kayıtlarla saklanır (madde 476); tek kaynak `pausedForBattery`'dir.
             let held = pausedForBattery
+            let queueHeld = pausedForQueueHold
             // Sürüklenen dosyaların geçici aktarımları (madde 457) kaydedilmez: söz uygulamayla biter.
             try store.save(records.values.filter { !filePromiseTransfers.contains($0.id) }.map { record in
                 var record = record
                 record.pausedForBattery = held.contains(record.id)
+                record.pausedForQueueHold = queueHeld.contains(record.id)
                 return record
             }.sorted { ($0.addedAt, $0.id) < ($1.addedAt, $1.id) })
             recordsDirty = false
@@ -1575,6 +1607,8 @@ final class AppModel {
         if !isTerminating {
             updateSleepGuard()
             updateBatteryHold()
+            updateQueueHold()
+            checkScheduledPause()
         }
         onActivityChange?()
     }
@@ -1692,7 +1726,8 @@ final class AppModel {
         guard engineStates[.rclone]?.isRunning == true, !sandboxRestarts.contains(.rclone), let client = await rclone.client else { return }
         let running = records.values.filter { $0.id.engine == .rclone && $0.status.isActive && $0.status != .queued }.count
         // Pil kritik seviyede (madde 445): sıradan yeni aktarım başlamaz; kullanıcının sürdürdükleri "Hemen Sürdür" gibi başlar.
-        var slots = batteryHold ? 0 : settings.maxActiveDownloads - running
+        // Kuyruk bekletiliyor (madde 105): pil beklemesi gibi.
+        var slots = batteryHold || settings.queueHeld ? 0 : settings.maxActiveDownloads - running
         // "Hemen Sürdür" (madde 18): sırayı ve sınırı beklemeden başlar.
         startNowRcloneTransfers = startNowRcloneTransfers.filter { records[$0]?.status == .queued }
         guard slots > 0 || !startNowRcloneTransfers.isEmpty else { return }
@@ -1701,6 +1736,8 @@ final class AppModel {
             .sorted { ($0.queueKey, $0.id) < ($1.queueKey, $1.id) }
         for record in queued where slots > 0 || startNowRcloneTransfers.contains(record.id) {
             guard var spec = record.rclone else { continue }
+            // Aktarımın kendi hız sınırı (madde 112) işin `_config`'ine girer.
+            spec.speedLimitKB = record.speedLimitKB
             // Eşitlemenin yerel klasörünün diski takılı değil (madde 99): başlamaz, bekler.
             if let run = spec.sync, let pair = syncPair(run.pairID), let wait = syncDiskWait(pair) {
                 markWaiting(record.id, wait)
@@ -2152,14 +2189,16 @@ final class AppModel {
     }
 
     func pause(_ ids: Set<TransferID>) {
-        // Kullanıcının duraklattığı aktarım güç gelince kendiliğinden sürmez (madde 445).
+        // Kullanıcının duraklattığı aktarım güç gelince kendiliğinden sürmez (madde 445), kuyruk sürünce de (madde 105).
         pausedForBattery.subtract(ids)
+        pausedForQueueHold.subtract(ids)
         Task { await pauseTransfers(ids) }
     }
 
     /// Duraklat'ın beklenen hâli: Aktarımı Duraklat kestirmesi (madde 98) bunu bekler.
     func pauseTransfers(_ ids: Set<TransferID>) async {
         pausedForBattery.subtract(ids)
+        pausedForQueueHold.subtract(ids)
         await pauseNow(ids)
         await refresh()
     }
@@ -2202,6 +2241,7 @@ final class AppModel {
     /// Sürdürür ve yenilemeyi bekler.
     func resumeTransfers(_ ids: Set<TransferID>) async {
         batteryHoldResumedByUser(ids)
+        queueHoldResumedByUser(ids)
         refreshDiskMounts()
         for transfer in transfers where ids.contains(transfer.id) && Self.canResume(transfer) {
             // Başlamadan önce disk (madde 67): takılı değilse ya da yer yetmiyorsa aktarım bekler, motor hiç başlatılmaz.
@@ -2249,7 +2289,8 @@ final class AppModel {
                     records[transfer.id]?.errorMessage = nil
                     records[transfer.id]?.note = nil
                     // Pil beklemesinde sıra durur (madde 445): elle sürdürülen aktarım sırayı beklemeden başlar.
-                    if batteryHold { startNowRcloneTransfers.insert(transfer.id) }
+                    // Kuyruk bekletilirken de (madde 105).
+                    if batteryHold || settings.queueHeld { startNowRcloneTransfers.insert(transfer.id) }
                     recordsDirty = true
                 }
             } catch {
@@ -2308,6 +2349,9 @@ final class AppModel {
         // Yer beklemesinden sürüş (madde 137) yeni kimlikte de bilinir.
         if let resumed = spaceResumedAt.removeValue(forKey: transfer.id) { spaceResumedAt[record.id] = resumed }
         rekeyHistory(from: transfer.id, to: record.id)
+        // Aktarımın kendi hız sınırı (madde 112) yeni indirmede de geçerlidir.
+        record.speedLimitKB = old.speedLimitKB
+        if old.speedLimitKB != nil { try? await client.changeOptions(gid, Aria2Configuration.itemLimitOptions(kilobytes: old.speedLimitKB)) }
         insertRecord(record)
     }
 
@@ -2320,6 +2364,8 @@ final class AppModel {
     func pauseAllNow() async -> Int {
         // Tümünü Duraklat (madde 445): pil yüzünden duraklatılanlar da artık kullanıcının; güç gelince sürmezler.
         pausedForBattery.removeAll()
+        // Kuyruk bekletmesinin duraklattıkları da (madde 105): kuyruk sürünce kendiliğinden sürmezler.
+        pausedForQueueHold.removeAll()
         cancelAllStartConfirmations()
         let count = transfers.filter(Self.canPause).count
         try? await aria2.client?.pauseAll()
@@ -2339,6 +2385,7 @@ final class AppModel {
     @discardableResult
     func resumeAllNow() async -> Int {
         batteryHoldResumedByUser(Set(transfers.filter(Self.canResume).map(\.id)))
+        queueHoldResumedByUser(Set(transfers.filter(Self.canResume).map(\.id)))
         // Klasör izni bekleyen aktarımlar duraklatılmış kalır (motor onlara henüz yazamaz).
         var waiting = Set(records.values.filter { $0.note == .waitingForFolderAccess }.map(\.id))
         let count = transfers.filter { transfer in

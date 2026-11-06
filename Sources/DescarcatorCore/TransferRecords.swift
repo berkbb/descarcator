@@ -67,6 +67,12 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     /// yazılır): bekleme sürerken çıkılırsa açılışta bekleme yeniden kurulur, güç gelince yalnızca bunlar sürer. Eski
     /// kayıtlarda false.
     public var pausedForBattery: Bool
+    /// Kuyruk bekletilirken uygulama duraklattı (madde 105; `AppModel.pausedForQueueHold`'un kopyası, kaydedilirken
+    /// yazılır): kuyruk sürdürülünce yalnızca bunlar sürer. Eski kayıtlarda false.
+    public var pausedForQueueHold: Bool
+    /// Bu aktarımın kendi hız sınırı (madde 112; KB/sn, 1000 bayt): aria2'de `max-download-limit`, rclone'da işin
+    /// `BwLimitFile`'ı. nil sınırsız; eski kayıtlarda nil.
+    public var speedLimitKB: Int?
     /// Torrent bitince en üstteki öğenin inode'u (madde 480; yalnızca kalıcı kimlikli birimlerde, FAT'ta nil): Çöp
     /// Sepeti'nde aynı adlı başka bir öğe verisi sayılmaz, yeniden adlandırılan öğe de bulunur. Yol değişince (Veriyi
     /// Taşı…) silinir; eski kayıtlarda nil (yalnızca ad ve boyut).
@@ -90,6 +96,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         archiveHandled = false
         activeSeconds = 0
         pausedForBattery = false
+        pausedForQueueHold = false
         verification = nil
         verificationAttempts = 0
         volume = nil
@@ -123,7 +130,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         case id, name, status, direction, source, directory, localPath, totalBytes, completedBytes, addedAt, finishedAt
         case errorMessage, note, quarantined, notified, sawIncomplete, rclone, openWhenDone, staysPausedAfterFolderAccess, nameCheck
         case queueOrder, finalDirectory, syncSummary, labels, verification, verificationAttempts, volume, diskWait, expectedChecksum
-        case archiveHandled, activeSeconds, leftOut, pausedForBattery, topItemInode, trashedName, fromMetalink
+        case archiveHandled, activeSeconds, leftOut, pausedForBattery, topItemInode, trashedName, fromMetalink, pausedForQueueHold, speedLimitKB
     }
 
     /// Eksik ya da bilinmeyen alanlar varsayılanlarla okunur (geriye dönük uyumluluk).
@@ -164,6 +171,8 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         leftOut = (try? container.decodeIfPresent([String].self, forKey: .leftOut)).flatMap { $0.isEmpty ? nil : $0 }
         activeSeconds = (try? container.decodeIfPresent(Double.self, forKey: .activeSeconds)).flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 0
         pausedForBattery = (try? container.decodeIfPresent(Bool.self, forKey: .pausedForBattery)) ?? false
+        pausedForQueueHold = (try? container.decodeIfPresent(Bool.self, forKey: .pausedForQueueHold)) ?? false
+        speedLimitKB = (try? container.decodeIfPresent(Int.self, forKey: .speedLimitKB)).flatMap { $0 > 0 ? $0 : nil }
         topItemInode = (try? container.decodeIfPresent(UInt64.self, forKey: .topItemInode)) ?? nil
         trashedName = (try? container.decodeIfPresent(String.self, forKey: .trashedName)).flatMap { $0.isEmpty ? nil : $0 }
         fromMetalink = (try? container.decodeIfPresent(Bool.self, forKey: .fromMetalink)) == true ? true : nil

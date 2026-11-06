@@ -37,6 +37,8 @@ struct ContentView: View {
             .safeAreaInset(edge: .top, spacing: 0) { NotificationPermissionBanner(model: model, settings: settings) }
             // Aktarımlar bitince Mac'i uyut (madde 101): seçim ve geri sayım.
             .safeAreaInset(edge: .top, spacing: 0) { SleepWhenDoneBanner(model: model, settings: settings) }
+            // Kuyruk bekletiliyor (madde 105) ve zamanlanmış duraklatma (madde 106).
+            .safeAreaInset(edge: .top, spacing: 0) { QueueControlBanner(model: model, settings: settings) }
             .safeAreaInset(edge: .bottom, spacing: 0) { StatusBar() }
             // İçerik AppKit'e kendi en küçük genişliğini değil `MainWindowLayout.contentMinWidth`'i bildirir: pencerenin
             // en küçük genişliği ve sütun üst sınırları içeriğe her zaman yer bırakır.
@@ -90,6 +92,8 @@ struct ContentView: View {
         .sheet(item: $model.uploadTargetRequest) { UploadTargetSheet(request: $0) }
         .sheet(item: $model.addTorrentRequest) { _ in AddTorrentSheet() }
         .sheet(item: $model.createTorrentRequest) { _ in CreateTorrentSheet() }
+        .sheet(item: $model.pauseLaterRequest) { PauseLaterSheet(request: $0) }
+        .sheet(item: $model.itemLimitRequest) { ItemLimitSheet(request: $0) }
         .sheet(item: $model.newConnectionRequest) { NewConnectionSheet(request: $0) }
         .sheet(item: Binding(get: { model.syncPairRequest }, set: { if $0 == nil { model.closeSyncPairSheet() } })) { _ in SyncPairSheet() }
         .sheet(item: Binding(get: { model.syncBackupsRequest }, set: { if $0 == nil { model.closeSyncBackups() } })) { SyncBackupsSheet(request: $0) }
@@ -202,6 +206,13 @@ struct ContentView: View {
             }
             .help(settings.t(.menuAltSpeed))
             .accessibilityIdentifier("descarcator.toolbar.altSpeed")
+
+            // Kuyruğu beklet (madde 105): sıradakiler başlamaz, sürenler sürer.
+            Toggle(isOn: Binding(get: { settings.queueHeld }, set: { model.setQueueHeld($0) })) {
+                Label(settings.t(.menuHoldQueue), systemImage: settings.queueHeld ? "pause.circle.fill" : "pause.circle")
+            }
+            .help(settings.t(.menuHoldQueue))
+            .accessibilityIdentifier("descarcator.toolbar.holdQueue")
 
             Button {
                 model.toggleInspector()
