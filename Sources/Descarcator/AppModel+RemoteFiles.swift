@@ -128,7 +128,7 @@ extension AppModel {
             await reloadAfterChange(in: session, remote: remote.name, folders: [RemotePath.parent(entry.path)])
             session.selection = [RemotePath.normalized(destination)]
         } catch {
-            showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error)), in: session)
+            showAlert(AlertItem(error: error, settings: settings), in: session)
             await reloadAfterChange(in: session, remote: remote.name, folders: [RemotePath.parent(entry.path)])
         }
     }
@@ -173,7 +173,7 @@ extension AppModel {
             await reloadAfterChange(in: session, remote: state.remote.name, folders: [state.path])
             if session.browser?.remote.name == state.remote.name { session.selection = [path] }
         } catch {
-            showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error)), in: session)
+            showAlert(AlertItem(error: error, settings: settings), in: session)
         }
     }
 
@@ -225,7 +225,7 @@ extension AppModel {
                 guard !(error is CancellationError), session.quickLookFolder == folder else { return }
                 session.quickLookFolder = nil
                 session.quickLookLoading = nil
-                showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error)), in: session)
+                showAlert(AlertItem(error: error, settings: settings), in: session)
             }
         }
     }
@@ -265,7 +265,7 @@ extension AppModel {
             copyText(url.absoluteString)
             showToast(settings.t(.toastAddressCopied), systemImage: "doc.on.clipboard", in: session)
         } catch {
-            showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error)), in: session)
+            showAlert(AlertItem(error: error, settings: settings), in: session)
         }
     }
 

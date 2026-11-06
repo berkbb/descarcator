@@ -122,23 +122,35 @@ import Testing
         #expect(check(home.appendingPathComponent("Library/LaunchAgents"), [home.appendingPathComponent("Library/LaunchAgents")]))
     }
 
-    /// Finder hizmeti yalnızca sıradan `.torrent` dosyalarını alır: klasörler, simgesel bağlar ve başka türler atlanır.
-    @Test func finderServiceTakesOnlyTorrentFiles() throws {
+    /// Finder hizmeti yalnızca sıradan `.torrent`, `.metalink` ve `.meta4` dosyalarını alır (madde 125): klasörler, simgesel
+    /// bağlar ve başka türler atlanır.
+    @Test func finderServiceTakesOnlyTorrentAndMetalinkFiles() throws {
         let root = EngineSandbox.resolved(FileManager.default.temporaryDirectory.appendingPathComponent("hizmet-\(UUID().uuidString)"))
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root.appendingPathComponent("klasör.torrent"), withIntermediateDirectories: true)
         let torrent = root.appendingPathComponent("dizi.torrent")
         let upper = root.appendingPathComponent("BÜYÜK.TORRENT")
-        for file in [torrent, upper, root.appendingPathComponent("not.txt"), root.appendingPathComponent("a.metalink")] {
+        let metalink = root.appendingPathComponent("a.metalink")
+        let meta4 = root.appendingPathComponent("B.Meta4")
+        for file in [torrent, upper, root.appendingPathComponent("not.txt"), metalink, meta4] {
             try Data("d4:infod4:name1:aee".utf8).write(to: file)
         }
+        let metalinkLink = root.appendingPathComponent("bag.meta4")
+        try FileManager.default.createSymbolicLink(at: metalinkLink, withDestinationURL: meta4)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("klasör.metalink"), withIntermediateDirectories: true)
         let link = root.appendingPathComponent("bag.torrent")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: torrent)
         let urls = [torrent, upper, link, root.appendingPathComponent("klasör.torrent"), root.appendingPathComponent("not.txt"),
-                    root.appendingPathComponent("a.metalink"), root.appendingPathComponent("yok.torrent"),
-                    URL(string: "https://example.com/x.torrent")!]
-        #expect(ShortcutInput.torrentFiles(urls) == [torrent, upper])
-        #expect(ShortcutInput.torrentFiles([]) == [])
+                    metalink, meta4, metalinkLink, root.appendingPathComponent("klasör.metalink"),
+                    root.appendingPathComponent("yok.torrent"), URL(string: "https://example.com/x.torrent")!,
+                    URL(string: "https://example.com/x.meta4")!]
+        #expect(ShortcutInput.serviceFiles(urls) == [torrent, upper, metalink, meta4])
+        #expect(ShortcutInput.serviceFiles([]) == [])
         #expect(ShortcutInput.torrentType.identifier == "org.bittorrent.torrent")
+        #expect(ShortcutInput.metalinkType.identifier == "org.metalinker.metalink")
+        // Info.plist'teki hizmet ikisini de gönderir.
+        let info = try #require(NSDictionary(contentsOf: packageRoot.appendingPathComponent("Support/Info.plist")))
+        let service = try #require((info["NSServices"] as? [[String: Any]])?.first)
+        #expect(service["NSSendFileTypes"] as? [String] == [ShortcutInput.torrentType.identifier, ShortcutInput.metalinkType.identifier])
     }
 }

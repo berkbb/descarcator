@@ -1,7 +1,7 @@
 {
   "extensionDescription": {
     "description": "The extension's description in the browser's extensions page (at most 132 characters).",
-    "message": "Adaugă Descarcă cu Descarcator în meniul linkurilor; Descarcator întreabă înainte să descarce ceva."
+    "message": "Adaugă Descarcă cu Descarcator în meniul linkurilor și al selecțiilor; Descarcator întreabă înainte să descarce ceva."
   },
   "extensionName": {
     "description": "The extension's name in the browser (the product name, not translated).",
@@ -10,5 +10,9 @@
   "menuDownloadLink": {
     "description": "The item in the menu of a link.",
     "message": "Descarcă cu Descarcator"
+  },
+  "menuDownloadSelection": {
+    "description": "The item in the menu of selected text.",
+    "message": "Descarcă linkurile din selecție cu Descarcator"
   }
 }

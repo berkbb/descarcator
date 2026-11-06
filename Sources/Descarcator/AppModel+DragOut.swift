@@ -17,7 +17,7 @@ extension AppModel {
         if entry.isDirectory {
             appLog.info(.remote, "Drag out: refused a folder dropped into another app")
             let error = FilePromiseError.folder(entry.name)
-            showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error)), in: session)
+            showAlert(AlertItem(error: error, settings: settings), in: session)
             completion(promiseError(error))
             return
         }

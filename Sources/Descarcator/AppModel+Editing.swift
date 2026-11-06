@@ -103,7 +103,7 @@ extension AppModel {
         } catch {
             editingSessions.removeAll { $0.id == id }
             try? FileManager.default.removeItem(at: folder)
-            showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error)), in: browserSession ?? mainBrowser)
+            showAlert(AlertItem(error: error, settings: settings), in: browserSession ?? mainBrowser)
         }
     }
 

@@ -27,6 +27,7 @@ struct MessageLogContent: View {
     /// Defterler düzenli okunur (testler bir kez okur).
     let polls: Bool
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     /// - Parameters:
     ///   - engine: Başlangıçtaki motor süzgeci (nil: hepsi; testler).
@@ -96,6 +97,17 @@ struct MessageLogContent: View {
                     .lineLimit(2)
                     .help(note)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                // Ayrıntılı motor günlükleri Ayarlar › Motorlar'da (madde 130).
+                if !settings.verboseEngineLogs {
+                    Button(settings.t(.buttonOpenSettings)) {
+                        SettingsNavigation.shared.pane = .engines
+                        openSettings()
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("descarcator.log.openSettings")
+                }
                 // Uygulamanın kendi olayları ayrı penceredir.
                 Button(settings.t(.appLogOpen)) { openWindow(id: WindowID.appLog) }
                     .buttonStyle(.link)

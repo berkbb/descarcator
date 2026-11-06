@@ -107,6 +107,16 @@ struct DescarcatorApp: App {
         .restorationBehavior(.disabled)
         .commandsRemoved()
 
+        // Yardım sayfası (madde 133): uygulamanın içinde, üç dilde; hiçbir şey yüklemez.
+        Window(settings.t(.menuHelp), id: WindowID.help) {
+            HelpView()
+                .environment(settings)
+                .frame(minWidth: HelpView.minWidth, minHeight: HelpView.minHeight)
+        }
+        .defaultSize(HelpView.defaultSize)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         // Aktarım geçmişi (madde 72): biten, hata veren, durdurulan ve kaldırılan aktarımlar.
         Window(settings.t(.menuTransferHistory), id: WindowID.transferHistory) {
             TransferHistoryView(model: model)
@@ -435,6 +445,7 @@ struct AppCommands: Commands {
             Button(settings.t(.menuOpenTorrent)) { TorrentPanels.chooseTorrents(model: model, settings: settings) }
                 .keyboardShortcut(.openTorrent, settings)
             Button(settings.t(.menuCreateTorrent)) { model.beginCreateTorrent() }
+                .keyboardShortcut(.createTorrent, settings)
             Divider()
             // ⇧⌘N (madde 37): öndeki tarayıcının bağlantısı ve klasörü yeni bir pencerede (Finder'daki gibi sekme olabilir).
             Button(settings.t(.menuNewBrowserWindow)) {
@@ -454,6 +465,7 @@ struct AppCommands: Commands {
                 if let name = model.selectedRemoteName { Task { await model.beginDuplicateConnection(name) } }
             }
             .disabled(model.selectedRemoteName == nil || model.engineStates[.rclone]?.isRunning != true)
+            .keyboardShortcut(.duplicateConnection, settings)
             // Cyberduck'taki gibi ⌘Y: tarayıcıda açık bağlantının oturumunu kapatır.
             Button(settings.t(.browserDisconnect)) { model.requestDisconnect(in: focusedBrowser) }
                 .keyboardShortcut(.disconnect, settings)
@@ -461,8 +473,10 @@ struct AppCommands: Commands {
             // Kenar çubuğunda seçili bağlantıyı Finder'da bağlar ya da kaldırır (madde 44).
             let selectedRemote = model.selectedRemoteName
             Button(settings.t(.volumeMount)) { if let selectedRemote { model.mount(selectedRemote) } }
+                .keyboardShortcut(.mount, settings)
                 .disabled(selectedRemote.map { !model.canMount($0) } ?? true)
             Button(settings.t(.volumeUnmount)) { if let selectedRemote { model.requestUnmount(selectedRemote) } }
+                .keyboardShortcut(.unmount, settings)
                 .disabled(selectedRemote.map { !model.isMounted($0) } ?? true)
         }
 
@@ -475,6 +489,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut(.pause, settings)
                 .disabled(!selected.contains(where: AppModel.canPause))
             Button(settings.t(.menuResumeNow)) { model.resumeNow(model.selection) }
+                .keyboardShortcut(.resumeNow, settings)
                 .disabled(!selected.contains(where: AppModel.canResumeNow))
             QueueMenu(ids: model.selection, model: model, settings: settings)
             LabelsMenu(ids: model.selection, model: model, settings: settings)
@@ -485,22 +500,28 @@ struct AppCommands: Commands {
                 .keyboardShortcut(.pauseAll, settings)
             // Kuyruğu beklet (madde 105) ve sonra duraklat (madde 106).
             Toggle(settings.t(.menuHoldQueue), isOn: Binding(get: { settings.queueHeld }, set: { model.setQueueHeld($0) }))
+                .keyboardShortcut(.holdQueue, settings)
             Button(settings.t(.menuPauseLater)) { model.pauseLaterRequest = PauseLaterRequest(selection: model.selection) }
+                .keyboardShortcut(.pauseLater, settings)
             if model.scheduledPause != nil {
                 Button(settings.t(.menuCancelScheduledPause)) { model.cancelScheduledPause() }
             }
             // Aktarım başına hız sınırı (madde 112).
             Button(settings.t(.menuItemSpeedLimit)) { model.itemLimitRequest = ItemLimitRequest(ids: model.selection) }
+                .keyboardShortcut(.itemSpeedLimit, settings)
                 .disabled(model.itemLimitTargets(model.selection).isEmpty)
             // Alternatif hız sınırları (madde 14).
             Toggle(settings.t(.menuAltSpeed), isOn: Binding(get: { settings.altSpeedEnabled }, set: { model.setAlternativeSpeed($0) }))
+                .keyboardShortcut(.alternativeSpeed, settings)
             // Tek seferlik: uyutunca ya da vazgeçilince kapanır (madde 101).
             Toggle(settings.t(.menuSleepWhenDone), isOn: Binding(get: { model.sleepWhenDone }, set: { model.sleepWhenDone = $0 }))
+                .keyboardShortcut(.sleepWhenDone, settings)
             Divider()
             Button(settings.t(.menuReveal)) { if let id = selected.first?.id { model.reveal(id) } }
                 .keyboardShortcut(.reveal, settings)
                 .disabled(selected.count != 1)
             Button(settings.t(.menuCopySource)) { if let id = selected.first?.id { model.copySource(id) } }
+                .keyboardShortcut(.copySource, settings)
                 .disabled(selected.count != 1 || selected.first?.source == nil)
             Button(settings.t(.menuMoveData)) {
                 if let transfer = selected.first,
@@ -509,10 +530,13 @@ struct AppCommands: Commands {
                 }
             }
             .disabled(selected.count != 1 || selected.first.map { !model.canMoveData($0) } ?? true)
+            .keyboardShortcut(.moveData, settings)
             // Torrentin .torrent dosyası (madde 27).
             Button(settings.t(.menuSaveTorrentFile)) { if let transfer = selected.first { TorrentFilePanels.save(transfer, model: model, settings: settings) } }
+                .keyboardShortcut(.saveTorrentFile, settings)
                 .disabled(selected.count != 1 || selected.first.map { !model.canExportTorrentFile($0) } ?? true)
             Button(settings.t(.menuShareTorrentFile)) { if let transfer = selected.first { TorrentFilePanels.share(transfer, model: model) } }
+                .keyboardShortcut(.shareTorrentFile, settings)
                 .disabled(selected.count != 1 || selected.first.map { !model.canExportTorrentFile($0) } ?? true)
             Divider()
             Button(settings.t(.menuRemove)) { model.requestRemove(model.selection, trashData: false) }
@@ -522,8 +546,10 @@ struct AppCommands: Commands {
                 .keyboardShortcut(.removeAndTrash, settings)
                 .disabled(!selected.contains { $0.direction == .download })
             Button(settings.t(.menuRemoveCompleted)) { model.removeCompleted() }
+                .keyboardShortcut(.removeCompleted, settings)
                 .disabled(!model.transfers.contains { $0.status == .completed })
             ClearListButton(model: model, settings: settings)
+                .keyboardShortcut(.clearList, settings)
         }
 
         // Finder'daki menü gibi (madde 34): uzak tarayıcıda Geri, İleri ve Üst Klasör.
@@ -547,6 +573,7 @@ struct AppCommands: Commands {
 
         CommandGroup(before: .windowList) {
             Button(settings.t(.menuStatistics)) { openWindow(id: WindowID.statistics) }
+                .keyboardShortcut(.statistics, settings)
             Button(settings.t(.menuMessageLog)) { openWindow(id: WindowID.messageLog) }
                 .keyboardShortcut(.messageLog, settings)
             Button(settings.t(.menuAppLog)) { openWindow(id: WindowID.appLog) }
@@ -575,6 +602,10 @@ struct AppCommands: Commands {
         }
 
         CommandGroup(replacing: .help) {
+            // Madde 133: uygulamanın içindeki yardım sayfası (ağ yok).
+            Button(settings.t(.menuHelp)) { openWindow(id: WindowID.help) }
+                .keyboardShortcut(.help, settings)
+            Divider()
             Button(settings.t(.menuWebsite)) { NSWorkspace.shared.open(AppLinks.repository) }
             Divider()
             ForEach(EngineKind.allCases) { kind in
@@ -585,6 +616,7 @@ struct AppCommands: Commands {
                 model.prepareDiagnosticReport()
                 openWindow(id: WindowID.diagnosticReport)
             }
+            .keyboardShortcut(.diagnosticReport, settings)
         }
     }
 }

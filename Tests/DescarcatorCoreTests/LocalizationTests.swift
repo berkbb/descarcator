@@ -180,8 +180,9 @@ private func literals(_ pattern: String, in source: String) -> [String] {
     for key in keys + entityKeys { #expect(known.contains(key), "\(key) LKey değil") }
 }
 
-/// Info.plist'teki Finder hizmeti: yalnızca BitTorrent belgeleri, iletisi `downloadTorrentFiles`, adı ServicesMenu'de.
-@Test func finderServiceIsDeclaredForTorrentFilesOnly() throws {
+/// Info.plist'teki Finder hizmeti: yalnızca BitTorrent ve (madde 125) Metalink belgeleri, iletisi `downloadTorrentFiles`, adı
+/// ServicesMenu'de.
+@Test func finderServiceIsDeclaredForTorrentAndMetalinkFilesOnly() throws {
     let data = try Data(contentsOf: packageRoot.appendingPathComponent("Support/Info.plist"))
     let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
     let services = try #require(plist["NSServices"] as? [[String: Any]])
@@ -189,11 +190,11 @@ private func literals(_ pattern: String, in source: String) -> [String] {
     let service = try #require(services.first { $0["NSMessage"] as? String == "downloadTorrentFiles" })
     #expect(service["NSMessage"] as? String == "downloadTorrentFiles")
     #expect(service["NSPortName"] as? String == "Descarcator")
-    #expect(service["NSSendFileTypes"] as? [String] == ["org.bittorrent.torrent"])
+    #expect(service["NSSendFileTypes"] as? [String] == ["org.bittorrent.torrent", "org.metalinker.metalink"])
     #expect(service["NSSendTypes"] == nil && service["NSReturnTypes"] == nil, "metin ya da dönüş türü yok")
     #expect((service["NSMenuItem"] as? [String: String])?["default"] == "Download with Descarcator")
     let imported = (plist["UTImportedTypeDeclarations"] as? [[String: Any]] ?? []).compactMap { $0["UTTypeIdentifier"] as? String }
-    #expect(imported.contains("org.bittorrent.torrent"))
+    #expect(imported.contains("org.bittorrent.torrent") && imported.contains("org.metalinker.metalink"))
 }
 
 // MARK: - Seçilen metnin bağlantıları ve tarayıcı eklentisinin şeması (madde 8)

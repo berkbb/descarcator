@@ -166,15 +166,15 @@ else
   done
 fi
 
-# Hizmetler menüsü: Finder hizmeti "Descarcator ile İndir" (madde 6) yalnızca BitTorrent belgelerini, "Bağlantıları
+# Hizmetler menüsü: Finder hizmeti "Descarcator ile İndir" (madde 6) yalnızca BitTorrent ve (madde 125) Metalink belgelerini, "Bağlantıları
 # Descarcator ile İndir" (madde 8) yalnızca metin türlerini alır (dosya türleri ya da public.url değil: Finder'ın dosya
 # seçimleri, public.file-url, public.url'ye uyar), "Descarcator ile Yükle" (madde 97) yalnızca dosya ve klasörleri
 # (public.item) alır; üç girdinin adı farklı ve her dilde çevrilmiş.
 service_value() { /usr/libexec/PlistBuddy -c "Print :NSServices:$1" "$APP/Contents/Info.plist" 2>/dev/null; }
 [ "$(service_value 0:NSMessage)" = downloadTorrentFiles ] \
   || fail "Info.plist Finder hizmetini (NSServices downloadTorrentFiles) bildirmiyor"
-[ "$(service_value 0:NSSendFileTypes | sed -n 's/^ *//p' | grep -v '[{}]')" = org.bittorrent.torrent ] \
-  || fail "Finder hizmeti yalnızca org.bittorrent.torrent dosyalarını almalı"
+[ "$(service_value 0:NSSendFileTypes | sed -n 's/^ *//p' | grep -v '[{}]' | tr '\n' ' ')" = "org.bittorrent.torrent org.metalinker.metalink " ] \
+  || fail "Finder hizmeti yalnızca org.bittorrent.torrent ve org.metalinker.metalink dosyalarını almalı"
 service_value 0:NSSendTypes >/dev/null && fail "Finder hizmeti metin türleri (NSSendTypes) almamalı"
 [ "$(service_value 1:NSMessage)" = downloadLinks ] \
   || fail "Info.plist bağlantı hizmetini (NSServices downloadLinks) bildirmiyor"
@@ -197,7 +197,8 @@ for lproj in "${LPROJS[@]}"; do
     || fail "$lproj/ServicesMenu.strings hizmetlerin adlarını ($(tr '\n' ' ' <<< "$SERVICE_TITLES")) çevirmiyor"
 done
 
-# Chrome ve Edge eklentisi (madde 8): katı JSON ve Manifest V3; anahtarlar, izinler (yalnızca contextMenus) ve arka plan
+# Chrome ve Edge eklentisi (madde 8): katı JSON ve Manifest V3; anahtarlar, izinler (contextMenus, madde 141'den beri
+# seçimin bağlantıları için activeTab ve scripting; ana makine izni yok) ve arka plan
 # betiği tam olarak beklenenler (ana makine izni, içerik betiği, externally_connectable, web'e açık kaynak yok); sürüm
 # uygulamanınki; yalnızca eklentinin dosyaları, deponun üretilmiş dil dosyaları ve betiğiyle aynı; üç dil aynı anahtarlarla;
 # betikte ağ isteği, eval ya da uzak adres yok; simgeler doğru boyutta PNG.
@@ -228,8 +229,8 @@ JXA
   [ "$(manifest_value manifest_version)" = 3 ] || fail "Tarayıcı eklentisi Manifest V3 değil"
   [ "$(plutil -convert xml1 -o - "$MANIFEST" 2>/dev/null | top_level_keys)" = "background default_locale description icons manifest_version name permissions version " ] \
     || fail "manifest.json beklenmeyen anahtarlar içeriyor: $(plutil -convert xml1 -o - "$MANIFEST" 2>/dev/null | top_level_keys)"
-  [ "$(plutil -extract permissions json -o - "$MANIFEST" 2>/dev/null)" = '["contextMenus"]' ] \
-    || fail "Tarayıcı eklentisinin izinleri yalnızca contextMenus değil"
+  [ "$(plutil -extract permissions json -o - "$MANIFEST" 2>/dev/null)" = '["contextMenus","activeTab","scripting"]' ] \
+    || fail "Tarayıcı eklentisinin izinleri yalnızca contextMenus, activeTab ve scripting değil"
   [ "$(plutil -extract background xml1 -o - "$MANIFEST" 2>/dev/null | top_level_keys)" = "service_worker " ] \
     && [ "$(manifest_value background.service_worker)" = background.js ] || fail "Tarayıcı eklentisinin arka planı yalnızca background.js değil"
   [ "$(manifest_value default_locale)" = en ] || fail "Tarayıcı eklentisinin varsayılan dili en değil"
@@ -365,7 +366,7 @@ fi
 
 # Safari web eklentisi (madde 8): evrensel, uygulamayla aynı kimlikle imzalı, yalnızca kum havuzu yetkisi, Safari web
 # eklentisi uzantı noktası ve ikilide bulunan ana sınıf, aynı sürüm; Contents/Resources yalnızca Chrome ve Edge eklentisinin
-# dosyalarıdır ve paketteki kopyasıyla bayt bayt aynıdır (aynı menü öğesi, aynı adres, yalnızca contextMenus izni, yerel
+# dosyalarıdır ve paketteki kopyasıyla bayt bayt aynıdır (aynı menü öğeleri, aynı adres, aynı izinler, yerel
 # mesajlaşma yok); motor ya da uygulama kodu içermez, yalnızca sistem kütüphanelerine bağlı.
 SAFARI_APPEX="$APP/Contents/PlugIns/DescarcatorSafari.appex"
 SAFARI_PLIST="$SAFARI_APPEX/Contents/Info.plist"
@@ -403,8 +404,8 @@ else
   for file in $SAFARI_FILES; do
     cmp -s "$EXTENSION/$file" "$SAFARI_APPEX/Contents/Resources/$file" || fail "Safari eklentisinin $file dosyası Chrome ve Edge eklentisininkiyle aynı değil"
   done
-  [ "$(plutil -extract permissions json -o - "$SAFARI_APPEX/Contents/Resources/manifest.json" 2>/dev/null)" = '["contextMenus"]' ] \
-    || fail "Safari eklentisinin izinleri yalnızca contextMenus değil"
+  [ "$(plutil -extract permissions json -o - "$SAFARI_APPEX/Contents/Resources/manifest.json" 2>/dev/null)" = '["contextMenus","activeTab","scripting"]' ] \
+    || fail "Safari eklentisinin izinleri yalnızca contextMenus, activeTab ve scripting değil"
   if grep -nE 'sendNativeMessage|connectNative|nativeMessaging' "$SAFARI_APPEX/Contents/Resources/background.js" \
     "$SAFARI_APPEX/Contents/Resources/manifest.json" >&2; then
     fail "Safari eklentisi yerel mesajlaşma kullanıyor"

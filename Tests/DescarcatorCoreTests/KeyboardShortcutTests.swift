@@ -17,18 +17,63 @@ import Testing
         .reveal: "⇧⌘R", .openSelection: "⌘↓",
     ]
 
+    /// Madde 241'de eklenen, varsayılan kısayolu olmayan menü komutları.
+    static let withoutDefault: Set<ShortcutAction> = [
+        .createTorrent, .duplicateConnection, .mount, .unmount, .resumeNow, .holdQueue, .pauseLater, .itemSpeedLimit,
+        .alternativeSpeed, .sleepWhenDone, .copySource, .moveData, .saveTorrentFile, .shareTorrentFile, .removeCompleted,
+        .clearList, .statistics, .help, .diagnosticReport,
+    ]
+
     @Test func defaultsAreTheMenusShortcutsBeforeItem121() {
-        #expect(Set(Self.previousMenu.keys) == Set(ShortcutAction.allCases))
+        #expect(Set(Self.previousMenu.keys).union(Self.withoutDefault) == Set(ShortcutAction.allCases))
+        #expect(Set(Self.previousMenu.keys).isDisjoint(with: Self.withoutDefault))
         for action in ShortcutAction.allCases {
-            #expect(action.defaultShortcut.displayString == Self.previousMenu[action], "\(action)")
-            #expect(action.defaultShortcut.hasRequiredModifier && action.defaultShortcut.isKnownKey, "\(action)")
+            #expect(action.defaultShortcut?.displayString == Self.previousMenu[action], "\(action)")
+            if let shortcut = action.defaultShortcut {
+                #expect(shortcut.hasRequiredModifier && shortcut.isKnownKey, "\(action)")
+            }
         }
-        // Varsayılanlar birbiriyle ve sabit kısayollarla çakışmaz.
+        // Varsayılanlar birbiriyle ve sabit kısayollarla çakışmaz; her komutun menüdeki adı ayrıdır.
         let bindings = ShortcutBindings()
         for action in ShortcutAction.allCases {
-            #expect(bindings.owner(of: action.defaultShortcut, except: action) == nil, "\(action)")
+            if let shortcut = action.defaultShortcut { #expect(bindings.owner(of: shortcut, except: action) == nil, "\(action)") }
         }
+        #expect(Set(ShortcutAction.allCases.map(\.titleKey)).count == ShortcutAction.allCases.count)
         #expect(bindings.isAllDefault)
+    }
+
+    /// Madde 241: kısayolu olmayan bir komut kısayol alır, bir komut kısayolsuz bırakılır (⇧⌘R boşalır); kısayolsuzluk
+    /// `null` olarak saklanır ve gidip gelir, varsayılanı olmayan bir komut için saklanmaz; sıfırlamak varsayılanı getirir.
+    @Test func commandsCanTakeAShortcutOrBeLeftWithoutOne() throws {
+        var bindings = ShortcutBindings()
+        #expect(bindings.shortcut(for: .createTorrent) == nil && bindings.isDefault(.createTorrent))
+        let create = KeyboardShortcutData("t", option: true)
+        #expect(bindings.check(create, for: .createTorrent) == .accepted)
+        bindings.set(create, for: .createTorrent)
+        #expect(bindings.shortcut(for: .createTorrent) == create && !bindings.isDefault(.createTorrent))
+        #expect(bindings.check(create, for: .statistics) == .clashes(.action(.createTorrent)))
+
+        bindings.set(nil, for: .reveal)
+        #expect(bindings.shortcut(for: .reveal) == nil && !bindings.isDefault(.reveal) && !bindings.isAllDefault)
+        let reveal = try #require(ShortcutAction.reveal.defaultShortcut)
+        #expect(bindings.check(reveal, for: .statistics) == .accepted, "kaldırılan kısayol boşalır")
+        bindings.set(nil, for: .statistics)  // varsayılanı yok: saklanmaz
+        #expect(bindings.isDefault(.statistics) && bindings.cleared == ["reveal"])
+
+        let data = try #require(bindings.encoded())
+        let text = String(decoding: data, as: UTF8.self)
+        #expect(text.contains(#""reveal":null"#), "\(text)")
+        let decoded = ShortcutBindings.decode(data)
+        #expect(decoded == bindings && decoded.shortcut(for: .reveal) == nil && decoded.shortcut(for: .createTorrent) == create)
+        // Kısayolsuzluk ile aynı komutun kısayolu birlikte gelirse kısayol kazanır; varsayılanı olmayan komutun null'u atılır.
+        let mixed = ShortcutBindings(overrides: ["pause": KeyboardShortcutData("p", option: true)], cleared: ["pause", "help", "zoomIn"])
+        #expect(mixed.shortcut(for: .pause) == KeyboardShortcutData("p", option: true) && mixed.cleared == ["zoomIn"])
+
+        var reset = decoded
+        reset.reset(.reveal)
+        #expect(reset.shortcut(for: .reveal) == reveal && reset.isDefault(.reveal))
+        reset.resetAll()
+        #expect(reset.isAllDefault && reset.cleared.isEmpty && reset.overrides.isEmpty)
     }
 
     @Test func clashesNameTheOtherCommandAndAModifierIsRequired() {
@@ -64,8 +109,8 @@ import Testing
         #expect(bindings.isDefault(.addLinks) && !bindings.isDefault(.disconnect))
         let decoded = ShortcutBindings.decode(bindings.encoded())
         #expect(decoded == bindings)
-        #expect(decoded.shortcut(for: .disconnect).displayString == "⌥⌘J")
-        #expect(decoded.shortcut(for: .enclosingFolder).displayString == "⌃⌘↓")
+        #expect(decoded.shortcut(for: .disconnect)?.displayString == "⌥⌘J")
+        #expect(decoded.shortcut(for: .enclosingFolder)?.displayString == "⌃⌘↓")
 
         // Daha yeni bir sürümün komutu korunur ama kullanılmaz; eksik niteleyiciler kapalı sayılır; tanınmayan tuş,
         // niteleyicisiz değer, yanlış türde değer ve varsayılanın aynısı atılır.

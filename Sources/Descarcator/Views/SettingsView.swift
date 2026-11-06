@@ -5,17 +5,23 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
+    /// Seçili bölme; uyarıların Ayarları Aç düğmeleri değiştirir (madde 130).
+    @Bindable private var navigation = SettingsNavigation.shared
 
     var body: some View {
-        TabView {
-            Tab(settings.t(.settingsGeneral), systemImage: "gearshape") { GeneralSettings() }
-            Tab(settings.t(.settingsTransfers), systemImage: "arrow.down.circle") { TransferSettings() }
-            Tab(settings.t(.settingsTorrents), systemImage: "point.3.connected.trianglepath.dotted") { TorrentSettings() }
-            Tab(settings.t(.settingsConnections), systemImage: "server.rack") { ConnectionSettings() }
-            Tab(settings.t(.settingsNetwork), systemImage: "network") { NetworkSettings() }
-            Tab(settings.t(.settingsVolumes), systemImage: "externaldrive.connected.to.line.below") { VolumeSettings() }
-            Tab(settings.t(.settingsShortcuts), systemImage: "command") { ShortcutSettings() }
-            Tab(settings.t(.settingsEngines), systemImage: "cpu") { EngineSettings() }
+        TabView(selection: $navigation.pane) {
+            Tab(settings.t(.settingsGeneral), systemImage: "gearshape", value: SettingsPane.general) { GeneralSettings() }
+            Tab(settings.t(.settingsTransfers), systemImage: "arrow.down.circle", value: SettingsPane.transfers) { TransferSettings() }
+            Tab(settings.t(.settingsTorrents), systemImage: "point.3.connected.trianglepath.dotted", value: SettingsPane.torrents) {
+                TorrentSettings()
+            }
+            Tab(settings.t(.settingsConnections), systemImage: "server.rack", value: SettingsPane.connections) { ConnectionSettings() }
+            Tab(settings.t(.settingsNetwork), systemImage: "network", value: SettingsPane.network) { NetworkSettings() }
+            Tab(settings.t(.settingsVolumes), systemImage: "externaldrive.connected.to.line.below", value: SettingsPane.volumes) {
+                VolumeSettings()
+            }
+            Tab(settings.t(.settingsShortcuts), systemImage: "command", value: SettingsPane.shortcuts) { ShortcutSettings() }
+            Tab(settings.t(.settingsEngines), systemImage: "cpu", value: SettingsPane.engines) { EngineSettings() }
         }
         .frame(width: 600)
         .scenePadding()

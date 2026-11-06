@@ -504,4 +504,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsRevealAfterDownload, settingsRevealAfterDownloadNote, settingsConfirmDropUploads
     case uploadDropConfirmTitle, uploadDropConfirmMessage, uploadDropFolderFailed, dropOrdinaryTitle
     case dropOrdinaryMessage, dropOrdinaryUploadMessage
+    // Ayarları açma, yardım, kısayolsuz komutlar ve kullanıcı bilgili bağlantılar (madde 130, 133, 142, 241)
+    case buttonOpenSettings, menuHelp, helpIntro, helpAddTitle, helpAddBody, helpTorrentsTitle, helpTorrentsBody
+    case helpServersTitle, helpServersBody, helpOtherAppsTitle, helpOtherAppsBody, helpShortcutsTitle
+    case helpShortcutsBody, helpSafetyTitle, helpSafetyBody, shortcutsNone, addLinksCredentialsMark
+    case addLinksCredentialsHelp
 }

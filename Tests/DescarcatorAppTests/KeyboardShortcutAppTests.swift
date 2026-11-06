@@ -19,10 +19,13 @@ import Testing
         #expect(settings.shortcutBindings.isAllDefault)
         settings.shortcutBindings.set(KeyboardShortcutData("j", option: true), for: .disconnect)
         let reopened = AppSettings(defaults: store.defaults, bundle: bundle)
-        #expect(reopened.shortcutBindings.shortcut(for: .disconnect).displayString == "⌥⌘J")
-        #expect(reopened.shortcutBindings.shortcut(for: .disconnect).keyboardShortcut == KeyboardShortcut("j", modifiers: [.command, .option]))
-        #expect(ShortcutAction.remove.defaultShortcut.keyboardShortcut == KeyboardShortcut(.delete, modifiers: .command))
-        #expect(ShortcutAction.enclosingFolder.defaultShortcut.keyboardShortcut == KeyboardShortcut(.upArrow, modifiers: .command))
+        #expect(reopened.shortcutBindings.shortcut(for: .disconnect)?.displayString == "⌥⌘J")
+        #expect(reopened.shortcutBindings.shortcut(for: .disconnect)?.keyboardShortcut == KeyboardShortcut("j", modifiers: [.command, .option]))
+        #expect(ShortcutAction.remove.defaultShortcut?.keyboardShortcut == KeyboardShortcut(.delete, modifiers: .command))
+        #expect(ShortcutAction.enclosingFolder.defaultShortcut?.keyboardShortcut == KeyboardShortcut(.upArrow, modifiers: .command))
+        // Madde 241: kısayolsuz bırakılan komut ayarlar yeniden açılınca da kısayolsuzdur.
+        reopened.shortcutBindings.set(nil, for: .reveal)
+        #expect(AppSettings(defaults: store.defaults, bundle: bundle).shortcutBindings.shortcut(for: .reveal) == nil)
         reopened.resetAll()
         #expect(AppSettings(defaults: store.defaults, bundle: bundle).shortcutBindings.isAllDefault)
 
@@ -58,7 +61,8 @@ import Testing
     }
 }
 
-/// Menüde iki komut: Bağlantı Ekle ve Listeden Kaldır, uygulamanın menüsündeki gibi bağlanmış.
+/// Menüde üç komut: Bağlantı Ekle, Listeden Kaldır ve (madde 241) varsayılan kısayolu olmayan, `ClearListButton` gibi bir
+/// görünümün içindeki İstatistikler; uygulamanın menüsündeki gibi bağlanmış.
 private struct ShortcutMenuCommands: View {
     let settings: AppSettings
 
@@ -67,11 +71,22 @@ private struct ShortcutMenuCommands: View {
             .keyboardShortcut(.addLinks, settings)
         Button(settings.t(.menuRemove)) {}
             .keyboardShortcut(.remove, settings)
+        WrappedMenuButton(title: settings.t(.menuStatistics))
+            .keyboardShortcut(.statistics, settings)
+    }
+}
+
+private struct WrappedMenuButton: View {
+    let title: String
+
+    var body: some View {
+        Button(title) {}
     }
 }
 
 extension WindowLayoutHarness {
-    /// - Returns: 0 başarı; 2 ayarlar açılamadı; 40 varsayılan; 41 değiştirilen; 42 sıfırlanan kısayol menüde değil.
+    /// - Returns: 0 başarı; 2 ayarlar açılamadı; 40 varsayılan; 41 değiştirilen; 42 sıfırlanan kısayol menüde değil; 43 kaldırılan
+    /// kısayol menüde.
     static func runShortcutMenu() -> Int32 {
         withLogModel(language: "en") { _, settings in
             func items() -> [NSMenuItem] {
@@ -85,18 +100,28 @@ extension WindowLayoutHarness {
             // SwiftUI'nin `.delete`'i menüde U+0008 (AppKit'in NSBackspaceCharacter'ı) ya da U+007F olabilir.
             let backspace: Set<String> = [String(UnicodeScalar(8)), String(UnicodeScalar(127))]
             var menu = items()
-            guard menu.count == 2, menu[0].keyEquivalent == "n", menu[0].keyEquivalentModifierMask == [.command],
-                  backspace.contains(menu[1].keyEquivalent), menu[1].keyEquivalentModifierMask == [.command] else {
+            guard menu.count == 3, menu[0].keyEquivalent == "n", menu[0].keyEquivalentModifierMask == [.command],
+                  backspace.contains(menu[1].keyEquivalent), menu[1].keyEquivalentModifierMask == [.command],
+                  menu[2].keyEquivalent.isEmpty else {
                 FileHandle.standardError.write(Data("default: \(describe(menu))\n".utf8))
                 return 40
             }
             settings.shortcutBindings.set(KeyboardShortcutData("j", option: true), for: .addLinks)
             settings.shortcutBindings.set(KeyboardShortcutData(.delete, shift: true), for: .remove)
+            settings.shortcutBindings.set(KeyboardShortcutData("t", option: true), for: .statistics)
             menu = items()
-            guard menu.count == 2, menu[0].keyEquivalent == "j", menu[0].keyEquivalentModifierMask == [.command, .option],
-                  backspace.contains(menu[1].keyEquivalent), menu[1].keyEquivalentModifierMask == [.command, .shift] else {
+            guard menu.count == 3, menu[0].keyEquivalent == "j", menu[0].keyEquivalentModifierMask == [.command, .option],
+                  backspace.contains(menu[1].keyEquivalent), menu[1].keyEquivalentModifierMask == [.command, .shift],
+                  menu[2].keyEquivalent == "t", menu[2].keyEquivalentModifierMask == [.command, .option] else {
                 FileHandle.standardError.write(Data("override: \(describe(menu))\n".utf8))
                 return 41
+            }
+            // Madde 241: kısayolsuz bırakılan komutun menüde tuşu yoktur.
+            settings.shortcutBindings.set(nil, for: .addLinks)
+            menu = items()
+            guard menu.count == 3, menu[0].keyEquivalent.isEmpty else {
+                FileHandle.standardError.write(Data("none: \(describe(menu))\n".utf8))
+                return 43
             }
             settings.shortcutBindings.resetAll()
             menu = items()
@@ -117,6 +142,9 @@ extension WindowLayoutHarness {
                 if state == "changed" {
                     settings.shortcutBindings.set(KeyboardShortcutData("l", shift: true, option: true, control: true), for: .removeAndTrash)
                     settings.shortcutBindings.set(KeyboardShortcutData(.pageDown, control: true), for: .enclosingFolder)
+                    // Madde 241: kısayolsuz bir komut ve sonradan kısayol alan bir komut.
+                    settings.shortcutBindings.set(nil, for: .reveal)
+                    settings.shortcutBindings.set(KeyboardShortcutData("t", shift: true, option: true, control: true), for: .diagnosticReport)
                     let warning = settings.t(.shortcutsClash, KeyboardShortcutData("q").displayString, settings.t(.shortcutFixedQuit))
                     view = AnyView(ShortcutSettings(recording: .removeAndTrash, warning: warning).environment(model).environment(settings))
                 }

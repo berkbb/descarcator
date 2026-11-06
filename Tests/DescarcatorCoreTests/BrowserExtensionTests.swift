@@ -17,13 +17,15 @@ import Testing
 
     // MARK: Depodaki dosyalar
 
-    /// Manifest V3, yalnızca `contextMenus` izni; ana makine izni, içerik betiği, dışarıdan bağlantı, web'e açık kaynak,
-    /// içerik güvenliği gevşetmesi ya da modül betiği yok; ad ve açıklama dil dosyalarından; sürüm derlemede yazılır.
+    /// Manifest V3, `contextMenus` izni ve madde 141'den beri seçimin bağlantıları için `activeTab` ve `scripting`; ana
+    /// makine izni, içerik betiği, dışarıdan bağlantı, web'e açık kaynak, içerik güvenliği gevşetmesi ya da modül betiği yok;
+    /// ad ve açıklama dil dosyalarından; sürüm derlemede yazılır.
     @Test func manifestAsksForNothingButTheLinkMenu() throws {
         let manifest = try Self.json("manifest.json")
         #expect(Set(manifest.keys) == ["manifest_version", "name", "description", "version", "default_locale", "icons", "permissions", "background"])
         #expect(manifest["manifest_version"] as? Int == 3)
-        #expect(manifest["permissions"] as? [String] == BrowserExtension.permissions && BrowserExtension.permissions == ["contextMenus"])
+        #expect(manifest["permissions"] as? [String] == BrowserExtension.permissions
+            && BrowserExtension.permissions == ["contextMenus", "activeTab", "scripting"])
         for key in ["host_permissions", "optional_permissions", "optional_host_permissions", "content_scripts", "externally_connectable",
                     "web_accessible_resources", "content_security_policy", "update_url", "key", "options_page", "action"] {
             #expect(manifest[key] == nil, "\(key)")
@@ -49,7 +51,7 @@ import Testing
     @Test func localesAreTranslated1to1() throws {
         let tables = try BrowserExtension.locales.map { ($0, try Self.json("_locales/\($0)/messages.json")) }
         let english = try #require(tables.first { $0.0 == "en" }?.1)
-        #expect(Set(english.keys) == ["extensionName", "extensionDescription", "menuDownloadLink"])
+        #expect(Set(english.keys) == ["extensionName", "extensionDescription", "menuDownloadLink", "menuDownloadSelection"])
         func message(_ table: [String: Any], _ key: String) -> String? { (table[key] as? [String: Any])?["message"] as? String }
         func placeholders(_ text: String) -> [String] {
             text.split(separator: "$", omittingEmptySubsequences: false).enumerated().filter { $0.offset % 2 == 1 }.map(String.init(describing:)).sorted()
@@ -110,7 +112,7 @@ import Testing
             removeAll: function (done) { calls.removedAll += 1; if (done) { done(); } },
             create: function (properties, done) {
               calls.created.push(JSON.stringify(properties));
-              if (rejectsFtpPatterns && properties.targetUrlPatterns.indexOf("ftp://*/*") >= 0) {
+              if (rejectsFtpPatterns && properties.targetUrlPatterns && properties.targetUrlPatterns.indexOf("ftp://*/*") >= 0) {
                 chrome.runtime.lastError = { message: "Invalid url pattern 'ftp://*/*'" };
               }
               if (done) { done(); }
@@ -124,8 +126,18 @@ import Testing
             calls.updated.push(JSON.stringify(args));
             if (done) { done(); }
           } },
-          i18n: { getMessage: function (key) { return "message:" + key; } }
+          i18n: { getMessage: function (key) { return "message:" + key; } },
+          // Madde 141: seçimin bağlantılarını okuyan işlev; `scriptResults` dönen sonuçlar, `scriptFails` sayfanın okunamaması.
+          scripting: { executeScript: function (injection, done) {
+            calls.injected.push(JSON.stringify({ target: injection.target, func: injection.func.name }));
+            if (scriptFails) { chrome.runtime.lastError = { message: "Cannot access contents of the page" }; done(undefined); }
+            else { done(scriptResults); }
+            chrome.runtime.lastError = undefined;
+          } }
         };
+        calls.injected = [];
+        var scriptResults = [];
+        var scriptFails = false;
         """
 
     /// Sahte `chrome` nesnesiyle çalışan betik: kurulunca bağlantılar için tek menü öğesi (yalnızca http, https, ftp
@@ -143,8 +155,13 @@ import Testing
         #expect(context.evaluateScript("listeners.installed.length + ',' + listeners.started.length + ',' + listeners.clicked.length")?.toString() == "1,1,1")
         context.evaluateScript("listeners.installed[0]({ reason: 'install' })")
         #expect(context.evaluateScript("calls.removedAll")?.toInt32() == 1)
-        let created = try #require(context.evaluateScript("calls.created.length === 1 ? calls.created[0] : ''")?.toString())
+        let created = try #require(context.evaluateScript("calls.created.length === 2 ? calls.created[0] : ''")?.toString())
         let item = try #require(try JSONSerialization.jsonObject(with: Data(created.utf8)) as? [String: Any])
+        // Madde 141: seçili metnin menüsünde ikinci öğe.
+        let selectionCreated = try #require(context.evaluateScript("calls.created[1]")?.toString())
+        let selection = try #require(try JSONSerialization.jsonObject(with: Data(selectionCreated.utf8)) as? [String: Any])
+        #expect(selection["title"] as? String == "message:menuDownloadSelection" && selection["contexts"] as? [String] == ["selection"])
+        #expect(selection["targetUrlPatterns"] == nil && selection["id"] as? String != item["id"] as? String)
         #expect(item["title"] as? String == "message:menuDownloadLink")
         #expect(item["contexts"] as? [String] == ["link"])
         #expect(item["targetUrlPatterns"] as? [String] == ["http://*/*", "https://*/*", "ftp://*/*"])
@@ -152,14 +169,14 @@ import Testing
         // ftp:// desenini reddeden bir tarayıcıda öğe http ve https bağlantıları için yeniden kurulur (güncellemede de).
         context.evaluateScript("rejectsFtpPatterns = true; calls.created = []; listeners.installed[0]({ reason: 'update' }); rejectsFtpPatterns = false")
         #expect(context.evaluateScript("calls.removedAll")?.toInt32() == 2)
-        let retried = try #require(context.evaluateScript("calls.created.length === 2 ? calls.created[1] : ''")?.toString())
+        let retried = try #require(context.evaluateScript("calls.created.length === 3 ? calls.created[1] : ''")?.toString())
         let fallback = try #require(try JSONSerialization.jsonObject(with: Data(retried.utf8)) as? [String: Any])
         #expect(fallback["targetUrlPatterns"] as? [String] == ["http://*/*", "https://*/*"])
         #expect(fallback["id"] as? String == menuID && fallback["contexts"] as? [String] == ["link"] && fallback["title"] as? String == item["title"] as? String)
         // Tarayıcı başlarken (Safari menü öğelerini saklamaz) aynı öğe yeniden kurulur; önce hepsi kaldırılır, öğe hiç iki kez olmaz.
         context.evaluateScript("calls.created = []; listeners.started[0]()")
         #expect(context.evaluateScript("calls.removedAll")?.toInt32() == 3)
-        #expect(context.evaluateScript("calls.created.length === 1 ? calls.created[0] : ''")?.toString() == created)
+        #expect(context.evaluateScript("calls.created.length === 2 ? calls.created[0] : ''")?.toString() == created)
 
         func click(_ link: String, menu: String? = nil, tab: String = "{ id: 7 }") -> [Any]? {
             let before = context.evaluateScript("calls.updated.length")?.toInt32() ?? 0
@@ -188,6 +205,71 @@ import Testing
         let withoutTab = try #require(click("https://example.com/no-tab", tab: "undefined"))
         #expect(withoutTab.count == 1 && (withoutTab.first as? [String: Any])?["url"] as? String
             == BrowserLinkRequest.address(for: ["https://example.com/no-tab"]))
+        #expect(exceptions.isEmpty, "\(exceptions)")
+    }
+
+    /// Madde 141: seçimin menü öğesi tıklanan sekmenin tıklanan çerçevesinde eklentinin kendi `selectedLinks` işlevini bir kez
+    /// çalıştırır; bulunan `href` değerleri ve seçili metinde yazan adresler (cümle noktalaması olmadan) her biri bir kez, kabul
+    /// edilen şemalarla Swift'teki `BrowserLinkRequest.address`'in aynısı olan tek bir adresle gider. Sayfa okunamazsa ya da
+    /// sekme yoksa yalnızca metindeki adresler; hiçbir kabul edilen bağlantı yoksa hiçbir şey açılmaz. `selectedLinks` sahte
+    /// bir seçimde bağlantının çevresindekini ve seçime değenleri bulur.
+    @Test func selectionItemSendsTheSelectionsLinksInOneAddress() throws {
+        let context = try #require(JSContext())
+        var exceptions: [String] = []
+        context.exceptionHandler = { _, value in exceptions.append(value?.toString() ?? "?") }
+        context.evaluateScript(Self.fakeChrome)
+        let script = try String(contentsOf: Self.source.appendingPathComponent("background.js"), encoding: .utf8)
+        context.evaluateScript(script)
+        context.evaluateScript("listeners.installed[0]({ reason: 'install' })")
+        let menuID = try #require(context.evaluateScript("JSON.parse(calls.created[1]).id")?.toString())
+
+        func click(selection text: String, results: String = "[]", fails: Bool = false, tab: String = "{ id: 7 }",
+                   frame: String = "3") -> (address: String?, injected: String?) {
+            let before = context.evaluateScript("calls.updated.length")?.toInt32() ?? 0
+            let injectedBefore = context.evaluateScript("calls.injected.length")?.toInt32() ?? 0
+            let encoded = String(data: try! JSONSerialization.data(withJSONObject: [text]), encoding: .utf8)!
+            context.evaluateScript("scriptResults = \(results); scriptFails = \(fails);")
+            context.evaluateScript("listeners.clicked[0]({ menuItemId: '\(menuID)', selectionText: \(encoded)[0], frameId: \(frame) }, \(tab))")
+            let injected = (context.evaluateScript("calls.injected.length")?.toInt32() ?? 0) > injectedBefore
+                ? context.evaluateScript("calls.injected[calls.injected.length - 1]")?.toString() : nil
+            guard (context.evaluateScript("calls.updated.length")?.toInt32() ?? 0) == before + 1,
+                  let last = context.evaluateScript("calls.updated[calls.updated.length - 1]")?.toString(),
+                  let arguments = try? JSONSerialization.jsonObject(with: Data(last.utf8)) as? [Any] else { return (nil, injected) }
+            return ((arguments.last as? [String: Any])?["url"] as? String, injected)
+        }
+
+        let text = "See https://example.com/a.iso, then (ftp://files.example.org/b.tar.gz). Not javascript:alert(1)."
+        let found = #"[{ "frameId": 3, "result": ["https://example.com/a.iso", "https://example.com/c.zip?x=1&y=2", "javascript:alert(1)", "mailto:a@b.example"] }]"#
+        let both = click(selection: text, results: found)
+        #expect(both.address == BrowserLinkRequest.address(for: ["https://example.com/a.iso", "https://example.com/c.zip?x=1&y=2",
+                                                                  "ftp://files.example.org/b.tar.gz"]))
+        #expect(both.injected == #"{"target":{"tabId":7,"frameIds":[3]},"func":"selectedLinks"}"#)
+        let parsed = try BrowserLinkRequest.parse(try #require(both.address)).get()
+        #expect(parsed.links.count == 3)
+        // Okunamayan sayfa ve sekmesiz tıklama: yalnızca metindeki adresler.
+        #expect(click(selection: text, fails: true).address
+            == BrowserLinkRequest.address(for: ["https://example.com/a.iso", "ftp://files.example.org/b.tar.gz"]))
+        let withoutTab = click(selection: text, results: found, tab: "undefined")
+        #expect(withoutTab.injected == nil && withoutTab.address
+            == BrowserLinkRequest.address(for: ["https://example.com/a.iso", "ftp://files.example.org/b.tar.gz"]))
+        // Kabul edilen bağlantı yok: hiçbir şey açılmaz.
+        #expect(click(selection: "only words and file:///etc/passwd", results: #"[{ "result": ["data:text/html,x"] }]"#).address == nil)
+        // Bağlantı sınırı: en çok 1000 bağlantı.
+        let many = (0..<1_200).map { "https://example.com/\($0)" }
+        let manyJSON = String(data: try JSONSerialization.data(withJSONObject: [["result": many]]), encoding: .utf8)!
+        let limited = try #require(click(selection: "", results: manyJSON).address)
+        #expect(limited == BrowserLinkRequest.address(for: Array(many.prefix(1_000))))
+
+        // `selectedLinks` sahte bir seçimde (seçim bir bağlantının içinde başlıyor, iki bağlantıdan biri seçime değiyor).
+        context.evaluateScript("""
+            var anchors = [{ href: "https://a.example/1", touched: true }, { href: "https://a.example/2", touched: false }];
+            var element = { closest: function () { return { href: "https://around.example/x" }; },
+                            querySelectorAll: function () { return anchors; } };
+            var window = { getSelection: function () { return { rangeCount: 1, getRangeAt: function () {
+                return { commonAncestorContainer: { nodeType: 3, parentElement: element },
+                         intersectsNode: function (anchor) { return anchor.touched; } }; } }; } };
+            """)
+        #expect(context.evaluateScript("JSON.stringify(selectedLinks())")?.toString() == #"["https://around.example/x","https://a.example/1"]"#)
         #expect(exceptions.isEmpty, "\(exceptions)")
     }
 
@@ -238,7 +320,7 @@ import Testing
         context.evaluateScript(Self.fakeChrome + "\nvar browser = chrome; rejectsFtpPatterns = true;")
         context.evaluateScript(script)
         context.evaluateScript("listeners.started[0]()")
-        let created = try #require(context.evaluateScript("calls.created[calls.created.length - 1]")?.toString())
+        let created = try #require(context.evaluateScript("calls.created.filter(function (c) { return JSON.parse(c).contexts[0] === 'link'; }).pop()")?.toString())
         let item = try #require(try JSONSerialization.jsonObject(with: Data(created.utf8)) as? [String: Any])
         #expect(item["title"] as? String == "message:menuDownloadLink" && item["contexts"] as? [String] == ["link"])
         #expect(item["targetUrlPatterns"] as? [String] == ["http://*/*", "https://*/*"])

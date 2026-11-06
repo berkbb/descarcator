@@ -148,6 +148,29 @@ import Testing
         #expect(requests().isEmpty && !controller.machine.isHolding)
     }
 
+    /// Madde 242: Ayarlar › Kısayollar bir kısayol kaydederken ⌘Q kaydediciye bırakılır (basılı tutma göstergesi çıkmaz,
+    /// çıkış istenmez; ayar kapalı ve sayfa açıkken de); kayıt bitince ⌘Q yeniden basılı tutmayla çalışır.
+    @Test func commandQIsLeftToTheShortcutRecorderWhileItRecords() throws {
+        for holdToQuit in [true, false] {
+            let (controller, clock, requests, cleanup) = try controller(holdToQuit: holdToQuit)
+            defer { cleanup() }
+            controller.hasAttachedSheet = { true }
+            var recording = true
+            controller.isRecordingShortcut = { recording }
+            let down = Self.key(.keyDown, "q")
+            #expect(controller.handle(down) === down)
+            #expect(controller.handle(Self.key(.keyUp, "q")) != nil)
+            clock.now += 2
+            controller.tick()
+            #expect(requests().isEmpty && !controller.machine.isHolding, "\(holdToQuit)")
+            recording = false
+            #expect(controller.handle(Self.key(.keyDown, "q")) == nil)
+            #expect(holdToQuit ? controller.machine.isHolding : requests() == [false])
+        }
+        // Gerçek kaydedicinin bayrağı varsayılan olarak kapalıdır.
+        #expect(!ShortcutRecorder.isActive)
+    }
+
     /// Ayar kapalıyken ⌘Q Çık menü öğesine gider (onay penceresi eskisi gibi); yalnızca bir sayfa açıkken burada işlenir,
     /// çünkü AppKit sayfa açıkken çıkmayı sessizce reddeder.
     @Test func withTheSettingOffCommandQGoesToTheMenuUnlessASheetIsOpen() throws {

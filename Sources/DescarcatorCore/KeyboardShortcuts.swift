@@ -111,46 +111,70 @@ public struct KeyboardShortcutData: Codable, Hashable, Sendable {
     }
 }
 
-/// Ayarlar › Kısayollar'da değiştirilebilen menü komutları (madde 121). Varsayılanlar bugünkü kısayollardır; hiçbiri
-/// değiştirilmedi (Arhivar ile ⌘Y ve Uygulama Günlüğü farkı kullanıcının kararıdır, roadmap).
+/// Ayarlar › Kısayollar'da değiştirilebilen menü komutları (madde 121), menülerdeki sırayla. Varsayılanlar madde 121'deki
+/// kısayollardır; madde 241'de eklenen komutların (Torrent Oluştur, Bağlantıyı Çoğalt, Finder'da Bağla ve Ayır, Şimdi Sürdür,
+/// İstatistikler, Kaynağı Kopyala ve öteki menü komutları) varsayılanı yoktur, kullanıcı verebilir.
 public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
-    case addLinks, openTorrent, newBrowserWindow, newConnection, editConnection, disconnect
-    case resume, pause, resumeAll, pauseAll, remove, removeAndTrash, reveal
+    case addLinks, openTorrent, createTorrent, newBrowserWindow, newConnection, editConnection, duplicateConnection, disconnect
+    case mount, unmount
+    case resume, pause, resumeNow, resumeAll, pauseAll, holdQueue, pauseLater, itemSpeedLimit, alternativeSpeed, sleepWhenDone
+    case reveal, copySource, moveData, saveTorrentFile, shareTorrentFile, remove, removeAndTrash, removeCompleted, clearList
     case back, forward, enclosingFolder, openSelection
-    case messageLog, appLog, transferHistory
+    case statistics, messageLog, appLog, transferHistory
     case inspector, showHiddenFiles
+    case help, diagnosticReport
 
     public var id: String { rawValue }
 
-    /// Menüdeki adıyla aynı metin.
+    /// Menüdeki adıyla aynı metin (Listeyi Temizle'ninki süzgece göre değişir; burada "Tümünü Temizle").
     public var titleKey: LKey {
         switch self {
         case .addLinks: .menuAddLinks
         case .openTorrent: .menuOpenTorrent
+        case .createTorrent: .menuCreateTorrent
         case .newBrowserWindow: .menuNewBrowserWindow
         case .newConnection: .menuNewConnection
         case .editConnection: .menuEditConnection
+        case .duplicateConnection: .menuDuplicateConnection
         case .disconnect: .browserDisconnect
+        case .mount: .volumeMount
+        case .unmount: .volumeUnmount
         case .resume: .menuResume
         case .pause: .menuPause
+        case .resumeNow: .menuResumeNow
         case .resumeAll: .menuResumeAll
         case .pauseAll: .menuPauseAll
+        case .holdQueue: .menuHoldQueue
+        case .pauseLater: .menuPauseLater
+        case .itemSpeedLimit: .menuItemSpeedLimit
+        case .alternativeSpeed: .menuAltSpeed
+        case .sleepWhenDone: .menuSleepWhenDone
+        case .reveal: .menuReveal
+        case .copySource: .menuCopySource
+        case .moveData: .menuMoveData
+        case .saveTorrentFile: .menuSaveTorrentFile
+        case .shareTorrentFile: .menuShareTorrentFile
         case .remove: .menuRemove
         case .removeAndTrash: .menuRemoveAndTrash
-        case .reveal: .menuReveal
+        case .removeCompleted: .menuRemoveCompleted
+        case .clearList: .menuClearAll
         case .back: .browserBack
         case .forward: .browserForward
         case .enclosingFolder: .browserUp
         case .openSelection: .browserOpen
+        case .statistics: .menuStatistics
         case .messageLog: .menuMessageLog
         case .appLog: .menuAppLog
         case .transferHistory: .menuTransferHistory
         case .inspector: .menuInspector
         case .showHiddenFiles: .browserShowHidden
+        case .help: .menuHelp
+        case .diagnosticReport: .menuDiagnosticReport
         }
     }
 
-    public var defaultShortcut: KeyboardShortcutData {
+    /// Varsayılan kısayol; nil: komutun varsayılan bir kısayolu yok (madde 241).
+    public var defaultShortcut: KeyboardShortcutData? {
         switch self {
         case .addLinks: KeyboardShortcutData("n")
         case .openTorrent: KeyboardShortcutData("o")
@@ -175,6 +199,10 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .transferHistory: KeyboardShortcutData("h", shift: true)
         case .inspector: KeyboardShortcutData("i")
         case .showHiddenFiles: KeyboardShortcutData(".", shift: true)
+        case .createTorrent, .duplicateConnection, .mount, .unmount, .resumeNow, .holdQueue, .pauseLater, .itemSpeedLimit,
+             .alternativeSpeed, .sleepWhenDone, .copySource, .moveData, .saveTorrentFile, .shareTorrentFile, .removeCompleted,
+             .clearList, .statistics, .help, .diagnosticReport:
+            nil
         }
     }
 }
@@ -251,37 +279,53 @@ public enum ShortcutCheck: Equatable, Sendable {
     case clashes(ShortcutOwner)
 }
 
-/// Kullanıcının değiştirdiği kısayollar (madde 121): yalnızca varsayılandan farklı olanlar saklanır.
+/// Kullanıcının değiştirdiği kısayollar (madde 121): yalnızca varsayılandan farklı olanlar saklanır. Madde 241'den beri
+/// bir komut kısayolsuz da bırakılabilir (`cleared`; JSON'da `null`: eski sürümler bu değeri okuyamayıp atar ve varsayılanı
+/// kullanır).
 ///
 /// Anahtarlar `ShortcutAction` ham değerleridir. Tanınmayan bir anahtar (daha yeni bir sürümün komutu) korunur ama
 /// kullanılmaz; okunamayan ya da niteleyicisiz bir değer atılır ve komut varsayılanına döner. Okunamayan veri boş sayılır.
 public struct ShortcutBindings: Equatable, Sendable {
     public private(set) var overrides: [String: KeyboardShortcutData]
+    /// Kısayolsuz bırakılan komutlar (madde 241); varsayılanı olmayan bir komut için saklanmaz.
+    public private(set) var cleared: Set<String>
 
-    public init(overrides: [String: KeyboardShortcutData] = [:]) {
+    public init(overrides: [String: KeyboardShortcutData] = [:], cleared: Set<String> = []) {
         self.overrides = overrides.filter { name, shortcut in
             shortcut.isKnownKey && shortcut.hasRequiredModifier && ShortcutAction(rawValue: name)?.defaultShortcut != shortcut
         }
+        self.cleared = cleared.subtracting(self.overrides.keys).filter { name in
+            ShortcutAction(rawValue: name).map { $0.defaultShortcut != nil } ?? true
+        }
     }
 
-    public func shortcut(for action: ShortcutAction) -> KeyboardShortcutData {
-        overrides[action.rawValue] ?? action.defaultShortcut
+    /// Komutun kısayolu; nil: kısayolu yok (kullanıcı kaldırdı ya da varsayılanı yok).
+    public func shortcut(for action: ShortcutAction) -> KeyboardShortcutData? {
+        if cleared.contains(action.rawValue) { return nil }
+        return overrides[action.rawValue] ?? action.defaultShortcut
     }
 
-    public func isDefault(_ action: ShortcutAction) -> Bool { overrides[action.rawValue] == nil }
+    public func isDefault(_ action: ShortcutAction) -> Bool {
+        overrides[action.rawValue] == nil && !cleared.contains(action.rawValue)
+    }
 
     public var isAllDefault: Bool { ShortcutAction.allCases.allSatisfy(isDefault) }
 
-    /// Varsayılana eşit bir kısayol kaydı siler.
-    public mutating func set(_ shortcut: KeyboardShortcutData, for action: ShortcutAction) {
-        overrides[action.rawValue] = shortcut == action.defaultShortcut ? nil : shortcut
+    /// Varsayılana eşit bir kısayol kaydı siler; nil komutu kısayolsuz bırakır (madde 241).
+    public mutating func set(_ shortcut: KeyboardShortcutData?, for action: ShortcutAction) {
+        reset(action)
+        guard shortcut != action.defaultShortcut else { return }
+        if let shortcut { overrides[action.rawValue] = shortcut } else { cleared.insert(action.rawValue) }
     }
 
-    public mutating func reset(_ action: ShortcutAction) { overrides[action.rawValue] = nil }
+    public mutating func reset(_ action: ShortcutAction) {
+        overrides[action.rawValue] = nil
+        cleared.remove(action.rawValue)
+    }
 
     /// Bilinen bütün komutları varsayılana döndürür.
     public mutating func resetAll() {
-        for action in ShortcutAction.allCases { overrides[action.rawValue] = nil }
+        for action in ShortcutAction.allCases { reset(action) }
     }
 
     /// Kısayolu kullanan başka bir komut ya da sabit kısayol.
@@ -299,19 +343,27 @@ public struct ShortcutBindings: Equatable, Sendable {
 
     // MARK: - Saklama
 
+    /// Saklanan bir değer: kısayol, `null` (kısayolsuz, madde 241) ya da okunamayan (atılır).
     private struct Lossy: Decodable {
         let value: KeyboardShortcutData?
-        init(from decoder: any Decoder) throws { value = try? KeyboardShortcutData(from: decoder) }
+        let isNone: Bool
+
+        init(from decoder: any Decoder) throws {
+            isNone = (try? decoder.singleValueContainer().decodeNil()) == true
+            value = isNone ? nil : try? KeyboardShortcutData(from: decoder)
+        }
     }
 
     public static func decode(_ data: Data?) -> ShortcutBindings {
         guard let data, let stored = try? JSONDecoder().decode([String: Lossy].self, from: data) else { return ShortcutBindings() }
-        return ShortcutBindings(overrides: stored.compactMapValues(\.value))
+        return ShortcutBindings(overrides: stored.compactMapValues(\.value), cleared: Set(stored.filter { $0.value.isNone }.keys))
     }
 
     public func encoded() -> Data? {
+        var stored: [String: KeyboardShortcutData?] = overrides.mapValues { $0 }
+        for name in cleared { stored.updateValue(nil, forKey: name) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        return try? encoder.encode(overrides)
+        return try? encoder.encode(stored)
     }
 }

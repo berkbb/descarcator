@@ -305,7 +305,7 @@ extension AppModel {
         alert = AlertItem(
             title: settings.t(.sandboxFailedTitle, names), message: settings.t(.sandboxFailedMessage) + "\n\n" + details,
             actionTitle: settings.t(.sandboxRunWithout), action: { [weak self] in self?.runWithoutSandbox(kinds) }, isDestructive: true,
-            cancelAction: { [weak self] in self?.sandboxFailures = [:] }
+            cancelAction: { [weak self] in self?.sandboxFailures = [:] }, settingsPane: .engines
         )
     }
 

@@ -150,9 +150,20 @@ extension View {
     /// Kapanış yalnızca gösterilen uyarıyı kapatır (madde 479): aynı kapanışın ikinci bildirimi (eski bir bağlama, pencerenin
     /// kapanması) sıradaki uyarıyı düşürmez; sıradaki uyarı bir sonraki çizimde gösterilir.
     func alertItem(_ item: Binding<AlertItem?>, settings: AppSettings) -> some View {
+        modifier(AlertItemModifier(item: item, settings: settings))
+    }
+}
+
+/// `alertItem(_:settings:)`'in görünümü: Ayarları Aç (madde 130) için pencerenin `openSettings` eylemini okur.
+private struct AlertItemModifier: ViewModifier {
+    let item: Binding<AlertItem?>
+    let settings: AppSettings
+    @Environment(\.openSettings) private var openSettings
+
+    func body(content: Content) -> some View {
         let shown = item.wrappedValue
         let shownID = shown?.id
-        return alert(
+        return content.alert(
             shown?.title ?? "",
             isPresented: Binding(get: { item.wrappedValue != nil },
                                  set: { if !$0, let shownID, item.wrappedValue?.id == shownID { item.wrappedValue = nil } }),
@@ -163,12 +174,25 @@ extension View {
                 if let secondaryTitle = alert.secondaryTitle, let secondaryAction = alert.secondaryAction {
                     Button(secondaryTitle, role: alert.secondaryIsDestructive ? .destructive : nil, action: secondaryAction)
                 }
+                settingsButton(alert)
                 Button(alert.cancelTitle ?? settings.t(.buttonCancel), role: .cancel) { alert.cancelAction?() }
             } else {
+                settingsButton(alert)
                 Button(settings.t(.buttonOK)) {}
             }
         } message: { alert in
             Text(alert.message)
+        }
+    }
+
+    /// Uyarı bir Ayarlar bölmesini adlandırıyorsa o bölmeyi açan düğme; uyarı vazgeçilmiş gibi kapanır.
+    @ViewBuilder private func settingsButton(_ alert: AlertItem) -> some View {
+        if let pane = alert.settingsPane {
+            Button(settings.t(.buttonOpenSettings)) {
+                alert.cancelAction?()
+                SettingsNavigation.shared.pane = pane
+                openSettings()
+            }
         }
     }
 }

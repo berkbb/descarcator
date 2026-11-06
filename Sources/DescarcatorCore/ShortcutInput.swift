@@ -127,15 +127,16 @@ public enum ShortcutInput {
 
     // MARK: Finder hizmeti
 
-    /// Finder hizmetinin ("Descarcator ile İndir") kabul ettiği dosyalar: `.torrent` uzantılı (ya da türü
-    /// `org.bittorrent.torrent` olan), simgesel bağ olmayan sıradan dosyalar. Klasörler, paketler ve başka türler atlanır.
-    public static func torrentFiles(_ urls: [URL]) -> [URL] {
+    /// Finder hizmetinin ("Descarcator ile İndir") kabul ettiği dosyalar: `.torrent`, `.metalink` ya da `.meta4` uzantılı
+    /// (ya da türü `org.bittorrent.torrent` ya da `org.metalinker.metalink` olan; madde 125), simgesel bağ olmayan sıradan
+    /// dosyalar. Klasörler, paketler ve başka türler atlanır.
+    public static func serviceFiles(_ urls: [URL]) -> [URL] {
         var result: [URL] = []
         for url in urls where url.isFileURL && result.count < LinkClassifier.maxLinks {
             guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .contentTypeKey]),
                   values.isRegularFile == true, values.isSymbolicLink != true else { continue }
-            let byExtension = url.pathExtension.lowercased() == "torrent"
-            let byType = values.contentType.map { $0.conforms(to: torrentType) } ?? false
+            let byExtension = serviceExtensions.contains(url.pathExtension.lowercased())
+            let byType = values.contentType.map { type in [torrentType, metalinkType].contains { type.conforms(to: $0) } } ?? false
             if byExtension || byType { result.append(url) }
         }
         return result
@@ -143,4 +144,8 @@ public enum ShortcutInput {
 
     /// Info.plist'in bildirdiği BitTorrent belge türü.
     public static let torrentType = UTType(importedAs: "org.bittorrent.torrent")
+    /// Info.plist'in bildirdiği Metalink belge türü (madde 125; `public.xml`'e uyar).
+    public static let metalinkType = UTType(importedAs: "org.metalinker.metalink", conformingTo: .xml)
+    /// Finder hizmetinin uzantıları (küçük harf).
+    public static let serviceExtensions: Set<String> = ["torrent", "metalink", "meta4"]
 }

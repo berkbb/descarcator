@@ -4,8 +4,9 @@ import DescarcatorCore
 import SwiftUI
 
 /// Ayarlar › Kısayollar (madde 121, Arhivar ve Copiator'dan): menü komutlarının kısayolları kaydedilir (Esc vazgeçer,
-/// ⌫ varsayılana döndürür, ⌘, ⌥ ya da ⌃ gerekir), çakışma çakışan komutun adıyla söylenir. Sabit kısayollar (macOS'in
-/// komutları ve Hızlı Bakış'ın Boşluk'u) ve Kestirmeler/Siri eylemleri yalnızca listelenir.
+/// ⌘, ⌥ ya da ⌃ gerekir), çakışma çakışan komutun adıyla söylenir. Madde 241: kısayolu olmayan menü komutları da listelenir
+/// ve kısayol alabilir; ⌫ komutu kısayolsuz bırakır, satırdaki ok varsayılana (varsayılanı yoksa kısayolsuzluğa) döndürür.
+/// Sabit kısayollar (macOS'in komutları ve Hızlı Bakış'ın Boşluk'u) ve Kestirmeler/Siri eylemleri yalnızca listelenir.
 struct ShortcutSettings: View {
     @Environment(AppSettings.self) private var settings
     @State private var recording: ShortcutAction?
@@ -82,7 +83,8 @@ struct ShortcutSettings: View {
     }
 
     private func row(_ action: ShortcutAction) -> some View {
-        let current = settings.shortcutBindings.shortcut(for: action)
+        let current = settings.shortcutBindings.shortcut(for: action)?.displayString ?? settings.t(.shortcutsNone)
+        let defaultText = action.defaultShortcut?.displayString ?? settings.t(.shortcutsNone)
         let isRecording = recording == action
         return LabeledContent {
             HStack(spacing: 6) {
@@ -93,18 +95,18 @@ struct ShortcutSettings: View {
                         Image(systemName: "arrow.counterclockwise")
                     }
                     .buttonStyle(.borderless)
-                    .help(settings.t(.shortcutsResetOne, action.defaultShortcut.displayString))
-                    .accessibilityLabel(settings.t(.shortcutsResetOne, action.defaultShortcut.displayString))
+                    .help(settings.t(.shortcutsResetOne, defaultText))
+                    .accessibilityLabel(settings.t(.shortcutsResetOne, defaultText))
                     .accessibilityIdentifier("descarcator.settings.shortcutReset.\(action.rawValue)")
                 }
                 Button {
                     if isRecording { stopRecording() } else { startRecording(action) }
                 } label: {
-                    ShortcutKeys(text: isRecording ? settings.t(.shortcutsRecordPrompt) : current.displayString, isActive: isRecording)
+                    ShortcutKeys(text: isRecording ? settings.t(.shortcutsRecordPrompt) : current, isActive: isRecording)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(settings.t(action.titleKey))
-                .accessibilityValue(isRecording ? settings.t(.shortcutsRecordPrompt) : current.displayString)
+                .accessibilityValue(isRecording ? settings.t(.shortcutsRecordPrompt) : current)
                 .accessibilityHint(settings.t(.shortcutsRecordHelp))
                 .accessibilityIdentifier("descarcator.settings.shortcut.\(action.rawValue)")
             }
@@ -117,6 +119,7 @@ struct ShortcutSettings: View {
         stopRecording()
         warning = nil
         recording = action
+        ShortcutRecorder.isActive = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             // Kayıt sürerken tuş hiçbir menüye ya da görünüme gitmez (⌘Q da yalnızca uyarı verir).
             record(event, for: action)
@@ -126,6 +129,7 @@ struct ShortcutSettings: View {
 
     private func stopRecording() {
         if let monitor { NSEvent.removeMonitor(monitor) }
+        if monitor != nil { ShortcutRecorder.isActive = false }
         monitor = nil
         recording = nil
     }
@@ -138,8 +142,9 @@ struct ShortcutSettings: View {
             return
         }
         if event.keyCode == KeyboardShortcutData.SpecialKey.delete.keyCode, flags.isEmpty {
+            // Madde 241: ⌫ komutu kısayolsuz bırakır (varsayılan satırdaki okla geri gelir).
             warning = nil
-            settings.shortcutBindings.reset(action)
+            settings.shortcutBindings.set(nil, for: action)
             stopRecording()
             return
         }
@@ -157,6 +162,12 @@ struct ShortcutSettings: View {
             warning = settings.t(.shortcutsClash, candidate?.displayString ?? "", settings.t(owner.titleKey))
         }
     }
+}
+
+/// Bir kısayol kaydediliyor mu (madde 242): ⌘Q'nun basılı tutma izleyicisi (`QuitHoldController`) kayıt sürerken ⌘Q'yu
+/// kaydediciye bırakır; kaydedici onu da yutar ve yalnızca çakışma uyarısı görünür.
+@MainActor enum ShortcutRecorder {
+    static var isActive = false
 }
 
 /// Kısayolun tuşları, kayıtta vurgulu.

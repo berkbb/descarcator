@@ -104,6 +104,9 @@ final class QuitHoldController {
     var canHandle: () -> Bool = { NSApp.modalWindow == nil }
     /// Bir pencereye bağlı sayfa açık mı.
     var hasAttachedSheet: () -> Bool = { NSApp.windows.contains { $0.attachedSheet != nil } }
+    /// Ayarlar › Kısayollar bir kısayol kaydediyor mu (madde 242): kaydedici ⌘Q'yu da alır ve çakışmayı söyler; burada
+    /// tutulsaydı hangi izleyicinin önce çalıştığına göre basılı tutma göstergesi çıkar, sonunda uygulama kapanırdı.
+    var isRecordingShortcut: () -> Bool = { ShortcutRecorder.isActive }
     /// Gösterge (testlerde nil: panel açılmaz).
     var showsPanel = true
 
@@ -142,7 +145,7 @@ final class QuitHoldController {
     func handle(_ event: NSEvent) -> NSEvent? {
         switch event.type {
         case .keyDown:
-            guard Self.isCommandQ(event), canHandle() else { return event }
+            guard Self.isCommandQ(event), canHandle(), !isRecordingShortcut() else { return event }
             guard settings.holdToQuit else {
                 // Çık menü öğesi gibi; yalnızca sayfa açıkken burada (AppKit reddederdi).
                 guard hasAttachedSheet() else { return event }

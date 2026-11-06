@@ -54,8 +54,9 @@ extension KeyboardShortcutData {
 }
 
 extension View {
-    /// Menü komutunun kısayolu: kullanıcının seçtiği ya da varsayılanı (Ayarlar › Kısayollar).
+    /// Menü komutunun kısayolu: kullanıcının seçtiği ya da varsayılanı (Ayarlar › Kısayollar); kısayolsuz bırakılan ya da
+    /// varsayılanı olmayan komutta yok (madde 241).
     func keyboardShortcut(_ action: ShortcutAction, _ settings: AppSettings) -> some View {
-        keyboardShortcut(settings.shortcutBindings.shortcut(for: action).keyboardShortcut)
+        keyboardShortcut(settings.shortcutBindings.shortcut(for: action)?.keyboardShortcut)
     }
 }

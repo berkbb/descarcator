@@ -60,6 +60,8 @@ struct AlertItem: Identifiable {
     var secondaryAction: (() -> Void)?
     /// İkinci seçenek veriyi Çöp Sepeti'ne taşır (ör. "Kaldır ve Verileri Çöp Sepeti'ne Taşı"); varsayılan düğme olmaz.
     var secondaryIsDestructive = false
+    /// Uyarının adını verdiği Ayarlar bölmesi (madde 130): Ayarları Aç düğmesi o bölmeyi açar (uyarının vazgeç işiyle).
+    var settingsPane: SettingsPane?
 
     /// Sıradaki bir uyarının tam aynısı (madde 479): aynı uyarı ya da aynı başlık ve iletiyle düğmesiz bir bildiri. İşleri
     /// karşılaştırılamayan sorular yalnızca kendilerinin aynısıdır: aynı metinli iki soru (ör. aynı adlı iki klasörün iCloud
@@ -71,6 +73,35 @@ struct AlertItem: Identifiable {
     }
 
     private var hasActions: Bool { action != nil || cancelAction != nil || secondaryAction != nil }
+}
+
+extension AlertItem {
+    /// Bir hatanın uyarısı; hata bir Ayarlar bölmesini adlandırıyorsa (madde 130) Ayarları Aç düğmesiyle.
+    init(error: Error, settings: AppSettings) {
+        self.init(title: settings.t(.errorTitle), message: settings.engineError(error))
+        settingsPane = SettingsPane.named(by: error)
+    }
+}
+
+/// Ayarlar penceresinin bölmeleri (madde 130), sekmelerin sırasıyla.
+enum SettingsPane: String, CaseIterable, Hashable {
+    case general, transfers, torrents, connections, network, volumes, shortcuts, engines
+
+    /// Metni bir bölmeyi adlandıran hata: rclone yapılandırmasının parolası anahtar zincirinde yok (Bağlantılar), kum havuzu
+    /// başlatılamadı (Motorlar).
+    static func named(by error: Error) -> SettingsPane? {
+        switch error {
+        case RcloneConfigError.passwordMissing: .connections
+        case EngineError.sandboxUnavailable, EngineError.sandboxFailed: .engines
+        default: nil
+        }
+    }
+}
+
+/// Ayarlar penceresinde seçili bölme (madde 130): Ayarları Aç düğmeleri önce bunu değiştirir, sonra pencereyi açar.
+@MainActor @Observable final class SettingsNavigation {
+    static let shared = SettingsNavigation()
+    var pane: SettingsPane = .general
 }
 
 /// Bir aktarım satırının sağındaki, her zaman görünen düğmeler (`AppModel.rowActions(for:)`).
@@ -3348,7 +3379,7 @@ final class AppModel {
                 try await client.makeDirectory(state.remote, path: RemotePath.join(state.path, clean))
                 await reloadAfterChange(in: session, remote: state.remote.name, folders: [state.path])
             } catch {
-                showAlert(AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error)), in: session)
+                showAlert(AlertItem(error: error, settings: settings), in: session)
             }
         }
     }
@@ -3414,7 +3445,7 @@ final class AppModel {
                 ?? ConnectionDraft(name: name, startFolder: settings.startFolder(for: name))
             newConnectionRequest = NewConnectionRequest(draft: draft, mode: .edit(name: name, section: section))
         } catch {
-            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+            alert = AlertItem(error: error, settings: settings)
         }
     }
 
@@ -3448,7 +3479,7 @@ final class AppModel {
                 newConnectionRequest = NewConnectionRequest(draft: draft, mode: .duplicate(section: section))
             }
         } catch {
-            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+            alert = AlertItem(error: error, settings: settings)
         }
     }
 
@@ -3594,7 +3625,7 @@ final class AppModel {
             // Sayfa zaten açıksa (Yeniden Dene) yenisi açılmaz: kapanan sayfa kurulumu durdururdu.
             if newConnectionRequest == nil { newConnectionRequest = NewConnectionRequest() }
         } catch {
-            alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+            alert = AlertItem(error: error, settings: settings)
         }
     }
 
@@ -3688,7 +3719,7 @@ final class AppModel {
                 return command
             } catch {
                 // Şifrelenemese de rclone düz metin yapılandırmayla çalışır; hata gösterilir.
-                alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+                alert = AlertItem(error: error, settings: settings)
             }
         case .plain:
             if settings.rcloneEncryptConfig == nil { offersConfigEncryption = true }
@@ -3698,7 +3729,7 @@ final class AppModel {
                 rcloneConfigBackup = pendingEncryptionNotice ?? rcloneConfigBackup
                 return command
             } catch {
-                alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+                alert = AlertItem(error: error, settings: settings)
             }
         }
         return await keychain.hasPassword(for: config) ? command : nil
@@ -4053,6 +4084,8 @@ enum WindowID {
     static let diagnosticReport = "diagnosticReport"
     /// Aktarım geçmişi (madde 72).
     static let transferHistory = "transferHistory"
+    /// Yardım sayfası (madde 133).
+    static let help = "help"
     /// Tarayıcı pencereleri (madde 37; `WindowGroup(for: UUID.self)`, değer oturumun kimliği).
     static let browser = "browser"
 }

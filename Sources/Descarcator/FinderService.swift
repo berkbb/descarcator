@@ -4,11 +4,11 @@ import DescarcatorCore
 import Foundation
 
 /// Hizmetler menüsünün iki girdisi. Finder hizmeti "Descarcator ile İndir" (madde 6): Finder'da seçilen `.torrent` dosyaları
-/// Hizmetler (ya da Hızlı Eylemler) menüsünden uygulamaya verilir. Info.plist'teki `NSServices` girdisi yalnızca
-/// `org.bittorrent.torrent` dosyalarını gönderir; yine de panodaki her şey denetlenir (hizmeti başka bir uygulama da
-/// çağırabilir): yalnızca sıradan `.torrent` dosyaları alınır ve Finder'da çift tıklanmış ya da ⌘O ile açılmış gibi
-/// `AppModel.open` ile eklenir (ekleme penceresi, etiket ve grup klasörü, karantina, "Eklenen torrent dosyalarını Çöp
-/// Sepeti'ne taşı"). "Bağlantıları Descarcator ile İndir" (madde 8): herhangi bir uygulamada seçilen metnin bağlantıları
+/// (madde 125'ten beri `.metalink` ve `.meta4` dosyaları da) Hizmetler (ya da Hızlı Eylemler) menüsünden uygulamaya verilir.
+/// Info.plist'teki `NSServices` girdisi yalnızca `org.bittorrent.torrent` ve `org.metalinker.metalink` dosyalarını gönderir;
+/// yine de panodaki her şey denetlenir (hizmeti başka bir uygulama da çağırabilir): yalnızca bu türlerin sıradan dosyaları
+/// alınır ve Finder'da çift tıklanmış ya da ⌘O ile açılmış gibi `AppModel.open` ile eklenir (ekleme penceresi, etiket ve
+/// grup klasörü, karantina, "Eklenen torrent dosyalarını Çöp Sepeti'ne taşı"). "Bağlantıları Descarcator ile İndir" (madde 8): herhangi bir uygulamada seçilen metnin bağlantıları
 /// (düz metin, RTF'nin bağlantı öznitelikleri, HTML'nin `href` değerleri) `IncomingLinks` ile denetlenir ve yalnızca Bağlantı
 /// Ekle sayfasını doldurur; hiçbir şey eklenmez ya da başlatılmaz. Bu girdi yalnızca metin türleri ister (dosya ya da
 /// `public.url` değil: Finder'ın dosya seçimleri onlara uyar), adı da torrent hizmetinden farklıdır. "Descarcator ile Yükle"
@@ -37,9 +37,9 @@ final class FinderServiceProvider: NSObject {
     func handle(_ pasteboard: NSPasteboard) -> String? {
         let model = model()
         let urls = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
-        let torrents = ShortcutInput.torrentFiles(urls)
-        guard !torrents.isEmpty else { return model.settings.t(.serviceNoTorrentFiles) }
-        model.open(torrents)
+        let files = ShortcutInput.serviceFiles(urls)
+        guard !files.isEmpty else { return model.settings.t(.serviceNoTorrentFiles) }
+        model.open(files)
         return nil
     }
 

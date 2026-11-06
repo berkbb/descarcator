@@ -16,8 +16,10 @@ public enum BrowserExtension {
     public static let manifestFile = "manifest.json"
     public static let locales = ["en", "tr", "ro"]
     public static let iconSizes = [16, 32, 48, 128]
-    /// Eklentinin istediği tek izin: bağlantıların sağ tık menüsü. Sekmeyi yönlendirmek (`chrome.tabs.update`) izin istemez.
-    public static let permissions = ["contextMenus"]
+    /// Eklentinin izinleri: bağlantıların ve seçimin sağ tık menüsü; madde 141'den beri seçimin bağlantılarını okumak için
+    /// `activeTab` (yalnızca tıklanan sekmede, tıklamadan sonra) ve `scripting` (eklentinin kendi işlevi, bir kez). Ana makine
+    /// izni yok. Sekmeyi yönlendirmek (`chrome.tabs.update`) izin istemez.
+    public static let permissions = ["contextMenus", "activeTab", "scripting"]
     /// Eklentinin bütün dosyaları; kopya yalnızca bunları içerir.
     public static let files = [manifestFile, "background.js"] + locales.map { "_locales/\($0)/messages.json" }
         + iconSizes.map { "icons/icon\($0).png" }

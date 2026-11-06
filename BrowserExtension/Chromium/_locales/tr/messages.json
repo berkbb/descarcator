@@ -1,7 +1,7 @@
 {
   "extensionDescription": {
     "description": "The extension's description in the browser's extensions page (at most 132 characters).",
-    "message": "Bağlantıların menüsüne Descarcator ile İndir'i ekler; Descarcator bir şey indirmeden önce sorar."
+    "message": "Bağlantıların ve seçimlerin menüsüne Descarcator ile İndir'i ekler; Descarcator bir şey indirmeden önce sorar."
   },
   "extensionName": {
     "description": "The extension's name in the browser (the product name, not translated).",
@@ -10,5 +10,9 @@
   "menuDownloadLink": {
     "description": "The item in the menu of a link.",
     "message": "Descarcator ile İndir"
+  },
+  "menuDownloadSelection": {
+    "description": "The item in the menu of selected text.",
+    "message": "Seçimdeki Bağlantıları Descarcator ile İndir"
   }
 }

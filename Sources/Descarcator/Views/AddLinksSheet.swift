@@ -121,9 +121,14 @@ struct AddLinksSheet: View {
                                     .accessibilityHidden(true)
                                 Text(settings.t(link.kind.titleKey))
                                     .foregroundStyle(.secondary)
-                                Text(OpenSafety.visibleName(link.text))
+                                // Madde 142: kullanıcı bilgisi gizlenir, gerçek ana makine satırda ve `.help`'te.
+                                let realHost = LinkUserInfo.realHost(of: link.text)
+                                Text(OpenSafety.visibleName(realHost == nil ? link.text : LinkUserInfo.masked(link.text)))
                                     .lineLimit(1)
                                     .truncationMode(.middle)
+                                if let realHost {
+                                    CredentialsMarkTag(host: OpenSafety.visibleName(realHost), settings: settings)
+                                }
                                 if let mark = duplicates[link.line] {
                                     DuplicateMarkTag(mark: mark, settings: settings)
                                 }
@@ -324,6 +329,24 @@ struct DuplicateMarkTag: View {
         Text(settings.t(mark == .inList ? .addLinksMarkInList : .addLinksMarkDownloaded))
             .foregroundStyle(.orange)
             .lineLimit(1)
+            .layoutPriority(1)
+            .help(help)
+            .accessibilityLabel(help)
+    }
+}
+
+/// Kullanıcı adı ya da parola taşıyan bağlantının işareti (madde 142): uyarı simgesi ve gerçek ana makine; kullanıcı
+/// bilgisi hiçbir zaman gösterilmez.
+struct CredentialsMarkTag: View {
+    let host: String
+    let settings: AppSettings
+
+    var body: some View {
+        let help = settings.t(.addLinksCredentialsHelp, host)
+        Label(settings.t(.addLinksCredentialsMark, host), systemImage: "exclamationmark.triangle.fill")
+            .foregroundStyle(.orange)
+            .lineLimit(1)
+            .truncationMode(.middle)
             .layoutPriority(1)
             .help(help)
             .accessibilityLabel(help)

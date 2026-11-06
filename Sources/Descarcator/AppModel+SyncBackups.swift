@@ -146,7 +146,7 @@ extension AppModel {
                 do {
                     try moveToTrash(target)
                 } catch {
-                    alert = AlertItem(title: settings.t(.errorTitle), message: settings.engineError(error))
+                    alert = AlertItem(error: error, settings: settings)
                     return
                 }
             }
