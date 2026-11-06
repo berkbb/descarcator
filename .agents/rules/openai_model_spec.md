@@ -2,8 +2,8 @@
 
 > **Upstream Source:** <https://model-spec.openai.com> (redirects to `2026-10-29.html`; version history in `CHANGELOG.md` of `openai/model_spec`)
 > **Version / Date:** Revision 2026-10-29 (page title "Model Spec (2026/10/29)"; changelog entry `v2026.10.29`, the newest listed)
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten, covering only what `constitutional_principles.md` does not (Descarcator itself runs no language model).
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): the site still redirects to `2026-10-29.html` and `v2026.10.29` is still the newest changelog entry; the chain of command, the "information rather than instructions" rule, the scope's ending condition, irreversible costs and truthful claims match the summary below (the revision calls the model "GPT" rather than "the assistant"). 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten, covering only what `constitutional_principles.md` does not (Descarcator itself runs no language model).
 
 ---
 

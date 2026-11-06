@@ -2,8 +2,8 @@
 
 > **Upstream Source:** <https://modelcontextprotocol.io/extensions/apps/overview> (normative specification: `specification/2026-01-26/apps.mdx` in `modelcontextprotocol/ext-apps`)
 > **Version / Date:** SEP-1865, Stable revision 2026-01-26 (created 2025-11-21); extension identifier `io.modelcontextprotocol/ui`
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for MCP App views that agents meet while working here (Descarcator ships no MCP App, `ui://` resource, or web view of this kind).
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): `ext-apps/specification` still holds only `2026-01-26` (Status: Stable) and `draft`, the overview page still links that revision, and the identifier, MIME type, default CSP, visibility default and CSP audit SHOULD match the summary below. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for MCP App views that agents meet while working here (Descarcator ships no MCP App, `ui://` resource, or web view of this kind).
 
 ---
 

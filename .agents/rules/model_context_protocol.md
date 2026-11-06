@@ -2,8 +2,8 @@
 
 > **Upstream Source:** <https://modelcontextprotocol.io/specification/2026-07-28> (normative schema: `schema/2026-07-28/schema.ts` in `modelcontextprotocol/specification`)
 > **Version / Date:** Specification revision 2026-07-28
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for agents that work on this repository through MCP tools (Descarcator ships no MCP server or client).
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): 2026-07-28 is still the revision the page shows, and every point of the summary below matches it, including the absence of the three `CLAUDE.md` claims. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for agents that work on this repository through MCP tools (Descarcator ships no MCP server or client).
 
 ---
 

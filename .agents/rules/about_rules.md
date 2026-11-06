@@ -1,8 +1,8 @@
 # Domain Rules Index & Governance Structure Standard (`about_rules.md`)
 
 > **Scope:** Index of the domain rules and the 42 Core Standards in `.agents/rules/` for Descarcator. Every standard has a rule file, except Reflexion, which is served by `.agents/context/reflexion_memory_log.md`. Each file states plainly which parts apply to the app and which apply only to coding agents working on this repository.
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten as the index of every rule file after the standard files were rewritten to the current upstream names and the 2026-11-03 standards review (Arhivar's rewrite of the same day used as the template); eight files renamed with `git mv` (Section 6), the invented reasoning-trace standard removed, and `graphify_knowledge_graph.md` added. Earlier: 2026-10-24 adopted for `descarcator-mac-universal` with domain rules for the three bundled engines.
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: upstream re-check of roadmap item 431 (Section 4, rule 2): thirteen standard files checked at their sources; Spec Kit 1.3.2 and graphifyy 0.9.103 recorded, the five missing upstream summaries added (Private Cloud Compute still unread), and Section 5 updated. 2026-11-04: rewritten as the index of every rule file after the standard files were rewritten to the current upstream names and the 2026-11-03 standards review (Arhivar's rewrite of the same day used as the template); eight files renamed with `git mv` (Section 6), the invented reasoning-trace standard removed, and `graphify_knowledge_graph.md` added. Earlier: 2026-10-24 adopted for `descarcator-mac-universal` with domain rules for the three bundled engines.
 
 ---
 
@@ -19,10 +19,10 @@
 | Rule File | Upstream / Standard | Relevance to Descarcator |
 | :--- | :--- | :--- |
 | `agent_memory_architecture.md` | TencentDB-Agent-Memory v2.0.0 | 4 Memory Assets and L0–L3 tiers behind `.agents/`. |
-| `github_spec_kit.md` | GitHub Spec Kit 1.2.6 (`specify-cli`) | Spec-Driven Development lifecycle and verification gates. |
-| `graphify_knowledge_graph.md` | Graphify Labs (`graphifyy` 0.9.101) | Local AST knowledge graph (`.graphifyrc`, `.graphifyignore`, `graphify-out/`, `code_graph_wiki.md`). |
+| `github_spec_kit.md` | GitHub Spec Kit 1.3.2 (`specify-cli`) | Spec-Driven Development lifecycle and verification gates. |
+| `graphify_knowledge_graph.md` | Graphify Labs (`graphifyy` 0.9.103 upstream; 0.9.101 installed here) | Local AST knowledge graph (`.graphifyrc`, `.graphifyignore`, `graphify-out/`, `code_graph_wiki.md`). |
 | `constitutional_principles.md` | Anthropic Claude Constitution (January 2026 revision) | No overwrite, no permanent deletion, Trash-only removal, no bypass of the sandbox, loopback, quarantine or secret rules. |
-| `openai_agents_sdk_safety.md` | OpenAI Agents SDK Guardrails & Tool Safety | Pre-execution tripwires (typed launches, sandbox that fails closed, loopback RPC, `IncomingLinks`, destination checks) and post-execution validation (mapping, quarantine, checksums, `LogScrubber`). |
+| `openai_agents_sdk_safety.md` | OpenAI Agents SDK Guardrails & Tool Safety (`v0.24.0`) | Pre-execution tripwires (typed launches, sandbox that fails closed, loopback RPC, `IncomingLinks`, destination checks) and post-execution validation (mapping, quarantine, checksums, `LogScrubber`). |
 | `meta_purple_llama_safety.md` | Meta Purple Llama Agentic Safety | Personal-data blocks in every engine profile, `PersonalDataLinks`, `DownloadTrash.check`, deceptive names, bounded parsers. |
 | `owasp_agentic_security.md` | OWASP Top 10 for Agentic Applications (ASI 2026) | ASI01–ASI10 mapped to Descarcator's safeguards (also Section 5 of `.agents/AGENTS.md`). |
 | `apple_app_intents_agent.md` | Apple App Intents & Native macOS Integration | On-device transfers, three App Intents, two Finder Services, the sandboxed Quick Look extension; no Apple Intelligence. |
@@ -78,15 +78,15 @@ The 42nd Core Standard, Reflexion (Shinn et al., arXiv:2303.11366), is served by
    - A standard file states only what its canonical upstream page (or the official pages it links) says.
    - A claim from the global `CLAUDE.md` that the source does not confirm goes under that file's "Not stated on the canonical page, so not adopted here" bullet.
    - The one exception is the Spec Kit deprecation version, which the user chose to keep as written in `CLAUDE.md`.
-   - Five files (`constitutional_principles.md`, `openai_agents_sdk_safety.md`, `meta_purple_llama_safety.md`, `owasp_agentic_security.md`, `apple_app_intents_agent.md`) carry no upstream summary yet, because their source review of 2026-10-31 recorded none; the next upstream review adds it.
-   - The upstream summaries of 2026-11-04 were carried over from the 2026-11-03 review without a new fetch; the next review re-checks them at the source.
+   - The five files that had no upstream summary (`constitutional_principles.md`, `openai_agents_sdk_safety.md`, `meta_purple_llama_safety.md`, `owasp_agentic_security.md`, `apple_app_intents_agent.md`) got one on 2026-11-06. The Private Cloud Compute page renders only with JavaScript and is not summarized yet.
+   - Re-checked at the source on 2026-11-06 (roadmap item 431): the ten priority files (`model_context_protocol.md`, `agent2agent_protocol.md`, `agent_skills_specification.md`, `mcp_apps_extension.md`, `mcp_enterprise_managed_authorization.md`, `owasp_agentic_security.md`, `github_spec_kit.md`, `graphify_knowledge_graph.md`, `openai_model_spec.md`, `constitutional_principles.md`) and the three other files above. The remaining files still carry the upstream summaries of the 2026-11-03 review without a new fetch; the next review re-checks them at the source.
 3. **App Boundary:** Adopting a standard from Section 3 inside the app (agent runtime, MCP, agent UI, commerce, or payments) needs an explicit user decision.
 4. **Conflict Resolution:** When rules conflict, safety (the engine sandbox, loopback-only authenticated RPC, no secrets on command lines, no overwrite and no permanent deletion), human oversight, and `.agents/AGENTS.md` take precedence.
 5. **Reflexion:** The Reflexion standard is served by `.agents/context/reflexion_memory_log.md`, not by a rule file.
 6. **Names:** Rule files use current upstream names only. Retired or renamed upstreams and invented standards listed in the global `CLAUDE.md` never get a file.
 7. **Review Cadence & Rollback:** Review the standards at least quarterly and at once for material security updates; before adopting an update, assess its effect on agent behaviour, tool calls and memory; an incorrect update is reverted with `git revert` of its commit, and a retired standard is marked with its rationale and replacement instead of being deleted silently.
 
-## 5. `CLAUDE.md` Claims Not Confirmed by Primary Sources (2026-11-03 review)
+## 5. `CLAUDE.md` Claims Not Confirmed by Primary Sources (2026-11-03 and 2026-11-06 reviews)
 
 Each item is recorded in the named file. The global `CLAUDE.md` may need a correction:
 
@@ -108,8 +108,10 @@ Each item is recorded in the named file. The global `CLAUDE.md` may need a corre
   - "Deterministic execution" is not stated.
   - "About 30% fewer steps" comes from the README, not the CodeAct paper (`huggingface_smolagents_codeagent.md`).
 - **IBM Granite and AWS AgentCore:** Neither vendor publishes a document with the "Enterprise Agent Standard" or "Governance Standard" name (`ibm_granite_enterprise.md`, `aws_bedrock_agentcore.md`).
-- **Spec Kit:** The upstream changelog dates the `taskstoissues` deprecation to v1.1.3. The rule file keeps v1.1.0, as `CLAUDE.md` states, by the user's decision (`github_spec_kit.md`).
-
+- **Spec Kit:**
+  - The upstream changelog dates the `taskstoissues` deprecation to v1.1.3. The rule file keeps v1.1.0, as `CLAUDE.md` states, by the user's decision (`github_spec_kit.md`).
+  - Since Spec Kit 1.3.0 (2026-11-03) `taskstoissues` is removed from core, not only deprecated (2026-11-06 review).
+- **Anthropic Constitution:** The constitution page shows no date and does not say it supersedes a 2023 list. The 2026-01-22 announcement gives the date and says the previous constitution was a list of standalone principles (`constitutional_principles.md`; 2026-11-06 review).
 ## 6. File Name History (2026-11-04)
 
 Eight standard files were renamed to the current upstream names with `git mv`, so `git log --follow .agents/rules/<file>` shows each one's former name: `agent_to_user_interface_protocol.md`, `aws_bedrock_agentcore.md`, `huggingface_smolagents_codeagent.md`, `letta_memory_management.md` (Letta's former project name is retired and not used here), `meta_purple_llama_safety.md`, `mistral_function_calling.md`, `microsoft_agent_framework.md` and `openai_agents_sdk_safety.md`. The file of an invented reasoning-trace standard with no primary source was removed, and no reference to a former file name remains in the repository.

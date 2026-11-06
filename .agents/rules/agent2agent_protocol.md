@@ -2,8 +2,8 @@
 
 > **Upstream Source:** <https://a2a-protocol.org> (specification: <https://a2a-protocol.org/latest/specification/>; releases: `a2aproject/A2A`)
 > **Version / Date:** Specification v1.0; latest release tag `v1.0.1` (changelog date 2026-05-26); `v1.0.0` released 2026-03-12
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for how coding agents delegate on this repository (Descarcator implements no A2A server or client).
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): `v1.0.1` (published 2026-05-28, changelog date 2026-05-26) is still the latest release and the specification page still lists 1.0 as its newest version; the Agent Card path, the signature SHOULD, the `TASK_STATE_AUTH_REQUIRED` sentence, HTTPS/TLS, per-request authentication, out-of-band credentials and the logging rule (Section 13.4) match the summary. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for how coding agents delegate on this repository (Descarcator implements no A2A server or client).
 
 ---
 

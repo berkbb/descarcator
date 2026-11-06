@@ -2,8 +2,8 @@
 
 > **Upstream Source:** <https://modelcontextprotocol.io/extensions/auth/enterprise-managed-authorization> (normative specification: `specification/stable/enterprise-managed-authorization/2026-07-28/` in `modelcontextprotocol/ext-auth`; original proposal SEP-990)
 > **Version / Date:** Stable specification revision 2026-07-28; extension identifier `io.modelcontextprotocol/enterprise-managed-authorization`
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten (Descarcator signs in to cloud remotes only through rclone's own OAuth flows).
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): `ext-auth/specification/stable/enterprise-managed-authorization` still holds only `2026-07-28` and `draft`, and the flow, `_meta` declaration, ID-JAG validation, subject claim, revocation, audit trail and IETF draft name match the summary below. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten (Descarcator signs in to cloud remotes only through rclone's own OAuth flows).
 
 ---
 

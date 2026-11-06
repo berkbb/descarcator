@@ -1,11 +1,18 @@
 # Apple App Intents & Native macOS Integration Standard (`apple_app_intents_agent.md`)
 
 > **Upstream Source:** <https://developer.apple.com/documentation/appintents> & <https://security.apple.com/documentation/private-cloud-compute>
-> **Version / Date:** macOS 26 (Tahoe) / 2026
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard from the 2026-11-03 standards set, whose file for this standard was last checked upstream on 2026-10-31 and carries no upstream summary; no new fetch, so none is added; the invented protocol name was removed and Descarcator requirements rewritten (Descarcator ships three App Intents, two Finder Services and a Quick Look extension).
+> **Version / Date:** App Intents framework documentation (no version number; available since macOS 13.0, iOS 16.0); Descarcator targets macOS 26 (Tahoe)
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): the upstream summary of the App Intents page was added from its documentation data; the Private Cloud Compute page renders only with JavaScript and could not be read, so it has no summary yet. 2026-11-04: rewritten to the current standard from the 2026-11-03 standards set, whose file for this standard was last checked upstream on 2026-10-31 and carries no upstream summary; no new fetch, so none is added; the invented protocol name was removed and Descarcator requirements rewritten (Descarcator ships three App Intents, two Finder Services and a Quick Look extension).
 
 ---
+
+## Upstream Summary
+
+- App Intents: "Make content and actions discoverable by Apple Intelligence and support system experiences like Siri, Spotlight, Shortcuts, and widgets."
+- Availability: iOS 16.0, iPadOS 16.0, Mac Catalyst 16.0, macOS 13.0, tvOS 16.0, visionOS 1.0, watchOS 9.0.
+- Topics: Essentials, App-specific content (app intents, app entities), System integration, Siri AI Developer Preview, Feature integration (App Shortcuts), Testing, Errors, Deprecated.
+- Private Cloud Compute: not summarized; the canonical page could not be read on 2026-11-06.
 
 ## Core Requirements
 

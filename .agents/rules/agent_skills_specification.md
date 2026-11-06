@@ -1,9 +1,9 @@
 # Agent Skills Specification Standard (`agent_skills_specification.md`)
 
 > **Upstream Source:** <https://agentskills.io/specification> (validator: `skills-ref` in `agentskills/agentskills`)
-> **Version / Date:** The page shows no version number; content as published on 2026-11-03
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten (the project-scoped Graphify skill added under `.claude/skills/`).
+> **Version / Date:** The page shows no version number; content as published on 2026-11-03, unchanged on 2026-11-06
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): the directory layout, frontmatter fields and limits, progressive disclosure figures, one-level file references and `skills-ref validate` match the summary below. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten (the project-scoped Graphify skill added under `.claude/skills/`).
 
 ---
 
