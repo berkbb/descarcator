@@ -18,9 +18,11 @@ public struct TransferEvent: Codable, Equatable, Sendable {
     public var kind: Kind
     public var date: Date
 
+    /// Zaman saniyeye indirilir: kayıtlar ISO 8601 ile (saniye kesirleri olmadan) yazılır, kesirli bir zaman okunduğunda
+    /// kayıt kendisine eşit çıkmazdı.
     public init(_ kind: Kind, at date: Date = Date()) {
         self.kind = kind
-        self.date = date
+        self.date = Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down))
     }
 
     /// Kayıtta en çok bu kadar olay tutulur; daha eskiler atılır.
