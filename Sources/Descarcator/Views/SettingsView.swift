@@ -159,11 +159,7 @@ struct GeneralSettings: View {
         .onChange(of: settings.keepDisplayAwake) { model.sleepSettingsChanged() }
         .onChange(of: settings.pauseOnCriticalBattery) { model.updateBatteryHold() }
         .confirmationDialog(settings.t(.settingsResetConfirm), isPresented: $confirmReset) {
-            Button(settings.t(.settingsReset), role: .destructive) {
-                settings.resetAll()
-                model.applyEngineSettings()
-                model.sleepSettingsChanged()
-            }
+            Button(settings.t(.settingsReset), role: .destructive) { model.resetAllSettings() }
             Button(settings.t(.buttonCancel), role: .cancel) {}
         }
     }

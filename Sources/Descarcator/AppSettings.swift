@@ -161,6 +161,8 @@ final class AppSettings {
         static let sleepWhileSeeding = "sleepWhileSeeding"
         static let ejectStopsSeeding = "ejectStopsSeeding"
         static let queueHeld = "queueHeld"
+        /// Madde 499: bir tercih değildir, `all`'da yoktur (`storedScheduledPause`).
+        static let scheduledPause = "scheduledPause"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, showDockSpeed, showMenuBarSpeed, preventSleep,
             keepDisplayAwake, pauseOnCriticalBattery, queueHeld, confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -230,6 +232,26 @@ final class AppSettings {
     var downloadDirectory: URL { didSet { defaults.set(downloadDirectory.path, forKey: Key.downloadDirectory) } }
     /// Kuyruk bekletiliyor (madde 105, Copiator `queueHeld`): sıradaki aktarımlar başlamaz, sürenler sürer. Kalıcıdır.
     var queueHeld: Bool { didSet { defaults.set(queueHeld, forKey: Key.queueHeld) } }
+    /// Sonra Duraklat'ın zamanı ve hedefleri (madde 499): çıkışta kaybolmasın diye saklanır (`AppModel.scheduledPause`'un
+    /// kopyası). Bir tercih değildir: `Key.all`'da yoktur, Tüm Ayarları Sıfırla silmez, dışa aktarılmaz ve tanılama raporunda
+    /// aktarım kimlikleri görünmez. Okunamayan değer yok sayılır.
+    var storedScheduledPause: ScheduledPause? {
+        get {
+            guard let stored = defaults.dictionary(forKey: Key.scheduledPause), let seconds = stored["date"] as? Double,
+                  seconds.isFinite else { return nil }
+            let targets = (stored["targets"] as? [String]).map { Set($0.compactMap(TransferID.init(string:))) }
+            return ScheduledPause(date: Date(timeIntervalSince1970: seconds), targets: targets)
+        }
+        set {
+            guard let newValue else {
+                defaults.removeObject(forKey: Key.scheduledPause)
+                return
+            }
+            var stored: [String: Any] = ["date": newValue.date.timeIntervalSince1970]
+            if let targets = newValue.targets { stored["targets"] = targets.map(\.description).sorted() }
+            defaults.set(stored, forKey: Key.scheduledPause)
+        }
+    }
     /// Aynı anda en çok kaç indirme (her motorda ayrı uygulanır).
     var maxActiveDownloads: Int { didSet { defaults.set(maxActiveDownloads, forKey: Key.maxActiveDownloads) } }
     /// aria2: bir sunucuya en çok bağlantı (dosya parçalara bölünür).

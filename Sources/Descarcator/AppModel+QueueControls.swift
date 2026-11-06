@@ -72,6 +72,15 @@ extension AppModel {
         appLog.info(.app, "Queue hold restored from the last session: \(held.count) transfer(s) it paused wait for the queue")
     }
 
+    /// Tüm Ayarları Sıfırla (madde 499): kuyruk bekletiliyorsa önce bırakılır, bekletmenin duraklattıkları sürer (elle
+    /// sürdürmek gerekmez); motor ve uyku ayarları yeniden uygulanır. Zamanlanmış duraklatma bir ayar değildir, kalır.
+    func resetAllSettings() {
+        setQueueHeld(false)
+        settings.resetAll()
+        applyEngineSettings()
+        sleepSettingsChanged()
+    }
+
     private func releaseQueueHold() {
         let ids = pausedForQueueHold
         pausedForQueueHold = []
@@ -119,8 +128,8 @@ extension AppModel {
 
 /// Tüm ya da seçili aktarımlar verilen saatte ya da N dakika sonra bir kez duraklatılır (kullanıcının Duraklat'ı gibi:
 /// pil ve kuyruk beklemesinden çıkarlar, elle sürdürülebilir); bildirim mevcut bildirim yolundan gider. Zamanlama
-/// yenilemede (`updateActivity`) `clock` ile denetlenir; Mac uykudayken geçen an uyanınca hemen işler. Yalnızca bu
-/// oturumdadır.
+/// yenilemede (`updateActivity`) `clock` ile denetlenir; Mac uykudayken geçen an uyanınca hemen işler. Madde 499: ayarlarla
+/// saklanır ve sonraki açılışta geri gelir; uygulama kapalıyken zamanı geçtiyse bırakılır.
 extension AppModel {
     static let pauseLaterMinuteRange = 1...1440
 
@@ -141,6 +150,22 @@ extension AppModel {
     func schedulePause(afterMinutes minutes: Int, targets: Set<TransferID>?) {
         let minutes = min(max(minutes, Self.pauseLaterMinuteRange.lowerBound), Self.pauseLaterMinuteRange.upperBound)
         schedulePause(at: clock().addingTimeInterval(TimeInterval(minutes) * 60), targets: targets)
+    }
+
+    /// Açılışta (madde 499): önceki oturumda kurulan zamanlanmış duraklatma geri gelir. Uygulama kapalıyken zamanı geçtiyse
+    /// ya da seçili aktarımlarından hiçbiri kalmadıysa bırakılır: açılışta hiçbir şey kendiliğinden duraklatılmaz.
+    func restoreScheduledPause() {
+        guard var pending = settings.storedScheduledPause else { return }
+        pending.targets = pending.targets.map { $0.intersection(records.keys) }
+        guard pending.date > clock(), pending.targets?.isEmpty != true else {
+            settings.storedScheduledPause = nil
+            appLog.info(.app, "Scheduled pause from the last session dropped: its time passed while the app was not running or its transfers are gone")
+            return
+        }
+        scheduledPause = pending
+        let seconds = Int(pending.date.timeIntervalSince(clock()))
+        let scope = pending.targets.map { "\($0.count) selected transfer(s)" } ?? "all transfers"
+        appLog.info(.app, "Scheduled pause restored from the last session: in \(seconds) s for \(scope)")
     }
 
     func cancelScheduledPause() {

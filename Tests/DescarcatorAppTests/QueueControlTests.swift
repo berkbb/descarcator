@@ -114,6 +114,49 @@ import Testing
         #expect(calendar.dateComponents([.day, .hour, .minute], from: next) == DateComponents(day: 7, hour: 8, minute: 30))
     }
 
+    /// Madde 499: sonra duraklat çıkıştan sonra da sürer (uygulama kapalıyken zamanı geçtiyse ya da seçilenlerden hiçbiri
+    /// kalmadıysa bırakılır); Tüm Ayarları Sıfırla bekletmeyi bırakır ve bekletmenin duraklattıkları sürer, zamanlanmış
+    /// duraklatma bir ayar olmadığından kalır.
+    @Test func pauseLaterSurvivesAQuitAndResetReleasesTheHold() async throws {
+        let (harness, calls, _) = try make()
+        defer { harness.cleanUp() }
+        let model = harness.model
+        var now = Date(timeIntervalSince1970: 1_800_000_000)
+        model.clock = { now }
+        let kept = Self.id(.aria2, "a1"), gone = Self.id(.transmission, "t1"), waiting = Self.id(.aria2, "a2")
+        model.records[kept] = TransferRecord(id: kept, name: "a.bin", status: .downloading)
+        model.saveRecords(force: true)
+        func reopen() -> AppModel {
+            let reopened = AppModel(settings: AppSettings(defaults: harness.defaults, bundle: .main), supportDirectory: harness.support,
+                                    keychain: RcloneKeychain(keychain: harness.support.appendingPathComponent("unused.keychain")),
+                                    logDirectory: harness.support.appendingPathComponent("Logs", isDirectory: true), appLog: harness.log)
+            reopened.clock = { now }
+            reopened.loadRecords()
+            return reopened
+        }
+
+        model.schedulePause(afterMinutes: 30, targets: [kept, gone])
+        #expect(reopen().scheduledPause == ScheduledPause(date: now + 1800, targets: [kept]), "seçilenlerden kalan")
+        model.schedulePause(at: now + 60, targets: [gone])
+        #expect(reopen().scheduledPause == nil && harness.settings.storedScheduledPause == nil, "seçilenlerden hiçbiri kalmadı")
+        model.schedulePause(afterMinutes: 30, targets: nil)
+        #expect(reopen().scheduledPause == ScheduledPause(date: now + 1800, targets: nil))
+        now += 31 * 60
+        #expect(reopen().scheduledPause == nil && harness.settings.storedScheduledPause == nil, "kapalıyken zamanı geçti")
+        #expect(calls.paused.isEmpty, "açılışta hiçbir şey duraklatılmaz")
+
+        model.schedulePause(afterMinutes: 10, targets: nil)
+        model.setQueueHeld(true)
+        await show(harness, [(waiting, .queued)])
+        #expect(model.pausedForQueueHold == [waiting])
+        await show(harness, [(waiting, .paused)])
+        model.resetAllSettings()
+        await model.queueTask?.value
+        #expect(calls.resumed == [[waiting]] && model.pausedForQueueHold.isEmpty)
+        #expect(!AppSettings(defaults: harness.defaults, bundle: .main).queueHeld)
+        #expect(model.scheduledPause != nil && harness.settings.storedScheduledPause == model.scheduledPause, "bir ayar değil")
+    }
+
     @Test func itemLimitsReachAria2OptionsAndTheRcloneJob() async throws {
         let (harness, _, _) = try make()
         defer { harness.cleanUp() }

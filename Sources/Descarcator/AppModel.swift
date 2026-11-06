@@ -831,8 +831,11 @@ final class AppModel {
     @ObservationIgnored var queueTask: Task<Void, Never>?
     /// Testler motor çağrıları yerine bunu verir: `true` duraklatma, `false` sürdürme.
     @ObservationIgnored var queueEngineAction: ((Bool, Set<TransferID>) async -> Void)?
-    /// Zamanlanmış duraklatma (madde 106); nil: yok. Yalnızca bu oturumda tutulur.
-    var scheduledPause: ScheduledPause?
+    /// Zamanlanmış duraklatma (madde 106); nil: yok. Madde 499: ayarlarla saklanır, çıkıştan sonra da sürer
+    /// (`restoreScheduledPause`).
+    var scheduledPause: ScheduledPause? {
+        didSet { if scheduledPause != oldValue { settings.storedScheduledPause = scheduledPause } }
+    }
     /// "Sonra Duraklat…" penceresi.
     var pauseLaterRequest: PauseLaterRequest?
     /// "Hız Sınırı…" penceresi (madde 112).
@@ -1061,6 +1064,7 @@ final class AppModel {
         }
         restoreBatteryHold()
         restoreQueueHold()
+        restoreScheduledPause()
     }
 
     /// Motorun başlamadığını anlatan ileti. Madde 132: kullanıcının seçtiği motor dosyası zamanında yanıt vermediyse ya da
