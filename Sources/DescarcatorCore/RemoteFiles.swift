@@ -61,19 +61,30 @@ extension RcloneClient {
 
     /// Hedef adın boş olduğunu denetler. Bulunan öğe kaynağın kendisiyse ve sunucu onu kendi adıyla bildirdiyse kabul edilir;
     /// macOS'teki yerel klasör "B.txt" sorulunca "b.txt"yi sorulan adla bildirir (yalnızca harfleri değişen ad: `changeCase`).
-    func requireFree(_ remote: RemoteConnection, _ path: String, except source: String? = nil) async throws {
+    /// - Parameter folderKeepsCase: Madde 340: hedef klasör büyük küçük harfi ayıran bir birimdedir (yerel bağlantı, birimin
+    ///   `pathconf` yanıtı). rclone'un yerel arka ucu macOS'te `operations/stat`'ta harf ayrımsız arar ve orada "B.txt"
+    ///   sorulunca "b.txt"yi kendi adıyla verir (tam ad varsa onu verir; rclone v1.75.2). Aynı klasörde adı istenen addan
+    ///   yalnızca harfleriyle ayrılan sonuç boş sayılır: birim iki adı da tutar ve rclone hedefi tam adla arar.
+    func requireFree(_ remote: RemoteConnection, _ path: String, except source: String? = nil,
+                     folderKeepsCase: Bool = false) async throws {
         guard let existing = try await stat(remote, path: path) else { return }
         if let source, RemotePath.normalized(existing.path) == RemotePath.normalized(source) { return }
-        throw RemoteFileError.exists(RemotePath.lastComponent(path))
+        let name = RemotePath.lastComponent(path)
+        let found = RemotePath.lastComponent(existing.path)
+        if folderKeepsCase, found != name, UniqueName.caseFolded(found) == UniqueName.caseFolded(name),
+           RemotePath.parent(existing.path) == RemotePath.parent(RemotePath.normalized(path)) { return }
+        throw RemoteFileError.exists(name)
     }
 
     /// Öğeyi aynı bağlantıda taşır ya da adını değiştirir (dosyada `operations/movefile`, klasörde `sync/move`; destekleyen
     /// arka uçlarda sunucuda). Hedef boş olmalıdır.
-    public func move(_ remote: RemoteConnection, from source: String, to destination: String, isDirectory: Bool) async throws {
+    /// - Parameter folderKeepsCase: Hedef klasör büyük küçük harfi ayıran yerel bir birimde (madde 340, `requireFree`).
+    public func move(_ remote: RemoteConnection, from source: String, to destination: String, isDirectory: Bool,
+                     folderKeepsCase: Bool = false) async throws {
         let source = RemotePath.normalized(source)
         let destination = RemotePath.normalized(destination)
         guard !source.isEmpty, !destination.isEmpty, source != destination else { throw RemoteFileError.invalidName }
-        try await requireFree(remote, destination, except: source)
+        try await requireFree(remote, destination, except: source, folderKeepsCase: folderKeepsCase)
         if isDirectory {
             try await runJob("sync/move", ["srcFs": .string(remote.fs + source), "dstFs": .string(remote.fs + destination),
                                            "createEmptySrcDirs": true, "deleteEmptySrcDirs": true])
@@ -110,11 +121,13 @@ extension RcloneClient {
 
     /// Öğeyi aynı bağlantıda kopyalar (dosyada `operations/copyfile`, klasörde `sync/copy`; sunucuda kopyalayabilen arka
     /// uçlarda sunucuda, diğerlerinde indirip yükleyerek). Hedef boş olmalıdır.
-    public func copy(_ remote: RemoteConnection, from source: String, to destination: String, isDirectory: Bool) async throws {
+    /// - Parameter folderKeepsCase: Hedef klasör büyük küçük harfi ayıran yerel bir birimde (madde 340, `requireFree`).
+    public func copy(_ remote: RemoteConnection, from source: String, to destination: String, isDirectory: Bool,
+                     folderKeepsCase: Bool = false) async throws {
         let source = RemotePath.normalized(source)
         let destination = RemotePath.normalized(destination)
         guard !source.isEmpty, !destination.isEmpty, source != destination else { throw RemoteFileError.invalidName }
-        try await requireFree(remote, destination)
+        try await requireFree(remote, destination, folderKeepsCase: folderKeepsCase)
         if isDirectory {
             try await runJob("sync/copy", ["srcFs": .string(remote.fs + source), "dstFs": .string(remote.fs + destination),
                                            "createEmptySrcDirs": true])
@@ -126,17 +139,19 @@ extension RcloneClient {
     }
 
     /// Boş dosya oluşturur: `staging` klasöründeki 0 baytlık dosya yüklenir. Hedef boş olmalıdır.
-    public func createEmptyFile(_ remote: RemoteConnection, path: String, staging: URL) async throws {
-        try await createFile(remote, path: path, contents: Data(), staging: staging)
+    public func createEmptyFile(_ remote: RemoteConnection, path: String, staging: URL, folderKeepsCase: Bool = false) async throws {
+        try await createFile(remote, path: path, contents: Data(), staging: staging, folderKeepsCase: folderKeepsCase)
     }
 
     /// Küçük bir dosya oluşturur (ör. eşitlemenin işaret dosyası): içerik `staging` klasöründe yazılıp yüklenir. Hedef
     /// boş olmalıdır.
-    public func createFile(_ remote: RemoteConnection, path: String, contents: Data, staging: URL) async throws {
+    /// - Parameter folderKeepsCase: Hedef klasör büyük küçük harfi ayıran yerel bir birimde (madde 340, `requireFree`).
+    public func createFile(_ remote: RemoteConnection, path: String, contents: Data, staging: URL,
+                           folderKeepsCase: Bool = false) async throws {
         let path = RemotePath.normalized(path)
         let name = RemotePath.lastComponent(path)
         guard !name.isEmpty else { throw RemoteFileError.invalidName }
-        try await requireFree(remote, path)
+        try await requireFree(remote, path, folderKeepsCase: folderKeepsCase)
         try PrivateFiles.directory(staging)
         let empty = staging.appendingPathComponent(UUID().uuidString)
         guard FileManager.default.createFile(atPath: empty.path, contents: contents, attributes: [.posixPermissions: 0o600]) else {

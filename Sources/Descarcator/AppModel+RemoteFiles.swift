@@ -30,6 +30,9 @@ extension AppModel {
     /// (ayar açıksa) önceki sürüm olarak saklanır. Aynı adlı klasörün ya da dosya-klasör çakışmasının üzerine yazılmaz.
     /// Madde 149: büyük küçük harf ayrımsız (ya da ayrımlı olduğu bilinmeyen) sunucuda başka bir öğenin harf çeşidi tam ad
     /// gibi sorulur (sunucudaki adıyla) ve yalnızca harfleri değişen ad geçici bir addan geçer (`RcloneClient.changeCase`).
+    /// Madde 280: rclone SFTP, WebDAV ve FTP'yi diski ne olursa olsun ayrımlı sayar; ayrımlı bilinen bağlantıda listede harf
+    /// çeşidi olan ama tam adı olmayan yeni ad önce sunucuya sorulur (`uploadNamesIgnoreCase(on:folder:probing:)`, madde
+    /// 148'deki gibi): sunucu bulursa bağlantı ayrımsız sayılır ve ad ayrımsız sunucudaki gibi işlenir.
     func rename(_ entry: RemoteEntry, to newName: String, in session: BrowserSession? = nil) {
         let session = session ?? mainBrowser
         session.renamingEntry = nil
@@ -42,10 +45,25 @@ extension AppModel {
             return
         }
         let folder = RemotePath.parent(entry.path)
-        let destination = RemotePath.join(folder, name)
         // Alt klasörlerde aramanın sonucu başka bir klasörde olabilir: aynı adlı öğe o klasörde aranır.
         let siblings = session.listedEntries.filter { RemotePath.parent($0.path) == RemotePath.normalized(folder) }
         let ignoresCase = uploadNamesIgnoreCase(on: state.remote)
+        let folded = UniqueName.caseFolded(name)
+        if !ignoresCase, !siblings.contains(where: { $0.name == name }), siblings.contains(where: { UniqueName.caseFolded($0.name) == folded }) {
+            let remote = state.remote
+            Task {
+                let probed = await uploadNamesIgnoreCase(on: remote, folder: folder, probing: [name])
+                continueRename(entry, to: name, siblings: siblings, ignoresCase: probed, on: remote, session: session)
+            }
+            return
+        }
+        continueRename(entry, to: name, siblings: siblings, ignoresCase: ignoresCase, on: state.remote, session: session)
+    }
+
+    /// Adın kurala göre sınanması: tam ad ya da (ayrımsız sunucuda) başka bir öğenin harf çeşidi sorulur, yoksa taşınır.
+    private func continueRename(_ entry: RemoteEntry, to name: String, siblings: [RemoteEntry], ignoresCase: Bool,
+                                on remote: RemoteConnection, session: BrowserSession) {
+        let destination = RemotePath.join(RemotePath.parent(entry.path), name)
         let folded = UniqueName.caseFolded(name)
         let caseVariant = ignoresCase ? siblings.first { $0.id != entry.id && UniqueName.caseFolded($0.name) == folded } : nil
         if let existing = siblings.first(where: { $0.name == name }) ?? caseVariant {
@@ -61,14 +79,22 @@ extension AppModel {
                 message: message,
                 actionTitle: settings.t(.uploadReplaceButton),
                 action: { [weak self] in
-                    Task { await self?.performRename(entry, to: destination, in: state.remote, replacing: existing, session: session) }
+                    Task { await self?.performRename(entry, to: destination, in: remote, replacing: existing, session: session) }
                 },
                 isDestructive: true
             ), in: session)
             return
         }
         let caseOnly = ignoresCase && UniqueName.caseFolded(entry.name) == folded
-        Task { await performRename(entry, to: destination, in: state.remote, replacing: nil, caseOnly: caseOnly, session: session) }
+        Task { await performRename(entry, to: destination, in: remote, replacing: nil, caseOnly: caseOnly, session: session) }
+    }
+
+    /// Madde 340: yerel bağlantının bu klasörü büyük küçük harfi ayıran bir birimde (`pathconf`, ana iş parçacığı dışında).
+    /// rclone'un yerel arka ucu orada `operations/stat`'ta harf ayrımsız arar; `requireFree` harf çeşidini boş sayar.
+    func localFolderKeepsCase(on remote: RemoteConnection, folder: String) async -> Bool {
+        guard let root = remoteLocalRoots[remote.name] else { return false }
+        let path = (root as NSString).appendingPathComponent(RemotePath.normalized(folder))
+        return await Task.detached(priority: .utility, operation: { LocalFolderNameCase.volumeRule(at: path) }).value == .sensitive
     }
 
     /// - Parameter replacing: Kullanıcının yerine yazılmasını onayladığı dosya: önce önceki sürüm olarak saklanır (ayar
@@ -93,7 +119,8 @@ extension AppModel {
             if caseOnly {
                 try await client.changeCase(remote, from: entry.path, to: destination, isDirectory: entry.isDirectory)
             } else {
-                try await client.move(remote, from: entry.path, to: destination, isDirectory: entry.isDirectory)
+                let keepsCase = await localFolderKeepsCase(on: remote, folder: RemotePath.parent(destination))
+                try await client.move(remote, from: entry.path, to: destination, isDirectory: entry.isDirectory, folderKeepsCase: keepsCase)
             }
             touchSession(remote.name)
             retargetEditingSessions(on: remote.name, from: entry.path, to: destination)
@@ -140,7 +167,8 @@ extension AppModel {
                 throw RemoteFileError.exists(taken.name)
             }
             try await client.createEmptyFile(state.remote, path: path,
-                                             staging: supportDirectory.appendingPathComponent("staging", isDirectory: true))
+                                             staging: supportDirectory.appendingPathComponent("staging", isDirectory: true),
+                                             folderKeepsCase: await localFolderKeepsCase(on: state.remote, folder: state.path))
             touchSession(state.remote.name)
             await reloadAfterChange(in: session, remote: state.remote.name, folders: [state.path])
             if session.browser?.remote.name == state.remote.name { session.selection = [path] }
@@ -281,7 +309,8 @@ extension AppModel {
         for entry in request.entries where Self.canMove(entry, to: folder) {
             let destination = RemotePath.join(folder, entry.name)
             do {
-                try await client.move(request.remote, from: entry.path, to: destination, isDirectory: entry.isDirectory)
+                try await client.move(request.remote, from: entry.path, to: destination, isDirectory: entry.isDirectory,
+                                      folderKeepsCase: await localFolderKeepsCase(on: request.remote, folder: folder))
                 retargetEditingSessions(on: request.remote.name, from: entry.path, to: destination)
                 moved += 1
             } catch {
@@ -316,7 +345,8 @@ extension AppModel {
                 taken[parent, default: []].insert(name)
                 let destination = RemotePath.join(parent, name)
                 do {
-                    try await client.copy(state.remote, from: entry.path, to: destination, isDirectory: entry.isDirectory)
+                    try await client.copy(state.remote, from: entry.path, to: destination, isDirectory: entry.isDirectory,
+                                          folderKeepsCase: await localFolderKeepsCase(on: state.remote, folder: parent))
                     copies.append(destination)
                 } catch {
                     failures.append(OpenSafety.visibleName(entry.name) + ": " + settings.engineError(error))
