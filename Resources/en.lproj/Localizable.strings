@@ -1692,3 +1692,12 @@
 "toastResumedAtLaunch" = "Interrupted server transfers resumed: %ld";
 "menuVerifyAgain" = "Verify Against the Server Again";
 "toastVerifyAgainWaits" = "rclone is transferring right now; verify again when the transfers finish.";
+"settingsRevealAfterDownload" = "Show in Finder when finished";
+"settingsRevealAfterDownloadNote" = "Finished link and torrent downloads are selected in Finder after they are quarantined. Items set to open after download are opened instead.";
+"settingsConfirmDropUploads" = "Ask before uploading dropped items";
+"uploadDropConfirmTitle" = "Upload to “%@”?";
+"uploadDropConfirmMessage" = "Items to upload: %ld. A file uploaded to a server cannot be taken back.";
+"uploadDropFolderFailed" = "“%@” could not be listed, so nothing was uploaded";
+"dropOrdinaryTitle" = "Items that are not torrents or Metalinks: %ld";
+"dropOrdinaryMessage" = "You can create a torrent from this item or upload it to a server.";
+"dropOrdinaryUploadMessage" = "You can upload the items to a server; a torrent is created from a single file or folder.";

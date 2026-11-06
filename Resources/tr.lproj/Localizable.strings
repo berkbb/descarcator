@@ -1692,3 +1692,12 @@
 "toastResumedAtLaunch" = "Yarıda kalan sunucu aktarımları sürdürüldü: %ld";
 "menuVerifyAgain" = "Sunucuyla Yeniden Doğrula";
 "toastVerifyAgainWaits" = "rclone şu anda aktarım yapıyor; aktarımlar bitince yeniden doğrulayın.";
+"settingsRevealAfterDownload" = "Bitince Finder'da göster";
+"settingsRevealAfterDownloadNote" = "Biten bağlantı ve torrent indirmeleri karantinaya alındıktan sonra Finder'da seçilir. İndirince açılacak öğeler açılır, ayrıca gösterilmez.";
+"settingsConfirmDropUploads" = "Bırakılan öğeleri yüklemeden önce sor";
+"uploadDropConfirmTitle" = "“%@” klasörüne yüklensin mi?";
+"uploadDropConfirmMessage" = "Yüklenecek öğe: %ld. Sunucuya yüklenen bir dosya geri alınamaz.";
+"uploadDropFolderFailed" = "“%@” listelenemedi; hiçbir şey yüklenmedi";
+"dropOrdinaryTitle" = "Torrent ya da Metalink olmayan öğe: %ld";
+"dropOrdinaryMessage" = "Bu öğeden bir torrent oluşturabilir ya da onu bir sunucuya yükleyebilirsiniz.";
+"dropOrdinaryUploadMessage" = "Öğeleri bir sunucuya yükleyebilirsiniz; torrent tek bir dosyadan ya da klasörden oluşturulur.";

@@ -1692,3 +1692,12 @@
 "toastResumedAtLaunch" = "Transferuri cu serverele întrerupte reluate: %ld";
 "menuVerifyAgain" = "Verifică din nou cu serverul";
 "toastVerifyAgainWaits" = "rclone transferă chiar acum; verificați din nou când se termină transferurile.";
+"settingsRevealAfterDownload" = "Afișează în Finder la final";
+"settingsRevealAfterDownloadNote" = "Descărcările finalizate de linkuri și torente sunt selectate în Finder după ce sunt puse în carantină. Elementele setate să se deschidă după descărcare sunt deschise în schimb.";
+"settingsConfirmDropUploads" = "Întreabă înainte de a încărca elementele plasate";
+"uploadDropConfirmTitle" = "Încărcați în „%@”?";
+"uploadDropConfirmMessage" = "Elemente de încărcat: %ld. Un fișier încărcat pe un server nu poate fi retras.";
+"uploadDropFolderFailed" = "„%@” nu a putut fi listat, deci nu s-a încărcat nimic";
+"dropOrdinaryTitle" = "Elemente care nu sunt torente sau Metalink: %ld";
+"dropOrdinaryMessage" = "Puteți crea un torent din acest element sau îl puteți încărca pe un server.";
+"dropOrdinaryUploadMessage" = "Puteți încărca elementele pe un server; un torent se creează dintr-un singur fișier sau dosar.";

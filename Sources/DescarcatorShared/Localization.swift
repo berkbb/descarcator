@@ -493,4 +493,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case timelineCompleted, timelineFailed, timelineStopped, timelineVerified, timelineVerificationDamaged
     case timelineVerificationFailed, timelineRestarted, timelineResumedAtLaunch, settingsResumeInterrupted
     case settingsResumeInterruptedNote, toastResumedAtLaunch, menuVerifyAgain, toastVerifyAgainWaits
+    // Finder tarzı tuşlar ve bırakmalar (madde 122, 126, 127, 128, 131, 134)
+    case settingsRevealAfterDownload, settingsRevealAfterDownloadNote, settingsConfirmDropUploads
+    case uploadDropConfirmTitle, uploadDropConfirmMessage, uploadDropFolderFailed, dropOrdinaryTitle
+    case dropOrdinaryMessage, dropOrdinaryUploadMessage
 }
