@@ -12,10 +12,13 @@ import Testing
         #expect(PortableEncoding.isInvariant("/Volumes/USB/Indirilenler/rapor 2"))
         #expect(!PortableEncoding.isInvariant("/Volumes/USB/dl:1"), "rclone kökü de kodlar: dl：1 başka bir klasör olurdu")
         #expect(!PortableEncoding.isInvariant("/Volumes/USB/x：y") && !PortableEncoding.isInvariant("/Volumes/USB/son. "))
-        #expect(PortableEncoding.usesForDownload(fileSystem: .exfat, target: "/Volumes/USB/a_b", existingNames: nil))
-        #expect(PortableEncoding.usesForDownload(fileSystem: .fat, target: "/Volumes/USB/a_b", existingNames: []))
-        #expect(!PortableEncoding.usesForDownload(fileSystem: .fat, target: "/Volumes/USB/a_b", existingNames: ["a:b.txt"]))
-        #expect(!PortableEncoding.usesForDownload(fileSystem: .other, target: "/Users/me/a_b", existingNames: nil))
+        // Madde 502: var olan klasöre birleştirme de, klasörde düz bir ad yoksa (önceki kodlanmış indirme ya da yalnızca
+        // taşınabilir adlar) benzer adlarla yazar; düz ad ya da sınıra varan tarama adları düz bırakır.
+        #expect(PortableEncoding.usesForDownload(fileSystem: .exfat, target: "/Volumes/USB/a_b", scan: .init()))
+        #expect(PortableEncoding.usesForDownload(fileSystem: .fat, target: "/Volumes/USB/a_b", scan: .init(lookAlike: "a：b.txt")))
+        #expect(!PortableEncoding.usesForDownload(fileSystem: .fat, target: "/Volumes/USB/a_b", scan: .init(plain: "q?dir")))
+        #expect(!PortableEncoding.usesForDownload(fileSystem: .fat, target: "/Volumes/USB/a_b", scan: .init(complete: false)))
+        #expect(!PortableEncoding.usesForDownload(fileSystem: .other, target: "/Users/me/a_b", scan: .init()))
         #expect(PortableEncoding.localFs("/Volumes/USB/d", links: .links)
             == ":local,links,encoding='\(PortableEncoding.encoding)':/Volumes/USB/d")
 
@@ -64,6 +67,65 @@ import Testing
         var legacy = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(pair)) as? [String: Any])
         legacy["portableNames"] = nil
         #expect(try JSONDecoder().decode(SyncPair.self, from: JSONSerialization.data(withJSONObject: legacy)).portableNames == false)
+    }
+
+    /// Madde 502: kodlamayla yazılmış diskteki ad rclone'daki adına çevrilir (bundled rclone'un `lsf`'iyle aynı), çiftin
+    /// artık dosya kuralı bu adla yazılır (rclone onu gerçekten dışlar; diskteki adla yazılan kural dışlamaz) ve yedeklerde
+    /// arama bu adla bulur.
+    @Test func onDiskLookAlikeNamesMapToTheNamesRcloneFiltersAndShows() throws {
+        let measured: [String: String] = [
+            "a：b.txt": "a:b.txt", "x‛：y.txt": "x：y.txt", "a＊b？c＜d＞e｜f＂g＼h": #"a*b?c<d>e|f"g\h"#, "trail␠": "trail ",
+            "trail‛␠": "trail␠", "mid␠x": "mid␠x", "dot．": "dot.", "dot‛．": "dot．", "．": "．", "‛．": "‛．", "／s": "／s",
+            "‛／s": "‛／s", "ctl␁": "ctl␁", "q‛a.txt": "q‛‛a.txt", "end‛": "end‛‛", "‛‛：.txt": "‛‛:.txt", "del␡": "del‛␡",
+            "plain.txt": "plain.txt",
+        ]
+        for (disk, name) in measured { #expect(PortableEncoding.standardName(disk) == name, "\(disk)") }
+        #expect(PortableEncoding.standardPath("q？dir/a：b.txt") == "q?dir/a:b.txt")
+
+        let leftover = "q？dir/a：b＊.txt.1a2b3c4d.partial"
+        let rule = #"/q\?dir/a:b\*.txt.1a2b3c4d.partial"#
+        func filter(_ rule: String) -> JSONValue {
+            .object(["ExcludeRule": .array([.string("/" + FolderSync.backupFolderName + "/**"), .string(rule)])])
+        }
+        let pair = SyncPair(localPath: "/Volumes/USB/Esit", remote: "sunucu", remotePath: "Belgeler", mode: .download)
+        var run = SyncRun.make(pair, backups: URL(fileURLWithPath: "/S"), links: URL(fileURLWithPath: "/L"), workdir: URL(fileURLWithPath: "/W"))
+        run.leftoverPartials = [leftover]
+        #expect(run.call(dryRun: true, exclusions: []).parameters["_filter"] == filter("/" + leftover))
+        run.portableNames = true
+        #expect(run.call(dryRun: true, exclusions: []).parameters["_filter"] == filter(rule))
+
+        let space = try Workspace()
+        for disk in measured.keys { _ = try space.write("d/" + disk, Data("x".utf8)) }
+        _ = try space.write("d/" + leftover, Data("yarım".utf8))
+        if let rclone = vendoredEngine(.rclone) {
+            let local = PortableEncoding.localFs(space.url("d").path)
+            let listed = try runTool(rclone, ["--config", "/dev/null", "lsf", "-R", "--files-only", local])
+            #expect(Set(listed.split(separator: "\n").map(String.init))
+                == Set(measured.values).union(["q?dir/a:b*.txt.1a2b3c4d.partial"]), "\(listed)")
+            let filtered = try runTool(rclone, ["--config", "/dev/null", "lsf", "-R", "--files-only", "--exclude", rule, local])
+            #expect(!filtered.contains("partial") && filtered.contains("a:b.txt"), "\(filtered)")
+        }
+
+        let stamp = FolderSync.stamp(Date())
+        _ = try space.write("yedek/\(stamp)/alt/a：b.txt", Data("1".utf8))
+        let backups = SyncBackupBrowser.backups(in: space.url("yedek"))
+        #expect(SyncBackupBrowser.search("a:b", in: backups).hits.isEmpty)
+        #expect(SyncBackupBrowser.search("a:b", in: backups, portableNames: true).hits.map(\.relativePath) == ["alt/a：b.txt"])
+    }
+
+    /// Bir aracı çalıştırır, standart çıktısını döndürür (sıfırdan başka çıkış hatadır).
+    private func runTool(_ executable: URL, _ arguments: [String]) throws -> String {
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = arguments
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 0, "\(arguments)")
+        return String(decoding: data, as: UTF8.self)
     }
 
     /// Madde 115: yerel klasörün önizlemesi dosyaları ve boyutlarını sayar; Atlanan Dosyalar'ın dışarıda bıraktıkları

@@ -105,7 +105,9 @@ public enum SyncBackupBrowser {
     /// Adında `query` geçen dosyalar (harf, aksan ve Türkçe I/ı farkı gözetilmez; yalnızca ad, yol değil), yola göre
     /// sıralı, en çok `limit` yol. Her yol için onu içeren yedeklerdeki sürümler en yeni önce.
     /// - Parameter backups: En yeni önce (`backups(in:)`).
-    public static func search(_ query: String, in backups: [Backup], limit: Int = resultLimit,
+    /// - Parameter portableNames: Madde 502: çift FAT/exFAT'te benzer adlarla eşitleniyor; ad rclone'daki (sunucudaki)
+    ///   adıyla aranır (`a:b` `a：b.txt`yi bulur). Sonuçlar diskteki yollardır.
+    public static func search(_ query: String, in backups: [Backup], limit: Int = resultLimit, portableNames: Bool = false,
                               isCancelled: () -> Bool = { false }) -> Results {
         let needle = fold(query.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !needle.isEmpty else { return Results(hits: [], isTruncated: false) }
@@ -115,7 +117,9 @@ public enum SyncBackupBrowser {
             if isCancelled() { break }
             let walked = DirectoryEntries.regularFiles(under: backup.url.path, limit: itemLimit, isCancelled: isCancelled)
             if walked.count >= itemLimit { truncated = true }
-            for (path, info) in walked where fold((path as NSString).lastPathComponent).contains(needle) {
+            for (path, info) in walked {
+                let name = (path as NSString).lastPathComponent
+                guard fold(portableNames ? PortableEncoding.standardName(name) : name).contains(needle) else { continue }
                 if hits[path] != nil {
                     hits[path]?.versions.append(version(backup, path, info))
                 } else if hits.count < limit {

@@ -90,14 +90,21 @@ extension AppModel {
 
 extension AppModel {
     /// Sunucu klasörünün indirmesi ilk başlatılırken (madde 390): hedef FAT ya da exFAT'te, yolu kodlamayla değişmiyor ve
-    /// klasör yok ya da boşsa içindeki adlar Windows'a uygun benzerleriyle yazılır. Karar kayıtta kalır.
+    /// klasörde düz bir ad yoksa (madde 502: var olan klasöre birleştirmede de) içindeki adlar Windows'a uygun benzerleriyle
+    /// yazılır. Karar kayıtta kalır.
     func portableNamesForDownload(_ spec: RcloneSpec) async -> Bool {
         guard spec.isDirectory, spec.sync == nil, spec.dstFs.hasPrefix("/") else { return false }
         let target = spec.dstFs
         let fileSystem = destinationFileSystem(of: target)
         guard fileSystem.restrictsNames else { return false }
-        let names = await Task.detached(priority: .utility) { DirectoryEntries.names(atPath: target) }.value
-        return PortableEncoding.usesForDownload(fileSystem: fileSystem, target: target, existingNames: names)
+        let scan = await Task.detached(priority: .utility) { PortableEncoding.scan(root: target) }.value
+        return PortableEncoding.usesForDownload(fileSystem: fileSystem, target: target, scan: scan)
+    }
+
+    /// Madde 502: kodlamalı çiftin diskteki (benzer karakterli) yolu, sunucudaki adıyla gösterilir; işlemler diskteki adla.
+    func syncDisplayPath(_ path: String, pairID: UUID?) -> String {
+        guard let pairID, syncPair(pairID)?.portableNames == true else { return path }
+        return PortableEncoding.standardPath(path)
     }
 
     /// Eşitleme çalışmasından önce (madde 420): yerel klasör taranır (ana iş parçacığının dışında, sınırlı).

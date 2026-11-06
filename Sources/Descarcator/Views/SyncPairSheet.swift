@@ -361,7 +361,10 @@ struct SyncPairSheet: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .help(request.leftoverPartials.prefix(20).map(OpenSafety.visibleName).joined(separator: "\n"))
+                    .help(request.leftoverPartials.prefix(20).map { path in
+                        // Madde 502: kodlamalı çiftte sunucudaki adıyla.
+                        OpenSafety.visibleName(request.draft.portableNames ? PortableEncoding.standardPath(path) : path)
+                    }.joined(separator: "\n"))
                 Button(settings.t(.syncLeftoversTrash), systemImage: "trash") { model.requestTrashSyncLeftovers() }
                     .controlSize(.small)
                     .accessibilityIdentifier("descarcator.sync.leftovers.trash")

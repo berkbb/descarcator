@@ -82,7 +82,10 @@ extension AppModel {
     }
 
     func searchSyncBackups(_ query: String, in backups: [SyncBackupBrowser.Backup]) async -> SyncBackupBrowser.Results {
-        await CancelFlag.run { isCancelled in SyncBackupBrowser.search(query, in: backups, isCancelled: isCancelled) }
+        let portable = syncBackupsRequest.flatMap { syncPair($0.pairID) }?.portableNames == true
+        return await CancelFlag.run { isCancelled in
+            SyncBackupBrowser.search(query, in: backups, portableNames: portable, isCancelled: isCancelled)
+        }
     }
 
     func syncBackupVersions(of path: String, in backups: [SyncBackupBrowser.Backup]) async -> [SyncBackupBrowser.Version] {
@@ -179,7 +182,8 @@ extension AppModel {
             return
         }
         appLog.info(.transfer, "Sync backups: a version was restored")
-        showToast(settings.t(.versionsRestored, OpenSafety.visibleName(target.lastPathComponent)), systemImage: "clock.arrow.circlepath",
+        let shown = syncDisplayPath(target.lastPathComponent, pairID: marks ? syncBackupsRequest?.pairID : nil)
+        showToast(settings.t(.versionsRestored, OpenSafety.visibleName(shown)), systemImage: "clock.arrow.circlepath",
                   reveal: target, putBack: replaced)
     }
 

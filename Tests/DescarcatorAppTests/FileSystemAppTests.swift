@@ -289,7 +289,8 @@ import Testing
 
     /// Madde 115 ve 390: gerçek rclone, `alias` sunucusu ve FAT32 ile exFAT disk görüntüleri. İndirmeyi Önizle… dosya
     /// sayısını, boyutu ve Atlanan Dosyalar'ın dışarıda bıraktığını söyler; uyarının İndir düğmesi klasörü indirir ve
-    /// içindeki adlar Windows'a uygun benzerleriyle yazılır (`q？dir/a：b＊c.txt`), dışlanan dosya inmez.
+    /// içindeki adlar Windows'a uygun benzerleriyle yazılır (`q？dir/a：b＊c.txt`), dışlanan dosya inmez. Madde 502: aynı
+    /// klasöre Sürdür ile birleştirme de benzer adları kullanır.
     @Test func aPreviewedServerFolderLandsWithLookAlikeNamesOnFatAndExfat() async throws {
         let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
@@ -321,10 +322,20 @@ import Testing
             #expect(alert.message.contains("._ok.txt"), "\(alert.message)")
             model.alert = nil
             alert.action?()
-            #expect(await waitUntil(model, timeout: 60) { model.transfers.filter { $0.status == .completed }.count == index + 1 })
+            #expect(await waitUntil(model, timeout: 60) { model.transfers.filter { $0.status == .completed }.count == 2 * index + 1 })
             let root = model.settings.downloadDirectory.appendingPathComponent("k-1", isDirectory: true)
             let names = (FileManager.default.subpaths(atPath: root.path) ?? []).filter { !($0 as NSString).lastPathComponent.hasPrefix("._") }
             #expect(Set(names) == ["ok.txt", "q？dir", "q？dir/a：b＊c.txt"], "\(fileSystem): \(names)")
+            // Madde 502: aynı klasör yeniden indirilip Sürdür ile birleştirilince yalnızca sunucudaki yeni dosya benzer adıyla
+            // gelir; önceki dosyalar düz adlarla ikinci kez yazılmaz.
+            let added = server.appendingPathComponent("k:1/q?dir/n:e\(index).txt")
+            try Data(count: 7).write(to: added)
+            model.download([folder])
+            model.resolveSameName(try #require(model.mainBrowser.sameNameRequest), choice: .resume)
+            #expect(await waitUntil(model, timeout: 60) { model.transfers.filter { $0.status == .completed }.count == 2 * index + 2 })
+            let merged = (FileManager.default.subpaths(atPath: root.path) ?? []).filter { !($0 as NSString).lastPathComponent.hasPrefix("._") }
+            #expect(Set(merged) == ["ok.txt", "q？dir", "q？dir/a：b＊c.txt", "q？dir/n：e\(index).txt"], "\(fileSystem): \(merged)")
+            try FileManager.default.removeItem(at: added)
             await disk.cleanUp()
             #expect(!(await AppTestDiskImage.attachedTestImages()).contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
         }

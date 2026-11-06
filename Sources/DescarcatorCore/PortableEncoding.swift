@@ -45,11 +45,81 @@ public enum PortableEncoding {
         return ":local,\(option)encoding='\(encoding)':" + path
     }
 
-    /// Sunucu klasörünün indirmesi (madde 390): disk FAT ya da exFAT, yol kodlamayla değişmez ve hedef klasör yok ya da boş
-    /// (önceki bir indirmenin düz adlarının yanına benzer adlar yazılmaz). Karar ilk başlatmada verilir ve kayıtta kalır.
-    /// - Parameter existingNames: Hedef klasördeki adlar (`DirectoryEntries.names`; klasör yoksa nil).
-    public static func usesForDownload(fileSystem: DestinationFileSystem, target: String, existingNames: [String]?) -> Bool {
-        fileSystem.restrictsNames && isInvariant(target) && (existingNames ?? []).isEmpty
+    /// Sunucu klasörünün indirmesi (madde 390): disk FAT ya da exFAT, yol kodlamayla değişmez ve hedef klasörün tam
+    /// taraması düz (Windows'un okuyamayacağı) bir ad bulmadı. Karar ilk başlatmada verilir ve kayıtta kalır.
+    ///
+    /// Madde 502, var olan klasöre birleştirme (Sürdür, `IgnoreExisting`; ölçüldü rclone v1.75.2, test görüntüleri 64 MB FAT32
+    /// ve exFAT, `alias`, 2026-11-06): önceki kodlanmış indirmeye kodlamayla birleştirme yalnızca yeni dosyayı aktarır (1/1);
+    /// bugünkü düz birleştirme aynı klasöre 3 dosyayı düz adlarla yeniden yazıyordu (`a:b*c.txt` `a：b＊c.txt`nin, `q?dir`
+    /// `q？dir`in yanında); düz bir indirmeye kodlamayla birleştirme ise alt klasörü (`q？dir/`) ikinci kez yazar. Bu yüzden
+    /// kodlama klasör yoksa, boşsa ya da yalnızca taşınabilir ve benzer adlar taşıyorsa açılır; düz bir ad varsa ya da tarama
+    /// sınıra vardıysa adlar düz kalır. Kodlamayla `IgnoreExisting` var olan hiçbir dosyanın üzerine yazmaz.
+    /// - Parameter scan: Hedef klasörün taraması (`scan(root:)`; klasör yoksa temiz ve tam).
+    public static func usesForDownload(fileSystem: DestinationFileSystem, target: String, scan: Scan) -> Bool {
+        fileSystem.restrictsNames && isInvariant(target) && scan.complete && scan.plain == nil
+    }
+
+    // MARK: Diskteki adın rclone'daki adı (madde 502)
+
+    /// Kodlamanın kendi benzerleri (Slash ve Ctl dışında): rclone'da ASCII karşılıklarına döner.
+    private static let decoded: [Character: Character] = [
+        "：": ":", "？": "?", "＊": "*", "＜": "<", "＞": ">", "｜": "|", "＂": "\"", "＼": "\\",
+    ]
+
+    /// Kodlamayla yazılmış diskteki adın rclone'daki (standart) adı: süzgeçler bu adla eşleşir, sunucuda da bu ad görünür.
+    ///
+    /// Ölçüldü (rclone v1.75.2 `lsjson`, `:local,encoding='<encoding>':`, 2026-11-06): `a：b.txt` → `a:b.txt`,
+    /// `x‛：y.txt` → `x：y.txt`, `a＊b？c＜d＞e｜f＂g＼h` → `a*b?c<d>e|f"g\h`, `trail␠` → `trail `, `trail‛␠` → `trail␠`,
+    /// `mid␠x` aynı, `dot．` → `dot.`, `dot‛．` → `dot．`, `．`, `‛．`, `／s`, `‛／s` ve `ctl␁` aynı (rclone'un kendi
+    /// standardı da kodlar), `q‛a.txt` → `q‛‛a.txt`, `end‛` → `end‛‛`, `‛‛：.txt` → `‛‛:.txt`, `del␡` → `del‛␡`. Diskteki
+    /// adla yazılan dışlama kuralı dosyayı dışlamaz, bu adla yazılan dışlar.
+    public static func standardName(_ name: String) -> String {
+        if ["．", "．．", "‛．", "‛．‛．"].contains(name) { return name }
+        var body = Array(name)
+        var suffix = ""
+        if let last = body.last, last == "␠" || last == "．" {
+            body.removeLast()
+            if body.last == "‛" {
+                body.removeLast()
+                suffix = String(last)
+            } else {
+                suffix = last == "␠" ? " " : "."
+            }
+        }
+        var out = ""
+        var index = 0
+        while index < body.count {
+            let character = body[index]
+            let next = index + 1 < body.count ? body[index + 1] : nil
+            if character == "‛", let next, next == "‛" || decoded[next] != nil {
+                // Tırnaklı benzer: kendisi kalır; tırnaklı tırnak rclone'un standardında yine tırnaklıdır.
+                out += next == "‛" ? "‛‛" : String(next)
+                index += 2
+                continue
+            }
+            if character == "‛", let next, next == "／" || isControlPicture(next) {
+                out += "‛" + String(next)
+                index += 2
+                continue
+            }
+            switch character {
+            case "‛": out += "‛‛"
+            case "␡": out += "‛␡"
+            default: out.append(decoded[character] ?? character)
+            }
+            index += 1
+        }
+        return out + suffix
+    }
+
+    /// Köke göre yolun her bileşeni `standardName` ile.
+    public static func standardPath(_ path: String) -> String {
+        path.split(separator: "/", omittingEmptySubsequences: false).map { standardName(String($0)) }.joined(separator: "/")
+    }
+
+    private static func isControlPicture(_ character: Character) -> Bool {
+        guard character.unicodeScalars.count == 1, let scalar = character.unicodeScalars.first else { return false }
+        return (0x2400...0x241F).contains(scalar.value)
     }
 
     /// Yerel klasörün adları (en çok `limit` öğe, `readdir`, bağlar izlenmez).

@@ -446,7 +446,10 @@ public struct SyncRun: Codable, Equatable, Sendable {
     /// (madde 370) yalnızca kendi tam yollarıyla dışlanır.
     /// - Parameter protectedRules: Yerel klasörün içindeki, kum havuzunun okumadığı yerler (madde 90–91).
     public func call(dryRun: Bool, exclusions: [String], protectedRules: [String] = []) -> (path: String, parameters: [String: JSONValue]) {
-        let extraRules = ["/" + FolderSync.backupFolderName + "/**"] + protectedRules + (leftoverPartials ?? []).map(RclonePartials.excludeRule)
+        // Madde 502: kodlamalı yerel tarafta süzgeç rclone'un adıyla eşleşir (`a：b.txt.….partial` için `/a:b.txt.….partial`;
+        // ölçüldü: diskteki adla yazılan kural dosyayı dışlamaz). Çöp Sepeti'ne taşıma diskteki adla yapılır.
+        let leftovers = (leftoverPartials ?? []).map { portableNames == true ? PortableEncoding.standardPath($0) : $0 }
+        let extraRules = ["/" + FolderSync.backupFolderName + "/**"] + protectedRules + leftovers.map(RclonePartials.excludeRule)
         var filter: JSONValue = TransferExclusions.filter(exclusions, extraRules: extraRules) ?? [:]
         // Madde 113: dahil kuralı sıralı bir `FilterRule` listesiyle (rclone v1.75.2'de ölçüldü): önce dışlamalar, sonra
         // bisync'in denetim dosyası ve dahil desenleri, en sonda "- *". "- *" her derinlikteki dosyaları dışlar ama klasörleri

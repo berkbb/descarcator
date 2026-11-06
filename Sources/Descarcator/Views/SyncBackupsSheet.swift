@@ -34,6 +34,12 @@ struct SyncBackupsSheet: View {
     private var current: SyncBackupsRequest { model.syncBackupsRequest ?? request }
     private var shownBackups: [SyncBackupBrowser.Backup]? { current.preview?.backups ?? backups }
 
+    /// Madde 502: FAT/exFAT'te benzer adlarla eşitlenen çiftin yolları sunucudaki adlarıyla gösterilir (`a：b.txt` →
+    /// `a:b.txt`); geri yükleme, Quick Look ve sürümler diskteki yolla çalışır.
+    private func shown(_ path: String) -> String {
+        OpenSafety.visibleName(model.syncDisplayPath(path, pairID: request.pairID))
+    }
+
     private var selected: SyncBackupBrowser.Backup? {
         guard let backups = shownBackups else { return nil }
         return backups.first { $0.name == current.selectedBackup } ?? backups.first
@@ -222,7 +228,7 @@ struct SyncBackupsSheet: View {
                     model.syncBackupsRequest?.versionsPath = nil
                 }
                 .accessibilityIdentifier("descarcator.syncBackups.back")
-                Text(settings.t(.syncBackupsVersionsTitle, OpenSafety.visibleName((path as NSString).lastPathComponent)))
+                Text(settings.t(.syncBackupsVersionsTitle, shown((path as NSString).lastPathComponent)))
                     .font(.callout.weight(.semibold))
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -315,7 +321,7 @@ struct SyncBackupsSheet: View {
                 ForEach(changes) { change in
                     HStack(spacing: 6) {
                         Image(systemName: symbol).foregroundStyle(tint).accessibilityHidden(true)
-                        Text(OpenSafety.visibleName(change.relativePath)).lineLimit(1).truncationMode(.middle)
+                        Text(shown(change.relativePath)).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 6)
                         Text([settings.bytes(change.size), settings.date(change.modified)].joined(separator: " · "))
                             .font(.caption)
@@ -337,7 +343,7 @@ struct SyncBackupsSheet: View {
         HStack(spacing: 6) {
             Button(action: open) {
                 HStack(spacing: 6) {
-                    Label(OpenSafety.visibleName(path), systemImage: "doc")
+                    Label(shown(path), systemImage: "doc")
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 6)
