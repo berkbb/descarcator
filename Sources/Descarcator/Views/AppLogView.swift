@@ -90,6 +90,9 @@ struct AppLogView: View {
             }
         }
         .navigationSubtitle(settings.t(.appLogMessageCount, visible.count))
+        // Kök kimlik bir kapsayıcı öğededir: öğe olmayan bir yığına konunca SwiftUI onu her alt denetime yayıyor ve düğmelerin
+        // kendi kimliklerini (`descarcator.appLog.copy`…) gölgeliyordu (madde 144).
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("descarcator.appLog")
     }
 

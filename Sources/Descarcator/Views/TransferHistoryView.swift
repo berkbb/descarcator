@@ -119,6 +119,8 @@ struct TransferHistoryView: View {
             .padding(10)
         }
         .navigationSubtitle(settings.t(.transferHistoryEntryCount, visible.count, entries.count))
+        // Kapsayıcı öğede: alt denetimler kendi kimliklerini (`descarcator.history.clear`…) taşır (madde 144).
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("descarcator.history")
         .onChange(of: selection, initial: true) {
             notice = nil

@@ -260,8 +260,10 @@ struct TransferListView: View {
                     } : nil)
                 }
                 .listStyle(.inset(alternatesRowBackgrounds: true))
-                .safeAreaInset(edge: .top, spacing: 0) { TransferListHeader(model: model, settings: settings) }
+                // Kimlik listenin kendisinde, şeridi eklemeden önce: şeritle birlikte sarılınca şeridin düğmelerine de
+                // yayılıyor ve onların kendi kimliklerini (`descarcator.transfers.sort`…) gölgeliyordu (madde 144).
                 .accessibilityIdentifier("descarcator.transfers")
+                .safeAreaInset(edge: .top, spacing: 0) { TransferListHeader(model: model, settings: settings) }
                 // Satırların menüsü satırın kendisindedir; boş alanın menüsü (seçim boş) listeyi temizler.
                 .contextMenu(forSelectionType: TransferID.self) { ids in
                     if ids.isEmpty {

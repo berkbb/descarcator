@@ -129,6 +129,8 @@ struct MessageLogContent: View {
                     .padding(.vertical, 6)
             }
         }
+        // Kapsayıcı öğede: alt denetimler kendi kimliklerini (`descarcator.log.copy`…) taşır (madde 144).
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("descarcator.log")
         .task {
             reload()

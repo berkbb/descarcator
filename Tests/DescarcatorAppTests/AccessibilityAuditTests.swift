@@ -73,9 +73,17 @@ import Testing
         NSAccessibility.Role.textArea.rawValue, NSAccessibility.Role.slider.rawValue, NSAccessibility.Role.comboBox.rawValue,
         NSAccessibility.Role.incrementor.rawValue, "AXSecureTextField", "AXLink", "AXDisclosureTriangle", "AXStepper",
     ]
-    /// Pencere köküne konan ve içindeki düğmelerin kendi kimliklerini gölgeleyen kimlikler (takip maddesi 144): bunlar bilinen
-    /// bir SwiftUI sınırlamasıdır, yeni bir çakışma değil.
-    static let containerShadowedIdentifiers: Set<String> = ["descarcator.appLog", "descarcator.log", "descarcator.history", "descarcator.transfers"]
+    /// Kendi kimliğiyle bulunması gereken basılabilir denetimler (madde 144): öğe olmayan bir pencere köküne konan kimlik
+    /// (`descarcator.appLog`, `.log`, `.history`, `.transfers`) SwiftUI'de her alt denetime yayılıyor ve bu düğmelerin
+    /// kimliklerini gölgeliyordu; sürücü ve VoiceOver kullanıcısı onlara belgelenen kimlikleriyle ulaşamıyordu.
+    static let requiredIdentifiers: [String: [String]] = [
+        "main-transfers": ["descarcator.transfers.sort", "descarcator.transfers.compact"],
+        "message-log": ["descarcator.log.copy", "descarcator.log.showInFinder"],
+        "app-log": ["descarcator.appLog.copy", "descarcator.appLog.clear", "descarcator.appLog.showInFinder",
+                    "descarcator.appLog.openInConsole"],
+        "transfer-history": ["descarcator.history.showInFinder", "descarcator.history.putBack", "descarcator.history.remove",
+                             "descarcator.history.clear", "descarcator.history.keep"],
+    ]
 
     /// Kimliğiyle basılan denetimler (sürücünün AXPress ettiği): aynı kimlik iki ayrı düğmede olmamalı.
     static let pressableRoles: Set<String> = [
@@ -175,21 +183,24 @@ import Testing
             problems.append("\(screen) (\(language)): \(audit.controls.count) controls, expected at least \(minimum)")
         }
         for control in audit.controls where control.name.trimmingCharacters(in: .whitespaces).isEmpty {
-            // SwiftUI açılır Menu düğmesinin adını bu ekran dışı anlık görüntü doldurmuyor (kaynakta etiketli ve kimlikli;
-            // gerçek VoiceOver'da okunur, takip maddesi 143). Kimliği varsa (sürücü ona ulaşır) boşluk sayılmaz.
+            // SwiftUI açılır Menu düğmesinin adını bu ekran dışı anlık görüntü her zaman doldurmuyor (takip maddesi 143).
+            // Ölçüldü (2026-11-06): yalnızca başlıklı `Menu(başlık)` adlı geliyor; `.accessibilityLabel` ya da `Text` etiketi
+            // eklenince ad boşalıyor, `label:` kapanışlı biçimde ad simgeden geliyor. Kimliği varsa (sürücü ona ulaşır)
+            // boşluk sayılmaz.
             if control.role == NSAccessibility.Role.menuButton.rawValue, !control.identifier.isEmpty { continue }
             problems.append("\(screen) (\(language)): unnamed \(control.role) id=\(control.identifier.debugDescription) \(Int(control.width))x\(Int(control.height)) (\(control.typeName))")
         }
         // Çakışma yalnızca aynı kimliği taşıyan, ADLARI farklı iki basılabilir denetim için (gerçek geliştirici hatası): bir
-        // liste ya da tablo kimliğinin AppKit vekilleri aynı adı (ya da boşu) taşır, çakışma sayılmaz.
-        //
-        // Bir pencerenin köküne konan kimlik (ör. `descarcator.appLog`) o pencerenin araç çubuğu düğmelerinin kendi
-        // kimliklerini (`…copy`, `…clear`) erişilebilirlik ağacında gölgeliyor: düğmeler kök kimliğiyle görünüyor, bu yüzden
-        // sürücü onları kendi kimlikleriyle bulamaz (takip maddesi 144, 4 görünümü ve sürücüyü ilgilendirdiği için ayrı tutuldu).
+        // liste ya da tablo kimliğinin AppKit vekilleri aynı adı (ya da boşu) taşır, çakışma sayılmaz. Bir kapsayıcının
+        // kimliği düğmelerine yayılırsa (madde 144) düğmeler kök kimliğiyle ve farklı adlarla görünür, burada yakalanır.
         for (identifier, controls) in Dictionary(grouping: audit.identified, by: \.identifier).sorted(by: { $0.key < $1.key }) {
             let names = Set(controls.map(\.name).filter { !$0.isEmpty })
-            guard names.count > 1, !containerShadowedIdentifiers.contains(identifier) else { continue }
+            guard names.count > 1 else { continue }
             problems.append("\(screen) (\(language)): identifier \(identifier) is on controls named \(names.sorted())")
+        }
+        let found = Set(audit.identified.map(\.identifier))
+        for identifier in requiredIdentifiers[screen] ?? [] where !found.contains(identifier) {
+            problems.append("\(screen) (\(language)): no control carries its identifier \(identifier)")
         }
         return problems
     }
