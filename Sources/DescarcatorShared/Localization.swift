@@ -488,4 +488,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case pauseLaterSchedule, pauseLaterNote, scheduledPauseAllNotice, scheduledPauseSelectedNotice
     case notifyScheduledPauseTitle, notifyScheduledPauseBody, menuItemSpeedLimit, itemLimitTitle, itemLimitToggle
     case itemLimitApply, itemLimitServerNote, detailSpeedLimit, itemLimitNone
+    // Zaman çizelgesi, açılışta sürdürme ve yeniden doğrulama (madde 107–109)
+    case detailTimeline, timelineAdded, timelineStarted, timelinePaused, timelineInterrupted, timelineWaitingForDisk
+    case timelineCompleted, timelineFailed, timelineStopped, timelineVerified, timelineVerificationDamaged
+    case timelineVerificationFailed, timelineRestarted, timelineResumedAtLaunch, settingsResumeInterrupted
+    case settingsResumeInterruptedNote, toastResumedAtLaunch, menuVerifyAgain, toastVerifyAgainWaits
 }
