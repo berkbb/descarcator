@@ -99,11 +99,12 @@ public enum LKey: String, CaseIterable, Sendable {
     // Aktarım durumu
     case statusQueued, statusFetchingMetadata, statusChecking, statusDownloading, statusUploading, statusSeeding
     case statusPaused, statusCompleted, statusFailed, statusStopped, statusWaitingForDisk, diskWaitMissing
-    case diskWaitSpace, diskWaitSpaceUnknown, diskWaitHelp, progressOf, progressRemaining, progressPeers
-    case progressRatio, noteInterrupted, noteMissingInEngine, noteRestartsCurrentFile, noteWaitingForFolderAccess
-    case noteQueuedToSeed, noteStalled, notePausedWhileWaitingForDisk, noteNoSpaceDespiteFreeSpace, noteBlockedByMacOS
-    case blockedByMacOSHelp, noteFolderNotCreated, openPrivacySettings, noteChecksumMismatch, noteTooLargeForFat
-    case noteDataInTrash, noteDataPartlyInTrash
+    case diskWaitSpace, diskWaitSpaceUnknown, diskWaitHelp, diskWaitSpaceGrowth, diskWaitSpaceRefusedHelp, progressOf
+    case progressRemaining, progressPeers, progressRatio, noteInterrupted, noteMissingInEngine
+    case noteRestartsCurrentFile, noteWaitingForFolderAccess, noteQueuedToSeed, noteStalled
+    case notePausedWhileWaitingForDisk, noteNoSpaceDespiteFreeSpace, noteBlockedByMacOS, blockedByMacOSHelp
+    case noteFolderNotCreated, openPrivacySettings, noteChecksumMismatch, noteTooLargeForFat, noteDataInTrash
+    case noteDataPartlyInTrash
     // Ayrıntılar
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
@@ -407,7 +408,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case adviceBatteryCritical, adviceLowPowerMode, adviceDisplaySleep, adviceLid, batteryHoldNotice
     case notifyBatteryPausedTitle, notifyBatteryPausedBody, notifyBatteryResumedTitle, notifyBatteryResumedBody
     // Hızlı Bakış ve listeden sürükleme
-    case menuQuickLook, toastItemMissing, toastItemsMissing
+    case menuQuickLook, toastItemMissing, toastItemsMissing, toastItemDiskNotConnected, toastItemsDiskNotConnected
     // Bildirim düğmeleri
     case notifyActionOpen, notifyActionShowInFinder, notifyActionRetry, toastNoticeGone, toastNoticeNotFinished
     case toastNoticeNotFailed, toastNoticeCannotRetry
@@ -454,7 +455,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case permissionAffectsSound, permissionAffectsVolumes, permissionAffectsDock, permissionNotificationsAllow
     case permissionNotificationsMoveApp, permissionOpenSettings, permissionLater, settingsPermissionsSection
     case settingsPermissionNotifications, permissionStatusAllowed, permissionStatusNotAllowed
-    case permissionStatusNotAsked, settingsPermissionsNote
+    case permissionStatusNotAsked, permissionBadgesOffTitle, permissionDockHiddenByBadges, settingsPermissionsNote
     // Ayarları taşıma ve tanılama raporu (madde 84, 118)
     case settingsTransferTitle, settingsTransferNote, settingsExportButton, settingsImportEllipsis
     case settingsExportFileName, settingsExportFailed, settingsExportDone, settingsImportFailed

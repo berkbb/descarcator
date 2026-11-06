@@ -107,6 +107,8 @@
 "diskWaitSpace" = "Boş alan bekleniyor (gereken %1$@, boş %2$@)";
 "diskWaitSpaceUnknown" = "“%1$@” diskinde boş alan bekleniyor (boş %2$@)";
 "diskWaitHelp" = "Disk takılınca ya da yeterli yer açılınca aktarım kendiliğinden sürer.";
+"diskWaitSpaceGrowth" = "Boş alan bekleniyor (%1$@ daha gerekiyor, boş %2$@)";
+"diskWaitSpaceRefusedHelp" = "Disk boş %1$@ bildirirken yazmayı reddetti (bir kota ya da birimin bir sınırı mı?). Aktarım, boş alan %2$@ olunca kendiliğinden sürer.";
 "progressOf" = "%1$@ / %2$@";
 "progressRemaining" = "%@ kaldı";
 "progressPeers" = "Eş: %ld";
@@ -1378,6 +1380,8 @@
 "menuQuickLook" = "Hızlı Bakış";
 "toastItemMissing" = "“%@” bulunamadı: taşınmış ya da silinmiş";
 "toastItemsMissing" = "Taşınmış ya da silinmiş öğe: %ld";
+"toastItemDiskNotConnected" = "“%1$@”, “%2$@” diskinde ve disk takılı değil";
+"toastItemsDiskNotConnected" = "%1$ld öğe “%2$@” diskinde ve disk takılı değil";
 "notifyActionOpen" = "Aç";
 "notifyActionShowInFinder" = "Finder'da Göster";
 "notifyActionRetry" = "Yeniden Dene";
@@ -1540,6 +1544,8 @@
 "permissionStatusAllowed" = "İzin verildi";
 "permissionStatusNotAllowed" = "İzin verilmedi";
 "permissionStatusNotAsked" = "Henüz sorulmadı";
+"permissionBadgesOffTitle" = "Descarcator için rozetler kapalı";
+"permissionDockHiddenByBadges" = "Rozetler kapalıyken Dock simgesindeki ilerleme gösterilmez: Sistem Ayarları › Bildirimler'de Descarcator için rozetleri açın.";
 "settingsPermissionsNote" = "macOS bildirim iznini ilk bildirimde sorar. Masaüstü, Belgeler ya da İndirilenler klasörüne, harici ya da ağ diskine ilk kez yazılırken de kendisi sorar.";
 "settingsTransferTitle" = "Ayar dosyası";
 "settingsTransferNote" = "Etiketler, indirme klasörü kuralları, hız takvimi, ağ ve kuyruk ayarları. Parolalar, sunucu bağlantıları, kum havuzu ve bu Mac'e özgü seçimler yazılmaz.";

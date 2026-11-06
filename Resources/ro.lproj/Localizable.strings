@@ -107,6 +107,8 @@
 "diskWaitSpace" = "Se așteaptă spațiu liber (necesar %1$@, liber %2$@)";
 "diskWaitSpaceUnknown" = "Se așteaptă spațiu liber pe „%1$@” (liber %2$@)";
 "diskWaitHelp" = "Transferul continuă singur când discul revine sau există suficient spațiu liber.";
+"diskWaitSpaceGrowth" = "Se așteaptă spațiu liber (încă %1$@ necesar, liber %2$@)";
+"diskWaitSpaceRefusedHelp" = "Discul a raportat %1$@ liber, dar a refuzat scrierea (o cotă sau o limită a volumului?). Transferul continuă singur când spațiul liber ajunge la %2$@.";
 "progressOf" = "%1$@ / %2$@";
 "progressRemaining" = "încă %@";
 "progressPeers" = "Parteneri: %ld";
@@ -1378,6 +1380,8 @@
 "menuQuickLook" = "Privire rapidă";
 "toastItemMissing" = "„%@” nu a fost găsit: a fost mutat sau șters";
 "toastItemsMissing" = "Elemente mutate sau șterse: %ld";
+"toastItemDiskNotConnected" = "„%1$@” se află pe discul „%2$@”, care nu este conectat";
+"toastItemsDiskNotConnected" = "%1$ld elemente se află pe discul „%2$@”, care nu este conectat";
 "notifyActionOpen" = "Deschide";
 "notifyActionShowInFinder" = "Afișează în Finder";
 "notifyActionRetry" = "Reîncearcă";
@@ -1540,6 +1544,8 @@
 "permissionStatusAllowed" = "Permise";
 "permissionStatusNotAllowed" = "Nepermise";
 "permissionStatusNotAsked" = "Nu s-a cerut încă";
+"permissionBadgesOffTitle" = "Insignele sunt dezactivate pentru Descarcator";
+"permissionDockHiddenByBadges" = "Progresul de pe pictograma din Dock este ascuns cât timp insignele sunt dezactivate: activați insignele pentru Descarcator în Configurări sistem › Notificări.";
 "settingsPermissionsNote" = "macOS cere permisiunea pentru notificări la prima notificare și întreabă singur prima dată când Descarcator scrie în dosarul Birou, Documente sau Descărcări ori pe un disc extern sau de rețea.";
 "settingsTransferTitle" = "Fișier de configurări";
 "settingsTransferNote" = "Etichete, reguli pentru dosarele de descărcare, programul de viteză, configurările de rețea și de coadă. Parolele, conexiunile la servere, sandboxul și alegerile specifice acestui Mac sunt omise.";

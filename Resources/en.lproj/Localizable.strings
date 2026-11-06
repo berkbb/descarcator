@@ -107,6 +107,8 @@
 "diskWaitSpace" = "Waiting for free space (needs %1$@, %2$@ free)";
 "diskWaitSpaceUnknown" = "Waiting for free space on “%1$@” (%2$@ free)";
 "diskWaitHelp" = "The transfer continues by itself when the disk is back or there is enough free space.";
+"diskWaitSpaceGrowth" = "Waiting for free space (needs %1$@ more, %2$@ free)";
+"diskWaitSpaceRefusedHelp" = "The disk reported %1$@ free but refused to write (a quota or a limit of the volume?). The transfer continues by itself when free space reaches %2$@.";
 "progressOf" = "%1$@ / %2$@";
 "progressRemaining" = "%@ left";
 "progressPeers" = "Peers: %ld";
@@ -1378,6 +1380,8 @@
 "menuQuickLook" = "Quick Look";
 "toastItemMissing" = "“%@” was not found: it was moved or deleted";
 "toastItemsMissing" = "Items moved or deleted: %ld";
+"toastItemDiskNotConnected" = "“%1$@” is on the disk “%2$@”, which is not connected";
+"toastItemsDiskNotConnected" = "%1$ld items are on the disk “%2$@”, which is not connected";
 "notifyActionOpen" = "Open";
 "notifyActionShowInFinder" = "Show in Finder";
 "notifyActionRetry" = "Retry";
@@ -1540,6 +1544,8 @@
 "permissionStatusAllowed" = "Allowed";
 "permissionStatusNotAllowed" = "Not allowed";
 "permissionStatusNotAsked" = "Not asked yet";
+"permissionBadgesOffTitle" = "Badges are off for Descarcator";
+"permissionDockHiddenByBadges" = "Progress on the Dock icon is hidden while badges are off: turn on badges for Descarcator in System Settings › Notifications.";
 "settingsPermissionsNote" = "macOS asks about notifications with the first notification, and asks on its own the first time Descarcator writes into the Desktop, Documents or Downloads folder or onto an external or network disk.";
 "settingsTransferTitle" = "Settings file";
 "settingsTransferNote" = "Labels, download folder rules, the speed schedule, network and queue settings. Passwords, server connections, sandbox and Mac-specific choices are left out.";

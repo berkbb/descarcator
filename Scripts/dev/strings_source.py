@@ -122,6 +122,8 @@ GROUPS = [
 ("diskWaitSpace", "Boş alan bekleniyor (gereken %1$@, boş %2$@)", "Waiting for free space (needs %1$@, %2$@ free)", "Se așteaptă spațiu liber (necesar %1$@, liber %2$@)"),
 ("diskWaitSpaceUnknown", "“%1$@” diskinde boş alan bekleniyor (boş %2$@)", "Waiting for free space on “%1$@” (%2$@ free)", "Se așteaptă spațiu liber pe „%1$@” (liber %2$@)"),
 ("diskWaitHelp", "Disk takılınca ya da yeterli yer açılınca aktarım kendiliğinden sürer.", "The transfer continues by itself when the disk is back or there is enough free space.", "Transferul continuă singur când discul revine sau există suficient spațiu liber."),
+("diskWaitSpaceGrowth", "Boş alan bekleniyor (%1$@ daha gerekiyor, boş %2$@)", "Waiting for free space (needs %1$@ more, %2$@ free)", "Se așteaptă spațiu liber (încă %1$@ necesar, liber %2$@)"),
+("diskWaitSpaceRefusedHelp", "Disk boş %1$@ bildirirken yazmayı reddetti (bir kota ya da birimin bir sınırı mı?). Aktarım, boş alan %2$@ olunca kendiliğinden sürer.", "The disk reported %1$@ free but refused to write (a quota or a limit of the volume?). The transfer continues by itself when free space reaches %2$@.", "Discul a raportat %1$@ liber, dar a refuzat scrierea (o cotă sau o limită a volumului?). Transferul continuă singur când spațiul liber ajunge la %2$@."),
 ("progressOf", "%1$@ / %2$@", "%1$@ / %2$@", "%1$@ / %2$@"),
 ("progressRemaining", "%@ kaldı", "%@ left", "încă %@"),
 ("progressPeers", "Eş: %ld", "Peers: %ld", "Parteneri: %ld"),
@@ -1469,6 +1471,8 @@ GROUPS = [
 ("menuQuickLook", "Hızlı Bakış", "Quick Look", "Privire rapidă"),
 ("toastItemMissing", "“%@” bulunamadı: taşınmış ya da silinmiş", "“%@” was not found: it was moved or deleted", "„%@” nu a fost găsit: a fost mutat sau șters"),
 ("toastItemsMissing", "Taşınmış ya da silinmiş öğe: %ld", "Items moved or deleted: %ld", "Elemente mutate sau șterse: %ld"),
+("toastItemDiskNotConnected", "“%1$@”, “%2$@” diskinde ve disk takılı değil", "“%1$@” is on the disk “%2$@”, which is not connected", "„%1$@” se află pe discul „%2$@”, care nu este conectat"),
+("toastItemsDiskNotConnected", "%1$ld öğe “%2$@” diskinde ve disk takılı değil", "%1$ld items are on the disk “%2$@”, which is not connected", "%1$ld elemente se află pe discul „%2$@”, care nu este conectat"),
 ]),
 ("Bildirim düğmeleri", [
 ("notifyActionOpen", "Aç", "Open", "Deschide"),
@@ -1645,6 +1649,8 @@ GROUPS = [
 ("permissionStatusAllowed", "İzin verildi", "Allowed", "Permise"),
 ("permissionStatusNotAllowed", "İzin verilmedi", "Not allowed", "Nepermise"),
 ("permissionStatusNotAsked", "Henüz sorulmadı", "Not asked yet", "Nu s-a cerut încă"),
+("permissionBadgesOffTitle", "Descarcator için rozetler kapalı", "Badges are off for Descarcator", "Insignele sunt dezactivate pentru Descarcator"),
+("permissionDockHiddenByBadges", "Rozetler kapalıyken Dock simgesindeki ilerleme gösterilmez: Sistem Ayarları › Bildirimler'de Descarcator için rozetleri açın.", "Progress on the Dock icon is hidden while badges are off: turn on badges for Descarcator in System Settings › Notifications.", "Progresul de pe pictograma din Dock este ascuns cât timp insignele sunt dezactivate: activați insignele pentru Descarcator în Configurări sistem › Notificări."),
 ("settingsPermissionsNote", "macOS bildirim iznini ilk bildirimde sorar. Masaüstü, Belgeler ya da İndirilenler klasörüne, harici ya da ağ diskine ilk kez yazılırken de kendisi sorar.", "macOS asks about notifications with the first notification, and asks on its own the first time Descarcator writes into the Desktop, Documents or Downloads folder or onto an external or network disk.", "macOS cere permisiunea pentru notificări la prima notificare și întreabă singur prima dată când Descarcator scrie în dosarul Birou, Documente sau Descărcări ori pe un disc extern sau de rețea."),
 ]),
 ("Ayarları taşıma ve tanılama raporu (madde 84, 118)", [
