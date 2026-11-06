@@ -52,6 +52,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ### Flaky tests (follow-up found while building item 68, 2026-10-28)
 
+507. ⬜ **[Low] Two load flakes in the 2026-11-06 full run:** `checksumMatchMismatchRetryAndAnotherFolderThroughTheModel` (Download Elsewhere got "GID … is not found" on `unpause`: the download was added paused to aria2, and aria2 was then restarted for the new folder's sandbox; under load the 5 s `saveSession` before the stop probably timed out, so the new aria2 did not know the GID) and `keepBothSkipAndCancelLeaveTheSameNamedFileUntouched` (the torrent did not reach seeding within 60 s). Both passed alone. If the first repeats, save the session (or re-add from the record) before the sandbox restart in `downloadElsewhere` instead of loosening the test.
 
 ### Failed downloads in aria2's session (follow-up found while building item 75, 2026-10-31)
 
