@@ -207,10 +207,20 @@ private struct InfoTab: View {
                 TimelineSection(added: transfer.addedAt, events: events, settings: settings)
             }
 
-            HStack {
-                Button(settings.t(.menuReveal), systemImage: "folder") { model.reveal(transfer.id) }
-                if transfer.source != nil {
-                    Button(settings.t(.menuCopySource), systemImage: "doc.on.clipboard") { model.copySource(transfer.id) }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Button(settings.t(.menuReveal), systemImage: "folder") { model.reveal(transfer.id) }
+                    if transfer.source != nil {
+                        Button(settings.t(.menuCopySource), systemImage: "doc.on.clipboard") { model.copySource(transfer.id) }
+                    }
+                }
+                // Madde 500: biten sunucu indirmesi sunucuyla yeniden karşılaştırılır (sağ tık menüsündeki gibi; madde 109).
+                // Kendi satırında: en dar denetçide (270 nk) üç düğme yan yana sığmaz.
+                if transfer.engine == .rclone, transfer.direction == .download, transfer.status == .completed,
+                   model.records[transfer.id]?.rclone?.sync == nil {
+                    Button(settings.t(.menuVerifyAgain), systemImage: "checkmark.shield") { model.verifyAgain(transfer.id) }
+                        .disabled(!model.canVerifyAgain(transfer))
+                        .accessibilityIdentifier("descarcator.detail.verifyAgain")
                 }
             }
             .buttonStyle(.glass)

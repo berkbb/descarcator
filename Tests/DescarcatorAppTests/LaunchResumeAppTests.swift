@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Descarcator
 @testable import DescarcatorCore
@@ -67,6 +69,55 @@ extension AppModelTests {
             model.verifyAgain(id)
             #expect(model.shownToasts.last == model.missingItemsMessage(["veri.bin"], disks: [nil]))
             #expect(model.verificationTasks.isEmpty && model.records[id]?.verification == .damagedFiles(1))
+        }
+    }
+}
+
+/// Madde 500: biten bir sunucu indirmesinin Ayrıntılar'ında "Sunucuyla Yeniden Doğrula" düğmesi sunulur ve uzun bir adla
+/// en dar denetçiye (270 nk) her dilde sığar. Her dil tek alt süreçte.
+@Suite struct VerifyAgainDetailLayoutTests {
+    @Test(arguments: ["tr", "en", "ro"])
+    func verifyAgainButtonFitsTheNarrowestDetails(language: String) async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
+            ChildWatchdog.arm(60)
+            let code = await MainActor.run { WindowLayoutHarness.runVerifyAgainDetail(language: language) }
+            LayoutChild.finish(code)
+        }
+        LayoutChild.report(result)
+    }
+}
+
+extension WindowLayoutHarness {
+    /// - Returns: 0 başarı; 41 düğme sunulmadı; 42 içerik en dar denetçiden geniş.
+    static func runVerifyAgainDetail(language: String) -> Int32 {
+        withLogModel(language: language) { model, settings in
+            let name = "Un nume foarte lung pentru o arhivă descărcată de pe un server (copie de rezervă, octombrie 2026).tar.zst"
+            let folder = "/Users/someone/Downloads/A long folder name for server downloads"
+            let id = TransferID(engine: .rclone, native: "verify-again")
+            model.records[id] = TransferRecord(id: id, name: name, status: .completed, source: "server:backups/" + name,
+                                               directory: folder, localPath: folder + "/" + name, totalBytes: 4_200_000_000,
+                                               completedBytes: 4_200_000_000,
+                                               rclone: RcloneSpec(srcFs: "server:backups", srcRemote: name, dstFs: folder,
+                                                                  dstRemote: name, isDirectory: false))
+            let transfer = Transfer(id: id, name: name, status: .completed, totalBytes: 4_200_000_000, completedBytes: 4_200_000_000,
+                                    directory: URL(fileURLWithPath: folder), localPath: URL(fileURLWithPath: folder + "/" + name),
+                                    source: "server:backups/" + name, addedAt: Date(timeIntervalSince1970: 1_792_800_000),
+                                    finishedAt: Date(timeIntervalSince1970: 1_792_803_600), verification: .checksumMatched("md5"))
+            model.injectForPreview([transfer])
+            guard model.canVerifyAgain(transfer) else {
+                FileHandle.standardError.write(Data("verify again not offered\n".utf8))
+                return 41
+            }
+            let width = MainWindowLayout.inspector.min
+            let host = NSHostingController(rootView: TransferDetailContent(transfer: transfer).environment(model).environment(settings))
+            let size = host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
+            guard size.width <= width + 0.5 else {
+                FileHandle.standardError.write(Data("\(language) details need \(size.width) > \(width)\n".utf8))
+                return 42
+            }
+            return 0
         }
     }
 }
