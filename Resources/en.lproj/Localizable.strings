@@ -1051,6 +1051,7 @@
 "syncShowBackups" = "Show Local Backups";
 "syncTrashBackups" = "Move Local Backups to Trash…";
 "syncUndoLastRun" = "Undo Last Run…";
+"syncUndoServerRun" = "Undo Last Run on the Server…";
 "syncRemove" = "Remove Sync…";
 "syncRunNameUpload" = "%@ → %@";
 "syncRunNameDownload" = "%@ ← %@";
@@ -1130,6 +1131,14 @@
 "syncUndoPutBackButton" = "Put Back";
 "syncUndoPutBackDone" = "Files put back from the backup: %ld";
 "syncUndoPutBackFailed" = "Files that could not be put back: %ld";
+"syncUndoServerTitle" = "Undo the last run on the server?";
+"syncUndoServerMessageUpload" = "%1$ld files the last run uploaded move into %2$@ on the server, then the previous versions of %3$ld files it replaced or removed move back from %4$@ to their places. Nothing on the server is deleted; a file that changed after the run, or whose place is taken, stays where it is. This Mac is not touched: the next upload sends the Mac's versions again.";
+"syncUndoServerMessageTwoWay" = "The previous versions of %1$ld files the last run replaced or removed on the server move back from %2$@ to their places; the versions there now move into %3$@ first. Nothing on the server is deleted; a file whose place cannot be cleared stays where it is. Files the run newly added to the server are not recorded and stay. The next two-way sync carries the restored versions to this Mac.";
+"syncUndoServerButton" = "Move on Server";
+"syncUndoServerNothing" = "Nothing the last run did on the server is left to undo";
+"syncUndoServerUnreadable" = "The run's backup folder on the server could not be read; nothing was moved on the server.";
+"syncUndoServerDone" = "Undone on the server: %1$ld files set aside, %2$ld put back, %3$ld left in place";
+"syncUndoServerFailed" = "Files that could not be moved on the server: %ld; they stay where they are";
 "syncSummaryFormat" = "Copied: %ld · Backed up: %ld · Conflicts: %ld";
 "syncServerBackupsNotCounted" = "server backups not counted";
 "syncSymlinks" = "Symbolic links";

@@ -325,22 +325,24 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsSymlinksNote, symlinkSkip, symlinkLinks, symlinkFollow, skippedSymlinks, symlinkLoopError
     // Klasör eşitleme
     case sidebarSync, syncNew, syncNow, syncCompare, syncEdit, syncDuplicate, syncShowLocal, syncShowBackups
-    case syncTrashBackups, syncUndoLastRun, syncRemove, syncRunNameUpload, syncRunNameDownload, syncRunNameTwoWay
-    case syncStatusNeedsCompare, syncStatusRunning, syncStatusLast, syncStatusFailed, syncStatusNever, syncSubtitle
-    case syncLocalFolder, syncNoLocalFolder, syncRemoteFolder, syncConnection, syncMode, syncModeUpload
-    case syncModeDownload, syncModeTwoWay, syncModeUploadNote, syncModeDownloadNote, syncModeTwoWayNote, syncWebNote
-    case syncInterval, syncIntervalManual, syncIntervalMinutes, syncIntervalHours, syncIntervalDay
-    case syncRunOnDiskConnect, syncRunOnDiskConnectHelp, syncICloudLeftOut, syncICloudAskAgain, syncMaxDelete
-    case syncCompareHint, syncBaselineNote, syncComparing, syncPlanEmpty, syncPlanCopyToRemote, syncPlanCopyToLocal
-    case syncPlanReplaceRemote, syncPlanReplaceLocal, syncPlanRemoveRemote, syncPlanRemoveLocal, syncPlanConflict
-    case syncPlanTruncated, syncSave, syncStartBaseline, syncErrorNoLocal, syncErrorFolderNotAllowed
+    case syncTrashBackups, syncUndoLastRun, syncUndoServerRun, syncRemove, syncRunNameUpload, syncRunNameDownload
+    case syncRunNameTwoWay, syncStatusNeedsCompare, syncStatusRunning, syncStatusLast, syncStatusFailed
+    case syncStatusNever, syncSubtitle, syncLocalFolder, syncNoLocalFolder, syncRemoteFolder, syncConnection, syncMode
+    case syncModeUpload, syncModeDownload, syncModeTwoWay, syncModeUploadNote, syncModeDownloadNote
+    case syncModeTwoWayNote, syncWebNote, syncInterval, syncIntervalManual, syncIntervalMinutes, syncIntervalHours
+    case syncIntervalDay, syncRunOnDiskConnect, syncRunOnDiskConnectHelp, syncICloudLeftOut, syncICloudAskAgain
+    case syncMaxDelete, syncCompareHint, syncBaselineNote, syncComparing, syncPlanEmpty, syncPlanCopyToRemote
+    case syncPlanCopyToLocal, syncPlanReplaceRemote, syncPlanReplaceLocal, syncPlanRemoveRemote, syncPlanRemoveLocal
+    case syncPlanConflict, syncPlanTruncated, syncSave, syncStartBaseline, syncErrorNoLocal, syncErrorFolderNotAllowed
     case syncErrorNoConnection, syncErrorPathTooLong, syncErrorDiskMissing, syncErrorEngineBusy
     case syncErrorTooManyDeletes, syncErrorMarkerMissing, syncErrorNeedsBaseline, syncErrorLocked
     case syncErrorDiskInterrupted, syncErrorRunning, syncRemoveTitle, syncRemoveMessage, syncRemoveButton
     case syncTrashTitle, syncTrashMessage, syncTrashButton, syncLeftoversNote, syncLeftoversTrash
     case syncLeftoversTrashTitle, syncLeftoversTrashMessage, syncNoBackups, syncUndoTitle, syncUndoMessageDownload
     case syncUndoMessageTwoWay, syncUndoNothing, syncUndoDone, syncUndoPutBackTitle, syncUndoPutBackMessage
-    case syncUndoPutBackButton, syncUndoPutBackDone, syncUndoPutBackFailed, syncSummaryFormat
+    case syncUndoPutBackButton, syncUndoPutBackDone, syncUndoPutBackFailed, syncUndoServerTitle
+    case syncUndoServerMessageUpload, syncUndoServerMessageTwoWay, syncUndoServerButton, syncUndoServerNothing
+    case syncUndoServerUnreadable, syncUndoServerDone, syncUndoServerFailed, syncSummaryFormat
     case syncServerBackupsNotCounted, syncSymlinks, syncMinSize, syncMaxSize, syncSizeNoLimit, syncErrorSizeRange
     case syncIncludeKinds, syncIncludeExtensions, syncIncludeAll, syncIncludeHelp, syncExcludedNote, syncConflicts
     case syncConflictKeepBoth, syncConflictNewer, syncConflictMac, syncConflictServer, notifySyncedTitle

@@ -1051,6 +1051,7 @@
 "syncShowBackups" = "Afișează copiile de rezervă locale";
 "syncTrashBackups" = "Mută copiile de rezervă locale în Coș…";
 "syncUndoLastRun" = "Anulează ultima rulare…";
+"syncUndoServerRun" = "Anulează ultima rulare pe server…";
 "syncRemove" = "Elimină sincronizarea…";
 "syncRunNameUpload" = "%@ → %@";
 "syncRunNameDownload" = "%@ ← %@";
@@ -1130,6 +1131,14 @@
 "syncUndoPutBackButton" = "Pune înapoi";
 "syncUndoPutBackDone" = "Fișiere puse înapoi din copia de rezervă: %ld";
 "syncUndoPutBackFailed" = "Fișiere care nu au putut fi puse înapoi: %ld";
+"syncUndoServerTitle" = "Anulați ultima rulare pe server?";
+"syncUndoServerMessageUpload" = "%1$ld fișiere încărcate de ultima rulare sunt mutate în %2$@ pe server, apoi versiunile anterioare a %3$ld fișiere înlocuite sau eliminate de ea sunt mutate înapoi din %4$@ la locurile lor. Nimic nu este șters de pe server; un fișier modificat după rulare sau al cărui loc este ocupat rămâne unde este. Acest Mac nu este atins: următoarea încărcare trimite din nou versiunile de pe Mac.";
+"syncUndoServerMessageTwoWay" = "Versiunile anterioare a %1$ld fișiere înlocuite sau eliminate de ultima rulare pe server sunt mutate înapoi din %2$@ la locurile lor; versiunile aflate acum acolo sunt mutate mai întâi în %3$@. Nimic nu este șters de pe server; un fișier al cărui loc nu poate fi eliberat rămâne unde este. Fișierele adăugate nou pe server de rulare nu sunt înregistrate și rămân. Următoarea sincronizare în ambele sensuri aduce versiunile restaurate pe acest Mac.";
+"syncUndoServerButton" = "Mută pe server";
+"syncUndoServerNothing" = "Nu a mai rămas nimic de anulat din ce a făcut ultima rulare pe server";
+"syncUndoServerUnreadable" = "Dosarul de rezervă al rulării de pe server nu a putut fi citit; nimic nu a fost mutat pe server.";
+"syncUndoServerDone" = "Anulat pe server: %1$ld fișiere puse deoparte, %2$ld puse înapoi, %3$ld lăsate pe loc";
+"syncUndoServerFailed" = "Fișiere care nu au putut fi mutate pe server: %ld; rămân unde sunt";
 "syncSummaryFormat" = "Copiate: %ld · Mutate în copia de rezervă: %ld · În conflict: %ld";
 "syncServerBackupsNotCounted" = "copiile de rezervă de pe server nu au fost numărate";
 "syncSymlinks" = "Legături simbolice";

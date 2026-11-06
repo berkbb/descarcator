@@ -116,3 +116,82 @@ extension AppModel {
         }
     }
 }
+
+/// Madde 501: Son Çalışmayı Sunucuda Geri Al. Yükleme ve iki yönlü çalışmanın sunucuda yaptığı, yalnızca rclone'un sunucu
+/// tarafı taşımalarıyla geri alınır (`SyncServerUndo`): yazdığı dosyalar çiftin sunucudaki yedek klasöründe yeni, tarihli bir
+/// klasöre, değiştirdiği ya da kaldırdığı dosyalar çalışmanın yedeğinden yerlerine. Neyin nereye taşınacağı sayılarıyla
+/// onaydan önce gösterilir; hiçbir şey silinmez, taşınamayan dosya yerinde kalır ve sayılır. Bir kez sunulur.
+extension AppModel {
+    func canUndoLastSyncRunOnServer(_ pair: SyncPair) -> Bool {
+        pair.lastRunServerUndo != nil && !isSyncPairBusy(pair.id)
+    }
+
+    private func syncConnection(_ pair: SyncPair) -> RemoteConnection {
+        remotes.first { $0.name == pair.remote } ?? RemoteConnection(name: pair.remote, type: "")
+    }
+
+    /// Çalışmanın sunucudaki yedek klasöründeki dosyalar (bir `stat` ve bir özyinelemeli `operations/list`) ve plan.
+    func serverUndoPlan(_ pair: SyncPair, _ undo: SyncServerUndo) async throws -> SyncServerUndo.Plan {
+        guard let client = await rclone.client else { throw RPCError.engine(settings.t(.engineStopped, "rclone")) }
+        guard let folder = undo.backupFolder(remotePath: pair.remotePath),
+              try await client.stat(syncConnection(pair), path: folder)?.isDirectory == true else { return undo.plan(backupFiles: []) }
+        let files = try await client.listRecursively(syncConnection(pair), path: folder).compactMap { entry -> String? in
+            let path = RemotePath.normalized(entry.path)
+            guard !entry.isDirectory, path.hasPrefix(folder + "/") else { return nil }
+            return String(path.dropFirst(folder.count + 1))
+        }
+        return undo.plan(backupFiles: files)
+    }
+
+    func requestUndoLastSyncRunOnServer(_ id: UUID) {
+        guard let pair = syncPair(id), let undo = pair.lastRunServerUndo, canUndoLastSyncRunOnServer(pair) else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            let plan: SyncServerUndo.Plan
+            do {
+                plan = try await serverUndoPlan(pair, undo)
+            } catch {
+                alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.syncUndoServerUnreadable))
+                return
+            }
+            guard let pair = syncPair(id), pair.lastRunServerUndo == undo else { return }
+            guard !plan.isEmpty else {
+                showToast(settings.t(.syncUndoServerNothing), systemImage: "arrow.uturn.backward")
+                return
+            }
+            let setAside = SyncServerUndo.setAsideFolder(remotePath: pair.remotePath, date: clock())
+            let from = pair.remote + ":" + (undo.backupFolder(remotePath: pair.remotePath) ?? "")
+            let into = pair.remote + ":" + setAside
+            let message = pair.mode == .twoWay
+                ? settings.t(.syncUndoServerMessageTwoWay, plan.restore.count, from, into)
+                : settings.t(.syncUndoServerMessageUpload, plan.setAside.count, into, plan.restore.count, from)
+            alert = AlertItem(title: settings.t(.syncUndoServerTitle), message: message, actionTitle: settings.t(.syncUndoServerButton),
+                              action: { [weak self] in self?.undoLastSyncRunOnServer(id, undo: undo, plan: plan, setAside: setAside) })
+        }
+    }
+
+    /// Onaydan sonra: çift hâlâ aynı son çalışmayı gösteriyorsa ve çalışmıyorsa her dosya yeniden denetlenip taşınır.
+    func undoLastSyncRunOnServer(_ id: UUID, undo: SyncServerUndo, plan: SyncServerUndo.Plan, setAside: String) {
+        guard let pair = syncPair(id), pair.lastRunServerUndo == undo, !isSyncPairBusy(id) else { return }
+        updatePair(id) { $0.lastRunServerUndo = nil }
+        syncUndoHolds.insert(id)
+        let remote = syncConnection(pair)
+        Task {
+            guard let client = await rclone.client else {
+                syncUndoHolds.remove(id)
+                alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.engineStopped, "rclone"))
+                return
+            }
+            let outcome = await undo.undo(plan, remotePath: pair.remotePath, setAside: setAside,
+                                          mover: RcloneServerMover(client: client, remote: remote))
+            syncUndoHolds.remove(id)
+            appLog.info(.transfer, "Folder sync: the last run was undone on the server",
+                        detail: "set aside: \(outcome.setAside), restored: \(outcome.restored), kept: \(outcome.kept), failed: \(outcome.failed)")
+            if outcome.failed > 0 {
+                showToast(settings.t(.syncUndoServerFailed, outcome.failed), systemImage: "exclamationmark.triangle")
+            } else {
+                showToast(settings.t(.syncUndoServerDone, outcome.setAside, outcome.restored, outcome.kept), systemImage: "arrow.uturn.backward")
+            }
+        }
+    }
+}

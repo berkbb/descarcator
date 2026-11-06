@@ -517,6 +517,12 @@ struct SyncPairRow: View {
             if model.canUndoLastSyncRun(pair) {
                 Button(settings.t(.syncUndoLastRun), systemImage: "arrow.uturn.backward") { model.requestUndoLastSyncRun(pair.id) }
             }
+            // Madde 501: son yükleme ya da iki yönlü çalışmanın sunucudaki yedek klasörü biliniyorsa.
+            if model.canUndoLastSyncRunOnServer(pair) {
+                Button(settings.t(.syncUndoServerRun), systemImage: "arrow.uturn.backward.circle") {
+                    model.requestUndoLastSyncRunOnServer(pair.id)
+                }
+            }
             Divider()
             Button(settings.t(.syncRemove), systemImage: "minus.circle", role: .destructive) { model.requestRemoveSyncPair(pair.id) }
                 .disabled(running)

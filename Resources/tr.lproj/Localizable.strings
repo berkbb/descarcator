@@ -1051,6 +1051,7 @@
 "syncShowBackups" = "Yerel Yedekleri Göster";
 "syncTrashBackups" = "Yerel Yedekleri Çöp Sepeti'ne Taşı…";
 "syncUndoLastRun" = "Son Çalışmayı Geri Al…";
+"syncUndoServerRun" = "Son Çalışmayı Sunucuda Geri Al…";
 "syncRemove" = "Eşitlemeyi Kaldır…";
 "syncRunNameUpload" = "%@ → %@";
 "syncRunNameDownload" = "%@ ← %@";
@@ -1130,6 +1131,14 @@
 "syncUndoPutBackButton" = "Geri Koy";
 "syncUndoPutBackDone" = "Yedekten geri yüklenen dosya: %ld";
 "syncUndoPutBackFailed" = "Geri yüklenemeyen dosya: %ld";
+"syncUndoServerTitle" = "Son çalışma sunucuda geri alınsın mı?";
+"syncUndoServerMessageUpload" = "Son çalışmanın sunucuya yüklediği %1$ld dosya %2$@ klasörüne taşınır, ardından değiştirdiği ya da kaldırdığı %3$ld dosyanın önceki sürümü %4$@ klasöründen yerine geri taşınır. Sunucuda hiçbir şey silinmez; çalışmadan sonra değişen ya da yeri dolu olan dosya yerinde kalır. Bu Mac'e dokunulmaz: sonraki yükleme Mac'teki sürümleri yeniden gönderir.";
+"syncUndoServerMessageTwoWay" = "Son çalışmanın sunucuda değiştirdiği ya da kaldırdığı %1$ld dosyanın önceki sürümü %2$@ klasöründen yerine geri taşınır; yerlerindeki sürümler önce %3$@ klasörüne taşınır. Sunucuda hiçbir şey silinmez; yeri boşaltılamayan dosya yerinde kalır. Çalışmanın sunucuya yeni eklediği dosyalar kaydedilmez ve kalır. Sonraki iki yönlü eşitleme geri gelen sürümleri bu Mac'e taşır.";
+"syncUndoServerButton" = "Sunucuda Taşı";
+"syncUndoServerNothing" = "Son çalışmanın sunucuda yaptığından geri alınacak bir şey kalmadı";
+"syncUndoServerUnreadable" = "Çalışmanın sunucudaki yedek klasörü okunamadı; sunucuda hiçbir şey taşınmadı.";
+"syncUndoServerDone" = "Sunucuda geri alındı: %1$ld dosya kenara taşındı, %2$ld dosya yerine döndü, %3$ld dosya yerinde kaldı";
+"syncUndoServerFailed" = "Sunucuda taşınamayan dosya: %ld; yerlerinde kaldılar";
 "syncSummaryFormat" = "Kopyalanan: %ld · Yedeğe taşınan: %ld · Çakışan: %ld";
 "syncServerBackupsNotCounted" = "sunucudaki yedekler sayılmadı";
 "syncSymlinks" = "Sembolik bağlar";

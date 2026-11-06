@@ -1838,7 +1838,7 @@ final class AppModel {
                 records[id]?.rclone?.jobID = nil
                 // Klasör eşitlemesinin çalışması (madde 31): özet, çiftin durumu, karantina.
                 if let run = record.rclone?.sync {
-                    await finishSyncRun(id, run: run, status: status, stats: stats, client: client)
+                    await finishSyncRun(id, run: run, status: status, stats: stats, client: client, job: job)
                     recordsDirty = true
                     continue
                 }

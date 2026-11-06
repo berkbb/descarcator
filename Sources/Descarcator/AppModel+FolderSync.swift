@@ -195,6 +195,9 @@ extension AppModel {
             pair.iCloudOnly = DiskVolumes.kernelPath(stored.localPath) == DiskVolumes.kernelPath(pair.localPath) ? stored.iCloudOnly : .ask
             // Madde 455: geri alma kaydı sayfanın eski kopyasından gelmez; yerel klasör ya da yön değişince unutulur.
             pair.lastRunUndo = stored.localPath == pair.localPath && stored.mode == pair.mode ? stored.lastRunUndo : nil
+            // Madde 501: sunucudaki geri alma kaydı sunucu klasörü ya da yön değişince unutulur.
+            pair.lastRunServerUndo = stored.remote == pair.remote && stored.remotePath == pair.remotePath && stored.mode == pair.mode
+                ? stored.lastRunServerUndo : nil
             // Madde 231: çiftin kuralı Ayarlar'da (önizlemesiyle) değişir; sayfanın eski kopyası onu geri yazmaz.
             pair.retentionRule = stored.retentionRule
         }
@@ -263,6 +266,7 @@ extension AppModel {
         updatePair(id) {
             $0.lastRun = Date()
             $0.lastRunUndo = nil
+            $0.lastRunServerUndo = nil
         }
         let towardLocal = pair.mode == .download
         insertRecord(TransferRecord(
@@ -282,6 +286,7 @@ extension AppModel {
         updatePair(pair.id) {
             $0.lastRun = Date()
             $0.lastRunUndo = nil
+            $0.lastRunServerUndo = nil
         }
         let towardLocal = pair.mode == .download
         insertRecord(TransferRecord(
@@ -311,7 +316,9 @@ extension AppModel {
 
     /// Çalışma bitti: özet, çiftin durumu, sunucudan gelen dosyaların karantinası, bildirim. İlk taban çizgisi rclone
     /// v1.75.2'nin zaman karşılaştırması yüzünden "out of sync" ile biterse bir kez yeniden çalışır.
-    func finishSyncRun(_ id: TransferID, run: SyncRun, status: RcloneClient.JobStatus, stats: RcloneClient.Stats?, client: RcloneClient) async {
+    /// - Parameter job: rclone iş kimliği (madde 501: yüklemenin `core/transferred` listesi sunucuda geri alma için okunur).
+    func finishSyncRun(_ id: TransferID, run: SyncRun, status: RcloneClient.JobStatus, stats: RcloneClient.Stats?, client: RcloneClient,
+                       job: Int? = nil) async {
         let output = status.output?["output"]?.string ?? ""
         let failure = status.success ? nil : FolderSync.failure(error: status.error, output: output)
         if failure == .outOfSyncAfterResync, run.resync, !run.retried {
@@ -346,6 +353,8 @@ extension AppModel {
                 summary.skippedLinks = links > 0 ? links : nil
             }
             // Saklama kuralı (madde 100): yalnızca başarılı çalışmadan sonra; Mac'te Çöp Sepeti'ne, sunucuda onayla.
+            // Madde 501: sunucuda geri alma kaydı (saklama kuralından önce: yedek klasörü hâlâ yerindedir).
+            let serverUndo = await serverRunUndo(run, job: job, stats: stats, summary: summary, localBackups: localFiles, client: client)
             pruneLocalSyncBackups(run.pairID)
             await pruneServerSyncBackups(run, client: client)
             records[id]?.status = .completed
@@ -363,6 +372,7 @@ extension AppModel {
                 pair.lastSuccess = clock()
                 // Madde 455: karantina önce bittiyse geri alma kaydı beklemededir; bitmediyse karantina kendisi yazar.
                 pair.lastRunUndo = syncUndoCaptures.removeValue(forKey: id)
+                pair.lastRunServerUndo = serverUndo
             }
             notify(title: settings.t(.notifySyncedTitle), body: OpenSafety.visibleName(record.name) + "\n" + summaryText(summary), id: id)
             // Geçmiş (madde 72): eşitlemenin çalışması bir kayıttır; madde 79: yapacak bir şeyi olmayan çalışma yazılmaz.
@@ -430,6 +440,21 @@ extension AppModel {
         guard record.status == .completed, activeSyncRun(pairID) == nil, let pair = syncPair(pairID),
               pair.lastRun.map({ $0 <= record.addedAt }) ?? true else { return }
         updatePair(pairID) { $0.lastRunUndo = undo }
+    }
+
+    /// Madde 501: yükleme ve iki yönlü çalışmanın sunucuda geri alınması için kayıt: çalışmanın sunucudaki yedek klasörü ve
+    /// (yalnızca yüklemede, liste tamsa) `core/transferred`'daki yüklenen dosyalar. Geri alınacak bir şey yoksa nil.
+    private func serverRunUndo(_ run: SyncRun, job: Int?, stats: RcloneClient.Stats?, summary: SyncSummary, localBackups: Int,
+                               client: RcloneClient) async -> SyncServerUndo? {
+        guard run.mode != .download, let stamp = run.remoteBackup.split(separator: "/").last.map(String.init) else { return nil }
+        var uploaded: [String: Int64]?
+        if run.mode == .upload, let job, let stats,
+           let transferred = try? await client.call("core/transferred", ["group": .string("job/\(job)")])["transferred"]?.array {
+            uploaded = SyncServerUndo.uploads(transferred: transferred, expected: stats.transfers)
+        }
+        let backedUp = summary.remoteBackupsListed == false || summary.backedUp > localBackups
+        guard uploaded?.isEmpty == false || backedUp else { return nil }
+        return SyncServerUndo(backup: stamp, uploaded: uploaded)
     }
 
     /// Yedek klasöründeki dosyalar (`readdir`; FileManager "._" ile başlayan dosyaları saymazdı, madde 85).

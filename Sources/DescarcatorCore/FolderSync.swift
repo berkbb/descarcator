@@ -181,6 +181,10 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     /// `<ad>.<8 onaltılık>.partial` orada kalır (ölçüldü). Bundan sonra çiftin indirmeleri, iki yönlü çalışmaları ve
     /// karşılaştırmaları rclone'un yarım dosya desenini dışarıda bırakır (`RclonePartials.patternRule`). Eski kayıtlarda false.
     public var excludesServerPartials = false
+    /// Madde 501: son başarılı yükleme ya da iki yönlü çalışmanın sunucuda geri alınabilmesi için (Son Çalışmayı Sunucuda
+    /// Geri Al): çalışmanın sunucudaki yedek klasörü ve yüklediği dosyalar. `lastRunUndo` ile aynı anlarda silinir, sunucu
+    /// klasörü değişince de; eski kayıtlarda nil.
+    public var lastRunServerUndo: SyncServerUndo?
 
     public init(id: UUID = UUID(), localPath: String, remote: String, remotePath: String, mode: SyncMode, intervalMinutes: Int? = nil,
                 maxDeletePercent: Int = FolderSync.defaultMaxDeletePercent, hasBaseline: Bool = false, confirmed: Bool = false,
@@ -207,7 +211,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         case id, localPath, remote, remotePath, mode, intervalMinutes, maxDeletePercent, hasBaseline, confirmed, createdAt, lastRun
         case lastSummary, lastError, volume, runWhenDiskConnected, interruptedRuns, iCloudOnly, lastRunUndo, lastSuccess, lastReminded
         case diskMountedAt, minSizeBytes, maxSizeBytes, symlinks, portableNames, conflictPolicy, includeKinds, includeExtensions
-        case retentionRule, excludesServerPartials
+        case retentionRule, excludesServerPartials, lastRunServerUndo
     }
 
     public init(from decoder: Decoder) throws {
@@ -247,6 +251,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         includeExtensions = DownloadFolderRules.cleanedExtensions((try? container.decodeIfPresent([String].self, forKey: .includeExtensions)) ?? [])
         retentionRule = (try? container.decodeIfPresent(RetentionRule.self, forKey: .retentionRule)) ?? nil
         excludesServerPartials = (try? container.decodeIfPresent(Bool.self, forKey: .excludesServerPartials)) ?? false
+        lastRunServerUndo = (try? container.decodeIfPresent(SyncServerUndo.self, forKey: .lastRunServerUndo)) ?? nil
     }
 
     /// Madde 113: dahil kuralının rclone desenleri (`SyncIncludeRules`); boşsa her dosya eşitlenir.
