@@ -2,7 +2,8 @@
 # Descarcator.app paketini derler ve hazırlar (varsayılan: evrensel arm64 + x86_64). Üç motor (aria2c,
 # transmission-daemon, rclone) Contents/MacOS altına konur; eksik olanı önce derlenir ya da doğrulanarak indirilir. Finder
 # Hızlı Bakış eklentisi (DescarcatorQuickLook.appex) Contents/PlugIns altına, Chrome ve Edge eklentisi (madde 8)
-# Contents/Resources/BrowserExtension/Chromium altına konur.
+# Contents/Resources/BrowserExtension/Chromium altına, aynı dosyalarla Safari eklentisi (DescarcatorSafari.appex)
+# Contents/PlugIns altına konur.
 #
 # Ortam değişkenleri:
 #   CONFIG        debug | release (varsayılan: release)
@@ -34,6 +35,8 @@ echo "▸ Swift paketi derleniyor ($CONFIG, ${ARCHS})…"
 swift build "${BUILD_ARGS[@]}" --product Descarcator
 # Finder Hızlı Bakış eklentisi (madde 123): yalnızca DescarcatorShared'a bağlı ayrı bir yürütülebilir.
 swift build "${BUILD_ARGS[@]}" --product DescarcatorQuickLook
+# Safari web eklentisi (madde 8): hiçbir hedefe bağlı olmayan küçük bir yürütülebilir.
+swift build "${BUILD_ARGS[@]}" --product DescarcatorSafari
 BIN_DIR="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)"
 
 if [ ! -f "$ROOT/Resources/AppIcon.icns" ]; then
@@ -199,7 +202,24 @@ for LPROJ in "$ROOT/Resources/"*.lproj; do
 done
 codesign "${SIGN_ARGS[@]}" --entitlements "$ROOT/Support/QuickLook.entitlements" "$APPEX"
 
+# Safari web eklentisi (madde 8): Contents/Resources'ı Chrome ve Edge eklentisinin aynı dosyalarıdır (aynı betik, aynı
+# sürüm: tek menü öğesi, aynı descarcator://add?url=… adresi); ikili yalnızca uzantı noktasının ana sınıfını taşır (yerel
+# mesajlaşma yok). Hızlı Bakış eklentisi gibi uygulamadan önce, aynı kimlikle ve yalnızca Support/Safari.entitlements'taki
+# kum havuzu yetkisiyle imzalanır.
+echo "▸ Safari eklentisi paketleniyor: DescarcatorSafari.appex"
+SAFARI_APPEX="$APP/Contents/PlugIns/DescarcatorSafari.appex"
+mkdir -p "$SAFARI_APPEX/Contents/MacOS"
+cp "$BIN_DIR/DescarcatorSafari" "$SAFARI_APPEX/Contents/MacOS/DescarcatorSafari"
+cp "$ROOT/Support/Safari-Info.plist" "$SAFARI_APPEX/Contents/Info.plist"
+for key in CFBundleShortVersionString CFBundleVersion; do
+  value="$(/usr/libexec/PlistBuddy -c "Print :$key" "$ROOT/Support/Info.plist")"
+  /usr/libexec/PlistBuddy -c "Add :$key string $value" "$SAFARI_APPEX/Contents/Info.plist"
+done
+"$ROOT/Scripts/stage-browser-extension.sh" "$ROOT/BrowserExtension/Chromium" "$SAFARI_APPEX/Contents/Resources" \
+  "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ROOT/Support/Info.plist")"
+codesign "${SIGN_ARGS[@]}" --entitlements "$ROOT/Support/Safari.entitlements" "$SAFARI_APPEX"
+
 if [ "$SIGN_IDENTITY" = "-" ]; then echo "▸ Ad-hoc imzalanıyor…"; else echo "▸ İmzalanıyor: $SIGN_IDENTITY"; fi
 codesign "${SIGN_ARGS[@]}" "$APP"
-echo "▸ Mimariler: $(lipo -archs "$APP/Contents/MacOS/Descarcator") · Hızlı Bakış: $(lipo -archs "$APPEX/Contents/MacOS/DescarcatorQuickLook"), $(du -sh "$APPEX" | cut -f1)"
+echo "▸ Mimariler: $(lipo -archs "$APP/Contents/MacOS/Descarcator") · Hızlı Bakış: $(lipo -archs "$APPEX/Contents/MacOS/DescarcatorQuickLook"), $(du -sh "$APPEX" | cut -f1) · Safari: $(lipo -archs "$SAFARI_APPEX/Contents/MacOS/DescarcatorSafari"), $(du -sh "$SAFARI_APPEX" | cut -f1)"
 echo "✓ Hazır: $APP"

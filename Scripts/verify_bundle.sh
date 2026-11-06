@@ -1,7 +1,7 @@
 #!/bin/bash
 # Derlenmiş Descarcator.app paketinin içeriğini denetler: evrensel uygulama ve üç motor, motorların yalnızca macOS
-# sistem kütüphanelerine bağlı olması ve çalışması, lisans ve kaynak dosyaları, dil dosyaları, Finder Hızlı Bakış eklentisi
-# ve imza.
+# sistem kütüphanelerine bağlı olması ve çalışması, lisans ve kaynak dosyaları, dil dosyaları, Chrome ve Edge eklentisi,
+# Finder Hızlı Bakış eklentisi, Safari eklentisi ve imza.
 #
 # Kullanım: verify_bundle.sh [Descarcator.app]   (varsayılan: build/Descarcator.app)
 set -uo pipefail
@@ -354,6 +354,70 @@ else
     [ -n "$QL_NAME" ] && [ "$QL_NAME" != "$APP_NAME" ] || fail "$lang: Hızlı Bakış eklentisinin adı boş ya da uygulamanınkiyle aynı (\"$QL_NAME\")"
   done
   echo "▸ Hızlı Bakış: $(lipo -archs "$APPEX_BINARY" 2>/dev/null) · $(tr '\n' ' ' <<< "$ACTUAL_LIST")· $(du -sk "$APPEX" | cut -f1) KB"
+fi
+
+# Safari web eklentisi (madde 8): evrensel, uygulamayla aynı kimlikle imzalı, yalnızca kum havuzu yetkisi, Safari web
+# eklentisi uzantı noktası ve ikilide bulunan ana sınıf, aynı sürüm; Contents/Resources yalnızca Chrome ve Edge eklentisinin
+# dosyalarıdır ve paketteki kopyasıyla bayt bayt aynıdır (aynı menü öğesi, aynı adres, yalnızca contextMenus izni, yerel
+# mesajlaşma yok); motor ya da uygulama kodu içermez, yalnızca sistem kütüphanelerine bağlı.
+SAFARI_APPEX="$APP/Contents/PlugIns/DescarcatorSafari.appex"
+SAFARI_PLIST="$SAFARI_APPEX/Contents/Info.plist"
+SAFARI_BINARY="$SAFARI_APPEX/Contents/MacOS/DescarcatorSafari"
+safari_value() { /usr/libexec/PlistBuddy -c "Print :$1" "$SAFARI_PLIST" 2>/dev/null; }
+bundle_signer() { codesign -dvv "$1" 2>&1 | grep -E '^(Signature|Authority|TeamIdentifier)=' | sort; }
+if [ ! -d "$SAFARI_APPEX" ]; then
+  fail "Eksik: Contents/PlugIns/DescarcatorSafari.appex (Safari eklentisi)"
+else
+  if [ -x "$SAFARI_BINARY" ]; then universal "$SAFARI_BINARY"; else fail "Eksik ya da çalıştırılamaz: Safari eklentisinin ikilisi"; fi
+  check_file "$SAFARI_PLIST"
+  [ "$(safari_value CFBundlePackageType)" = 'XPC!' ] || fail "Safari eklentisinin paket türü XPC! değil"
+  [ "$(safari_value CFBundleExecutable)" = DescarcatorSafari ] || fail "Safari eklentisinin CFBundleExecutable değeri yanlış"
+  [ "$(safari_value CFBundleIdentifier)" = "$(app_value CFBundleIdentifier).Safari" ] \
+    || fail "Safari eklentisinin kimliği uygulamanınkinin altında değil ($(safari_value CFBundleIdentifier))"
+  [ "$(safari_value NSExtension:NSExtensionPointIdentifier)" = com.apple.Safari.web-extension ] \
+    || fail "Safari eklentisinin NSExtensionPointIdentifier değeri com.apple.Safari.web-extension değil"
+  for key in CFBundleShortVersionString CFBundleVersion LSMinimumSystemVersion; do
+    [ -n "$(safari_value "$key")" ] && [ "$(safari_value "$key")" = "$(app_value "$key")" ] \
+      || fail "Safari eklentisinin $key değeri uygulamanınkiyle aynı değil ($(safari_value "$key"))"
+  done
+  SAFARI_PRINCIPAL="$(safari_value NSExtension:NSExtensionPrincipalClass)"
+  if [ -z "$SAFARI_PRINCIPAL" ]; then
+    fail "Safari eklentisinde NSExtensionPrincipalClass yok"
+  elif [ -x "$SAFARI_BINARY" ]; then
+    for arch in arm64 x86_64; do
+      grep -qF "_OBJC_CLASS_\$_$SAFARI_PRINCIPAL" <<< "$(nm -arch "$arch" "$SAFARI_BINARY" 2>/dev/null)" \
+        || fail "Safari eklentisinin ana sınıfı ($SAFARI_PRINCIPAL) ikilide yok ($arch)"
+    done
+  fi
+  SAFARI_FILES="$(cd "$SAFARI_APPEX/Contents/Resources" 2>/dev/null && find . -type f | sed 's:^\./::' | sort | tr '\n' ' ')"
+  CHROMIUM_FILES="$(cd "$EXTENSION" 2>/dev/null && find . -type f | sed 's:^\./::' | sort | tr '\n' ' ')"
+  [ -n "$SAFARI_FILES" ] && [ "$SAFARI_FILES" = "$CHROMIUM_FILES" ] \
+    || fail "Safari eklentisinin kaynakları Chrome ve Edge eklentisininkiler değil: $SAFARI_FILES"
+  for file in $SAFARI_FILES; do
+    cmp -s "$EXTENSION/$file" "$SAFARI_APPEX/Contents/Resources/$file" || fail "Safari eklentisinin $file dosyası Chrome ve Edge eklentisininkiyle aynı değil"
+  done
+  [ "$(plutil -extract permissions json -o - "$SAFARI_APPEX/Contents/Resources/manifest.json" 2>/dev/null)" = '["contextMenus"]' ] \
+    || fail "Safari eklentisinin izinleri yalnızca contextMenus değil"
+  if grep -nE 'sendNativeMessage|connectNative|nativeMessaging' "$SAFARI_APPEX/Contents/Resources/background.js" \
+    "$SAFARI_APPEX/Contents/Resources/manifest.json" >&2; then
+    fail "Safari eklentisi yerel mesajlaşma kullanıyor"
+  fi
+  SAFARI_ENTITLEMENTS="$(codesign -d --entitlements - --xml "$SAFARI_APPEX" 2>/dev/null | plutil -convert xml1 -o - - 2>/dev/null)"
+  [ "$(sed -n 's:.*<key>\(.*\)</key>.*:\1:p' <<< "$SAFARI_ENTITLEMENTS" | sort | tr '\n' ' ')" = "com.apple.security.app-sandbox " ] \
+    && [ "$(grep -c '<true/>' <<< "$SAFARI_ENTITLEMENTS")" = 1 ] \
+    || fail "Safari eklentisinin yetkileri yalnızca kum havuzu değil: $(sed -n 's:.*<key>\(.*\)</key>.*:\1:p' <<< "$SAFARI_ENTITLEMENTS" | tr '\n' ' ')"
+  codesign --verify --strict "$SAFARI_APPEX" 2>/dev/null || fail "Safari eklentisinin imzası doğrulanamadı"
+  [ "$(bundle_signer "$SAFARI_APPEX")" = "$(bundle_signer "$APP")" ] || fail "Safari eklentisi uygulamayla aynı kimlikle imzalanmamış"
+  if [ -x "$SAFARI_BINARY" ]; then
+    while IFS= read -r dep; do
+      [[ "$dep" == /usr/lib/* || "$dep" == /System/Library/Frameworks/* ]] || fail "Safari eklentisi sistem dışı bir kütüphaneye bağlı: $dep"
+    done < <(otool -L -arch all "$SAFARI_BINARY" | awk '$0 !~ /:$/ && $1 ~ /^\// { print $1 }' | sort -u)
+    for arch in arm64 x86_64; do
+      [ "$(grep -cE '15DescarcatorCore|17DescarcatorShared' <<< "$(nm -arch "$arch" "$SAFARI_BINARY" 2>/dev/null)")" = 0 ] \
+        || fail "Safari eklentisi uygulamanın kodunu (DescarcatorCore, DescarcatorShared) içeriyor ($arch)"
+    done
+  fi
+  echo "▸ Safari: $(lipo -archs "$SAFARI_BINARY" 2>/dev/null) · $(safari_value NSExtension:NSExtensionPointIdentifier) · sürüm $(plutil -extract version raw -o - "$SAFARI_APPEX/Contents/Resources/manifest.json" 2>/dev/null) · $(du -sk "$SAFARI_APPEX" | cut -f1) KB"
 fi
 
 codesign --verify --deep --strict "$APP" 2>/dev/null || fail "İmza doğrulanamadı"

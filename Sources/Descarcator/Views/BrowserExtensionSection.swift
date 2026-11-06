@@ -3,8 +3,9 @@ import DescarcatorCore
 import SwiftUI
 
 /// Ayarlar › Genel › Tarayıcı eklentisi (madde 8): Chrome ve Edge eklentisinin klasörünü destek klasörüne kopyalayıp (ya da
-/// daha eski bir kopyayı yenileyip) Finder'da gösteren düğme, kısa kurulum adımları ve son durum (sürüm ve klasör). Bütün
-/// metinler sarılır; durum satırı en çok üç satırdır, uzun yol orta yerinden kısalır ve tamamı `.help`'tedir.
+/// daha eski bir kopyayı yenileyip) Finder'da gösteren düğme, kısa kurulum adımları, Safari eklentisini açma adımları ve son
+/// durum (sürüm ve klasör). Bütün metinler sarılır; durum satırı en çok üç satırdır, uzun yol orta yerinden kısalır ve tamamı
+/// `.help`'tedir.
 struct BrowserExtensionSection: View {
     let model: AppModel
     let settings: AppSettings
@@ -33,6 +34,13 @@ struct BrowserExtensionSection: View {
             .foregroundStyle(.secondary)
             .textSelection(.enabled)
             .accessibilityIdentifier("descarcator.settings.browserExtension.steps")
+        // Safari eklentisi (madde 8) paketin içindedir (Contents/PlugIns/DescarcatorSafari.appex): klasör yok, yalnızca
+        // Safari'de açma adımları.
+        Text(settings.t(.settingsBrowserExtensionSafari))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .textSelection(.enabled)
+            .accessibilityIdentifier("descarcator.settings.browserExtension.safari")
         if let status = Self.status(model.browserExtensionState, folder: model.browserExtensionFolder, settings: settings) {
             Label(status.text, systemImage: status.symbol)
                 .font(.caption)

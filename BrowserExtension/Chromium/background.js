@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Descarcator for Chrome and Edge (roadmap item 8): one menu item on links. A click hands the link to Descarcator through
-// the app's own URL scheme, descarcator://add?url=<percent-encoded link>, which the browser gives to macOS after asking the
-// user. The extension has no host permissions, no content scripts and no remote code, and it makes no network requests;
-// Descarcator only fills its Add Links window and downloads nothing until the user clicks Add.
+// Descarcator for Chrome, Edge and Safari (roadmap item 8): one menu item on links. A click hands the link to Descarcator
+// through the app's own URL scheme, descarcator://add?url=<percent-encoded link>, which the browser gives to macOS after
+// asking the user. The extension has no host permissions, no content scripts and no remote code, makes no network requests
+// and uses no native messaging; Descarcator only fills its Add Links window and downloads nothing until the user clicks Add.
 "use strict";
 
 const MENU_ID = "descarcator-download-link";
@@ -47,6 +47,11 @@ function createMenu() {
 }
 
 chrome.runtime.onInstalled.addListener(createMenu);
+// Safari keeps an extension's menu items only while it runs, so the item is made again whenever the browser starts
+// (Chrome and Edge keep it; removeAll first means it is never there twice).
+if (chrome.runtime.onStartup) {
+  chrome.runtime.onStartup.addListener(createMenu);
+}
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId !== MENU_ID) {

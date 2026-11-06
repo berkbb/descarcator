@@ -25,6 +25,10 @@ let package = Package(
             dependencies: ["DescarcatorShared"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
+        // Safari web eklentisi (Contents/PlugIns/DescarcatorSafari.appex, madde 8): web dosyaları Chrome ve Edge
+        // eklentisininkilerdir; ikili yalnızca uzantı noktasının ana sınıfını taşır (yerel mesajlaşma yok), hiçbir hedefe
+        // bağlı değildir.
+        .executableTarget(name: "DescarcatorSafari"),
         .testTarget(name: "DescarcatorCoreTests", dependencies: ["DescarcatorCore", "DescarcatorShared"]),
         // Uygulama modeli (AppModel) akışları ve görünümler; gerçek motorlarla çalışır. Hızlı Bakış görünümünün düzen
         // testleri de buradadır.

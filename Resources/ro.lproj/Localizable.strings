@@ -1286,6 +1286,7 @@
 "settingsBrowserExtensionNote" = "Adaugă „Descarcă cu Descarcator” în meniul linkurilor. Browserul întreabă înainte să deschidă Descarcator și nimic nu se descarcă până nu apăsați Adaugă.";
 "settingsBrowserExtensionShow" = "Afișează dosarul extensiei";
 "settingsBrowserExtensionSteps" = "Pentru instalare, deschideți chrome://extensions în Chrome sau edge://extensions în Edge, activați Modul pentru dezvoltatori, apăsați Încarcă extensia neîmpachetată și alegeți dosarul afișat de Descarcator în Finder (sau trageți dosarul pe pagină). Încărcați-o o singură dată: când un Descarcator mai nou reîmprospătează dosarul, apăsați butonul de reîncărcare de pe cardul extensiei.";
+"settingsBrowserExtensionSafari" = "Extensia pentru Safari vine împreună cu Descarcator. În Safari › Configurări › Avansate activați „Afișează funcționalitățile pentru dezvoltatorii web”, apoi activați Permite extensiile nesemnate (în meniul Dezvoltare; în versiunile mai noi de Safari în Safari › Configurări › Dezvoltator) și bifați Descarcator în Safari › Configurări › Extensii. Descarcator este semnat ad-hoc, așa că Safari retrage această permisiune când se închide: acordați-o din nou de fiecare dată când redeschideți Safari.";
 "settingsBrowserExtensionReady" = "Versiunea %1$@ este pregătită în: %2$@";
 "settingsBrowserExtensionUpdated" = "Reîmprospătată la versiunea %1$@ în: %2$@. Reîncărcați extensia în browser.";
 "settingsBrowserExtensionFailed" = "Dosarul extensiei nu a putut fi pregătit: %@";

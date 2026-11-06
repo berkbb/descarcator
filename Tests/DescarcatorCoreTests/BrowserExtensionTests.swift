@@ -96,21 +96,16 @@ import Testing
 
     // MARK: Betiğin davranışı (JavaScriptCore)
 
-    /// Sahte `chrome` nesnesiyle çalışan betik: kurulunca bağlantılar için tek menü öğesi (yalnızca http, https, ftp
-    /// desenleri), tıklanınca sekme `descarcator:` adresine yönlenir; adres Swift'teki `BrowserLinkRequest.address` ile aynıdır
-    /// ve okununca bağlantının kendisini verir. Başka şemalar, çok uzun bağlantılar ve başka menü öğeleri hiçbir şey yapmaz;
-    /// sekmesiz tıklamada etkin sekme yönlenir.
-    @Test func menuItemOpensTheDescarcatorAddressOfHttpHttpsAndFtpLinksOnly() throws {
-        let context = try #require(JSContext())
-        var exceptions: [String] = []
-        context.exceptionHandler = { _, value in exceptions.append(value?.toString() ?? "?") }
-        context.evaluateScript("""
+    /// Sahte `chrome` nesnesi (Safari de aynı adı verir): çağrıları ve dinleyicileri kaydeder; `rejectsFtpPatterns` ftp://
+    /// desenlerini reddeden bir tarayıcıyı taklit eder.
+    static let fakeChrome = """
         var calls = { created: [], removedAll: 0, updated: [] };
-        var listeners = { installed: [], clicked: [] };
+        var listeners = { installed: [], started: [], clicked: [] };
         // Bir tarayıcı ftp:// desenlerini artık kabul etmiyormuş gibi: öğenin tamamı reddedilir (lastError).
         var rejectsFtpPatterns = false;
         var chrome = {
-          runtime: { lastError: undefined, onInstalled: { addListener: function (f) { listeners.installed.push(f); } } },
+          runtime: { lastError: undefined, onInstalled: { addListener: function (f) { listeners.installed.push(f); } },
+                   onStartup: { addListener: function (f) { listeners.started.push(f); } } },
           contextMenus: {
             removeAll: function (done) { calls.removedAll += 1; if (done) { done(); } },
             create: function (properties, done) {
@@ -131,11 +126,21 @@ import Testing
           } },
           i18n: { getMessage: function (key) { return "message:" + key; } }
         };
-        """)
+        """
+
+    /// Sahte `chrome` nesnesiyle çalışan betik: kurulunca bağlantılar için tek menü öğesi (yalnızca http, https, ftp
+    /// desenleri), tıklanınca sekme `descarcator:` adresine yönlenir; adres Swift'teki `BrowserLinkRequest.address` ile aynıdır
+    /// ve okununca bağlantının kendisini verir. Başka şemalar, çok uzun bağlantılar ve başka menü öğeleri hiçbir şey yapmaz;
+    /// sekmesiz tıklamada etkin sekme yönlenir.
+    @Test func menuItemOpensTheDescarcatorAddressOfHttpHttpsAndFtpLinksOnly() throws {
+        let context = try #require(JSContext())
+        var exceptions: [String] = []
+        context.exceptionHandler = { _, value in exceptions.append(value?.toString() ?? "?") }
+        context.evaluateScript(Self.fakeChrome)
         let script = try String(contentsOf: Self.source.appendingPathComponent("background.js"), encoding: .utf8)
         context.evaluateScript(script)
         #expect(exceptions.isEmpty, "\(exceptions)")
-        #expect(context.evaluateScript("listeners.installed.length + ',' + listeners.clicked.length")?.toString() == "1,1")
+        #expect(context.evaluateScript("listeners.installed.length + ',' + listeners.started.length + ',' + listeners.clicked.length")?.toString() == "1,1,1")
         context.evaluateScript("listeners.installed[0]({ reason: 'install' })")
         #expect(context.evaluateScript("calls.removedAll")?.toInt32() == 1)
         let created = try #require(context.evaluateScript("calls.created.length === 1 ? calls.created[0] : ''")?.toString())
@@ -151,6 +156,10 @@ import Testing
         let fallback = try #require(try JSONSerialization.jsonObject(with: Data(retried.utf8)) as? [String: Any])
         #expect(fallback["targetUrlPatterns"] as? [String] == ["http://*/*", "https://*/*"])
         #expect(fallback["id"] as? String == menuID && fallback["contexts"] as? [String] == ["link"] && fallback["title"] as? String == item["title"] as? String)
+        // Tarayıcı başlarken (Safari menü öğelerini saklamaz) aynı öğe yeniden kurulur; önce hepsi kaldırılır, öğe hiç iki kez olmaz.
+        context.evaluateScript("calls.created = []; listeners.started[0]()")
+        #expect(context.evaluateScript("calls.removedAll")?.toInt32() == 3)
+        #expect(context.evaluateScript("calls.created.length === 1 ? calls.created[0] : ''")?.toString() == created)
 
         func click(_ link: String, menu: String? = nil, tab: String = "{ id: 7 }") -> [Any]? {
             let before = context.evaluateScript("calls.updated.length")?.toInt32() ?? 0
@@ -179,6 +188,68 @@ import Testing
         let withoutTab = try #require(click("https://example.com/no-tab", tab: "undefined"))
         #expect(withoutTab.count == 1 && (withoutTab.first as? [String: Any])?["url"] as? String
             == BrowserLinkRequest.address(for: ["https://example.com/no-tab"]))
+        #expect(exceptions.isEmpty, "\(exceptions)")
+    }
+
+    /// Safari eklentisi (madde 8): `build_app.sh` gibi `Contents/PlugIns/DescarcatorSafari.appex/Contents/Resources`'a
+    /// hazırlanan dosyalar tam olarak Chrome ve Edge eklentisininkiler (aynı izin, yerel mesajlaşma yok); Safari'nin
+    /// başlangıcında (kurulum olayı olmadan) aynı menü öğesi kurulur, ftp:// desenini reddeden Safari'de http ve https için;
+    /// tıklama Swift'teki `BrowserLinkRequest.address` ile aynı adresi açar. Info.plist Safari web eklentisi uzantı noktasını ve
+    /// ikilideki ana sınıfı adlandırır; tek yetki kum havuzudur.
+    @Test func safariExtensionIsTheSameLinkMenuWithoutNativeMessaging() throws {
+        func plist(_ path: String) throws -> [String: Any] {
+            let data = try Data(contentsOf: packageRoot.appendingPathComponent(path))
+            return try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any], "\(path)")
+        }
+        let app = try plist("Support/Info.plist")
+        let appex = try plist("Support/Safari-Info.plist")
+        let info = try #require(appex["NSExtension"] as? [String: Any])
+        #expect(Set(info.keys) == ["NSExtensionPointIdentifier", "NSExtensionPrincipalClass"])
+        #expect(info["NSExtensionPointIdentifier"] as? String == "com.apple.Safari.web-extension")
+        #expect(appex["CFBundleIdentifier"] as? String == "\(app["CFBundleIdentifier"] as? String ?? "").Safari")
+        #expect(appex["CFBundlePackageType"] as? String == "XPC!" && appex["CFBundleExecutable"] as? String == "DescarcatorSafari")
+        #expect(appex["LSMinimumSystemVersion"] as? String == app["LSMinimumSystemVersion"] as? String)
+        #expect(appex["CFBundleVersion"] == nil && appex["CFBundleShortVersionString"] == nil, "sürümü build_app.sh yazar")
+        let handler = try String(contentsOf: packageRoot.appendingPathComponent("Sources/DescarcatorSafari/SafariExtensionEntry.swift"), encoding: .utf8)
+        let principal = try #require(info["NSExtensionPrincipalClass"] as? String)
+        #expect(handler.contains("@objc(\(principal))"))
+        #expect(handler.contains("cancelRequest") && !handler.contains("completeRequest") && !handler.contains("import Descarcator"))
+        let entitlements = try plist("Support/Safari.entitlements")
+        #expect(entitlements.count == 1 && entitlements["com.apple.security.app-sandbox"] as? Bool == true)
+
+        let workspace = try Workspace("SafariStage")
+        let resources = workspace.url("Descarcator.app/Contents/PlugIns/DescarcatorSafari.appex/Contents/Resources")
+        #expect(try Self.stage(to: resources, version: "3.2.1") == 0)
+        #expect(BrowserExtension.isComplete(resources) && BrowserExtension.version(at: resources) == "3.2.1")
+        for file in BrowserExtension.files where file != BrowserExtension.manifestFile {
+            #expect(try Data(contentsOf: resources.appendingPathComponent(file)) == Data(contentsOf: Self.source.appendingPathComponent(file)), "\(file)")
+        }
+        let manifest = try String(contentsOf: resources.appendingPathComponent(BrowserExtension.manifestFile), encoding: .utf8)
+        #expect(manifest == (try String(contentsOf: Self.source.appendingPathComponent(BrowserExtension.manifestFile), encoding: .utf8))
+            .replacingOccurrences(of: "\"version\": \"0.0.0\"", with: "\"version\": \"3.2.1\""))
+        let script = try String(contentsOf: resources.appendingPathComponent("background.js"), encoding: .utf8)
+        for text in [manifest, script] {
+            #expect(text.firstMatch(of: /nativeMessaging|sendNativeMessage|connectNative/) == nil)
+        }
+
+        let context = try #require(JSContext())
+        var exceptions: [String] = []
+        context.exceptionHandler = { _, value in exceptions.append(value?.toString() ?? "?") }
+        context.evaluateScript(Self.fakeChrome + "\nvar browser = chrome; rejectsFtpPatterns = true;")
+        context.evaluateScript(script)
+        context.evaluateScript("listeners.started[0]()")
+        let created = try #require(context.evaluateScript("calls.created[calls.created.length - 1]")?.toString())
+        let item = try #require(try JSONSerialization.jsonObject(with: Data(created.utf8)) as? [String: Any])
+        #expect(item["title"] as? String == "message:menuDownloadLink" && item["contexts"] as? [String] == ["link"])
+        #expect(item["targetUrlPatterns"] as? [String] == ["http://*/*", "https://*/*"])
+        let menuID = try #require(item["id"] as? String)
+        for link in ["https://example.com/files/ubuntu.iso?token=a+b&x=%41#part", "HTTPS://Example.COM/Ünlü Şarkı.flac"] {
+            let encoded = String(data: try JSONSerialization.data(withJSONObject: [link]), encoding: .utf8) ?? "[]"
+            context.evaluateScript("listeners.clicked[0]({ menuItemId: '\(menuID)', linkUrl: \(encoded)[0] }, { id: 3 })")
+            let update = try #require(context.evaluateScript("calls.updated[calls.updated.length - 1]")?.toString())
+            let arguments = try #require(try JSONSerialization.jsonObject(with: Data(update.utf8)) as? [Any])
+            #expect(arguments.first as? Int == 3 && (arguments.last as? [String: Any])?["url"] as? String == BrowserLinkRequest.address(for: [link]), "\(link)")
+        }
         #expect(exceptions.isEmpty, "\(exceptions)")
     }
 
