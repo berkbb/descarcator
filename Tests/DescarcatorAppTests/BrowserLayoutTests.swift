@@ -15,15 +15,16 @@ extension WindowLayoutTests {
         let widths = Self.widths
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [language, widths = widths as [Int]] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String, widths = widths as [Int]] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run {
                 WindowLayoutHarness.firstFailure(WindowLayoutHarness.BrowserState.allCases.map { state in
                     ("\(state)", { WindowLayoutHarness.runBrowserState(language: language, state: state, widths: widths) })
                 })
             }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 }
 
@@ -34,11 +35,12 @@ extension WindowLayoutTests {
     func transferSettingsWithExclusionsLayOut(language: String) async {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [language] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runTransferSettings(language: language, widths: [520, 600, 760]) }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 }
 
@@ -50,7 +52,7 @@ extension WindowLayoutTests {
     func syncSheetFitsSmallScreens(language: String) async {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [language] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run {
                 WindowLayoutHarness.firstFailure([560, 640, 760].flatMap { height in
@@ -62,8 +64,9 @@ extension WindowLayoutTests {
                     }
                 })
             }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 }
 

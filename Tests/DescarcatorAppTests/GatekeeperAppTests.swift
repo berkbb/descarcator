@@ -137,9 +137,9 @@ import Testing
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runGatekeeperNote(language: language, widths: [460, 520, 600]) }
-            exit(code)
+            LayoutChild.finish(code)
         }
-        NetworkLayoutTests.report(result)
+        LayoutChild.report(result)
     }
 }
 

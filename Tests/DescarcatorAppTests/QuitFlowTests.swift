@@ -255,9 +255,9 @@ import Testing
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) {
             ChildWatchdog.arm(30)
             let code = await MainActor.run { QuitFlowTests.runHide() }
-            exit(code)
+            LayoutChild.finish(code)
         }
-        NetworkLayoutTests.report(result)
+        LayoutChild.report(result)
     }
 
     static func runHide() -> Int32 {

@@ -16,9 +16,9 @@ import Testing
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runLogSettings(language: language, widths: [520, 600, 760]) }
-            exit(code)
+            LayoutChild.finish(code)
         }
-        NetworkLayoutTests.report(result)
+        LayoutChild.report(result)
     }
 
     /// İstatistikler penceresi: motorlar çalışırken (büyük sayılar, uzun süreler) ve çalışmazken, en küçük boyutunda ve
@@ -31,9 +31,9 @@ import Testing
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runStatisticsWindow(language: language) }
-            exit(code)
+            LayoutChild.finish(code)
         }
-        NetworkLayoutTests.report(result)
+        LayoutChild.report(result)
     }
 
     /// İleti Günlüğü: her motordan binlerce uzun satır (biri 60 KB), süzgeçli ve aramalı, ayrıntılı günlük açık ve kapalı;
@@ -45,9 +45,9 @@ import Testing
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runMessageLog(language: language) }
-            exit(code)
+            LayoutChild.finish(code)
         }
-        NetworkLayoutTests.report(result)
+        LayoutChild.report(result)
     }
 
     /// Uygulama Günlüğü: dolu bir günlük (önceki oturumlardan kayıtlar, her düzey ve kategori, 16 KB'lık ayrıntılar), tüm
@@ -60,9 +60,9 @@ import Testing
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runAppLog(language: language) }
-            exit(code)
+            LayoutChild.finish(code)
         }
-        NetworkLayoutTests.report(result)
+        LayoutChild.report(result)
     }
 }
 

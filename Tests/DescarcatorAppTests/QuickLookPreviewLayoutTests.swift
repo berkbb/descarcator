@@ -21,9 +21,9 @@ import Testing
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String, dark = dark as Bool] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runQuickLookPreviews(language: language, dark: dark) }
-            exit(code)
+            LayoutChild.finish(code)
         }
-        NetworkLayoutTests.report(result)
+        LayoutChild.report(result)
     }
 
     /// Eklentinin denetleyicisi: dosyayı diskten okur, görünümü Hızlı Bakış penceresini kısıtlamadan yerleştirir; okunamayan

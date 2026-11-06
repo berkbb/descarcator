@@ -15,7 +15,7 @@ extension WindowLayoutTests {
     func syncBackupsSheetFitsSmallScreens(language: String) async {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [language] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(90)
             let code = await MainActor.run {
                 WindowLayoutHarness.firstFailure([560, 640, 760].flatMap { height in
@@ -27,8 +27,9 @@ extension WindowLayoutTests {
                     }
                 })
             }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 }
 

@@ -267,9 +267,9 @@ import UniformTypeIdentifiers
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { QuickLookHarness.runSpaceRouting(language: language) }
-            exit(code)
+            LayoutChild.finish(code)
         }
-        NetworkLayoutTests.report(result)
+        LayoutChild.report(result)
     }
 
     /// Gerçek ana pencerenin aktarım listesi: satırların sürükleme yazıcıları tam olarak uygun öğelerin dosya bağlantılarını
@@ -282,9 +282,9 @@ import UniformTypeIdentifiers
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { QuickLookHarness.runMainWindow(language: language) }
-            exit(code)
+            LayoutChild.finish(code)
         }
-        NetworkLayoutTests.report(result)
+        LayoutChild.report(result)
     }
 }
 

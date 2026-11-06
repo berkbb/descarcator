@@ -549,9 +549,9 @@ extension TransferActionsAppTests {
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runReceivedLinksSheet(language: language) }
-            exit(code)
+            LayoutChild.finish(code)
         }
-        NetworkLayoutTests.report(result)
+        LayoutChild.report(result)
     }
 
     @Test(arguments: ["tr", "en", "ro"])
@@ -561,9 +561,9 @@ extension TransferActionsAppTests {
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runBrowserExtensionSettings(language: language) }
-            exit(code)
+            LayoutChild.finish(code)
         }
-        NetworkLayoutTests.report(result)
+        LayoutChild.report(result)
     }
 }
 

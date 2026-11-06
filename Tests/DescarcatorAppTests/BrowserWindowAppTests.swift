@@ -197,15 +197,16 @@ extension WindowLayoutTests {
     func browserWindowLaysOut(language: String) async {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [language] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run {
                 WindowLayoutHarness.firstFailure(WindowLayoutHarness.BrowserWindowCase.allCases.map { state in
                     ("\(state)", { WindowLayoutHarness.runBrowserWindow(language: language, state: state) })
                 })
             }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 }
 

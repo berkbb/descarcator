@@ -596,9 +596,9 @@ final class ArchiveLookupStub: ArchiveAppLookup {
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runFinishActions(language: language, widths: [460, 520, 600]) }
-            exit(code)
+            LayoutChild.finish(code)
         }
-        NetworkLayoutTests.report(result)
+        LayoutChild.report(result)
     }
 }
 

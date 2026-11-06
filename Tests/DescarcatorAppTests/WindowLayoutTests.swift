@@ -23,12 +23,13 @@ import Testing
         let widths = Self.widths
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [language, scenario, widths = widths as [Int]] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String, scenario = scenario as WindowLayoutHarness.Scenario, widths = widths as [Int]] in
             // Düzen istisnasız döngüye girerse test takılmaz: süreç 97 koduyla biter.
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.run(language: language, scenario: scenario, widths: widths) }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 
     /// Bağlantı sayfası küçük ekranlarda ekrana sığar: form uzunsa kendi içinde kaydırılır, düğmeler görünür kalır.
@@ -38,13 +39,14 @@ import Testing
     func connectionSheetFitsSmallScreens(scenario: WindowLayoutHarness.Scenario, screenHeight: Int) async {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [scenario, screenHeight] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [scenario = scenario as WindowLayoutHarness.Scenario, screenHeight = screenHeight as Int] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run {
                 WindowLayoutHarness.run(language: "tr", scenario: scenario, widths: [860, 1120], sheetScreenHeight: CGFloat(screenHeight))
             }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 
     /// Çıkarken yükleme bekleme penceresi (madde 44): sabit genişlikte, uzun hata metniyle de küçük ekranlara sığar.
@@ -52,11 +54,12 @@ import Testing
     func quitUploadsPanelFitsSmallScreens(language: String, screenHeight: Int) async {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [language, screenHeight] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String, screenHeight = screenHeight as Int] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runQuitPanel(language: language, screenHeight: CGFloat(screenHeight)) }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 
     /// Sabit genişlikli yeni görünümler (Ayarlar › Birimler 600 nk, menü çubuğu penceresi 320 nk; her durumda birimler ve
@@ -65,11 +68,12 @@ import Testing
     func fixedWidthVolumeViewsLayOut(language: String) async {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [language] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runFixedWidthViews(language: language) }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 
     /// Aktarım satırları, sağdaki düğmeleriyle (Duraklat/Sürdür, Durdur, ✕), her durumda ve uzun adlarla her genişlikte
@@ -79,11 +83,12 @@ import Testing
         let widths = Self.widths
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [language, inspector, widths = widths as [Int]] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String, inspector = inspector as Bool, widths = widths as [Int]] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runTransferRows(language: language, inspector: inspector, widths: widths) }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 
     /// Ayrıntılar açıkken ana pencere hiçbir yoldan AppKit'in "more Update Constraints in Window passes" döngüsüne
@@ -97,11 +102,12 @@ import Testing
         let widths = Self.widths
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [language, scenario, widths = widths as [Int]] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String, scenario = scenario as WindowLayoutHarness.InspectorScenario, widths = widths as [Int]] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runInspector(language: language, scenario: scenario, widths: widths) }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 
     /// Sütun üst sınırları, ayrıntılar açıkken AppKit'in istediği genişliği (2 × kenar çubuğu + içeriğin bildirdiği 40 nk
@@ -113,11 +119,12 @@ import Testing
         #expect(required <= minWidth)
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [language] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runContentMinimums(language: language) }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 
     /// Kenar çubuğunda bir süzgece tıklamak (fare olaylarıyla) seçimi ve vurguyu değiştirir; ayrıntı alanında o süzgecin
@@ -128,11 +135,12 @@ import Testing
         let widths = Self.widths
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [language, widths = widths as [Int]] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String, widths = widths as [Int]] in
             ChildWatchdog.arm(90)
             let code = await MainActor.run { WindowLayoutHarness.runFilterClicks(language: language, widths: widths) }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 
     /// Ayarlar › Motorlar (madde 1): kum havuzu anahtarları, kapalı kum havuzu uyarısı ve başlatılamayan motorun hatası
@@ -141,11 +149,12 @@ import Testing
     func engineSettingsWithSandboxLayOut(language: String) async {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [language] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runEngineSettings(language: language, widths: [520, 600, 760]) }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 
     /// Ayarlar › Torrentler (grup 7): gönderim ve sıra ayarları, eş kapısı ve sınırları, engelleme listesi ve yarım indirme
@@ -155,11 +164,12 @@ import Testing
     func torrentSettingsLayOut(language: String) async {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [language] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runTorrentSettings(language: language, widths: [520, 600, 760]) }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 
     /// Ayrıntılar'ın torrent sekmeleri (madde 4): Bilgi, Dosyalar (seçim ve öncelik), Eşler ve İzleyiciler, uzun dosya
@@ -172,15 +182,16 @@ import Testing
         let widths = Self.widths
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [language, widths = widths as [Int]] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String, widths = widths as [Int]] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run {
                 WindowLayoutHarness.firstFailure(InspectorTab.allCases.map { tab in
                     ("\(tab)", { WindowLayoutHarness.runInspectorTab(language: language, tab: tab, widths: widths) })
                 })
             }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 
     /// Torrent ekleme penceresi (madde 23): çok dosyalı uzun adlı bir .torrent (sırada üç torrent), adı klasörde kullanılan
@@ -191,7 +202,7 @@ import Testing
     func addTorrentSheetFitsSmallScreens(language: String) async {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [language] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run {
                 WindowLayoutHarness.firstFailure([560, 640, 760].flatMap { height in
@@ -203,8 +214,9 @@ import Testing
                     }
                 })
             }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 
     /// Torrent oluşturma penceresi (madde 5): uzun kaynak yolu, birkaç izleyici, izleyicisiz özel torrent uyarısı ve
@@ -214,7 +226,7 @@ import Testing
     func createTorrentSheetFitsSmallScreens(language: String) async {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [language] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run {
                 WindowLayoutHarness.firstFailure([560, 640, 760].flatMap { height in [false, true].map { creating in
@@ -224,8 +236,9 @@ import Testing
                     })
                 } })
             }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
     }
 
     /// Uzak tarayıcının sayfaları (önceki sürümler…) küçük ekranlarda da sığar: uzun listeler kendi içinde kaydırılır.
@@ -233,13 +246,24 @@ import Testing
     func browserSheetsFitSmallScreens(scenario: WindowLayoutHarness.Scenario, screenHeight: Int) async {
         await LayoutProcessSlots.shared.acquire()
         defer { Task { await LayoutProcessSlots.shared.release() } }
-        await #expect(processExitsWith: .success) { [scenario, screenHeight] in
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [scenario = scenario as WindowLayoutHarness.Scenario, screenHeight = screenHeight as Int] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run {
                 WindowLayoutHarness.run(language: "ro", scenario: scenario, widths: [860, 1120], sheetScreenHeight: CGFloat(screenHeight))
             }
-            exit(code)
+            LayoutChild.finish(code)
         }
+        LayoutChild.report(result)
+    }
+
+    /// Madde 145: başarısız bir düzen alt sürecinin nedeni (kod ve hangi durum, hangi genişlik) sorunun metnine geçer; bitiş
+    /// satırı olmayan bir çıkış da başarısızdır, 0 koduyla biten alt süreç sorun bırakmaz.
+    @Test func layoutChildFailureCarriesTheChildsLines() throws {
+        let failed = "Unable to obtain a task name port right for pid 1\nen 1120 sheet: 640x900 for 1120\n\(LayoutChild.doneMarker)6\n"
+        let text = try #require(LayoutChild.failure(in: failed))
+        #expect(text.contains("code 6") && text.contains("en 1120 sheet: 640x900 for 1120") && !text.contains("task name port"))
+        #expect(LayoutChild.failure(in: "a passing note\n\(LayoutChild.doneMarker)0\n") == nil)
+        #expect(LayoutChild.failure(in: "en 860: 31\n")?.contains("completion line") == true)
     }
 }
 
@@ -302,6 +326,42 @@ enum ChildWatchdog {
         let item = DispatchWorkItem { _exit(97) }
         pending = item
         queue.asyncAfter(deadline: .now() + seconds, execute: item)
+    }
+}
+
+/// Pencere çizen alt süreçlerin sonucu (madde 145). `#expect(processExitsWith:)` başarısız olunca sonucu `nil` döndürür ve
+/// alt sürecin standart hatası (hangi durum, hangi genişlik) kaybolur; yalnızca "beklenen .success, gelen .exitCode(N)"
+/// görünüyordu. Bu yüzden alt süreç işini bitirince `finish(_:)` ile harness'ın belgelediği kodu `doneMarker` satırına yazar ve
+/// 0 ile çıkar; çökme ve bekçi (97) çıkış durumunu yine bozar. Ana süreç (`report`) bitiş satırını ister ve kod 0 değilse
+/// alt sürecin son satırlarını sorunun metnine yazar (`AccessibilityAudit.report` ve `QuickLookPanelHarness.check` gibi).
+enum LayoutChild {
+    static let doneMarker = "LAYOUT-DONE "
+
+    /// Alt süreçte: sonucu standart hataya yazar ve 0 ile çıkar.
+    static func finish(_ code: Int32) -> Never {
+        FileHandle.standardError.write(Data("\(doneMarker)\(code)\n".utf8))
+        exit(0)
+    }
+
+    /// Ana süreçte: alt süreç bitirdiyse (bitirmediyse çıkış durumu beklentisi zaten başarısızdır ve sonuç `nil`'dir) sonucunu
+    /// okur ve başarısız durumu alt sürecin satırlarıyla tek sorun olarak kaydeder.
+    static func report(_ result: ExitTest.Result?, sourceLocation: SourceLocation = #_sourceLocation) {
+        guard let result else { return }
+        if let failure = failure(in: String(decoding: result.standardErrorContent, as: UTF8.self)) {
+            Issue.record(Comment(rawValue: failure), sourceLocation: sourceLocation)
+        }
+    }
+
+    /// Alt sürecin standart hatasından sorunun metni; alt süreç 0 koduyla bittiyse `nil`.
+    static func failure(in standardError: String) -> String? {
+        let lines = standardError.split(separator: "\n").filter { !$0.contains("Unable to obtain a task name port") }
+        guard let done = lines.last(where: { $0.hasPrefix(doneMarker) }),
+              let code = Int32(done.dropFirst(doneMarker.count)) else {
+            return "the layout child exited without its completion line"
+        }
+        guard code != 0 else { return nil }
+        let detail = lines.filter { !$0.hasPrefix(doneMarker) }.suffix(8).joined(separator: "\n")
+        return "the layout child failed with code \(code)" + (detail.isEmpty ? "" : ":\n" + detail)
     }
 }
 

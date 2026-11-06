@@ -18,17 +18,9 @@ import Testing
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runAltSpeedToolbar(language: language) }
-            exit(code)
+            LayoutChild.finish(code)
         }
-        Self.report(result)
-    }
-
-    /// Alt sürecin hata çıktısı (hangi durumun neden başarısız olduğu) test sonucuna yazılır.
-    static func report(_ result: ExitTest.Result?) {
-        guard let result, result.exitStatus != .exitCode(0) else { return }
-        let text = String(decoding: result.standardErrorContent, as: UTF8.self)
-            .split(separator: "\n").filter { !$0.contains("Unable to obtain a task name port") }.suffix(8).joined(separator: "\n")
-        if !text.isEmpty { Issue.record(Comment(rawValue: text)) }
+        LayoutChild.report(result)
     }
 
     @Test(arguments: ["tr", "en", "ro"])
@@ -38,9 +30,9 @@ import Testing
         let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [language = language as String] in
             ChildWatchdog.arm(60)
             let code = await MainActor.run { WindowLayoutHarness.runNetworkSettings(language: language, widths: [520, 600, 760]) }
-            exit(code)
+            LayoutChild.finish(code)
         }
-        Self.report(result)
+        LayoutChild.report(result)
     }
 }
 
