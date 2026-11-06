@@ -2,8 +2,8 @@
 
 > **Upstream Source:** <https://github.com/joonspk-research/generative_agents> — paper "Generative Agents: Interactive Simulacra of Human Behavior", Joon Sung Park, Joseph C. O'Brien, Carrie J. Cai, Meredith Ringel Morris, Percy Liang, Michael S. Bernstein (<https://arxiv.org/abs/2304.03442>)
 > **Version / Date:** arXiv v2, 2023-08-06 (v1 2023-04-07); UIST '23 per the repository README; the repository has no tagged releases
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten to add evidence-linked reflection on top of `.agents/context/reflexion_memory_log.md` (Descarcator runs no generative agents).
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): arXiv still lists v2 (2023-08-06); the repository still has no releases or tags, was last pushed on 2024-08-05, and its README still cites UIST '23 and names no follow-up; no body change. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten to add evidence-linked reflection on top of `.agents/context/reflexion_memory_log.md` (Descarcator runs no generative agents).
 
 ---
 

@@ -2,8 +2,8 @@
 
 > **Upstream Source:** <https://github.com/stanfordnlp/dspy> (official docs: <https://dspy.ai/>; `dspy/signatures/signature.py`)
 > **Version / Date:** GitHub release `3.4.1` (2026-10-12); the dspy.ai banner names DSPy 3.4.1
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for how coding agents change `DescarcatorCore` and `DescarcatorShared` (Descarcator ships no DSPy modules and makes no model calls).
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): `3.4.1` (2026-10-12) is still the latest release and the dspy.ai banner still names it; its notes still make GEPA's structured `InstructionProposer` the default and keep the 3.5 removal of legacy custom-LM interfaces; no body change. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for how coding agents change `DescarcatorCore` and `DescarcatorShared` (Descarcator ships no DSPy modules and makes no model calls).
 
 ---
 

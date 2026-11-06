@@ -2,8 +2,8 @@
 
 > **Upstream Source:** <https://arxiv.org/abs/2201.11903> — "Chain-of-Thought Prompting Elicits Reasoning in Large Language Models", Jason Wei, Xuezhi Wang, Dale Schuurmans, Maarten Bosma, Brian Ichter, Fei Xia, Ed Chi, Quoc Le, Denny Zhou (Google Research, Brain Team)
 > **Version / Date:** arXiv v6, 2023-01-10 (v1 2022-01-28); the v6 PDF carries the NeurIPS 2022 conference footer
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for byte arithmetic and transfer-safety decisions (the reasoning–action–observation loop stays in `react_agent_methodology.md`).
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): arXiv still lists v6 (2023-01-10) as the latest of six versions, with the same authors and no comments field; no body change. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for byte arithmetic and transfer-safety decisions (the reasoning–action–observation loop stays in `react_agent_methodology.md`).
 
 ---
 

@@ -2,8 +2,8 @@
 
 > **Upstream Source:** <https://github.com/QwenLM/Qwen-Agent> (README, "Code Interpreter" sections)
 > **Version / Date:** Latest GitHub release `v0.0.26` (2025-05-29); latest PyPI package `qwen-agent` 0.0.34 (2026-02-16)
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for code that coding agents run here (Descarcator runs no model-written code).
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): `v0.0.26` (2025-05-29) is still the latest GitHub release and `qwen-agent` 0.0.34 (2026-02-16) the latest PyPI version; the README's Docker code interpreter, its caution for production use and the unsandboxed Qwen2.5-Math executor are unchanged; no body change. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for code that coding agents run here (Descarcator runs no model-written code).
 
 ---
 

@@ -2,8 +2,8 @@
 
 > **Upstream Source:** <https://arxiv.org/abs/2210.03629> — "ReAct: Synergizing Reasoning and Acting in Language Models", Shunyu Yao, Jeffrey Zhao, Dian Yu, Nan Du, Izhak Shafran, Karthik Narasimhan, Yuan Cao
 > **Version / Date:** arXiv v3, 2023-03-10 (ICLR camera-ready version per the arXiv comments field; v1 2022-10-06)
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for changes to engine control, sandboxing, persistence and the refresh loop.
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): arXiv still lists v3 (2023-03-10) as the ICLR camera-ready version, and the abstract keeps the HotpotQA and FEVER findings and the 34% and 10% ALFWorld and WebShop gains; no body change. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for changes to engine control, sandboxing, persistence and the refresh loop.
 
 ---
 

@@ -2,8 +2,8 @@
 
 > **Upstream Source:** <https://github.com/camel-ai/camel> (paper cited by the README: <https://arxiv.org/abs/2303.17760>, "CAMEL: Communicative Agents for 'Mind' Exploration of Large Language Model Society", Guohao Li et al., NeurIPS 2023)
 > **Version / Date:** Latest GitHub release `v0.2.90` (2026-03-22); newest pre-release `v0.2.91a7` (2026-09-03); paper arXiv v2, 2023-11-02
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for how coding agents brief subagents (Descarcator ships no role-playing agents).
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): `v0.2.90` (2026-03-22) is still the latest release and `v0.2.91a7` (2026-09-03) the newest pre-release; the README's scaling-laws mission, Role Playing module and Apache-2.0 license and the paper's arXiv v2 (accepted at NeurIPS 2023) are unchanged; no body change. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for how coding agents brief subagents (Descarcator ships no role-playing agents).
 
 ---
 

@@ -2,8 +2,8 @@
 
 > **Upstream Source:** <https://github.com/huggingface/smolagents> (Apache-2.0); CodeAct paper "Executable Code Actions Elicit Better LLM Agents", Xingyao Wang, Yangyi Chen, Lifan Yuan, Yizhe Zhang, Yunzhu Li, Hao Peng, Heng Ji (<https://arxiv.org/abs/2402.01030>)
 > **Version / Date:** smolagents v1.26.0 (GitHub release, 2026-05-29); CodeAct arXiv v4, 2024-06-07 (v1 2024-02-01; accepted by ICML 2024 per the arXiv comments field)
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard and renamed to the current upstream name with `git mv` (`git log --follow` shows the former file name); upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten (Descarcator has no agent runtime and does not use smolagents).
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): `v1.26.0` (2026-05-29) is still the latest release; the README still gives the 30% figure, the E2B, Blaxel, Modal and Docker sandboxes and the `LocalPythonExecutor` warning, and CodeAct is still arXiv v4 (2024-06-07); no body change. 2026-11-04: rewritten to the current standard and renamed to the current upstream name with `git mv` (`git log --follow` shows the former file name); upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten (Descarcator has no agent runtime and does not use smolagents).
 
 ---
 

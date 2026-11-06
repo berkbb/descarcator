@@ -2,8 +2,8 @@
 
 > **Upstream Source:** <https://github.com/ibm-granite> (Granite models, Granite Guardian, tools); BeeAI Framework <https://github.com/i-am-bee/beeai-framework> (Apache-2.0)
 > **Version / Date:** Granite 4.x: the organization page lists Granite 4.2 language models and Granite 4.1 vision and Guardian models as latest, next to 4.0 and 3.x; BeeAI Framework `python_v0.1.86` and `typescript_v0.1.32` (GitHub releases, 2026-11-02)
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten (Descarcator ships no Granite model, no BeeAI agent, and no model runtime).
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): the organization page still lists Granite 4.2 language and Granite 4.1 vision and Guardian models as latest, with the same Trust, Debug, Build and Quantize tool groups; `python_v0.1.86` and `typescript_v0.1.32` (2026-11-02) are still BeeAI's latest releases, and its README keeps the Requirement Agent, A2A and MCP serving, the Linux Foundation AI & Data program and IBM's no-maintenance notice; no body change. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten (Descarcator ships no Granite model, no BeeAI agent, and no model runtime).
 
 ---
 

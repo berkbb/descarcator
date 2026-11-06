@@ -2,8 +2,8 @@
 
 > **Upstream Source:** <https://arxiv.org/abs/2005.11401> — "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks", Patrick Lewis, Ethan Perez, Aleksandra Piktus, Fabio Petroni, Vladimir Karpukhin, Naman Goyal, Heinrich Küttler, Mike Lewis, Wen-tau Yih, Tim Rocktäschel, Sebastian Riedel, Douwe Kiela
 > **Version / Date:** arXiv v4, 2021-04-12 (accepted at NeurIPS 2020; v1 2020-05-22)
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten, treating the repository's memory assets, the code graph and sources as the non-parametric memory agents retrieve from.
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): arXiv still lists v4 (2021-04-12) with the comment "Accepted at NeurIPS 2020" and the same twelve authors; no body change. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten, treating the repository's memory assets, the code graph and sources as the non-parametric memory agents retrieve from.
 
 ---
 
