@@ -106,6 +106,11 @@ extension AppModel {
     /// rclone klasör izni için meşgulse bekleme sürer (sonraki yenilemede yeniden denenir). - Returns: Sıraya girdi mi.
     func resumeSyncRun(_ id: TransferID, volume: DiskVolume) async -> Bool {
         guard let run = records[id]?.rclone?.sync, syncPair(run.pairID) != nil else { return false }
+        // Madde 410: yarıda kalan taban çizgisi disk gelince yeniden `--resync` yapmaz; çift karşılaştırma bekler.
+        if run.mustCompareBeforeResuming {
+            failInterruptedBaseline(id, run: run)
+            return false
+        }
         adoptSyncVolume(run.pairID, volume)
         guard let pair = syncPair(run.pairID) else { return false }
         do {

@@ -192,6 +192,63 @@ extension AppModelTests {
         #expect(replaced.count == 1 && Self.text(backups.appendingPathComponent(replaced.first ?? "")) == "yerel a", "the server's old a.txt is kept")
     }
 
+    /// Madde 410: ilk taban çizgisi (`--resync`) sürerken disk gider (zorla çıkarılan diskte rclone "Must run --resync to
+    /// recover" ile durur, ölçüldü). Disk gelince çalışma kendiliğinden yeniden `--resync` yapmaz: başlamadan açıklayıcı
+    /// hatayla biter, çift taban çizgisi ister ve karşılaştırmayı bekler; hiçbir dosya silinmez.
+    @Test func aTwoWayBaselineWhoseDiskLeavesIsNotResyncedAgainByItself() async throws {
+        let fixture = try await Self.shortFixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let probe = FakeDiskProbe()
+        let disk = try Self.syncDisk(fixture, probe, uuid: "DESCSYNC-UUID-410")
+        await model.launch()
+        let server = try await Self.localServer(fixture, files: [:])
+        let site = server.appendingPathComponent("site", isDirectory: true)
+        let local = disk.appendingPathComponent("Site", isDirectory: true)
+        func payload(_ index: Int, _ salt: Int) -> Data { Data((0..<524_288).map { UInt8(truncatingIfNeeded: $0 &* (2 * index + 5) &+ salt) }) }
+        for folder in [local, site] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        for index in 0..<12 {
+            try payload(index, 1).write(to: local.appendingPathComponent("up-\(index).bin"))
+            try payload(index, 2).write(to: site.appendingPathComponent("down-\(index).bin"))
+        }
+        model.beginSyncPair(remote: "yerel", path: "site")
+        model.updateSyncDraft {
+            $0.localPath = local.path
+            $0.mode = .twoWay
+        }
+        _ = try #require(await Self.compare(model))
+        fixture.settings.downloadLimitKB = 300
+        fixture.settings.uploadLimitKB = 300
+        model.applyEngineSettings()
+        model.saveSyncDraft(runNow: true)
+        let id = try #require(model.syncPairs.first?.id)
+        #expect(await waitUntil(model, timeout: 30) { Self.syncRun(model).map { $0.rclone?.jobID != nil && $0.completedBytes > 0 } == true })
+        let run = try #require(Self.syncRun(model))
+        #expect(run.status.isActive && run.rclone?.sync?.resync == true, "the baseline is still moving data when its disk leaves")
+
+        probe.eject(disk.path)
+        #expect(await waitUntil(model, timeout: 15) { model.records[run.id]?.status == .waitingForDisk })
+        #expect(model.records[run.id]?.rclone?.sync?.mustCompareBeforeResuming == true)
+        fixture.settings.downloadLimitKB = 0
+        fixture.settings.uploadLimitKB = 0
+        model.applyEngineSettings()
+
+        probe.attach(disk.path, name: "Sync USB", uuid: "DESCSYNC-UUID-410")
+        #expect(await waitUntil(model, timeout: 30) { model.records[run.id]?.status.isFinished == true })
+        let message = fixture.settings.t(.syncErrorDiskInterrupted)
+        #expect(model.records[run.id]?.status == .failed && model.records[run.id]?.errorMessage == message,
+                "\(String(describing: model.records[run.id]?.status)) \(model.records[run.id]?.errorMessage ?? "")")
+        #expect(model.records[run.id]?.timeline?.map(\.kind).suffix(2) == [.waitingForDisk, .failed], "it never started again")
+        let pair = try #require(model.syncPair(id))
+        #expect(pair.lastError == message && !pair.isReady && pair.needsBaseline, "the pair waits for the user's Compare")
+        for _ in 0..<3 { await model.refresh() }
+        #expect(Self.syncRunCount(model) == 1, "no --resync runs by itself")
+        for index in 0..<12 {
+            #expect(try Data(contentsOf: local.appendingPathComponent("up-\(index).bin")) == payload(index, 1))
+            #expect(try Data(contentsOf: site.appendingPathComponent("down-\(index).bin")) == payload(index, 2))
+        }
+    }
+
     /// Madde 370: diski yarıda giden iki yönlü çalışmadan kalan rclone yarım dosyaları (zorla çıkarmanın bıraktığı gibi:
     /// `job/stop` kendi dosyalarını siler, bu yüzden test onu çalışma sürerken yazar) ve yanında dosyası duran bir yarım
     /// dosya ne karşılaştırmanın planına ne de sonraki çalışmalara girer; kullanıcının "notes.partial"ı ve biçime uyan ama

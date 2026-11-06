@@ -1852,6 +1852,11 @@ final class AppModel {
                 markWaiting(record.id, wait)
                 continue
             }
+            // Madde 410: diski yarıda giden taban çizgisi kendiliğinden yeniden `--resync` yapmaz (Sürdür ya da Yeniden Dene ile de).
+            if let run = spec.sync, run.mustCompareBeforeResuming {
+                failInterruptedBaseline(record.id, run: run)
+                continue
+            }
             // Kum havuzu klasöre henüz yazdırmıyor: rclone boşalınca yeniden başlatılır (`reconcileSandboxGrants`).
             if waitsForFolderAccess(record) {
                 if records[record.id]?.note != .waitingForFolderAccess {

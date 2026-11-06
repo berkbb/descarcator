@@ -533,6 +533,29 @@ extension AppModel {
                           }, isDestructive: true)
     }
 
+    /// Madde 410: diski yarıda giden iki yönlü taban çizgisi çalışması (`SyncRun.mustCompareBeforeResuming`) başlamadan
+    /// biter. Madde 210'un yolu gibi: kayıt ve çift açıklayıcı hatayı alır, taban çizgisi yok sayılır (çift hazır değildir,
+    /// zamanlanmış çalışma başlamaz), bildirim gider. Dosyalara dokunulmaz.
+    func failInterruptedBaseline(_ id: TransferID, run: SyncRun) {
+        guard records[id] != nil else { return }
+        let message = settings.t(.syncErrorDiskInterrupted)
+        appLog.warning(.transfer, "Folder sync: a two-way baseline run was interrupted by its disk; it does not run --resync again by itself, the folders must be compared again",
+                       detail: "pair: \(run.pairID.uuidString)")
+        records[id]?.status = .failed
+        records[id]?.diskWait = nil
+        records[id]?.note = nil
+        records[id]?.errorMessage = message
+        records[id]?.rclone?.jobID = nil
+        recordsDirty = true
+        syncSnapshots[id] = nil
+        syncUndoCaptures[id] = nil
+        updatePair(run.pairID) { pair in
+            pair.lastError = message
+            pair.hasBaseline = false
+        }
+        if let updated = records[id] { notifyFailure(updated) }
+    }
+
     // MARK: rclone'un yarım dosyaları (madde 370)
 
     /// Başlamış çalışmanın diski gitti: çalışma kesildi sayılır ve zaman aralığı (kaydın eklenmesinden şimdiye; dosyaların

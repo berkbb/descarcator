@@ -371,6 +371,10 @@ public struct SyncRun: Codable, Equatable, Sendable {
     /// (hiçbir dosyaya dokunmadan) biter. Kilit kalmaz. O zaman çalışma kendiliğinden `--resync` yapmaz: çift kullanıcının
     /// karşılaştırmasını bekler ve hata bunu açıklar. Eski kayıtlarda nil.
     public var interruptedByDisk: Bool?
+    /// Madde 410: diski yarıda giden iki yönlü taban çizgisi çalışması (`resync`; zorla çıkarılan diskte rclone v1.75.2
+    /// "Must run --resync to recover" ile durur, ölçüldü) disk gelince kendiliğinden yeniden `--resync` yapmaz: yerel taraf
+    /// kazanır ve sunucuda o arada değişen dosya yedeğe giderdi. Çift yeni bir karşılaştırma ve onay bekler.
+    public var mustCompareBeforeResuming: Bool { mode == .twoWay && resync && interruptedByDisk == true }
     /// Madde 370: yerel klasördeki rclone artıkları (köke göre yollar, `RclonePartials`): her başlatmadan ve
     /// karşılaştırmadan önce yeniden bulunur, köke bağlı dışlama kurallarıyla eşitlemenin dışında tutulur. Eski kayıtlarda nil.
     public var leftoverPartials: [String]?
