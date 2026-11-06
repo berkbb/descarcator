@@ -74,8 +74,6 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ### Waiting for the destination disk (follow-ups found while fixing the first half of item 73, 2026-10-31)
 
-400. ⬜ **[Low] Say "disk not connected" for a finished item on a missing disk:** since item 330, Show in Finder, Open, Quick Look, drag-out, the archive actions and Transfer History's Show in Finder find a finished download on its disk by UUID, also under another mount path; when the disk is not connected anywhere they show the generic "was moved or deleted" toast (`toastItemMissing`). Say the disk's name and that it is not connected instead (new string in tr/en/ro).
-    - **Depends on:** none open
 
 ### Folder sync and its disk (follow-ups found while building item 99, 2026-10-31)
 
@@ -136,8 +134,6 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ### Disk errors (follow-ups found while fixing item 137, 2026-10-31)
 
-270. ⬜ **[Low] Say why a space wait with plenty of free space still waits:** since item 137 a wait made from the engine's "no space" error resumes only when the disk's free space has grown since the error by what the transfer still needs (at least half the reserve), so on a quota or a network volume the row can read "Waiting for free space (needs 2 GB, 50 GB free)". Show the growth it waits for (or "the disk reports free space but refused to write") in the row, its tooltip and the detail pane in tr/en/ro, with a layout check; and decide whether such a first failure (the disk reported the needed space and the reserve at the error) should fail at once with item 137's note instead of waiting.
-    - **Depends on:** none open
 
 ### Quick Look panel (follow-ups found while fixing item 89, 2026-10-30)
 
@@ -259,19 +255,13 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
     - **Depends on:** none open
 483. ⬜ **[Low] Retry of a file from a Metalink link says only "invalid response":** since item 470 Retry refuses a Metalink link (re-adding it would let aria2 open it again); give it a dedicated message.
     - **Depends on:** none open
-484. ⬜ **[Low] Dock progress hidden by badges off:** since item 450 the banner counts Dock progress only when badges are off and the app is registered, but when alerts are allowed and badges are off the Dock progress silently disappears with no banner. Mention it in the Permissions row (and the banner if Dock progress is on).
-    - **Depends on:** none open
 485. ⬜ **[Low] aria2's code 16 into an existing folder it cannot write:** since item 474 code 18 (the folder cannot be created) is classified, but a folder that exists and cannot be written fails with code 16 and the same bare "Download aborted." (measured with aria2 1.37.0). Classify it the same way (item 447's blocked check, else "cannot write to the folder").
     - **Depends on:** none open
-486. ⬜ **[Low] Skip display-only fetches while the main window shows a server:** since item 459 piece bitfields, the Details torrent and a server folder transfer's files are fetched only while the main window is visible; also skip them while it shows a server instead of the transfer list.
-    - **Depends on:** none open
-487. ⬜ **[Low] A transfer folder placed inside the marked incomplete folder later:** since item 458 such a folder stays out of Time Machine until the next launch or add re-applies the check; re-check when a transfer's folder changes (Move Data To…, folder rules). Also not covered by item 461's leak test: the real `AppModel.quickLook` path and Finder volume mounts.
+487. ⬜ **[Low] Item 461's leak test does not cover Quick Look and Finder volumes:** the real `AppModel.quickLook` path and Finder volume mounts are not in the descriptor leak test (the Time Machine re-check after Move Data To… and folder rules shipped on 2026-11-06). Also: a Shortcuts file copy made for an upload sheet the user cancels stays in `<support>/shortcut-files` until the next launch.
     - **Depends on:** none open
 488. ⬜ **[Low] Undo Last Run: the server side and large runs:** since item 455 Undo Last Run moves only what a Server → Mac or two-way run created on the Mac to the Trash, and since item 104 Browse Backups can put back a file a run replaced from the local backups. Left: undo on the server side (into the server's backup folder), offering the replaced files' put back from Undo Last Run itself, and running the undo off the main thread (thousands of items can stall the app for seconds).
     - **Depends on:** none open
 489. ⬜ **[Low] Drag-out to other apps: verify the Finder probe and prefetch:** since item 457 a server file dropped into another app is handed over only when complete; whether the drop-point window probe (`CGWindowListCopyWindowInfo`) really sees Finder is unverified (if it misses, Finder drops take the waiting path, which still works). Left: the 512 MiB prefetch when the drag begins (the download starts at the drop), and adding `FilePromiseDelivery.timeout` (1800 s) and `filePromisePoll` (250 ms) to the AGENTS.md L1 list.
-    - **Depends on:** none open
-490. ⬜ **[Low] Shortcuts files without an on-disk URL:** since item 97 the Upload Files action drops an `IntentFile` whose `fileURL` is nil, so a file handed over only as data may make the action answer "no files"; write such data to a temporary file first (quarantined, removed afterwards).
     - **Depends on:** none open
 491. ⬜ **[Low] Does background priority make the Mac more responsive?** Since item 119 the engines can run at task priority 4 instead of 31 (measured through `sandbox-exec`), but nothing measures whether a large transfer at that priority actually leaves the Mac more responsive or slows the transfer; macOS has no read-only way to read another process's I/O tier.
     - **Depends on:** none open
@@ -281,7 +271,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
     - **Depends on:** none open
 496. ⬜ **[Low] The last synchronous main-actor wait in the app tests:** since item 495 (the full `package.sh` run went green on 2026-11-05: 524 core and 380 app tests, no reruns) `IncomingLinksAppTests.stage` still runs a bash script synchronously on the main actor (2 calls).
     - **Depends on:** none open
-497. ⬜ **[Medium] Hands-on checks for the work after 2026-11-06:** (item 12 was closed after the user's check.) Item 73: with the built app downloading to a USB stick or disk image, `diskutil eject` and `hdiutil detach` (no force) succeed on the first try and leave the transfers waiting for the disk. Item 493: the Settings disk list follows plugging in and out while Settings is open; "Stop seeding, then eject" with a seeding torrent on the disk stops it and ejects. Item 211: a pair set to run when its disk is connected runs once after the disk was attached while Descarcator was closed.
+497. ⬜ **[Medium] Hands-on checks for the work after 2026-11-06:** (item 12 was closed after the user's check.) Item 73: with the built app downloading to a USB stick or disk image, `diskutil eject` and `hdiutil detach` (no force) succeed on the first try and leave the transfers waiting for the disk. Item 493: the Settings disk list follows plugging in and out while Settings is open; "Stop seeding, then eject" with a seeding torrent on the disk stops it and ejects. Item 211: a pair set to run when its disk is connected runs once after the disk was attached while Descarcator was closed. Items 484 and 400: with Dock progress on, turn off badges for Descarcator in System Settings › Notifications: the banner and the Permissions line appear; eject a USB disk that holds a finished download and click Show in Finder: the message names the disk.
     - **Depends on:** none open
 454. ⬜ **[Low] Put Back: the remaining parts:** since item 454's first part (2026-11-05) Remove and Stop with the Trash store where each item landed, the toast offers Undo for 8 s and Transfer History offers Put Back (never overwriting: a taken name gets "name 2"; a missing folder or disk leaves the item in the Trash). Left: Undo after the checksum Retry and after Replace, the size in the Remove-with-Trash question, and re-adding the transfer after Put Back (history keeps only the host, not the full link or torrent).
     - **Depends on:** none open
