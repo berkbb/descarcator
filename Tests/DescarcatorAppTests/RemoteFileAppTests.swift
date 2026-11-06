@@ -1301,6 +1301,58 @@ extension AppModelTests {
         #expect(Self.text(server.appendingPathComponent("b.txt")) == "sunucudaki a")
     }
 
+    /// Madde 280, gerçek rclone ve APFS (ayrımsız) klasörünü sunan yerel bir WebDAV sunucusu (`rclone serve webdav`): rclone
+    /// WebDAV için `CaseInsensitive: false` der, `operations/stat` "B.txt" sorulunca "b.txt"yi bulur. Düzeltmeden önce
+    /// "b.txt" → "B.txt" ve "a.txt" → "B.txt" ("b.txt"nin yanında) "zaten var" diye reddedildi. Şimdi listede tam adı olmayan
+    /// harf çeşidi önce sunucuya sorulur: bulunursa bağlantı ayrımsız sayılır, yalnızca harfleri değişen ad geçici bir addan
+    /// geçer ve başka bir öğenin harf çeşidi yerine koyma sorusunu sunucudaki adla sorar.
+    @Test func renamesOnCaseInsensitiveDisksBehindCaseSensitiveProtocolsAsk() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let server = fixture.root.appendingPathComponent("sunucu", isDirectory: true)
+        try FileManager.default.createDirectory(at: server, withIntermediateDirectories: true)
+        try Data("sunucudaki b".utf8).write(to: server.appendingPathComponent("b.txt"))
+        try Data("sunucudaki a".utf8).write(to: server.appendingPathComponent("a.txt"))
+        let port = try await fixture.serveWebDAV(server)
+        let client = try #require(await model.rclone.client)
+        try await client.createRemote(name: "dav", type: "webdav", parameters: ["url": "http://127.0.0.1:\(port)/", "vendor": "other"])
+        await model.refreshRemotes()
+        model.sidebarSelection = .remote("dav")
+        model.selectRemote("dav")
+        #expect(await waitUntil(model, timeout: 15) {
+            model.mainBrowser.browser?.isLoading == false && model.mainBrowser.browser?.entries.count == 2 && model.remoteNameCases["dav"] != nil
+        })
+        #expect(model.remoteNameCases["dav"] == .sensitive, "rclone v1.75.2: WebDAV CaseInsensitive false")
+        func entry(_ name: String) throws -> RemoteEntry { try #require(model.mainBrowser.browser?.entries.first { $0.name == name }) }
+
+        // Yalnızca harfleri değişen ad: sunucu sorulur, bağlantı ayrımsız sayılır, ad geçici bir addan geçer.
+        model.rename(try entry("b.txt"), to: "B.txt")
+        _ = await waitUntil(model, timeout: 30) { model.alert != nil || Self.contents(server) == ["B.txt", "a.txt"] }
+        if let alert = model.alert {
+            Issue.record("Case-only rename refused: “\(alert.message)”; the server folder holds \(Self.contents(server))")
+            model.alert = nil
+        }
+        #expect(Self.contents(server) == ["B.txt", "a.txt"], "geçici ad kalmaz")
+        #expect(Self.text(server.appendingPathComponent("B.txt")) == "sunucudaki b")
+        #expect(model.remoteNameCases["dav"] == .insensitive)
+        #expect(await waitUntil(model, timeout: 15) { Set(model.mainBrowser.browser?.entries.map(\.name) ?? []) == ["B.txt", "a.txt"] })
+
+        // Başka bir öğenin harf çeşidi (bağlantı yine ayrımlı bilinirken): soru sunucunun yanıtından sonra, sunucudaki adla gelir.
+        model.nameCaseForPreview("dav", .sensitive)
+        model.rename(try entry("a.txt"), to: "b.txt")
+        _ = await waitUntil(model, timeout: 30) { model.alert != nil }
+        let replace = try #require(model.alert)
+        #expect(replace.isDestructive && replace.action != nil, "\(replace.message)")
+        #expect(replace.title == fixture.settings.t(.renameReplaceTitle, "B.txt"))
+        #expect(replace.message.contains(fixture.settings.t(.sameNameCaseNote)))
+        #expect(model.remoteNameCases["dav"] == .insensitive)
+        model.alert = nil
+        #expect(Self.contents(server) == ["B.txt", "a.txt"])
+        #expect(Self.text(server.appendingPathComponent("B.txt")) == "sunucudaki b" && Self.text(server.appendingPathComponent("a.txt")) == "sunucudaki a")
+    }
+
     /// Madde 149, büyük küçük harfi gerçekten ayıran sunucu (rclone `memory`, `CaseInsensitive: false`): "a.txt" → "B.txt"
     /// "b.txt"nin yanına sorulmadan yapılır ve iki ad da kalır; yalnızca harfleri değişen ad tek taşımayla değişir.
     @Test func renamesKeepBothCaseVariantsOnCaseSensitiveServers() async throws {
@@ -1345,6 +1397,8 @@ extension AppModelTests {
     /// "rapor.pdf"nin yanına yüklenirken sorulurdu (fazladan bir soru; rclone ikisini de tutardı). Şimdi klasörün biriminin
     /// kuralı okunur: sorulmadan iki dosya da kalır (rclone'un `operations/stat`'ı orada da harf ayrımsız arar: madde 148'in
     /// sorusu yerine birim sorulur). Yalnızca harfleri değişen ad (dosya ve klasör) tek taşımayla değişir.
+    /// Madde 340: aynı `stat` yüzünden başka bir öğenin harf çeşidine yeniden adlandırma, Yeni Dosya ve Çoğalt "zaten var"
+    /// diye reddediliyordu; şimdi birim iki adı da tuttuğu için ikisi de kalır.
     @Test func caseVariantUploadsKeepBothNamesOnCaseSensitiveLocalVolumes() async throws {
         let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
@@ -1403,6 +1457,27 @@ extension AppModelTests {
         #expect(Self.contents(server) == ["B.txt", "Rapor.pdf", "docs", "rapor.pdf"])
         #expect(Self.text(server.appendingPathComponent("B.txt")) == "sunucudaki b")
         #expect(Self.text(server.appendingPathComponent("docs/in.txt")) == "klasördeki")
+
+        // Madde 340: başka bir öğenin harf çeşidine yeniden adlandırma, Yeni Dosya ve Çoğalt; iki ad da kalır.
+        let copy = UniqueName.copyName(of: "B.txt", word: fixture.settings.t(.copyWord), taken: [])
+        try Data("küçük kopya".utf8).write(to: server.appendingPathComponent(copy.lowercased()))
+        model.rename(try entry("Rapor.pdf"), to: "RAPOR.pdf")
+        _ = await waitUntil(model, timeout: 15) { model.alert != nil || Self.contents(server).contains("RAPOR.pdf") }
+        #expect(model.alert == nil, "\(model.alert?.message ?? "")")
+        model.alert = nil
+        await model.makeFile(named: "b.txt")
+        #expect(model.alert == nil, "\(model.alert?.message ?? "")")
+        model.alert = nil
+        #expect(await reloaded(["docs", "RAPOR.pdf", "B.txt", "b.txt", "rapor.pdf", copy.lowercased()]))
+        model.duplicate([try entry("B.txt")])
+        #expect(await reloaded(["docs", "RAPOR.pdf", "B.txt", "b.txt", "rapor.pdf", copy.lowercased(), copy]))
+        #expect(model.alert == nil, "\(model.alert?.message ?? "")")
+        #expect(Self.contents(server) == ["B.txt", copy, "RAPOR.pdf", "b.txt", copy.lowercased(), "docs", "rapor.pdf"].sorted())
+        #expect(Self.text(server.appendingPathComponent("RAPOR.pdf")) == "yüklenen rapor")
+        #expect(Self.text(server.appendingPathComponent("rapor.pdf")) == "sunucudaki rapor")
+        #expect(Self.text(server.appendingPathComponent("b.txt")) == "")
+        #expect(Self.text(server.appendingPathComponent(copy)) == "sunucudaki b")
+        #expect(Self.text(server.appendingPathComponent(copy.lowercased())) == "küçük kopya")
         await fixture.shutdown()
         await disk.cleanUp()
         #expect(!(await AppTestDiskImage.attachedTestImages()).contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
