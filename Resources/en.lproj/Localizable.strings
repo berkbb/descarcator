@@ -783,6 +783,10 @@
 "retentionPreviewResult" = "With this rule, %1$ld backups and %2$ld versions would be removed.";
 "retentionPreviewNote" = "The new rule takes effect only when you apply it; until then the current rule stays and nothing is removed by the new one. Versions are counted in the folders where Descarcator kept them.";
 "retentionPreviewApply" = "Apply Rule";
+"settingsRetentionTarget" = "Rule for";
+"settingsRetentionTargetAll" = "All sync pairs and versions";
+"settingsRetentionPairOwn" = "Own rule for this pair";
+"settingsRetentionPairNote" = "A pair's own rule only moves its backups to the Trash: those on this Mac and on connections whose files are on this Mac. The pair's backups on a server are kept, and the rule for all pairs does not apply to it.";
 "retentionConsentTitle" = "Permanently remove old versions and backups on “%@”?";
 "retentionConsentMessage" = "After each successful sync or replacement, old sync backups and versions beyond the rules are deleted on this server for good. They cannot be put back.";
 "retentionConsentButton" = "Allow Permanent Removal";

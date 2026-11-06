@@ -260,7 +260,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsRetentionDaily, settingsRetentionWeekly, settingsRetentionMonthly, settingsRetentionNote
     case settingsSyncBackupsTimeMachine, settingsSyncBackupsTimeMachineNote, settingsRetentionServers
     case settingsRetentionServersNote, settingsRetentionLocalNote, retentionPreviewCounting, retentionPreviewResult
-    case retentionPreviewNote, retentionPreviewApply, retentionConsentTitle, retentionConsentMessage
+    case retentionPreviewNote, retentionPreviewApply, settingsRetentionTarget, settingsRetentionTargetAll
+    case settingsRetentionPairOwn, settingsRetentionPairNote, retentionConsentTitle, retentionConsentMessage
     case retentionConsentButton, uploadReplaceKeptNote, uploadReplaceLostNote, browserVersions, versionsTitle
     case versionsEmpty, versionsNote, versionsSourceDescarcator, versionsSourceServer, versionsRestore
     case versionsRestoreTitle, versionsRestoreMessage, versionsRestoreMessageUnkept, versionsRestoreButton

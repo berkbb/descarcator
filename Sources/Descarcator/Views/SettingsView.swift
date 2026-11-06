@@ -1055,23 +1055,66 @@ struct RetentionSection: View {
     /// Kalıcı kaldırma onayı bekleyen bağlantının adı.
     @State private var pendingConsent: String?
 
-    /// Alanlar bekleyen (düşürülen) kuralı gösterir; değişiklik `proposeRetentionRule`'dan geçer (madde 231).
+    /// Madde 231: alanların düzenlediği çift (yoksa nil: bütün çiftlerin ve sürümlerin kuralı).
+    private var targetPair: SyncPair? { model.retentionTargetPair.flatMap { model.syncPair($0) } }
+
+    /// Çiftin gösterilen kendi kuralı: bekleyen değişiklik ya da kayıtlı kural; nil: Ayarlar'daki kurala uyar.
+    private func ownRule(of pair: SyncPair) -> RetentionRule? {
+        if let pending = model.pendingPairRetention, pending.pairID == pair.id { return pending.rule }
+        return pair.retentionRule
+    }
+
+    /// Alanlar bekleyen (düşürülen) kuralı gösterir; değişiklik `proposeRetentionRule`'dan (çiftte
+    /// `proposePairRetentionRule`'dan) geçer (madde 231).
     private func rule(_ keyPath: WritableKeyPath<RetentionRule, Int>) -> Binding<Int> {
-        Binding(get: { (model.pendingRetentionRule ?? settings.retentionRule)[keyPath: keyPath] }, set: { value in
-            var rule = model.pendingRetentionRule ?? settings.retentionRule
+        let pair = targetPair
+        let shown = pair.map { ownRule(of: $0) ?? settings.retentionRule } ?? (model.pendingRetentionRule ?? settings.retentionRule)
+        return Binding(get: { shown[keyPath: keyPath] }, set: { value in
+            var rule = shown
             rule[keyPath: keyPath] = value
-            model.proposeRetentionRule(RetentionRule(keepLast: rule.keepLast, keepDaily: rule.keepDaily, keepWeekly: rule.keepWeekly,
-                                                     keepMonthly: rule.keepMonthly))
+            let clamped = RetentionRule(keepLast: rule.keepLast, keepDaily: rule.keepDaily, keepWeekly: rule.keepWeekly,
+                                        keepMonthly: rule.keepMonthly)
+            if let pair { model.proposePairRetentionRule(clamped, for: pair.id) } else { model.proposeRetentionRule(clamped) }
         })
     }
 
     var body: some View {
         Section(settings.t(.settingsRetention)) {
-            NumberField(title: settings.t(.settingsRetentionLast), value: rule(\.keepLast), range: RetentionRule.range)
-            NumberField(title: settings.t(.settingsRetentionDaily), value: rule(\.keepDaily), range: RetentionRule.range)
-            NumberField(title: settings.t(.settingsRetentionWeekly), value: rule(\.keepWeekly), range: RetentionRule.range)
-            NumberField(title: settings.t(.settingsRetentionMonthly), value: rule(\.keepMonthly), range: RetentionRule.range)
-            if model.pendingRetentionRule != nil {
+            // Madde 231: bir çift genel kuralın yerine kendi kuralını kullanabilir (yalnızca Çöp Sepeti'ne taşır).
+            if !model.syncPairs.isEmpty {
+                Picker(settings.t(.settingsRetentionTarget), selection: Binding(get: { targetPair?.id }, set: { id in
+                    model.cancelPendingRetentionRule()
+                    model.retentionTargetPair = id
+                })) {
+                    Text(settings.t(.settingsRetentionTargetAll)).tag(UUID?.none)
+                    ForEach(model.syncPairs) { pair in
+                        Text(OpenSafety.visibleName(model.syncRunName(pair))).tag(UUID?.some(pair.id))
+                    }
+                }
+                .accessibilityIdentifier("descarcator.settings.retentionTarget")
+                if let pair = targetPair {
+                    LabeledContent {
+                        Toggle(settings.t(.settingsRetentionPairOwn), isOn: Binding(get: { ownRule(of: pair) != nil }, set: { on in
+                            model.proposePairRetentionRule(on ? settings.retentionRule : nil, for: pair.id)
+                        }))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .accessibilityIdentifier("descarcator.settings.retentionPairOwn")
+                    } label: {
+                        Text(settings.t(.settingsRetentionPairOwn))
+                        Text(settings.t(.settingsRetentionPairNote))
+                    }
+                }
+            }
+            let editable = targetPair.map { ownRule(of: $0) != nil } ?? true
+            Group {
+                NumberField(title: settings.t(.settingsRetentionLast), value: rule(\.keepLast), range: RetentionRule.range)
+                NumberField(title: settings.t(.settingsRetentionDaily), value: rule(\.keepDaily), range: RetentionRule.range)
+                NumberField(title: settings.t(.settingsRetentionWeekly), value: rule(\.keepWeekly), range: RetentionRule.range)
+                NumberField(title: settings.t(.settingsRetentionMonthly), value: rule(\.keepMonthly), range: RetentionRule.range)
+            }
+            .disabled(!editable)
+            if model.pendingRetentionRule != nil || model.pendingPairRetention != nil {
                 // Düşürülen kural: önce ne kaldırılacağı söylenir, onaylanana dek eski kural geçerlidir.
                 VStack(alignment: .leading, spacing: 6) {
                     if let preview = model.retentionPreview {

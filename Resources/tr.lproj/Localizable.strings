@@ -783,6 +783,10 @@
 "retentionPreviewResult" = "Bu kuralla %1$ld yedek ve %2$ld sürüm kaldırılır.";
 "retentionPreviewNote" = "Yeni kural siz uygulayana dek geçerli olmaz; o zamana dek eski kural kalır ve hiçbir şey onunla kaldırılmaz. Sürümler Descarcator'ın sürüm sakladığı klasörlerde sayılır.";
 "retentionPreviewApply" = "Kuralı Uygula";
+"settingsRetentionTarget" = "Kuralın uygulandığı yer";
+"settingsRetentionTargetAll" = "Bütün eşitleme çiftleri ve sürümler";
+"settingsRetentionPairOwn" = "Bu çifte özel kural";
+"settingsRetentionPairNote" = "Çifte özel kural yedeklerini yalnızca Çöp Sepeti'ne taşır: bu Mac'tekileri ve dosyaları bu Mac'te duran bağlantılardakileri. Çiftin sunucudaki yedekleri kalır ve bütün çiftlerin kuralı bu çifte uygulanmaz.";
 "retentionConsentTitle" = "“%@” üzerindeki eski sürümler ve yedekler kalıcı olarak kaldırılsın mı?";
 "retentionConsentMessage" = "Her başarılı eşitlemeden ya da yerine koymadan sonra, kuralların dışında kalan eski eşitleme yedekleri ve sürümler bu sunucuda kalıcı olarak silinir. Geri getirilemezler.";
 "retentionConsentButton" = "Kalıcı Kaldırmaya İzin Ver";

@@ -8,6 +8,12 @@ struct RetentionPreview: Equatable {
     var versions: Int
 }
 
+/// Madde 231: bir çiftin önizlenen kuralı; `rule` nil: çift Ayarlar'daki kurala döner.
+struct PendingPairRetention: Equatable {
+    let pairID: UUID
+    let rule: RetentionRule?
+}
+
 /// Kuralın bir saklama klasöründe neye uygulandığı.
 enum RetentionScope: Equatable {
     /// Bir dosyanın sürümleri, ".descarcator-versions" klasörünün doğrudan içinde.
@@ -59,6 +65,7 @@ extension AppModel {
     func proposeRetentionRule(_ rule: RetentionRule) {
         retentionPreviewTask?.cancel()
         retentionPreview = nil
+        pendingPairRetention = nil
         guard !rule.keepsAtLeast(settings.retentionRule) else {
             pendingRetentionRule = nil
             if rule != settings.retentionRule { settings.retentionRule = rule }
@@ -71,8 +78,46 @@ extension AppModel {
         }
     }
 
+    /// Çiftin geçerli kuralı: kendi kuralı ya da Ayarlar'daki (madde 231).
+    func retentionRule(for pair: SyncPair) -> RetentionRule { pair.retentionRule ?? settings.retentionRule }
+
+    /// Madde 231: bir çiftin kuralı değişti (`rule` nil: Ayarlar'daki kurala dön). Genel kuraldaki gibi: en az eskisi
+    /// kadar tutan kural hemen geçerlidir, düşürülen kural önce sayılır ve onaylanana dek eski kural kalır. Kendi kuralından
+    /// genel kurala dönmek, onay verilen sunucudaki yedekleri yeniden kalıcı kaldırmaya açtığı için her zaman önizlenir.
+    func proposePairRetentionRule(_ rule: RetentionRule?, for pairID: UUID) {
+        retentionPreviewTask?.cancel()
+        retentionPreview = nil
+        pendingRetentionRule = nil
+        guard let pair = syncPair(pairID) else {
+            pendingPairRetention = nil
+            return
+        }
+        let proposed = rule ?? settings.retentionRule
+        let reopensServer = rule == nil && pair.retentionRule != nil && proposed.isActive && pair.mode != .download
+            && hasServerRetentionConsent(pair.remote)
+        guard !proposed.keepsAtLeast(retentionRule(for: pair)) || reopensServer else {
+            pendingPairRetention = nil
+            if pair.retentionRule != rule { updatePair(pairID) { $0.retentionRule = rule } }
+            return
+        }
+        let pending = PendingPairRetention(pairID: pairID, rule: rule)
+        pendingPairRetention = pending
+        retentionPreviewTask = Task { [weak self] in
+            guard let self else { return }
+            let preview = await self.previewPairRetention(proposed, for: pair, trashOnly: rule != nil)
+            guard !Task.isCancelled, self.pendingPairRetention == pending else { return }
+            self.retentionPreview = preview
+        }
+    }
+
     /// Önizlenen kural onaylandı: bundan sonraki çalışmalarda ve yerine koymalarda uygulanır.
     func confirmPendingRetentionRule() {
+        if let pending = pendingPairRetention {
+            cancelPendingRetentionRule()
+            updatePair(pending.pairID) { $0.retentionRule = pending.rule }
+            appLog.info(.transfer, "Retention: a lowered rule for one sync pair was applied after its preview")
+            return
+        }
         guard let rule = pendingRetentionRule else { return }
         cancelPendingRetentionRule()
         settings.retentionRule = rule
@@ -84,19 +129,19 @@ extension AppModel {
         retentionPreviewTask?.cancel()
         retentionPreviewTask = nil
         pendingRetentionRule = nil
+        pendingPairRetention = nil
         retentionPreview = nil
     }
 
     /// Kuralın şimdi kaldıracağı eşitleme yedekleri (Mac'te ve yedek yazan yönlerde sunucuda) ve sürümler (Descarcator'ın
-    /// sürüm sakladığı hatırlanan klasörlerde). Hiçbir şey kaldırılmaz; okunamayan yerler sayılmaz.
+    /// sürüm sakladığı hatırlanan klasörlerde). Hiçbir şey kaldırılmaz; okunamayan yerler sayılmaz. Kendi kuralı olan
+    /// çiftler (madde 231) genel kuralla sayılmaz.
     func previewRetention(_ rule: RetentionRule) async -> RetentionPreview {
         var preview = RetentionPreview(backups: 0, versions: 0)
-        for pair in syncPairs { preview.backups += pruneLocalSyncBackups(pair.id, rule: rule, dryRun: true) }
-        guard let client = await rclone.client else { return preview }
-        for pair in syncPairs where pair.mode != .download && mayApplyRetention(on: pair.remote) {
-            preview.backups += await prune(.syncBackups, in: pair.remotePath, inside: [FolderSync.backupFolderName],
-                                           on: connection(pair.remote), rule: rule, dryRun: true, client: client)
+        for pair in syncPairs where pair.retentionRule == nil {
+            preview.backups += await previewPairRetention(rule, for: pair, trashOnly: false).backups
         }
+        guard let client = await rclone.client else { return preview }
         for place in settings.retentionVersionFolders {
             guard let colon = place.firstIndex(of: ":") else { continue }
             let name = String(place[..<colon])
@@ -104,6 +149,16 @@ extension AppModel {
             preview.versions += await prune(.versionTree, in: String(place[place.index(after: colon)...]), inside: [RemoteBackup.folderName],
                                             on: connection(name), rule: rule, dryRun: true, client: client)
         }
+        return preview
+    }
+
+    /// Madde 231: kuralın bir çiftte şimdi kaldıracağı yedekler: Mac'tekiler ve (yedek yazan yönlerde) bağlantıdakiler;
+    /// `trashOnly` (çiftin kendi kuralı) ise sunucudakiler sayılmaz. Hiçbir şey kaldırılmaz.
+    func previewPairRetention(_ rule: RetentionRule, for pair: SyncPair, trashOnly: Bool) async -> RetentionPreview {
+        var preview = RetentionPreview(backups: pruneLocalSyncBackups(pair.id, rule: rule, dryRun: true), versions: 0)
+        guard pair.mode != .download, mayApplyRetention(on: pair.remote), let client = await rclone.client else { return preview }
+        preview.backups += await prune(.syncBackups, in: pair.remotePath, inside: [FolderSync.backupFolderName],
+                                       on: connection(pair.remote), rule: rule, trashOnly: trashOnly, dryRun: true, client: client)
         return preview
     }
 
@@ -126,7 +181,8 @@ extension AppModel {
     /// - Parameter dryRun: Yalnızca sayar (madde 231). - Returns: Çöp Sepeti'ne taşınan (taşınacak) klasör sayısı.
     @discardableResult
     func pruneLocalSyncBackups(_ pairID: UUID, rule: RetentionRule? = nil, dryRun: Bool = false) -> Int {
-        let rule = rule ?? settings.retentionRule
+        // Madde 231: çiftin kendi kuralı varsa o.
+        let rule = rule ?? syncPair(pairID).map(retentionRule(for:)) ?? settings.retentionRule
         guard rule.isActive else { return 0 }
         let folder = syncBackups(pairID)
         func isFolder(_ path: String) -> Bool {
@@ -156,11 +212,12 @@ extension AppModel {
 
     /// Başarılı çalışmadan sonra bağlantıdaki yedek klasörleri (`<uzak klasör>/.descarcator-sync-backups/<zaman>`): yalnızca
     /// yedek yazan yönlerde (Mac'ten sunucuya, iki yönlü); sunucuda onayla (kalıcı), dosyaları bu Mac'te duran bağlantıda
-    /// Çöp Sepeti'ne.
+    /// Çöp Sepeti'ne. Çiftin kendi kuralı (madde 231) yalnızca Çöp Sepeti'ne taşır: sunucuda hiçbir şey kaldırılmaz.
     func pruneServerSyncBackups(_ run: SyncRun, client: RcloneClient) async {
-        guard run.mode != .download, settings.retentionRule.isActive, let pair = syncPair(run.pairID),
+        guard run.mode != .download, let pair = syncPair(run.pairID), retentionRule(for: pair).isActive,
               mayApplyRetention(on: pair.remote) else { return }
-        await prune(.syncBackups, in: pair.remotePath, inside: [FolderSync.backupFolderName], on: connection(pair.remote), client: client)
+        await prune(.syncBackups, in: pair.remotePath, inside: [FolderSync.backupFolderName], on: connection(pair.remote),
+                    rule: retentionRule(for: pair), trashOnly: pair.retentionRule != nil, client: client)
     }
 
     /// Yeni bir sürüm bırakan yerine koymadan sonra (yükleme, düzenleme, ad değiştirme, geri yükleme) dosyanın
@@ -200,10 +257,13 @@ extension AppModel {
     /// Kuralın `base` altındaki saklama klasöründe (`inside`) seçtiği öğeleri kaldırır: dosyaları bu Mac'te tek bir yerel
     /// klasörde duran bağlantıda Çöp Sepeti'ne (madde 232), sunucuda (kalıcı) yalnızca onay verildiyse. Yapılandırma her
     /// seferinde yeniden okunur; okunamazsa ya da yerel klasör çözülemezse (crypt, union…) hiçbir şey kaldırılmaz.
-    /// - Parameter dryRun: Yalnızca sayar (madde 231). - Returns: Kaldırılan (kaldırılacak) öğe sayısı.
+    /// - Parameters:
+    ///   - trashOnly: Yalnızca Çöp Sepeti'ne taşınır, sunucuda hiçbir şey kaldırılmaz (madde 231: çiftin kendi kuralı).
+    ///   - dryRun: Yalnızca sayar (madde 231).
+    /// - Returns: Kaldırılan (kaldırılacak) öğe sayısı.
     @discardableResult
     func prune(_ scope: RetentionScope, in base: String, inside: [String], on remote: RemoteConnection, rule: RetentionRule? = nil,
-               dryRun: Bool = false, client: RcloneClient) async -> Int {
+               trashOnly: Bool = false, dryRun: Bool = false, client: RcloneClient) async -> Int {
         let rule = rule ?? settings.retentionRule
         guard rule.isActive else { return 0 }
         switch await client.retentionLocation(of: remote.name, workingDirectory: rclone.stateDirectory) {
@@ -211,7 +271,7 @@ extension AppModel {
             return pruneOnMac(scope, root: root, base: base, inside: inside, rule: rule, dryRun: dryRun)
         case .server?:
             // Dosyaları bu Mac'te duran türde kayıtlı bir onay olsa da sunucu yolu kullanılmaz.
-            guard hasServerRetentionConsent(remote.name), !RemoteLocality.localTypes.contains(remote.type) else { return 0 }
+            guard !trashOnly, hasServerRetentionConsent(remote.name), !RemoteLocality.localTypes.contains(remote.type) else { return 0 }
             return await pruneOnServer(scope, folder: RemotePath.join(base, inside.joined(separator: "/")), on: remote, rule: rule,
                                        dryRun: dryRun, client: client)
         case .unresolvedMac?, nil:

@@ -173,6 +173,10 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     /// şeye uymaz) ya da bu uzantılardaki dosyalar eşitlenir. İkisi de boşsa (varsayılan, eski kayıtlar) her dosya.
     public var includeKinds: [String] = []
     public var includeExtensions: [String] = []
+    /// Madde 231: çiftin kendi saklama kuralı; nil (varsayılan, eski kayıtlar ve okunamayan değer): Ayarlar'daki kural.
+    /// Kendi kuralı yalnızca Çöp Sepeti'ne taşır (Mac'teki yedekler ve dosyaları bu Mac'te duran bağlantıdakiler); çiftin
+    /// sunucudaki yedekleri o zaman kalıcı olarak kaldırılmaz.
+    public var retentionRule: RetentionRule?
 
     public init(id: UUID = UUID(), localPath: String, remote: String, remotePath: String, mode: SyncMode, intervalMinutes: Int? = nil,
                 maxDeletePercent: Int = FolderSync.defaultMaxDeletePercent, hasBaseline: Bool = false, confirmed: Bool = false,
@@ -199,6 +203,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         case id, localPath, remote, remotePath, mode, intervalMinutes, maxDeletePercent, hasBaseline, confirmed, createdAt, lastRun
         case lastSummary, lastError, volume, runWhenDiskConnected, interruptedRuns, iCloudOnly, lastRunUndo, lastSuccess, lastReminded
         case diskMountedAt, minSizeBytes, maxSizeBytes, symlinks, portableNames, conflictPolicy, includeKinds, includeExtensions
+        case retentionRule
     }
 
     public init(from decoder: Decoder) throws {
@@ -236,6 +241,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         conflictPolicy = (try? container.decodeIfPresent(ConflictPolicy.self, forKey: .conflictPolicy)) ?? .keepBoth
         includeKinds = ((try? container.decodeIfPresent([String].self, forKey: .includeKinds)) ?? []).filter { !$0.isEmpty }
         includeExtensions = DownloadFolderRules.cleanedExtensions((try? container.decodeIfPresent([String].self, forKey: .includeExtensions)) ?? [])
+        retentionRule = (try? container.decodeIfPresent(RetentionRule.self, forKey: .retentionRule)) ?? nil
     }
 
     /// Madde 113: dahil kuralının rclone desenleri (`SyncIncludeRules`); boşsa her dosya eşitlenir.

@@ -220,6 +220,69 @@ extension AppModelTests {
         #expect(Self.files(serverTree) == kept, "\(Self.files(serverTree))")
         #expect(trash.items.count == 4)
     }
+
+    /// Madde 231: çiftin kendi kuralı genel kuralın yerine geçer, aynı önizlemeden geçer ve yalnızca Çöp Sepeti'ne taşır:
+    /// onay verilen sunucudaki yedekleri kalır. Genel kuralın önizlemesi o çifti saymaz; genel kurala dönmek sunucuyu yeniden
+    /// açtığı için önizlenir. Eski kayıtlar (anahtar yok) genel kurala uyar.
+    @Test func pairRetentionRuleOverridesTheGlobalRuleAndOnlyMovesToTheTrash() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let trash = FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
+        model.moveToTrash = { try trash.move($0) }
+        fixture.settings.retentionRule = RetentionRule(keepLast: 2)
+        await model.launch()
+        let stamps = (1...3).map { FolderSync.stamp(Date(timeIntervalSinceNow: Double(-$0) * 86_400)) }
+        let backupsPath = "yedek/" + FolderSync.backupFolderName + "/"
+        var seeded: [String: String] = [:]
+        for (index, stamp) in stamps.enumerated() { seeded[backupsPath + stamp + "/dosya.txt"] = "sunucu \(index)" }
+        let server = try await Self.s3Server(fixture, files: seeded)
+        let remoteBackups = server.appendingPathComponent("kova/" + backupsPath, isDirectory: true)
+        model.setServerRetentionConsent(true, for: "bulut")
+        let local = fixture.root.appendingPathComponent("Belgeler", isDirectory: true)
+        try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+        let pair = SyncPair(localPath: local.path, remote: "bulut", remotePath: "kova/yedek", mode: .upload)
+        model.syncPairs = [pair]
+        let localBackups = model.syncBackups(pair.id)
+        for (index, stamp) in stamps.enumerated() { try Self.write("yerel \(index)", to: localBackups.appendingPathComponent(stamp + "/dosya.txt")) }
+        let legacy = try JSONDecoder().decode(SyncPair.self, from: JSONSerialization.data(withJSONObject: [
+            "id": pair.id.uuidString, "localPath": local.path, "remote": "bulut", "mode": "upload"]))
+        #expect(legacy.retentionRule == nil && model.retentionRule(for: legacy) == RetentionRule(keepLast: 2))
+
+        // Daha az tutan kendi kuralı önce sayılır: Mac'te 2 yedek; sunucudakiler (kalıcı) sayılmaz.
+        model.proposePairRetentionRule(RetentionRule(keepLast: 1), for: pair.id)
+        #expect(model.pendingPairRetention == PendingPairRetention(pairID: pair.id, rule: RetentionRule(keepLast: 1)))
+        #expect(await waitUntil(model, timeout: 30) { model.retentionPreview != nil })
+        #expect(model.retentionPreview == RetentionPreview(backups: 2, versions: 0))
+        #expect(model.syncPair(pair.id)?.retentionRule == nil && trash.items.isEmpty)
+        model.confirmPendingRetentionRule()
+        #expect(model.syncPair(pair.id)?.retentionRule == RetentionRule(keepLast: 1) && model.pendingPairRetention == nil)
+        #expect(model.syncPairStore.load().first?.retentionRule == RetentionRule(keepLast: 1))
+
+        // Genel kuralın önizlemesi kendi kuralı olan çifti saymaz.
+        model.proposeRetentionRule(RetentionRule(keepLast: 1))
+        #expect(await waitUntil(model, timeout: 30) { model.retentionPreview != nil })
+        #expect(model.retentionPreview == RetentionPreview(backups: 0, versions: 0))
+        model.cancelPendingRetentionRule()
+        #expect(fixture.settings.retentionRule == RetentionRule(keepLast: 2))
+
+        // Uygulama: Mac'te en yeni yedek kalır, eskiler Çöp Sepeti'nde; onaylı sunucuda bile hiçbir şey kaldırılmaz.
+        #expect(model.pruneLocalSyncBackups(pair.id) == 2)
+        #expect(Self.folders(localBackups) == [stamps[0]] && trash.items.count == 2)
+        let client = try #require(await model.rclone.client)
+        let run = SyncRun.make(try #require(model.syncPair(pair.id)), backups: model.syncBackupsDirectory, links: model.syncLinksDirectory,
+                               workdir: model.syncWorkDirectory)
+        await model.pruneServerSyncBackups(run, client: client)
+        #expect(Self.files(remoteBackups).count == 3)
+
+        // Genel kurala dönmek onaylı sunucuyu yeniden açar: önizlenir (sunucuda 1), vazgeçilince kendi kuralı kalır.
+        model.proposePairRetentionRule(nil, for: pair.id)
+        #expect(model.pendingPairRetention == PendingPairRetention(pairID: pair.id, rule: nil))
+        #expect(await waitUntil(model, timeout: 30) { model.retentionPreview != nil })
+        #expect(model.retentionPreview == RetentionPreview(backups: 1, versions: 0))
+        model.cancelPendingRetentionRule()
+        #expect(model.syncPair(pair.id)?.retentionRule == RetentionRule(keepLast: 1) && Self.files(remoteBackups).count == 3)
+    }
 }
 
 /// Ayarlar › Bağlantılar'ın Eski sürümler ve yedekler bölümü (madde 100): en uzun değerlerle, uzun bağlantı adıyla ve
@@ -249,10 +312,24 @@ extension WindowLayoutHarness {
             // Madde 231: düşürülen kuralın önizlemesi, en uzun sayılarla.
             model.pendingRetentionRule = RetentionRule(keepLast: 1)
             model.retentionPreview = RetentionPreview(backups: 999_999, versions: 999_999)
-            for width in widths {
-                let view = AnyView(Form { RetentionSection() }.formStyle(.grouped).environment(model).environment(settings))
-                let code = fitsWidth(view, width: width, minimumHeight: 200, name: "\(language)-settings-retention-\(width)")
-                if code != 0 { return code }
+            // Madde 231: uzun adlı bir çiftin kendi kuralı, notu ve bekleyen önizlemesi.
+            var pair = SyncPair(localPath: "/Users/test/A local folder with a rather long name for the retention settings",
+                                remote: "a connection with a rather long name for the retention settings",
+                                remotePath: "a remote folder/with a long path", mode: .twoWay)
+            pair.retentionRule = RetentionRule(keepLast: 999, keepDaily: 999, keepWeekly: 999, keepMonthly: 999)
+            model.syncPairs = [pair]
+            for target in [nil, pair.id] {
+                model.retentionTargetPair = target
+                if target != nil {
+                    model.pendingPairRetention = PendingPairRetention(pairID: pair.id, rule: RetentionRule(keepLast: 1))
+                    model.retentionPreview = RetentionPreview(backups: 999_999, versions: 0)
+                }
+                for width in widths {
+                    let view = AnyView(Form { RetentionSection() }.formStyle(.grouped).environment(model).environment(settings))
+                    let name = "\(language)-settings-retention\(target == nil ? "" : "-pair")-\(width)"
+                    let code = fitsWidth(view, width: width, minimumHeight: 200, name: name)
+                    if code != 0 { return code }
+                }
             }
             return 0
         }

@@ -395,6 +395,11 @@ final class AppModel {
     var remotesOnThisMac: Set<String> = []
     /// Madde 231: Ayarlar'da düşürülen ve henüz onaylanmayan saklama kuralı; onaylanana dek `settings.retentionRule` geçerlidir.
     var pendingRetentionRule: RetentionRule?
+    /// Madde 231: bir eşitleme çiftinin düşürülen ve henüz onaylanmayan kuralı (aynı anda yalnızca bu ya da
+    /// `pendingRetentionRule`); onaylanana dek çiftin eski kuralı geçerlidir.
+    var pendingPairRetention: PendingPairRetention?
+    /// Ayarlar'daki kural alanlarının düzenlediği çift; nil: bütün çiftlerin ve sürümlerin kuralı.
+    var retentionTargetPair: UUID?
     /// Bekleyen kuralın önizlemesi (nil: sayılıyor).
     var retentionPreview: RetentionPreview?
     @ObservationIgnored var retentionPreviewTask: Task<Void, Never>?

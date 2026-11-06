@@ -783,6 +783,10 @@
 "retentionPreviewResult" = "Cu această regulă s-ar elimina %1$ld copii de rezervă și %2$ld versiuni.";
 "retentionPreviewNote" = "Noua regulă intră în vigoare doar când o aplicați; până atunci rămâne regula actuală și nimic nu este eliminat de cea nouă. Versiunile sunt numărate în dosarele în care Descarcator le-a păstrat.";
 "retentionPreviewApply" = "Aplică regula";
+"settingsRetentionTarget" = "Regula pentru";
+"settingsRetentionTargetAll" = "Toate perechile de sincronizare și versiunile";
+"settingsRetentionPairOwn" = "Regulă proprie pentru această pereche";
+"settingsRetentionPairNote" = "Regula proprie a unei perechi doar mută copiile ei de rezervă în Coș: pe cele de pe acest Mac și de pe conexiunile ale căror fișiere sunt pe acest Mac. Copiile de rezervă ale perechii de pe un server se păstrează, iar regula pentru toate perechile nu i se aplică.";
 "retentionConsentTitle" = "Eliminați definitiv versiunile vechi și copiile de rezervă de pe „%@”?";
 "retentionConsentMessage" = "După fiecare sincronizare sau înlocuire reușită, copiile de rezervă și versiunile vechi care depășesc regulile sunt șterse definitiv de pe acest server. Nu pot fi recuperate.";
 "retentionConsentButton" = "Permite eliminarea definitivă";

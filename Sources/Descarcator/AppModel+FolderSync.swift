@@ -193,6 +193,8 @@ extension AppModel {
             pair.iCloudOnly = DiskVolumes.kernelPath(stored.localPath) == DiskVolumes.kernelPath(pair.localPath) ? stored.iCloudOnly : .ask
             // Madde 455: geri alma kaydı sayfanın eski kopyasından gelmez; yerel klasör ya da yön değişince unutulur.
             pair.lastRunUndo = stored.localPath == pair.localPath && stored.mode == pair.mode ? stored.lastRunUndo : nil
+            // Madde 231: çiftin kuralı Ayarlar'da (önizlemesiyle) değişir; sayfanın eski kopyası onu geri yazmaz.
+            pair.retentionRule = stored.retentionRule
         }
         // Yerel klasörün diski (madde 99): yol değiştiyse eskisi unutulur; takılı çıkarılabilen disk yazılır.
         if pair.recordedVolume == nil { pair.volume = nil }
@@ -493,6 +495,9 @@ extension AppModel {
         guard !isSyncPairBusy(id) else { return }
         syncPairs.removeAll { $0.id == id }
         saveSyncPairs()
+        // Madde 231: Ayarlar'da bu çiftin kuralı düzenleniyordu.
+        if pendingPairRetention?.pairID == id { cancelPendingRetentionRule() }
+        if retentionTargetPair == id { retentionTargetPair = nil }
         // Uygulamanın kısa bağı kaldırılır (yalnızca bağ; yerel klasöre ve yedeklere dokunulmaz).
         let link = FolderSync.linkURL(for: id, in: syncLinksDirectory)
         if (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) != nil { try? FileManager.default.removeItem(at: link) }
