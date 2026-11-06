@@ -132,7 +132,8 @@ extension AppModel {
         defer { try? FileManager.default.removeItem(at: staging) }
         do {
             try PrivateFiles.directory(torrentCreationDirectory)
-            let snapshot = request.seed ? await Task.detached { SourceSnapshot.take(creation.source) }.value : nil
+            let leftOut = checked.leftOut
+            let snapshot = request.seed ? await Task.detached { SourceSnapshot.take(creation.source, leavingOut: leftOut) }.value : nil
             let sandbox = isSandboxed(.transmission) ? (profileDirectory: sandboxDirectory, home: sandboxHome) : nil
             let data = try await TorrentCreator.create(creation, tool: tool, staging: staging, name: target.lastPathComponent,
                                                        sandbox: sandbox, launcher: sandboxLauncher,
@@ -153,7 +154,7 @@ extension AppModel {
                 else if checked.skippedSpecial > 0 { settings.t(.createTorrentDoneSkipped, saved, checked.skippedSpecial) }
                 else { settings.t(.createTorrentDone, saved) }
             showToast(message, systemImage: "checkmark.circle", reveal: target)
-            if request.seed { await seedCreatedTorrent(data, source: creation.source, unchangedSince: snapshot) }
+            if request.seed { await seedCreatedTorrent(data, source: creation.source, unchangedSince: snapshot, leavingOut: leftOut) }
             return true
         } catch is CancellationError {
             return false
@@ -233,7 +234,9 @@ extension AppModel {
     /// - Parameters:
     ///   - snapshot: Oluşturmadan önce alınan durum; nil: alınamadı (çok dosya), gönderilmez.
     ///   - checksChanges: false yalnızca testlerde: değişiklik denetimi atlanır (doğrulamanın eksik çıktığı durum denenir).
-    func seedCreatedTorrent(_ data: Data, source: URL, unchangedSince snapshot: SourceSnapshot?, checksChanges: Bool = true) async {
+    ///   - leftOut: Torrente girmeyen korunan öğeler (madde 360): değişiklik denetimine girmez (madde 504).
+    func seedCreatedTorrent(_ data: Data, source: URL, unchangedSince snapshot: SourceSnapshot?, checksChanges: Bool = true,
+                            leavingOut leftOut: [String] = []) async {
         let item = source.standardizedFileURL
         let folder = item.deletingLastPathComponent()
         guard item.path != "/", folder.path != item.path else {
@@ -241,7 +244,7 @@ extension AppModel {
             return
         }
         if checksChanges {
-            let now = await Task.detached { SourceSnapshot.take(item) }.value
+            let now = await Task.detached { SourceSnapshot.take(item, leavingOut: leftOut) }.value
             guard let snapshot, now == snapshot else {
                 alert = AlertItem(title: settings.t(.createTorrentSeedIncompleteTitle), message: settings.t(.createTorrentSeedChanged))
                 return

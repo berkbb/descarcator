@@ -46,6 +46,30 @@ import Testing
         #expect(throws: TorrentMetainfo.ParseError.self) { try TorrentMetainfo.rewritingTopLevel(of: torrent + Data("x".utf8), trackers: []) }
     }
 
+    /// Madde 504: göndermeden önceki değişiklik denetimi yalnızca torrente giren dosyalara bakar: dışarıda bırakılan
+    /// korunan öğeler (ve altları) ile aracın okumadığı "." adları değişse de durum aynıdır; torrentteki dosya değişince değil.
+    @Test func snapshotCoversOnlyTheFilesInTheTorrent() throws {
+        let workspace = try Workspace("SourceSnapshot")
+        let source = try workspace.mkdir("kaynak")
+        let kept = try workspace.write("kaynak/alt/tutulan.txt", Data("tutulan\n".utf8))
+        let protected = try workspace.write("kaynak/korunan/anahtar", Data("gizli\n".utf8))
+        let link = try workspace.write("kaynak/alt/ikinci ad", Data("bağlantı\n".utf8))
+        let finder = try workspace.write("kaynak/alt/.DS_Store", Data("x".utf8))
+        let leftOut = ["korunan", "alt/ikinci ad"]
+        let before = try #require(SourceSnapshot.take(source, leavingOut: leftOut))
+        #expect(Set(before.entries.keys.map { ($0 as NSString).lastPathComponent }) == ["tutulan.txt"])
+
+        try Data("değişti, daha uzun\n".utf8).write(to: protected)
+        try Data("değişti, daha uzun\n".utf8).write(to: link)
+        try Data("değişti, daha uzun\n".utf8).write(to: finder)
+        try workspace.write("kaynak/korunan/yeni", Data("yeni".utf8))
+        #expect(SourceSnapshot.take(source, leavingOut: leftOut) == before)
+        #expect(SourceSnapshot.take(source) != SourceSnapshot.take(source, leavingOut: leftOut), "eskiden bunlar da sayılırdı")
+
+        try Data("değişti, daha uzun\n".utf8).write(to: kept)
+        #expect(SourceSnapshot.take(source, leavingOut: leftOut) != before)
+    }
+
     private static func sandboxed(_ profile: URL, _ tool: String, _ arguments: [String]) async throws -> OneShot.Output {
         try await OneShot.run(EngineSandbox.launcher, arguments: ["-f", profile.path, tool] + arguments, timeout: 20)
     }

@@ -316,7 +316,10 @@ public struct SourceSnapshot: Equatable, Sendable {
     public var entries: [String: Entry]
 
     /// En çok `limit` dosya okunur; daha fazlası varsa nil (karşılaştırma yapılamaz, gönderilmez).
-    public static func take(_ source: URL, limit: Int = 200_000) -> SourceSnapshot? {
+    /// - Parameter leftOut: Madde 504: yalnızca torrente giren dosyalar karşılaştırılır. Dışarıda bırakılan korunan öğeler
+    ///   (madde 360; kaynağa göre yollar) ve aracın hiç okumadığı "." ile başlayan adlar (ör. Finder'ın `.DS_Store`'u)
+    ///   ve altları alınmaz: değişmeleri torrentin verisini değiştirmez.
+    public static func take(_ source: URL, leavingOut leftOut: [String] = [], limit: Int = 200_000) -> SourceSnapshot? {
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
         func entry(_ url: URL) -> Entry? {
             guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { return nil }
@@ -325,8 +328,15 @@ public struct SourceSnapshot: Equatable, Sendable {
         let root = source.standardizedFileURL
         if let single = entry(root) { return SourceSnapshot(entries: [root.path: single]) }
         guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys) else { return nil }
+        let excluded = Set(leftOut)
         var entries: [String: Entry] = [:]
         for case let url as URL in enumerator {
+            // Kaynağa göre yol: numaralandırıcının derinliği kadar son bileşen (kökün yazılışından bağımsız).
+            let relative = url.pathComponents.suffix(enumerator.level).joined(separator: "/")
+            if url.lastPathComponent.hasPrefix(".") || excluded.contains(relative) {
+                enumerator.skipDescendants()
+                continue
+            }
             guard let value = entry(url) else { continue }
             entries[url.standardizedFileURL.path] = value
             if entries.count > limit { return nil }
