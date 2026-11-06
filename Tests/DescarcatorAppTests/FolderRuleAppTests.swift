@@ -29,6 +29,13 @@ final class NamingHTTPServer: @unchecked Sendable {
     /// `/dl` için HEAD 405 ile reddedilir ya da adsız yanıtlanır (madde 391). `start`'tan önce verilir.
     var refusesHead = false
     var namesOnlyOnGet = false
+    /// Madde 498: `/files/<ad>` GET'i 0'dan başlıyorsa tam boyut ve aralık desteği bildirilir, yalnızca bu kadar bayt
+    /// gönderilir ve bağlantı açık kalır (indirme yarım veriyle sürer). Boşaltılınca dosya aralıklarla tam verilir.
+    var heldBytes: [String: Int] {
+        get { requestLock.withLock { held } }
+        set { requestLock.withLock { held = newValue } }
+    }
+    private var held: [String: Int] = [:]
     private var openConnections: [NWConnection] = []
 
     init(files: [String: Data], redirects: [String: String], dispositions: [String: String]) throws {
@@ -116,6 +123,11 @@ final class NamingHTTPServer: @unchecked Sendable {
             let head = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: \(claimed)\r\nConnection: close\r\n\r\n"
             return Data(head.utf8) + (method == "HEAD" ? Data() : body)
         }
+        if method == "GET", path.hasPrefix("/files/"), let hold = heldBytes[String(path.dropFirst(7))], Self.rangeStart(range) == 0,
+           let body = files[String(path.dropFirst(7))] {
+            let head = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: \(body.count)\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n"
+            return Data(head.utf8) + body.prefix(hold)
+        }
         if path.hasPrefix("/files/"), let body = files[String(path.dropFirst(7))] {
             return content(body, method: method, range: range, extra: "")
         }
@@ -137,7 +149,15 @@ final class NamingHTTPServer: @unchecked Sendable {
         let words = String(decoding: request[..<headerEnd.lowerBound], as: UTF8.self).prefix { $0 != "\r" }.split(separator: " ")
         guard words.first == "GET", words.count > 1, let path = URLComponents(string: "http://127.0.0.1" + words[1])?.path,
               path.hasPrefix("/files/") else { return false }
-        return claimedLengths[String(path.dropFirst(7))] != nil
+        let range = String(decoding: request[..<headerEnd.lowerBound], as: UTF8.self).components(separatedBy: "\r\n").dropFirst()
+            .first { $0.lowercased().hasPrefix("range:") }
+        return claimedLengths[String(path.dropFirst(7))] != nil || (heldBytes[String(path.dropFirst(7))] != nil && Self.rangeStart(range) == 0)
+    }
+
+    /// "Range: bytes=a-b" başlığının başı; başlık yoksa 0.
+    static func rangeStart(_ range: String?) -> Int? {
+        guard let range else { return 0 }
+        return range.split(separator: "=").last.flatMap { Int($0.split(separator: "-", omittingEmptySubsequences: false).first ?? "") }
     }
 
     private func content(_ body: Data, method: String, range: String?, extra: String) -> Data {

@@ -223,6 +223,66 @@ struct MetalinkNameAppTests {
                 == fixture.settings.t(.errorMetalinkRetry, "a.txt"))
         await fixture.shutdown()
     }
+
+    /// Madde 498, gerçek aria2 ile: bağlantının açtığı Metalink'in dosyaları yarım veriyle inerken aria2 yeniden başlar.
+    /// aria2 oturumundaki bağlantıdan belgeyi yeniden indirir ("list.1") ve yeni duraklatılmış indirmeler açar; uygulama
+    /// onları yoluyla eski kayıtlara eşler: kayıtlar (eklenme zamanı, etiket) kalır, "motorda yok" olmaz, dosyalar
+    /// `.aria2` denetim dosyasıyla aynı yere tamamlanır ("Proj 2" ya da "a.1.txt" yok) ve belgenin kopyası Çöp Sepeti'ne gider.
+    @Test func metalinkFilesAria2MakesAgainAfterARestartKeepTheirRecords() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        #expect(model.engineStates[.aria2]?.isRunning == true)
+
+        let a = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ 3) })
+        let b = Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 11 &+ 9) })
+        let server = try NamingHTTPServer(files: ["a.bin": a, "b.bin": b], redirects: [:], dispositions: [:])
+        server.heldBytes = ["a.bin": 100_000, "b.bin": 50_000]
+        try await server.start()
+        defer { server.stop() }
+        server.metalinks = ["list": Self.metalink([("Proj/a.txt", "files/a.bin", a.count), ("Proj/b.txt", "files/b.bin", b.count)],
+                                                  port: server.port)]
+        let link = try #require(LinkClassifier.classify(server.url("ml/list")))
+        #expect(await model.add([link], directory: fixture.downloads, labels: ["iş"]).isEmpty, "\(model.alert?.message ?? "-")")
+        let project = fixture.downloads.appendingPathComponent("Proj", isDirectory: true)
+        #expect(await waitUntil(model, timeout: 30) {
+            let rows = model.records.values.filter { $0.fromMetalink == true }
+            return rows.count == 2 && rows.allSatisfy { $0.completedBytes > 0 && $0.localPath != nil }
+        }, "\(model.records.values.map { ($0.name, $0.completedBytes) })")
+        let before = Dictionary(uniqueKeysWithValues: model.records.values.filter { $0.fromMetalink == true }.map { ($0.localPath ?? "", $0) })
+        #expect(FileManager.default.fileExists(atPath: project.appendingPathComponent("a.txt.aria2").path))
+
+        await model.stopEngine(.aria2)
+        server.heldBytes = [:]
+        await model.startEngine(.aria2)
+        #expect(await waitUntil(model, timeout: 60) {
+            Self.snapshot(project) == ["a.txt": a, "b.txt": b]
+                && model.records.values.filter { $0.fromMetalink == true && $0.status == .completed }.count == 2
+        }, "\(Self.snapshot(fixture.downloads).keys.sorted()) \(model.records.values.map { ($0.name, $0.status, $0.note as Any) })")
+        let after = model.records.values.filter { $0.fromMetalink == true }
+        #expect(after.count == 2 && model.records.count == 2, "düz satır ya da bağlantı satırı kalmaz: \(model.records.values.map(\.name))")
+        for record in after {
+            let old = try #require(before[record.localPath ?? ""])
+            #expect(record.id != old.id && record.addedAt == old.addedAt && record.labels == ["iş"] && record.source == link.text)
+        }
+        #expect(model.records.values.allSatisfy { $0.note != .missingInEngine })
+        let names = Set((try? FileManager.default.contentsOfDirectory(atPath: fixture.downloads.path)) ?? [])
+        #expect(names == ["list", "Proj"], "list.1 Çöp Sepeti'nde, Proj 2 yok: \(names.sorted())")
+        let trash = (try? FileManager.default.contentsOfDirectory(atPath: fixture.root.appendingPathComponent("Trash.test").path)) ?? []
+        #expect(trash.count == 1 && trash.first?.hasSuffix("-list.1") == true, "\(trash)")
+        await fixture.shutdown()
+    }
+
+    /// Madde 498: aria2'nin yeniden adlandırdığı belge adından ilk ad.
+    @Test func aria2RenamedDocumentNamesPointToTheirOriginal() {
+        #expect(AppModel.aria2RenamedOriginals(of: "list.1") == ["list"])
+        #expect(AppModel.aria2RenamedOriginals(of: "m.2.meta4") == ["m.meta4"])
+        #expect(AppModel.aria2RenamedOriginals(of: "a.tar.1.gz") == ["a.tar.gz"])
+        #expect(AppModel.aria2RenamedOriginals(of: "list").isEmpty && AppModel.aria2RenamedOriginals(of: "m.meta4").isEmpty)
+        #expect(AppModel.aria2RenamedOriginals(of: ".1").isEmpty && AppModel.aria2RenamedOriginals(of: "x.0").isEmpty)
+        #expect(AppModel.aria2RenamedOriginals(of: "x.١").isEmpty, "yalnızca ASCII rakamlar")
+    }
 }
 
 /// Madde 483: `.meta4` bağlantısından gelen dosyanın Yeniden Dene'si (motor gerekmez: ileti aria2'ye sorulmadan verilir).
