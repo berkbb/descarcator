@@ -82,8 +82,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case menuResumeNow, menuQueue, menuMoveTop, menuMoveUp, menuMoveDown, menuMoveBottom, menuReveal, menuCopySource
     case menuRemove, menuShowInTrash, menuRemoveAndTrash, menuRemoveCompleted, menuClearAll, menuClearFilter
     case menuClearHelp, menuClearFilterHelp, menuInspector, menuWebsite, menuEngineWebsite, menuVerify, menuReannounce
-    case menuMoveData, menuDownloadElsewhere, downloadElsewhereConflictTitle, downloadElsewhereConflictMessage
-    case downloadElsewhereMissingMessage, toastDownloadElsewhere, panelOpenTorrent
+    case menuMoveData, menuDownloadElsewhere, menuDuplicateTransfer, downloadElsewhereConflictTitle
+    case downloadElsewhereConflictMessage, downloadElsewhereMissingMessage, toastDownloadElsewhere, panelOpenTorrent
     // Araç çubuğu
     case toolbarAddLinks, toolbarOpenTorrent, toolbarNewConnection, toolbarResume, toolbarPause, toolbarRemove
     case toolbarInspector, statusBarDownload, statusBarUpload
@@ -167,9 +167,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case shareLinkSignedNote, shareLinkPublicNote, shareLinkExpiry, shareLinkHour, shareLinkDay, shareLinkWeek
     case shareLinkCreate, shareLinkCopy, shareLinkCopied, shareLinkExpires, shareLinkNoExpiry, deleteRemoteTitle
     case deleteRemoteMessage, deleteRemoteButton, uploadReplaceButton, toastUploadAdded, toastUploadRenamed
-    case toastUploadRenamedMany, toastDiskRenamed, toastDiskRenamedMany, toastTooLargeForFat, toastTooLargeForFatMany
-    case addLinksFatNote, diskUnencryptedNote, diskUnencryptedNoteNotMac, addTorrentTooLargeOne
-    case addTorrentTooLargeSome, toastTooLargeDeselected, toastTooLargeStopped
+    case toastUploadTrashed, toastUploadKept, toastUploadRenamedMany, toastDiskRenamed, toastDiskRenamedMany
+    case toastTooLargeForFat, toastTooLargeForFatMany, addLinksFatNote, diskUnencryptedNote, diskUnencryptedNoteNotMac
+    case addTorrentTooLargeOne, addTorrentTooLargeSome, toastTooLargeDeselected, toastTooLargeStopped
     // Bağlantılar
     case connectionTitle, connectionSubtitle, connectionKind, connectionName, connectionNamePrompt
     case connectionStorageNote, connectionOAuthNote, connectionHelp, connectionSave, connectionEditTitle
@@ -278,7 +278,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case browserDownloadTo, browserDownloadAs, openAfterDownload, openAfterRisky, openAfterRiskyGatekeeperOff
     case sameNameTitle, sameNameDownloadSubtitle, sameNameUploadSubtitle, sameNameMore, sameNameOnServer
     case sameNameCaseNote, sameNameKeepBoth, sameNameSkip, sameNameResume, sameNameReplaceLocal, sameNameReplaceRemote
-    case sameNameReplaceRemoteUnkept, sameNameContinue, sameNameReplaceButton, sameNameConfirmTitle, toastSkipped
+    case sameNameReplaceRemoteUnkept, sameNameContinue, sameNameReplaceButton, sameNameConfirmTitle
+    case sameNameShortKeepBoth, sameNameShortSkip, sameNameShortResume, sameNameShortReplace, sameNamePerItem
+    case sameNamePerItemNote, toastSkipped
     // Finder birimleri, oturum açınca başlatma ve geçmiş
     case sidebarVolumes, sidebarRecent, volumeMount, volumeMountHelp, volumeUnmount, volumeUnmountHelp
     case volumeMountedHelp, volumeMounting, volumeUnmounting, volumeWaiting, volumePendingHelp, volumeFailingHelp
@@ -319,8 +321,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case excludePresetVersionControl, excludePresetCaches, excludePresetMacOS, settingsUploadSymlinks
     case settingsSymlinksNote, symlinkSkip, symlinkLinks, symlinkFollow, skippedSymlinks
     // Klasör eşitleme
-    case sidebarSync, syncNew, syncNow, syncCompare, syncEdit, syncShowLocal, syncShowBackups, syncTrashBackups
-    case syncUndoLastRun, syncRemove, syncRunNameUpload, syncRunNameDownload, syncRunNameTwoWay
+    case sidebarSync, syncNew, syncNow, syncCompare, syncEdit, syncDuplicate, syncShowLocal, syncShowBackups
+    case syncTrashBackups, syncUndoLastRun, syncRemove, syncRunNameUpload, syncRunNameDownload, syncRunNameTwoWay
     case syncStatusNeedsCompare, syncStatusRunning, syncStatusLast, syncStatusFailed, syncStatusNever, syncSubtitle
     case syncLocalFolder, syncNoLocalFolder, syncRemoteFolder, syncConnection, syncMode, syncModeUpload
     case syncModeDownload, syncModeTwoWay, syncModeUploadNote, syncModeDownloadNote, syncModeTwoWayNote, syncWebNote
@@ -502,8 +504,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsResumeInterruptedNote, toastResumedAtLaunch, menuVerifyAgain, toastVerifyAgainWaits
     // Finder tarzı tuşlar ve bırakmalar (madde 122, 126, 127, 128, 131, 134)
     case settingsRevealAfterDownload, settingsRevealAfterDownloadNote, settingsConfirmDropUploads
-    case uploadDropConfirmTitle, uploadDropConfirmMessage, uploadDropFolderFailed, dropOrdinaryTitle
-    case dropOrdinaryMessage, dropOrdinaryUploadMessage
+    case settingsSameNameDefault, settingsSameNameDefaultNote, settingsTrashUploaded, settingsTrashUploadedNote
+    case trashUploadedConfirmTitle, trashUploadedConfirmMessage, trashUploadedConfirmButton, uploadDropConfirmTitle
+    case uploadDropConfirmMessage, uploadDropFolderFailed, dropOrdinaryTitle, dropOrdinaryMessage
+    case dropOrdinaryUploadMessage
     // Ayarları açma, yardım, kısayolsuz komutlar ve kullanıcı bilgili bağlantılar (madde 130, 133, 142, 241)
     case buttonOpenSettings, menuHelp, helpIntro, helpAddTitle, helpAddBody, helpTorrentsTitle, helpTorrentsBody
     case helpServersTitle, helpServersBody, helpOtherAppsTitle, helpOtherAppsBody, helpShortcutsTitle
