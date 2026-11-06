@@ -71,7 +71,6 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ### Waiting for the destination disk (follow-up found while building item 67, 2026-10-27)
 
-73. ⬜ **[Low] Pause a disk's transfers before any eject, not only Finder's:** only Finder's `willUnmount` pauses transfers before an eject; `diskutil eject`, `hdiutil detach` and other tools may meet "Resource busy" on the first try while aria2 or Transmission still holds a file open. Option: register a DiskArbitration unmount-approval callback that pauses the disk's transfers (as `volumeWillUnmount` does) and approves once their files are closed (bounded wait; dissent with a clear reason otherwise). The first half of this item (a waiting transfer whose disk comes back under another mount path follows it) shipped on 2026-10-31.
 
 ### Waiting for the destination disk (follow-ups found while fixing the first half of item 73, 2026-10-31)
 
@@ -80,9 +79,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ### Folder sync and its disk (follow-ups found while building item 99, 2026-10-31)
 
-410. ⬜ **[Low] `.partial` files left on the server side by a forced disk detach:** item 370 leaves rclone's local `<name>.<8 hex>.partial` leftovers out of Compare and runs and offers to move them to the Trash; whether a two-way run interrupted by a forced detach also leaves partial files on the server (and whether the next Compare plans to download them) is not measured or handled.
-    - **Depends on:** none open
-211. ⬜ **[Low] Run when this disk is connected and a disk attached while Descarcator was closed:** the first look after launch only records whether the disk is there, so a disk attached while the app was closed (or between two refreshes without a mount notification) starts nothing until it is connected again. Option: store the last seen presence and the disk's last mount time per pair and run once at launch when the disk was mounted after the pair's last run.
+410. ⬜ **[Low] `.partial` files left on the server side by a forced disk detach:** item 370 leaves rclone's local `<name>.<8 hex>.partial` leftovers out of Compare and runs and offers to move them to the Trash; whether a two-way run interrupted by a forced detach also leaves partial files on the server (and whether the next Compare plans to download them) is not measured or handled. Since 2026-11-06 still unmeasured: check with the bundled rclone against SFTP, SMB and a local remote whether a forced detach leaves `.partial` files; a cleanup may only exclude, report or remove rclone's own `.partial` files, and removing one on a server is permanent.
     - **Depends on:** none open
 
 ### Keyboard shortcuts (follow-ups found while building item 121, 2026-10-31)
@@ -280,11 +277,11 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
     - **Depends on:** none open
 492. ⬜ **[Low] Settings export: sync pairs, watch folder and folder privacy in the report:** since item 84 sync pairs and the watch folder are not exported (Copiator also exports its routines; the watch and incomplete-downloads folders are on the never-export list as Mac-specific), and since item 118 the diagnostic report has no folder-privacy (TCC) or Full Disk Access state because the app does not track one. Reconsider if users ask.
     - **Depends on:** none open
-493. ⬜ **[Low] Eject when done: the remaining cases:** since item 80 a chosen removable disk is ejected once its work is done. Left: offer "stop seeding, then eject" (seeding always keeps the disk mounted today), check other partitions of the same physical disk (only the volumes of one APFS container are checked), hold the disk during an Arhivar extraction, and refresh the disk list while Settings stays open.
-    - **Depends on:** none open
 494. ⬜ **[Low] Browse Backups: the remaining parts:** since item 104 the local dated backups can be browsed, searched, compared and restored. Left: browsing the server's backups (`.descarcator-sync-backups`); a restored file keeps its old date, so a Server → Mac run may replace it again (backing it up first) and a Mac → Server run does not upload it; the file Replace moves to the Trash is not offered for Put Back (item 454); add the sheet to the accessibility audit.
     - **Depends on:** none open
 496. ⬜ **[Low] The last synchronous main-actor wait in the app tests:** since item 495 (the full `package.sh` run went green on 2026-11-05: 524 core and 380 app tests, no reruns) `IncomingLinksAppTests.stage` still runs a bash script synchronously on the main actor (2 calls).
+    - **Depends on:** none open
+497. ⬜ **[Medium] Hands-on checks for the work after 2026-11-06:** (item 12 was closed after the user's check.) Item 73: with the built app downloading to a USB stick or disk image, `diskutil eject` and `hdiutil detach` (no force) succeed on the first try and leave the transfers waiting for the disk. Item 493: the Settings disk list follows plugging in and out while Settings is open; "Stop seeding, then eject" with a seeding torrent on the disk stops it and ejects. Item 211: a pair set to run when its disk is connected runs once after the disk was attached while Descarcator was closed.
     - **Depends on:** none open
 454. ⬜ **[Low] Put Back: the remaining parts:** since item 454's first part (2026-11-05) Remove and Stop with the Trash store where each item landed, the toast offers Undo for 8 s and Transfer History offers Put Back (never overwriting: a taken name gets "name 2"; a missing folder or disk leaves the item in the Trash). Left: Undo after the checksum Retry and after Replace, the size in the Remove-with-Trash question, and re-adding the transfer after Put Back (history keeps only the host, not the full link or torrent).
     - **Depends on:** none open
