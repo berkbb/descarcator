@@ -258,10 +258,13 @@ extension WindowLayoutHarness {
         return body(model, settings)
     }
 
-    /// Görünümü sabit genişlikte bir pencerede düzenler; genişliği aşarsa ya da boşsa 6.
+    /// Görünümü sabit genişlikte bir pencerede düzenler; genişliği aşarsa, boşsa ya da pencere istenen yükseklikte
+    /// çizilmediyse 6. Yükseklik verilmezse içeriğin sığma yüksekliği kullanılır (madde 64): yalnızca genişlik verilince gruplu
+    /// bir `Form` (her Ayarlar sekmesi) 0 nk yüksekliğinde bir pencereye konuyordu; sığma yüksekliği ölçülüyor ama hiçbir satır
+    /// çizilmiyordu (anlık görüntü boş, erişilebilirlik ağacı çocuksuz).
     static func fitsWidth(_ view: AnyView, width: Int, height: Int? = nil, minimumHeight: CGFloat = 300, name: String) -> Int32 {
-        let framed = height.map { AnyView(view.frame(width: CGFloat(width), height: CGFloat($0))) } ?? AnyView(view.frame(width: CGFloat(width)))
-        let controller = NSHostingController(rootView: framed)
+        let height = height ?? Int(min(NSHostingController(rootView: view.frame(width: CGFloat(width))).view.fittingSize.height, 4_000).rounded(.up))
+        let controller = NSHostingController(rootView: AnyView(view.frame(width: CGFloat(width), height: CGFloat(height))))
         let window = OffscreenWindow(contentViewController: controller)
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
@@ -272,11 +275,12 @@ extension WindowLayoutHarness {
             window.displayIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         }
-        let fits = window.frame.width <= CGFloat(width) + 1 && controller.view.fittingSize.height > minimumHeight
+        let drawn = controller.view.frame.height
+        let fits = window.frame.width <= CGFloat(width) + 1 && controller.view.fittingSize.height > minimumHeight && drawn + 1 >= CGFloat(height)
         snapshot(window, name: name)
         window.close()
         guard fits else {
-            FileHandle.standardError.write(Data("\(name): \(Int(window.frame.width))x\(Int(controller.view.fittingSize.height)) for \(width)\n".utf8))
+            FileHandle.standardError.write(Data("\(name): \(Int(window.frame.width))x\(Int(controller.view.fittingSize.height)) for \(width), drawn \(Int(drawn)) of \(height) pt tall\n".utf8))
             return 6
         }
         return 0
