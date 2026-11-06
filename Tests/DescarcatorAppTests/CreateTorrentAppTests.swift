@@ -156,10 +156,12 @@ struct CreateTorrentAppTests {
         model.cancelCreateTorrent()
 
         try FileManager.default.linkItem(at: home.appendingPathComponent(".ssh/id_test"), to: source.appendingPathComponent("alt/kopya"))
+        // Madde 360: klasördeki kişisel dosyanın ikinci adı reddedilmez, dışarıda bırakılır (bağlantı ağacıyla).
         model.beginCreateTorrent(source: source)
-        #expect(await !model.createTorrent(saveTo: fixture.root.appendingPathComponent("Kanallar 2.torrent")))
-        #expect(model.alert?.message.contains("alt/kopya") == true, "\(model.alert?.message ?? "")")
-        #expect(!FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("Kanallar 2.torrent").path))
+        let second = fixture.root.appendingPathComponent("Kanallar 2.torrent")
+        #expect(await model.createTorrent(saveTo: second), "\(model.alert?.message ?? "")")
+        #expect(model.alert == nil, "\(model.alert?.message ?? "")")
+        #expect(try TorrentMetainfo.parse(Data(contentsOf: second)).files.map(\.path) == ["Kanallar/1.bin"])
         // Test FIFO'ları geçici klasörde kalır, fixture onları siler.
         try FileManager.default.removeItem(at: source)
     }
