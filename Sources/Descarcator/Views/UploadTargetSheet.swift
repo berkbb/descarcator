@@ -167,8 +167,11 @@ struct UploadTargetSheet: View {
             }
             HStack {
                 Spacer()
-                Button(settings.t(.buttonCancel), role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
+                Button(settings.t(.buttonCancel), role: .cancel) {
+                    model.cancelUploadTarget()
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
                 Button(settings.t(.uploadTargetUpload)) { upload() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.glassProminent)
@@ -209,6 +212,11 @@ struct UploadTargetSheet: View {
         let items = request.items
         let folder = path
         dismiss()
-        Task { _ = await model.uploadFromOtherApp(items, toRemote: remote.name, folder: folder) }
+        Task {
+            // Madde 487: aynı adlı öğe sorusu açılmadıysa kestirmenin kopyaları artık yalnızca başlayan yüklemeleriyle kalır.
+            if await model.uploadFromOtherApp(items, toRemote: remote.name, folder: folder) != .asking {
+                model.sheetReleasedShortcutFiles(items)
+            }
+        }
     }
 }

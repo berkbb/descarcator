@@ -142,6 +142,8 @@ extension AppModel {
                          replaceConfirmed: Bool = false) {
         // Sayfa onu soran oturumdadır (madde 37); bildirim balonu da orada gösterilir (madde 159).
         let asking = browserSessions.first { $0.sameNameRequest?.id == request.id }
+        // Madde 487: kayıtlar eklendikten sonra; yüklemesi başlamayan kestirme kopyaları hemen silinir.
+        defer { if request.direction == .upload { sheetReleasedShortcutFiles(request.items) } }
         for session in browserSessions where session.sameNameRequest?.id == request.id { session.sameNameRequest = nil }
         if syncBackupsRequest?.sameName?.id == request.id { syncBackupsRequest?.sameName = nil }
         let choices = SameNameChoices(all: choice, perItem: perItem)

@@ -16,7 +16,7 @@ enum ShortcutFile {
 /// gibi `uploadFromOtherApp`'ten geçer. Klasörü yalnızca rclone okur (aria2, Transmission ve birimler için `privateItems`).
 /// Kopya, onu yükleyen aktarım bitince ya da listeden kaldırılınca silinir (başarısız yükleme yeniden denenebilsin diye
 /// kalır); hiçbir şey başlamadıysa hemen; sayfa kullanıcının yanıtını bekliyorsa yanıt bir yükleme başlatınca o yüklemeyle,
-/// başlatmazsa en geç sonraki açılışta.
+/// başlatmazsa (sayfa iptal edildi, pencere kapandı, hiçbir öğe eklenmedi; madde 487) hemen, en geç sonraki açılışta.
 extension AppModel {
     var shortcutFilesDirectory: URL { supportDirectory.appendingPathComponent("shortcut-files", isDirectory: true) }
 
@@ -49,6 +49,30 @@ extension AppModel {
             for file in files { pendingShortcutFolders.remove(file.deletingLastPathComponent().path) }
         }
         sweepShortcutFiles()
+    }
+
+    /// Madde 487: öğeleri bekleten sayfa (Descarcator ile Yükle, aynı adlı öğe sorusu) yanıtlandı ya da kapandı. Bu öğelerin
+    /// kopyaları artık beklemede sayılmaz: yüklemesi başlayanlarınki yükleme bitince, öbürleri hemen silinir. Kestirme
+    /// kopyası olmayan öğeler (Finder'dan gelenler) etkilenmez.
+    func sheetReleasedShortcutFiles(_ items: [URL]) {
+        let folders = Set(items.map { $0.deletingLastPathComponent().path })
+        guard !pendingShortcutFolders.isDisjoint(with: folders) else { return }
+        pendingShortcutFolders.subtract(folders)
+        sweepShortcutFiles()
+    }
+
+    /// "Descarcator ile Yükle" sayfasında Vazgeç: sayfa kapanır, kestirmenin kopyaları hemen silinir.
+    func cancelUploadTarget() {
+        let items = uploadTargetRequest?.items ?? []
+        uploadTargetRequest = nil
+        sheetReleasedShortcutFiles(items)
+    }
+
+    /// Aynı adlı öğe sorusunda Vazgeç: hiçbir şey aktarılmaz; yüklemedeyse kestirmenin kopyaları hemen silinir.
+    func cancelSameName(_ request: SameNameRequest) {
+        for session in browserSessions where session.sameNameRequest?.id == request.id { session.sameNameRequest = nil }
+        if syncBackupsRequest?.sameName?.id == request.id { syncBackupsRequest?.sameName = nil }
+        if request.direction == .upload { sheetReleasedShortcutFiles(request.items) }
     }
 
     /// Kullanılmayan kopyaları siler: bitmemiş bir yüklemenin (sıradaki, süren, duraklatılan, başarısız) öğesi olmayan ve

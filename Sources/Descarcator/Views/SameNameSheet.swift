@@ -168,8 +168,11 @@ struct SameNameSheet: View {
             }
             HStack {
                 Spacer()
-                Button(settings.t(.buttonCancel), role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
+                Button(settings.t(.buttonCancel), role: .cancel) {
+                    model.cancelSameName(request)
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
                 if replacing > 0 {
                     Button(settings.t(.sameNameReplaceButton), role: .destructive) { confirmsReplace = true }
                         .keyboardShortcut(.defaultAction)

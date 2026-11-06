@@ -81,7 +81,9 @@ extension AppModel {
         session.searchTask = nil
         session.checksumTask?.cancel()
         session.checksumTask = nil
+        let question = session.sameNameRequest
         session.sameNameRequest = nil
+        if let question, question.direction == .upload { sheetReleasedShortcutFiles(question.items) }
         session.moveRequest = nil
         session.versionsRequest = nil
         session.shareLinkRequest = nil

@@ -164,6 +164,18 @@ extension TransferActionsAppTests {
         #expect(try String(contentsOf: server.appendingPathComponent("Belgeler/rapor.txt"), encoding: .utf8) == "eski")
         model.mainBrowser.sameNameRequest = nil
 
+        // Madde 487: soruyu ya da "Descarcator ile Yükle" sayfasını bekleyen kopya, sayfa iptal edilince hemen silinir.
+        let content = ShortcutFile.data(Data("içerik".utf8), name: "rapor.txt")
+        let waiting = try await ShortcutActions.uploadFiles([content], connection: "sunucu", folder: "Belgeler", model: model)
+        #expect(waiting == settings.t(.intentUploadAsking) && staged().count == 1)
+        model.cancelSameName(try #require(model.mainBrowser.sameNameRequest))
+        #expect(model.mainBrowser.sameNameRequest == nil && staged().isEmpty, "\(staged())")
+        _ = try await ShortcutActions.uploadFiles([content], connection: "başka", folder: nil, model: model)
+        #expect(model.uploadTargetRequest != nil && staged().count == 1)
+        model.cancelUploadTarget()
+        #expect(model.uploadTargetRequest == nil && staged().isEmpty, "\(staged())")
+        #expect(try String(contentsOf: server.appendingPathComponent("Belgeler/rapor.txt"), encoding: .utf8) == "eski")
+
         // Bağlantı verilmedi ya da bulunamadı: sayfa sorar.
         for connection in [nil, "başka"] as [String?] {
             model.uploadTargetRequest = nil

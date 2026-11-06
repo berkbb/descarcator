@@ -76,7 +76,7 @@ enum ShortcutActions {
 
     /// Dosyaları Yükle; diskte yolu olmayan dosyalar (madde 490) önce karantinaya alınmış geçici bir dosyaya yazılır
     /// (`stageShortcutFile`). Kopya, yüklemesi bitince ya da aktarım kaldırılınca; hiçbir şey başlamadıysa hemen; sayfa
-    /// kullanıcıyı bekliyorsa yanıtından sonra (ya da en geç sonraki açılışta) silinir (`sweepShortcutFiles`).
+    /// kullanıcıyı bekliyorsa yanıtından ya da sayfa kapanınca (madde 487) silinir (`sweepShortcutFiles`).
     static func uploadFiles(_ files: [ShortcutFile], connection: String?, folder: String?, model: AppModel) async throws -> String {
         let settings = model.settings
         var staged: [URL] = []
