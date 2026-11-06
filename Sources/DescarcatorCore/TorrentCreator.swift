@@ -65,6 +65,8 @@ public enum TorrentCreatorError: Error, Equatable {
     /// Araç hata verdi; son satırları.
     case failed(String)
     case cancelled
+    /// Madde 360: korunan öğeler dışarıda bırakılınca paylaşılacak hiçbir dosya kalmadı.
+    case onlyProtectedItems
 }
 
 /// transmission-create'in kum havuzu: SBPL profili. Motorlarınkinden sıkıdır: okuma da yalnızca seçilen öğeye açıktır.
@@ -76,7 +78,12 @@ public enum CreatorSandbox {
                               "/Library", "/opt", "/usr/local", "/Applications"])
     }
 
-    public static func profileText(executable: URL, source: URL, output: URL, home: URL) -> String {
+    /// - Parameters:
+    ///   - tree: Madde 360: korunan öğeler dışarıda bırakılınca aracın okuduğu hazırlık ağacı (klasörler ve bağlantılar).
+    ///   - leftOut: Dışarıda bırakılan öğelerin gerçek yolları: ağaçta onlara bağlantı yoktur, ikinci kat olarak içerikleri
+    ///     de okunamaz (son eşleşen kural geçerlidir).
+    public static func profileText(executable: URL, source: URL, output: URL, home: URL, tree: URL? = nil,
+                                   leftOut: [String] = []) -> String {
         let tool = EngineSandbox.resolved(executable).path
         let item = EngineSandbox.resolved(source)
         let target = EngineSandbox.resolved(output).path
@@ -100,7 +107,10 @@ public enum CreatorSandbox {
             "    )",
             "(allow file-read-data",
             "    \(itemRule)",
+        ] + (tree.map { ["    (subpath \(EngineSandbox.quoted(EngineSandbox.resolved($0).path)))"] } ?? []) + [
             "    (literal \(EngineSandbox.quoted(tool))))",
+        ] + (leftOut.isEmpty ? [] : [";; 3b. Protected items left out of the torrent stay unreadable (item 360)."]
+            + ["(deny file-read-data"] + leftOut.map { "    (subpath \(EngineSandbox.quoted($0)))" } + ["    )"]) + [
             ";; 4. No other programs, documents, Apple events, launchd jobs or clipboard.",
             "(deny process-exec*)",
             "(allow process-exec (literal \(EngineSandbox.quoted(tool))))",
@@ -113,6 +123,48 @@ public enum CreatorSandbox {
             "    (global-name \"com.apple.pasteboard.1\"))",
         ]
         return lines.joined(separator: "\n") + "\n"
+    }
+}
+
+/// Madde 360: transmission-create bir öğeyi dışlayamaz; korunan öğeleri dışarıda bırakmak için araç kaynağın yerine özel bir
+/// ağacı okur: gerçek klasörler ve izin verilen her dosya için kaynaktaki yerini gösteren mutlak bir sembolik bağlantı.
+/// Dışarıda bırakılan öğelere (ve altlarına) hiçbir bağlantı kurulmaz. 4.1.4 bağlantıları izler ve dosyaların içeriği
+/// aynıdır: bilgi özeti kaynağın gerçek bir kopyasından oluşturulanla aynı çıkar (domain wiki'de ölçüldü), bu yüzden torrent
+/// kaynağın bulunduğu klasörden gönderilir. "." ile başlayan adlar (araç zaten okumaz) ve özel dosyalar atlanır; kaynaktaki
+/// bir bağlantı kaynaktaki adını gösteren bir bağlantı olur (araç onu bugünkü gibi izler, kum havuzu bugünkü gibi karar verir).
+public enum CreatorStaging {
+    /// - Returns: Ağacın kökü (`tree/<kaynağın adı>`) ve kurulan bağlantı sayısı.
+    public static func build(source: URL, leavingOut leftOut: [String], in tree: URL) throws -> (root: URL, links: Int) {
+        let manager = FileManager.default
+        let origin = EngineSandbox.resolved(source).path
+        let excluded = Set(leftOut)
+        try PrivateFiles.directory(tree)
+        let root = tree.appendingPathComponent(source.lastPathComponent, isDirectory: true)
+        try manager.createDirectory(at: root, withIntermediateDirectories: false)
+        var links = 0
+        func walk(_ relative: String) throws {
+            let folder = relative.isEmpty ? origin : origin + "/" + relative
+            guard let names = DirectoryEntries.names(atPath: folder) else { throw CocoaError(.fileReadNoPermission) }
+            for name in names.sorted() where !name.hasPrefix(".") {
+                let path = relative.isEmpty ? name : relative + "/" + name
+                guard !excluded.contains(path) else { continue }
+                var info = stat()
+                guard lstat(folder + "/" + name, &info) == 0 else { continue }
+                let target = root.path + "/" + path
+                switch info.st_mode & S_IFMT {
+                case S_IFDIR:
+                    try manager.createDirectory(atPath: target, withIntermediateDirectories: false)
+                    try walk(path)
+                case S_IFREG, S_IFLNK:
+                    try manager.createSymbolicLink(atPath: target, withDestinationPath: folder + "/" + name)
+                    links += 1
+                default:
+                    continue
+                }
+            }
+        }
+        try walk("")
+        return (root, links)
     }
 }
 
@@ -144,19 +196,32 @@ public enum TorrentCreator {
     ///     kapatıldıysa).
     ///   - launcher: `sandbox-exec` (testler bulunmayan bir yol vererek kum havuzunun başlatılamadığı durumu dener).
     ///   - gracePeriod: İptalde SIGTERM'den sonra SIGKILL'e kadar beklenen süre (madde 92; motorlarınkiyle aynı).
+    ///   - leavingOut: Madde 360: torrente girmeyecek korunan öğeler (kaynağa göre yollar). Boş değilse araç kaynağın
+    ///     kendisini değil, `<staging>/tree/<kaynağın adı>` hazırlık ağacını okur (`CreatorStaging`).
     public static func create(_ creation: TorrentCreation, tool: URL, staging: URL, name: String,
                               sandbox: (profileDirectory: URL, home: URL)?, launcher: URL = EngineSandbox.launcher,
-                              gracePeriod: TimeInterval = EngineProcess.terminateGracePeriod,
+                              gracePeriod: TimeInterval = EngineProcess.terminateGracePeriod, leavingOut: [String] = [],
                               onProgress: @escaping @Sendable (Int, Int) -> Void = { _, _ in }) async throws -> Data {
         try PrivateFiles.directory(staging)
         let output = staging.appendingPathComponent(UniqueName.sanitized(name))
+        var tree: URL?
+        var toolCreation = creation
+        if !leavingOut.isEmpty {
+            let folder = staging.appendingPathComponent("tree", isDirectory: true)
+            let built = try CreatorStaging.build(source: creation.source, leavingOut: leavingOut, in: folder)
+            guard built.links > 0 else { throw TorrentCreatorError.onlyProtectedItems }
+            tree = folder
+            toolCreation.source = built.root
+        }
         var executable = tool
-        var arguments = creation.arguments(output: output)
+        var arguments = toolCreation.arguments(output: output)
         if let sandbox {
             let profile = sandbox.profileDirectory.appendingPathComponent("transmission-create.sb")
+            let root = EngineSandbox.resolved(creation.source).path
             try PrivateFiles.directory(sandbox.profileDirectory)
             try PrivateFiles.write(Data(CreatorSandbox.profileText(executable: tool, source: creation.source, output: output,
-                                                                   home: sandbox.home).utf8), to: profile)
+                                                                   home: sandbox.home, tree: tree,
+                                                                   leftOut: leavingOut.map { root + "/" + $0 }).utf8), to: profile)
             executable = launcher
             arguments = ["-f", profile.path, tool.path] + arguments
         }

@@ -283,6 +283,8 @@
 "createTorrentProgress" = "Piece %1$ld of %2$ld";
 "createTorrentDone" = "Torrent created: %@";
 "createTorrentDoneSkipped" = "Torrent created: %1$@. Special files skipped (named pipes, sockets or devices): %2$ld";
+"createTorrentDoneLeftOut" = "Torrent created: %1$@. Protected items left out (personal data or second names of personal files): %2$ld";
+"createTorrentOnlyProtected" = "Every file in the chosen folder holds personal data or is a second name (hard link) of a personal file, so no torrent was created.";
 "createTorrentSpecialSource" = "“%@” is not a regular file or folder (a named pipe, socket or device); a torrent cannot be created from it.";
 "createTorrentProtectedItem" = "“%1$@” holds personal data or is a second name (hard link) of a personal file (%2$@). The torrent would share it, so it was not created. Move the item out of the folder, or turn off Transmission's sandbox in Settings › Engines.";
 "createTorrentFailedTitle" = "The torrent could not be created";

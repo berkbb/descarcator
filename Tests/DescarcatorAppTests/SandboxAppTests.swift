@@ -421,3 +421,43 @@ extension AppModelTests {
         #expect(calls.counts.all == counts.all)
     }
 }
+
+extension AppModelTests {
+    /// Madde 360: korunan bir öğe (kişisel bir dosyanın ikinci adı) tutan klasörden torrent yine oluşturulur: öğe dışarıda
+    /// bırakılır ve sonuç bunu söyler. Gerçek transmission-create kendi kum havuzunda bağlantılı hazırlık ağacını okur (ağaç
+    /// sonra silinir); yalnızca korunan öğe tutan bir klasör reddedilir. Ev klasörü sahtedir, motor başlatılmaz.
+    @Test func createTorrentLeavesProtectedItemsOutAndSaysSo() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let manager = FileManager.default
+        let home = fixture.root.appendingPathComponent("home", isDirectory: true)
+        try manager.createDirectory(at: home.appendingPathComponent(".ssh"), withIntermediateDirectories: true)
+        let key = home.appendingPathComponent(".ssh/id_test")
+        try Data("gizli".utf8).write(to: key)
+        let source = fixture.root.appendingPathComponent("paylasim", isDirectory: true)
+        try manager.createDirectory(at: source.appendingPathComponent("alt"), withIntermediateDirectories: true)
+        try Data(repeating: 7, count: 40_000).write(to: source.appendingPathComponent("a.bin"))
+        try Data("alt".utf8).write(to: source.appendingPathComponent("alt/b.txt"))
+        try manager.linkItem(at: key, to: source.appendingPathComponent("alt/kopya"))
+        model.sandboxHome = home
+        #expect(model.isSandboxed(.transmission) && model.torrentCreatorTool != nil)
+
+        model.beginCreateTorrent(source: source)
+        let target = fixture.root.appendingPathComponent("paylasim.torrent")
+        #expect(await model.createTorrent(saveTo: target), "\(String(describing: model.alert?.message))")
+        let info = try TorrentMetainfo.parse(Data(contentsOf: target))
+        #expect(info.files.map(\.path).sorted() == ["paylasim/a.bin", "paylasim/alt/b.txt"])
+        #expect(model.shownToasts.last == fixture.settings.t(.createTorrentDoneLeftOut, "paylasim.torrent", 1))
+        #expect(((try? manager.contentsOfDirectory(atPath: model.torrentCreationDirectory.path)) ?? []).isEmpty)
+
+        let only = fixture.root.appendingPathComponent("yalnız", isDirectory: true)
+        try manager.createDirectory(at: only, withIntermediateDirectories: true)
+        try manager.linkItem(at: key, to: only.appendingPathComponent("kopya"))
+        model.beginCreateTorrent(source: only)
+        let refused = fixture.root.appendingPathComponent("yalnız.torrent")
+        #expect(await model.createTorrent(saveTo: refused) == false)
+        #expect(model.alert?.message == fixture.settings.t(.createTorrentOnlyProtected))
+        #expect(!manager.fileExists(atPath: refused.path))
+    }
+}

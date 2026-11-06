@@ -9,8 +9,8 @@ nonisolated enum TorrentSourceVerdict: Equatable, Sendable {
     /// Korunan bir öğe ya da kişisel bir dosyanın ikinci adı (kaynağa göre yol) ve korunan yeri.
     case protected(item: String, original: String)
     /// Oluşturulabilir; aracın atlayacağı özel dosyaların sayısı ve (madde 449) yalnızca iCloud'da duran öğeler (gerçek
-    /// yollar) ile mantıksal boyutları.
-    case allowed(skippedSpecial: Int, dataless: [String] = [], datalessBytes: Int64 = 0)
+    /// yollar) ile mantıksal boyutları; (madde 360) torrente girmeyecek korunan öğeler (kaynağa göre yollar).
+    case allowed(skippedSpecial: Int, dataless: [String] = [], datalessBytes: Int64 = 0, leftOut: [String] = [])
 }
 
 /// Torrent oluşturma penceresinin durumu (madde 5).
@@ -108,8 +108,9 @@ extension AppModel {
             $0.progressDone = 0
             $0.progressTotal = 0
         }
-        // Kaynak denetimi (madde 90–92): korunan yerler ve kişisel dosyaların ikinci adları torrente girmez (araç
-        // dışlayamaz, oluşturma yapılmaz); özel dosyaları araç atlar ve sonuç bunu söyler.
+        // Kaynak denetimi (madde 90–92, 360): korunan yerler ve kişisel dosyaların ikinci adları torrente girmez: klasörde
+        // dışarıda bırakılır (araç bağlantılı bir hazırlık ağacını okur) ve sonuç bunu söyler, tek dosyaysa oluşturma yapılmaz;
+        // özel dosyaları araç atlar ve sonuç bunu söyler.
         let checked = await checkTorrentSource(creation.source)
         if let refusal = checked.refusal {
             if createTorrentRequest?.id == requestID { updateCreateTorrent { $0.isCreating = false } }
@@ -134,7 +135,8 @@ extension AppModel {
             let snapshot = request.seed ? await Task.detached { SourceSnapshot.take(creation.source) }.value : nil
             let sandbox = isSandboxed(.transmission) ? (profileDirectory: sandboxDirectory, home: sandboxHome) : nil
             let data = try await TorrentCreator.create(creation, tool: tool, staging: staging, name: target.lastPathComponent,
-                                                       sandbox: sandbox, launcher: sandboxLauncher) { [weak self] done, total in
+                                                       sandbox: sandbox, launcher: sandboxLauncher,
+                                                       leavingOut: checked.leftOut) { [weak self] done, total in
                 Task { @MainActor in
                     guard let self, self.createTorrentRequest?.id == requestID else { return }
                     self.updateCreateTorrent {
@@ -147,8 +149,10 @@ extension AppModel {
             try saveCreatedTorrent(data, to: target)
             if createTorrentRequest?.id == requestID { createTorrentRequest = nil }
             let saved = OpenSafety.visibleName(target.lastPathComponent)
-            showToast(checked.skippedSpecial > 0 ? settings.t(.createTorrentDoneSkipped, saved, checked.skippedSpecial)
-                      : settings.t(.createTorrentDone, saved), systemImage: "checkmark.circle", reveal: target)
+            let message = if !checked.leftOut.isEmpty { settings.t(.createTorrentDoneLeftOut, saved, checked.leftOut.count) }
+                else if checked.skippedSpecial > 0 { settings.t(.createTorrentDoneSkipped, saved, checked.skippedSpecial) }
+                else { settings.t(.createTorrentDone, saved) }
+            showToast(message, systemImage: "checkmark.circle", reveal: target)
             if request.seed { await seedCreatedTorrent(data, source: creation.source, unchangedSince: snapshot) }
             return true
         } catch is CancellationError {
@@ -165,21 +169,23 @@ extension AppModel {
     /// Create Torrent kaynağı (madde 90–92). Kaynak bir FIFO, soket ya da aygıt dosyasıysa reddedilir. Klasördeki özel
     /// dosyaları transmission-create okumadan atlar (Transmission 4.1.4; ölçüldü: FIFO'lu klasör beklemeden oluştu), sayıları
     /// sonuçta söylenir. Transmission'ın kum havuzu açıkken klasörün içindeki kişisel veri yerleri ve kişisel dosyaların
-    /// ikinci adları (sabit bağlantı) reddedilir: araç bir öğeyi dışlayamaz, `CreatorSandbox` seçilen öğenin her yerini
-    /// okutur. Aracın zaten atladığı "." ile başlayan yollar (`.ssh`, `.zsh_history`) sayılmaz. Denetim ana iş parçacığında
+    /// ikinci adları (sabit bağlantı) madde 360'tan beri dışarıda bırakılır (`leftOut`; araç bir öğeyi dışlayamadığı için
+    /// `CreatorStaging` ağacını okur); tek bir dosya ya da yarıda kalan bir tarama reddedilir. Aracın zaten atladığı "." ile
+    /// başlayan yollar (`.ssh`, `.zsh_history`) sayılmaz. Denetim ana iş parçacığında
     /// çalışmaz (madde 442): tek bir çok adlı dosya da korunan yerlerin taranmasını gerektirir.
     /// Madde 449: yalnızca iCloud'da duran dosyalar ve klasörler (`dataless`, gerçek yollar) ayrıca döner; araç "." ile
     /// başlayanları zaten okumaz.
-    func checkTorrentSource(_ source: URL) async -> (refusal: String?, skippedSpecial: Int, dataless: [String], datalessBytes: Int64) {
+    func checkTorrentSource(_ source: URL) async
+        -> (refusal: String?, skippedSpecial: Int, dataless: [String], datalessBytes: Int64, leftOut: [String]) {
         let sandboxed = isSandboxed(.transmission)
         let links = personalDataLinks()
         switch await Task.detached(operation: { Self.torrentSourceVerdict(source, links: links, sandboxed: sandboxed) }).value {
         case .special:
-            return (settings.t(.createTorrentSpecialSource, OpenSafety.visibleName(source.lastPathComponent)), 0, [], 0)
+            return (settings.t(.createTorrentSpecialSource, OpenSafety.visibleName(source.lastPathComponent)), 0, [], 0, [])
         case .protected(let item, let original):
-            return (settings.t(.createTorrentProtectedItem, OpenSafety.visibleName(item), OpenSafety.visibleName(original)), 0, [], 0)
-        case .allowed(let skippedSpecial, let dataless, let datalessBytes):
-            return (nil, skippedSpecial, dataless, datalessBytes)
+            return (settings.t(.createTorrentProtectedItem, OpenSafety.visibleName(item), OpenSafety.visibleName(original)), 0, [], 0, [])
+        case .allowed(let skippedSpecial, let dataless, let datalessBytes, let leftOut):
+            return (nil, skippedSpecial, dataless, datalessBytes, leftOut)
         }
     }
 
@@ -196,18 +202,21 @@ extension AppModel {
             return .allowed(skippedSpecial: 0, dataless: size == nil ? [] : [root], datalessBytes: size ?? 0)
         }
         let check = SourceCheck.scan(source, links: links)
-        if sandboxed, let first = (check.protectedItems + check.personalLinks).first(where: { !SourceCheck.isHiddenFromCreator($0) }) {
+        let leftOut = sandboxed ? check.leftOut.filter { !SourceCheck.isHiddenFromCreator($0) } : []
+        // Yarıda kalan bir taramanın bulmadığı korunan öğeler ağaca girerdi: o zaman eskisi gibi reddedilir.
+        if check.isTruncated, let first = leftOut.first {
             let path = root + "/" + first
             return .protected(item: first, original: links.protectedOriginal(ofPath: path) ?? path)
         }
         let dataless = check.datalessItems.filter { !SourceCheck.isHiddenFromCreator($0) }.map { root + "/" + $0 }
         return .allowed(skippedSpecial: check.specialFiles.filter { !SourceCheck.isHiddenFromCreator($0) }.count,
-                        dataless: dataless, datalessBytes: dataless.isEmpty ? 0 : check.datalessBytes)
+                        dataless: dataless, datalessBytes: dataless.isEmpty ? 0 : check.datalessBytes, leftOut: leftOut.sorted())
     }
 
     private func creatorError(_ error: Error) -> String {
         switch error {
         case TorrentCreatorError.toolMissing: settings.t(.createTorrentToolMissing)
+        case TorrentCreatorError.onlyProtectedItems: settings.t(.createTorrentOnlyProtected)
         case TorrentCreatorError.failed(let text): OpenSafety.visibleName(text)
         default: settings.engineError(error)
         }

@@ -283,6 +283,8 @@
 "createTorrentProgress" = "Bucata %1$ld din %2$ld";
 "createTorrentDone" = "Torrent creat: %@";
 "createTorrentDoneSkipped" = "Torrent creat: %1$@. Fișiere speciale omise (canale denumite, socketuri sau dispozitive): %2$ld";
+"createTorrentDoneLeftOut" = "Torrent creat: %1$@. Elemente protejate omise (date personale sau al doilea nume al unor fișiere personale): %2$ld";
+"createTorrentOnlyProtected" = "Fiecare fișier din dosarul ales conține date personale sau este un al doilea nume (legătură fixă) al unui fișier personal, așa că nu a fost creat niciun torrent.";
 "createTorrentSpecialSource" = "„%@” nu este un fișier sau un dosar obișnuit (un canal denumit, un socket sau un dispozitiv); nu se poate crea un torrent din el.";
 "createTorrentProtectedItem" = "„%1$@” conține date personale sau este un al doilea nume (legătură fixă) al unui fișier personal (%2$@). Torrentul l-ar partaja, așa că nu a fost creat. Mutați elementul din dosar sau dezactivați sandboxul Transmission în Configurări › Motoare.";
 "createTorrentFailedTitle" = "Torrentul nu a putut fi creat";
