@@ -1878,6 +1878,12 @@ final class AppModel {
                 let leftovers = await syncLeftoverPartials(pair)
                 spec.sync?.leftoverPartials = leftovers.isEmpty ? nil : leftovers
                 records[record.id]?.rclone?.sync?.leftoverPartials = spec.sync?.leftoverPartials
+                // Madde 500: açılışta ya da Sürdür ile yeniden başlayan çalışmanın klasör hâli bellekte yoktur (yalnızca
+                // sıraya girerken alınır); sunucudan gelecek dosyalar bitince karantinaya alınsın diye başlamadan alınır.
+                if run.mode != .upload, syncSnapshots[record.id] == nil {
+                    let root = pair.localURL
+                    syncSnapshots[record.id] = await Task.detached(priority: .utility) { LocalFolderSnapshot.take(root) }.value
+                }
             }
             do {
                 // Klasörün içindeki korunan yerler ve kişisel dosyaların ikinci adları (madde 90–91) dışarıda kalır;

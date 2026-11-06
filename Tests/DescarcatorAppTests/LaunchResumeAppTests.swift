@@ -73,6 +73,60 @@ extension AppModelTests {
     }
 }
 
+/// Madde 500, gerçek rclone ve yerel bir `alias` bağlantısıyla: uygulama tek yönlü ve iki yönlü birer eşitleme çalışması
+/// sürerken kapanmış. Ayar açıkken tek yönlü çalışma açılışta sıraya geri girer, biter ve sunucudan gelen dosya karantinaya
+/// alınır (klasörün hâli başlamadan alınır); iki yönlü çalışma duraklatılmış kalır ve hiçbir şey kopyalamaz.
+extension AppModelTests {
+    @Test func oneWaySyncRunsResumeAtLaunchAndTwoWayRunsStayPaused() async throws {
+        let fixture = try await Fixture(appLog: AppLog(directory: nil))
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let settings = fixture.settings
+        settings.language = .en
+        settings.resumeInterruptedAtLaunch = true
+        let server = fixture.root.appendingPathComponent("server", isDirectory: true)
+        try Self.write("sunucudan", to: server.appendingPathComponent("site/a.txt"))
+        try Self.write("iki yönlü", to: server.appendingPathComponent("both/b.txt"))
+        try FileManager.default.createDirectory(at: settings.rcloneConfigURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("[srv]\ntype = alias\nremote = \(server.path)\n".utf8).write(to: settings.rcloneConfigURL)
+        let local = fixture.root.appendingPathComponent("Site", isDirectory: true)
+        let both = fixture.root.appendingPathComponent("Both", isDirectory: true)
+        for folder in [local, both] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let oneWay = SyncPair(localPath: local.path, remote: "srv", remotePath: "site", mode: .download, confirmed: true)
+        let twoWay = SyncPair(localPath: both.path, remote: "srv", remotePath: "both", mode: .twoWay, hasBaseline: true, confirmed: true)
+        try FileManager.default.createDirectory(at: model.supportDirectory, withIntermediateDirectories: true)
+        try model.syncPairStore.save([oneWay, twoWay])
+        // Kapanırken süren çalışmalar (kayıtta etkin, işleri motorla gitti).
+        func runRecord(_ pair: SyncPair) -> TransferRecord {
+            let run = SyncRun.make(pair, backups: model.syncBackupsDirectory, links: model.syncLinksDirectory, workdir: model.syncWorkDirectory)
+            let towardLocal = pair.mode == .download
+            var record = TransferRecord(
+                id: TransferID(engine: .rclone, native: UUID().uuidString), name: pair.localURL.lastPathComponent, status: .queued,
+                direction: towardLocal ? .download : .upload, source: pair.remoteFs, directory: pair.localPath, sawIncomplete: true,
+                rclone: RcloneSpec(srcFs: towardLocal ? pair.remoteFs : pair.localPath, srcRemote: nil,
+                                   dstFs: towardLocal ? pair.localPath : pair.remoteFs, dstRemote: nil, isDirectory: true, jobID: 3, sync: run))
+            record.status = towardLocal ? .downloading : .uploading
+            return record
+        }
+        let first = runRecord(oneWay)
+        let second = runRecord(twoWay)
+        try TransferRecordStore(url: model.supportDirectory.appendingPathComponent("transfers.json")).save([first, second])
+
+        await model.launch()
+        #expect(model.engineStates[.rclone]?.isRunning == true)
+        #expect(await waitUntil(model, timeout: 60) { model.records[first.id]?.status == .completed },
+                "\(String(describing: model.records[first.id]?.status)) \(model.records[first.id]?.errorMessage ?? "")")
+        let arrived = local.appendingPathComponent("a.txt")
+        #expect(Self.text(arrived) == "sunucudan")
+        #expect(await waitUntil(model, timeout: 10) { DownloadQuarantine.value(of: arrived) != nil }, "the resumed run's files are quarantined")
+        #expect(model.shownToasts.contains(settings.t(.toastResumedAtLaunch, 1)), "\(model.shownToasts)")
+        #expect(model.records[first.id]?.timeline?.map(\.kind) == [.started, .interrupted, .resumedAtLaunch, .started, .completed])
+        for _ in 0..<2 { await model.refresh() }
+        #expect(model.records[second.id]?.status == .paused && model.records[second.id]?.note == .interrupted)
+        #expect(!FileManager.default.fileExists(atPath: both.appendingPathComponent("b.txt").path), "the two-way run does not start by itself")
+    }
+}
+
 /// Madde 500: biten bir sunucu indirmesinin Ayrıntılar'ında "Sunucuyla Yeniden Doğrula" düğmesi sunulur ve uzun bir adla
 /// en dar denetçiye (270 nk) her dilde sığar. Her dil tek alt süreçte.
 @Suite struct VerifyAgainDetailLayoutTests {

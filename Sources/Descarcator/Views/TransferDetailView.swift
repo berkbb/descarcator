@@ -202,9 +202,15 @@ private struct InfoTab: View {
                 .accessibilityIdentifier("descarcator.detail.pieces")
             }
 
-            // Zaman çizelgesi (madde 107): eklenme ve kayıttaki olaylar, en yenisi altta.
-            if let events = model.records[transfer.id]?.timeline, !events.isEmpty {
-                TimelineSection(added: transfer.addedAt, events: events, settings: settings)
+            // Zaman çizelgesi (madde 107): eklenme ve kayıttaki olaylar, en yenisi altta. Madde 500: olayı olmayan eski
+            // kayıt, tarihi varsa tek bir "Eklendi" satırıyla başlar.
+            if let record = model.records[transfer.id] {
+                let events = record.timeline ?? []
+                if let added = record.timelineAdded(engine: transfer.addedAt) {
+                    TimelineSection(added: added, events: events, settings: settings)
+                } else if !events.isEmpty {
+                    TimelineSection(added: nil, events: events, settings: settings)
+                }
             }
 
             VStack(alignment: .leading, spacing: 8) {

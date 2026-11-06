@@ -1757,7 +1757,7 @@
 "timelineRestarted" = "Adăugat din nou în motorul său";
 "timelineResumedAtLaunch" = "Reluat automat la pornire";
 "settingsResumeInterrupted" = "Reia la pornire transferurile cu serverele întrerupte";
-"settingsResumeInterruptedNote" = "Încărcările și descărcările de pe servere care rulau la închiderea aplicației revin în coadă la pornire; un fișier neterminat începe de la capăt. Când opțiunea este dezactivată, rămân puse pe pauză până le reluați. Sincronizările de dosare rulează la propriile ore.";
+"settingsResumeInterruptedNote" = "Încărcările și descărcările de pe servere care rulau la închiderea aplicației revin în coadă la pornire; un fișier neterminat începe de la capăt. Când opțiunea este dezactivată, rămân puse pe pauză până le reluați. Sincronizările de dosare într-un singur sens revin și ele în coadă; o sincronizare în ambele sensuri rămâne pusă pe pauză.";
 "toastResumedAtLaunch" = "Transferuri cu serverele întrerupte reluate: %ld";
 "menuVerifyAgain" = "Verifică din nou cu serverul";
 "toastVerifyAgainWaits" = "rclone transferă chiar acum; verificați din nou când se termină transferurile.";

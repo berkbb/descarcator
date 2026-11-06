@@ -1757,7 +1757,7 @@
 "timelineRestarted" = "Motoruna yeniden eklendi";
 "timelineResumedAtLaunch" = "Açılışta kendiliğinden sürdü";
 "settingsResumeInterrupted" = "Yarıda kalan sunucu aktarımlarını açılışta sürdür";
-"settingsResumeInterruptedNote" = "Uygulama kapanırken süren yüklemeler ve sunucu indirmeleri açılışta sıraya geri girer; yarım kalan dosya baştan aktarılır. Kapalıyken duraklatılmış kalırlar ve Sürdür'ü beklerler. Klasör eşitlemeleri kendi zamanlarında çalışır.";
+"settingsResumeInterruptedNote" = "Uygulama kapanırken süren yüklemeler ve sunucu indirmeleri açılışta sıraya geri girer; yarım kalan dosya baştan aktarılır. Kapalıyken duraklatılmış kalırlar ve Sürdür'ü beklerler. Tek yönlü klasör eşitlemeleri de sıraya girer; iki yönlü eşitleme duraklatılmış kalır.";
 "toastResumedAtLaunch" = "Yarıda kalan sunucu aktarımları sürdürüldü: %ld";
 "menuVerifyAgain" = "Sunucuyla Yeniden Doğrula";
 "toastVerifyAgainWaits" = "rclone şu anda aktarım yapıyor; aktarımlar bitince yeniden doğrulayın.";

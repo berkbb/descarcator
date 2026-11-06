@@ -1757,7 +1757,7 @@
 "timelineRestarted" = "Added to its engine again";
 "timelineResumedAtLaunch" = "Resumed by itself at launch";
 "settingsResumeInterrupted" = "Resume interrupted server transfers at launch";
-"settingsResumeInterruptedNote" = "Uploads and server downloads that were running when the app quit go back into the queue at launch; an unfinished file starts over. When this is off they stay paused until you resume them. Folder syncs run at their own times.";
+"settingsResumeInterruptedNote" = "Uploads and server downloads that were running when the app quit go back into the queue at launch; an unfinished file starts over. When this is off they stay paused until you resume them. One-way folder syncs go back into the queue too; a two-way sync stays paused.";
 "toastResumedAtLaunch" = "Interrupted server transfers resumed: %ld";
 "menuVerifyAgain" = "Verify Against the Server Again";
 "toastVerifyAgainWaits" = "rclone is transferring right now; verify again when the transfers finish.";

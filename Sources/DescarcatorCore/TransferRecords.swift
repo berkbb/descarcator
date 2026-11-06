@@ -210,6 +210,12 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         timeline = events
     }
 
+    /// Zaman çizelgesinin "Eklendi" satırı (madde 500): motorun eklenme zamanı, yoksa kaydınki. Eklenme zamanı olmayan
+    /// eski bir kayıt 1970'e çözülür; o zaman nil (satır gösterilmez). Olayı olmayan eski kayıtta da çizelge bununla başlar.
+    public func timelineAdded(engine: Date?) -> Date? {
+        [engine, addedAt].compactMap { $0 }.first { $0.timeIntervalSince1970 > 0 }
+    }
+
     /// Listedeki sıranın anahtarı: taşınmış aktarımda yeri, öbürlerinde eklenme zamanı (taşınanların yerleri 0, 1, 2…
     /// olduğundan sonradan eklenenler en alta gelir).
     public var queueKey: Double { queueOrder ?? addedAt.timeIntervalSince1970 }

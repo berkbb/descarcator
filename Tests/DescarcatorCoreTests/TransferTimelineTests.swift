@@ -58,4 +58,19 @@ struct TransferTimelineTests {
         let corrupt = try JSONDecoder().decode(TransferRecord.self, from: JSONSerialization.data(withJSONObject: object))
         #expect(corrupt.timeline == nil && corrupt.status == .uploading, "bozuk zaman çizelgesi kaydın okunmasını engellemez")
     }
+
+    /// Madde 500: olayı olmayan eski kaydın çizelgesi, tarihi varsa tek bir "Eklendi" ile başlar (önce motorun tarihi);
+    /// eklenme zamanı yazılmamış kayıt 1970'e çözülür ve satır gösterilmez.
+    @Test func oldRecordsStartTheirTimelineWithTheAddedDateWhenTheyHaveOne() throws {
+        let added = Date(timeIntervalSince1970: 1_792_800_000)
+        let record = TransferRecord(id: TransferID(engine: .aria2, native: "a3"), name: "x", status: .completed, addedAt: added)
+        let decoded = try JSONDecoder().decode(TransferRecord.self, from: JSONEncoder().encode(record))
+        #expect(decoded.timeline == nil && decoded.timelineAdded(engine: nil) == added)
+        let engine = Date(timeIntervalSince1970: 1_792_700_000)
+        #expect(decoded.timelineAdded(engine: engine) == engine)
+        var object = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(record)) as? [String: Any])
+        object["addedAt"] = nil
+        let undated = try JSONDecoder().decode(TransferRecord.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(undated.timelineAdded(engine: nil) == nil && undated.timelineAdded(engine: Date(timeIntervalSince1970: 0)) == nil)
+    }
 }
