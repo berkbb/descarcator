@@ -58,8 +58,30 @@ enum WorkspaceArchiveHandoff {
         _ = try await NSWorkspace.shared.open(urls, withApplicationAt: app, configuration: configuration)
     }
 
+    /// Madde 76: Arhivar penceresiz Buraya Çıkar'ı destekliyor mu (`ArhivarExtractHandoff.infoKey`). Info.plist ana iş
+    /// parçacığı dışında dosyadan okunur (`Bundle` önbelleği güncellenmiş bir uygulamada eski kalabilir); uygulama açılmaz.
+    static func supportsBackgroundExtract(_ app: ArchiveApp) async -> Bool {
+        guard isAppBundle, app.isArhivar else { return false }
+        let plist = app.url.appendingPathComponent("Contents/Info.plist")
+        return await Task.detached(priority: .userInitiated) {
+            ArhivarExtractHandoff.supports(infoDictionary: NSDictionary(contentsOf: plist) as? [String: Any])
+        }.value
+    }
+
+    /// Madde 76: penceresiz Buraya Çıkar. Olay (dosyalar + istek kimliği) `OpenConfiguration.appleEvent` ile verilir ve
+    /// `openApplication` çağrılır: dosyalar ayrıca verilmez, Launch Services ikinci, işaretsiz bir açma göndermez. Arhivar öne
+    /// gelmez; çağrı Arhivar'ın işini beklemez (sonuç dağıtık bildirimle gelir, `observeArhivarResults`).
+    static func extractInBackground(_ urls: [URL], with app: ArchiveApp, requestID: String) async throws {
+        guard isAppBundle, app.isArhivar, !urls.isEmpty else { throw CocoaError(.featureUnsupported) }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        configuration.appleEvent = ArhivarExtractHandoff.openEvent(for: urls, requestID: requestID)
+        _ = try await NSWorkspace.shared.openApplication(at: app.url, configuration: configuration)
+    }
+
     /// Arhivar'ın Finder hizmeti "Extract Here with Arhivar" (ileti `extractHere`): dosya bağlantıları özel bir panoyla
     /// verilir; Arhivar arşivleri sırayla yanlarına çıkarır. Hizmet adı her dilde denenir (önce Info.plist'teki varsayılan).
+    /// Madde 76'dan beri penceresiz isteği desteklemeyen (eski) Arhivar için ve istek alınmadığında kullanılır.
     static func extractHere(_ urls: [URL], with app: ArchiveApp) -> Bool {
         guard isAppBundle, app.isArhivar, !urls.isEmpty else { return false }
         let pasteboard = NSPasteboard.withUniqueName()
@@ -235,8 +257,16 @@ extension AppModel {
     @discardableResult
     func handArchives(_ urls: [URL], kind: ArchiveAction.Kind, app: ArchiveApp, automatic: Bool) async -> Bool {
         var succeeded = true
+        var background = false
         switch kind {
         case .extractHere:
+            // Madde 76: Arhivar destekliyorsa penceresiz istek (beklemez, sonuç arşiv başına sonra gelir); desteklemiyorsa ya
+            // da isteği almadıysa Finder hizmeti.
+            if app.isArhivar, await arhivarExtractsInBackground(app), await sendArchivesToArhivar(urls, app: app, automatic: automatic) {
+                background = true
+                noteArhivarExtraction(urls)
+                break
+            }
             // `NSPerformService` ana iş parçacığında hizmetin yanıtını bekler (madde 460): süre App Log'a yazılır.
             let started = ContinuousClock.now
             succeeded = performArchiveService(urls, app)
@@ -252,8 +282,61 @@ extension AppModel {
                 showToast(settings.t(.toastArchiveAppFailed, app.name), systemImage: "exclamationmark.triangle")
             }
         }
-        logArchiveHandoff(kind, app: app, count: urls.count, automatic: automatic, succeeded: succeeded)
+        logArchiveHandoff(kind, app: app, count: urls.count, automatic: automatic, succeeded: succeeded, background: background)
         return succeeded
+    }
+
+    // MARK: Penceresiz Buraya Çıkar (madde 76)
+
+    /// Arhivar'a penceresiz istek gönderilen arşivler: sonuç gelince aynı sırayla eşleşir.
+    struct PendingArhivarRequest: Equatable {
+        var count: Int
+        var appName: String
+        var automatic: Bool
+    }
+
+    /// İsteği Arhivar'a verir. Sonuç beklenen istek gönderilmeden kaydedilir (yanıt çağrı dönmeden gelebilir).
+    /// - Returns: Arhivar isteği aldı; almadıysa çağıran Finder hizmetini dener.
+    func sendArchivesToArhivar(_ urls: [URL], app: ArchiveApp, automatic: Bool) async -> Bool {
+        observeArhivarResults()
+        let requestID = UUID().uuidString
+        pendingArhivarRequests[requestID] = PendingArhivarRequest(count: urls.count, appName: app.name, automatic: automatic)
+        do {
+            try await sendArhivarExtractRequest(urls, app, requestID)
+            return true
+        } catch {
+            pendingArhivarRequests[requestID] = nil
+            logArhivarRequestRefused(error)
+            return false
+        }
+    }
+
+    /// Arhivar'ın sonuç bildirimini dinler (yalnızca gerçek pakette; sınamalar `arhivarResultsArrived`'ı kendileri çağırır).
+    /// Bildirim oturumdaki her süreçten gelebilir: yalnızca bu oturumda gönderilen bir kimliğin ilk sonucu kullanılır.
+    func observeArhivarResults() {
+        guard WorkspaceArchiveHandoff.isAppBundle, arhivarResultObserver == nil else { return }
+        arhivarResultObserver = DistributedNotificationCenter.default().addObserver(
+            forName: ArhivarExtractHandoff.finishedNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let requestID = note.object as? String else { return }
+            let codes = ArhivarExtractHandoff.codes(in: note.userInfo)
+            MainActor.assumeIsolated { self?.arhivarResultsArrived(requestID: requestID, codes: codes) }
+        }
+    }
+
+    /// Arhivar'ın arşiv başına sonucu: hizmetin sonucu gibi kullanılır. App Log'a yalnızca sayılar yazılır; çıkarılamayan
+    /// (ya da Arhivar'ın arşiv saymadığı) varsa kısa bildirim. Kullanıcının Arhivar'da durdurduğu arşivler söylenmez.
+    func arhivarResultsArrived(requestID: String, codes: [String]?) {
+        guard let request = pendingArhivarRequests.removeValue(forKey: requestID) else { return }
+        guard let statuses = ArhivarExtractHandoff.statuses(codes: codes, count: request.count) else {
+            appLog.warning(.app, "Arhivar sent an unreadable result for \(request.count) archive(s)")
+            return
+        }
+        logArhivarResults(statuses, automatic: request.automatic)
+        let failed = statuses.filter(\.isFailure).count
+        if failed > 0 {
+            showToast(settings.t(.toastArhivarExtractFailed, request.appName, failed, statuses.count), systemImage: "exclamationmark.triangle")
+        }
     }
 
     // MARK: İndirme bitince (ayar, varsayılan kapalı)

@@ -535,6 +535,13 @@ final class AppModel {
     @ObservationIgnored var openWithApplication: @MainActor ([URL], URL, Bool) async throws -> Void = WorkspaceArchiveHandoff.open
     /// Arhivar'ın "Buraya Çıkar" hizmeti (testler kaydeder; gerçek çağrı yalnızca uygulama paketinde). - Returns: hizmet aldı.
     @ObservationIgnored var performArchiveService: @MainActor ([URL], ArchiveApp) -> Bool = WorkspaceArchiveHandoff.extractHere
+    /// Madde 76: kurulu Arhivar penceresiz Buraya Çıkar'ı destekliyor mu (Info.plist; testler verir, gerçek okuma yalnızca
+    /// uygulama paketinde).
+    @ObservationIgnored var arhivarExtractsInBackground: @MainActor (ArchiveApp) async -> Bool = WorkspaceArchiveHandoff.supportsBackgroundExtract
+    /// Madde 76: penceresiz Buraya Çıkar isteğini Arhivar'a gönderir (dosyalar, uygulama, istek kimliği; testler kaydeder,
+    /// gerçek gönderme yalnızca uygulama paketinde). Hata: Arhivar isteği almadı.
+    @ObservationIgnored var sendArhivarExtractRequest: @MainActor ([URL], ArchiveApp, String) async throws -> Void
+        = WorkspaceArchiveHandoff.extractInBackground
     /// "Arhivar var olan öğelerin yerine yazar" ayarı (Arhivar'ın kendi tercihi, bulunan uygulamanın paket kimliğinin
     /// alanından; testler verir).
     @ObservationIgnored var arhivarReplacesExisting: (String) -> Bool = { WorkspaceArchiveLookup.arhivarReplacesExisting(bundleIdentifier: $0) }
@@ -876,6 +883,10 @@ final class AppModel {
     /// Madde 493: Arhivar'a verilen "Buraya Çıkar"lar (diski tutar) ve Arhivar'ın açık dosyaları (sınamalar sahtesini verir).
     @ObservationIgnored var arhivarExtractions: [ArhivarExtraction] = []
     @ObservationIgnored var arhivarOpenFiles: @Sendable () -> [String] = { AppModel.arhivarOpenFiles() }
+    /// Madde 76: Arhivar'a penceresiz verilen ve sonucu beklenen istekler (istek kimliği → istek).
+    @ObservationIgnored var pendingArhivarRequests: [String: PendingArhivarRequest] = [:]
+    /// Madde 76: Arhivar'ın sonuç bildirimini dinleyen gözlemci (yalnızca gerçek pakette kurulur).
+    @ObservationIgnored var arhivarResultObserver: NSObjectProtocol?
     /// Madde 493: bağlama tablosu her değiştiğinde artar; Ayarlar'daki disk listesi açıkken yenilenir.
     var diskListRevision = 0
     /// Son çıkarma (testler bekler).

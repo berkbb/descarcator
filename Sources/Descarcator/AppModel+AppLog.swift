@@ -152,12 +152,29 @@ extension AppModel {
 
     /// Arşiv bir uygulamaya verildi (madde 70): özet yalnızca eylem, uygulamanın türü (Arhivar ya da varsayılan uygulama) ve
     /// sayı; uygulamanın paket kimliği ayrıntıdadır (dosya adları ve yollar hiç yazılmaz).
-    func logArchiveHandoff(_ kind: ArchiveAction.Kind, app: ArchiveApp, count: Int, automatic: Bool, succeeded: Bool) {
+    /// - Parameter background: madde 76, Arhivar'a penceresiz istekle verildi (Finder hizmeti değil).
+    func logArchiveHandoff(_ kind: ArchiveAction.Kind, app: ArchiveApp, count: Int, automatic: Bool, succeeded: Bool,
+                           background: Bool = false) {
         let action = kind == .extractHere ? "extract here" : "open"
         let target = app.isArhivar ? "Arhivar" : "the default app"
-        let summary = "Archives \(automatic ? "extracted automatically" : "handed over"): \(action) with \(target), \(count)"
-            + (succeeded ? "" : ", the app did not take them")
+        let summary = "Archives \(automatic ? "extracted automatically" : "handed over"): \(action) with \(target)"
+            + (background ? " in the background" : "") + ", \(count)" + (succeeded ? "" : ", the app did not take them")
         appLog.log(succeeded ? .info : .warning, .app, summary, detail: "app: \(app.bundleIdentifier ?? "unknown")")
+    }
+
+    /// Arhivar'ın penceresiz isteğe arşiv başına sonucu (madde 76): yalnızca sayılar, yol ya da ad yok. Çıkarılamayan ya da
+    /// Arhivar'ın arşiv saymadığı varsa uyarı.
+    func logArhivarResults(_ statuses: [ArhivarExtractHandoff.Status], automatic: Bool) {
+        let counts = ArhivarExtractHandoff.Status.allCases.map { status in "\(statuses.filter { $0 == status }.count) \(status.rawValue)" }
+        let summary = "Arhivar finished \(automatic ? "an automatic" : "a") background extract of \(statuses.count) archive(s): "
+            + counts.joined(separator: ", ")
+        appLog.log(statuses.contains(where: \.isFailure) ? .warning : .info, .app, summary)
+    }
+
+    /// Arhivar penceresiz isteği almadı (madde 76); Finder hizmeti denenir. Yalnızca hata alanı ve kodu yazılır.
+    func logArhivarRequestRefused(_ error: Error) {
+        let error = error as NSError
+        appLog.warning(.app, "Arhivar did not take the background extract request (\(error.domain) \(error.code)); trying the Finder service")
     }
 
     /// Arhivar'ın "Buraya Çıkar" hizmetinin ana iş parçacığını tuttuğu süre (madde 460): yalnızca süre ve arşiv sayısı, yol

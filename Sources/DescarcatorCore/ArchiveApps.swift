@@ -150,8 +150,9 @@ public struct ArchiveApp: Equatable, Hashable, Sendable {
     }
 
     public var isArhivar: Bool { ArchiveApps.isArhivar(bundleIdentifier) }
-    /// "Buraya Çıkar" yalnızca Arhivar'da: arşivi yanına çıkaran gerçek bir giriş noktası (Finder hizmeti) yalnızca onda
-    /// var. Başka bir uygulamada yalnızca "… ile Aç" sunulur (Arşiv İzlencesi açınca çıkarır, başkaları pencere açabilir).
+    /// "Buraya Çıkar" yalnızca Arhivar'da: arşivi yanına çıkaran gerçek bir giriş noktası (penceresiz istek, madde 76; eski
+    /// Arhivar'da Finder hizmeti) yalnızca onda var. Başka bir uygulamada yalnızca "… ile Aç" sunulur (Arşiv İzlencesi açınca
+    /// çıkarır, başkaları pencere açabilir).
     public var canExtractHere: Bool { isArhivar }
     /// Arhivar penceresinde tek arşiv gösterir (birden çok arşiv verilince yalnızca ilkini açar, `handleOpenRequest`):
     /// birden çok arşivle "Aç" sunulmaz.

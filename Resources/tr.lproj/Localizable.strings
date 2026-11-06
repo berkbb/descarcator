@@ -1469,6 +1469,7 @@
 "settingsGatekeeperOff" = "Gatekeeper kapalı olduğu sürece indirilen uygulamalar ve betikler macOS tarafından denetlenmez.";
 "toastArchiveAppFailed" = "%1$@ arşivleri açamadı";
 "toastArchiveServiceFailed" = "%1$@ arşivleri almadı. Sistem Ayarları › Klavye › Klavye Kestirmeleri › Servisler'de “%1$@ ile Buraya Çıkar”ı açın.";
+"toastArhivarExtractFailed" = "%1$@ arşivleri çıkaramadı (çıkarılamayan: %2$ld / %3$ld). Nedeni %1$@ günlüğünde.";
 "menuTransferHistory" = "Aktarım Geçmişi";
 "transferHistorySearchPrompt" = "Ad ya da kaynakta ara";
 "transferHistoryFilterAll" = "Tüm Sonuçlar";

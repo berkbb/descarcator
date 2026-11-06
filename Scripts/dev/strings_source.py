@@ -1564,6 +1564,7 @@ GROUPS = [
 ("settingsGatekeeperOff", "Gatekeeper kapalı olduğu sürece indirilen uygulamalar ve betikler macOS tarafından denetlenmez.", "Downloaded apps and scripts are not checked by macOS while Gatekeeper is off.", "Aplicațiile și scripturile descărcate nu sunt verificate de macOS cât timp Gatekeeper este dezactivat."),
 ("toastArchiveAppFailed", "%1$@ arşivleri açamadı", "%1$@ could not open the archives", "%1$@ nu a putut deschide arhivele"),
 ("toastArchiveServiceFailed", "%1$@ arşivleri almadı. Sistem Ayarları › Klavye › Klavye Kestirmeleri › Servisler'de “%1$@ ile Buraya Çıkar”ı açın.", "%1$@ did not take the archives. Turn on “Extract Here with %1$@” in System Settings › Keyboard › Keyboard Shortcuts › Services.", "%1$@ nu a preluat arhivele. Activați „Extrage aici cu %1$@” în Configurări sistem › Tastatură › Scurtături de tastatură › Servicii."),
+("toastArhivarExtractFailed", "%1$@ arşivleri çıkaramadı (çıkarılamayan: %2$ld / %3$ld). Nedeni %1$@ günlüğünde.", "%1$@ could not extract the archives (not extracted: %2$ld of %3$ld). The reason is in the %1$@ log.", "%1$@ nu a putut extrage arhivele (neextrase: %2$ld din %3$ld). Motivul este în jurnalul %1$@."),
 ]),
 ("Aktarım geçmişi (madde 72)", [
 ("menuTransferHistory", "Aktarım Geçmişi", "Transfer History", "Istoricul transferurilor"),

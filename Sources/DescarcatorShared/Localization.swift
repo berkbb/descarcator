@@ -429,7 +429,7 @@ public enum LKey: String, CaseIterable, Sendable {
     // Arşivler
     case menuOpenInApp, menuExtractHereWithApp, menuOpenFolderArchiveInApp, menuExtractFolderArchivesWithApp
     case settingsExtractArchives, settingsExtractArchivesNote, settingsGatekeeperOff, toastArchiveAppFailed
-    case toastArchiveServiceFailed
+    case toastArchiveServiceFailed, toastArhivarExtractFailed
     // Aktarım geçmişi (madde 72)
     case menuTransferHistory, transferHistorySearchPrompt, transferHistoryFilterAll, transferHistoryResultCompleted
     case transferHistoryResultFailed, transferHistoryResultStopped, transferHistoryResultRemoved

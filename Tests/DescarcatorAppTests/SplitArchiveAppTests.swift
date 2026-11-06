@@ -72,6 +72,42 @@ import Testing
         #expect(model.autoExtractTarget(three.id) == .failure(.splitPartsPending))
     }
 
+    /// Madde 76: Arhivar penceresiz isteği destekliyorsa takımın birinci parçası istekle (bir kez) verilir; Arhivar'ın sonucu
+    /// hizmetin sonucu gibi kullanılır (çıkarılamadıysa kısa bildirim, yolsuz App Log satırı).
+    @Test func aSplitArchiveGoesToArhivarAsABackgroundRequest() async throws {
+        let fixture = try ArchiveFixture()
+        let (model, settings, cleanUp) = try ArchiveFixture.makeModel()
+        defer { cleanUp() }
+        model.settings.extractArchivesWhenDone = true
+        let recorder = ArchiveHandoffRecorder()
+        recorder.install(on: model)
+        recorder.backgroundSupported = true
+        let first = fixture.downloads.appendingPathComponent("dizi.part1.rar")
+        let second = fixture.downloads.appendingPathComponent("dizi.part2.rar")
+        for url in [first, second] { try Data("Rar!".utf8).write(to: url) }
+        let one = Self.aria2("7761a2b3c4d5e601", first, done: true), two = Self.aria2("7761a2b3c4d5e602", second, done: true)
+        model.records[one.id] = Self.running(one)
+        model.records[two.id] = Self.running(two)
+
+        model.merge(live: [one.id: one, two.id: two], liveEngines: [.aria2])
+        await Self.settle(model)
+        #expect(recorder.calls == [.init(kind: .extractHere, urls: [first.standardizedFileURL], app: "Arhivar", activates: false,
+                                         quarantined: [true], background: true)])
+        #expect(model.records[one.id]?.archiveHandled == true)
+        let requestID = try #require(recorder.requestIDs.first)
+        #expect(model.pendingArhivarRequests[requestID] == .init(count: 1, appName: "Arhivar", automatic: true))
+
+        model.arhivarResultsArrived(requestID: requestID, codes: ["failed"])
+        #expect(model.shownToasts.last == settings.t(.toastArhivarExtractFailed, "Arhivar", 1, 1))
+        let line = try #require(model.appLog.entries.last { $0.message.hasPrefix("Arhivar finished") })
+        #expect(line.message == "Arhivar finished an automatic background extract of 1 archive(s): 0 extracted, 0 warnings, 1 failed, 0 cancelled, 0 skipped")
+        #expect(!line.message.contains("dizi") && line.detail == nil)
+        // Karar bir kez verildi: yeniden yenilemede yeniden verilmez.
+        model.merge(live: [one.id: one, two.id: two], liveEngines: [.aria2])
+        await Self.settle(model)
+        #expect(recorder.calls.count == 1)
+    }
+
     @Test(arguments: ["tr", "en", "ro"])
     func aFinishedFolderOffersItsTopLevelArchives(language: String) async throws {
         let fixture = try ArchiveFixture()

@@ -1469,6 +1469,7 @@
 "settingsGatekeeperOff" = "Downloaded apps and scripts are not checked by macOS while Gatekeeper is off.";
 "toastArchiveAppFailed" = "%1$@ could not open the archives";
 "toastArchiveServiceFailed" = "%1$@ did not take the archives. Turn on “Extract Here with %1$@” in System Settings › Keyboard › Keyboard Shortcuts › Services.";
+"toastArhivarExtractFailed" = "%1$@ could not extract the archives (not extracted: %2$ld of %3$ld). The reason is in the %1$@ log.";
 "menuTransferHistory" = "Transfer History";
 "transferHistorySearchPrompt" = "Search names and sources";
 "transferHistoryFilterAll" = "All Results";

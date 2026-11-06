@@ -59,11 +59,19 @@ final class ArchiveLookupStub: ArchiveAppLookup {
         var app: String
         var activates: Bool?
         var quarantined: [Bool]
+        /// Madde 76: Arhivar'a penceresiz istekle verildi (Finder hizmeti değil).
+        var background = false
     }
 
     var calls: [Call] = []
     var serviceTakes = true
     var openFails = false
+    /// Madde 76: kurulu (sahte) Arhivar penceresiz isteği destekliyor mu; varsayılan hayır (Finder hizmeti sınanır).
+    var backgroundSupported = false
+    /// Penceresiz isteği alır mı (almazsa Finder hizmeti denenir).
+    var backgroundTakes = true
+    /// Gönderilen isteklerin kimlikleri, sırayla (sınamalar sonucu bu kimlikle verir).
+    var requestIDs: [String] = []
 
     /// Arhivar'ın tercihi sorulan alanlar (bulunan uygulamanın kimliği).
     var replaceQueries: [String] = []
@@ -73,6 +81,13 @@ final class ArchiveLookupStub: ArchiveAppLookup {
         model.arhivarReplacesExisting = { [unowned self] identifier in
             replaceQueries.append(identifier)
             return replaces
+        }
+        model.arhivarExtractsInBackground = { [unowned self] app in app.isArhivar && backgroundSupported }
+        model.sendArhivarExtractRequest = { [unowned self] urls, app, requestID in
+            calls.append(Call(kind: .extractHere, urls: urls, app: app.name, activates: false,
+                              quarantined: urls.map { DownloadQuarantine.value(of: $0) != nil }, background: true))
+            guard backgroundTakes else { throw CocoaError(.featureUnsupported) }
+            requestIDs.append(requestID)
         }
         model.performArchiveService = { [unowned self] urls, app in
             calls.append(Call(kind: .extractHere, urls: urls, app: app.name, activates: nil,
@@ -363,6 +378,11 @@ final class ArchiveLookupStub: ArchiveAppLookup {
             try await WorkspaceArchiveHandoff.open([URL(fileURLWithPath: "/tmp/none.zip")], with: ArchiveLookupStub.arhivar, activates: false)
         }
         #expect(WorkspaceArchiveHandoff.serviceTitles(of: URL(fileURLWithPath: "/nonexistent/Arhivar.app")) == ["Extract Here with Arhivar"])
+        // Madde 76: penceresiz istek de test sürecinde Info.plist okunmadan ve Apple olayı gönderilmeden reddedilir.
+        #expect(await !WorkspaceArchiveHandoff.supportsBackgroundExtract(app))
+        await #expect(throws: CocoaError.self) {
+            try await WorkspaceArchiveHandoff.extractInBackground([URL(fileURLWithPath: "/tmp/none.zip")], with: app, requestID: "test")
+        }
     }
 }
 

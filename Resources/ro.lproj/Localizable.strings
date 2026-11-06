@@ -1469,6 +1469,7 @@
 "settingsGatekeeperOff" = "Aplicațiile și scripturile descărcate nu sunt verificate de macOS cât timp Gatekeeper este dezactivat.";
 "toastArchiveAppFailed" = "%1$@ nu a putut deschide arhivele";
 "toastArchiveServiceFailed" = "%1$@ nu a preluat arhivele. Activați „Extrage aici cu %1$@” în Configurări sistem › Tastatură › Scurtături de tastatură › Servicii.";
+"toastArhivarExtractFailed" = "%1$@ nu a putut extrage arhivele (neextrase: %2$ld din %3$ld). Motivul este în jurnalul %1$@.";
 "menuTransferHistory" = "Istoricul transferurilor";
 "transferHistorySearchPrompt" = "Caută după nume sau sursă";
 "transferHistoryFilterAll" = "Toate rezultatele";
