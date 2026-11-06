@@ -341,7 +341,7 @@ import Testing
 
     /// Ayarlar › Genel › Eklenti Klasörünü Göster: pakette eklenti yoksa söyler; varsa testin destek klasörüne kopyalar ve
     /// Finder'da gösterir; açılış yalnızca var olan eski bir kopyayı yeniler. Durum satırı her dilde sürümü ve klasörü söyler.
-    @Test func browserExtensionFolderIsPreparedRevealedAndRefreshed() throws {
+    @Test func browserExtensionFolderIsPreparedRevealedAndRefreshed() async throws {
         let calls = Calls()
         let setup = try makeModel(calls: calls)
         defer { setup.cleanUp() }
@@ -351,7 +351,7 @@ import Testing
         #expect(model.browserExtensionState == .missing && calls.revealed.isEmpty)
 
         let bundled = setup.root.appendingPathComponent("App/Contents/Resources/BrowserExtension/Chromium", isDirectory: true)
-        #expect(try Self.stage(to: bundled, version: "1.0.0") == 0)
+        #expect(try await Self.stage(to: bundled, version: "1.0.0") == 0)
         model.bundledBrowserExtension = bundled
         model.refreshBrowserExtensionIfStale()
         #expect(model.browserExtensionState == .missing, "kopya yokken açılış hiçbir şey yazmaz")
@@ -363,7 +363,7 @@ import Testing
         model.showBrowserExtension()
         #expect(model.browserExtensionState == .ready(.upToDate(version: "1.0.0")) && calls.revealed.count == 2)
 
-        #expect(try Self.stage(to: bundled, version: "1.2.0") == 0)
+        #expect(try await Self.stage(to: bundled, version: "1.2.0") == 0)
         model.refreshBrowserExtensionIfStale()
         #expect(model.browserExtensionState == .ready(.updated(from: "1.0.0", to: "1.2.0")))
         #expect(BrowserExtension.version(at: model.browserExtensionFolder) == "1.2.0" && calls.revealed.count == 2)
@@ -375,16 +375,24 @@ import Testing
         }
     }
 
-    /// `Scripts/stage-browser-extension.sh` (build_app.sh'nin çağırdığı) geçici bir klasöre.
-    static func stage(to destination: URL, version: String) throws -> Int32 {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        process.arguments = [packageRoot.appendingPathComponent("Scripts/stage-browser-extension.sh").path,
-                             packageRoot.appendingPathComponent("BrowserExtension/Chromium").path, destination.path, version]
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        return process.terminationStatus
+    /// `Scripts/stage-browser-extension.sh` (build_app.sh'nin çağırdığı) geçici bir klasöre. Betik bir GCD iş parçacığında
+    /// beklenir, ana aktör tutulmaz (madde 496; `AppTestDiskImage.runOffTheMainActor` gibi).
+    nonisolated static func stage(to destination: URL, version: String) async throws -> Int32 {
+        let arguments = [packageRoot.appendingPathComponent("Scripts/stage-browser-extension.sh").path,
+                         packageRoot.appendingPathComponent("BrowserExtension/Chromium").path, destination.path, version]
+        return try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(with: Result {
+                    let process = Process()
+                    process.executableURL = URL(fileURLWithPath: "/bin/bash")
+                    process.arguments = arguments
+                    process.standardError = FileHandle.nullDevice
+                    try process.run()
+                    process.waitUntilExit()
+                    return process.terminationStatus
+                })
+            }
+        }
     }
 }
 
