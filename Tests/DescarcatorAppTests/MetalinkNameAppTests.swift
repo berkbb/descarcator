@@ -274,6 +274,66 @@ struct MetalinkNameAppTests {
         await fixture.shutdown()
     }
 
+    /// Madde 498: dosyaları çıkışta duraklatılmış Metalink bağlantısı (aria2 oturuma `pause=true` ile yazar) yeniden
+    /// başlayınca düz bir duraklatılmış satır olmaz: eski kayıtlar duraklatılmış kalır, sürdürülünce yollarıyla eşlenir.
+    @Test func z410PausedMetalinkFilesComeBackAsTheirOwnRecords() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        #expect(model.engineStates[.aria2]?.isRunning == true)
+
+        let a = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 5 &+ 1) })
+        let b = Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 13 &+ 7) })
+        let server = try NamingHTTPServer(files: ["a.bin": a, "b.bin": b], redirects: [:], dispositions: [:])
+        server.heldBytes = ["a.bin": 100_000, "b.bin": 50_000]
+        try await server.start()
+        defer { server.stop() }
+        server.metalinks = ["list": Self.metalink([("Proj/a.txt", "files/a.bin", a.count), ("Proj/b.txt", "files/b.bin", b.count)],
+                                                  port: server.port)]
+        let link = try #require(LinkClassifier.classify(server.url("ml/list")))
+        #expect(await model.add([link], directory: fixture.downloads, labels: ["z410"]).isEmpty, "\(model.alert?.message ?? "-")")
+        let project = fixture.downloads.appendingPathComponent("Proj", isDirectory: true)
+        #expect(await waitUntil(model, timeout: 30) {
+            let rows = model.records.values.filter { $0.fromMetalink == true }
+            return rows.count == 2 && rows.allSatisfy { $0.completedBytes > 0 && $0.localPath != nil }
+        }, "\(model.records.values.map { ($0.name, $0.completedBytes) })")
+        let before = Dictionary(uniqueKeysWithValues: model.records.values.filter { $0.fromMetalink == true }.map { ($0.localPath ?? "", $0) })
+        await model.pauseTransfers(Set(before.values.map(\.id)))
+        #expect(await waitUntil(model, timeout: 15) { model.records.values.filter { $0.fromMetalink == true }.allSatisfy { $0.status == .paused } })
+
+        await model.stopEngine(.aria2)
+        let session = (try? String(contentsOf: fixture.root.appendingPathComponent("support/aria2/aria2.session"), encoding: .utf8)) ?? ""
+        #expect(session.contains("pause=true"), "\(session)")
+        server.heldBytes = [:]
+        await model.startEngine(.aria2)
+        // Yeniden başlayınca: düz bağlantı satırı yok, iki eski kayıt duraklatılmış ve "motorda yok" değil.
+        #expect(await waitUntil(model, timeout: 30) {
+            let rows = model.records.values
+            return rows.count == 2 && rows.allSatisfy { $0.fromMetalink == true && $0.status == .paused && $0.note != .missingInEngine }
+        }, "\(session)\n\(model.records.values.map { ($0.id.native, $0.name, $0.status, $0.note as Any, $0.localPath as Any) })")
+        try await Task.sleep(for: .seconds(2))
+        await model.refresh()
+        #expect(model.records.count == 2 && model.transfers.count == 2,
+                "\(model.records.values.map { ($0.id.native, $0.name, $0.status, $0.note as Any) })")
+        for record in model.records.values {
+            let old = try #require(before[record.localPath ?? ""])
+            #expect(record.addedAt == old.addedAt && record.labels == ["z410"] && record.source == link.text)
+        }
+        // Sürdürülünce aria2 belgeyi yeniden indirir; dosyalar yollarıyla eski kayıtlara eşlenir ve biter.
+        await model.resumeTransfers(Set(model.records.keys))
+        #expect(await waitUntil(model, timeout: 60) {
+            Self.snapshot(project) == ["a.txt": a, "b.txt": b]
+                && model.records.values.filter { $0.fromMetalink == true && $0.status == .completed }.count == 2
+        }, "\(Self.snapshot(fixture.downloads).keys.sorted()) \(model.records.values.map { ($0.id.native, $0.name, $0.status, $0.note as Any) })")
+        #expect(model.records.count == 2, "\(model.records.values.map(\.name))")
+        for record in model.records.values {
+            let old = try #require(before[record.localPath ?? ""])
+            #expect(record.addedAt == old.addedAt && record.labels == ["z410"])
+        }
+        await fixture.shutdown()
+    }
+
     /// Madde 498: aria2'nin yeniden adlandırdığı belge adından ilk ad.
     @Test func aria2RenamedDocumentNamesPointToTheirOriginal() {
         #expect(AppModel.aria2RenamedOriginals(of: "list.1") == ["list"])

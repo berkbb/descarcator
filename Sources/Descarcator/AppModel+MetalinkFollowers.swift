@@ -130,6 +130,7 @@ extension AppModel {
                 continue
             }
             leftoverChecks.removeValue(forKey: old.id)?.cancel()
+            metalinkLinkWaits[old.id] = nil
             let staysPaused = old.status == .paused
             var record = old
             record.id = id
@@ -154,6 +155,66 @@ extension AppModel {
         }
         recordsDirty = true
         appLog.info(.app, "Metalink downloads aria2 made again after a restart matched their records by path: \(adopted) kept, \(matches.count - adopted) already finished")
+        return true
+    }
+
+    /// Madde 498 (aria2 1.37.0 ile ölçüldü): dosyaları çıkışta duraklatılmış bir Metalink bağlantısını aria2 oturuma yalnızca
+    /// bağlantı olarak yazar (`<bağlantı>`, bağlantının kendi `gid`'i, `pause=true`, `pause-metadata=true`, `dir`); yeniden
+    /// başlayınca bu duraklatılmış bağlantı belgeyi henüz indirmemiştir (`files[0].path` boş). Düz bir satır olmaz: aynı
+    /// bağlantıdan ve aynı klasörden gelen, aria2'de olmayan, bitmemiş Metalink kayıtları duraklatılmış kalır ("motorda yok"
+    /// sayılmaz) ve bağlantıyı bekler. Sürdürülen kayıt bağlantıyı sürdürür; aria2'nin belgeden yeniden açtığı indirmeler
+    /// `adoptRestartedFollowers` ile yollarıyla eşlenir (yalnızca sürdürülen kayıtlar çalışır).
+    /// - Returns: Bağlantı satırları (düz satır olarak gösterilmez).
+    @discardableResult
+    func holdPausedMetalinkLinks(_ statuses: [JSONValue]) -> Set<TransferID> {
+        let live = Set(statuses.compactMap { $0["gid"]?.string })
+        // Bağlantı bitti, hata verdi ya da kalktı: bekleyen kayıt eskisi gibi denetlenir (eşlenmeyen dosyası "motorda yok" olur).
+        let pending = Set(statuses.filter { ["paused", "active", "waiting"].contains($0["status"]?.string ?? "") }.compactMap { $0["gid"]?.string })
+        metalinkLinkWaits = metalinkLinkWaits.filter { pending.contains($0.value) && records[$0.key] != nil }
+        var held = Set<TransferID>()
+        for status in statuses {
+            guard let gid = status["gid"]?.string, !gid.isEmpty, status["status"]?.string == "paused",
+                  records[TransferID(engine: .aria2, native: gid)] == nil,
+                  status["following"]?.string?.isEmpty != false, status["followedBy"]?.array?.isEmpty != false,
+                  let file = status["files"]?.array?.first, file["path"]?.string?.isEmpty != false,
+                  let uri = file["uris"]?.array?.first?["uri"]?.string, !uri.isEmpty,
+                  let directory = status["dir"]?.string, !directory.isEmpty else { continue }
+            let folder = URL(fileURLWithPath: directory, isDirectory: true).standardizedFileURL.path
+            let waiting: [TransferRecord] = records.values.filter { record in
+                record.id.engine == .aria2 && record.fromMetalink == true && !live.contains(record.id.native)
+                    && record.source == uri
+                    && record.directory.map({ URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL.path }) == folder
+                    && !record.status.isDone && record.status != .stopped && record.diskWait == nil && record.nameCheck == nil
+                    && (record.status != .failed || record.note == .missingInEngine)
+            }
+            guard !waiting.isEmpty else { continue }
+            let linkID = TransferID(engine: .aria2, native: gid)
+            held.insert(linkID)
+            removedTransfers.insert(linkID)
+            let newlyHeld = waiting.filter { metalinkLinkWaits[$0.id] != gid }
+            guard !newlyHeld.isEmpty else { continue }
+            for record in newlyHeld {
+                leftoverChecks.removeValue(forKey: record.id)?.cancel()
+                metalinkLinkWaits[record.id] = gid
+                // Kullanıcının sürdürdüğü kayıt bağlantı sürünce çalışır; öbürleri duraklatılmış kalır.
+                if record.status != .queued { records[record.id]?.status = .paused }
+                records[record.id]?.note = nil
+                records[record.id]?.errorMessage = nil
+                recordsDirty = true
+            }
+            appLog.info(.app, "A paused Metalink link aria2 kept in its session holds \(newlyHeld.count) record(s) until it is resumed")
+        }
+        return held
+    }
+
+    /// Madde 498: bağlantısını bekleyen kayıt sürdürülünce bağlantı sürdürülür; kayıt "sırada" olur ki belgeden yeniden açılan
+    /// indirmesi eşlenince başlasın. - Returns: Kayıt bir bağlantı bekliyordu.
+    func resumeHeldMetalinkRecord(_ id: TransferID) async throws -> Bool {
+        guard let link = metalinkLinkWaits[id] else { return false }
+        records[id]?.status = .queued
+        records[id]?.note = nil
+        recordsDirty = true
+        try await aria2.client?.unpause(link)
         return true
     }
 

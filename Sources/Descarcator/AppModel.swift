@@ -369,6 +369,8 @@ final class AppModel {
     /// Kullanıcının listeden kaldırdığı aktarımlar: motor bırakırken başlamış bir yenileme eski durumu birleştirip kaydı
     /// geri getirmez (aria2'de sonra "motorda yok" hatası olurdu). Aynı torrent yeniden eklenince çıkarılır.
     @ObservationIgnored var removedTransfers: Set<TransferID> = []
+    /// Madde 498: duraklatılmış Metalink bağlantısını (aria2 oturumundan) bekleyen kayıtlar → bağlantının GID'i.
+    @ObservationIgnored var metalinkLinkWaits: [TransferID: String] = [:]
     var selection: Set<TransferID> = []
     var sidebarSelection: SidebarItem = .filter(.all)
     var isInspectorVisible = false
@@ -1378,6 +1380,8 @@ final class AppModel {
 
         if engineStates[.aria2]?.isRunning == true, let client = await aria2.client {
             if var statuses = try? await client.statuses() {
+                // Madde 498: dosyaları duraklatılmışken kaydedilen Metalink bağlantısı kendi kayıtlarını bekletir (düz satır olmaz).
+                holdPausedMetalinkLinks(statuses)
                 // aria2'nin bir bağlantıdan açtığı Metalink'in duraklatılmış indirmeleri (madde 482): adlar klasörde denetlenir.
                 if await checkMetalinkFollowers(statuses, client: client), let again = try? await client.statuses() { statuses = again }
                 liveEngines.insert(.aria2)
@@ -1530,7 +1534,7 @@ final class AppModel {
                 guard !record.status.isDone, record.status != .failed, record.diskWait == nil else { break }
                 // aria2 bitmiş indirmeleri oturumuna yazmaz (madde 59): dosya bitmiş görünüyorsa olağan bitiş yolu çalışır,
                 // değilse eskisi gibi "motorda yok". Kapanırken karar verilmez; bir sonraki açılış dosyaya bakar.
-                guard !isTerminating, leftoverChecks[id] == nil else { break }
+                guard !isTerminating, leftoverChecks[id] == nil, metalinkLinkWaits[id] == nil else { break }
                 // Klasörünün diski takılı değil (madde 151): dosyaya bakılamaz, kayıt diski bekler (madde 67); disk gelince
                 // `leaveDiskWait` dosyaya bakar. Duraklatılmış kayıt beklemez (kendiliğinden sürmesin): eskisi gibi denetlenir.
                 if DiskWaitRules.usesDisk(record.status), let state = diskState(for: record), state.isRemovable, !state.isMounted {
@@ -2501,7 +2505,9 @@ final class AppModel {
             do {
                 switch transfer.engine {
                 case .aria2:
-                    if transfer.status == .failed, records[transfer.id]?.note == .missingInEngine {
+                    if try await resumeHeldMetalinkRecord(transfer.id) {
+                        // Madde 498: kayıt, aria2'nin oturumundaki duraklatılmış Metalink bağlantısıyla sürer.
+                    } else if transfer.status == .failed, records[transfer.id]?.note == .missingInEngine {
                         // aria2'nin listelemediği kayıt (madde 151): önce dosyaya bakılır; tam dosya biter, yanına ikinci
                         // kopya ("ad.1.uzantı") inmez. Bitmemişse bağlantı yeniden eklenir.
                         checkUnlistedAria2Download(transfer.id, retryIfUnfinished: true)
