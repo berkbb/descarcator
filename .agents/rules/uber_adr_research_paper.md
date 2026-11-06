@@ -2,8 +2,8 @@
 
 > **Upstream Source:** <https://arxiv.org/abs/2605.17380> ("ADR: An Agentic Detection System for Enterprise Agentic AI Security", Li et al.)
 > **Version / Date:** arXiv v1, submitted 2026-05-17; Comments: "Accepted at MLSys 2026 (Industry Track)"
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten (the paper is the evidence behind `agentic_detection_response.md`; its numbers describe Uber's deployment, not Descarcator).
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): arXiv still shows only v1 (2026-05-17) with the same Comments field, and the abstract's figures are unchanged; no change. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten (the paper is the evidence behind `agentic_detection_response.md`; its numbers describe Uber's deployment, not Descarcator).
 
 ---
 

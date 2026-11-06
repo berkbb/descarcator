@@ -2,8 +2,8 @@
 
 > **Upstream Source:** <https://github.com/openai/harmony> (release record: repository tags and PyPI `openai-harmony`)
 > **Version / Date:** `openai-harmony` 0.0.8, released 2025-11-05 (tag `v0.0.8`; GitHub Releases lists no entries)
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten; recorded as out of scope (Harmony applies only to the open-weight gpt-oss models, and neither this repository nor Descarcator uses them).
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): the latest tag and PyPI version are still `v0.0.8` / 0.0.8 of 2025-11-05, GitHub Releases still lists no entries, and the README's format description and Apache-2.0 license are unchanged; no change. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten; recorded as out of scope (Harmony applies only to the open-weight gpt-oss models, and neither this repository nor Descarcator uses them).
 
 ---
 

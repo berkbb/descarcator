@@ -2,14 +2,14 @@
 
 > **Upstream Source:** <https://github.com/Arize-AI/openinference> (specification: <https://arize-ai.github.io/openinference/spec/>)
 > **Version / Date:** The specification shows no version number; `openinference-semantic-conventions` 0.1.43 (PyPI, 2026-10-29) is the latest Python conventions package
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten, using the span kinds as a checklist for honest reporting (Descarcator has no LLM and emits no traces).
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): `openinference-semantic-conventions` 0.1.43 (2026-10-29) is still the latest Python conventions package; the 11 span kinds, the masking rule, the `OPENINFERENCE_HIDE_*` variables (all default `False`, code-level `TraceConfig` first) and the README's transport and collector statements are unchanged; the specification page now opens by calling itself a semantic convention specification built on OpenTelemetry whose traces are valid OTLP traces, added to the summary. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten, using the span kinds as a checklist for honest reporting (Descarcator has no LLM and emits no traces).
 
 ---
 
 ## Upstream Summary
 
-- OpenInference is "a set of conventions and plugins that is complementary to OpenTelemetry to enable tracing of AI applications." The specification is transport- and file-format-agnostic and works with Arize Phoenix, Arize AX, or any OpenTelemetry-compatible collector.
+- OpenInference is "a set of conventions and plugins that is complementary to OpenTelemetry to enable tracing of AI applications." The specification page calls it a semantic convention specification for AI application observability, built on OpenTelemetry, and says every OpenInference trace is a valid OTLP trace. The README says the specification is transport- and file-format-agnostic and works with Arize Phoenix, Arize AX, or any OpenTelemetry-compatible collector.
 - Each span carries `openinference.span.kind`, one of 11 kinds: LLM, AGENT, CHAIN, TOOL, RETRIEVER, RERANKER, EMBEDDING, GUARDRAIL, EVALUATOR, PROMPT, and DECISION. Attribute names use dot-separated namespaces such as `llm.input_messages`.
 - Prompts and completions "must be maskable before export". `OPENINFERENCE_HIDE_*` environment variables (for example `OPENINFERENCE_HIDE_INPUTS`, `OPENINFERENCE_HIDE_OUTPUTS`, `OPENINFERENCE_HIDE_LLM_TOOLS`) default to `False`, and code-level `TraceConfig` overrides them.
 - Semantic-convention packages exist for Python, JavaScript, Java, and Go.

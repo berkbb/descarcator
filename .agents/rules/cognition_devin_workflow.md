@@ -1,9 +1,9 @@
 # Cognition Devin Autonomous Software Engineering Standard (`cognition_devin_workflow.md`)
 
 > **Upstream Source:** <https://docs.devin.ai> (pre-task checklist: `essential-guidelines/when-to-use-devin`, API overview, release notes); launch post <https://cognition.com/blog/introducing-devin-2-2>
-> **Version / Date:** Devin 2.2 (Cognition launch post, 2026-02-24; the docs landing page names no product version); API v3 is current, v1 and v2 are legacy; release notes read up to the 2026-11-02 entry
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten (the lifecycle phases stay in `github_spec_kit.md`; Descarcator does not use Devin).
+> **Version / Date:** Devin 2.2 (Cognition launch post, 2026-02-24; the docs landing page names no product version); API v3 is current, v1 and v2 are legacy; release notes read up to the 2026-11-02 entry, still the newest on 2026-11-06
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): the pre-task checklist and three-hour rule of thumb, the API overview (v3 current, v1 and v2 legacy without an end date) and the Playbooks-to-Skills move are unchanged; the newest release notes are still dated 2026-11-02, and the cognition.com blog (newest post 2026-11-04) announces no Devin version after 2.2; no change. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten (the lifecycle phases stay in `github_spec_kit.md`; Descarcator does not use Devin).
 
 ---
 

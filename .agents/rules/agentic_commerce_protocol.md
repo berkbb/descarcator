@@ -2,8 +2,8 @@
 
 > **Upstream Source:** <https://agenticcommerce.dev> (specification repository: <https://github.com/agentic-commerce-protocol/agentic-commerce-protocol>)
 > **Version / Date:** Beta; latest stable specification `2026-04-17` (from the repository README; the canonical page states no version)
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten; recorded as a boundary rule only (Descarcator has no commerce and no payments).
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): the canonical page and the repository README are unchanged: beta, latest stable specification `2026-04-17` (cart, feed, orders, authentication and MCP), Apache 2.0, and no GitHub releases. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten; recorded as a boundary rule only (Descarcator has no commerce and no payments).
 
 ---
 
