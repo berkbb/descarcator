@@ -64,6 +64,15 @@ final class Fixture {
         model.mountsVisibleInFinder = false
         // Verisi bulunamayan torrent (madde 448) kullanıcının `~/.Trash`'ine değil geçici klasördekine bakar.
         model.trashHome = root
+        // Testin kendi Çöp Sepeti'ni vermediği her taşıma da testin klasörüne gider: kullanıcının Çöp Sepeti'ne hiçbir zaman
+        // dokunulmaz (madde 232'den beri dosyaları bu Mac'te duran bağlantıların eski sürümleri de Çöp Sepeti'ne taşınır).
+        let testTrash = root.appendingPathComponent("Trash.test", isDirectory: true)
+        model.trashItem = { url in
+            try FileManager.default.createDirectory(at: testTrash, withIntermediateDirectories: true)
+            let target = testTrash.appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent)
+            try FileManager.default.moveItem(at: url, to: target)
+            return target
+        }
     }
 
     func shutdown() async {

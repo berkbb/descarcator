@@ -769,7 +769,11 @@
 "settingsSyncBackupsTimeMachineNote" = "Sync backups on this Mac stay in Descarcator's own folder and are not backed up again by Time Machine. Backups on servers are not affected.";
 "settingsRetentionServers" = "Also remove on these servers (permanent)";
 "settingsRetentionServersNote" = "There is no Trash on a server: removal there cannot be undone. Unless this is turned on for a connection, nothing is removed on that server.";
-"settingsRetentionLocalNote" = "Nothing is removed here on connections whose files are on this Mac (local folders, aliases and connections that wrap them); move old items there to the Trash in Finder.";
+"settingsRetentionLocalNote" = "On connections whose files are on this Mac (local folders and aliases), old items are moved to the Trash and nothing is deleted for good. On connections that wrap them (crypt, union and the like), nothing is removed; move old items there to the Trash in Finder.";
+"retentionPreviewCounting" = "Counting what the new rule would remove…";
+"retentionPreviewResult" = "With this rule, %1$ld backups and %2$ld versions would be removed.";
+"retentionPreviewNote" = "The new rule takes effect only when you apply it; until then the current rule stays and nothing is removed by the new one. Versions are counted in the folders where Descarcator kept them.";
+"retentionPreviewApply" = "Apply Rule";
 "retentionConsentTitle" = "Permanently remove old versions and backups on “%@”?";
 "retentionConsentMessage" = "After each successful sync or replacement, old sync backups and versions beyond the rules are deleted on this server for good. They cannot be put back.";
 "retentionConsentButton" = "Allow Permanent Removal";

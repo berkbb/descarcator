@@ -27,7 +27,7 @@ public enum SettingsTransfer {
         "ejectWhenDoneDisks",
         // Sunucu bağlantıları
         "lastConnection", "lastConnectionPath", "lastConnectionShown", "connectionHistory", "remoteStartFolders",
-        "serverRetentionConsent",
+        "serverRetentionConsent", "retentionVersionFolders",
     ]
 
     /// Listede olan ya da adı bir gizli bilgiyi andıran anahtar.

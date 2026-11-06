@@ -150,6 +150,7 @@ final class AppSettings {
         static let keyboardShortcuts = "keyboardShortcuts"
         static let retentionRule = "retentionRule"
         static let serverRetentionConsent = "serverRetentionConsent"
+        static let retentionVersionFolders = "retentionVersionFolders"
         static let syncBackupsOutOfTimeMachine = "syncBackupsOutOfTimeMachine"
         static let syncReminderDays = "syncReminderDays"
         static let engineBackgroundPriority = "engineBackgroundPriority"
@@ -174,7 +175,7 @@ final class AppSettings {
             rcloneLowLevelRetries, rcloneRetrySleep, verboseEngineLogs, labelGroups, transferSortKey, transferSortAscending,
             compactRows, showPieceBar, watchFolderPath, trashAddedTorrentFiles, verifyAfterDownload, finishSound,
             extractArchivesWhenDone, folderRulesEnabled, folderRules, keepTransferHistory, keyboardShortcuts, retentionRule, serverRetentionConsent,
-            syncBackupsOutOfTimeMachine, syncReminderDays, engineBackgroundPriority, ejectWhenDoneDisks, sleepWhileSeeding,
+            retentionVersionFolders, syncBackupsOutOfTimeMachine, syncReminderDays, engineBackgroundPriority, ejectWhenDoneDisks, sleepWhileSeeding,
             ejectStopsSeeding, resumeInterruptedAtLaunch, revealAfterDownload, confirmDropUploads,
         ]
     }
@@ -423,6 +424,11 @@ final class AppSettings {
     var serverRetentionConsent: Set<String> {
         didSet { defaults.set(serverRetentionConsent.sorted(), forKey: Key.serverRetentionConsent) }
     }
+    /// Descarcator'ın sürüm sakladığı klasörler ("bağlantı:klasör", en yenisi önce, en çok
+    /// `AppModel.retentionVersionFolderLimit`): düşürülen kuralın önizlemesi (madde 231) sürümleri bunlarda sayar.
+    var retentionVersionFolders: [String] {
+        didSet { defaults.set(retentionVersionFolders, forKey: Key.retentionVersionFolders) }
+    }
     /// Mac'teki eşitleme yedekleri (`<destek>/SyncBackups`) Time Machine dışında tutulsun (madde 458; varsayılan kapalı:
     /// yedekler Time Machine'e de girer).
     var syncBackupsOutOfTimeMachine: Bool {
@@ -602,6 +608,7 @@ final class AppSettings {
         keepRemoteVersions = defaults.object(forKey: Key.keepRemoteVersions) as? Bool ?? false
         retentionRule = defaults.data(forKey: Key.retentionRule).flatMap { try? JSONDecoder().decode(RetentionRule.self, from: $0) } ?? .off
         serverRetentionConsent = Set(defaults.stringArray(forKey: Key.serverRetentionConsent) ?? [])
+        retentionVersionFolders = defaults.stringArray(forKey: Key.retentionVersionFolders) ?? []
         syncBackupsOutOfTimeMachine = defaults.object(forKey: Key.syncBackupsOutOfTimeMachine) as? Bool ?? false
         syncReminderDays = SyncReminder.sanitized(defaults.object(forKey: Key.syncReminderDays) as? Int)
         engineBackgroundPriority = defaults.object(forKey: Key.engineBackgroundPriority) as? Bool ?? false
@@ -708,6 +715,7 @@ final class AppSettings {
         keepRemoteVersions = false
         retentionRule = .off
         serverRetentionConsent = []
+        retentionVersionFolders = []
         syncBackupsOutOfTimeMachine = false
         syncReminderDays = SyncReminder.defaultDays
         engineBackgroundPriority = false

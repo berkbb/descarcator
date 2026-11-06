@@ -95,12 +95,14 @@ extension AppModelTests {
         #expect(trash.items.count == 2, "sunucudaki öğeler Mac'in Çöp Sepeti'nden geçmez")
     }
 
-    @Test func serverVersionsArePrunedOnlyWithConsentAndNeverOnThisMac() async throws {
+    @Test func serverVersionsArePrunedOnlyWithConsentAndGoToTheTrashOnThisMac() async throws {
         let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         fixture.settings.keepRemoteVersions = true
         fixture.settings.retentionRule = RetentionRule(keepLast: 2)
         let model = fixture.model
+        let trash = FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
+        model.moveToTrash = { try trash.move($0) }
         await model.launch()
         let old = ["rapor-v2026-10-01-090000-000.txt", "rapor-v2026-10-02-090000-000.txt", "rapor-v2026-10-03-090000-000.txt"]
         let foreign = ["rapor 2-v2026-10-01-090000-000.txt", "rapor.txt.notlar"]
@@ -108,7 +110,8 @@ extension AppModelTests {
         for (index, name) in old.enumerated() { files["docs/.descarcator-versions/" + name] = "sürüm \(index)" }
         for name in foreign { files["docs/.descarcator-versions/" + name] = "başka" }
 
-        // Dosyaları bu Mac'te duran bağlantı (alias): onay verilmez, kayıtlı bir onay olsa da sürümleri kalıcı olarak silinmez.
+        // Dosyaları bu Mac'te duran bağlantı (alias): onay verilmez, kayıtlı bir onay olsa da sürümleri kalıcı olarak silinmez;
+        // madde 232'den beri fazlası Çöp Sepeti'ne taşınır (onaysız), başka dosyanın sürümü ve biçime uymayan ad kalır.
         let mac = try await Self.localServer(fixture, files: files)
         let macVersions = mac.appendingPathComponent("docs/.descarcator-versions", isDirectory: true)
         model.setServerRetentionConsent(true, for: "yerel")
@@ -120,7 +123,8 @@ extension AppModelTests {
         try await model.restore(try #require(try await model.versions(for: macRequest).last), for: macRequest)
         #expect(Self.text(mac.appendingPathComponent("docs/rapor.txt")) == "sürüm 0")
         let macKept = Set(try FileManager.default.contentsOfDirectory(atPath: macVersions.path))
-        #expect(macKept.count == 6 && macKept.isSuperset(of: old + foreign), "\(macKept)")
+        #expect(macKept.count == 4 && macKept.isSuperset(of: foreign + [old[2]]) && macKept.isDisjoint(with: old.prefix(2)), "\(macKept)")
+        #expect(Set(trash.items.map(\.lastPathComponent)) == Set(old.prefix(2)))
         fixture.settings.serverRetentionConsent = []
 
         let server = try await Self.s3Server(fixture, files: files)
@@ -149,6 +153,73 @@ extension AppModelTests {
         #expect(foreign.allSatisfy { Self.text(versionsFolder.appendingPathComponent($0)) == "başka" })
         #expect(try await model.versions(for: request).count == 2)
     }
+
+    /// Madde 230, 231, 232: düşürülen kural önce önizlenir ve onaylanana dek hiçbir şey kaldırılmaz; sonra bir klasör
+    /// yüklemesinin sürüm ağacı dosya dosya inceltilir: dosyaları bu Mac'te duran `alias`ta Çöp Sepeti'ne, sunucuda yalnızca
+    /// onayla (kalıcı). Ağacın dışındaki sürümler ve biçime uymayan dosya kalır.
+    @Test func folderUploadVersionsArePrunedPerFileAfterAPreviewedRule() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let trash = FakeTrash(fixture.root.appendingPathComponent("cop", isDirectory: true))
+        model.moveToTrash = { try trash.move($0) }
+        fixture.settings.keepRemoteVersions = true
+        await model.launch()
+        let days = ["2026-10-01-090000-000", "2026-10-02-090000-000", "2026-10-03-090000-000"]
+        let tree = "docs/.descarcator-versions/site/"
+        var files = ["docs/site/index.html": "şimdiki", tree + "notlar.txt": "kullanıcının"]
+        for (index, day) in days.enumerated() {
+            files[tree + "index-v\(day).html"] = "index \(index)"
+            files[tree + "css/app-v\(day).css"] = "app \(index)"
+            files["docs/.descarcator-versions/rapor-v\(day).txt"] = "rapor \(index)"
+        }
+        let kept = ["css/app-v\(days[2]).css", "index-v\(days[2]).html", "notlar.txt"]
+        let mac = try await Self.localServer(fixture, files: files)
+        let macRemote = try #require(model.remotes.first { $0.name == "yerel" })
+        let local = fixture.root.appendingPathComponent("site", isDirectory: true)
+        try Self.write("yeni", to: local.appendingPathComponent("index.html"))
+        func upload(to remote: RemoteConnection, folder: String) -> RcloneSpec {
+            var spec = RcloneSpec.upload(local, isDirectory: true, to: remote, folder: folder)
+            spec.backup = RemoteBackup.item(named: "site", isDirectory: true, in: folder, on: remote)
+            return spec
+        }
+        model.noteVersionFolder("docs", on: "yerel")
+
+        // Kapalıdan açılan kural düşürülmüştür: önce sayılır, onaylanana dek eski kural (kapalı) geçerlidir.
+        model.proposeRetentionRule(RetentionRule(keepLast: 1))
+        #expect(model.pendingRetentionRule == RetentionRule(keepLast: 1) && fixture.settings.retentionRule == .off)
+        #expect(await waitUntil(model, timeout: 30) { model.retentionPreview != nil })
+        #expect(model.retentionPreview == RetentionPreview(backups: 0, versions: 6))
+        #expect(model.pruneVersionsAfterUpload(upload(to: macRemote, folder: "docs")) == nil)
+        #expect(trash.items.isEmpty && Self.files(mac.appendingPathComponent("docs/.descarcator-versions")).count == 10)
+        model.confirmPendingRetentionRule()
+        #expect(fixture.settings.retentionRule == RetentionRule(keepLast: 1) && model.pendingRetentionRule == nil)
+        // Daha çok tutan kural önizlemesiz hemen geçerlidir.
+        model.proposeRetentionRule(RetentionRule(keepLast: 1, keepDaily: 1))
+        #expect(model.pendingRetentionRule == nil && fixture.settings.retentionRule == RetentionRule(keepLast: 1, keepDaily: 1))
+        // Yedek klasörü klasör yüklemesinin ağacı değilse hiçbir şey kaldırılmaz.
+        var elsewhere = upload(to: macRemote, folder: "docs")
+        elsewhere.backup = RemoteBackup(directory: "yerel:docs/.descarcator-versions", suffix: "-v2026-10-04-090000-000")
+        #expect(model.pruneVersionsAfterUpload(elsewhere) == nil)
+
+        // Dosyaları bu Mac'te (madde 232): her dosyanın en yeni sürümü kalır, eskiler Çöp Sepeti'ne.
+        await model.pruneVersionsAfterUpload(upload(to: macRemote, folder: "docs"))?.value
+        #expect(Self.files(mac.appendingPathComponent(tree)) == kept)
+        #expect(trash.items.count == 4)
+        #expect(Self.files(mac.appendingPathComponent("docs/.descarcator-versions")).filter { $0.hasPrefix("rapor") }.count == 3)
+        #expect(Self.text(mac.appendingPathComponent(tree + "css/app-v\(days[2]).css")) == "app 2")
+
+        // Sunucu: onay olmadan hiçbir şey; onaydan sonra aynı inceltme kalıcıdır ve Çöp Sepeti'nden geçmez.
+        let server = try await Self.s3Server(fixture, files: files.filter { $0.key.hasPrefix(tree) })
+        let remote = try #require(model.remotes.first { $0.name == "bulut" })
+        let serverTree = server.appendingPathComponent("kova/" + tree)
+        #expect(model.pruneVersionsAfterUpload(upload(to: remote, folder: "kova/docs")) == nil, "onay yok")
+        #expect(Self.files(serverTree).count == 7)
+        model.setServerRetentionConsent(true, for: "bulut")
+        await model.pruneVersionsAfterUpload(upload(to: remote, folder: "kova/docs"))?.value
+        #expect(Self.files(serverTree) == kept, "\(Self.files(serverTree))")
+        #expect(trash.items.count == 4)
+    }
 }
 
 /// Ayarlar › Bağlantılar'ın Eski sürümler ve yedekler bölümü (madde 100): en uzun değerlerle, uzun bağlantı adıyla ve
@@ -175,6 +246,9 @@ extension WindowLayoutHarness {
                                      RemoteConnection(name: "yerel", type: "alias")])
             settings.retentionRule = RetentionRule(keepLast: 999, keepDaily: 999, keepWeekly: 999, keepMonthly: 999)
             settings.serverRetentionConsent = ["a connection with a rather long name for the retention settings"]
+            // Madde 231: düşürülen kuralın önizlemesi, en uzun sayılarla.
+            model.pendingRetentionRule = RetentionRule(keepLast: 1)
+            model.retentionPreview = RetentionPreview(backups: 999_999, versions: 999_999)
             for width in widths {
                 let view = AnyView(Form { RetentionSection() }.formStyle(.grouped).environment(model).environment(settings))
                 let code = fitsWidth(view, width: width, minimumHeight: 200, name: "\(language)-settings-retention-\(width)")

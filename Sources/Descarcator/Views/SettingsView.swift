@@ -1023,13 +1023,43 @@ struct RetentionSection: View {
     /// Kalıcı kaldırma onayı bekleyen bağlantının adı.
     @State private var pendingConsent: String?
 
+    /// Alanlar bekleyen (düşürülen) kuralı gösterir; değişiklik `proposeRetentionRule`'dan geçer (madde 231).
+    private func rule(_ keyPath: WritableKeyPath<RetentionRule, Int>) -> Binding<Int> {
+        Binding(get: { (model.pendingRetentionRule ?? settings.retentionRule)[keyPath: keyPath] }, set: { value in
+            var rule = model.pendingRetentionRule ?? settings.retentionRule
+            rule[keyPath: keyPath] = value
+            model.proposeRetentionRule(RetentionRule(keepLast: rule.keepLast, keepDaily: rule.keepDaily, keepWeekly: rule.keepWeekly,
+                                                     keepMonthly: rule.keepMonthly))
+        })
+    }
+
     var body: some View {
-        @Bindable var settings = settings
         Section(settings.t(.settingsRetention)) {
-            NumberField(title: settings.t(.settingsRetentionLast), value: $settings.retentionRule.keepLast, range: RetentionRule.range)
-            NumberField(title: settings.t(.settingsRetentionDaily), value: $settings.retentionRule.keepDaily, range: RetentionRule.range)
-            NumberField(title: settings.t(.settingsRetentionWeekly), value: $settings.retentionRule.keepWeekly, range: RetentionRule.range)
-            NumberField(title: settings.t(.settingsRetentionMonthly), value: $settings.retentionRule.keepMonthly, range: RetentionRule.range)
+            NumberField(title: settings.t(.settingsRetentionLast), value: rule(\.keepLast), range: RetentionRule.range)
+            NumberField(title: settings.t(.settingsRetentionDaily), value: rule(\.keepDaily), range: RetentionRule.range)
+            NumberField(title: settings.t(.settingsRetentionWeekly), value: rule(\.keepWeekly), range: RetentionRule.range)
+            NumberField(title: settings.t(.settingsRetentionMonthly), value: rule(\.keepMonthly), range: RetentionRule.range)
+            if model.pendingRetentionRule != nil {
+                // Düşürülen kural: önce ne kaldırılacağı söylenir, onaylanana dek eski kural geçerlidir.
+                VStack(alignment: .leading, spacing: 6) {
+                    if let preview = model.retentionPreview {
+                        Text(settings.t(.retentionPreviewResult, preview.backups, preview.versions))
+                    } else {
+                        Text(settings.t(.retentionPreviewCounting))
+                    }
+                    Text(settings.t(.retentionPreviewNote))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    HStack {
+                        Spacer()
+                        Button(settings.t(.buttonCancel)) { model.cancelPendingRetentionRule() }
+                            .accessibilityIdentifier("descarcator.settings.retentionCancel")
+                        Button(settings.t(.retentionPreviewApply)) { model.confirmPendingRetentionRule() }
+                            .disabled(model.retentionPreview == nil)
+                            .accessibilityIdentifier("descarcator.settings.retentionApply")
+                    }
+                }
+            }
             Text(settings.t(.settingsRetentionNote))
                 .font(.caption)
                 .foregroundStyle(.secondary)

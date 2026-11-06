@@ -769,7 +769,11 @@
 "settingsSyncBackupsTimeMachineNote" = "Bu Mac'teki eşitleme yedekleri Descarcator'ın kendi klasöründe kalır ve Time Machine onları yeniden yedeklemez. Sunucudaki yedekler etkilenmez.";
 "settingsRetentionServers" = "Bu sunucularda da kaldır (kalıcı)";
 "settingsRetentionServersNote" = "Sunucuda Çöp Sepeti yoktur: oradaki kaldırma geri alınamaz. Bir bağlantı için açılmadıkça o sunucuda hiçbir şey kaldırılmaz.";
-"settingsRetentionLocalNote" = "Dosyaları bu Mac'te duran bağlantılarda (yerel klasörler, alias'lar ve onları saran bağlantılar) burada hiçbir şey kaldırılmaz; oradaki eski öğeleri Finder'da Çöp Sepeti'ne taşıyın.";
+"settingsRetentionLocalNote" = "Dosyaları bu Mac'te duran bağlantılarda (yerel klasörler ve alias'lar) eski öğeler Çöp Sepeti'ne taşınır, hiçbir şey kalıcı olarak silinmez. Onları saran bağlantılarda (crypt, union ve benzerleri) hiçbir şey kaldırılmaz; oradaki eski öğeleri Finder'da Çöp Sepeti'ne taşıyın.";
+"retentionPreviewCounting" = "Yeni kuralın neyi kaldıracağı sayılıyor…";
+"retentionPreviewResult" = "Bu kuralla %1$ld yedek ve %2$ld sürüm kaldırılır.";
+"retentionPreviewNote" = "Yeni kural siz uygulayana dek geçerli olmaz; o zamana dek eski kural kalır ve hiçbir şey onunla kaldırılmaz. Sürümler Descarcator'ın sürüm sakladığı klasörlerde sayılır.";
+"retentionPreviewApply" = "Kuralı Uygula";
 "retentionConsentTitle" = "“%@” üzerindeki eski sürümler ve yedekler kalıcı olarak kaldırılsın mı?";
 "retentionConsentMessage" = "Her başarılı eşitlemeden ya da yerine koymadan sonra, kuralların dışında kalan eski eşitleme yedekleri ve sürümler bu sunucuda kalıcı olarak silinir. Geri getirilemezler.";
 "retentionConsentButton" = "Kalıcı Kaldırmaya İzin Ver";

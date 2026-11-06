@@ -93,4 +93,52 @@ import Testing
         #expect(decoded == RetentionRule(keepLast: 5) && RetentionRule(keepMonthly: 5_000).keepMonthly == RetentionRule.range.upperBound)
         #expect(!RetentionRule.off.isActive && RetentionRule(keepWeekly: 1).isActive)
     }
+
+    /// Madde 230: bir sürüm ağacında her dosyanın sürümleri kendi klasöründe ve kendi adıyla ayrı sayılır. Madde 231: daha
+    /// az tutan (ya da kapalıdan açılan) kural düşürülmüş sayılır.
+    @Test func versionTreesAreThinnedPerFileAndLoweredRulesAreDetected() {
+        let days = ["2026-10-01-090000-000", "2026-10-02-090000-000", "2026-10-03-090000-000"]
+        let index = days.map { "index-v\($0).html" }
+        let nested = days.map { "css/index-v\($0).html" }
+        let other = days.prefix(2).map { "css/app-v\($0).css" }
+        let foreign = ["notes.txt", "css/index-v2026-02-30-090000-000.html", "../index-v2026-09-01-090000-000.html", "css//app-v2026-09-01-090000-000.css"]
+        let removed = Retention.versionRemovals(index + nested + other + foreign, rule: RetentionRule(keepLast: 1), calendar: utc)
+        #expect(removed == [other[0], nested[0], nested[1], index[0], index[1]].sorted(), "\(removed)")
+        #expect(Retention.versionRemovals(index + nested, rule: .off, calendar: utc).isEmpty)
+        #expect(Retention.versionedFile(of: "index-v2026-10-01-090000-000.html") == "index.html")
+        #expect(Retention.versionedFile(of: "index-v2026-13-01-090000-000.html") == nil)
+
+        let rule = RetentionRule(keepLast: 3, keepDaily: 7)
+        #expect(RetentionRule.off.keepsAtLeast(rule) && !rule.keepsAtLeast(.off), "kapalı kural her şeyi tutar")
+        #expect(RetentionRule(keepLast: 3, keepDaily: 8).keepsAtLeast(rule) && rule.keepsAtLeast(rule))
+        #expect(!RetentionRule(keepLast: 2, keepDaily: 30).keepsAtLeast(rule) && !RetentionRule(keepLast: 3).keepsAtLeast(rule))
+    }
+
+    /// Madde 232: dosyaları bu Mac'te duran bağlantıda saklama klasörü ve içindeki öğeler gerçek yollarıyla denetlenir:
+    /// bağlantı (symlink) olan saklama klasörü, bağlantı olan öğe ve klasörün dışına çıkan yol reddedilir.
+    @Test func localRetentionFoldersRefuseLinksAndPathsOutside() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("r4ret-" + UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let versions = root.appendingPathComponent("docs/.descarcator-versions/site/css", isDirectory: true)
+        try FileManager.default.createDirectory(at: versions, withIntermediateDirectories: true)
+        let personal = root.appendingPathComponent("Belgeler", isDirectory: true)
+        try FileManager.default.createDirectory(at: personal, withIntermediateDirectories: true)
+        let version = "app-v2026-10-01-090000-000.css"
+        for folder in [versions, personal] { try Data("x".utf8).write(to: folder.appendingPathComponent(version)) }
+        try FileManager.default.createSymbolicLink(at: versions.appendingPathComponent("bag"), withDestinationURL: personal)
+        try FileManager.default.createSymbolicLink(at: versions.appendingPathComponent("bag-" + version),
+                                                   withDestinationURL: personal.appendingPathComponent(version))
+        let linked = root.appendingPathComponent("baska", isDirectory: true)
+        try FileManager.default.createDirectory(at: linked, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: linked.appendingPathComponent(".descarcator-versions"), withDestinationURL: personal)
+
+        let folder = try #require(LocalRetentionFolder(root: root.path, base: "docs", inside: [".descarcator-versions", "site"]))
+        #expect(folder.regularFiles() == ["css/" + version], "bağlantılar izlenmez ve sayılmaz")
+        #expect(folder.item("css/" + version, isDirectory: false)?.lastPathComponent == version)
+        #expect(folder.item("css/bag/" + version, isDirectory: false) == nil, "klasörün dışına çıkan yol")
+        #expect(folder.item("css/bag-" + version, isDirectory: false) == nil, "bağlantı olan öğe")
+        #expect(folder.item("../" + version, isDirectory: false) == nil && folder.item("css", isDirectory: false) == nil)
+        #expect(LocalRetentionFolder(root: root.path, base: "baska", inside: [".descarcator-versions"]) == nil, "bağlantı olan saklama klasörü")
+        #expect(LocalRetentionFolder(root: root.path, base: "docs", inside: [".."]) == nil)
+    }
 }

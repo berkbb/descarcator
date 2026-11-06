@@ -353,6 +353,11 @@ final class AppModel {
     private(set) var remotes: [RemoteConnection] = []
     /// Dosyaları bu Mac'te duran bağlantılar (madde 100: `local`, `alias` ve onları saranlar; `refreshRemotes` okur).
     var remotesOnThisMac: Set<String> = []
+    /// Madde 231: Ayarlar'da düşürülen ve henüz onaylanmayan saklama kuralı; onaylanana dek `settings.retentionRule` geçerlidir.
+    var pendingRetentionRule: RetentionRule?
+    /// Bekleyen kuralın önizlemesi (nil: sayılıyor).
+    var retentionPreview: RetentionPreview?
+    @ObservationIgnored var retentionPreviewTask: Task<Void, Never>?
     /// Ana pencerenin tarayıcısı (madde 37): bağlantı, klasör, seçim, arama, geçmiş, bilgi paneli ve tarayıcının sayfaları.
     let mainBrowser: BrowserSession
     /// Açık tarayıcı pencerelerinin oturumları (`WindowGroup("Browser", for: UUID.self)`); ana pencereninki burada değildir.
@@ -3845,6 +3850,7 @@ final class AppModel {
                     self?.settings.connectionHistory.removeRemote(name)
                     // Sunucuda kalıcı kaldırma onayı (madde 100) aynı adla kurulacak yeni bir bağlantıya geçmez.
                     self?.settings.serverRetentionConsent.remove(name)
+                    self?.settings.retentionVersionFolders.removeAll { $0.hasPrefix(name + ":") }
                     if self?.settings.lastConnection == name { self?.settings.lastConnection = nil }
                     await self?.refreshRemotes()
                 }

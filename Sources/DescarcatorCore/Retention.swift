@@ -37,6 +37,16 @@ public struct RetentionRule: Codable, Equatable, Sendable {
 
     /// En az bir kural açık: bir şey kaldırılabilir.
     public var isActive: Bool { keepLast > 0 || keepDaily > 0 || keepWeekly > 0 || keepMonthly > 0 }
+
+    /// Madde 231: bu kural `other`'ın tuttuğu her öğeyi tutar (kapalı kural her şeyi tutar; her alt kural sayısıyla
+    /// büyür ve tutulanlar birleşimdir, bu yüzden alan alan büyük ya da eşit olmak yeter). Değilse kural düşürülmüştür ve
+    /// önce önizlenir.
+    public func keepsAtLeast(_ other: RetentionRule) -> Bool {
+        guard isActive else { return true }
+        guard other.isActive else { return false }
+        return keepLast >= other.keepLast && keepDaily >= other.keepDaily && keepWeekly >= other.keepWeekly
+            && keepMonthly >= other.keepMonthly
+    }
 }
 
 public enum Retention {
@@ -112,6 +122,99 @@ public enum Retention {
         var emitted = Set<String>()
         return names.filter { removed.contains($0) && emitted.insert($0).inserted }
     }
+
+    /// Sürüm adının ait olduğu dosyanın adı ("rapor-v2026-10-25-121000-000.pdf" → "rapor.pdf"); ad sürüm biçimine tam
+    /// uymuyorsa ya da tarihi takvimde yoksa nil.
+    public static func versionedFile(of name: String) -> String? {
+        guard let match = versionPattern.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) else { return nil }
+        func group(_ index: Int) -> String { Range(match.range(at: index), in: name).map { String(name[$0]) } ?? "" }
+        let file = group(1) + group(9)
+        return date(of: name, format: .version(of: file)) != nil ? file : nil
+    }
+
+    /// Madde 230: bir sürüm ağacındaki (".descarcator-versions" ya da bir klasör yüklemesinin
+    /// ".descarcator-versions/<klasör>" ağacı) dosyaların kurala göre kaldırılacak sürümleri. Her dosyanın sürümleri kendi
+    /// klasöründe ve kendi adıyla ayrı ayrı sayılır; yollar ağaca göredir ("alt/rapor-v….pdf"). Biçime uymayan adlar ve
+    /// "..", "." ya da boş parçalı yollar hiç sayılmaz.
+    public static func versionRemovals(_ paths: [String], rule: RetentionRule, calendar: Calendar = Retention.calendar()) -> [String] {
+        guard rule.isActive else { return [] }
+        var groups: [[String]: [String]] = [:]
+        for path in Set(paths) where RemotePath.normalized(path) == path {
+            let components = RemotePath.components(path)
+            guard let name = components.last, let file = versionedFile(of: name) else { continue }
+            groups[components.dropLast() + [file], default: []].append(name)
+        }
+        return groups.flatMap { key, names in
+            removals(names.sorted(), format: .version(of: key.last ?? ""), rule: rule, calendar: calendar)
+                .map { (key.dropLast() + [$0]).joined(separator: "/") }
+        }.sorted()
+    }
+}
+
+/// Madde 232: dosyaları bu Mac'te duran bir bağlantıdaki saklama klasörü (".descarcator-versions", onun altındaki bir
+/// klasör yüklemesi ağacı ya da ".descarcator-sync-backups"), gerçek yoluyla. Klasörün kendisi ve üst klasörden sonraki
+/// parçaları bağlantı (symlink) olamaz: gerçek yolu, üst klasörün gerçek yoluna bu adların eklenmesiyle aynı olmalıdır.
+/// Öğeler yalnızca bu klasörün içindeyse Çöp Sepeti'ne gider.
+public struct LocalRetentionFolder: Equatable, Sendable {
+    /// Klasörün gerçek yolu (`realpath`).
+    public let path: String
+
+    /// - Parameters:
+    ///   - root: Bağlantının yerel kökü (`LocalFolderNameCase.roots`).
+    ///   - base: Saklama klasörünü içeren uzak klasör ("docs"; köke göre).
+    ///   - inside: `base`'in altındaki saklama klasörü parçaları ([".descarcator-versions"] ya da
+    ///     [".descarcator-versions", "klasör"]).
+    public init?(root: String, base: String, inside: [String]) {
+        guard !inside.isEmpty, inside.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && !$0.contains("/") }),
+              let real = Self.resolved((root as NSString).appendingPathComponent(RemotePath.normalized(base))) else { return nil }
+        let expected = ([real == "/" ? "" : real] + inside).joined(separator: "/")
+        guard let folder = Self.resolved(expected), folder == expected, Self.type(of: folder) == S_IFDIR else { return nil }
+        path = folder
+    }
+
+    /// Klasörün içindeki öğe: göreli yol "..", "." ya da boş parça içermez; öğe bir bağlantı değil, beklenen türdedir ve
+    /// üst klasörünün gerçek yolu bu klasör ya da onun altıdır. - Returns: Öğenin gerçek yolu; uymuyorsa nil.
+    public func item(_ relative: String, isDirectory: Bool) -> URL? {
+        let parts = relative.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard let last = parts.last, parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }),
+              let parent = Self.resolved(((path + "/" + relative) as NSString).deletingLastPathComponent),
+              parent == path || parent.hasPrefix(path + "/"),
+              Self.type(of: parent + "/" + last) == (isDirectory ? S_IFDIR : S_IFREG) else { return nil }
+        return URL(fileURLWithPath: parent + "/" + last, isDirectory: isDirectory)
+    }
+
+    /// Doğrudan içindeki sıradan dosyaların (`directories` ise gerçek klasörlerin) adları; bağlantılar sayılmaz.
+    public func names(directories: Bool) -> [String] {
+        (DirectoryEntries.names(atPath: path) ?? []).filter { Self.type(of: path + "/" + $0) == (directories ? S_IFDIR : S_IFREG) }
+    }
+
+    /// Altındaki bütün sıradan dosyalar, klasöre göre yollarıyla (bağlantılar izlenmez).
+    public func regularFiles(limit: Int = 20_000) -> [String] {
+        DirectoryEntries.regularFiles(under: path, limit: limit).map(\.path)
+    }
+
+    static func resolved(_ path: String) -> String? {
+        guard let pointer = realpath(path, nil) else { return nil }
+        defer { free(pointer) }
+        return String(cString: pointer)
+    }
+
+    static func type(of path: String) -> mode_t? {
+        var info = stat()
+        return lstat(path, &info) == 0 ? info.st_mode & S_IFMT : nil
+    }
+}
+
+/// Saklama kuralının bir bağlantıda uygulanacağı yer (madde 232).
+public enum RetentionLocation: Equatable, Sendable {
+    /// Dosyaları bu Mac'te, tek bir yerel klasörde (`local` ya da yerel bir klasörde biten `alias` zinciri): fazlası Çöp
+    /// Sepeti'ne taşınır.
+    case mac(root: String)
+    /// Dosyaları bu Mac'te ama adlar ya da yollar yerel bir klasörden okunamaz (crypt, chunker, compress, union, combine…):
+    /// hiçbir şey kaldırılmaz.
+    case unresolvedMac
+    /// Sunucu: kaldırmak kalıcıdır, yalnızca bağlantıya onay verildiyse.
+    case server
 }
 
 /// Dosyaları bu Mac'te duran bağlantılar (madde 100): `local`, `alias` ve yerel bir yolu ya da böyle bir bağlantıyı saran
@@ -171,5 +274,13 @@ extension RcloneClient {
     public func isOnThisMac(_ name: String) async -> Bool {
         guard let dump = try? await call("config/dump") else { return true }
         return RemoteLocality.isOnThisMac(name, sections: RemoteLocality.sections(from: dump))
+    }
+
+    /// Saklama kuralının bu bağlantıda uygulanacağı yer; yapılandırma her seferinde yeniden okunur, okunamazsa nil.
+    /// - Parameter workingDirectory: rclone'un çalışma klasörü (`local` bağlantının kökü).
+    public func retentionLocation(of name: String, workingDirectory: URL?) async -> RetentionLocation? {
+        guard let dump = try? await call("config/dump") else { return nil }
+        guard RemoteLocality.isOnThisMac(name, sections: RemoteLocality.sections(from: dump)) else { return .server }
+        return LocalFolderNameCase.roots(from: dump, workingDirectory: workingDirectory)[name].map { .mac(root: $0) } ?? .unresolvedMac
     }
 }
