@@ -1787,6 +1787,27 @@ GROUPS = [
 ("detailSpeedLimit", "Hız sınırı", "Speed limit", "Limită de viteză"),
 ("itemLimitNone", "Yok", "None", "Niciuna"),
 ]),
+("Zaman çizelgesi, açılışta sürdürme ve yeniden doğrulama (madde 107–109)", [
+("detailTimeline", "Zaman çizelgesi", "Timeline", "Cronologie"),
+("timelineAdded", "Eklendi", "Added", "Adăugat"),
+("timelineStarted", "Başladı", "Started", "Pornit"),
+("timelinePaused", "Duraklatıldı", "Paused", "Pus pe pauză"),
+("timelineInterrupted", "Yarıda kaldı (uygulama kapandı ya da rclone durdu)", "Interrupted (the app quit or rclone stopped)", "Întrerupt (aplicația s-a închis sau rclone s-a oprit)"),
+("timelineWaitingForDisk", "Diskini beklemeye başladı", "Began waiting for its disk", "A început să aștepte discul"),
+("timelineCompleted", "Bitti", "Finished", "Terminat"),
+("timelineFailed", "Hata verdi", "Failed", "Eșuat"),
+("timelineStopped", "Durduruldu", "Stopped", "Oprit"),
+("timelineVerified", "Doğrulandı", "Verified", "Verificat"),
+("timelineVerificationDamaged", "Doğrulamada bozuk ya da farklı veri bulundu", "Verification found damaged or different data", "Verificarea a găsit date deteriorate sau diferite"),
+("timelineVerificationFailed", "Doğrulama yapılamadı", "Verification could not run", "Verificarea nu a putut rula"),
+("timelineRestarted", "Motoruna yeniden eklendi", "Added to its engine again", "Adăugat din nou în motorul său"),
+("timelineResumedAtLaunch", "Açılışta kendiliğinden sürdü", "Resumed by itself at launch", "Reluat automat la pornire"),
+("settingsResumeInterrupted", "Yarıda kalan sunucu aktarımlarını açılışta sürdür", "Resume interrupted server transfers at launch", "Reia la pornire transferurile cu serverele întrerupte"),
+("settingsResumeInterruptedNote", "Uygulama kapanırken süren yüklemeler ve sunucu indirmeleri açılışta sıraya geri girer; yarım kalan dosya baştan aktarılır. Kapalıyken duraklatılmış kalırlar ve Sürdür'ü beklerler. Klasör eşitlemeleri kendi zamanlarında çalışır.", "Uploads and server downloads that were running when the app quit go back into the queue at launch; an unfinished file starts over. When this is off they stay paused until you resume them. Folder syncs run at their own times.", "Încărcările și descărcările de pe servere care rulau la închiderea aplicației revin în coadă la pornire; un fișier neterminat începe de la capăt. Când opțiunea este dezactivată, rămân puse pe pauză până le reluați. Sincronizările de dosare rulează la propriile ore."),
+("toastResumedAtLaunch", "Yarıda kalan sunucu aktarımları sürdürüldü: %ld", "Interrupted server transfers resumed: %ld", "Transferuri cu serverele întrerupte reluate: %ld"),
+("menuVerifyAgain", "Sunucuyla Yeniden Doğrula", "Verify Against the Server Again", "Verifică din nou cu serverul"),
+("toastVerifyAgainWaits", "rclone şu anda aktarım yapıyor; aktarımlar bitince yeniden doğrulayın.", "rclone is transferring right now; verify again when the transfers finish.", "rclone transferă chiar acum; verificați din nou când se termină transferurile."),
+]),
 ]
 
 INFO_PLIST = {

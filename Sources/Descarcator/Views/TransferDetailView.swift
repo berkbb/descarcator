@@ -202,6 +202,11 @@ private struct InfoTab: View {
                 .accessibilityIdentifier("descarcator.detail.pieces")
             }
 
+            // Zaman çizelgesi (madde 107): eklenme ve kayıttaki olaylar, en yenisi altta.
+            if let events = model.records[transfer.id]?.timeline, !events.isEmpty {
+                TimelineSection(added: transfer.addedAt, events: events, settings: settings)
+            }
+
             HStack {
                 Button(settings.t(.menuReveal), systemImage: "folder") { model.reveal(transfer.id) }
                 if transfer.source != nil {
@@ -222,6 +227,60 @@ private struct InfoTab: View {
                 .textSelection(.enabled)
                 .lineLimit(lineLimit)
                 .truncationMode(.middle)
+        }
+    }
+}
+
+/// Ayrıntıların zaman çizelgesi bölümü (madde 107): tarih ve olay; metinler olay türünden çevrilir (kayıtta metin yok).
+struct TimelineSection: View {
+    let added: Date?
+    let events: [TransferEvent]
+    let settings: AppSettings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(settings.t(.detailTimeline))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 4) {
+                if let added { line(added, .timelineAdded) }
+                ForEach(Array(events.enumerated()), id: \.offset) { _, event in line(event.date, event.kind.titleKey) }
+            }
+            .font(.caption)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("descarcator.detail.timeline")
+    }
+
+    private func line(_ date: Date, _ key: LKey) -> some View {
+        GridRow {
+            Text(settings.date(date))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize()
+            Text(settings.t(key))
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+extension TransferEvent.Kind {
+    var titleKey: LKey {
+        switch self {
+        case .started: .timelineStarted
+        case .paused: .timelinePaused
+        case .interrupted: .timelineInterrupted
+        case .waitingForDisk: .timelineWaitingForDisk
+        case .completed: .timelineCompleted
+        case .failed: .timelineFailed
+        case .stopped: .timelineStopped
+        case .verified: .timelineVerified
+        case .verificationDamaged: .timelineVerificationDamaged
+        case .verificationFailed: .timelineVerificationFailed
+        case .restarted: .timelineRestarted
+        case .resumedAtLaunch: .timelineResumedAtLaunch
         }
     }
 }

@@ -916,6 +916,8 @@ final class AppModel {
             records[id]?.note = .interrupted
             records[id]?.rclone?.jobID = nil
         }
+        // Madde 108: yarıda kalanlar (çıkışta ya da rclone dururken) ayar açıksa rclone başlayınca sıraya geri girer.
+        let interruptedAtLaunch = interruptedServerTransfers()
         rebuildTransfers()
         // Ayrıntılı günlük açıksa dosyalar motorlardan önce bağlanır (madde 51).
         applyLogFiles()
@@ -950,6 +952,7 @@ final class AppModel {
             // rclone yapılandırması kum havuzunun henüz kapsamadığı bir anahtar dosyası ya da yerel klasör adlandırıyorsa
             // rcd, tarayıcı ve birimler açılmadan önce yeniden başlatılır.
             await reconcileSandboxGrants()
+            resumeInterruptedAtLaunch(interruptedAtLaunch)
         }
         // Diskler takılınca ve çıkarılınca hemen yenilenir (madde 67); ilk yenileme diski olmayanları bekletir.
         observeVolumes()
@@ -2361,6 +2364,9 @@ final class AppModel {
         record.completedBytes = old.completedBytes
         record.totalBytes = old.totalBytes
         record.volume = old.volume
+        // Zaman çizelgesi (madde 107) yeni kimlikte sürer: motoruna yeniden eklendi.
+        record.timeline = old.timeline
+        record.noteEvent(.restarted)
         removedTransfers.insert(transfer.id)
         if selection.remove(transfer.id) != nil { selection.insert(record.id) }
         // Yer beklemesinden sürüş (madde 137) yeni kimlikte de bilinir.

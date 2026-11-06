@@ -9,7 +9,10 @@ import Foundation
 public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     public var id: TransferID
     public var name: String
-    public var status: TransferStatus
+    /// Her durum değişikliği zaman çizelgesine yazılır (madde 107; başlatıcılarda yazılmaz).
+    public var status: TransferStatus {
+        didSet { if let kind = TransferEvent.kind(from: oldValue, to: status) { noteEvent(kind) } }
+    }
     public var direction: TransferDirection
     public var source: String?
     public var directory: String?
@@ -19,7 +22,10 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     public var addedAt: Date
     public var finishedAt: Date?
     public var errorMessage: String?
-    public var note: TransferNote?
+    /// Uygulama kapanırken ya da rclone dururken yarıda kalan aktarım zaman çizelgesine yazılır (madde 107).
+    public var note: TransferNote? {
+        didSet { if note == .interrupted, oldValue != .interrupted { noteEvent(.interrupted) } }
+    }
     /// Biten indirmenin dosyaları karantina ile işaretlendi.
     public var quarantined: Bool
     /// "İndirme bitti" bildirimi gönderildi.
@@ -47,7 +53,11 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     public var labels: [String]
     /// Bitince yapılan doğrulamanın sonucu (madde 24; nil: yapılmadı) ve kaç kez yapıldığı (bozuk bulunan torrent onarılınca
     /// bir kez daha doğrulanır, sonra durur).
-    public var verification: TransferVerification?
+    public var verification: TransferVerification? {
+        didSet {
+            if verification != oldValue, let kind = verification.flatMap(TransferEvent.kind(for:)) { noteEvent(kind) }
+        }
+    }
     public var verificationAttempts: Int
     /// İndirme klasörünün bulunduğu çıkarılabilen disk (madde 67; klasör ilk görüldüğünde yazılır, başlangıç diskinde nil):
     /// disk çıkarılınca aktarımın beklediği birim, adı aynı başka bir diskle karışmasın diye UUID'siyle.
@@ -83,6 +93,10 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     /// Bir Metalink belgesinin dosyası (madde 483; yerel ya da bağlantıdan gelen belge, aria2'nin bir bağlantıdan açtığı
     /// belge de, madde 482): Yeniden Dene bağlantıyı yeniden eklemez, nedenini söyler. Yalnızca true yazılır; eski kayıtlarda nil.
     public var fromMetalink: Bool?
+    /// Zaman çizelgesi (madde 107): ne zaman başladığı, duraklatıldığı, diski beklediği, doğrulandığı, hata verdiği ya da
+    /// motoruna yeniden eklendiği. Eklenme zamanı `addedAt`'tir. Yol, ad ya da ileti tutmaz; en çok `TransferEvent.limit`
+    /// olay. nil: henüz olay yok (eski kayıtlar da).
+    public var timeline: [TransferEvent]?
 
     public init(id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,
                 source: String? = nil, directory: String? = nil, localPath: String? = nil, totalBytes: Int64? = nil,
@@ -130,7 +144,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         case id, name, status, direction, source, directory, localPath, totalBytes, completedBytes, addedAt, finishedAt
         case errorMessage, note, quarantined, notified, sawIncomplete, rclone, openWhenDone, staysPausedAfterFolderAccess, nameCheck
         case queueOrder, finalDirectory, syncSummary, labels, verification, verificationAttempts, volume, diskWait, expectedChecksum
-        case archiveHandled, activeSeconds, leftOut, pausedForBattery, topItemInode, trashedName, fromMetalink, pausedForQueueHold, speedLimitKB
+        case archiveHandled, activeSeconds, leftOut, pausedForBattery, topItemInode, trashedName, fromMetalink, pausedForQueueHold, speedLimitKB, timeline
     }
 
     /// Eksik ya da bilinmeyen alanlar varsayılanlarla okunur (geriye dönük uyumluluk).
@@ -176,10 +190,18 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         topItemInode = (try? container.decodeIfPresent(UInt64.self, forKey: .topItemInode)) ?? nil
         trashedName = (try? container.decodeIfPresent(String.self, forKey: .trashedName)).flatMap { $0.isEmpty ? nil : $0 }
         fromMetalink = (try? container.decodeIfPresent(Bool.self, forKey: .fromMetalink)) == true ? true : nil
+        timeline = (try? container.decodeIfPresent(TransferEventList.self, forKey: .timeline)).flatMap { $0.events.isEmpty ? nil : $0.events }
         // Bekleme durumu ile nedeni birlikte tutarlıdır: nedeni okunamayan bekleme duraklatılmış sayılır (hiçbir şey
         // kendiliğinden başlamaz), bekleme durumu olmayan kaydın nedeni atılır.
         if status == .waitingForDisk, diskWait == nil { status = .paused }
         if status != .waitingForDisk { diskWait = nil }
+    }
+
+    /// Zaman çizelgesine bir olay ekler (madde 107; `TransferEvent.append`'in kuralları).
+    public mutating func noteEvent(_ kind: TransferEvent.Kind, at date: Date = Date()) {
+        var events = timeline ?? []
+        TransferEvent.append(TransferEvent(kind, at: date), to: &events)
+        timeline = events
     }
 
     /// Listedeki sıranın anahtarı: taşınmış aktarımda yeri, öbürlerinde eklenme zamanı (taşınanların yerleri 0, 1, 2…

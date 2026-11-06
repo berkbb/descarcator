@@ -327,6 +327,12 @@ struct TransferListView: View {
         }
         // Biten arşivler (madde 70): o anda çözülen uygulamanın adıyla; uygulama yoksa gösterilmez.
         ArchiveMenuItems(ids: ids, model: model)
+        // Biten sunucu indirmesi (madde 109): istendiğinde sunucuyla yeniden karşılaştırılır.
+        if transfer.engine == .rclone, transfer.direction == .download, transfer.status == .completed {
+            Button(settings.t(.menuVerifyAgain), systemImage: "checkmark.shield") { model.verifyAgain(transfer.id) }
+                .disabled(!model.canVerifyAgain(transfer))
+                .accessibilityIdentifier("descarcator.transfer.verifyAgain")
+        }
         if transfer.source != nil {
             Button(settings.t(.menuCopySource), systemImage: "doc.on.clipboard") { model.copySource(transfer.id) }
         }

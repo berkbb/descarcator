@@ -203,6 +203,12 @@ struct TransferSettings: View {
                 Text(settings.t(.settingsConnectionsNote))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                // Madde 108: yarıda kalan rclone aktarımları açılışta sıraya geri girer (varsayılan kapalı).
+                Toggle(isOn: $settings.resumeInterruptedAtLaunch) {
+                    Text(settings.t(.settingsResumeInterrupted))
+                    Text(settings.t(.settingsResumeInterruptedNote))
+                }
+                .accessibilityIdentifier("descarcator.settings.resumeInterruptedAtLaunch")
             }
             Section(settings.t(.settingsSpeedLimits)) {
                 LimitField(title: settings.t(.settingsDownloadLimit), value: $settings.downloadLimitKB, settings: settings)

@@ -139,6 +139,7 @@ final class AppSettings {
         static let watchFolderPath = "watchFolderPath"
         static let trashAddedTorrentFiles = "trashAddedTorrentFiles"
         static let verifyAfterDownload = "verifyAfterDownload"
+        static let resumeInterruptedAtLaunch = "resumeInterruptedAtLaunch"
         static let finishSound = "finishSound"
         static let extractArchivesWhenDone = "extractArchivesWhenDone"
         static let folderRulesEnabled = "folderRulesEnabled"
@@ -172,7 +173,7 @@ final class AppSettings {
             compactRows, showPieceBar, watchFolderPath, trashAddedTorrentFiles, verifyAfterDownload, finishSound,
             extractArchivesWhenDone, folderRulesEnabled, folderRules, keepTransferHistory, keyboardShortcuts, retentionRule, serverRetentionConsent,
             syncBackupsOutOfTimeMachine, syncReminderDays, engineBackgroundPriority, ejectWhenDoneDisks, sleepWhileSeeding,
-            ejectStopsSeeding,
+            ejectStopsSeeding, resumeInterruptedAtLaunch,
         ]
     }
 
@@ -270,6 +271,9 @@ final class AppSettings {
     /// İndirme bitince yerel veriyi doğrula (madde 24; varsayılan kapalı): torrentlerde `torrent-verify`, rclone'da özet ya
     /// da boyut karşılaştırması; aria2'de karşılaştırılacak özet yoktur.
     var verifyAfterDownload: Bool { didSet { defaults.set(verifyAfterDownload, forKey: Key.verifyAfterDownload) } }
+    /// Uygulama kapanırken yarıda kalan rclone aktarımları açılışta sıraya geri girer (madde 108; varsayılan kapalı:
+    /// duraklatılmış kalır ve Sürdür'ü bekler). Klasör eşitleme çalışmaları kendi zamanlamasıyla çalışır.
+    var resumeInterruptedAtLaunch: Bool { didSet { defaults.set(resumeInterruptedAtLaunch, forKey: Key.resumeInterruptedAtLaunch) } }
     /// İndirme ya da gönderim bitince ses (madde 24; varsayılan kapalı): bildirimin sesidir, macOS'in Odak ve bildirim
     /// ayarları geçerlidir.
     var finishSound: Bool { didSet { defaults.set(finishSound, forKey: Key.finishSound) } }
@@ -532,6 +536,7 @@ final class AppSettings {
         watchFolderPath = defaults.string(forKey: Key.watchFolderPath).flatMap { $0.hasPrefix("/") ? $0 : nil }
         trashAddedTorrentFiles = defaults.object(forKey: Key.trashAddedTorrentFiles) as? Bool ?? false
         verifyAfterDownload = defaults.object(forKey: Key.verifyAfterDownload) as? Bool ?? false
+        resumeInterruptedAtLaunch = defaults.object(forKey: Key.resumeInterruptedAtLaunch) as? Bool ?? false
         finishSound = defaults.object(forKey: Key.finishSound) as? Bool ?? false
         extractArchivesWhenDone = defaults.object(forKey: Key.extractArchivesWhenDone) as? Bool ?? false
         folderRulesEnabled = defaults.object(forKey: Key.folderRulesEnabled) as? Bool ?? false
@@ -719,6 +724,7 @@ final class AppSettings {
         watchFolderPath = nil
         trashAddedTorrentFiles = false
         verifyAfterDownload = false
+        resumeInterruptedAtLaunch = false
         finishSound = false
         extractArchivesWhenDone = false
         folderRulesEnabled = false

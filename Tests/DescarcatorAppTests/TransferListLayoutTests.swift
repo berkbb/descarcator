@@ -213,6 +213,18 @@ extension WindowLayoutHarness {
                 let code = fitsWidth(view, width: width, minimumHeight: 200, name: "\(language)-detail-pieces-\(width)")
                 if code != 0 { return code }
             }
+            // Zaman çizelgesi (madde 107): her olay bir kez, en dar ve en geniş denetçide.
+            var record = TransferRecord(id: transfer.id, name: transfer.name, status: transfer.status)
+            record.timeline = TransferEvent.Kind.allCases.enumerated().map { index, kind in
+                TransferEvent(kind, at: Date(timeIntervalSince1970: 1_792_800_000 + Double(index) * 3_700))
+            }
+            model.records[transfer.id] = record
+            for width in [Int(MainWindowLayout.inspector.min), Int(MainWindowLayout.inspector.max)] {
+                let view = AnyView(TransferDetailContent(transfer: transfer).environment(model).environment(settings))
+                let code = fitsWidth(view, width: width, minimumHeight: 200, name: "\(language)-detail-timeline-\(width)")
+                if code != 0 { return code }
+            }
+            model.records[transfer.id] = nil
             // Bağlantı Ekle: uzun adlı etiket seçili.
             let request = AddLinksRequest(text: "https://example.invalid/a.iso", directory: URL(fileURLWithPath: "/Users/someone/Downloads"),
                                           label: longLabel)

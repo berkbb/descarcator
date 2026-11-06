@@ -690,6 +690,8 @@ extension AppModel {
                 moved.completedBytes = 0
                 moved.status = .paused
                 moved.diskWait = nil
+                // Zaman çizelgesi (madde 107) yeni kimlikte sürer.
+                moved.noteEvent(.restarted)
                 removedTransfers.insert(id)
                 records[id] = nil
                 if selection.remove(id) != nil { selection.insert(moved.id) }
@@ -720,6 +722,7 @@ extension AppModel {
                 records[id]?.volume = nil
                 records[id]?.diskWait = nil
                 records[id]?.status = .checking
+                records[id]?.noteEvent(.restarted)
                 try await client.verify([id.native])
                 try await client.start([id.native])
             case .rclone:
@@ -739,6 +742,7 @@ extension AppModel {
                 records[id]?.diskWait = nil
                 records[id]?.completedBytes = 0
                 records[id]?.status = .queued
+                records[id]?.noteEvent(.restarted)
             }
             recordsDirty = true
             saveRecords(force: true)
