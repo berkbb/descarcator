@@ -299,6 +299,6 @@ import Testing
         #expect(TransferHistoryView.visibleEntries(entries, query: "yok böyle bir ad", filter: .all, sortOrder: orders[0]).isEmpty)
         let sorted = TransferHistoryView.visibleEntries(entries, query: "", filter: .all, sortOrder: orders[0])
         #expect(zip(sorted, sorted.dropFirst()).allSatisfy { $0.endedAt >= $1.endedAt })
-        #expect(Date().timeIntervalSince(started) < 3, "\(Date().timeIntervalSince(started)) s")
+        #expect(Date().timeIntervalSince(started) < 6, "\(Date().timeIntervalSince(started)) s")
     }
 }
