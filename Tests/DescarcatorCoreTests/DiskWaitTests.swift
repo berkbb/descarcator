@@ -380,8 +380,21 @@ final class StaticDiskProbe: DiskProbing, @unchecked Sendable {
         #expect(verdict(free: 50_400_000_000, total: nil, wait: unknown) == .wait(.notEnoughSpace, needed: nil, available: 50_400_000_000))
         #expect(verdict(free: 50_600_000_000, total: nil, wait: unknown) == .proceed)
 
+        // Madde 270: birim payı ve kalanı bildiriyor ama yazmadı: satır beklenen artışı (hata anı + kalan) söyler; artış
+        // sağlanınca ya da yer zaten yetmiyorsa nil.
+        #expect(DiskWaitRules.freeToResume(wait: quota, needed: 2_000_000_000, state: Self.state(free: 50_000_000_000)) == 52_000_000_000)
+        #expect(DiskWaitRules.freeToResume(wait: quota, needed: 2_000_000_000, state: Self.state(free: 52_000_000_000)) == nil)
+        #expect(DiskWaitRules.freeToResume(wait: unknown, needed: nil, state: Self.state(free: 50_000_000_000)) == 50_536_870_912)
+        var shown = quota
+        shown.freeToResume = 52_000_000_000
+        #expect(shown.growthStillNeeded == 2_000_000_000)
+        shown.available = 52_000_000_000
+        #expect(shown.growthStillNeeded == nil)
+
         // Gerçekten dolu disk (madde 67'nin olağan durumu): hatada 300 KB boştu; yer açılınca bir kez sürer.
         let full = DiskWait(reason: .notEnoughSpace, volume: Self.usb, needed: 2_000_000_000, available: 300_000, freeAtFailure: 300_000)
+        #expect(DiskWaitRules.freeToResume(wait: full, needed: 2_000_000_000, state: Self.state(free: 300_000)) == nil)
+        #expect(DiskWaitRules.freeToResume(wait: full, needed: 2_000_000_000, state: Self.state(free: 2_500_000_000)) == nil, "pay hâlâ yetmiyor")
         #expect(verdict(free: 300_000, wait: full) == .wait(.notEnoughSpace, needed: 2_000_000_000, available: 300_000))
         #expect(verdict(free: 2_500_000_000, wait: full) == .wait(.notEnoughSpace, needed: 2_000_000_000, available: 2_500_000_000),
                 "pay hâlâ korunur")
@@ -418,7 +431,8 @@ final class StaticDiskProbe: DiskProbing, @unchecked Sendable {
         waiting.status = .waitingForDisk
         waiting.volume = DiskVolume(mountPath: "/Volumes/USB", name: "USB", uuid: "A1B2")
         waiting.diskWait = DiskWait(reason: .notEnoughSpace, volume: waiting.volume!, needed: 2_000, available: 500,
-                                    since: Date(timeIntervalSince1970: 1_800_000_000), notified: true, freeAtFailure: 400)
+                                    since: Date(timeIntervalSince1970: 1_800_000_000), notified: true, freeAtFailure: 400,
+                                    freeToResume: 2_600)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         let again = try decoder.decode(TransferRecord.self, from: try encoder.encode(waiting))

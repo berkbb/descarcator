@@ -150,7 +150,7 @@ private struct InfoTab: View {
                 }
                 // Diski bekleyen aktarım (madde 67): neyi beklediği ve kendiliğinden süreceği.
                 if transfer.status == .waitingForDisk, let wait = transfer.diskWait {
-                    row(.detailNote, settings.diskWait(wait) + "\n" + settings.t(.diskWaitHelp), lineLimit: nil)
+                    row(.detailNote, settings.diskWait(wait) + "\n" + settings.diskWaitHelp(wait), lineLimit: nil)
                 }
                 if let summary = transfer.syncSummary { row(.sidebarSync, model.summaryText(summary), lineLimit: nil) }
                 // Dışarıda bırakılan korunan öğeler (madde 90–91): neden ve yolları.

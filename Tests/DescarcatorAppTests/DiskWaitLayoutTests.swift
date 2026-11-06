@@ -6,9 +6,10 @@ import Testing
 @testable import Descarcator
 @testable import DescarcatorCore
 
-/// Madde 67: diski bekleyen satırlar ("“<ad>” diski bekleniyor", "Boş alan bekleniyor (gereken …, boş …)"), kenar
-/// çubuğundaki "Disk Bekleyenler" süzgeci ve Ayrıntılar'daki bekleme satırı; uzun birim ve aktarım adlarıyla, normal ve
-/// sık satırlarda, Ayrıntılar açık ve kapalı, 860 noktalık en dar pencereden geniş pencerelere. Her dil tek alt süreçte.
+/// Madde 67: diski bekleyen satırlar ("“<ad>” diski bekleniyor", "Boş alan bekleniyor (gereken …, boş …)", madde 270'in
+/// "… daha gerekiyor" metni), kenar çubuğundaki "Disk Bekleyenler" süzgeci ve Ayrıntılar'daki bekleme satırı; uzun birim ve
+/// aktarım adlarıyla, normal ve sık satırlarda, Ayrıntılar açık ve kapalı, 860 noktalık en dar pencereden geniş pencerelere.
+/// Her dil tek alt süreçte.
 @Suite struct DiskWaitLayoutTests {
     @Test(arguments: ["tr", "en", "ro"])
     func waitingRowsSidebarAndDetailsLayOut(language: String) async {
@@ -36,6 +37,9 @@ extension WindowLayoutHarness {
             (.transmission, DiskWait(reason: .diskMissing, volume: small)),
             (.rclone, DiskWait(reason: .notEnoughSpace, volume: small, needed: 3_650_000_000_000, available: 1_250_000_000_000)),
             (.aria2, DiskWait(reason: .notEnoughSpace, volume: usb, needed: nil, available: 412_000_000)),
+            // Madde 270: birim yer bildirdiği hâlde yazmadı; satır beklenen artışı, ipucu ve Ayrıntılar nedenini söyler.
+            (.transmission, DiskWait(reason: .notEnoughSpace, volume: usb, needed: 2_000_000_000, available: 50_000_000_000,
+                                     freeAtFailure: 50_000_000_000, freeToResume: 52_000_000_000)),
             (.transmission, nil),
         ]
         return waits.enumerated().map { index, item in
@@ -71,6 +75,11 @@ extension WindowLayoutHarness {
                 guard !text.isEmpty, text.contains(transfer.diskWait!.reason == .diskMissing ? OpenSafety.visibleName(transfer.diskWait!.volume.name)
                                                    : settings.bytes(transfer.diskWait!.available ?? 0)) else {
                     FileHandle.standardError.write(Data("wait text \(text)\n".utf8))
+                    return 31
+                }
+                if let more = transfer.diskWait!.growthStillNeeded,
+                   !text.contains(settings.bytes(more)) || settings.diskWaitHelp(transfer.diskWait!) == settings.t(.diskWaitHelp) {
+                    FileHandle.standardError.write(Data("growth text \(text)\n".utf8))
                     return 31
                 }
             }

@@ -152,8 +152,11 @@ extension AppModel {
         guard case .wait(let reason, let needed, let available) = verdict else { return nil }
         // Motor "yer yok" dedi (madde 137): birimin o anki boş alanı saklanır, bekleme ancak boş alan artınca sürer.
         let atFailure = problem == .noSpace && reason == .notEnoughSpace ? available : nil
-        return DiskWait(reason: reason, volume: state.volume, needed: needed, available: available, since: clock(),
-                        freeAtFailure: atFailure)
+        var wait = DiskWait(reason: reason, volume: state.volume, needed: needed, available: available, since: clock(),
+                            freeAtFailure: atFailure)
+        // Madde 270: birim yeri bildirdiği hâlde yazılamadıysa satır beklenen artışı söyler.
+        wait.freeToResume = DiskWaitRules.freeToResume(wait: wait, needed: needed, state: state)
+        return wait
     }
 
     /// Yer beklemesinden az önce süren aktarım yine "yer yok" ile mi durdu (madde 137): öyleyse beklemez, açıklayıcı notla
@@ -228,6 +231,7 @@ extension AppModel {
                     updated.reason = reason
                     updated.needed = needed
                     if reason == .notEnoughSpace { updated.available = available }
+                    updated.freeToResume = state.flatMap { DiskWaitRules.freeToResume(wait: updated, needed: needed, state: $0) }
                     if updated != wait {
                         records[id]?.diskWait = updated
                         recordsDirty = true

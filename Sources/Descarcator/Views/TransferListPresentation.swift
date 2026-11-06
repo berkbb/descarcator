@@ -133,7 +133,7 @@ struct TransferCompactRow: View {
             return [OpenSafety.visibleName(transfer.name), reason].joined(separator: "\n")
         }
         if transfer.status == .waitingForDisk, let wait = transfer.diskWait {
-            return [OpenSafety.visibleName(transfer.name), settings.diskWait(wait), settings.t(.diskWaitHelp)].joined(separator: "\n")
+            return [OpenSafety.visibleName(transfer.name), settings.diskWait(wait), settings.diskWaitHelp(wait)].joined(separator: "\n")
         }
         return OpenSafety.visibleName(transfer.name)
     }

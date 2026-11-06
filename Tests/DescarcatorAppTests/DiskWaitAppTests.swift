@@ -452,6 +452,15 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
         #expect(waits() == 1 && resumes() == 0, "60 sn'de \(waits()) bekleme, \(resumes()) sürme")
         let wait = try #require(model.records[quota.id]?.diskWait)
         #expect(wait.reason == .notEnoughSpace && wait.freeAtFailure == 50_000_000_000)
+        // Madde 270: satır, ipucu ve Ayrıntılar beklenen artışı ve diskin yazmayı reddettiğini söyler ("gereken 2 GB, boş 50 GB"
+        // değil).
+        let settings = setup.settings
+        #expect(wait.freeToResume == 52_000_000_000 && wait.growthStillNeeded == 2_000_000_000)
+        #expect(settings.diskWait(wait) == settings.t(.diskWaitSpaceGrowth, settings.bytes(2_000_000_000), settings.bytes(50_000_000_000)))
+        #expect(settings.diskWaitHelp(wait) == settings.t(.diskWaitSpaceRefusedHelp, settings.bytes(50_000_000_000), settings.bytes(52_000_000_000)))
+        setup.probe.setFree(Self.disk, 51_000_000_000)
+        await refresh([failing], seconds: 1)
+        #expect(model.records[quota.id]?.diskWait?.growthStillNeeded == 1_000_000_000, "the row follows the free space")
 
         // Boş alan kalan boyut kadar arttı: bir kez sürer; motor hemen yine "yer yok" der: notla hata, döngü yok.
         setup.probe.setFree(Self.disk, 52_100_000_000)
@@ -475,6 +484,9 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
         setup.probe.setFree(Self.disk, 300_000)
         await refresh([failing, live(full, .failed, problem: .noSpace)], seconds: 30)
         #expect(model.records[full.id]?.status == .waitingForDisk && model.records[full.id]?.diskWait?.freeAtFailure == 300_000)
+        let fullWait = try #require(model.records[full.id]?.diskWait)
+        #expect(fullWait.freeToResume == nil && settings.diskWait(fullWait) == settings.t(.diskWaitSpace, settings.bytes(600_000_000), settings.bytes(300_000)))
+        #expect(settings.diskWaitHelp(fullWait) == settings.t(.diskWaitHelp), "a really full disk keeps the usual text")
         #expect(waits() == 2 && resumes() == 1)
         setup.probe.setFree(Self.disk, 5_000_000_000)
         await refresh([failing, live(full, .failed, problem: .noSpace)], seconds: 1)

@@ -395,9 +395,13 @@ public struct DiskWait: Codable, Equatable, Sendable {
     /// gelmediyse nil). Bekleme ancak boş alan bundan anlamlı ölçüde artınca sürer (`DiskWaitRules.resumeVerdict`): kota,
     /// silinebilir APFS alanı ya da kendi sınırı olan bir ağ birimi yer bildirip yazdırmayınca döngü olmaz.
     public var freeAtFailure: Int64?
+    /// Birim yer bildirdiği hâlde bekleyen aktarımın (madde 270) sürmesi için boş alanın ulaşması gereken değer
+    /// (`DiskWaitRules.freeToResume`); boş alan zaten yetmiyorsa ya da bekleme motorun hatasından gelmediyse nil. Yalnızca
+    /// gösterilir: satır "… daha gerekiyor" der, ipucu diskin yazmayı reddettiğini söyler.
+    public var freeToResume: Int64?
 
     public init(reason: Reason, volume: DiskVolume, needed: Int64? = nil, available: Int64? = nil, since: Date = Date(),
-                notified: Bool = false, freeAtFailure: Int64? = nil) {
+                notified: Bool = false, freeAtFailure: Int64? = nil, freeToResume: Int64? = nil) {
         self.reason = reason
         self.volume = volume
         self.needed = needed
@@ -405,9 +409,16 @@ public struct DiskWait: Codable, Equatable, Sendable {
         self.since = since
         self.notified = notified
         self.freeAtFailure = freeAtFailure
+        self.freeToResume = freeToResume
     }
 
-    private enum CodingKeys: String, CodingKey { case reason, volume, needed, available, since, notified, freeAtFailure }
+    /// Satırın "… daha gerekiyor" değeri (madde 270): yalnızca birim yer bildirdiği hâlde beklerken.
+    public var growthStillNeeded: Int64? {
+        guard reason == .notEnoughSpace, freeAtFailure != nil, let target = freeToResume, let available, target > available else { return nil }
+        return target - available
+    }
+
+    private enum CodingKeys: String, CodingKey { case reason, volume, needed, available, since, notified, freeAtFailure, freeToResume }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -418,6 +429,7 @@ public struct DiskWait: Codable, Equatable, Sendable {
         since = (try? container.decodeIfPresent(Date.self, forKey: .since)) ?? Date(timeIntervalSince1970: 0)
         notified = (try? container.decodeIfPresent(Bool.self, forKey: .notified)) ?? false
         freeAtFailure = (try? container.decodeIfPresent(Int64.self, forKey: .freeAtFailure)).flatMap { $0.map { max(0, $0) } }
+        freeToResume = (try? container.decodeIfPresent(Int64.self, forKey: .freeToResume)).flatMap { $0.map { max(0, $0) } }
     }
 }
 
@@ -533,6 +545,16 @@ public enum DiskWaitRules {
     /// (payın yarısı; birkaç MB'lık oynamalar sürdürmez).
     public static func growthNeeded(needed: Int64?, state: VolumeState) -> Int64 {
         max(needed ?? 0, state.floor)
+    }
+
+    /// Motorun "yer yok" hatasından gelen bekleme yalnızca bu artışı bekliyorsa (madde 270: birim kalan boyutu ve payı
+    /// bildiriyor, ama hatadan bu yana yeterince artmadı) sürmesi için boş alanın ulaşması gereken değer; yer zaten
+    /// yetmiyorsa (gerçekten dolu disk: satır her zamanki "gereken, boş" metnini gösterir) ya da artış sağlandıysa nil.
+    public static func freeToResume(wait: DiskWait, needed: Int64?, state: VolumeState) -> Int64? {
+        guard wait.reason == .notEnoughSpace, let atFailure = wait.freeAtFailure, let available = state.capacity?.available else { return nil }
+        let hasRoom = needed.map { DiskSpace.hasRoom(needed: $0, available: available, reserve: state.reserve) } ?? (available >= state.reserve)
+        let target = atFailure.saturatingAdding(growthNeeded(needed: needed, state: state))
+        return hasRoom && available < target ? target : nil
     }
 
     /// Yer beklemesinden süren aktarımda motor bu süre içinde yine "yer yok" derse (madde 137) bu gerçek bir hatadır.

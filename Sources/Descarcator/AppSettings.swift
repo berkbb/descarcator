@@ -845,9 +845,18 @@ final class AppSettings {
         case .diskMissing: return t(.diskWaitMissing, name)
         case .notEnoughSpace:
             let free = bytes(wait.available ?? 0)
+            // Madde 270: birim yer bildirdiği hâlde yazmadı; satır beklenen artışı söyler.
+            if let more = wait.growthStillNeeded { return t(.diskWaitSpaceGrowth, bytes(more), free) }
             guard let needed = wait.needed else { return t(.diskWaitSpaceUnknown, name, free) }
             return t(.diskWaitSpace, bytes(needed), free)
         }
+    }
+
+    /// Bekleyen satırın ipucunun ve Ayrıntılar'ın açıklaması: birim yer bildirdiği hâlde yazmadıysa (madde 270) hatadaki
+    /// boş alan ve sürmesi için gereken boş alan, yoksa "disk gelince ya da yer açılınca sürer".
+    func diskWaitHelp(_ wait: DiskWait) -> String {
+        guard wait.growthStillNeeded != nil, let atFailure = wait.freeAtFailure, let target = wait.freeToResume else { return t(.diskWaitHelp) }
+        return t(.diskWaitSpaceRefusedHelp, bytes(atFailure), bytes(target))
     }
 
     func note(_ note: TransferNote) -> String {

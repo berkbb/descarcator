@@ -435,7 +435,7 @@ struct TransferRow: View {
                         .foregroundStyle(.orange)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .help(settings.diskWait(wait) + "\n" + settings.t(.diskWaitHelp))
+                        .help(settings.diskWait(wait) + "\n" + settings.diskWaitHelp(wait))
                         .accessibilityIdentifier("descarcator.transfer.diskWait")
                 }
                 // macOS klasöre yazdırmadı (madde 447): Gizlilik ayarlarına bağlantı; Yeniden Dene satırın düğmesidir.
