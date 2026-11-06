@@ -9,7 +9,8 @@ import Synchronization
 /// önce), bütün yedeklerde ada göre arama, bir dosyanın sürümleri ve iki yedeğin karşılaştırması. Yedekler yalnızca okunur;
 /// dosyaların içeriği okunmaz (boyut ve değiştirilme tarihi `lstat`'tan). Klasörler `readdir` ile yürünür
 /// (`DirectoryEntries`: FileManager `._*` dosyalarını gizler), bağlantılar izlenmez ve sayılmaz, okunan öğe sayısı
-/// sınırlıdır. Bu Mac'teki yedekler yalnızca; sunucudakiler (`.descarcator-sync-backups`) sonraki bir adımdır.
+/// sınırlıdır. Sunucudaki yedekler (`.descarcator-sync-backups`, madde 501) `ServerBackups` ile tek bir rclone listesinden
+/// okunur.
 public enum SyncBackupBrowser {
     /// Bir yedekten okunan en çok dosya (aramada ve karşılaştırmada her yedek için).
     public static let itemLimit = 20_000
@@ -23,12 +24,16 @@ public enum SyncBackupBrowser {
         public var name: String
         public var date: Date
         public var url: URL
+        /// Madde 501: sunucudaki yedeğin bağlantıdaki yolu; nil: bu Mac'teki yedek. Sunucudaki yedeğin `url`'i bir dosya
+        /// adresi değildir ve hiçbir zaman okunmaz.
+        public var remotePath: String?
         public var id: String { name }
 
-        public init(name: String, date: Date, url: URL) {
+        public init(name: String, date: Date, url: URL, remotePath: String? = nil) {
             self.name = name
             self.date = date
             self.url = url
+            self.remotePath = remotePath
         }
     }
 
@@ -41,6 +46,8 @@ public enum SyncBackupBrowser {
         public var id: String { backup.name + "/" + relativePath }
         public var name: String { (relativePath as NSString).lastPathComponent }
         public var url: URL { backup.url.appendingPathComponent(relativePath, isDirectory: false) }
+        /// Sunucudaki sürümün bağlantıdaki yolu (madde 501); bu Mac'teki sürümde nil.
+        public var remotePath: String? { backup.remotePath.map { RemotePath.join($0, relativePath) } }
     }
 
     /// Bir yedeğin dosyaları, yola göre sıralı. - `isTruncated`: sınıra ulaşıldı, daha fazla dosya olabilir.
@@ -206,6 +213,138 @@ public enum SyncBackupBrowser {
     private static func isDirectory(_ path: String) -> Bool {
         var info = stat()
         return lstat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
+    }
+}
+
+// MARK: - Sunucudaki yedekler (madde 501)
+
+extension SyncBackupBrowser {
+    /// Sunucudaki yedek klasörünün (`<uzak klasör>/.descarcator-sync-backups`) tek bir özyinelemeli listesinden (rclone
+    /// `operations/list` `recurse`) okunan tarihli yedekler. Yalnızca okunur: sunucuda hiçbir şey değiştirilmez ya da
+    /// silinmez. Göz atma, arama, sürümler ve karşılaştırma bu Mac'tekilerle aynı kuralları izler (boyut ve tarih; içerik
+    /// okunmaz). Yalnızca uygulamanın tam tarih biçimli klasörleri ve kökün içinde kalan yollar sayılır.
+    public struct ServerBackups: Equatable, Sendable {
+        struct File: Equatable, Sendable {
+            var size: Int64
+            var modified: Date?
+        }
+
+        /// Okunan en çok dosya (bütün yedeklerde).
+        public static let fileLimit = 100_000
+
+        /// En yeni önce.
+        public private(set) var backups: [Backup]
+        /// Dosya sınırına ulaşıldı: daha fazla dosya olabilir.
+        public private(set) var isTruncated: Bool
+        private var byBackup: [String: [String: File]]
+
+        /// - Parameters:
+        ///   - entries: `folder`'ın özyinelemeli listesi (yollar bağlantının köküne göre).
+        ///   - folder: Yedek klasörünün bağlantıdaki yolu.
+        public init(entries: [RemoteEntry], folder: String, timeZone: TimeZone = .current) {
+            let folder = RemotePath.normalized(folder)
+            var dates: [String: Date] = [:]
+            var files: [String: [String: File]] = [:]
+            var count = 0
+            var truncated = false
+            for entry in entries {
+                let path = RemotePath.normalized(entry.path)
+                guard !folder.isEmpty, path.hasPrefix(folder + "/") else { continue }
+                let relative = String(path.dropFirst(folder.count + 1))
+                guard let slash = relative.firstIndex(of: "/") else {
+                    // Yedeğin kendisi: yalnızca tarih biçimli bir klasör.
+                    if entry.isDirectory, let date = Retention.date(of: relative, format: .syncBackup, timeZone: timeZone) {
+                        dates[relative] = date
+                    }
+                    continue
+                }
+                let name = String(relative[..<slash])
+                let inner = String(relative[relative.index(after: slash)...])
+                guard !entry.isDirectory, let date = Retention.date(of: name, format: .syncBackup, timeZone: timeZone),
+                      SyncBackupBrowser.isSafeRelativePath(inner) else { continue }
+                guard count < Self.fileLimit else {
+                    truncated = true
+                    continue
+                }
+                count += 1
+                dates[name] = date
+                files[name, default: [:]][inner] = File(size: entry.size ?? 0, modified: entry.modified)
+            }
+            let placeholder = URL(string: "descarcator-server-backup:/")!
+            let sorted = dates.map { Backup(name: $0.key, date: $0.value, url: placeholder.appendingPathComponent($0.key),
+                                            remotePath: RemotePath.join(folder, $0.key)) }
+                .sorted { $0.date != $1.date ? $0.date > $1.date : $0.name > $1.name }
+            self.backups = Array(sorted.prefix(SyncBackupBrowser.backupLimit))
+            self.byBackup = files
+            self.isTruncated = truncated
+        }
+
+        /// Yedeğin dosyaları, yola göre sıralı; en çok `limit`.
+        public func files(in backup: Backup, limit: Int = SyncBackupBrowser.resultLimit) -> Listing {
+            let all = (byBackup[backup.name] ?? [:]).keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            return Listing(files: all.prefix(limit).compactMap { version(backup, $0) }, isTruncated: all.count > limit || isTruncated)
+        }
+
+        /// Adında `query` geçen dosyalar (`SyncBackupBrowser.search` gibi: harf, aksan ve Türkçe I/ı farkı gözetilmez).
+        public func search(_ query: String, limit: Int = SyncBackupBrowser.resultLimit) -> Results {
+            let needle = SyncBackupBrowser.fold(query.trimmingCharacters(in: .whitespacesAndNewlines))
+            guard !needle.isEmpty else { return Results(hits: [], isTruncated: false) }
+            var hits: [String: Hit] = [:]
+            var truncated = isTruncated
+            for backup in backups {
+                for path in (byBackup[backup.name] ?? [:]).keys
+                where SyncBackupBrowser.fold((path as NSString).lastPathComponent).contains(needle) {
+                    guard let found = version(backup, path) else { continue }
+                    if hits[path] != nil {
+                        hits[path]?.versions.append(found)
+                    } else if hits.count < limit {
+                        hits[path] = Hit(relativePath: path, versions: [found])
+                    } else {
+                        truncated = true
+                    }
+                }
+            }
+            let sorted = hits.values.sorted { $0.relativePath.localizedStandardCompare($1.relativePath) == .orderedAscending }
+            return Results(hits: sorted, isTruncated: truncated)
+        }
+
+        /// Dosyanın bütün yedeklerdeki sürümleri, en yeni önce.
+        public func versions(of relativePath: String) -> [Version] {
+            guard SyncBackupBrowser.isSafeRelativePath(relativePath) else { return [] }
+            return backups.compactMap { version($0, relativePath) }
+        }
+
+        /// `older` ile `newer` arasında eklenen, değişen ve kaldırılan dosyalar (boyut ve tarih).
+        public func compare(_ older: Backup, _ newer: Backup, limit: Int = SyncBackupBrowser.resultLimit) -> Difference {
+            var before = byBackup[older.name] ?? [:]
+            var added: [Change] = []
+            var changed: [Change] = []
+            for (path, file) in byBackup[newer.name] ?? [:] {
+                guard let old = before.removeValue(forKey: path) else {
+                    added.append(Change(relativePath: path, size: file.size, modified: file.modified))
+                    continue
+                }
+                if old != file { changed.append(Change(relativePath: path, size: file.size, modified: file.modified)) }
+            }
+            let removed = before.map { Change(relativePath: $0.key, size: $0.value.size, modified: $0.value.modified) }
+            func ordered(_ list: [Change]) -> [Change] {
+                Array(list.sorted { $0.relativePath.localizedStandardCompare($1.relativePath) == .orderedAscending }.prefix(limit))
+            }
+            var difference = Difference()
+            difference.addedCount = added.count
+            difference.changedCount = changed.count
+            difference.removedCount = removed.count
+            difference.added = ordered(added)
+            difference.changed = ordered(changed)
+            difference.removed = ordered(removed)
+            difference.isTruncated = isTruncated
+            return difference
+        }
+
+        private func version(_ backup: Backup, _ path: String) -> Version? {
+            guard let file = byBackup[backup.name]?[path] else { return nil }
+            return Version(backup: backup, relativePath: path, size: file.size, modified: file.modified)
+        }
     }
 }
 

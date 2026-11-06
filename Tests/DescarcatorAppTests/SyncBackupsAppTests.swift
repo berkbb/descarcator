@@ -146,4 +146,54 @@ struct SyncBackupsAppTests {
         #expect(await Self.waitUntil { Self.text(elsewhere.appendingPathComponent("rapor.txt")) == "v1" })
         #expect(modified(elsewhere.appendingPathComponent("rapor.txt")) == old)
     }
+
+    /// Madde 501: sunucudaki `.descarcator-sync-backups` (gerçek rclone, `alias` bağlantısı) Mac'te yedek olmayan bir
+    /// yükleme çiftinde Sunucu kaynağıyla açılır ve yalnızca okunur. Dolu bir yere geri yükleme aynı adlı öğeler sorusunu
+    /// sorar; ikisini de tut sürümü var olan indirme yoluyla "ad 2" olarak indirir, eşitlenen klasörde bugünün tarihini
+    /// alır. Sunucudaki yedek değişmez, yerel dosyanın üzerine yazılmaz.
+    @Test func serverBackupsAreListedReadOnlyAndRestoredThroughTheSameNameFlow() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let stamp = FolderSync.stamp(Date(timeIntervalSinceNow: -86_400))
+        let backupPath = "site/" + FolderSync.backupFolderName + "/" + stamp + "/docs/rapor.txt"
+        let server = try await AppModelTests.localServer(fixture, files: [backupPath: "v1", "site/docs/rapor.txt": "sunucu"], name: "z231")
+        let local = fixture.root.appendingPathComponent("yerel", isDirectory: true)
+        let current = local.appendingPathComponent("docs/rapor.txt")
+        try FileManager.default.createDirectory(at: current.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("şimdiki".utf8).write(to: current)
+        let pair = SyncPair(localPath: local.path, remote: "z231", remotePath: "site", mode: .upload)
+        model.syncPairs = [pair]
+
+        model.beginBrowseSyncBackups(pair.id)
+        #expect(model.syncBackupsRequest?.source == .server, "Mac'te yedek yok: sunucudakiler açılır")
+        let backups = try await model.serverSyncBackups(pair.id)
+        #expect(backups.backups.map(\.name) == [stamp])
+        let version = try #require(backups.versions(of: "docs/rapor.txt").first)
+        #expect(version.remotePath == "site/" + FolderSync.backupFolderName + "/" + stamp + "/docs/rapor.txt" && version.size == 2)
+
+        let started = Date()
+        model.requestRestoreSyncBackup(version)
+        let question = try #require(model.syncBackupsRequest?.sameName)
+        #expect(question.direction == .restore && question.conflicts == ["rapor.txt"] && question.restore?.server != nil)
+        model.resolveSameName(question, choice: .keepBoth)
+        let second = local.appendingPathComponent("docs/rapor 2.txt")
+        #expect(await DescarcatorAppTests.waitUntil(model, timeout: 60) { Self.text(second) == "v1" && model.restoredIntoSyncFolder.isEmpty })
+        // İşaret karantina görevinde yazılır: görev bitene dek beklenir.
+        #expect(await DescarcatorAppTests.waitUntil(model, timeout: 30) { model.quarantineTasks.isEmpty })
+        let modified = (try? FileManager.default.attributesOfItem(atPath: second.path))?[.modificationDate] as? Date
+        #expect(try #require(modified) > started.addingTimeInterval(-1), "eşitlenen klasörde geri yükleme anının tarihi")
+        #expect(Self.text(current) == "şimdiki")
+        #expect(Self.text(server.appendingPathComponent(backupPath)) == "v1", "sunucudaki yedek değişmez")
+        #expect(Self.text(server.appendingPathComponent("site/docs/rapor.txt")) == "sunucu")
+
+        // Klasörün dışını gösteren bir sürüm geri yüklenmez.
+        var outside = version
+        outside.backup.remotePath = "site/docs"
+        model.requestRestoreSyncBackup(outside)
+        #expect(model.alert?.message == fixture.settings.t(.syncBackupsSourceMissing))
+        model.alert = nil
+        model.closeSyncBackups()
+    }
 }

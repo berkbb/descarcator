@@ -497,7 +497,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case syncBackupsTruncated, syncBackupsShowVersions, syncBackupsBack, syncBackupsVersionsTitle, syncBackupsRestore
     case syncBackupsRestoreTo, syncBackupsOlder, syncBackupsNewer, syncBackupsAdded, syncBackupsChanged
     case syncBackupsRemoved, syncBackupsSame, syncBackupsNeedsTwo, syncBackupsSameNameSubtitle
-    case syncBackupsSourceMissing, syncBackupsFolderMissing
+    case syncBackupsSourceMissing, syncBackupsFolderMissing, syncBackupsSourceMac, syncBackupsSourceServer
+    case syncBackupsServerNote, syncBackupsServerFailed
     // Kuyruğu beklet, sonra duraklat, aktarım başına hız sınırı (madde 105, 106, 112)
     case menuHoldQueue, queueHeldNotice, queueReleaseButton, noteHeldInQueue, menuPauseLater, menuCancelScheduledPause
     case pauseLaterTitle, pauseLaterAll, pauseLaterSelected, pauseLaterAtTime, pauseLaterAfter, pauseLaterMinutes

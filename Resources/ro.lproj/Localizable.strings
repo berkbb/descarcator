@@ -1726,6 +1726,10 @@
 "syncBackupsSameNameSubtitle" = "Elemente cu același nume în dosarul de destinație: %ld";
 "syncBackupsSourceMissing" = "Fișierul din copia de rezervă nu a fost găsit: a fost mutat sau pus în Coș.";
 "syncBackupsFolderMissing" = "Dosarul sincronizat nu a fost găsit: discul nu este conectat sau dosarul a fost mutat. Alegeți alt dosar cu Restaurează în….";
+"syncBackupsSourceMac" = "Pe acest Mac";
+"syncBackupsSourceServer" = "Pe server";
+"syncBackupsServerNote" = "Dosarul „.descarcator-sync-backups” de pe server este doar citit: nimic de pe server nu este modificat sau șters. Restaurarea descarcă versiunea pe acest Mac și întreabă ce să facă dacă există un element cu același nume.";
+"syncBackupsServerFailed" = "Copiile de rezervă de pe server nu au putut fi citite";
 "menuHoldQueue" = "Pune coada în așteptare";
 "queueHeldNotice" = "Coada este în așteptare: transferurile din coadă nu pornesc.";
 "queueReleaseButton" = "Pornește coada";

@@ -13,8 +13,17 @@ struct SyncBackupsRequest: Identifiable {
         var id: String { rawValue }
     }
 
+    /// Madde 501: bu Mac'teki yedekler ya da sunucudaki `.descarcator-sync-backups` (yalnızca okunur).
+    enum Source: String, CaseIterable, Identifiable {
+        case mac
+        case server
+
+        var id: String { rawValue }
+    }
+
     let id = UUID()
     let pairID: UUID
+    var source: Source = .mac
     var mode: Mode = .browse
     /// Gösterilen yedek (`SyncBackupBrowser.Backup.name`); nil: en yenisi.
     var selectedBackup: String?
@@ -39,6 +48,9 @@ struct SyncBackupsPreview {
     var results: SyncBackupBrowser.Results?
     var versions: [SyncBackupBrowser.Version]?
     var difference: SyncBackupBrowser.Difference?
+    /// Sunucudaki yedekler (madde 501): okunan liste ya da okunamadığında hata metni.
+    var server: SyncBackupBrowser.ServerBackups?
+    var serverFailure: String?
 }
 
 /// Bir yedek sürümünün geri yüklenmesi: kaynak dosya (yedekte), hedef klasör ve ad.
@@ -49,6 +61,16 @@ struct BackupRestore: Equatable {
     /// Hedef çiftin eşitlenen klasöründe (madde 494): geri yüklenen dosya geri yükleme anının tarihini alır, sonraki
     /// çalışma onu yeniden değiştirmez ve gönderir (`SyncBackupRestore.markRestored`).
     var inSyncFolder = false
+    /// Madde 501: sunucudaki yedekten geri yükleme: sürüm var olan indirme yoluyla (karantina dahil) bu Mac'e indirilir;
+    /// `source` kullanılmaz. Sunucuda hiçbir şey değiştirilmez.
+    var server: ServerSource?
+
+    struct ServerSource: Equatable {
+        let remote: RemoteConnection
+        let path: String
+        let size: Int64
+        let modified: Date?
+    }
 }
 
 /// Madde 104: bir çiftin Mac'teki tarihli yedeklerine göz atma, arama, bir dosyanın sürümleri, geri yükleme ve iki yedeğin
@@ -57,12 +79,14 @@ struct BackupRestore: Equatable {
 /// Kopyalama hiçbir zaman üzerine yazmaz (`copyItem` var olan ada yazmaz) ve hiçbir şey kalıcı olarak silinmez.
 extension AppModel {
     func beginBrowseSyncBackups(_ id: UUID) {
-        guard syncPair(id) != nil else { return }
-        guard FileManager.default.fileExists(atPath: syncBackups(id).path) else {
+        guard let pair = syncPair(id) else { return }
+        let onMac = FileManager.default.fileExists(atPath: syncBackups(id).path)
+        // Madde 501: sunucuya yedek yazan çiftte (Mac'ten sunucuya, iki yönlü) Mac'te yedek yoksa sunucudakiler açılır.
+        guard onMac || pair.mode != .download else {
             showToast(settings.t(.syncNoBackups), systemImage: "clock.arrow.circlepath")
             return
         }
-        syncBackupsRequest = SyncBackupsRequest(pairID: id)
+        syncBackupsRequest = SyncBackupsRequest(pairID: id, source: onMac ? .mac : .server)
     }
 
     func closeSyncBackups() {
@@ -96,20 +120,48 @@ extension AppModel {
         await CancelFlag.run { isCancelled in SyncBackupBrowser.compare(older, newer, isCancelled: isCancelled) }
     }
 
+    /// Madde 501: çiftin sunucudaki yedek klasörü (`<uzak klasör>/.descarcator-sync-backups`) tek bir özyinelemeli
+    /// listeyle (tarayıcının rclone listesi) okunur; yalnızca okunur. Klasör yoksa liste boştur.
+    func serverSyncBackups(_ pairID: UUID) async throws -> SyncBackupBrowser.ServerBackups {
+        guard let pair = syncPair(pairID) else { return SyncBackupBrowser.ServerBackups(entries: [], folder: "") }
+        guard let client = await rclone.client else { throw RPCError.engine(settings.t(.engineStopped, "rclone")) }
+        let remote = remotes.first { $0.name == pair.remote } ?? RemoteConnection(name: pair.remote, type: "")
+        let folder = RemotePath.join(pair.remotePath, FolderSync.backupFolderName)
+        guard try await client.stat(remote, path: folder)?.isDirectory == true else {
+            return SyncBackupBrowser.ServerBackups(entries: [], folder: folder)
+        }
+        let entries = try await client.listRecursively(remote, path: folder)
+        return await CancelFlag.run { _ in SyncBackupBrowser.ServerBackups(entries: entries, folder: folder) }
+    }
+
     // MARK: Geri yükleme
 
     /// Sürümü özgün yerine (`folder` nil: eşitlenen klasörde aynı yola) ya da seçilen klasöre geri yükler. Ad
     /// kullanılıyorsa aynı adlı öğeler sorusu bu sayfanın üstünde açılır; değilse hemen kopyalanır.
     func requestRestoreSyncBackup(_ version: SyncBackupBrowser.Version, to folder: URL? = nil) {
         guard let request = syncBackupsRequest, let pair = syncPair(request.pairID) else { return }
-        // Yalnızca bu çiftin yedeklerindeki sıradan bir dosya (bağlantı ya da klasör değil).
-        let backups = MountPaths.canonicalRoot(syncBackups(pair.id))
-        var info = stat()
-        guard SyncBackupBrowser.isSafeRelativePath(version.relativePath),
-              MountPaths.canonicalRoot(version.backup.url.deletingLastPathComponent()) == backups,
-              lstat(version.url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
-            alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.syncBackupsSourceMissing))
-            return
+        let server: BackupRestore.ServerSource?
+        if let remotePath = version.remotePath {
+            // Madde 501: yalnızca bu çiftin sunucudaki yedek klasöründeki bir dosya.
+            let root = RemotePath.join(pair.remotePath, FolderSync.backupFolderName)
+            guard SyncBackupBrowser.isSafeRelativePath(version.relativePath), RemotePath.normalized(remotePath).hasPrefix(root + "/") else {
+                alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.syncBackupsSourceMissing))
+                return
+            }
+            let remote = remotes.first { $0.name == pair.remote } ?? RemoteConnection(name: pair.remote, type: "")
+            server = BackupRestore.ServerSource(remote: remote, path: RemotePath.normalized(remotePath), size: version.size,
+                                                modified: version.modified)
+        } else {
+            // Yalnızca bu çiftin yedeklerindeki sıradan bir dosya (bağlantı ya da klasör değil).
+            let backups = MountPaths.canonicalRoot(syncBackups(pair.id))
+            var info = stat()
+            guard SyncBackupBrowser.isSafeRelativePath(version.relativePath),
+                  MountPaths.canonicalRoot(version.backup.url.deletingLastPathComponent()) == backups,
+                  lstat(version.url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+                alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.syncBackupsSourceMissing))
+                return
+            }
+            server = nil
         }
         let target: URL
         if let folder {
@@ -130,14 +182,16 @@ extension AppModel {
         }
         let root = MountPaths.canonicalRoot(pair.localURL)
         let resolvedTarget = MountPaths.canonicalRoot(target)
-        let restore = BackupRestore(source: version.url, folder: target, name: version.name,
-                                    inSyncFolder: resolvedTarget == root || resolvedTarget.hasPrefix(root + "/"))
-        guard Self.localItemExists(target.appendingPathComponent(version.name)) else {
+        // Sunucudaki ad indirmelerdeki gibi bu klasörde yazılabilen ada çevrilir ("/", ":"; FAT ve exFAT'te daha fazlası).
+        let name = server == nil ? version.name : localDownloadName(version.name, in: target)
+        let restore = BackupRestore(source: version.url, folder: target, name: name,
+                                    inSyncFolder: resolvedTarget == root || resolvedTarget.hasPrefix(root + "/"), server: server)
+        guard Self.localItemExists(target.appendingPathComponent(name)) else {
             Task { await restoreSyncBackup(restore, choice: .keepBoth) }
             return
         }
         syncBackupsRequest?.sameName = SameNameRequest(
-            direction: .restore, remote: RemoteConnection(name: pair.remote, type: ""), conflicts: [version.name],
+            direction: .restore, remote: RemoteConnection(name: pair.remote, type: ""), conflicts: [name],
             foldersConflict: false, restore: restore)
     }
 
@@ -164,6 +218,10 @@ extension AppModel {
         case .keepBoth, .resume:
             target = UniqueName.available(for: restore.name, in: restore.folder)
         }
+        if let server = restore.server {
+            queueServerBackupRestore(server, to: target, marks: restore.inSyncFolder, putBack: replaced)
+            return
+        }
         let source = restore.source
         let marks = restore.inSyncFolder
         let failure = await CancelFlag.run { _ -> String? in
@@ -185,6 +243,25 @@ extension AppModel {
         let shown = syncDisplayPath(target.lastPathComponent, pairID: marks ? syncBackupsRequest?.pairID : nil)
         showToast(settings.t(.versionsRestored, OpenSafety.visibleName(shown)), systemImage: "clock.arrow.circlepath",
                   reveal: target, putBack: replaced)
+    }
+
+    /// Madde 501: sunucudaki sürüm var olan indirme yoluyla tam bu yola indirilir (yol boş ya da yerine koymada var olan
+    /// öğe Çöp Sepeti'ne taşındı); indirme karantinaya alınır, sunucuda hiçbir şey değiştirilmez. Eşitlenen klasöre geri
+    /// yüklenen dosya bitince geri yükleme anının tarihini alır (madde 494, `complete`).
+    private func queueServerBackupRestore(_ server: BackupRestore.ServerSource, to target: URL, marks: Bool, putBack: [TrashedItem]) {
+        let directory = target.deletingLastPathComponent()
+        if !isOnMissingDisk(directory) { try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
+        let entry = RemoteEntry(path: server.path, name: target.lastPathComponent, size: server.size, modified: server.modified,
+                                isDirectory: false)
+        let id = TransferID(engine: .rclone, native: UUID().uuidString)
+        insertRecord(TransferRecord(
+            id: id, name: target.lastPathComponent, status: .queued, direction: .download, source: server.remote.fs + server.path,
+            directory: directory.path, localPath: target.path, totalBytes: server.size, sawIncomplete: true,
+            rclone: RcloneSpec.into(target, entry: entry, from: server.remote)))
+        if marks { restoredIntoSyncFolder.insert(id) }
+        appLog.info(.transfer, "Sync backups: a server version is being downloaded to restore it")
+        showToast(settings.t(.toastAdded, 1), systemImage: "arrow.down.circle.fill", putBack: putBack)
+        Task { await refresh() }
     }
 
     /// "Şuraya Geri Yükle…": klasör seçilir, sonra aynı akış.

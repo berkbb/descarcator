@@ -423,6 +423,9 @@ final class AppModel {
     var syncBackupsRequest: SyncBackupsRequest?
     /// Yedeklere Göz At sayfasının Hızlı Bakış'ta gösterdiği yedek dosyası (madde 104).
     var syncBackupPreviewURL: URL?
+    /// Madde 501: çiftin eşitlenen klasörüne geri yüklenen sunucu yedeği indirmeleri; bitince dosya geri yükleme anının
+    /// tarihini alır (madde 494). Yalnızca bellekte: uygulama arada kapanırsa dosya yedeğin tarihini korur.
+    @ObservationIgnored var restoredIntoSyncFolder: Set<TransferID> = []
     /// Süren karşılaştırma (sayfa kapanınca durdurulur).
     @ObservationIgnored var syncCompareTask: Task<Void, Never>?
     /// Çalışma başlamadan önce yerel klasörün dosyaları: bitince yeni ya da değişen dosyalar (sunucudan gelenler)
@@ -1689,8 +1692,11 @@ final class AppModel {
             let received = before.flatMap { $0.root.standardizedFileURL.path == path.standardizedFileURL.path ? $0 : nil }
             let previous = before == nil ? nil : quarantineTasks[id]
             let store = runBeforeStates
+            // Madde 501: eşitlenen klasöre geri yüklenen sunucu yedeği geri yükleme anının tarihini alır (madde 494).
+            let marksRestored = restoredIntoSyncFolder.remove(id) != nil
             quarantineTasks[id] = Task.detached(priority: .utility) { [weak self] in
                 await previous?.value
+                if marksRestored { SyncBackupRestore.markRestored(path) }
                 if let received {
                     let after = LocalFolderSnapshot.take(received.root)
                     for item in Self.receivedItems(before: received, after: after, sync: false) {

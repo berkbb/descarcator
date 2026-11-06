@@ -1726,6 +1726,10 @@
 "syncBackupsSameNameSubtitle" = "Hedef klasörde aynı adlı öğe: %ld";
 "syncBackupsSourceMissing" = "Yedekteki dosya bulunamadı: taşınmış ya da Çöp Sepeti'ne atılmış.";
 "syncBackupsFolderMissing" = "Eşitlenen klasör bulunamadı: diski takılı değil ya da klasör taşınmış. Şuraya Geri Yükle… ile başka bir klasör seçin.";
+"syncBackupsSourceMac" = "Bu Mac'te";
+"syncBackupsSourceServer" = "Sunucuda";
+"syncBackupsServerNote" = "Sunucudaki “.descarcator-sync-backups” klasörü yalnızca okunur: sunucuda hiçbir şey değiştirilmez ya da silinmez. Geri yükleme sürümü bu Mac'e indirir; aynı adlı bir öğe varsa ne yapılacağı sorulur.";
+"syncBackupsServerFailed" = "Sunucudaki yedekler okunamadı";
 "menuHoldQueue" = "Kuyruğu Beklet";
 "queueHeldNotice" = "Kuyruk bekletiliyor: sıradaki aktarımlar başlamaz.";
 "queueReleaseButton" = "Kuyruğu Başlat";

@@ -1726,6 +1726,10 @@
 "syncBackupsSameNameSubtitle" = "Items with the same name in the target folder: %ld";
 "syncBackupsSourceMissing" = "The file in the backup was not found: it was moved or put in the Trash.";
 "syncBackupsFolderMissing" = "The synced folder was not found: its disk is not connected or the folder was moved. Choose another folder with Restore To….";
+"syncBackupsSourceMac" = "On This Mac";
+"syncBackupsSourceServer" = "On the Server";
+"syncBackupsServerNote" = "The server's “.descarcator-sync-backups” folder is only read: nothing on the server is changed or deleted. Restoring downloads the version to this Mac and asks what to do when an item with the same name exists.";
+"syncBackupsServerFailed" = "The server's backups could not be read";
 "menuHoldQueue" = "Hold Queue";
 "queueHeldNotice" = "The queue is on hold: queued transfers do not start.";
 "queueReleaseButton" = "Start Queue";

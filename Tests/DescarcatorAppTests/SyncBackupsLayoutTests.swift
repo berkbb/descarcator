@@ -39,6 +39,8 @@ extension WindowLayoutHarness {
         case search
         case versions
         case compare
+        /// Madde 501: sunucudaki yedekler (Bu Mac / Sunucu seçicisi).
+        case serverBrowse
     }
 
     /// Yedeklere Göz At sayfası açık ana pencere. - Returns: 0 başarı; 3 sayfa açılmadı; 4 sayfa ekrandan yüksek; 5 yedekler okunmadı; 6 sayfa
@@ -83,6 +85,16 @@ extension WindowLayoutHarness {
             case .compare:
                 request.mode = .compare
                 preview.difference = SyncBackupBrowser.compare(backups[1], backups[0])
+            case .serverBrowse:
+                // Sunucudaki yedekler: tarayıcının özyinelemeli listesinin biçimi (yollar bağlantının köküne göre).
+                let folder = RemotePath.join(pair.remotePath, FolderSync.backupFolderName)
+                let entries = backups.map { RemoteEntry(path: folder + "/" + $0.name, name: $0.name, size: nil, modified: nil, isDirectory: true) }
+                    + (0..<200).map { RemoteEntry(path: "\(folder)/\(backups[0].name)/\(name) \($0).jpg", name: "\(name) \($0).jpg",
+                                                  size: Int64($0), modified: Date(timeIntervalSince1970: 1_790_000_000), isDirectory: false) }
+                let server = SyncBackupBrowser.ServerBackups(entries: entries, folder: folder)
+                request.source = .server
+                preview.server = server
+                preview.listing = server.files(in: server.backups[0])
             }
             guard preview.listing?.files.count ?? preview.results?.hits.count ?? preview.versions?.count
                     ?? preview.difference?.addedCount ?? 0 > 0 else { return 5 }
@@ -104,7 +116,7 @@ extension WindowLayoutHarness {
             }
             // Okunan liste sayfanın içinde (tablolar `AccessibilityAudit.walk`'ta atlanır: liste kimliğiyle aranır).
             let identifier = switch state {
-            case .browse: "descarcator.syncBackups.files"
+            case .browse, .serverBrowse: "descarcator.syncBackups.files"
             case .search: "descarcator.syncBackups.results"
             case .versions: "descarcator.syncBackups.versions"
             case .compare: "descarcator.syncBackups.compare"

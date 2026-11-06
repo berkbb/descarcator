@@ -96,4 +96,40 @@ import Testing
         let limited = SyncBackupBrowser.compare(backups[1], backups[0], limit: 1)
         #expect(limited.changed.count == 1 && limited.changedCount == 2)
     }
+
+    /// Madde 501: sunucudaki yedekler tarayıcının tek bir özyinelemeli listesinden okunur; yalnızca yedek klasörünün
+    /// içindeki tam tarih biçimli klasörler sayılır, sürümlerin sunucudaki yolları klasörün içinde kalır.
+    @Test func serverBackupsComeFromOneListingAndStayInsideTheBackupFolder() {
+        let folder = "kova/site/" + FolderSync.backupFolderName
+        let early = Date(timeIntervalSince1970: 1_790_000_000)
+        func z231Entry(_ path: String, size: Int64? = nil, modified: Date? = nil, directory: Bool = false) -> RemoteEntry {
+            RemoteEntry(path: path, name: RemotePath.lastComponent(path), size: size, modified: modified, isDirectory: directory)
+        }
+        let entries = [
+            z231Entry(folder + "/2026-10-26 17.33.00.123", directory: true),
+            z231Entry(folder + "/2026-10-26 17.33.00.123/docs/Rapor.txt", size: 1, modified: early),
+            z231Entry(folder + "/2026-10-26 17.33.00.123/docs/eski.txt", size: 4, modified: early),
+            // Klasör satırı olmayan (kova türü) bir yedek de sayılır.
+            z231Entry(folder + "/2026-10-27 09.00.00.000/docs/Rapor.txt", size: 2, modified: early),
+            z231Entry(folder + "/2026-10-27 09.00.00.000/yeni.txt", size: 3, modified: early),
+            // Sayılmayanlar: biçime uymayan ad, kökte tarih adlı dosya, klasörün dışı.
+            z231Entry(folder + "/notlar/x.txt", size: 1),
+            z231Entry(folder + "/2026-10-28 09.00.00.000", size: 1),
+            z231Entry("kova/site/2026-10-29 09.00.00.000/x.txt", size: 1),
+        ]
+        let server = SyncBackupBrowser.ServerBackups(entries: entries, folder: folder, timeZone: utc)
+        #expect(server.backups.map(\.name) == ["2026-10-27 09.00.00.000", "2026-10-26 17.33.00.123"])
+        #expect(server.files(in: server.backups[1]).files.map(\.relativePath) == ["docs/eski.txt", "docs/Rapor.txt"])
+        let versions = server.versions(of: "docs/Rapor.txt")
+        #expect(versions.map(\.size) == [2, 1], "en yeni önce")
+        #expect(versions.map(\.remotePath) == [folder + "/2026-10-27 09.00.00.000/docs/Rapor.txt",
+                                               folder + "/2026-10-26 17.33.00.123/docs/Rapor.txt"])
+        #expect(!versions[0].url.isFileURL, "sunucudaki sürüm bir dosya adresi değildir")
+        #expect(server.versions(of: "../x.txt").isEmpty)
+        #expect(server.search("RAPOR").hits.map { $0.versions.count } == [2])
+        let difference = server.compare(server.backups[1], server.backups[0])
+        #expect(difference.added.map(\.relativePath) == ["yeni.txt"] && difference.changed.map(\.relativePath) == ["docs/Rapor.txt"])
+        #expect(difference.removed.map(\.relativePath) == ["docs/eski.txt"])
+        #expect(SyncBackupBrowser.ServerBackups(entries: entries, folder: "").backups.isEmpty)
+    }
 }

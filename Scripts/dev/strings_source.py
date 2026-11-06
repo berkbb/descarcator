@@ -1837,6 +1837,10 @@ GROUPS = [
 ("syncBackupsSameNameSubtitle", "Hedef klasörde aynı adlı öğe: %ld", "Items with the same name in the target folder: %ld", "Elemente cu același nume în dosarul de destinație: %ld"),
 ("syncBackupsSourceMissing", "Yedekteki dosya bulunamadı: taşınmış ya da Çöp Sepeti'ne atılmış.", "The file in the backup was not found: it was moved or put in the Trash.", "Fișierul din copia de rezervă nu a fost găsit: a fost mutat sau pus în Coș."),
 ("syncBackupsFolderMissing", "Eşitlenen klasör bulunamadı: diski takılı değil ya da klasör taşınmış. Şuraya Geri Yükle… ile başka bir klasör seçin.", "The synced folder was not found: its disk is not connected or the folder was moved. Choose another folder with Restore To….", "Dosarul sincronizat nu a fost găsit: discul nu este conectat sau dosarul a fost mutat. Alegeți alt dosar cu Restaurează în…."),
+("syncBackupsSourceMac", "Bu Mac'te", "On This Mac", "Pe acest Mac"),
+("syncBackupsSourceServer", "Sunucuda", "On the Server", "Pe server"),
+("syncBackupsServerNote", "Sunucudaki “.descarcator-sync-backups” klasörü yalnızca okunur: sunucuda hiçbir şey değiştirilmez ya da silinmez. Geri yükleme sürümü bu Mac'e indirir; aynı adlı bir öğe varsa ne yapılacağı sorulur.", "The server's “.descarcator-sync-backups” folder is only read: nothing on the server is changed or deleted. Restoring downloads the version to this Mac and asks what to do when an item with the same name exists.", "Dosarul „.descarcator-sync-backups” de pe server este doar citit: nimic de pe server nu este modificat sau șters. Restaurarea descarcă versiunea pe acest Mac și întreabă ce să facă dacă există un element cu același nume."),
+("syncBackupsServerFailed", "Sunucudaki yedekler okunamadı", "The server's backups could not be read", "Copiile de rezervă de pe server nu au putut fi citite"),
 ]),
 ("Kuyruğu beklet, sonra duraklat, aktarım başına hız sınırı (madde 105, 106, 112)", [
 ("menuHoldQueue", "Kuyruğu Beklet", "Hold Queue", "Pune coada în așteptare"),

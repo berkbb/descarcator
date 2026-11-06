@@ -5,6 +5,8 @@ import SwiftUI
 /// Yedeklere Göz At (madde 104; Copiator'ın anlık görüntü tarayıcısı örnek alındı): bir çiftin Mac'teki tarihli yedekleri
 /// en yeni önce, bütün yedeklerde ada göre arama, bir dosyanın sürümleri (özgün yerine ya da başka bir klasöre geri
 /// yükleme, Hızlı Bakış) ve iki yedeğin karşılaştırması (boyut ve tarihle). Klasörler arka planda okunur; listeler sınırlıdır.
+/// Madde 501: Bu Mac / Sunucu seçicisi sunucudaki `.descarcator-sync-backups` klasörünü yalnızca okuyarak aynı biçimde
+/// gösterir (tek bir rclone listesi); geri yükleme sürümü bu Mac'e indirir, Hızlı Bakış ve Finder'da göster sunulmaz.
 struct SyncBackupsSheet: View {
     let request: SyncBackupsRequest
     @Environment(AppModel.self) private var model
@@ -16,6 +18,8 @@ struct SyncBackupsSheet: View {
     @State private var results: SyncBackupBrowser.Results?
     @State private var versions: [SyncBackupBrowser.Version]?
     @State private var difference: SyncBackupBrowser.Difference?
+    @State private var server: SyncBackupBrowser.ServerBackups?
+    @State private var serverFailure: String?
 
     static let width: CGFloat = 720
     static let backupColumnWidth: CGFloat = 200
@@ -32,12 +36,16 @@ struct SyncBackupsSheet: View {
     private var pair: SyncPair? { model.syncPair(request.pairID) }
     /// Modeldeki güncel durum (sayfa açılırken verilen istek yalnızca ilk değerdir).
     private var current: SyncBackupsRequest { model.syncBackupsRequest ?? request }
-    private var shownBackups: [SyncBackupBrowser.Backup]? { current.preview?.backups ?? backups }
+    private var isServer: Bool { current.source == .server }
+    private var serverIndex: SyncBackupBrowser.ServerBackups? { current.preview?.server ?? server }
+    private var serverError: String? { current.preview?.serverFailure ?? serverFailure }
+    private var shownBackups: [SyncBackupBrowser.Backup]? { isServer ? serverIndex?.backups : current.preview?.backups ?? backups }
 
     /// Madde 502: FAT/exFAT'te benzer adlarla eşitlenen çiftin yolları sunucudaki adlarıyla gösterilir (`a：b.txt` →
     /// `a:b.txt`); geri yükleme, Quick Look ve sürümler diskteki yolla çalışır.
     private func shown(_ path: String) -> String {
-        OpenSafety.visibleName(model.syncDisplayPath(path, pairID: request.pairID))
+        // Sunucudaki adlar zaten sunucudaki adlardır.
+        OpenSafety.visibleName(isServer ? path : model.syncDisplayPath(path, pairID: request.pairID))
     }
 
     private var selected: SyncBackupBrowser.Backup? {
@@ -68,6 +76,21 @@ struct SyncBackupsSheet: View {
                     }
                 }
                 Spacer(minLength: 8)
+                Picker(settings.t(.syncBackupsTitle), selection: Binding(get: { current.source }, set: { source in
+                    model.syncBackupsRequest?.source = source
+                    model.syncBackupsRequest?.selectedBackup = nil
+                    model.syncBackupsRequest?.versionsPath = nil
+                    model.syncBackupsRequest?.query = ""
+                    model.syncBackupsRequest?.older = nil
+                    model.syncBackupsRequest?.newer = nil
+                })) {
+                    Text(settings.t(.syncBackupsSourceMac)).tag(SyncBackupsRequest.Source.mac)
+                    Text(settings.t(.syncBackupsSourceServer)).tag(SyncBackupsRequest.Source.server)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("descarcator.syncBackups.source")
                 Picker(settings.t(.syncBackupsTitle), selection: binding(\.mode)) {
                     Text(settings.t(.syncBackupsBrowse)).tag(SyncBackupsRequest.Mode.browse)
                     Text(settings.t(.syncBackupsCompare)).tag(SyncBackupsRequest.Mode.compare)
@@ -80,13 +103,15 @@ struct SyncBackupsSheet: View {
             content
                 .frame(height: listHeight)
             // Sayfanın genişliği sabittir: sarılan notun yüksekliği genişliğe geri beslenemez.
-            Text(settings.t(current.mode == .compare ? .syncBackupsCompareNote : .syncBackupsNote))
+            Text(settings.t(current.mode == .compare ? .syncBackupsCompareNote : isServer ? .syncBackupsServerNote : .syncBackupsNote))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button(settings.t(.syncShowBackups), systemImage: "folder") {
-                    model.revealSyncBackup(selected?.url ?? model.syncBackups(request.pairID))
+                if !isServer {
+                    Button(settings.t(.syncShowBackups), systemImage: "folder") {
+                        model.revealSyncBackup(selected?.url ?? model.syncBackups(request.pairID))
+                    }
                 }
                 Spacer()
                 Button(settings.t(.buttonClose), role: .cancel) { model.closeSyncBackups() }
@@ -107,13 +132,27 @@ struct SyncBackupsSheet: View {
         }
         .animation(.spring(duration: 0.35), value: model.toast)
         .task { backups = await model.syncBackupList(request.pairID) }
+        // Madde 501: sunucudaki yedekler bir kez okunur (sayfa açıkken yeniden seçilince yeniden okunmaz).
+        .task(id: current.source) {
+            guard isServer, server == nil, serverFailure == nil, current.preview == nil else { return }
+            do {
+                server = try await model.serverSyncBackups(request.pairID)
+            } catch is CancellationError {
+                return
+            } catch {
+                serverFailure = error.localizedDescription
+            }
+        }
         .sheet(item: Binding(get: { model.syncBackupsRequest?.sameName },
                              set: { if $0 == nil { model.syncBackupsRequest?.sameName = nil } })) { SameNameSheet(request: $0) }
     }
 
     @ViewBuilder
     private var content: some View {
-        if let backups = shownBackups {
+        if isServer, let failure = serverError {
+            ContentUnavailableView(settings.t(.syncBackupsServerFailed), systemImage: "exclamationmark.icloud", description: Text(failure))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let backups = shownBackups {
             if backups.isEmpty {
                 ContentUnavailableView(settings.t(.syncNoBackups), systemImage: "clock.arrow.circlepath")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -173,7 +212,7 @@ struct SyncBackupsSheet: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List(listing.files) { file in
-                        row(file.relativePath, detail: [settings.bytes(file.size), settings.date(file.modified)], preview: file.url) {
+                        row(file.relativePath, detail: [settings.bytes(file.size), settings.date(file.modified)], preview: isServer ? nil : file.url) {
                             model.syncBackupsRequest?.versionsPath = file.relativePath
                         }
                     }
@@ -184,10 +223,14 @@ struct SyncBackupsSheet: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task(id: selected?.name) {
+        .task(id: [current.source.rawValue, selected?.name ?? ""]) {
             listing = nil
             guard let selected else { return }
-            listing = await model.syncBackupFiles(selected)
+            if isServer {
+                listing = serverIndex?.files(in: selected)
+            } else {
+                listing = await model.syncBackupFiles(selected)
+            }
         }
     }
 
@@ -200,7 +243,7 @@ struct SyncBackupsSheet: View {
                 } else {
                     List(results.hits) { hit in
                         row(hit.relativePath, detail: [settings.t(.syncBackupsHit, hit.versions.count, settings.date(hit.versions.first?.backup.date))],
-                            preview: hit.versions.first?.url) {
+                            preview: isServer ? nil : hit.versions.first?.url) {
                             model.syncBackupsRequest?.versionsPath = hit.relativePath
                         }
                     }
@@ -211,11 +254,15 @@ struct SyncBackupsSheet: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task(id: current.query) {
+        .task(id: [current.source.rawValue, current.query]) {
             results = nil
             // Yazarken her tuşta bütün yedekler yürünmesin.
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
+            if isServer {
+                results = serverIndex?.search(current.query)
+                return
+            }
             let found = await model.searchSyncBackups(current.query, in: backups)
             if !Task.isCancelled { results = found }
         }
@@ -244,7 +291,7 @@ struct SyncBackupsSheet: View {
                                 .lineLimit(1)
                         }
                         Spacer(minLength: 8)
-                        quickLookButton(version.url)
+                        quickLookButton(isServer ? nil : version.url)
                         Button(settings.t(.syncBackupsRestore)) { model.requestRestoreSyncBackup(version) }
                             .accessibilityIdentifier("descarcator.syncBackups.restore")
                         Button(settings.t(.syncBackupsRestoreTo)) { model.chooseRestoreFolderForSyncBackup(version) }
@@ -256,9 +303,13 @@ struct SyncBackupsSheet: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task(id: path) {
+        .task(id: [current.source.rawValue, path]) {
             versions = nil
-            versions = await model.syncBackupVersions(of: path, in: backups)
+            if isServer {
+                versions = serverIndex?.versions(of: path) ?? []
+            } else {
+                versions = await model.syncBackupVersions(of: path, in: backups)
+            }
         }
     }
 
@@ -296,10 +347,14 @@ struct SyncBackupsSheet: View {
                 }
             }
         }
-        .task(id: [older?.name ?? "", newer?.name ?? ""]) {
+        .task(id: [current.source.rawValue, older?.name ?? "", newer?.name ?? ""]) {
             difference = nil
             guard let older, let newer else { return }
-            difference = await model.compareSyncBackups(older, newer)
+            if isServer {
+                difference = serverIndex?.compare(older, newer)
+            } else {
+                difference = await model.compareSyncBackups(older, newer)
+            }
         }
     }
 
@@ -327,7 +382,7 @@ struct SyncBackupsSheet: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                        quickLookButton(backup?.url.appendingPathComponent(change.relativePath))
+                        quickLookButton(isServer ? nil : backup?.url.appendingPathComponent(change.relativePath))
                     }
                 }
                 if total > changes.count {
