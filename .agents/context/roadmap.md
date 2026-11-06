@@ -137,7 +137,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 
 ### Agent tooling (follow-ups found while adding Graphify and refreshing the rules, 2026-11-04)
 
-431. ⬜ **[Low] Re-check the standard files at their upstream sources:** the 2026-11-04 rewrite carried the upstream summaries of the 2026-11-03 review over without a new fetch, and five files (`constitutional_principles.md`, `openai_agents_sdk_safety.md`, `meta_purple_llama_safety.md`, `owasp_agentic_security.md`, `apple_app_intents_agent.md`) still have no upstream summary. The next quarterly review (by 2027-02-04) fetches each canonical source listed in the global `CLAUDE.md`, adds the missing summaries and updates `about_rules.md` Section 5.
+431. ⬜ **[Low] Re-check the remaining standard files at their upstream sources:** on 2026-11-06 thirteen files were fetched and updated (MCP, A2A, Agent Skills, MCP Apps, Enterprise-Managed Authorization, OpenAI Model Spec, Spec Kit 1.3.2, Graphify 0.9.103, OWASP ASI, Constitution, Apple App Intents, OpenAI Agents SDK v0.24.0, Purple Llama), and the five missing upstream summaries were added. Left: the other 29 standard files still carry the 2026-11-03 summaries, and the Private Cloud Compute page needs JavaScript to render. `.agents/AGENTS.md` Section 5 still uses the old short names for ASI04 and ASI09. The next quarterly review (by 2027-02-04) fetches those sources and updates `about_rules.md` Section 5.
     - **Depends on:** none open
 
 ### Comparison with Arhivar, Copiator and Curatare (2026-11-05; bugs 440–449 first, decided with the user)
