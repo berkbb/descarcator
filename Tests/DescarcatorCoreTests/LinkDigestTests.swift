@@ -25,7 +25,7 @@ import Testing
 
         let link = "https://Files.Example/dl/report.pdf?token=abc"
         let value = try #require(digest.digest(of: link))
-        #expect(LinkDigest.isValid(value) && !value.contains("example") && !value.contains("abc"))
+        #expect(LinkDigest.isValid(value) && !value.contains("token") && !value.contains("dl/"), "the digest carries no part of the link (it is 64 hex characters, so a hex run like \"abc\" can appear by chance)")
         #expect(digest.digest(of: "HTTPS://files.example/dl/report.pdf?token=abc#page=2") == value, "scheme, host case and fragment do not count")
         #expect(digest.digest(of: "https://files.example/dl/report.pdf?token=xyz") != value)
         #expect(digest.digest(of: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567") == nil)
