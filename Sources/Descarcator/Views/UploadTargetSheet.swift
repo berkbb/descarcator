@@ -87,10 +87,14 @@ struct UploadTargetSheet: View {
     @State private var error: String?
     /// Klasör listesi gösteriliyor (kullanıcı Klasörleri Göster'e bastı; ekran dışı çizimde önizleme listesiyle baştan).
     @State private var showsFolders: Bool
+    /// Madde 103: bu yüklemenin klasörlerindeki sembolik bağlar (nil: Ayarlar'daki seçenek; Yükle… penceresindeki gibi).
+    @State private var symlinks: SymlinkMode?
+    /// Öğelerden biri klasör: sembolik bağ seçeneği yalnızca o zaman gösterilir (tek dosya yüklemesinde anlamı yok).
+    private let hasFolders: Bool
 
     static let width: CGFloat = 520
-    /// Sayfada klasör listesinin dışında kalan bölümler için ayrılan yükseklik.
-    static let chromeHeight: CGFloat = 340
+    /// Sayfada klasör listesinin dışında kalan bölümler için ayrılan yükseklik (sembolik bağ satırı dahil).
+    static let chromeHeight: CGFloat = 380
     static let listHeight: CGFloat = 240
 
     init(request: UploadTargetRequest) {
@@ -98,6 +102,7 @@ struct UploadTargetSheet: View {
         _remoteName = State(initialValue: request.remote ?? "")
         _path = State(initialValue: RemotePath.normalized(request.folder ?? ""))
         _showsFolders = State(initialValue: request.preview != nil)
+        hasFolders = request.items.contains(where: AppModel.isLocalDirectory)
     }
 
     private var remote: RemoteConnection? { model.remotes.first { $0.name == remoteName } }
@@ -158,6 +163,15 @@ struct UploadTargetSheet: View {
                     }
                 }
             }
+            if hasFolders {
+                Picker(settings.t(.settingsUploadSymlinks),
+                       selection: Binding(get: { symlinks ?? settings.uploadSymlinks }, set: { symlinks = $0 })) {
+                    ForEach(SymlinkMode.allCases) { mode in
+                        Text(settings.t(mode.titleKey)).tag(mode)
+                    }
+                }
+                .accessibilityIdentifier("descarcator.uploadTarget.symlinks")
+            }
             if let error {
                 Text(error)
                     .font(.caption)
@@ -211,10 +225,11 @@ struct UploadTargetSheet: View {
         guard let remote else { return }
         let items = request.items
         let folder = path
+        let symlinks = hasFolders ? symlinks : nil
         dismiss()
         Task {
             // Madde 487: aynı adlı öğe sorusu açılmadıysa kestirmenin kopyaları artık yalnızca başlayan yüklemeleriyle kalır.
-            if await model.uploadFromOtherApp(items, toRemote: remote.name, folder: folder) != .asking {
+            if await model.uploadFromOtherApp(items, toRemote: remote.name, folder: folder, symlinks: symlinks) != .asking {
                 model.sheetReleasedShortcutFiles(items)
             }
         }

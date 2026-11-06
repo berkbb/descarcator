@@ -226,11 +226,13 @@ extension WindowLayoutHarness {
                             name: "a folder with a long name that keeps going \(index)", size: nil, modified: nil, isDirectory: true)
             }
             let items = (0..<12).map { URL(fileURLWithPath: "/Users/someone/Documents/A long document name for the upload \($0).pdf") }
+            // Madde 103: öğelerden biri gerçek bir klasörse sembolik bağ seçeneği de gösterilir.
+            let folder = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             // "folded": önizleme listesi yok, sayfa klasörleri Klasörleri Göster'e basılana kadar listelemez (hiçbir sunucuya
             // bağlanmaz); yol satırı ve düğme sabit genişlikte kalır.
             let cases: [(name: String, connections: [RemoteConnection], files: [URL], preview: [RemoteEntry]?)] = [
                 ("many", [remote], items, folders), ("one", [remote], [items[0]], folders), ("none", [], items, folders),
-                ("folded", [remote], items, nil),
+                ("folded", [remote], items, nil), ("folder", [remote], [folder] + items, folders),
             ]
             for (name, connections, files, preview) in cases {
                 model.remotesForPreview(connections)

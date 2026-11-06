@@ -102,7 +102,10 @@ extension AppModel {
     /// Öğeleri bağlantının klasörüne yükler: ana pencere öne gelir, tarayıcı bağlantıyı bu klasörde açar (klasör verilmezse
     /// tarayıcı bu bağlantıdaysa olduğu yerde kalır, değilse başlangıç klasöründe açılır), klasör yeniden listelenir ve öğeler
     /// `requestUpload`'a verilir. Sunucuya ad sorulursa (madde 148) o da beklenir.
-    func uploadFromOtherApp(_ urls: [URL], toRemote name: String, folder: String?) async -> UploadHandoffOutcome {
+    /// - Parameter symlinks: Madde 103: "Descarcator ile Yükle" sayfasında bu yüklemenin klasörleri için seçilen sembolik bağ
+    ///   seçeneği; nil: Ayarlar'daki seçenek.
+    func uploadFromOtherApp(_ urls: [URL], toRemote name: String, folder: String?,
+                            symlinks: SymlinkMode? = nil) async -> UploadHandoffOutcome {
         guard remotes.contains(where: { $0.name == name }) else { return .noConnection }
         let session = mainBrowser
         presentMainWindow()
@@ -121,7 +124,7 @@ extension AppModel {
         if let error = state.error { return .folderFailed(error) }
         let before = Set(records.keys)
         let previousQuestion = session.sameNameRequest?.id
-        await requestUpload(urls, in: session)?.value
+        await requestUpload(urls, in: session, symlinks: symlinks)?.value
         let asking = session.isClosed ? mainBrowser : session
         if let question = asking.sameNameRequest, question.id != previousQuestion { return .asking }
         let started = records.filter { !before.contains($0.key) && $0.value.direction == .upload }.count
