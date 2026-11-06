@@ -1,9 +1,9 @@
 # CrewAI Multi-Agent Task Delegation Protocol (`crewai_task_delegation.md`)
 
-> **Upstream Source:** <https://github.com/crewAIInc/crewAI> (official docs: <https://docs.crewai.com/en/concepts/agents>, <https://docs.crewai.com/en/concepts/tasks>)
-> **Version / Date:** GitHub release `1.15.34` (2026-11-01)
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for how coding agents delegate work (Descarcator ships no crews or agents).
+> **Upstream Source:** <https://github.com/crewAIInc/crewAI> (official docs: <https://docs.crewai.com/en/concepts/agents>, <https://docs.crewai.com/en/concepts/tasks>; the same pages per release in the repository, `docs/v<version>/en/concepts/agents.mdx` and `tasks.mdx`)
+> **Version / Date:** GitHub release `1.15.36` (2026-11-06; `1.15.35` of 2026-11-03 followed `1.15.34` of 2026-11-01)
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): releases 1.15.35 and 1.15.36 followed 1.15.34; the docs site pages render only summary cards, so the 1.15.36 docs in the repository were read instead, and they keep every default recorded here (`allow_delegation` False, `max_iter` 20, `max_retry_limit` 2, `human_input` False); `guardrail_max_retries` (default 3) and the 1.15.36 conversational Agent sessions were added to the summary. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for how coding agents delegate work (Descarcator ships no crews or agents).
 
 ---
 
@@ -12,8 +12,9 @@
 - CrewAI is an MIT-licensed Python framework for multi-agent workflows. **Crews** are teams of agents; **Flows** are event-driven workflows with state management, branching, and routing.
 - An agent has a `role`, `goal`, and `backstory`. `allow_delegation` lets it hand tasks to other agents and defaults to `False`; `max_iter` defaults to 20 and `max_retry_limit` to 2.
 - A task has a `description`, an `expected_output`, an optional `agent`, and optional `context`: other tasks whose outputs feed this one, which it waits for.
-- A task `guardrail` validates output before the next task starts; on failure the error goes back to the agent for another try, up to `guardrail_max_retries`. `human_input` asks a human to review the final answer (default `False`).
+- A task `guardrail` validates output before the next task starts; on failure the error goes back to the agent for another try, up to `guardrail_max_retries` (default 3). `human_input` asks a human to review the final answer (default `False`).
 - Processes run tasks sequentially, or hierarchically with a manager that plans, delegates, and validates results.
+- Release 1.15.36 (2026-11-06) adds experimental conversational Agent sessions.
 
 ## Core Requirements
 
