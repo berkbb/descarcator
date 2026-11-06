@@ -313,6 +313,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case infoChecksumsDownloadNote, infoComputing, infoNoChecksums, infoItemMissing
     // Aktarım süzgeci
     case settingsSkippedFiles, settingsSkipEnabled, settingsSkipNote, settingsSkipInvalid, settingsSkipReset
+    case settingsSkipPresets, settingsSkipPresetAdd, settingsSkipPresetAdded, excludePresetDeveloper
+    case excludePresetVersionControl, excludePresetCaches, excludePresetMacOS, settingsUploadSymlinks
+    case settingsSymlinksNote, symlinkSkip, symlinkLinks, symlinkFollow, skippedSymlinks
     // Klasör eşitleme
     case sidebarSync, syncNew, syncNow, syncCompare, syncEdit, syncShowLocal, syncShowBackups, syncTrashBackups
     case syncUndoLastRun, syncRemove, syncRunNameUpload, syncRunNameDownload, syncRunNameTwoWay
@@ -329,9 +332,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case syncErrorDiskInterrupted, syncErrorRunning, syncRemoveTitle, syncRemoveMessage, syncRemoveButton
     case syncTrashTitle, syncTrashMessage, syncTrashButton, syncLeftoversNote, syncLeftoversTrash
     case syncLeftoversTrashTitle, syncLeftoversTrashMessage, syncNoBackups, syncUndoTitle, syncUndoMessageDownload
-    case syncUndoMessageTwoWay, syncUndoNothing, syncUndoDone, syncSummaryFormat, notifySyncedTitle
-    case notifySyncReminderTitle, notifySyncReminderOne, notifySyncReminderNever, notifySyncReminderMany
-    case menuBarSyncOverdueOne, menuBarSyncOverdueMany, toastNoticeSyncPairGone
+    case syncUndoMessageTwoWay, syncUndoNothing, syncUndoDone, syncSummaryFormat, syncServerBackupsNotCounted
+    case syncSymlinks, syncMinSize, syncMaxSize, syncSizeNoLimit, syncErrorSizeRange, syncExcludedNote
+    case notifySyncedTitle, notifySyncReminderTitle, notifySyncReminderOne, notifySyncReminderNever
+    case notifySyncReminderMany, menuBarSyncOverdueOne, menuBarSyncOverdueMany, toastNoticeSyncPairGone
     // Tarayıcı: geçmiş
     case menuGo, browserBack, browserForward
     // Alternatif hız (madde 14)

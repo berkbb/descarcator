@@ -191,6 +191,8 @@ public struct Transfer: Identifiable, Equatable, Sendable {
     public var leftOut: [String] = []
     /// Klasör yüklemesinde ya da eşitlemesinde dışarıda bırakılan, yalnızca iCloud'da duran öğeler (madde 449; kayıttan).
     public var leftOutICloud: [String] = []
+    /// Klasör yüklemesinde atlanan sembolik bağlar (madde 103; kayıttan, eşitlemelerde özettedir).
+    public var skippedLinks = 0
 
     public init(
         id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,

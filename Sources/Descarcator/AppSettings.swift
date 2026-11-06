@@ -112,6 +112,7 @@ final class AppSettings {
         static let browserShowsHiddenFiles = "browserShowsHiddenFiles"
         static let transferExclusionsEnabled = "transferExclusionsEnabled"
         static let transferExclusionPatterns = "transferExclusionPatterns"
+        static let uploadSymlinks = "uploadSymlinks"
         static let altSpeedEnabled = "altSpeedEnabled"
         static let altDownloadLimitKB = "altDownloadLimitKB"
         static let altUploadLimitKB = "altUploadLimitKB"
@@ -164,7 +165,7 @@ final class AppSettings {
             idleSeedingEnabled, idleSeedingMinutes, removeFinishedSeeding, seedQueueEnabled, seedQueueSize, stalledQueueEnabled,
             stalledMinutes, peerPortRandomOnStart, utpEnabled, peerLimitGlobal, peerLimitPerTorrent, blocklistEnabled, blocklistURL,
             blocklistWeekly, blocklistLastUpdate, incompleteDirectoryPath, browserShowsHiddenFiles,
-            transferExclusionsEnabled, transferExclusionPatterns, altSpeedEnabled, altDownloadLimitKB, altUploadLimitKB,
+            transferExclusionsEnabled, transferExclusionPatterns, uploadSymlinks, altSpeedEnabled, altDownloadLimitKB, altUploadLimitKB,
             altSpeedScheduled, altSpeedDays, altSpeedStart, altSpeedEnd, useSystemProxy,
             aria2ConnectTimeout, aria2Timeout, aria2MaxTries, aria2RetryWait, rcloneConnectTimeout, rcloneTimeout, rcloneRetries,
             rcloneLowLevelRetries, rcloneRetrySleep, verboseEngineLogs, labelGroups, transferSortKey, transferSortAscending,
@@ -446,6 +447,9 @@ final class AppSettings {
 
     func resetTransferExclusions() { transferExclusionPatterns = TransferExclusions.defaultPatterns }
 
+    /// Klasör yüklemelerinde yerel sembolik bağlar (madde 103; varsayılan atla, atlananlar sonuçta sayılır).
+    var uploadSymlinks: SymlinkMode { didSet { defaults.set(uploadSymlinks.rawValue, forKey: Key.uploadSymlinks) } }
+
     /// Bağlantı adına göre tarayıcının açılışta gösterdiği klasör (rclone yapılandırmasına yazılmaz).
     var remoteStartFolders: [String: String] { didSet { defaults.set(remoteStartFolders, forKey: Key.remoteStartFolders) } }
 
@@ -591,6 +595,7 @@ final class AppSettings {
         ejectStopsSeeding = defaults.object(forKey: Key.ejectStopsSeeding) as? Bool ?? false
         browserShowsHiddenFiles = defaults.object(forKey: Key.browserShowsHiddenFiles) as? Bool ?? true
         transferExclusionsEnabled = defaults.object(forKey: Key.transferExclusionsEnabled) as? Bool ?? true
+        uploadSymlinks = defaults.string(forKey: Key.uploadSymlinks).flatMap(SymlinkMode.init(rawValue:)) ?? .skip
         transferExclusionPatterns = (defaults.stringArray(forKey: Key.transferExclusionPatterns)?.filter(TransferExclusions.isValid))
             ?? TransferExclusions.defaultPatterns
         mountFolderPath = defaults.string(forKey: Key.mountFolderPath)
@@ -696,6 +701,7 @@ final class AppSettings {
         browserShowsHiddenFiles = true
         transferExclusionsEnabled = true
         transferExclusionPatterns = TransferExclusions.defaultPatterns
+        uploadSymlinks = .skip
         mountFolderPath = nil
         mountCachePath = nil
         mountReadOnly = false

@@ -17,6 +17,17 @@ import Testing
         #expect(!defaults.contains(".htaccess") && !defaults.contains(".well-known"))
     }
 
+    /// Madde 81: hazır listeler geçerli desenlerdir; eklenince yalnızca eksikleri listenin sonuna gelir.
+    @Test func presetsMergeIntoTheEditableList() {
+        for preset in ExclusionPreset.allCases { #expect(preset.patterns.allSatisfy(TransferExclusions.isValid), "\(preset)") }
+        let merged = TransferExclusions.adding(.versionControl, to: TransferExclusions.defaultPatterns)
+        #expect(merged == TransferExclusions.defaultPatterns + [".svn", ".hg"] && ExclusionPreset.versionControl.isIncluded(in: merged))
+        #expect(TransferExclusions.adding(.versionControl, to: merged) == merged)
+        #expect(TransferExclusions.rules(ExclusionPreset.developer.patterns).starts(with: ["node_modules/", "node_modules/**"]))
+        let full = (0..<TransferExclusions.maxPatterns).map { "f\($0)" }
+        #expect(TransferExclusions.adding(.developer, to: full) == full)
+    }
+
     @Test func patternsAreParsedAndValidated() {
         let parsed = TransferExclusions.parse("""
           .DS_Store

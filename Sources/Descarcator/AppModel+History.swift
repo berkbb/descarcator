@@ -85,6 +85,8 @@ extension AppModel {
             if trashed { transferHistory[index].dataTrashed = true }
             transferHistory[index].trashedItems = Self.joined(transferHistory[index].trashedItems, items)
         } else {
+            // Madde 79: yapacak bir şeyi olmayan eşitleme çalışması geçmişe yazılmadı; listeden kalkınca da yazılmaz.
+            if record.rclone?.sync != nil, record.status == .completed { return }
             var entry = TransferHistoryEntry(record: record, result: .removed, endedAt: now, dataTrashed: trashed)
             entry.trashedItems = items.isEmpty ? nil : items
             entry.removedAt = now

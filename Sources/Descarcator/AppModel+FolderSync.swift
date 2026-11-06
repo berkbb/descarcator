@@ -25,7 +25,7 @@ struct SyncPairRequest: Identifiable {
     var isCompared: Bool {
         guard case .done = plan, let compared = comparedDraft else { return false }
         return compared.localPath == draft.localPath && compared.remote == draft.remote && compared.remotePath == draft.remotePath
-            && compared.mode == draft.mode && compared.maxDeletePercent == draft.maxDeletePercent
+            && compared.mode == draft.mode && compared.maxDeletePercent == draft.maxDeletePercent && compared.sameSelection(as: draft)
     }
 }
 
@@ -105,6 +105,8 @@ extension AppModel {
         guard remotes.contains(where: { $0.name == draft.remote }) else { return settings.t(.syncErrorNoConnection) }
         // Madde 93: yazılan sunucu klasörü sunucuda oluşturulur ve iki yönlüde oturum dosyalarının adına girer.
         if UniqueName.hasControlCharacters(draft.remotePath) { return settings.t(.errorRemoteNameControl) }
+        // Madde 113: en küçük boyut en büyükten büyük olamaz.
+        if !draft.sizeRangeIsValid { return settings.t(.syncErrorSizeRange) }
         if draft.mode == .twoWay,
            FolderSync.sessionNameLength(path1: FolderSync.linkURL(for: draft.id, in: syncLinksDirectory).path, path2: draft.remoteFs)
             > FolderSync.maxSessionNameLength {
@@ -163,8 +165,11 @@ extension AppModel {
         guard let request = syncPairRequest, syncDraftProblem(request.draft) == nil else { return }
         var pair = request.draft
         if let old = syncPair(pair.id), old.localPath != pair.localPath || old.remote != pair.remote || old.remotePath != pair.remotePath
-            || old.mode != pair.mode {
+            || old.mode != pair.mode || (old.mode == .twoWay && !old.sameSelection(as: pair)) {
+            // Madde 113 ve 103: iki yönlüde eşitlenen dosyaları değiştiren seçenekler yeni bir taban çizgisi ister.
             pair.hasBaseline = false
+            pair.confirmed = false
+        } else if let old = syncPair(pair.id), !old.sameSelection(as: pair) {
             pair.confirmed = false
         }
         if runNow {
@@ -275,7 +280,9 @@ extension AppModel {
     /// Aralığı dolan hazır çiftler sıraya girer (her yenilemede); diski takılan çiftler "Bu disk takılınca eşitle" ile.
     func scheduleDueSyncRuns() async {
         // Pil beklemesinde (madde 445) zamanlanmış ve disk takılınca başlayan çalışmalar bekler; güç gelince sıraya girer.
-        guard engineStates[.rclone]?.isRunning == true, !isTerminating, !batteryHold else { return }
+        guard engineStates[.rclone]?.isRunning == true, !isTerminating else { return }
+        recountServerSyncBackups()
+        guard !batteryHold else { return }
         await scheduleDiskConnectedSyncRuns()
         let now = Date()
         for pair in syncPairs where pair.isDue(now: now) && activeSyncRun(pair.id) == nil {
@@ -307,12 +314,19 @@ extension AppModel {
         guard let record = records[id] else { return }
         if status.success {
             let localFiles = await Task.detached(priority: .utility) { Self.fileCount(URL(fileURLWithPath: run.localBackup)) }.value
-            let summary: SyncSummary
+            var summary: SyncSummary
             if let stats {
                 // Madde 180: çıkışta sunucudaki yedek klasörü listelenmez (120 sn'ye kadar sürebilir); özet bunu belirtir.
                 summary = await client.summary(of: run, output: output, stats: stats, localBackupFiles: localFiles, listRemoteBackups: !isTerminating)
             } else {
                 summary = SyncSummary(backedUp: localFiles, conflicts: FolderSync.conflicts(in: output))
+            }
+            // Madde 103: "Atla" ile Mac'ten giden çalışmada atlanan sembolik bağlar özette sayılır.
+            if run.mode != .download, (run.symlinks ?? .skip) == .skip {
+                let root = run.localPath
+                let patterns = settings.activeTransferExclusions
+                let links = await Task.detached(priority: .utility) { SymlinkMode.count(under: root, excluding: patterns) }.value
+                summary.skippedLinks = links > 0 ? links : nil
             }
             // Saklama kuralı (madde 100): yalnızca başarılı çalışmadan sonra; Mac'te Çöp Sepeti'ne, sunucuda onayla.
             pruneLocalSyncBackups(run.pairID)
@@ -334,8 +348,8 @@ extension AppModel {
                 pair.lastRunUndo = syncUndoCaptures.removeValue(forKey: id)
             }
             notify(title: settings.t(.notifySyncedTitle), body: OpenSafety.visibleName(record.name) + "\n" + summaryText(summary), id: id)
-            // Geçmiş (madde 72): eşitlemenin her çalışması bir kayıttır.
-            if let finished = records[id] { recordHistory(finished, result: .completed) }
+            // Geçmiş (madde 72): eşitlemenin çalışması bir kayıttır; madde 79: yapacak bir şeyi olmayan çalışma yazılmaz.
+            if summary.didWork, let finished = records[id] { recordHistory(finished, result: .completed) }
         } else {
             // Diski giden çalışma, disk gelince yeni bir karşılaştırma ister (madde 210; ölçüldü): `--resync` kendiliğinden
             // yapılmaz (yerel taraf kazanır, sunucuda o arada değişen dosya geri alınırdı); çift karşılaştırmayı bekler.
@@ -567,7 +581,38 @@ extension AppModel {
     }
 
     func summaryText(_ summary: SyncSummary) -> String {
-        settings.t(.syncSummaryFormat, summary.copied, summary.backedUp, summary.conflicts)
+        var text = settings.t(.syncSummaryFormat, summary.copied, summary.backedUp, summary.conflicts)
+        // Madde 380: çıkışta biten çalışmada sunucudaki yedekler sayılmadı (açılışta yeniden sayılana kadar).
+        if summary.remoteBackupsListed == false { text += " (" + settings.t(.syncServerBackupsNotCounted) + ")" }
+        if let links = summary.skippedLinks { text += " · " + settings.t(.skippedSymlinks, links) }
+        return text
+    }
+
+    /// Madde 380: çıkışta biten çalışmaların (`remoteBackupsListed == false`) sunucudaki yedekleri açılıştan sonra bir kez
+    /// sayılır; kayıt ve (hâlâ son çalışmaysa) çiftin özeti düzelir. Bağlantı yanıt vermezse not kalır, sonraki açılışta
+    /// yeniden denenir. Yenilemeyi bekletmez (listeleme 120 sn'ye kadar sürebilir).
+    func recountServerSyncBackups() {
+        let pending = records.values.filter {
+            $0.status == .completed && $0.rclone?.sync != nil && $0.syncSummary?.remoteBackupsListed == false
+                && !syncBackupRecounts.contains($0.id)
+        }
+        guard !pending.isEmpty else { return }
+        for record in pending { syncBackupRecounts.insert(record.id) }
+        Task { [weak self] in
+            for record in pending {
+                guard let self, let run = record.rclone?.sync, let client = await self.rclone.client else { return }
+                guard let count = try? await client.remoteBackupCount(of: run), var summary = self.records[record.id]?.syncSummary,
+                      summary.remoteBackupsListed == false else { continue }
+                let old = summary
+                summary.backedUp += count
+                summary.remoteBackupsListed = nil
+                self.records[record.id]?.syncSummary = summary
+                self.recordsDirty = true
+                if self.syncPair(run.pairID)?.lastSummary == old { self.updatePair(run.pairID) { $0.lastSummary = summary } }
+                // Madde 79: sayılan yedeklerle hiçbir şey yapmamış çıkan çalışma geçmişten düşmez (yazıldıysa kalır).
+                self.appLog.info(.transfer, "Folder sync: the server backups of a run settled at quit were counted (\(count))")
+            }
+        }
     }
 
     /// Kenar çubuğundaki satırın durumu.

@@ -381,6 +381,8 @@ final class AppModel {
     /// Kendiliğinden çalışmanın son denemesi: hazırlanamayan çift (ör. rclone klasör izni için meşgul) her yenilemede
     /// değil, `syncRetryInterval` sonra yeniden denenir.
     @ObservationIgnored var syncAttempts: [UUID: Date] = [:]
+    /// Madde 380: bu açılışta sunucudaki yedekleri yeniden sayılmaya başlanan çalışmalar (her biri bir kez).
+    @ObservationIgnored var syncBackupRecounts: Set<TransferID> = []
     /// "Bu disk takılınca eşitle" (madde 99): çiftin diskinin son görülen hâli (takılı mı); açılıştan sonraki ilk bakış
     /// yalnızca kaydedilir, takılı olmadığı görülen disk takılınca çift bir kez çalışır.
     @ObservationIgnored var syncDiskPresence: [UUID: Bool] = [:]
@@ -1804,6 +1806,21 @@ final class AppModel {
                 }
                 if !leftOut.isEmpty {
                     appLog.info(.transfer, "Left out \(leftOut.count) item(s) the rclone sandbox protects (personal-data folders or second names of personal files)")
+                }
+                // Madde 103: klasör yüklemesinin sembolik bağ seçeneği ilk başlatmada ayardan yazılır; atlananlar sayılır.
+                if record.direction == .upload, spec.isDirectory, spec.sync == nil {
+                    if spec.symlinks == nil { spec.symlinks = settings.uploadSymlinks }
+                    if spec.symlinks == .skip {
+                        let root = spec.srcFs
+                        let patterns = settings.activeTransferExclusions
+                        let links = await Task.detached(priority: .utility) { SymlinkMode.count(under: root, excluding: patterns) }.value
+                        spec.skippedLinks = links > 0 ? links : nil
+                        if links > 0 { appLog.info(.transfer, "Folder upload: \(links) symbolic link(s) skipped") }
+                    }
+                    if records[record.id] != nil {
+                        records[record.id]?.rclone?.symlinks = spec.symlinks
+                        records[record.id]?.rclone?.skippedLinks = spec.skippedLinks
+                    }
                 }
                 let job = try await spec.start(with: client, exclusions: settings.activeTransferExclusions,
                                                protectedRules: check?.excludeRules ?? [])

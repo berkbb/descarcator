@@ -28,6 +28,7 @@ struct SyncPairSheet: View {
                         fields(request.draft)
                         notes(request)
                         plan(request.plan)
+                        excluded(request)
                         leftovers(request)
                     }
                     // Sabit genişlik: uzun etiketler ve yollar kısalır, içerik sayfanın genişliğini aşmaz.
@@ -163,8 +164,59 @@ struct SyncPairSheet: View {
                     }
                 }
             }
+            // Madde 113: boyut sınırları (boş: sınır yok).
+            GridRow {
+                label(.syncMinSize)
+                sizeField(.syncMinSize, bytes: draft.minSizeBytes, unit: 1024, identifier: "minSize") { $0.minSizeBytes = $1 }
+            }
+            GridRow {
+                label(.syncMaxSize)
+                sizeField(.syncMaxSize, bytes: draft.maxSizeBytes, unit: 1024 * 1024, identifier: "maxSize") { $0.maxSizeBytes = $1 }
+            }
+            // Madde 103: yerel sembolik bağlar (yalnızca Mac'ten sunucuya; öbür yönlerde atlanır ve sayılır).
+            if draft.mode == .upload {
+                GridRow {
+                    label(.syncSymlinks)
+                    Picker(settings.t(.syncSymlinks), selection: Binding(get: { draft.symlinks }, set: { mode in model.updateSyncDraft { $0.symlinks = mode } })) {
+                        ForEach(SymlinkMode.allCases) { mode in
+                            Text(settings.t(mode.titleKey)).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityIdentifier("descarcator.sync.symlinks")
+                }
+            }
         }
         .font(.callout)
+    }
+
+    /// Boyut alanı: KB ya da MB olarak yazılır, bayt olarak saklanır; boş ya da 0 sınır yok demektir.
+    private func sizeField(_ key: LKey, bytes: Int64?, unit: Int64, identifier: String,
+                           set: @escaping (inout SyncPair, Int64?) -> Void) -> some View {
+        TextField(settings.t(.syncSizeNoLimit), value: Binding<Int?>(
+            get: { bytes.map { Int($0 / unit) } },
+            set: { value in model.updateSyncDraft { set(&$0, value.flatMap { $0 > 0 ? Int64($0).multipliedReportingOverflow(by: unit).partialValue : nil }) } }
+        ), format: .number)
+        .frame(width: 120)
+        .accessibilityLabel(settings.t(key))
+        .accessibilityIdentifier("descarcator.sync.\(identifier)")
+    }
+
+    /// Madde 81: karşılaştırma ayarlardaki listeyle atlanan adları gösterir.
+    @ViewBuilder
+    private func excluded(_ request: SyncPairRequest) -> some View {
+        let patterns = settings.activeTransferExclusions
+        if case .done = request.plan, !patterns.isEmpty {
+            Label(settings.t(.syncExcludedNote, patterns.map(OpenSafety.visibleName).joined(separator: ", ")), systemImage: "line.3.horizontal.decrease.circle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(4)
+                .fixedSize(horizontal: false, vertical: true)
+                .help(patterns.joined(separator: "\n"))
+                .accessibilityIdentifier("descarcator.sync.excluded")
+        }
     }
 
     private func label(_ key: LKey) -> some View {

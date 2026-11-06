@@ -43,13 +43,20 @@ public struct SyncSummary: Codable, Equatable, Sendable {
     /// Madde 180: `false`, çalışma çıkışta bittiyse ve sunucudaki yedek klasörü listelenmediyse (`backedUp` yalnızca Mac'teki
     /// yedekleri sayar). nil: listelendi ya da sunucuda yedek yok (Sunucudan Mac'e). Eski kayıtlarda yoktur.
     public var remoteBackupsListed: Bool?
+    /// Madde 103: atlanan yerel sembolik bağlar (çiftin seçeneği "Atla" iken; yoksa ya da Sunucudan Mac'e ise nil).
+    public var skippedLinks: Int?
 
-    public init(copied: Int = 0, backedUp: Int = 0, conflicts: Int = 0, remoteBackupsListed: Bool? = nil) {
+    public init(copied: Int = 0, backedUp: Int = 0, conflicts: Int = 0, remoteBackupsListed: Bool? = nil, skippedLinks: Int? = nil) {
         self.copied = copied
         self.backedUp = backedUp
         self.conflicts = conflicts
         self.remoteBackupsListed = remoteBackupsListed
+        self.skippedLinks = skippedLinks
     }
+
+    /// Madde 79: çalışma bir şey yaptı (kopyaladı, yedeğe taşıdı, çakışma buldu) ya da sunucudaki yedekleri sayılmadı.
+    /// Yapacak bir şeyi olmayan çalışma geçmişe yazılmaz.
+    public var didWork: Bool { copied > 0 || backedUp > 0 || conflicts > 0 || remoteBackupsListed == false }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -57,6 +64,7 @@ public struct SyncSummary: Codable, Equatable, Sendable {
         backedUp = max(0, (try? container.decodeIfPresent(Int.self, forKey: .backedUp)) ?? 0)
         conflicts = max(0, (try? container.decodeIfPresent(Int.self, forKey: .conflicts)) ?? 0)
         remoteBackupsListed = try? container.decodeIfPresent(Bool.self, forKey: .remoteBackupsListed)
+        skippedLinks = (try? container.decodeIfPresent(Int.self, forKey: .skippedLinks)).flatMap { $0 > 0 ? $0 : nil }
     }
 }
 
@@ -114,6 +122,11 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     /// Madde 211: "Bu disk takılınca eşitle" açıkken diskin görülen son takılma anı (DiskArbitration'ın görünme zamanı).
     /// Açılışta disk bundan ve son çalışmadan sonra takılmışsa çift bir kez çalışır. Eski kayıtlarda nil.
     public var diskMountedAt: Date?
+    /// Madde 113: eşitlenen dosyaların en küçük ve en büyük boyutu (bayt; rclone `MinSize`, `MaxSize`). nil: sınır yok.
+    public var minSizeBytes: Int64?
+    public var maxSizeBytes: Int64?
+    /// Madde 103: yerel sembolik bağlar (varsayılan atla; atlananlar özette sayılır).
+    public var symlinks: SymlinkMode = .skip
 
     public init(id: UUID = UUID(), localPath: String, remote: String, remotePath: String, mode: SyncMode, intervalMinutes: Int? = nil,
                 maxDeletePercent: Int = FolderSync.defaultMaxDeletePercent, hasBaseline: Bool = false, confirmed: Bool = false,
@@ -139,7 +152,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, localPath, remote, remotePath, mode, intervalMinutes, maxDeletePercent, hasBaseline, confirmed, createdAt, lastRun
         case lastSummary, lastError, volume, runWhenDiskConnected, interruptedRuns, iCloudOnly, lastRunUndo, lastSuccess, lastReminded
-        case diskMountedAt
+        case diskMountedAt, minSizeBytes, maxSizeBytes, symlinks
     }
 
     public init(from decoder: Decoder) throws {
@@ -170,6 +183,21 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         lastSuccess = (try? container.decodeIfPresent(Date.self, forKey: .lastSuccess)) ?? nil
         lastReminded = (try? container.decodeIfPresent(Date.self, forKey: .lastReminded)) ?? nil
         diskMountedAt = (try? container.decodeIfPresent(Date.self, forKey: .diskMountedAt)) ?? nil
+        minSizeBytes = (try? container.decodeIfPresent(Int64.self, forKey: .minSizeBytes)).flatMap { $0 > 0 ? $0 : nil }
+        maxSizeBytes = (try? container.decodeIfPresent(Int64.self, forKey: .maxSizeBytes)).flatMap { $0 > 0 ? $0 : nil }
+        symlinks = (try? container.decodeIfPresent(SymlinkMode.self, forKey: .symlinks)) ?? .skip
+    }
+
+    /// Madde 113: boyut sınırları tutarlı (en küçük en büyükten büyük değil).
+    public var sizeRangeIsValid: Bool {
+        guard let minSizeBytes, let maxSizeBytes else { return true }
+        return minSizeBytes <= maxSizeBytes
+    }
+
+    /// Hangi dosyaların eşitlendiğini değiştiren seçenekler aynı mı (boyut sınırları, sembolik bağlar). İki yönlü çiftte
+    /// değişirlerse yeni bir taban çizgisi gerekir: süzgeçten yeni çıkan bir dosyayı bisync bir tarafta silinmiş sayardı.
+    public func sameSelection(as other: SyncPair) -> Bool {
+        minSizeBytes == other.minSizeBytes && maxSizeBytes == other.maxSizeBytes && symlinks == other.symlinks
     }
 
     /// Madde 370: diski çalışırken giden bir çalışma. Sonuncuyla kesişen aralık (aynı çalışmanın yeniden kesilmesi) onunla
@@ -291,6 +319,11 @@ public struct SyncRun: Codable, Equatable, Sendable {
     /// Madde 370: yerel klasördeki rclone artıkları (köke göre yollar, `RclonePartials`): her başlatmadan ve
     /// karşılaştırmadan önce yeniden bulunur, köke bağlı dışlama kurallarıyla eşitlemenin dışında tutulur. Eski kayıtlarda nil.
     public var leftoverPartials: [String]?
+    /// Madde 113: boyut sınırları (bayt); eski kayıtlarda nil.
+    public var minSizeBytes: Int64?
+    public var maxSizeBytes: Int64?
+    /// Madde 103: yerel sembolik bağlar; eski kayıtlarda nil (atla).
+    public var symlinks: SymlinkMode?
 
     /// FAT ve exFAT disklerinde kullanılan pay (Copiator rsync'e `--modify-window=1` verir).
     public static let fatModifyWindow = "2s"
@@ -324,6 +357,11 @@ public struct SyncRun: Codable, Equatable, Sendable {
             remoteBackup: pair.remote + ":" + backupFolder, workdir: workdir.path, maxDeletePercent: pair.maxDeletePercent,
             resync: pair.needsBaseline)
         if localFileSystem.restrictsNames { run.modifyWindow = fatModifyWindow }
+        run.minSizeBytes = pair.minSizeBytes
+        run.maxSizeBytes = pair.maxSizeBytes
+        // Madde 103: yalnızca Mac'ten sunucuya; iki yönlüde `:local,links:` kökteki kısa bağı reddeder ("need .rclonelink
+        // suffix", ölçüldü) ve izlemek Mac'e yazarken bağların gösterdiği yerlere yazardı. Orada bağlar atlanır.
+        run.symlinks = pair.mode == .upload && pair.symlinks != .skip ? pair.symlinks : nil
         return run
     }
 
@@ -333,10 +371,19 @@ public struct SyncRun: Codable, Equatable, Sendable {
     /// - Parameter protectedRules: Yerel klasörün içindeki, kum havuzunun okumadığı yerler (madde 90–91).
     public func call(dryRun: Bool, exclusions: [String], protectedRules: [String] = []) -> (path: String, parameters: [String: JSONValue]) {
         let extraRules = ["/" + FolderSync.backupFolderName + "/**"] + protectedRules + (leftoverPartials ?? []).map(RclonePartials.excludeRule)
-        let filter = TransferExclusions.filter(exclusions, extraRules: extraRules) ?? [:]
+        var filter: JSONValue = TransferExclusions.filter(exclusions, extraRules: extraRules) ?? [:]
+        // Madde 113: boyut sınırları (rclone v1.75.2'de ölçüldü: JSON sayısı bayttır).
+        if case .object(var object) = filter, minSizeBytes != nil || maxSizeBytes != nil {
+            if let minSizeBytes { object["MinSize"] = .number(Double(minSizeBytes)) }
+            if let maxSizeBytes { object["MaxSize"] = .number(Double(maxSizeBytes)) }
+            filter = .object(object)
+        }
         // FAT ve exFAT'teki yerel klasörde zaman payı (madde 82; ölçüldü: "2s" ve 2000000000 ns aynı sonucu verir).
         var shared: [String: JSONValue] = ["SuffixKeepExtension": true]
         if let modifyWindow { shared["ModifyWindow"] = .string(modifyWindow) }
+        // Madde 103: sembolik bağlar bağ olarak ya da izlenerek (yerel yolun bağlantı dizesiyle, `SymlinkMode.localFs`).
+        let links = mode == .upload ? symlinks ?? .skip : .skip
+        let local = links.localFs(localPath)
         switch mode {
         case .twoWay:
             var parameters: [String: JSONValue] = [
@@ -357,7 +404,7 @@ public struct SyncRun: Codable, Equatable, Sendable {
             config["BackupDir"] = .string(mode == .upload ? remoteBackup : localBackup)
             if dryRun { config["DryRun"] = true }
             return ("sync/copy", [
-                "srcFs": .string(mode == .upload ? localPath : remoteFs), "dstFs": .string(mode == .upload ? remoteFs : localPath),
+                "srcFs": .string(mode == .upload ? local : remoteFs), "dstFs": .string(mode == .upload ? remoteFs : local),
                 "createEmptySrcDirs": true, "_config": .object(config), "_filter": filter,
             ])
         }
@@ -586,6 +633,22 @@ extension RcloneClient {
         return length
     }
 
+    /// Çalışmanın sunucudaki yedek klasöründeki dosyalar (120 sn'ye kadar). Klasör yoksa 0 (rclone "directory not found");
+    /// başka hatalar atılır (madde 380: sayılamayan yedekler sayılmış gibi gösterilmez).
+    public func remoteBackupCount(of run: SyncRun) async throws -> Int {
+        guard let colon = run.remoteBackup.firstIndex(of: ":") else { return 0 }
+        let fs = String(run.remoteBackup[...colon])
+        let path = String(run.remoteBackup[run.remoteBackup.index(after: colon)...])
+        do {
+            let result = try await call("operations/list", ["fs": .string(fs), "remote": .string(path),
+                                                            "opt": ["recurse": true, "filesOnly": true]], timeout: 120)
+            return result["list"]?.array?.count ?? 0
+        } catch {
+            if "\(error)".contains("directory not found") { return 0 }
+            throw error
+        }
+    }
+
     /// Karşılaştırma: çalışmanın deneme hâli (hiçbir şey değişmez). İki yönlüde `sync/bisync` `dryRun` (taban çizgisi
     /// yoksa `resync` ile), tek yönlüde `sync/copy` `DryRun`. Görev iptal edilirse iş durur.
     public func previewSync(_ run: SyncRun, exclusions: [String], protectedRules: [String] = []) async throws -> SyncPlan {
@@ -606,14 +669,7 @@ extension RcloneClient {
         let conflicts = run.mode == .twoWay ? FolderSync.conflicts(in: output) : 0
         var remoteBackupFiles = 0
         let unlisted = run.mode != .download && !listRemoteBackups
-        if run.mode != .download, listRemoteBackups, let colon = run.remoteBackup.firstIndex(of: ":") {
-            let fs = String(run.remoteBackup[...colon])
-            let path = String(run.remoteBackup[run.remoteBackup.index(after: colon)...])
-            if let result = try? await call("operations/list", ["fs": .string(fs), "remote": .string(path),
-                                                                 "opt": ["recurse": true, "filesOnly": true]], timeout: 120) {
-                remoteBackupFiles = result["list"]?.array?.count ?? 0
-            }
-        }
+        if run.mode != .download, listRemoteBackups, let count = try? await remoteBackupCount(of: run) { remoteBackupFiles = count }
         let backedUp = localBackupFiles + remoteBackupFiles
         let copied = run.mode == .twoWay ? stats.transfers - 2 * conflicts : stats.transfers - stats.deletes
         return SyncSummary(copied: max(0, copied) + (run.carriedCopies ?? 0), backedUp: backedUp, conflicts: conflicts,

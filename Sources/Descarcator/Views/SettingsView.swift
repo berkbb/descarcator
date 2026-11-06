@@ -270,11 +270,69 @@ struct ExclusionsSection: View {
                 invalid = []
             }
             .disabled(settings.transferExclusionPatterns == TransferExclusions.defaultPatterns && invalid.isEmpty)
+            // Madde 81: hazır listeler, ekledikleriyle; eksik desenler düzenlenebilir listenin sonuna eklenir.
+            Text(settings.t(.settingsSkipPresets))
+            ForEach(ExclusionPreset.allCases) { preset in
+                let added = preset.isIncluded(in: settings.transferExclusionPatterns)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(settings.t(preset.titleKey))
+                        Text(preset.patterns.joined(separator: "  "))
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .help(preset.patterns.joined(separator: "\n"))
+                    }
+                    Spacer(minLength: 4)
+                    Button(settings.t(added ? .settingsSkipPresetAdded : .settingsSkipPresetAdd)) { add(preset) }
+                        .fixedSize()
+                        .disabled(added || !settings.transferExclusionsEnabled)
+                        .accessibilityIdentifier("descarcator.settings.exclusionPreset.\(preset.rawValue)")
+                }
+            }
+            // Madde 103: klasör yüklemelerinde sembolik bağlar (eşitlemede çiftin kendi seçeneği vardır).
+            Picker(settings.t(.settingsUploadSymlinks), selection: $settings.uploadSymlinks) {
+                ForEach(SymlinkMode.allCases) { mode in
+                    Text(settings.t(mode.titleKey)).tag(mode)
+                }
+            }
+            .accessibilityIdentifier("descarcator.settings.uploadSymlinks")
+            Text(settings.t(.settingsSymlinksNote))
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .onAppear {
             text = previewText ?? settings.transferExclusionPatterns.joined(separator: "\n")
             invalid = TransferExclusions.parse(text).invalid
             loaded = true
+        }
+    }
+
+    /// Listede olmayan desenler metnin sonuna eklenir (geçersiz satırlar olduğu gibi kalır; `onChange` ayarı yazar).
+    private func add(_ preset: ExclusionPreset) {
+        let missing = preset.patterns.filter { !settings.transferExclusionPatterns.contains($0) }
+        guard !missing.isEmpty else { return }
+        text = (text.isEmpty || text.hasSuffix("\n") ? text : text + "\n") + missing.joined(separator: "\n")
+    }
+}
+
+extension ExclusionPreset {
+    var titleKey: LKey {
+        switch self {
+        case .developer: .excludePresetDeveloper
+        case .versionControl: .excludePresetVersionControl
+        case .caches: .excludePresetCaches
+        case .macOSSystem: .excludePresetMacOS
+        }
+    }
+}
+
+extension SymlinkMode {
+    var titleKey: LKey {
+        switch self {
+        case .skip: .symlinkSkip
+        case .links: .symlinkLinks
+        case .follow: .symlinkFollow
         }
     }
 }

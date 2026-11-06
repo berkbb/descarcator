@@ -72,4 +72,44 @@ public enum TransferExclusions {
         let all = extraRules + rules(patterns)
         return all.isEmpty ? nil : .object(["ExcludeRule": .array(all.map(JSONValue.string))])
     }
+
+    /// Hazır listenin desenleri düzenlenebilir listeye eklenir (madde 81): listede olmayanlar sona, sırayla; sınır aşılmaz.
+    public static func adding(_ preset: ExclusionPreset, to patterns: [String]) -> [String] {
+        var merged = patterns
+        for pattern in preset.patterns where !merged.contains(pattern) && merged.count < maxPatterns { merged.append(pattern) }
+        return merged
+    }
+}
+
+/// Hazır dışlama listeleri (madde 81, Copiator'ın `ExcludePreset`'i): yeniden üretilebilen ya da yalnızca bu Mac'e ait
+/// klasörler ve dosyalar. Seçilen liste `TransferExclusions` listesine eklenir; kullanıcı eklenen satırları düzenleyip
+/// silebilir. Desenler aynı sözdizimindedir ("/" ile biten yalnızca klasörlerle eşleşir).
+public enum ExclusionPreset: String, CaseIterable, Identifiable, Sendable {
+    /// Paket ve derleme klasörleri, Python ve JavaScript önbellekleri.
+    case developer
+    /// Sürüm denetimi klasörleri.
+    case versionControl
+    /// Önbellekler ve geçici dosyalar.
+    case caches
+    /// macOS'in sistem klasörleri ve üst veri dosyaları.
+    case macOSSystem
+
+    public var id: String { rawValue }
+
+    public var patterns: [String] {
+        switch self {
+        case .developer:
+            ["node_modules/", "DerivedData/", ".build/", "Pods/", ".gradle/", "__pycache__/", "*.pyc", ".venv/", ".tox/",
+             ".mypy_cache/", ".pytest_cache/", ".next/", ".nuxt/", ".dart_tool/", ".parcel-cache/", ".turbo/"]
+        case .versionControl:
+            [".git", ".svn", ".hg"]
+        case .caches:
+            ["Library/Caches/", ".cache/", ".npm/_cacache/", "*.tmp", "*.swp", "~$*"]
+        case .macOSSystem:
+            [VolumeUploadFilter.appleDoublePrefix + "*"] + VolumeUploadFilter.macOSMetadataNames.sorted() + [".AppleDouble/", ".Trash/"]
+        }
+    }
+
+    /// Listenin bütün desenleri zaten listede mi.
+    public func isIncluded(in patterns: [String]) -> Bool { self.patterns.allSatisfy(patterns.contains) }
 }

@@ -236,4 +236,62 @@ extension AppModelTests {
         #expect(await waitUntil(model, timeout: 30) { model.syncPairRequest?.plan == .failed(fixture.settings.t(.syncErrorPathTooLong)) })
         #expect(!FileManager.default.fileExists(atPath: local.appendingPathComponent(FolderSync.markerName).path))
     }
+
+    /// Madde 79, 103 ve 380: yapacak bir şeyi olmayan çalışma geçmişe yazılmaz; sembolik bağlar varsayılanda atlanıp
+    /// sayılır, "Bağ olarak aktar" ile `.rclonelink` olur; çıkışta sayılmayan sunucu yedekleri sonra sayılır.
+    @Test func syncHistorySymlinkChoicesAndServerBackupRecount() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        fixture.settings.keepTransferHistory = true
+        await model.launch()
+        let server = try await Self.localServer(fixture, files: [:])
+        let site = server.appendingPathComponent("site", isDirectory: true)
+        let local = fixture.root.appendingPathComponent("Proje", isDirectory: true)
+        try Self.write("a", to: local.appendingPathComponent("a.txt"))
+        try FileManager.default.createSymbolicLink(atPath: local.appendingPathComponent("bag.txt").path, withDestinationPath: "a.txt")
+
+        model.beginSyncPair(remote: "yerel", path: "site")
+        model.updateSyncDraft { $0.localPath = local.path }
+        _ = try #require(await Self.compare(model))
+        model.saveSyncDraft(runNow: true)
+        #expect(await waitUntil(model, timeout: 60) { Self.syncRun(model)?.status.isFinished == true })
+        let first = try #require(Self.syncRun(model))
+        #expect(first.status == .completed && first.syncSummary == SyncSummary(copied: 1, skippedLinks: 1), "\(String(describing: first.syncSummary))")
+        #expect(Self.files(site) == ["a.txt"], "bağ varsayılanda atlanır")
+        #expect(model.summaryText(try #require(first.syncSummary)).contains(fixture.settings.t(.skippedSymlinks, 1)))
+        let id = try #require(model.syncPairs.first?.id)
+        #expect(model.transferHistory.filter { $0.kind == .folderSync }.count == 1)
+
+        // Yapacak bir şey yok: geçmiş büyümez, listeden kaldırılınca da.
+        let idle = try #require(await Self.runSync(model, id))
+        #expect(idle.status == .completed && idle.syncSummary?.didWork == false)
+        model.recordRemovalInHistory(idle.id, dataTrashed: false)
+        #expect(model.transferHistory.filter { $0.kind == .folderSync }.count == 1)
+
+        // Bağ olarak aktar (`:local,links:`): sunucuda `.rclonelink` dosyası. Aynı klasörün önceki işleri rcd'nin Fs
+        // önbelleğindedir; seçenek yine uygulanmalı (`_config` `Links` burada uygulanmıyordu).
+        model.beginEditSyncPair(id)
+        model.updateSyncDraft { $0.symlinks = .links }
+        _ = try #require(await Self.compare(model))
+        model.saveSyncDraft(runNow: true)
+        #expect(await waitUntil(model, timeout: 60) { Self.syncRun(model)?.rclone?.sync?.symlinks == .links && Self.syncRun(model)?.status.isFinished == true })
+        #expect(Self.syncRun(model)?.syncSummary?.skippedLinks == nil)
+        #expect(Self.files(site) == ["a.txt", "bag.txt.rclonelink"], "\(Self.files(site))")
+        #expect(Self.text(site.appendingPathComponent("bag.txt.rclonelink")) == "a.txt")
+
+        // Madde 380: çıkışta biten çalışmanın sunucu yedekleri açılıştan sonra sayılır; not o zamana kadar görünür.
+        try Self.write("eski", to: site.appendingPathComponent(FolderSync.backupFolderName + "/2026-01-01 00.00.00.000/x.txt"))
+        let last = try #require(Self.syncRun(model))
+        var run = try #require(last.rclone?.sync)
+        run.remoteBackup = "yerel:site/" + FolderSync.backupFolderName + "/2026-01-01 00.00.00.000"
+        let unlisted = SyncSummary(copied: 1, backedUp: 0, remoteBackupsListed: false)
+        #expect(model.summaryText(unlisted).contains(fixture.settings.t(.syncServerBackupsNotCounted)))
+        model.records[last.id]?.rclone?.sync = run
+        model.records[last.id]?.syncSummary = unlisted
+        model.updatePair(id) { $0.lastSummary = unlisted }
+        model.recountServerSyncBackups()
+        #expect(await waitUntil(model, timeout: 30) { model.records[last.id]?.syncSummary == SyncSummary(copied: 1, backedUp: 1) })
+        #expect(model.syncPair(id)?.lastSummary == SyncSummary(copied: 1, backedUp: 1))
+    }
 }

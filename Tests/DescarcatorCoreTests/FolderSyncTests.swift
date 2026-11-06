@@ -140,6 +140,38 @@ import Testing
         #expect(FolderSync.sessionNameLength(path1: "/a", path2: "srv:" + String(repeating: "x", count: 240)) > FolderSync.maxSessionNameLength)
     }
 
+    /// Madde 113 ve 103: boyut sınırları `_filter`'a, sembolik bağ seçeneği `_config`'e ya da yerel yola gider; eski
+    /// kayıtlar sınırsız ve "Atla" okunur, bilinmeyen seçenek kaydı bozmaz.
+    @Test func sizeRulesAndSymlinkChoicesReachRclone() throws {
+        var pair = SyncPair(localPath: "/Users/x/Site", remote: "srv", remotePath: "site", mode: .upload)
+        pair.minSizeBytes = 2_048
+        pair.maxSizeBytes = 10 * 1_048_576
+        pair.symlinks = .links
+        func make(_ pair: SyncPair) -> SyncRun {
+            SyncRun.make(pair, backups: URL(fileURLWithPath: "/S"), links: URL(fileURLWithPath: "/R/l"), workdir: URL(fileURLWithPath: "/R/b"))
+        }
+        let (_, copy) = make(pair).call(dryRun: false, exclusions: [])
+        #expect(copy["_filter"]?["MinSize"] == 2_048 && copy["_filter"]?["MaxSize"] == 10_485_760)
+        #expect(copy["srcFs"] == ":local,links:/Users/x/Site" && copy["dstFs"] == "srv:site")
+        pair.symlinks = .follow
+        pair.mode = .twoWay
+        let (_, bisync) = make(pair).call(dryRun: true, exclusions: [])
+        #expect(bisync["path1"] == .string("/R/l/" + pair.id.uuidString.prefix(8).lowercased()) && make(pair).symlinks == nil,
+                "iki yönlüde bağlar atlanır")
+        pair.mode = .upload
+        #expect(make(pair).call(dryRun: false, exclusions: []).parameters["srcFs"] == ":local,copy_links:/Users/x/Site")
+        pair.mode = .twoWay
+        pair.minSizeBytes = 20_000_000
+        #expect(!pair.sizeRangeIsValid && !pair.sameSelection(as: SyncPair(localPath: "/a", remote: "srv", remotePath: "", mode: .upload)))
+
+        let old = try JSONDecoder().decode(SyncPair.self, from: Data(#"{"id":"\#(UUID().uuidString)","localPath":"/a","remote":"srv","symlinks":"later","minSizeBytes":-5}"#.utf8))
+        #expect(old.symlinks == .skip && old.minSizeBytes == nil && old.maxSizeBytes == nil)
+        #expect(make(old).call(dryRun: false, exclusions: []).parameters["_filter"] == ["ExcludeRule": ["/.descarcator-sync-backups/**"]])
+        let summary = try JSONDecoder().decode(SyncSummary.self, from: Data(#"{"copied":0,"backedUp":0,"conflicts":0}"#.utf8))
+        #expect(summary.skippedLinks == nil && !summary.didWork && SyncSummary(remoteBackupsListed: false).didWork)
+        #expect(SymlinkMode.skip.localFs("/a") == "/a" && SymlinkMode.follow.localFs("srv:a") == "srv:a")
+    }
+
     /// Eski ya da eksik kayıtlar varsayılanlarla okunur; bilinmeyen yön iki yönlü sayılır ve yeniden karşılaştırılmadan
     /// çalışmaz; bozuk dosya kenara alınır.
     @Test func pairsDecodeBackwardCompatibly() throws {

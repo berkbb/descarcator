@@ -620,6 +620,10 @@ public struct RcloneSpec: Codable, Equatable, Sendable {
     public var datalessAnswered: Bool?
     /// Son başlatmada dışarıda bırakılan iCloud'da bekleyen öğeler (yerel klasöre göre yollar; madde 449).
     public var leftOutDataless: [String]?
+    /// Madde 103: klasör yüklemesinde yerel sembolik bağlar (ilk başlatmada ayardan yazılır; sürdürmede aynı kalır).
+    public var symlinks: SymlinkMode?
+    /// Madde 103: atlanan sembolik bağların sayısı (yalnızca "Atla" ile yüklenen klasörlerde, sıfırdan büyükse).
+    public var skippedLinks: Int?
 
     public init(srcFs: String, srcRemote: String?, dstFs: String, dstRemote: String?, isDirectory: Bool, jobID: Int? = nil,
                 backup: RemoteBackup? = nil, replaces: Bool? = nil, onlyMissing: Bool? = nil, sync: SyncRun? = nil) {
@@ -694,7 +698,7 @@ public struct RcloneSpec: Codable, Equatable, Sendable {
     public func start(with client: RcloneClient, exclusions: [String] = [], protectedRules: [String] = []) async throws -> Int {
         if let sync { return try await sync.start(with: client, exclusions: exclusions, protectedRules: protectedRules) }
         if isDirectory {
-            return try await client.copyDirectory(srcFs: srcFs, dstFs: dstFs, config: config,
+            return try await client.copyDirectory(srcFs: (symlinks ?? .skip).localFs(srcFs), dstFs: dstFs, config: config,
                                                   filter: TransferExclusions.filter(exclusions, extraRules: protectedRules))
         }
         return try await client.copyFile(srcFs: srcFs, srcRemote: srcRemote ?? "", dstFs: dstFs, dstRemote: dstRemote ?? "",
