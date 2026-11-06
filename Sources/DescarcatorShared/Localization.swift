@@ -103,8 +103,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case progressRemaining, progressPeers, progressRatio, noteInterrupted, noteMissingInEngine
     case noteRestartsCurrentFile, noteWaitingForFolderAccess, noteQueuedToSeed, noteStalled
     case notePausedWhileWaitingForDisk, noteNoSpaceDespiteFreeSpace, noteBlockedByMacOS, blockedByMacOSHelp
-    case noteFolderNotCreated, openPrivacySettings, noteChecksumMismatch, noteTooLargeForFat, noteDataInTrash
-    case noteDataPartlyInTrash
+    case noteFolderNotCreated, noteFolderNotWritable, openPrivacySettings, noteChecksumMismatch, noteTooLargeForFat
+    case noteDataInTrash, noteDataPartlyInTrash
     // Ayrıntılar
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
@@ -128,12 +128,12 @@ public enum LKey: String, CaseIterable, Sendable {
     case addTorrentNameInUse, addTorrentNameInUseFiles, addTorrentKeepBoth, addTorrentNameSkip, addTorrentUseExisting
     case addTorrentMagnetNameLabel, torrentNameKeepBothShort, torrentNameSkipShort, torrentNameUseExistingShort
     case toastTorrentKeptBoth, toastTorrentKeptBothMany, toastMetalinkKeptBoth, toastMetalinkKeptBothMany
-    case errorMetalinkRefused, errorMetalinkDownload, errorMetalinkTooLarge, toastTorrentNameSkipped
-    case torrentReplaceTrashFailed, moveDataTitle, moveDataConflictTitle, moveDataConflictMessage
-    case moveDataReplaceTitle, moveDataReplaceMessage, moveDataTrashFailed, moveDataWaitingForAccess, moveDataNotOwned
-    case moveDataTimedOut, moveDataIncompleteFailed, settingsAddingTorrents, settingsStartAdded, settingsShowAddWindow
-    case settingsShowAddWindowNote, settingsIncompleteFolder, settingsIncompleteFolderNote
-    case settingsIncompleteFolderPath
+    case errorMetalinkRefused, errorMetalinkDownload, errorMetalinkTooLarge, errorMetalinkRetry
+    case toastTorrentNameSkipped, torrentReplaceTrashFailed, moveDataTitle, moveDataConflictTitle
+    case moveDataConflictMessage, moveDataReplaceTitle, moveDataReplaceMessage, moveDataTrashFailed
+    case moveDataWaitingForAccess, moveDataNotOwned, moveDataTimedOut, moveDataIncompleteFailed
+    case settingsAddingTorrents, settingsStartAdded, settingsShowAddWindow, settingsShowAddWindowNote
+    case settingsIncompleteFolder, settingsIncompleteFolderNote, settingsIncompleteFolderPath
     // Torrent oluşturma
     case menuCreateTorrent, createTorrentTitle, createTorrentSubtitle, createTorrentSource, createTorrentNoSource
     case createTorrentTrackers, createTorrentTrackersNote, createTorrentComment, createTorrentPrivate
