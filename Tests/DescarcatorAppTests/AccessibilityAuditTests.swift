@@ -185,7 +185,9 @@ import Testing
         for control in audit.controls where control.name.trimmingCharacters(in: .whitespaces).isEmpty {
             // SwiftUI açılır Menu düğmesinin adını bu ekran dışı anlık görüntü her zaman doldurmuyor (takip maddesi 143).
             // Ölçüldü (2026-11-06): yalnızca başlıklı `Menu(başlık)` adlı geliyor; `.accessibilityLabel` ya da `Text` etiketi
-            // eklenince ad boşalıyor, `label:` kapanışlı biçimde ad simgeden geliyor. Kimliği varsa (sürücü ona ulaşır)
+            // eklenince ad boşalıyor, `label:` kapanışlı biçimde ad simgeden geliyor. İkinci ölçüm (2026-11-06): bu
+            // tolerans kapatılınca yalnızca Ayarlar › Aktarımlar'ın Kural Ekle menüsü adsız kaldı: `.accessibilityLabel`'lı,
+            // etiketsiz ve simgesiz `Menu(başlık)` biçiminde de (`AccessibilityNode`). Kimliği varsa (sürücü ona ulaşır)
             // boşluk sayılmaz.
             if control.role == NSAccessibility.Role.menuButton.rawValue, !control.identifier.isEmpty { continue }
             problems.append("\(screen) (\(language)): unnamed \(control.role) id=\(control.identifier.debugDescription) \(Int(control.width))x\(Int(control.height)) (\(control.typeName))")

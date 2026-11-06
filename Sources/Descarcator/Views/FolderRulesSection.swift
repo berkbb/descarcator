@@ -42,7 +42,8 @@ struct FolderRulesSection: View {
                 }
             }
             .disabled(rules.count >= DownloadFolderRules.maxRules)
-            .accessibilityLabel(settings.t(.settingsFolderRulesAdd))
+            // `.accessibilityLabel` yok (madde 143): bir Menu'ye verilen etiket ekran dışı anlık görüntüde başlığı boşaltıyor
+            // (Bağla menüsünde ölçüldü); Ekle'nin adı etiketle de etiketsiz de (simgesiz de) boş geliyor, denetim kimliğine güvenir.
             .accessibilityIdentifier("descarcator.settings.addFolderRule")
             Text(settings.t(.settingsFolderRulesNote))
                 .font(.caption)
