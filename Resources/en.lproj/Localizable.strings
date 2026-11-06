@@ -241,6 +241,7 @@
 "toastTorrentKeptBoth" = "“%1$@” already existed in the folder; the torrent is saved as “%2$@”";
 "toastTorrentKeptBothMany" = "Torrents saved under a new name because the name was in use: %ld";
 "toastMetalinkKeptBoth" = "“%1$@” already existed in the folder; the Metalink download is saved as “%2$@”";
+"toastServerPartialsExcluded" = "rclone stopped while “%@” was running. Unfinished “.partial” files it was writing may remain on the server; this sync's downloads and two-way runs leave them out.";
 "toastMetalinkKeptBothMany" = "Metalink items saved under a new name because the name was in use: %ld";
 "errorMetalinkRefused" = "“%1$@” was not added: Descarcator reads a Metalink document before adding it to check its folder names, and it can read only UTF-8 documents without a DTD that list at most %2$ld files.";
 "errorMetalinkDownload" = "The Metalink document “%1$@” could not be downloaded before adding it: %2$@";
@@ -1105,7 +1106,7 @@
 "syncErrorTooManyDeletes" = "The sync stopped: it would have removed more than %ld%% of the files on one side. Nothing was changed. If the removals are intended, raise the limit in the sync's settings.";
 "syncErrorMarkerMissing" = "The sync stopped: the “.descarcator-sync” marker file is missing on one side; the folder may be empty or wrong. Nothing was changed. If the folders are right, compare them and set the baseline again.";
 "syncErrorNeedsBaseline" = "The two-way sync has to be set up again: compare the folders and confirm a new baseline.";
-"syncErrorLocked" = "Another sync of these folders is running or was interrupted. The lock expires within two minutes; try again then.";
+"syncErrorLocked" = "An earlier sync of these folders stopped in the middle and left its lock. Nothing is synced automatically: compare the folders, check the plan and confirm it.";
 "syncErrorDiskInterrupted" = "The disk was disconnected during the two-way sync, so rclone needs a new comparison before it syncs again. Nothing is synced automatically: compare the folders, check the plan and confirm it.";
 "syncErrorRunning" = "This sync is already running.";
 "syncRemoveTitle" = "Remove the sync “%@”?";

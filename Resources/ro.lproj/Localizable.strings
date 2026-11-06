@@ -241,6 +241,7 @@
 "toastTorrentKeptBoth" = "„%1$@” exista deja în dosar; torrentul se salvează ca „%2$@”";
 "toastTorrentKeptBothMany" = "Torrente salvate cu un nume nou, deoarece numele era folosit: %ld";
 "toastMetalinkKeptBoth" = "„%1$@” exista deja în dosar; descărcarea Metalink se salvează ca „%2$@”";
+"toastServerPartialsExcluded" = "rclone s-a oprit în timp ce „%@” rula. Fișierele „.partial” neterminate pe care le scria pot rămâne pe server; descărcările și rulările în ambele sensuri ale acestei sincronizări le lasă deoparte.";
 "toastMetalinkKeptBothMany" = "Elemente Metalink salvate cu un nume nou, deoarece numele era folosit: %ld";
 "errorMetalinkRefused" = "„%1$@” nu a fost adăugat: Descarcator citește un document Metalink înainte de a-l adăuga pentru a-i verifica numele dosarelor și poate citi doar documente UTF-8 fără DTD care listează cel mult %2$ld fișiere.";
 "errorMetalinkDownload" = "Documentul Metalink „%1$@” nu a putut fi descărcat înainte de adăugare: %2$@";
@@ -1105,7 +1106,7 @@
 "syncErrorTooManyDeletes" = "Sincronizarea s-a oprit: ar fi eliminat mai mult de %ld%% dintre fișierele de pe o parte. Nu s-a modificat nimic. Dacă eliminările sunt intenționate, măriți limita în setările sincronizării.";
 "syncErrorMarkerMissing" = "Sincronizarea s-a oprit: fișierul marcaj „.descarcator-sync” lipsește pe o parte; dosarul poate fi gol sau greșit. Nu s-a modificat nimic. Dacă dosarele sunt corecte, comparați-le și stabiliți din nou baza.";
 "syncErrorNeedsBaseline" = "Sincronizarea în ambele sensuri trebuie configurată din nou: comparați dosarele și confirmați o bază nouă.";
-"syncErrorLocked" = "O altă sincronizare a acestor dosare rulează sau a fost întreruptă. Blocarea expiră în cel mult două minute; încercați din nou atunci.";
+"syncErrorLocked" = "O sincronizare anterioară a acestor dosare s-a oprit la jumătate și și-a lăsat blocarea. Nimic nu se sincronizează automat: comparați dosarele, verificați planul și confirmați-l.";
 "syncErrorDiskInterrupted" = "Discul a fost deconectat în timpul sincronizării în ambele sensuri, așa că rclone are nevoie de o nouă comparație înainte de a sincroniza din nou. Nimic nu se sincronizează automat: comparați dosarele, verificați planul și confirmați-l.";
 "syncErrorRunning" = "Această sincronizare rulează deja.";
 "syncRemoveTitle" = "Eliminați sincronizarea „%@”?";

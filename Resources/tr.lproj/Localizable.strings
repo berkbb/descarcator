@@ -241,6 +241,7 @@
 "toastTorrentKeptBoth" = "“%1$@” klasörde zaten vardı; torrent “%2$@” adıyla kaydediliyor";
 "toastTorrentKeptBothMany" = "Adı kullanıldığı için yeni adla kaydedilen torrent: %ld";
 "toastMetalinkKeptBoth" = "“%1$@” klasörde zaten vardı; Metalink indirmesi “%2$@” adıyla kaydediliyor";
+"toastServerPartialsExcluded" = "rclone, “%@” sürerken durdu. Sunucuya yazdığı yarım “.partial” dosyaları orada kalmış olabilir; bu eşitlemenin indirmeleri ve iki yönlü çalışmaları onları dışarıda bırakır.";
 "toastMetalinkKeptBothMany" = "Adı kullanıldığı için yeni adla kaydedilen Metalink öğesi: %ld";
 "errorMetalinkRefused" = "“%1$@” eklenmedi: Descarcator klasör adlarını denetlemek için Metalink belgesini eklemeden önce okur ve yalnızca DTD içermeyen, UTF-8 ve en çok %2$ld dosya listeleyen belgeleri okuyabilir.";
 "errorMetalinkDownload" = "“%1$@” Metalink belgesi eklenmeden önce indirilemedi: %2$@";
@@ -1105,7 +1106,7 @@
 "syncErrorTooManyDeletes" = "Eşitleme durdu: bir taraftaki dosyaların %%%ld'inden fazlası kaldırılacaktı. Hiçbir şey değişmedi. Kaldırmalar bilerek yapıldıysa eşitlemenin ayarlarında sınırı yükseltin.";
 "syncErrorMarkerMissing" = "Eşitleme durdu: “.descarcator-sync” işaret dosyası bir tarafta yok; klasör boş ya da yanlış olabilir. Hiçbir şey değişmedi. Klasörler doğruysa karşılaştırıp taban çizgisini yeniden kurun.";
 "syncErrorNeedsBaseline" = "İki yönlü eşitlemenin yeniden kurulması gerekiyor: klasörleri karşılaştırıp yeni bir taban çizgisi onaylayın.";
-"syncErrorLocked" = "Bu klasörlerin başka bir eşitlemesi sürüyor ya da yarıda kaldı. Kilit en geç iki dakikada bayatlar; sonra yeniden deneyin.";
+"syncErrorLocked" = "Bu klasörlerin önceki bir eşitlemesi yarıda durdu ve kilidini bıraktı. Hiçbir şey kendiliğinden eşitlenmez: klasörleri karşılaştırın, planı denetleyip onaylayın.";
 "syncErrorDiskInterrupted" = "Disk, iki yönlü eşitleme sürerken çıkarıldı; rclone yeniden eşitlemeden önce yeni bir karşılaştırma istiyor. Hiçbir şey kendiliğinden eşitlenmez: klasörleri karşılaştırın, planı denetleyip onaylayın.";
 "syncErrorRunning" = "Bu eşitleme zaten sürüyor.";
 "syncRemoveTitle" = "“%@” eşitlemesi kaldırılsın mı?";

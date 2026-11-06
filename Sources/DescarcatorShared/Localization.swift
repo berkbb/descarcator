@@ -128,9 +128,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case addTorrentNoFiles, addTorrentMagnetNote, addTorrentPrivate, addTorrentStartNow, addTorrentAdd, addTorrentSkip
     case addTorrentNameInUse, addTorrentNameInUseFiles, addTorrentKeepBoth, addTorrentNameSkip, addTorrentUseExisting
     case addTorrentMagnetNameLabel, torrentNameKeepBothShort, torrentNameSkipShort, torrentNameUseExistingShort
-    case toastTorrentKeptBoth, toastTorrentKeptBothMany, toastMetalinkKeptBoth, toastMetalinkKeptBothMany
-    case errorMetalinkRefused, errorMetalinkDownload, errorMetalinkTooLarge, errorMetalinkRetry
-    case toastTorrentNameSkipped, torrentReplaceTrashFailed, moveDataTitle, moveDataConflictTitle
+    case toastTorrentKeptBoth, toastTorrentKeptBothMany, toastMetalinkKeptBoth, toastServerPartialsExcluded
+    case toastMetalinkKeptBothMany, errorMetalinkRefused, errorMetalinkDownload, errorMetalinkTooLarge
+    case errorMetalinkRetry, toastTorrentNameSkipped, torrentReplaceTrashFailed, moveDataTitle, moveDataConflictTitle
     case moveDataConflictMessage, moveDataReplaceTitle, moveDataReplaceMessage, moveDataTrashFailed
     case moveDataWaitingForAccess, moveDataNotOwned, moveDataTimedOut, moveDataIncompleteFailed, moveLinkDataFailed
     case moveLinkDataConflictMessage, moveLinkDataWaitingForAccess, settingsAddingTorrents, settingsStartAdded

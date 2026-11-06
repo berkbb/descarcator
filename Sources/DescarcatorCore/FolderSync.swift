@@ -177,6 +177,10 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     /// Kendi kuralı yalnızca Çöp Sepeti'ne taşır (Mac'teki yedekler ve dosyaları bu Mac'te duran bağlantıdakiler); çiftin
     /// sunucudaki yedekleri o zaman kalıcı olarak kaldırılmaz.
     public var retentionRule: RetentionRule?
+    /// Madde 410: çiftin bir çalışması sürerken rclone öldürüldü (`kill -9`, çöken uygulama): sunucuya yazdığı
+    /// `<ad>.<8 onaltılık>.partial` orada kalır (ölçüldü). Bundan sonra çiftin indirmeleri, iki yönlü çalışmaları ve
+    /// karşılaştırmaları rclone'un yarım dosya desenini dışarıda bırakır (`RclonePartials.patternRule`). Eski kayıtlarda false.
+    public var excludesServerPartials = false
 
     public init(id: UUID = UUID(), localPath: String, remote: String, remotePath: String, mode: SyncMode, intervalMinutes: Int? = nil,
                 maxDeletePercent: Int = FolderSync.defaultMaxDeletePercent, hasBaseline: Bool = false, confirmed: Bool = false,
@@ -203,7 +207,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         case id, localPath, remote, remotePath, mode, intervalMinutes, maxDeletePercent, hasBaseline, confirmed, createdAt, lastRun
         case lastSummary, lastError, volume, runWhenDiskConnected, interruptedRuns, iCloudOnly, lastRunUndo, lastSuccess, lastReminded
         case diskMountedAt, minSizeBytes, maxSizeBytes, symlinks, portableNames, conflictPolicy, includeKinds, includeExtensions
-        case retentionRule
+        case retentionRule, excludesServerPartials
     }
 
     public init(from decoder: Decoder) throws {
@@ -242,6 +246,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         includeKinds = ((try? container.decodeIfPresent([String].self, forKey: .includeKinds)) ?? []).filter { !$0.isEmpty }
         includeExtensions = DownloadFolderRules.cleanedExtensions((try? container.decodeIfPresent([String].self, forKey: .includeExtensions)) ?? [])
         retentionRule = (try? container.decodeIfPresent(RetentionRule.self, forKey: .retentionRule)) ?? nil
+        excludesServerPartials = (try? container.decodeIfPresent(Bool.self, forKey: .excludesServerPartials)) ?? false
     }
 
     /// Madde 113: dahil kuralının rclone desenleri (`SyncIncludeRules`); boşsa her dosya eşitlenir.
@@ -380,7 +385,13 @@ public struct SyncRun: Codable, Equatable, Sendable {
     /// Madde 410: diski yarıda giden iki yönlü taban çizgisi çalışması (`resync`; zorla çıkarılan diskte rclone v1.75.2
     /// "Must run --resync to recover" ile durur, ölçüldü) disk gelince kendiliğinden yeniden `--resync` yapmaz: yerel taraf
     /// kazanır ve sunucuda o arada değişen dosya yedeğe giderdi. Çift yeni bir karşılaştırma ve onay bekler.
-    public var mustCompareBeforeResuming: Bool { mode == .twoWay && resync && interruptedByDisk == true }
+    public var mustCompareBeforeResuming: Bool { mode == .twoWay && ((resync && interruptedByDisk == true) || killed == true) }
+    /// Madde 410: rclone bu çalışma sürerken öldürüldü (motor beklenmedik biçimde kapandı ya da uygulama çöktü). İki yönlü
+    /// çalışmanın kilidi (`.lck`) kalır ve sonraki bisync "prior lock file found" ile durur (ölçüldü): çalışma kendiliğinden
+    /// yeniden başlamaz, çift karşılaştırma bekler. Eski kayıtlarda nil.
+    public var killed: Bool?
+    /// Madde 410: rclone'un yarım dosya deseni dışlanır (çiftin `excludesServerPartials`'ı; yalnızca sunucudan gelen yönlerde).
+    public var excludesServerPartials: Bool?
     /// Madde 370: yerel klasördeki rclone artıkları (köke göre yollar, `RclonePartials`): her başlatmadan ve
     /// karşılaştırmadan önce yeniden bulunur, köke bağlı dışlama kurallarıyla eşitlemenin dışında tutulur. Eski kayıtlarda nil.
     public var leftoverPartials: [String]?
@@ -438,6 +449,7 @@ public struct SyncRun: Codable, Equatable, Sendable {
         run.conflictPolicy = pair.mode == .twoWay && pair.conflictPolicy != .keepBoth ? pair.conflictPolicy : nil
         let includes = pair.includePatterns
         run.includePatterns = includes.isEmpty ? nil : includes
+        run.excludesServerPartials = pair.excludesServerPartials && pair.mode != .upload ? true : nil
         return run
     }
 
@@ -449,7 +461,10 @@ public struct SyncRun: Codable, Equatable, Sendable {
         // Madde 502: kodlamalı yerel tarafta süzgeç rclone'un adıyla eşleşir (`a：b.txt.….partial` için `/a:b.txt.….partial`;
         // ölçüldü: diskteki adla yazılan kural dosyayı dışlamaz). Çöp Sepeti'ne taşıma diskteki adla yapılır.
         let leftovers = (leftoverPartials ?? []).map { portableNames == true ? PortableEncoding.standardPath($0) : $0 }
+        // Madde 410: öldürülen rclone'un sunucuda bıraktığı yarım dosyalar Mac'e gelmez (yalnızca rclone'un tam adı).
+        let partialPattern = excludesServerPartials == true && mode != .upload ? [RclonePartials.patternRule] : []
         let extraRules = ["/" + FolderSync.backupFolderName + "/**"] + protectedRules + leftovers.map(RclonePartials.excludeRule)
+            + partialPattern
         var filter: JSONValue = TransferExclusions.filter(exclusions, extraRules: extraRules) ?? [:]
         // Madde 113: dahil kuralı sıralı bir `FilterRule` listesiyle (rclone v1.75.2'de ölçüldü): önce dışlamalar, sonra
         // bisync'in denetim dosyası ve dahil desenleri, en sonda "- *". "- *" her derinlikteki dosyaları dışlar ama klasörleri
@@ -917,6 +932,11 @@ public enum RclonePartials {
         }
         return leftovers(files: files, interruptedRuns: interruptedRuns, complete: opened && entries.count < LocalFolderSnapshot.maxFiles)
     }
+
+    /// Madde 410: her derinlikte yalnızca rclone'un adıyla (`<ad>.<8 küçük onaltılık>.partial`) uyan dosyaları dışlayan kural.
+    /// rclone v1.75.2 ile ölçüldü (yerel `rclone serve sftp`): `bisync --resync --dry-run` ve `copy` öldürülmüş çalışmanın
+    /// `big.bin.57ef4182.partial`'ını bununla planlamaz, öbür dosyalar eskisi gibi gelir.
+    public static let patternRule = "*." + String(repeating: "[0-9a-f]", count: 8) + suffix
 
     /// rclone dışlama kuralı: eşitlenen klasörün köküne bağlı ("/alt/a.txt.1a2b3c4d.partial"), glob karakterleri kaçışlı
     /// (rclone v1.75.2 ile denendi: yalnızca o dosya dışlanır).

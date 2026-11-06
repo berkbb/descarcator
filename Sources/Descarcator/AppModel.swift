@@ -996,10 +996,12 @@ final class AppModel {
         // Aktarım geçmişi (madde 72).
         loadHistory()
         // rclone işleri motorla birlikte kaybolur: kapanırken süren aktarımlar sürdürülmeyi bekler.
+        var killedAtLaunch: [TransferID] = []
         for (id, record) in records where id.engine == .rclone && record.status.isActive {
             records[id]?.status = .paused
             records[id]?.note = .interrupted
             records[id]?.rclone?.jobID = nil
+            killedAtLaunch.append(id)
         }
         // Madde 108: yarıda kalanlar (çıkışta ya da rclone dururken) ayar açıksa rclone başlayınca sıraya geri girer.
         let interruptedAtLaunch = interruptedServerTransfers()
@@ -1015,6 +1017,8 @@ final class AppModel {
         observeClockChanges()
         // Klasör eşitleme çiftleri (madde 31): yerel klasörleri rclone'un kum havuzuna ilk başlatmada girer.
         syncPairs = syncPairStore.load()
+        // Madde 410: önceki oturum çıkmadan bitti; işleri süren rclone düzgünce durmadı (yarım dosyası ve kilidi kalır).
+        noteKilledRcloneRuns(killedAtLaunch)
         refreshShortcutParameters()
         // Bekleyen torrentlerin kullanmadığı hazırlık klasörleri (motor başlamadan).
         removeUnusedStagingFolders()
@@ -1239,11 +1243,15 @@ final class AppModel {
         let detail = diagnostic.isEmpty ? settings.t(.engineStoppedUnexpectedly) : settings.t(.engineStoppedUnexpectedly) + "\n" + OpenSafety.visibleName(diagnostic)
         engineStates[kind] = .failed(message: detail)
         if kind == .rclone {
+            var killed: [TransferID] = []
             for (id, record) in records where id.engine == .rclone && record.status.isActive {
                 records[id]?.status = .paused
                 records[id]?.note = .interrupted
                 records[id]?.rclone?.jobID = nil
+                killed.append(id)
             }
+            // Madde 410: rclone işinin ortasında öldü (`kill -9`): sunucudaki yarım dosyası ve bisync kilidi kalır.
+            noteKilledRcloneRuns(killed)
             recordsDirty = true
             rebuildTransfers()
         }
@@ -1918,6 +1926,11 @@ final class AppModel {
                 let leftovers = await syncLeftoverPartials(pair)
                 spec.sync?.leftoverPartials = leftovers.isEmpty ? nil : leftovers
                 records[record.id]?.rclone?.sync?.leftoverPartials = spec.sync?.leftoverPartials
+                // Madde 410: çift sıraya girdikten sonra öldürülmüş bir çalışma gördüyse bu çalışma da yarım dosyaları dışlar.
+                if pair.excludesServerPartials, run.mode != .upload {
+                    spec.sync?.excludesServerPartials = true
+                    records[record.id]?.rclone?.sync?.excludesServerPartials = true
+                }
                 // Madde 500: açılışta ya da Sürdür ile yeniden başlayan çalışmanın klasör hâli bellekte yoktur (yalnızca
                 // sıraya girerken alınır); sunucudan gelecek dosyalar bitince karantinaya alınsın diye başlamadan alınır.
                 // Madde 505: önce diske yazılan önceki hâl okunur (çıkıştan önce gelen dosyalar hemen karantinaya alınır).

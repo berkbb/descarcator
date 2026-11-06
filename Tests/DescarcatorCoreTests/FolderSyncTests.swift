@@ -407,4 +407,27 @@ import Testing
         #expect(found.paths == ["big.bin.1a2b3c4d.partial"] && found.complete)
         #expect(!RclonePartials.scan(workspace.url("yok"), interruptedRuns: [now]).complete, "a missing folder never forgets a run")
     }
+
+    /// Madde 410: rclone'u öldürülmüş çiftin sunucudan gelen yönleri yalnızca rclone'un yarım dosya desenini dışlar; Mac'ten
+    /// sunucuya giden çalışma dışlamaz. Öldürülen iki yönlü çalışma karşılaştırma bekler; eski kayıtlar bayraksız açılır.
+    @Test func z410KilledRunsLeaveRclonePartialsOutOfServerToMacDirections() throws {
+        #expect(RclonePartials.patternRule == "*.[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].partial")
+        let folders = (URL(fileURLWithPath: "/S"), URL(fileURLWithPath: "/L"), URL(fileURLWithPath: "/W"))
+        for mode in SyncMode.allCases {
+            var pair = SyncPair(localPath: "/x", remote: "srv", remotePath: "p", mode: mode, hasBaseline: true, confirmed: true)
+            let plain = SyncRun.make(pair, backups: folders.0, links: folders.1, workdir: folders.2)
+            #expect(plain.excludesServerPartials == nil && plain.killed == nil && !plain.mustCompareBeforeResuming)
+            #expect(plain.call(dryRun: true, exclusions: []).parameters["_filter"] == ["ExcludeRule": ["/.descarcator-sync-backups/**"]])
+            pair.excludesServerPartials = true
+            var run = SyncRun.make(pair, backups: folders.0, links: folders.1, workdir: folders.2)
+            let rules: JSONValue = mode == .upload ? ["/.descarcator-sync-backups/**"]
+                : ["/.descarcator-sync-backups/**", .string(RclonePartials.patternRule)]
+            #expect(run.call(dryRun: false, exclusions: []).parameters["_filter"] == ["ExcludeRule": rules], "\(mode)")
+            run.killed = true
+            #expect(run.mustCompareBeforeResuming == (mode == .twoWay), "\(mode)")
+        }
+        let legacy = Data(#"{"id":"\#(UUID().uuidString)","localPath":"/x","remote":"srv"}"#.utf8)
+        #expect(try JSONDecoder().decode(SyncPair.self, from: legacy).excludesServerPartials == false)
+        #expect(FolderSync.failure(error: "prior lock file found: /w/x.lck", output: "") == .locked)
+    }
 }

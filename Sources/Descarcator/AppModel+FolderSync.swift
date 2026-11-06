@@ -190,6 +190,8 @@ extension AppModel {
         // yazar) taslağın eski kopyasıyla silinmez. Yerel klasör değişince yanıt unutulur.
         if let stored = syncPair(pair.id) {
             pair.interruptedRuns = stored.interruptedRuns
+            // Madde 410: öldürülen rclone'un sunucuda bıraktığı yarım dosyalar aynı sunucu klasöründe kalır.
+            pair.excludesServerPartials = stored.excludesServerPartials && stored.remote == pair.remote && stored.remotePath == pair.remotePath
             pair.iCloudOnly = DiskVolumes.kernelPath(stored.localPath) == DiskVolumes.kernelPath(pair.localPath) ? stored.iCloudOnly : .ask
             // Madde 455: geri alma kaydı sayfanın eski kopyasından gelmez; yerel klasör ya da yön değişince unutulur.
             pair.lastRunUndo = stored.localPath == pair.localPath && stored.mode == pair.mode ? stored.lastRunUndo : nil
@@ -381,7 +383,8 @@ extension AppModel {
             updatePair(run.pairID) { pair in
                 pair.lastError = message
                 // rclone bu durumlarda yeni bir taban çizgisi ister; işaret dosyası eksikse kullanıcı klasörleri yeniden karşılaştırmalı.
-                if [.needsBaseline, .outOfSyncAfterResync, .markerMissing].contains(failure) { pair.hasBaseline = false }
+                // Madde 410: "prior lock file found" yarıda öldürülmüş bir çalışmanın kilididir: taban çizgisi akışı gibi karşılaştırma ister.
+                if [.needsBaseline, .outOfSyncAfterResync, .markerMissing, .locked].contains(failure) { pair.hasBaseline = false }
             }
             if let updated = records[id] { notifyFailure(updated) }
         }
@@ -546,8 +549,11 @@ extension AppModel {
     /// zamanlanmış çalışma başlamaz), bildirim gider. Dosyalara dokunulmaz.
     func failInterruptedBaseline(_ id: TransferID, run: SyncRun) {
         guard records[id] != nil else { return }
-        let message = settings.t(.syncErrorDiskInterrupted)
-        appLog.warning(.transfer, "Folder sync: a two-way baseline run was interrupted by its disk; it does not run --resync again by itself, the folders must be compared again",
+        // Madde 410: rclone'u öldürülen iki yönlü çalışma da (kilidi kalır) aynı yoldan karşılaştırma bekler.
+        let killed = run.killed == true
+        let message = settings.t(killed ? .syncErrorLocked : .syncErrorDiskInterrupted)
+        appLog.warning(.transfer, killed ? "Folder sync: rclone was killed during a two-way run; it does not run again by itself, the folders must be compared again"
+                       : "Folder sync: a two-way baseline run was interrupted by its disk; it does not run --resync again by itself, the folders must be compared again",
                        detail: "pair: \(run.pairID.uuidString)")
         records[id]?.status = .failed
         records[id]?.diskWait = nil
@@ -563,6 +569,26 @@ extension AppModel {
             pair.hasBaseline = false
         }
         if let updated = records[id] { notifyFailure(updated) }
+    }
+
+    // MARK: Öldürülen rclone (madde 410)
+
+    /// rclone bu kayıtların işleri sürerken öldü (motor beklenmedik biçimde kapandı ya da açılışta önceki oturumdan süren
+    /// kayıtlar): eşitleme çalışması `killed` olur, çifti rclone'un yarım dosya desenini bundan sonra dışarıda bırakır ve
+    /// kullanıcıya söylenir. Sunucudaki yarım dosyalar silinmez (kalıcı olurdu): bildirilir ve Mac'e gelmez.
+    func noteKilledRcloneRuns(_ ids: [TransferID]) {
+        var names: [String] = []
+        for id in ids {
+            guard let run = records[id]?.rclone?.sync, syncPair(run.pairID) != nil else { continue }
+            records[id]?.rclone?.sync?.killed = true
+            if run.mode != .upload { records[id]?.rclone?.sync?.excludesServerPartials = true }
+            updatePair(run.pairID) { $0.excludesServerPartials = true }
+            recordsDirty = true
+            if let pair = syncPair(run.pairID) { names.append(syncRunName(pair)) }
+        }
+        guard let first = names.first else { return }
+        appLog.warning(.transfer, "Folder sync: rclone was killed during \(names.count) run(s); rclone's unfinished .partial files on the server are left out of later downloads and two-way runs of those pairs")
+        showToast(settings.t(.toastServerPartialsExcluded, OpenSafety.visibleName(first)), systemImage: "exclamationmark.triangle")
     }
 
     // MARK: rclone'un yarım dosyaları (madde 370)
