@@ -99,7 +99,7 @@ In the [Dropbox App Console](https://www.dropbox.com/developers/apps) › **Crea
 - [ ] **Permissions:** tick `account_info.read`, `files.metadata.write`, `files.content.write`, `files.content.read` and `sharing.write`, then **Submit**. The matching read scopes are added automatically.
 - [ ] **Branding:** app icon, website (homepage) and privacy policy.
 - [ ] Copy the **App key** (client ID) and **App secret** (client secret).
-- [ ] A development app can be linked by at most **500 users**. **Apply for production** before that; Dropbox reviews the app.
+- [ ] A development app starts with your own account and a few linked users. Once **50 users** have linked it, Dropbox gives two weeks to **apply for production** (it reviews the app, usually within a few business days, free of charge and without a paid plan); without approval the app cannot link more users.
 
 ## 4. Box
 
