@@ -258,6 +258,9 @@
 "moveDataNotOwned" = "Torrentin bulunduğu klasördeki “%@” torrentin verisi değil; yeniden adlandırılıp taşınmadı.";
 "moveDataTimedOut" = "Taşıma bir saat içinde bitmedi.";
 "moveDataIncompleteFailed" = "Bitmiş torrent yarım indirme klasöründen “%@” klasörüne taşınamadı; verisi yarım indirme klasöründe kaldı.";
+"moveLinkDataFailed" = "“%@” ve denetim dosyası taşınamadı; indirme duraklatılmış olarak yerinde kaldı.";
+"moveLinkDataConflictMessage" = "Hiçbir şey taşınmadı. Başka bir klasör seçin; indirme duraklatılmış olarak yerinde kalır.";
+"moveLinkDataWaitingForAccess" = "aria2'nin bu klasöre yazabilmesi için yeniden başlaması gerekiyor; bu yalnızca hiçbir indirme veri taşımazken yapılır. İndirmeler bitince ya da duraklatınca yeniden deneyin.";
 "settingsAddingTorrents" = "Torrent ekleme";
 "settingsStartAdded" = "Eklenen torrentleri hemen başlat";
 "settingsShowAddWindow" = "Torrent dosyaları ve magnet bağlantıları açılınca ekleme penceresini göster";

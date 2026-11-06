@@ -258,6 +258,9 @@
 "moveDataNotOwned" = "The item “%@” in the torrent's current folder is not the torrent's data; it was not renamed or moved.";
 "moveDataTimedOut" = "The move did not finish within an hour.";
 "moveDataIncompleteFailed" = "The finished torrent couldn't be moved from the folder for unfinished downloads to “%@”; its data stayed in the folder for unfinished downloads.";
+"moveLinkDataFailed" = "“%@” and its control file couldn't be moved; the download stays paused where it was.";
+"moveLinkDataConflictMessage" = "Nothing was moved. Choose another folder; the download stays paused where it is.";
+"moveLinkDataWaitingForAccess" = "aria2 needs to restart to write to this folder, which happens only while no download is moving data. Try again when the downloads finish or are paused.";
 "settingsAddingTorrents" = "Adding torrents";
 "settingsStartAdded" = "Start torrents as soon as they are added";
 "settingsShowAddWindow" = "Show the add window when opening torrent files and magnet links";

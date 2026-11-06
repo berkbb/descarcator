@@ -258,6 +258,9 @@
 "moveDataNotOwned" = "Elementul „%@” din dosarul actual al torrentului nu conține datele torrentului; nu a fost redenumit sau mutat.";
 "moveDataTimedOut" = "Mutarea nu s-a încheiat într-o oră.";
 "moveDataIncompleteFailed" = "Torrentul terminat nu a putut fi mutat din dosarul pentru descărcări neterminate în „%@”; datele au rămas în dosarul pentru descărcări neterminate.";
+"moveLinkDataFailed" = "„%@” și fișierul său de control nu au putut fi mutate; descărcarea rămâne întreruptă unde era.";
+"moveLinkDataConflictMessage" = "Nu s-a mutat nimic. Alegeți alt dosar; descărcarea rămâne întreruptă unde este.";
+"moveLinkDataWaitingForAccess" = "aria2 trebuie să repornească pentru a putea scrie în acest dosar, ceea ce se întâmplă doar când nicio descărcare nu transferă date. Încercați din nou când descărcările se termină sau sunt întrerupte.";
 "settingsAddingTorrents" = "Adăugarea torrentelor";
 "settingsStartAdded" = "Pornește torrentele imediat ce sunt adăugate";
 "settingsShowAddWindow" = "Afișează fereastra de adăugare la deschiderea fișierelor torrent și a linkurilor magnet";

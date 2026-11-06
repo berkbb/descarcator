@@ -132,9 +132,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case errorMetalinkRefused, errorMetalinkDownload, errorMetalinkTooLarge, errorMetalinkRetry
     case toastTorrentNameSkipped, torrentReplaceTrashFailed, moveDataTitle, moveDataConflictTitle
     case moveDataConflictMessage, moveDataReplaceTitle, moveDataReplaceMessage, moveDataTrashFailed
-    case moveDataWaitingForAccess, moveDataNotOwned, moveDataTimedOut, moveDataIncompleteFailed
-    case settingsAddingTorrents, settingsStartAdded, settingsShowAddWindow, settingsShowAddWindowNote
-    case settingsIncompleteFolder, settingsIncompleteFolderNote, settingsIncompleteFolderPath
+    case moveDataWaitingForAccess, moveDataNotOwned, moveDataTimedOut, moveDataIncompleteFailed, moveLinkDataFailed
+    case moveLinkDataConflictMessage, moveLinkDataWaitingForAccess, settingsAddingTorrents, settingsStartAdded
+    case settingsShowAddWindow, settingsShowAddWindowNote, settingsIncompleteFolder, settingsIncompleteFolderNote
+    case settingsIncompleteFolderPath
     // Torrent oluşturma
     case menuCreateTorrent, createTorrentTitle, createTorrentSubtitle, createTorrentSource, createTorrentNoSource
     case createTorrentTrackers, createTorrentTrackersNote, createTorrentComment, createTorrentPrivate

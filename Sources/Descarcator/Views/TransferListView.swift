@@ -362,6 +362,15 @@ struct TransferListView: View {
             .disabled(!model.canDownloadElsewhere(transfer))
             .accessibilityIdentifier("descarcator.transfer.downloadElsewhere")
         }
+        // Madde 111: verisi gelmiş, duraklatılmış bağlantı indirmesi de `.aria2` denetim dosyasıyla taşınır.
+        if transfer.engine == .aria2, model.canMoveData(transfer) {
+            Divider()
+            Button(settings.t(.menuMoveData), systemImage: "folder.badge.gearshape") {
+                if let target = TorrentPanels.chooseFolder(settings: settings, current: transfer.directory ?? settings.downloadDirectory) {
+                    model.requestMoveData(transfer.id, to: target)
+                }
+            }
+        }
         if transfer.engine == .transmission {
             Divider()
             Button(settings.t(.menuMoveData), systemImage: "folder.badge.gearshape") {

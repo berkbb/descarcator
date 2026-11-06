@@ -13,8 +13,9 @@ import Foundation
 extension AppModel {
     /// Taşınabilir mi: adları denetlenmiş, bilgisi gelmiş ve şu an taşınmayan bir torrent.
     func canMoveData(_ transfer: Transfer) -> Bool {
+        if transfer.engine == .aria2 { return canMoveAria2Data(transfer) }
         // Diski bekleyen torrentin verisi takılı olmayan diskte (madde 67): "Başka Klasöre İndir…" kullanılır.
-        transfer.engine == .transmission && records[transfer.id]?.nameCheck == nil && transfer.status != .stopped
+        return transfer.engine == .transmission && records[transfer.id]?.nameCheck == nil && transfer.status != .stopped
             && transfer.status != .waitingForDisk
             && transfer.status != .fetchingMetadata && transfer.totalBytes != nil && !movingTransfers.contains(transfer.id)
     }
@@ -27,6 +28,7 @@ extension AppModel {
     /// - Returns: Sorulmadan taşındı mı (testler için; soru `alert`'tedir).
     @discardableResult
     func prepareMoveData(_ id: TransferID, to target: URL) async -> Bool {
+        if id.engine == .aria2 { return await moveAria2Data(id, to: target) }
         guard let transfer = transfer(id), canMoveData(transfer), let client = await transmission.client else { return false }
         do {
             guard let torrent = try await client.torrents(fields: ["hashString", "files", "downloadDir"], hashes: [id.native]).first,
