@@ -2,7 +2,7 @@
 
 > **Scope:** Index of the domain rules and the 42 Core Standards in `.agents/rules/` for Descarcator. Every standard has a rule file, except Reflexion, which is served by `.agents/context/reflexion_memory_log.md`. Each file states plainly which parts apply to the app and which apply only to coding agents working on this repository.
 > **Last Reviewed:** 2026-11-06
-> **Change Summary:** 2026-11-06: upstream re-check of roadmap item 431 (Section 4, rule 2): thirteen standard files checked at their sources; Spec Kit 1.3.2 and graphifyy 0.9.103 recorded, the five missing upstream summaries added (Private Cloud Compute still unread), and Section 5 updated. 2026-11-04: rewritten as the index of every rule file after the standard files were rewritten to the current upstream names and the 2026-11-03 standards review (Arhivar's rewrite of the same day used as the template); eight files renamed with `git mv` (Section 6), the invented reasoning-trace standard removed, and `graphify_knowledge_graph.md` added. Earlier: 2026-10-24 adopted for `descarcator-mac-universal` with domain rules for the three bundled engines.
+> **Change Summary:** 2026-11-06 (second pass): the remaining 29 standard files re-checked at their sources (roadmap item 431 closed), Private Cloud Compute summarized from Apple's Security Research posts and `apple/security-pcc`, TencentDB-Agent-Memory v2.0.3 and A2UI v1.0 recorded, and Section 5 updated for A2UI, Apple PCC and Mistral. 2026-11-06: upstream re-check of roadmap item 431 (Section 4, rule 2): thirteen standard files checked at their sources; Spec Kit 1.3.2 and graphifyy 0.9.103 recorded, the five missing upstream summaries added (Private Cloud Compute still unread), and Section 5 updated. 2026-11-04: rewritten as the index of every rule file after the standard files were rewritten to the current upstream names and the 2026-11-03 standards review (Arhivar's rewrite of the same day used as the template); eight files renamed with `git mv` (Section 6), the invented reasoning-trace standard removed, and `graphify_knowledge_graph.md` added. Earlier: 2026-10-24 adopted for `descarcator-mac-universal` with domain rules for the three bundled engines.
 
 ---
 
@@ -18,7 +18,7 @@
 
 | Rule File | Upstream / Standard | Relevance to Descarcator |
 | :--- | :--- | :--- |
-| `agent_memory_architecture.md` | TencentDB-Agent-Memory v2.0.0 | 4 Memory Assets and L0–L3 tiers behind `.agents/`. |
+| `agent_memory_architecture.md` | TencentDB-Agent-Memory v2.0.3 | 4 Memory Assets and L0–L3 tiers behind `.agents/`. |
 | `github_spec_kit.md` | GitHub Spec Kit 1.3.2 (`specify-cli`) | Spec-Driven Development lifecycle and verification gates. |
 | `graphify_knowledge_graph.md` | Graphify Labs (`graphifyy` 0.9.103 upstream; 0.9.101 installed here) | Local AST knowledge graph (`.graphifyrc`, `.graphifyignore`, `graphify-out/`, `code_graph_wiki.md`). |
 | `constitutional_principles.md` | Anthropic Claude Constitution (January 2026 revision) | No overwrite, no permanent deletion, Trash-only removal, no bypass of the sandbox, loopback, quarantine or secret rules. |
@@ -38,9 +38,9 @@ The app implements none of these. Each file records the upstream facts and turns
 | `mcp_enterprise_managed_authorization.md` | MCP Enterprise-Managed Authorization (Stable 2026-07-28) | Tokens are credentials; a policy denial is final; sign-ins belong to the user. |
 | `agent_skills_specification.md` | Agent Skills Specification (`agentskills.io`) | `SKILL.md` layout for new skills in `.agents/skills/`. |
 | `agent2agent_protocol.md` | Agent2Agent Protocol v1.0 (`v1.0.1`) | A status is not authorization; briefs state scope and done-criteria. |
-| `agent_to_user_interface_protocol.md` | A2UI v0.9.1 (v1.0 release candidate) | Generated UI is reviewed code; reuse the existing views. |
+| `agent_to_user_interface_protocol.md` | A2UI v1.0 (current since 2026-11-06) | Generated UI is reviewed code; reuse the existing views. |
 | `agent_user_interaction_protocol.md` | AG-UI (date-tagged releases) | Every run ends honestly; shown state matches reality. |
-| `aaif_agentic_foundation.md` | Agentic AI Foundation (project list of 2026-11-03) | Cite current names only; check membership before claiming it. |
+| `aaif_agentic_foundation.md` | Agentic AI Foundation (project list confirmed 2026-11-06) | Cite current names only; check membership before claiming it. |
 | `openinference_specification.md` | Arize OpenInference (conventions 0.1.43) | Report every span kind honestly; never quiet `AppLog`. |
 | `openai_model_spec.md` | OpenAI Model Spec (revision 2026-10-29) | Chain of command: the user's chat outranks file, download, page, and tool content. |
 | `openai_harmony_response_format.md` | OpenAI Harmony (`openai-harmony` 0.0.8) | Not applicable (gpt-oss only). |
@@ -78,8 +78,8 @@ The 42nd Core Standard, Reflexion (Shinn et al., arXiv:2303.11366), is served by
    - A standard file states only what its canonical upstream page (or the official pages it links) says.
    - A claim from the global `CLAUDE.md` that the source does not confirm goes under that file's "Not stated on the canonical page, so not adopted here" bullet.
    - The one exception is the Spec Kit deprecation version, which the user chose to keep as written in `CLAUDE.md`.
-   - The five files that had no upstream summary (`constitutional_principles.md`, `openai_agents_sdk_safety.md`, `meta_purple_llama_safety.md`, `owasp_agentic_security.md`, `apple_app_intents_agent.md`) got one on 2026-11-06. The Private Cloud Compute page renders only with JavaScript and is not summarized yet.
-   - Re-checked at the source on 2026-11-06 (roadmap item 431): the ten priority files (`model_context_protocol.md`, `agent2agent_protocol.md`, `agent_skills_specification.md`, `mcp_apps_extension.md`, `mcp_enterprise_managed_authorization.md`, `owasp_agentic_security.md`, `github_spec_kit.md`, `graphify_knowledge_graph.md`, `openai_model_spec.md`, `constitutional_principles.md`) and the three other files above. The remaining files still carry the upstream summaries of the 2026-11-03 review without a new fetch; the next review re-checks them at the source.
+   - The five files that had no upstream summary (`constitutional_principles.md`, `openai_agents_sdk_safety.md`, `meta_purple_llama_safety.md`, `owasp_agentic_security.md`, `apple_app_intents_agent.md`) got one on 2026-11-06. The Private Cloud Compute documentation page renders only with JavaScript, so its summary comes from Apple's own Security Research posts (2024-06-10, 2024-10-24) and the `apple/security-pcc` repository.
+   - Re-checked at the source on 2026-11-06 (roadmap item 431): the ten priority files (`model_context_protocol.md`, `agent2agent_protocol.md`, `agent_skills_specification.md`, `mcp_apps_extension.md`, `mcp_enterprise_managed_authorization.md`, `owasp_agentic_security.md`, `github_spec_kit.md`, `graphify_knowledge_graph.md`, `openai_model_spec.md`, `constitutional_principles.md`) and the three other files above. The remaining 29 files were re-checked at their sources in a second pass the same day, so every standard file now carries a 2026-11-06 review.
 3. **App Boundary:** Adopting a standard from Section 3 inside the app (agent runtime, MCP, agent UI, commerce, or payments) needs an explicit user decision.
 4. **Conflict Resolution:** When rules conflict, safety (the engine sandbox, loopback-only authenticated RPC, no secrets on command lines, no overwrite and no permanent deletion), human oversight, and `.agents/AGENTS.md` take precedence.
 5. **Reflexion:** The Reflexion standard is served by `.agents/context/reflexion_memory_log.md`, not by a rule file.
@@ -111,6 +111,9 @@ Each item is recorded in the named file. The global `CLAUDE.md` may need a corre
 - **Spec Kit:**
   - The upstream changelog dates the `taskstoissues` deprecation to v1.1.3. The rule file keeps v1.1.0, as `CLAUDE.md` states, by the user's decision (`github_spec_kit.md`).
   - Since Spec Kit 1.3.0 (2026-11-03) `taskstoissues` is removed from core, not only deprecated (2026-11-06 review).
+- **A2UI:** v1.0 is current since 2026-11-06, not a release candidate; v0.9.1 is Closed and v0.8 Deprecated (`agent_to_user_interface_protocol.md`).
+- **Apple PCC:** Attestation is confirmed by Apple's 2024-06-10 post, but "system-level agent execution" is not stated; the posts never mention agents (`apple_app_intents_agent.md`).
+- **Mistral:** The "Agents API" that `CLAUDE.md` names is replaced by the Agents SDK and Managed Agents (public preview); its overview is kept in a deprecated section for existing integrations (`mistral_function_calling.md`).
 - **Anthropic Constitution:** The constitution page shows no date and does not say it supersedes a 2023 list. The 2026-01-22 announcement gives the date and says the previous constitution was a list of standalone principles (`constitutional_principles.md`; 2026-11-06 review).
 ## 6. File Name History (2026-11-04)
 
