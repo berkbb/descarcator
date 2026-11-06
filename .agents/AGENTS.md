@@ -65,14 +65,15 @@ License: **GPL-3.0-only**.
 
 | Path | Responsibility |
 | :--- | :--- |
-| `Package.swift` | SwiftPM manifest: `DescarcatorShared`, `DescarcatorCore`, `Descarcator`, `DescarcatorQuickLook`, `DescarcatorCoreTests`, `DescarcatorAppTests`; no external package. |
+| `Package.swift` | SwiftPM manifest: `DescarcatorShared`, `DescarcatorCore`, `Descarcator`, `DescarcatorQuickLook`, `DescarcatorSafari`, `DescarcatorCoreTests`, `DescarcatorAppTests`; no external package. |
 | `Sources/DescarcatorShared/` | Code the app and the Quick Look extension share, with no process, socket or engine code: `Localization` (`LKey`), `OpenSafety`, `SaturatingMath`, `TorrentMetainfo`, `Metalink`, `QuickLookPreview`, `AddressMask`. |
 | `Sources/DescarcatorCore/` | Engine-facing core: engine launch and processes (`EngineLocator`, `EngineLaunch`, `EngineProcess`, `ChildProcessGuard`, `EngineSandbox`, `TorrentCreator`), RPC (`RPCTransport` with `LoopbackTransport`, `Aria2`, `Transmission`, `Rclone`, `RcloneConfig`), the transfer model (`Transfer`, `TransferRecords`, `TransferHistory`, `QueueOrder`), link intake (`LinkClassifier`, `IncomingLinks`, `BrowserLinkRequest`, `ShortcutInput`), download safety (`DownloadSafety`, `ProtectedSources`, `DiskWait`, `DestinationFileSystem`), remote files, volumes (`Mounts`), folder sync, logs (`AppLog`, `EngineLog`) and power (`SleepAssertion`, `PowerAdvisor`). |
 | `Sources/Descarcator/` | `@MainActor` SwiftUI app: `DescarcatorApp`, `AppModel` and its `AppModel+*.swift` extensions, `AppSettings`, `BrowserSession`, `QuitFlow`, `FinderService`, `AppIntents`, `StatusItems`, `QuickLookPanel`, `Views/`. |
 | `Sources/DescarcatorQuickLook/` | Finder Quick Look extension for `.torrent`, `.metalink` and `.meta4` files (links only `DescarcatorShared`). |
+| `Sources/DescarcatorSafari/` | Safari web extension binary (`Contents/PlugIns/DescarcatorSafari.appex`, item 8): only the extension point's principal class, which refuses every request (no native messaging); links no Descarcator target; its `Contents/Resources` are the Chromium extension's files. |
 | `Vendor/` | The bundled engines (`aria2/`, `transmission/`, `rclone/`) with their licenses and `SOURCE.txt` provenance, built or fetched by the engine scripts; `Vendor/rclone/rclone` is not committed. |
 | `Resources/` | `AppIcon.icns`, `DocumentIcons/`, the generated `tr.lproj`, `en.lproj`, `ro.lproj` tables and the `QuickLook/` names. |
-| `Support/` | `Info.plist` (document types, the `magnet` and `descarcator` schemes, Finder Services), the Quick Look `Info.plist` and entitlements. |
+| `Support/` | `Info.plist` (document types, the `magnet` and `descarcator` schemes, Finder Services), the Quick Look and Safari extension `Info.plist`s and entitlements. |
 | `BrowserExtension/Chromium/` | The Chrome and Edge context-menu extension (`manifest.json`, `background.js`, `_locales/`, icons). |
 | `Scripts/` | `build_app.sh`, `verify_bundle.sh`, `package.sh` (double-click wrapper `Paketle.command`), `package-engine-sources.sh`, `set-version.sh`, `build-aria2.sh`, `build-transmission.sh`, `fetch-rclone.sh`, `engine-common.sh`, `stage-browser-extension.sh`, `make_icon.swift`, `make_document_icons.swift`, `make_extension_icons.sh`. |
 | `Scripts/dev/` | `strings_source.py` (single source of every string) and `generate_strings.py`, `stress-test.sh` with `StressProbe.swift`, `test-preferences.sh`. |

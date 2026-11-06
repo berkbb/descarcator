@@ -23,7 +23,7 @@ Three engines ship inside the app as universal (Apple Silicon + Intel) binaries 
 - **Buttons on notifications:** **Open** and **Show in Finder** on "Download finished", **Retry** on "Transfer failed"; the transfer is checked again when you click, and Open keeps the quarantine flag and refuses risky files like Open after download.
 - **Quick Look and drag out:** press Space (View › Quick Look) to preview the selected finished downloads, stepping through several with the arrow keys, and drag finished files or torrent folders from the list to Finder, the Desktop or another app (Finder copies them, so seeding torrents keep their data).
 - **Add links:** paste or drop any number of links (⌘N or ⌘V). Every line is routed to the right engine before you add it: `http`, `https`, `ftp` and Metalink go to aria2; `magnet:`, info hashes and `.torrent` links go to Transmission. Unsupported lines are shown, not silently dropped.
-- **Links from any app and from Chrome and Edge:** select text with links in Safari, Chrome, Edge, Mail, Notes or any other app and choose **Services › Download Links with Descarcator**, or right-click a link in Chrome or Edge and choose **Download with Descarcator** (a small extension that comes with the app). The links open in the Add Links window, also when Descarcator was not running or only its menu bar icon was showing; nothing is downloaded and no server is contacted until you click **Add**. Only `http`, `https`, `ftp` and `magnet` links without a user name or password are taken (at most 1,000), look-alike server names are shown in their ASCII form, and links that arrive while the window is open are added to it without replacing what you typed.
+- **Links from any app and from Chrome, Edge and Safari:** select text with links in Safari, Chrome, Edge, Mail, Notes or any other app and choose **Services › Download Links with Descarcator**, or right-click a link in Chrome, Edge or Safari and choose **Download with Descarcator** (a small extension that comes with the app). The links open in the Add Links window, also when Descarcator was not running or only its menu bar icon was showing; nothing is downloaded and no server is contacted until you click **Add**. Only `http`, `https`, `ftp` and `magnet` links without a user name or password are taken (at most 1,000), look-alike server names are shown in their ASCII form, and links that arrive while the window is open are added to it without replacing what you typed.
 - **Torrents:** open `.torrent` files (⌘O, Finder or drag and drop) and `magnet:` links from the browser. The add window lets you choose each torrent's folder, its files and their priorities, and whether it starts right away; if the torrent's name is already used in that folder it says so and lets you keep both, skip, use the existing data or replace it. Seeding with optional ratio and idle limits, a seeding queue, stalled torrents leaving the queue and an option to remove torrents from the list when they finish seeding; an optional folder for unfinished downloads; **Move Data To…** another folder; DHT, PEX, local peer discovery, µTP, UPnP/NAT-PMP port forwarding, encryption, peer connection limits, a random port at every launch, a port check on request and a peer blocklist from an `https://` address; verify local data and ask trackers for more peers.
 - **Shortcuts, Siri and Finder:** the actions **Add Link**, **Pause All Transfers** and **Resume All Transfers** for the Shortcuts app, Spotlight and Siri (in all three languages), and the Finder service **Download with Descarcator** for selected `.torrent` files. Both use the same checks as adding a link or opening a file yourself; Add Link accepts only `http`, `https`, `ftp` and `magnet` links and never repeats a password or key from the link in its answer.
 - **Quick Look in Finder:** press Space on a `.torrent`, `.metalink` or `.meta4` file to see its files and sizes as a tree, its pieces, creator, comment, web seeds and trackers (private trackers' passkeys and other keys hidden as •••), or a Metalink's checksums and mirror servers, also on Macs without Transmission; read inside a sandboxed extension without network access, in the Mac's language (Turkish, English or Romanian), light and dark.
@@ -72,7 +72,7 @@ Three engines ship inside the app as universal (Apple Silicon + Intel) binaries 
    - macOS may also ask whether `transmission-daemon` may accept incoming connections; allow it for faster torrents.
 5. To open `.torrent`, `.metalink` and `.meta4` files and magnet links with Descarcator by default (and see its document icons in Finder), use **Settings › General › Make Default for Torrents, Metalinks and Magnets**.
 6. Shortcuts, Siri and the Services menu pick the app up after its first launch (Descarcator refreshes the Services menu when it starts, so no logout is needed after an update). If **Download with Descarcator** (for `.torrent` files in Finder) or **Download Links with Descarcator** (for selected text in any app) does not appear in the Services menu, turn it on in **System Settings › Keyboard › Keyboard Shortcuts › Services** (under **Files and Folders** and **Text**).
-7. For the Chrome and Edge extension, see below.
+7. For the Chrome, Edge and Safari extension, see below.
 
 ### Chrome and Edge extension
 
@@ -83,7 +83,19 @@ The extension adds **Download with Descarcator** to the menu of every `http`, `h
 3. Click **Load unpacked** and choose the **Browser Extension** folder (or drag the folder from Finder onto the page).
 4. Right-click a download link and choose **Download with Descarcator**; allow the browser to open Descarcator when it asks.
 
-Load it once: keep the folder where it is. When a newer Descarcator is installed it refreshes the folder by itself; click the reload button on the extension's card (or restart the browser) to use the new version. Safari needs a signed extension and comes later.
+Load it once: keep the folder where it is. When a newer Descarcator is installed it refreshes the folder by itself; click the reload button on the extension's card (or restart the browser) to use the new version.
+
+### Safari extension
+
+The same extension, with the same **Download with Descarcator** link menu and the same `descarcator://add?url=…` address, is built into the app (`Descarcator.app/Contents/PlugIns/DescarcatorSafari.appex`); there is no folder to load and no native messaging. Because Descarcator is ad-hoc signed, Safari treats it as an unsigned extension:
+
+1. Open Descarcator once from its final location (for example **Applications**), so macOS knows about the extension.
+2. In Safari open **Safari › Settings › Advanced** and turn on **Show features for web developers**.
+3. Turn on **Allow Unsigned Extensions** in the **Develop** menu (in newer Safari versions it is in **Safari › Settings › Developer**); Safari asks for your password.
+4. In **Safari › Settings › Extensions**, select **Descarcator**.
+5. Right-click a download link and choose **Download with Descarcator**; allow Safari to open Descarcator when it asks.
+
+Safari turns **Allow Unsigned Extensions** off whenever it quits, so repeat step 3 (and step 4 if the extension is unticked) after each Safari restart.
 
 ### Using the encrypted rclone configuration in Terminal
 

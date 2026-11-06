@@ -12,8 +12,11 @@ Descarcator.app/Contents/MacOS/
                             Finder volumes (nfsmount) ← one process per volume: NFS 127.0.0.1:<rclone's choice> (no auth),
                                                         rc 127.0.0.1:<random> Basic auth (vfs/queue)
 Descarcator.app/Contents/PlugIns/
-└── DescarcatorQuickLook.appex  Finder Quick Look preview of .torrent, .metalink, .meta4 (sandboxed; no network, no child
-                                processes, no engine code: links only DescarcatorShared)
+├── DescarcatorQuickLook.appex  Finder Quick Look preview of .torrent, .metalink, .meta4 (sandboxed; no network, no child
+│                               processes, no engine code: links only DescarcatorShared)
+└── DescarcatorSafari.appex     Safari web extension (com.apple.Safari.web-extension, sandboxed): Contents/Resources are the
+                                Chromium files below, byte for byte; the binary only answers the extension point (no
+                                native messaging, links no Descarcator target)
 Descarcator.app/Contents/Resources/BrowserExtension/
 └── Chromium                Chrome and Edge extension (Manifest V3, loaded unpacked from a copy in the support folder):
                             one link menu item that opens descarcator://add?url=<link> (no network, no host permissions)
