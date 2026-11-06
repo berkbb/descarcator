@@ -704,6 +704,10 @@ final class AppModel {
     /// Görünüm bunu okumaz; uygulamanın davranışı değişmez.
     @ObservationIgnored var shownToasts: [String] = []
     static let shownToastLimit = 20
+    /// Kestirmenin yalnızca içeriğiyle verdiği dosyaların, kullanıcının yanıtını bekleyen geçici klasörleri (madde 490) ve
+    /// silinmeyi bekleyen bir kopya olup olmadığı (`sweepShortcutFiles`).
+    @ObservationIgnored var pendingShortcutFolders: Set<String> = []
+    @ObservationIgnored var shortcutFilesPresent = false
     var isDropTargeted = false
     var restartNoticeVisible = false
 
@@ -905,6 +909,8 @@ final class AppModel {
         refreshShortcutParameters()
         // Bekleyen torrentlerin kullanmadığı hazırlık klasörleri (motor başlamadan).
         removeUnusedStagingFolders()
+        // Kestirmelerin geçici dosyalarından bitmemiş bir yüklemenin kullanmadıkları (madde 490).
+        sweepShortcutFiles(atLaunch: true)
         // Yarım indirme klasörü ve (seçenek açıksa) eşitleme yedekleri Time Machine dışında (madde 458); açılışı bekletmez.
         Task { await applyBackupExclusions() }
 
@@ -1285,6 +1291,8 @@ final class AppModel {
         saveRecords()
         saveStatistics()
         saveHistory()
+        // Yüklemesi biten ya da kaldırılan kestirme dosyaları (madde 490).
+        sweepShortcutFiles()
         updateActivity()
         // Bitince diski çıkar ve Mac'i uyut (madde 80, 101).
         evaluateWhenDone()

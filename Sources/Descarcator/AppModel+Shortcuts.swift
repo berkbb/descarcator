@@ -71,7 +71,26 @@ enum ShortcutActions {
     /// `uploadFromOtherApp` ile o bağlantının klasörüne (verilmezse açık ya da başlangıç klasörüne) yüklenir; bulunamazsa
     /// "Descarcator ile Yükle" sayfası açılır ve kullanıcı seçer. Yanıt yerel yolları ya da bağlantının adını içermez.
     static func uploadFiles(_ urls: [URL], connection: String?, folder: String?, model: AppModel) async throws -> String {
+        try await uploadFiles(urls.map(ShortcutFile.url), connection: connection, folder: folder, model: model)
+    }
+
+    /// Dosyaları Yükle; diskte yolu olmayan dosyalar (madde 490) önce karantinaya alınmış geçici bir dosyaya yazılır
+    /// (`stageShortcutFile`). Kopya, yüklemesi bitince ya da aktarım kaldırılınca; hiçbir şey başlamadıysa hemen; sayfa
+    /// kullanıcıyı bekliyorsa yanıtından sonra (ya da en geç sonraki açılışta) silinir (`sweepShortcutFiles`).
+    static func uploadFiles(_ files: [ShortcutFile], connection: String?, folder: String?, model: AppModel) async throws -> String {
         let settings = model.settings
+        var staged: [URL] = []
+        let urls = files.compactMap { file -> URL? in
+            switch file {
+            case .url(let url): return url
+            case .data(let data, let name):
+                let url = model.stageShortcutFile(data, name: name)
+                if let url { staged.append(url) }
+                return url
+            }
+        }
+        var waitsForUser = false
+        defer { model.releaseShortcutFiles(staged, waitsForUser: waitsForUser) }
         let items = AppModel.uploadableItems(urls)
         guard !items.isEmpty else { throw Failure(message: settings.t(.intentErrorNoFiles)) }
         try await waitForEngines(model)
@@ -82,14 +101,18 @@ enum ShortcutActions {
         guard let remote = model.remotes.first(where: { $0.name == wanted }) ?? (folded.count == 1 ? folded.first : nil) else {
             model.presentMainWindow()
             model.beginUploadTarget(items, folder: folder)
+            waitsForUser = true
             return settings.t(.intentUploadChoose)
         }
         switch await model.uploadFromOtherApp(items, toRemote: remote.name, folder: folder) {
         case .started(let count): return settings.t(.toastUploadAdded, count)
-        case .asking: return settings.t(.intentUploadAsking)
+        case .asking:
+            waitsForUser = true
+            return settings.t(.intentUploadAsking)
         case .nothingStarted: return settings.t(.intentUploadNothing)
         case .noConnection:
             model.beginUploadTarget(items, folder: folder)
+            waitsForUser = true
             return settings.t(.intentUploadChoose)
         case .folderFailed(let message): throw Failure(message: settings.t(.intentErrorUploadFolder, message))
         }

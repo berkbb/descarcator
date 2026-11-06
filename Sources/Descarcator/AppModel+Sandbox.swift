@@ -42,7 +42,11 @@ extension AppModel {
         folders.append(torrentShareDirectory)
         // Birimlerin önbelleği (sunucudaki dosyaların kopyaları) yalnızca birimlerindir.
         if kind != nil { folders.append(mountCacheDirectory) }
-        if kind != .rclone { folders += [editingDirectory, quickLookDirectory, dragOutDirectory, stagingDirectory, syncBackupsDirectory] }
+        if kind != .rclone {
+            folders += [editingDirectory, quickLookDirectory, dragOutDirectory, stagingDirectory, syncBackupsDirectory]
+            // Kestirmelerin yalnızca içeriğiyle verdiği dosyalar (madde 490) yalnızca rclone'un yükleyeceği kopyalardır.
+            folders.append(shortcutFilesDirectory)
+        }
         // aria2 ve Transmission bağlı Finder birimlerinden (sunucudaki dosyalar) okuyamaz.
         if kind == .aria2 || kind == .transmission { folders.append(mountRoot) }
         // İzleme klasörünün işlenmiş dosyaları (madde 19) kullanıcının yollarını tutar: uygulamanındır.

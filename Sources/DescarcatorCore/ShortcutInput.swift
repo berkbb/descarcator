@@ -106,6 +106,25 @@ public enum ShortcutInput {
         return !refused(path)
     }
 
+    // MARK: Yalnızca içeriği verilen dosyalar (madde 490)
+
+    /// Kestirmenin adı vermediği dosyanın adı.
+    public static let defaultFileName = "file"
+
+    /// Diskte yolu olmayan, yalnızca içeriği verilen bir dosyanın geçici kopyasının adı (girdiye güvenilmez): yol ayırıcıları
+    /// ("/", ":") ve denetim karakterleri "_" olur; boş ad, "." ve ".." `defaultFileName` olur; ad 255 baytı aşmaz (baştan
+    /// kısaltılır, uzantı kalır).
+    public static func stagedFileName(_ raw: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        for scalar in raw.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars {
+            scalars.append(scalar == "/" || scalar == ":" || CharacterSet.controlCharacters.contains(scalar) ? "_" : scalar)
+        }
+        var name = String(scalars)
+        if name.isEmpty || name == "." || name == ".." { name = defaultFileName }
+        while name.utf8.count > 255 { name.removeFirst() }
+        return name
+    }
+
     // MARK: Finder hizmeti
 
     /// Finder hizmetinin ("Descarcator ile İndir") kabul ettiği dosyalar: `.torrent` uzantılı (ya da türü

@@ -89,7 +89,9 @@ struct UploadFilesIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         do {
-            let message = try await ShortcutActions.uploadFiles(files.compactMap(\.fileURL), connection: connection, folder: folder,
+            // Madde 490: diskte yolu olmayan dosya (yalnızca içeriği) atılmaz, geçici bir dosyaya yazılır.
+            let handed = files.map { file in file.fileURL.map(ShortcutFile.url) ?? .data(file.data, name: file.filename) }
+            let message = try await ShortcutActions.uploadFiles(handed, connection: connection, folder: folder,
                                                                 model: ShortcutActions.model())
             return .result(dialog: IntentDialog(LocalizedStringResource("\(message)")))
         } catch let failure as ShortcutActions.Failure {

@@ -127,15 +127,28 @@ extension TransferActionsAppTests {
         let server = try await Self.uploadServer(fixture, files: ["Belgeler/rapor.txt": "eski"])
         let (file, folder, link) = try Self.uploadItems(fixture)
 
+        // Madde 490: diskte yolu olmayan dosya önce karantinaya alınmış geçici bir dosyaya yazılır (adı yol taşıyamaz).
+        let probe = try #require(model.stageShortcutFile(Data("deneme".utf8), name: "../iç/a:b.txt"))
+        #expect(probe.lastPathComponent == ".._iç_a_b.txt" && probe.path.hasPrefix(model.shortcutFilesDirectory.path + "/"))
+        #expect(getxattr(probe.path, DownloadQuarantine.attributeName, nil, 0, 0, XATTR_NOFOLLOW) > 0, "quarantined")
+        #expect((try FileManager.default.attributesOfItem(atPath: probe.path)[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+        model.releaseShortcutFiles([probe], waitsForUser: false)
+        #expect(!FileManager.default.fileExists(atPath: probe.deletingLastPathComponent().path), "nothing started: removed at once")
+
         let intent = UploadFilesIntent()
-        intent.files = [IntentFile(fileURL: file), IntentFile(fileURL: folder), IntentFile(fileURL: link), IntentFile(fileURL: key)]
+        intent.files = [IntentFile(fileURL: file), IntentFile(fileURL: folder), IntentFile(fileURL: link), IntentFile(fileURL: key),
+                        IntentFile(data: Data("yalnızca içerik".utf8), filename: "notlar.txt")]
         intent.connection = " SUNUCU "
         intent.folder = "Belgeler"
         _ = try await intent.perform()
         let alert = try #require(model.alertQueue.first { $0.title == settings.t(.uploadProtectedTitle) })
         #expect(alert.message.contains("id_test"))
-        #expect(await waitUntil(model) { model.transfers.filter { $0.direction == .upload && $0.status == .completed }.count == 2 })
+        #expect(await waitUntil(model) { model.transfers.filter { $0.direction == .upload && $0.status == .completed }.count == 3 })
         #expect(try Data(contentsOf: server.appendingPathComponent("Belgeler/veri.bin")) == Self.shortcutPayload)
+        #expect(try String(contentsOf: server.appendingPathComponent("Belgeler/notlar.txt"), encoding: .utf8) == "yalnızca içerik")
+        // Yüklemesi biten geçici kopya silinir.
+        let staged = { (try? FileManager.default.contentsOfDirectory(atPath: model.shortcutFilesDirectory.path)) ?? [] }
+        #expect(await waitUntil(model) { staged().isEmpty }, "\(staged())")
         #expect(try String(contentsOf: server.appendingPathComponent("Belgeler/Klasör/iç.txt"), encoding: .utf8) == "iç dosya")
         #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent("Belgeler/bag.bin").path))
         #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent("Belgeler/id_test").path))
@@ -147,7 +160,7 @@ extension TransferActionsAppTests {
         #expect(asked == settings.t(.intentUploadAsking))
         let question = try #require(model.mainBrowser.sameNameRequest)
         #expect(question.conflicts == ["rapor.txt"] && question.folder == "Belgeler")
-        #expect(model.transfers.filter { $0.direction == .upload }.count == 2)
+        #expect(model.transfers.filter { $0.direction == .upload }.count == 3)
         #expect(try String(contentsOf: server.appendingPathComponent("Belgeler/rapor.txt"), encoding: .utf8) == "eski")
         model.mainBrowser.sameNameRequest = nil
 
@@ -167,7 +180,11 @@ extension TransferActionsAppTests {
         intent.folder = "olmayan/klasör"
         let failure = await Self.intentFailure { _ = try await intent.perform() }
         #expect(failure?.hasPrefix(settings.t(.intentErrorUploadFolder, "")) == true, "\(failure ?? "")")
-        #expect(model.transfers.filter { $0.direction == .upload }.count == 2)
+        #expect(model.transfers.filter { $0.direction == .upload }.count == 3)
+        // Klasör açılamadı: yalnızca içeriği verilen dosyanın kopyası hemen silinir.
+        intent.files = [IntentFile(data: Data("x".utf8), filename: "y.txt")]
+        #expect(await Self.intentFailure { _ = try await intent.perform() } != nil)
+        #expect(staged().isEmpty, "\(staged())")
     }
 }
 
