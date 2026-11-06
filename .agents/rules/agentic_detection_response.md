@@ -1,9 +1,9 @@
 # Uber Agentic AI Detection and Response Standard (`agentic_detection_response.md`)
 
 > **Upstream Source:** <https://github.com/uber/ADR>
-> **Version / Date:** Tag `sensor-v1.0.0` (2026-07-31); GitHub Releases lists no entries. License: Apache License 2.0 (vendored `Detection/benchmark/agentdojo/` is MIT).
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for agent sessions on this repository (product-side safeguards stay in `owasp_agentic_security.md` and `meta_purple_llama_safety.md`; Descarcator does not ship or run ADR).
+> **Version / Date:** Tag `sensor-v1.0.0` (2026-07-31), the only tag; GitHub Releases lists one release, "ADR Sensor v1.0.0" (same tag and date, Latest), the first public release of the Python sensor package. License: Apache License 2.0 (vendored `Detection/benchmark/agentdojo/` is MIT).
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): still one tag, `sensor-v1.0.0`; the 2026-11-03 record that GitHub Releases lists no entries was wrong (the releases page and the API list "ADR Sensor v1.0.0" of 2026-07-31), corrected in the version line; the description, components, ADR-Bench figures and license are unchanged. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for agent sessions on this repository (product-side safeguards stay in `owasp_agentic_security.md` and `meta_purple_llama_safety.md`; Descarcator does not ship or run ADR).
 
 ---
 

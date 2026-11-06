@@ -1,9 +1,9 @@
 # Agent-User Interaction Protocol Standard (`agent_user_interaction_protocol.md`)
 
 > **Upstream Source:** <https://docs.ag-ui.com> (repository: `ag-ui-protocol/ag-ui`)
-> **Version / Date:** The docs show no protocol version; repository releases are date-tagged (latest `release/2026-11-03`), and `@ag-ui/core` 1.0.3 shipped in `release/2026-10-16`
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for how coding agents report to the user (Descarcator has no AG-UI client, server, or event stream).
+> **Version / Date:** The docs show no protocol version; repository releases are date-tagged (latest `release/2026-11-06`), and `@ag-ui/core` 1.0.4 shipped in `release/2026-11-05`
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): releases `release/2026-11-05` (`@ag-ui/core` 1.0.4, which makes `zod` a required peer dependency) and `release/2026-11-06` (Latest) followed; the introduction and the events page are unchanged, including the `THINKING_*` deprecation, so only the version line changed. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for how coding agents report to the user (Descarcator has no AG-UI client, server, or event stream).
 
 ---
 

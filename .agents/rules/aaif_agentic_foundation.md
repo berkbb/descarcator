@@ -1,17 +1,17 @@
 # Agentic AI Foundation Standard (`aaif_agentic_foundation.md`)
 
-> **Upstream Source:** <https://aaif.io/> (pages reviewed: `/about`, `/projects`)
-> **Version / Date:** No version; project list as published on 2026-11-03
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten (Descarcator depends on none of the hosted projects).
+> **Upstream Source:** <https://aaif.io/> (pages reviewed: the home page, `/about`, `/projects`)
+> **Version / Date:** No version; project list as published on 2026-11-03, unchanged on 2026-11-06
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): `/projects` still lists the same ten projects, with no stage labels and no dates; the home page names the same three working groups; `/about` now calls AAIF a foundation that "hosts open protocols and open source projects for agentic AI", added to the summary; no page states a founding date. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten (Descarcator depends on none of the hosted projects).
 
 ---
 
 ## Upstream Summary
 
-- AAIF is "a neutral, open foundation under the Linux Foundation" that "supports the people and projects building agents in the open."
+- AAIF is "a neutral, open foundation under the Linux Foundation that hosts open protocols and open source projects for agentic AI" (`/about`); the home page says it "supports the people and projects building agents in the open."
 - The `/projects` page lists ten hosted projects: Agent Router, Agent Skills, Agent2Agent (A2A), AGENTS.md, agentgateway, goose, Model Context Protocol (MCP), Open Responses, OpenEnv, and OpenSandbox.
-- Governance: a Governing Board and a Technical Committee "Steering the technical direction of agentic AI"; working groups include Identity & Trust, Observability & Traceability, and Security & Privacy.
+- Governance (`/about`): a Governing Board and a Technical Committee "Steering the technical direction of agentic AI". Working groups (home page) include Identity & Trust, Observability & Traceability, and Security & Privacy.
 - The A2A project site dates A2A's acceptance as an AAIF Growth Stage project to 2026-08-27.
 - Not stated on the canonical page, so not adopted here: the founding date 2025-12-09 and the claim that IBM ACP merged into A2A in 2025-08.
 

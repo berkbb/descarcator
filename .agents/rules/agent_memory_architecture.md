@@ -1,10 +1,10 @@
 # TencentDB Agent Memory Architecture Standard (`agent_memory_architecture.md`)
 
 > **Memory Category:** Master Protocol Rule
-> **Upstream Source:** <https://github.com/TencentCloud/TencentDB-Agent-Memory> (MIT)
-> **Version / Date:** v2.0.0 (the README gives no release date)
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch), with the upstream tier names (`L0 Conversation`, `L1 Atom`, `L2 Scenario`, `L3 Core / Persona`); asset and tier mapping rewritten for Descarcator files, and the Code-Graph asset now regenerated from Graphify.
+> **Upstream Source:** <https://github.com/TencentCloud/TencentDB-Agent-Memory> (MIT; default branch `feat/server_team`; releases: <https://github.com/TencentCloud/TencentDB-Agent-Memory/releases>)
+> **Version / Date:** v2.0.3 (latest GitHub release, published 2026-10-26; v2.0.2 followed on 2026-10-09); the README still says the current release is v2.0.0 and gives no date
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): GitHub Releases show v2.0.1 (2026-08-25), v2.0.2 (2026-10-09) and v2.0.3 (2026-10-26, Latest) after v2.0.0, while the README still names v2.0.0; the version line and a releases bullet were updated. The four assets, the L0–L3 tier names and the MIT license (`LICENSE` is the plain MIT text) are unchanged; the README also names a Knowledge service, added to the services list. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch), with the upstream tier names (`L0 Conversation`, `L1 Atom`, `L2 Scenario`, `L3 Core / Persona`); asset and tier mapping rewritten for Descarcator files, and the Code-Graph asset now regenerated from Graphify.
 > **Scope:** Four Memory Assets (Chat Memory, Skill, LLM-Wiki, Code-Graph) and L0–L3 Memory Tiers.
 
 ---
@@ -13,7 +13,8 @@
 
 - TencentDB Agent Memory is a team-level memory hub for AI agents that turns conversations, docs, and code into four reusable memory assets: **Chat Memory** (preferences, facts, decisions, interaction history), **Skill** (reusable expertise with versions, resource files, trigger boundaries, execution steps, and validation rules), **Wiki / LLM-Wiki** (docs, specs, and runbooks as structured, linked pages), and **CodeGraph / Code-Graph** (code symbols, files, call relationships, and impact paths).
 - Chat Memory is layered: **L0 Conversation** (raw conversations with full context), **L1 Atom** (facts, preferences, constraints, and events extracted from them), **L2 Scenario** (knowledge blocks organized around projects or scenarios), **L3 Core / Persona** (long-term profiles, stable patterns, high-level cognition).
-- Descarcator uses the layout as a file convention only; it does not run the Memory Core, Proxy, Panel, or Hub services.
+- Releases: v2.0.3 (2026-10-26) lets users save a default Team, Agent and Task for new sessions, imports Word, Excel, PowerPoint and PDF files into the Wiki, waits up to one hour for upstream replies when no timeout is set, and fixes bugs; the README's "current release" line still says v2.0.0.
+- Descarcator uses the layout as a file convention only; it does not run the Memory Core, Proxy, Panel, Hub, or Knowledge services.
 
 ## 2. Four Memory Assets in Descarcator
 
