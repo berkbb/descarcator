@@ -1,5 +1,7 @@
 # Descarcator's own OAuth app registrations
 
+> **Not pursued (user decision, 2026-11-06):** Descarcator keeps using rclone's registrations; Google Drive users create their own client ID as the README explains. This checklist is kept for reference only.
+
 Descarcator signs in to Google Drive, Google Cloud Storage, OneDrive, OneDrive for Business, SharePoint, Dropbox, Box and pCloud through the bundled rclone. Until now rclone used its own shared app registrations. Those can be rate-limited or revoked at any time, and Google retires rclone's shared Drive client during 2026. Descarcator therefore ships its own registration for every browser sign-in service (roadmap item 54), so the consent screens name Descarcator.
 
 This is the checklist for creating the five registrations. None of them exist yet.

@@ -38,7 +38,7 @@ Three engines ship inside the app as universal (Apple Silicon + Intel) binaries 
 - **Find and inspect server files:** search the current folder or its subfolders from the toolbar, show or hide hidden files (⌘⇧.), go Back and Forward (⌘[ and ⌘]), and see an item's size, dates, MIME type, permissions and checksums in Details.
 - **Folder sync** (like Mountain Duck's sync for a chosen folder): keep a local folder and a server folder in step one way or both ways, on demand or on a schedule. Compare first to see what will happen; deleted and changed files always go to dated backup folders, conflicts keep both versions, and marker files and a delete limit stop a run against the wrong folder. Folder transfers and syncs skip `.DS_Store`, `._*` and `.git` (editable).
 - **Pick up where you left off:** the browser reopens the last connection and folder at launch, and **Recent** in the sidebar and the menu bar lists the connections and folders you opened last.
-- **Sign in to cloud storage:** add Google Drive (My Drive or a shared drive), OneDrive and Microsoft 365 (personal, work or school, SharePoint libraries), Dropbox, Box and pCloud from the New Connection sheet. You sign in on the service's own page in your default browser; Descarcator never sees your password, and the follow-up questions (shared drive, OneDrive or SharePoint site) are asked in the sheet, with your account's own OneDrive preselected. Sign-in can be cancelled and stops after 10 minutes. Descarcator is prepared to sign in with its own app registrations, so the consent screen names Descarcator instead of rclone (the registrations themselves are still being created; until then you can enter your own client ID, and rclone's shared Google app is being retired). Connections that need a fresh sign-in, or that still use rclone's shared app, offer **Sign In Again**; cancelling leaves the connection exactly as it was.
+- **Sign in to cloud storage:** add Google Drive (My Drive or a shared drive), OneDrive and Microsoft 365 (personal, work or school, SharePoint libraries), Dropbox, Box and pCloud from the New Connection sheet. You sign in on the service's own page in your default browser; Descarcator never sees your password, and the follow-up questions (shared drive, OneDrive or SharePoint site) are asked in the sheet, with your account's own OneDrive preselected. Sign-in can be cancelled and stops after 10 minutes. Sign-in uses rclone's app registrations. For Google Drive, whose shared rclone app stops working during 2026, create your own free client ID once (see [Your own Google Drive client ID](#your-own-google-drive-client-id)). Connections that need a fresh sign-in, or that still use rclone's shared app, offer **Sign In Again**; cancelling leaves the connection exactly as it was.
 - **Encrypted connection settings:** the rclone configuration (server passwords and sign-in tokens) is encrypted on disk with a random password kept in your Keychain. A new configuration is encrypted right away; an existing plain-text one is encrypted only after you agree, and a plain-text copy is kept in `~/Library/Application Support/Descarcator/rclone/config-backups/`, never deleted. Encryption can be turned off again in **Settings › Connections**.
 - **Resume:** aria2 and Transmission continue where they left off after quitting; server transfers can be paused and resumed.
 - **Safe by default:**
@@ -96,6 +96,19 @@ The same extension, with the same **Download with Descarcator** link menu and th
 5. Right-click a download link and choose **Download with Descarcator**; allow Safari to open Descarcator when it asks.
 
 Safari turns **Allow Unsigned Extensions** off whenever it quits, so repeat step 3 (and step 4 if the extension is unticked) after each Safari restart.
+
+### Your own Google Drive client ID
+
+rclone's shared Google app is being retired during 2026; Google Drive connections that use it then stop signing in. A client ID of your own is free and takes a few minutes:
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/) with your Google account and create a project (any name, for example "Descarcator").
+2. In **APIs & Services › Library**, enable **Google Drive API**.
+3. In **Google Auth Platform**, choose **Get started**: give an app name and your email, choose **External** as the audience, and finish.
+4. In **Audience › Test users**, add your own Google address.
+5. In **Clients › Create client**, choose **Desktop app**, create it, and copy the **Client ID** and **Client secret**.
+6. In Descarcator choose **New Connection › Google Drive**, paste them into **Client ID** and **Client secret**, and click **Sign In with Browser…**. If Descarcator asks whether to continue with rclone's shared Google app, choose **No**.
+
+While the Google app stays in **Testing**, Google ends the sign-in every 7 days and the connection offers **Sign In Again**. To avoid that, choose **Audience › Publish app**; Google then shows an "unverified app" warning on the sign-in page, which you can accept for your own account (**Advanced › Go to …**). A Google Drive connection made earlier with rclone's shared app keeps working until the shared app stops; then make a new connection with your client ID and remove the old one.
 
 ### Using the encrypted rclone configuration in Terminal
 
