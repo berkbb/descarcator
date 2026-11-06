@@ -98,6 +98,31 @@ extension AppModelTests {
         #expect(model.activeSandboxes[.aria2]?.allowsWriting(into: other) == true)
     }
 
+    /// Madde 503: eklemenin yenilemesi sürmekte olan bir yenilemeye denk gelip atlanınca (tam koşuda yük altında) aria2'nin
+    /// yeni indirmesini hiçbir yenileme görmemiştir. Yeni klasör için aria2 yine de yeniden başlatılmaz: indirme yeniden
+    /// başlatma sırasında biterse aria2 onu oturumuna yazmaz ve boyutu bilinmeyen kayıt "motorda yok" kalırdı (`failed 0/-1`).
+    @Test func aria2IsNotRestartedForANewFolderWhileADownloadNoRefreshSawYetWaits() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let www = fixture.root.appendingPathComponent("www", isDirectory: true)
+        try FileManager.default.createDirectory(at: www, withIntermediateDirectories: true)
+        try Data(repeating: 5, count: 300_000).write(to: www.appendingPathComponent("data.bin"))
+        let (_, port) = try await fixture.serve(www)
+        let link = try #require(LinkClassifier.classify("http://127.0.0.1:\(port)/data.bin"))
+
+        model.refreshInFlight = true
+        #expect(await model.add([link], directory: fixture.downloads).isEmpty)
+        model.refreshInFlight = false
+        let first = try #require(model.records.values.first { $0.directory == fixture.downloads.path }?.id)
+        let direct = fixture.root.appendingPathComponent("direct", isDirectory: true)
+        #expect(await model.add([link], directory: direct).isEmpty)
+        #expect(await waitUntil(model, timeout: 60) { model.transfers.filter { $0.name == "data.bin" && $0.status == .completed }.count == 2 })
+        #expect(model.records[first]?.note == nil)
+        #expect(try Data(contentsOf: direct.appendingPathComponent("data.bin")).count == 300_000)
+    }
+
     /// Transmission'da gönderim sürerken yeni bir klasör: indiren torrent olmadığı için daemon hemen yeniden başlatılır;
     /// gönderen torrent kaybolmaz ve yeniden gönderir.
     @Test func transmissionRestartsForANewFolderWhileOnlySeeding() async throws {

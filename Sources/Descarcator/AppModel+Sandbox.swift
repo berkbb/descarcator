@@ -235,7 +235,15 @@ extension AppModel {
     func engineMovesData(_ kind: EngineKind) -> Bool {
         let moving: Set<TransferStatus> = [.downloading, .uploading, .checking, .fetchingMetadata]
         switch kind {
-        case .aria2, .transmission:
+        case .aria2:
+            // Madde 503: sırada bekleyen ya da hiçbir yenilemenin henüz görmediği (eklemenin yenilemesi sürmekte olan bir
+            // yenilemeye denk gelip atlanır) aria2 indirmesi birazdan veri taşır. aria2 bitmiş indirmeyi oturumuna yazmaz:
+            // yeniden başlatma sırasında biten indirmenin boyutu ve yolu bilinmediğinden "motorda yok" kalıyordu (ölçüldü:
+            // `failed 0/-1`, aria2 hata vermeden). Klasör izni ya da diski bekleyenler aria2'de duraklatılmıştır, sayılmaz.
+            return transfers.contains { $0.engine == kind && moving.contains($0.status) }
+                || records.values.contains { $0.id.engine == .aria2 && $0.status == .queued && $0.note != .waitingForFolderAccess
+                    && $0.diskWait == nil && !removedTransfers.contains($0.id) }
+        case .transmission:
             return transfers.contains { $0.engine == kind && moving.contains($0.status) }
         case .rclone:
             return remoteSetup != nil || records.values.contains { $0.id.engine == .rclone && moving.contains($0.status) }
