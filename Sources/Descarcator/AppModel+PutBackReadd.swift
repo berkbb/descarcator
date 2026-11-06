@@ -10,20 +10,33 @@ import Foundation
 /// - aria2: aynı bağlantı aynı klasöre, dosyanın adıyla duraklatılmış eklenir (`.aria2` denetim dosyası da yerine dönmüş
 ///   olmalı; yoksa sürdürülünce aria2 "ad.1" yazardı). Biten indirme (aria2 bitenleri tutmaz) kaydıyla "bitti" döner.
 /// - rclone: kayıt duraklatılmış (biten indirme "bitti") geri konur.
-/// - Transmission: henüz yeniden eklenmez (yalnızca veri döner; roadmap 501).
+/// - Transmission: kaldırılmadan önce daemon'un .torrent dosyası belleğe okunur; aynı klasöre "var olan veriyi kullan"la,
+///   başlatılmadan eklenir, Transmission veriyi doğrular (satır duraklatılmış, tamamsa "bitti" döner). .torrent dosyası
+///   okunamadıysa ya da torrentin adı değiştiyse ("ikisini de tut", diske uygun ad) yalnızca veri döner. Bilgisi gelmemiş
+///   magnetin diskte verisi yoktur, Çöp Sepeti'ne bir şey gitmez.
 /// Öğe yeni adla konduysa ("ad 2"), Çöp Sepeti'nde kaldıysa ya da kayıt artık bellekte değilse yalnızca veri döner (önceki
 /// gibi). Günlüğe yalnızca sayılar yazılır.
 extension AppModel {
     struct RemovedForPutBack {
         let record: TransferRecord
         let items: [TrashedItem]
+        /// Torrentte daemon'un .torrent dosyasının içeriği (en çok `TorrentMetainfo.maxFileBytes`); yoksa torrent yeniden
+        /// eklenmez.
+        var metainfo: Data?
     }
 
     static let removedForPutBackLimit = 50
 
-    func keepForPutBack(_ record: TransferRecord, items: [TrashedItem]) {
-        guard record.direction == .download, record.id.engine != .transmission, !items.isEmpty else { return }
-        removedForPutBack.append(RemovedForPutBack(record: record, items: items))
+    /// Torrent Transmission'dan bırakılmadan önce: daemon'un .torrent dosyası (bilgi özeti torrentinkiyle aynı). Ad
+    /// denetimini bekleyen torrentin verisi hazırlık klasöründedir, okunmaz.
+    func metainfoForPutBack(_ transfer: Transfer, record: TransferRecord?) async -> Data? {
+        guard let record, transfer.engine == .transmission, transfer.direction == .download, record.nameCheck == nil else { return nil }
+        return try? await torrentFileData(transfer.id)
+    }
+
+    func keepForPutBack(_ record: TransferRecord, items: [TrashedItem], metainfo: Data? = nil) {
+        guard record.direction == .download, record.id.engine != .transmission || metainfo != nil, !items.isEmpty else { return }
+        removedForPutBack.append(RemovedForPutBack(record: record, items: items, metainfo: metainfo))
         if removedForPutBack.count > Self.removedForPutBackLimit {
             removedForPutBack.removeFirst(removedForPutBack.count - Self.removedForPutBackLimit)
         }
@@ -60,8 +73,9 @@ extension AppModel {
     /// - Returns: Aktarım listede yeniden.
     private func readdRemoved(_ removed: RemovedForPutBack) async -> Bool {
         var record = removed.record
-        guard record.direction == .download, record.nameCheck == nil, records[record.id] == nil, let path = record.localPath,
-              !isTerminating else { return false }
+        guard record.direction == .download, record.nameCheck == nil, records[record.id] == nil, !isTerminating else { return false }
+        if record.id.engine == .transmission { return await readdRemovedTorrent(removed) }
+        guard let path = record.localPath else { return false }
         record.pausedForBattery = false
         record.pausedForQueueHold = false
         record.diskWait = nil
@@ -87,7 +101,6 @@ extension AppModel {
                 return false
             }
         case .transmission:
-            // Henüz yok (gerçek daemon'la sınanmadı): torrentte yalnızca veri döner.
             return false
         case .rclone:
             guard let spec = record.rclone, spec.sync == nil, originals.contains(path) || originals.contains(path + ".partial")
@@ -101,6 +114,40 @@ extension AppModel {
             insertRecord(record)
             reopenHistoryRun(of: removed.record, as: record.id)
             return true
+        }
+    }
+
+    /// Torrent aynı klasöre "var olan veriyi kullan"la, başlatılmadan eklenir (`addTorrentChecked`: hazırlık klasörü, ad
+    /// denetimi, `torrent-set-location` `move: false`, doğrulama). Torrentin adı değiştiyse eklenmez: hedefte o adla duran
+    /// başka bir öğe torrentin verisi sanılırdı. Yarım indirme klasöründeki torrent yalnızca o klasör ayarı aynıysa eklenir.
+    private func readdRemovedTorrent(_ removed: RemovedForPutBack) async -> Bool {
+        let record = removed.record
+        guard let data = removed.metainfo, let info = try? TorrentMetainfo.parse(data),
+              info.infoHash?.lowercased() == record.id.native.lowercased(), info.name == record.name,
+              let directory = record.directory else { return false }
+        let folder = URL(fileURLWithPath: directory, isDirectory: true).standardizedFileURL
+        let top = folder.appendingPathComponent(info.name).path
+        let originals = Set(removed.items.map { URL(fileURLWithPath: $0.original).standardizedFileURL.path })
+        guard originals.contains(top) || originals.contains(top + ".part") else { return false }
+        var destination = folder
+        if let final = record.finalDirectory {
+            destination = URL(fileURLWithPath: final, isDirectory: true)
+            guard incompleteFolder(for: destination)?.standardizedFileURL.path == folder.path else { return false }
+        }
+        do {
+            switch try await addTorrentChecked(.metainfo(data), to: destination, starts: false, choice: .useExisting,
+                                               labels: record.labels) {
+            case .added(let id, .placed), .added(let id, .waiting):
+                // Geçmişteki çalışma aynı ekleme zamanıyla eşleşir.
+                records[id]?.addedAt = record.addedAt
+                recordsDirty = true
+                reopenHistoryRun(of: record, as: id)
+                return true
+            case .duplicate, .added:
+                return false
+            }
+        } catch {
+            return false
         }
     }
 

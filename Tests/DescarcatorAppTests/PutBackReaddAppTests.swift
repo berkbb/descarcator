@@ -145,3 +145,75 @@ struct PutBackReaddAppTests {
         await fixture.shutdown()
     }
 }
+
+/// Madde 501, gerçek transmission-create ve transmission-daemon ile (ağ yok: izleyici yok, DHT, PEX ve LPD kapalı): iki
+/// dosyalı torrentin yalnızca ilk dosyası diskte; "var olan veriyi kullan"la eklenip doğrulanan duraklatılmış torrent Çöp
+/// Sepeti'yle (testin klasörü) kaldırılır. Geri Al klasörü geri koyar; torrent aynı klasöre aynı bilgi özetiyle yeniden
+/// eklenir, Transmission veriyi yeniden doğrular, satır duraklatılmış döner ve kendiliğinden başlamaz.
+@Suite(.serialized, .enabled(if: allEnginesAvailable && EngineSandbox.isAvailable
+    && FileManager.default.isExecutableFile(atPath: packageRoot.appendingPathComponent("Vendor/transmission/transmission-create").path)))
+@MainActor
+struct PutBackReaddTorrentAppTests {
+    @Test func z501tATorrentComesBackPausedWithItsDataVerifiedAfterPutBack() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        #expect(model.engineStates[.transmission]?.isRunning == true)
+
+        // 1.bin tam 8 parça (16 KiB): doğrulanan bayt yalnızca onundur; 2.bin torrent oluşturulduktan sonra silinir.
+        let folder = fixture.downloads.appendingPathComponent("z501tAlbum", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let first = Data((0..<131_072).map { UInt8(truncatingIfNeeded: $0 &* 13 &+ 7) })
+        try first.write(to: folder.appendingPathComponent("1.bin"))
+        try Data(repeating: 9, count: 40_000).write(to: folder.appendingPathComponent("2.bin"))
+        model.beginCreateTorrent(source: folder)
+        model.updateCreateTorrent {
+            $0.pieceSizeKiB = 16
+            $0.seed = false
+        }
+        let target = fixture.root.appendingPathComponent("z501tAlbum.torrent")
+        #expect(await model.createTorrent(saveTo: target), "\(model.alert?.message ?? "-")")
+        let data = try Data(contentsOf: target)
+        let id = TransferID(engine: .transmission, native: try #require(try TorrentMetainfo.parse(data).infoHash))
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("2.bin"))
+
+        let outcome = try await model.addTorrentChecked(.metainfo(data), to: fixture.downloads, starts: false, choice: .useExisting,
+                                                        labels: ["z501t"])
+        #expect(outcome == .added(id, .placed(renamed: nil)), "\(outcome)")
+        #expect(await waitUntil(model, timeout: 60) {
+            model.transfer(id)?.status == .paused && model.transfer(id)?.completedBytes == 131_072
+        }, "\(String(describing: model.transfer(id)))")
+
+        model.requestRemove([id], trashData: true)
+        let action = try #require(model.alert?.action)
+        action()
+        model.alert = nil
+        #expect(await waitUntil(model, timeout: 30) { model.records[id] == nil && model.toast?.putBack.isEmpty == false })
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        let client = try #require(await model.transmission.client)
+        #expect(try await client.torrents(fields: ["hashString"], hashes: [id.native]).isEmpty, "removed from the daemon")
+
+        let shown = try #require(model.toast)
+        model.undoTrash(shown)
+        await model.putBackReaddTask?.value
+        #expect(try Data(contentsOf: folder.appendingPathComponent("1.bin")) == first, "data back in place, unchanged")
+        let record = try #require(model.records[id])
+        #expect(record.directory == fixture.downloads.path && record.nameCheck == nil && record.labels == ["z501t"])
+        #expect(model.shownToasts.contains(fixture.settings.t(.toastPutBackReaddedOne, "z501tAlbum")), "\(model.shownToasts)")
+        #expect(await waitUntil(model, timeout: 60) {
+            model.transfer(id)?.status == .paused && model.transfer(id)?.completedBytes == 131_072
+        }, "verified again: \(String(describing: model.transfer(id)))")
+        let verified = try #require(try await client.torrents(fields: ["hashString", "haveValid", "status", "downloadDir"],
+                                                              hashes: [id.native]).first)
+        #expect(verified["haveValid"]?.int64 == 131_072 && verified["status"]?.int == 0, "\(verified)")
+        await model.refresh()
+        try await Task.sleep(for: .seconds(1))
+        await model.refresh()
+        #expect(model.transfer(id)?.status == .paused, "never starts by itself")
+        #expect(((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []) == ["1.bin"])
+        #expect(((try? FileManager.default.contentsOfDirectory(atPath: model.torrentStagingDirectory.path)) ?? []).isEmpty)
+        #expect(!model.transferHistory.contains { $0.transferID == id.description && $0.removedAt != nil })
+        await fixture.shutdown()
+    }
+}
