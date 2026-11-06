@@ -16,7 +16,7 @@ nonisolated struct DetachedTrash: @unchecked Sendable {
 extension AppModel {
     /// Yalnızca son çalışma başarılıysa, aralığı ve oluşturduğu öğeler biliniyorsa ve çiftin çalışması yoksa.
     func canUndoLastSyncRun(_ pair: SyncPair) -> Bool {
-        pair.lastRunUndo != nil && activeSyncRun(pair.id) == nil
+        pair.lastRunUndo != nil && !isSyncPairBusy(pair.id)
     }
 
     /// Son çalışmanın Mac'teki yedeği (madde 488): yalnızca bu çiftin yedek klasöründe, tarih biçimine uyan düz bir ad.
@@ -52,9 +52,11 @@ extension AppModel {
     /// Onaydan sonra: çift hâlâ aynı son çalışmayı gösteriyorsa ve çalışmıyorsa her öğe yeniden denetlenip taşınır
     /// (ana iş parçacığının dışında). Yedekte dosya varsa ardından geri yüklemeleri sorulur.
     func undoLastSyncRun(_ id: UUID, undo: SyncRunUndo, plan: SyncRunUndo.Plan) {
-        guard let pair = syncPair(id), pair.lastRunUndo == undo, activeSyncRun(id) == nil else { return }
-        // Bir kez: iş sürerken ikinci bir geri alma sunulmaz.
+        guard let pair = syncPair(id), pair.lastRunUndo == undo, !isSyncPairBusy(id) else { return }
+        // Bir kez: iş sürerken ikinci bir geri alma sunulmaz. Madde 501: iş sürerken çift tutulur (zamanlanmış çalışma da
+        // başlamaz).
         updatePair(id) { $0.lastRunUndo = nil }
+        syncUndoHolds.insert(id)
         let root = pair.localURL
         let trash = DetachedTrash(move: trashItem)
         let backup = lastRunBackup(pair, undo)
@@ -62,6 +64,7 @@ extension AppModel {
             let (outcome, backedUp) = await Task.detached(priority: .userInitiated) {
                 (undo.undo(plan, root: root, trash: { _ = try trash.move($0) }), backup.map(SyncBackupRestore.files(in:)) ?? [])
             }.value
+            syncUndoHolds.remove(id)
             appLog.info(.transfer, "Folder sync: the last run was undone on this Mac",
                         detail: "trashed: \(outcome.trashed), kept: \(outcome.kept), failed: \(outcome.failed)")
             if outcome.failed > 0 {
@@ -82,7 +85,7 @@ extension AppModel {
 
     /// Onaydan sonra: çiftin klasörü yerindeyse ve çift çalışmıyorsa dosyalar ana iş parçacığının dışında geri yüklenir.
     func putBackSyncRunBackup(_ id: UUID, undo: SyncRunUndo, backup: URL, files: [String]) {
-        guard let pair = syncPair(id), activeSyncRun(id) == nil else { return }
+        guard let pair = syncPair(id), !isSyncPairBusy(id) else { return }
         // Takılı olmayan diskin ya da taşınmış klasörün yolu başlangıç diskinde oluşturulmaz (madde 67, 454).
         var isDirectory: ObjCBool = false
         if case .missing = syncDiskState(pair) {
@@ -94,6 +97,7 @@ extension AppModel {
             return
         }
         updatePair(id) { if $0.lastRunUndo == undo { $0.lastRunUndo = nil } }
+        syncUndoHolds.insert(id)
         let root = pair.localURL
         let window = undo.window()
         let trash = DetachedTrash(move: trashItem)
@@ -101,6 +105,7 @@ extension AppModel {
             let outcome = await Task.detached(priority: .userInitiated) {
                 SyncBackupRestore.putBack(files, from: backup, root: root, window: window, trash: trash.move)
             }.value
+            syncUndoHolds.remove(id)
             appLog.info(.transfer, "Folder sync: files the last run replaced were put back from its backup",
                         detail: "restored: \(outcome.restored), kept: \(outcome.kept), failed: \(outcome.failed)")
             if outcome.failed > 0 {

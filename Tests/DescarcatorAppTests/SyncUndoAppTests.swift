@@ -93,4 +93,65 @@ extension AppModelTests {
         #expect(trashed.contains { $0.hasSuffix("-a.txt") } && trashed.contains { $0.hasSuffix("-yeni.txt") }, "the fixture's fake Trash")
         #expect(model.syncPair(pair.id)?.lastRunUndo == nil)
     }
+
+    /// Madde 501: geri alma ana iş parçacığının dışında sürerken çift tutulur: Şimdi Eşitle, kestirme ve kaldırma çalışmaz,
+    /// zamanlanmış çalışma sıraya girmez; iş bitince çift serbesttir.
+    @Test func aRunningUndoHoldsThePairUntilItFinishes() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let local = fixture.root.appendingPathComponent("Site", isDirectory: true)
+        let start = Date()
+        try Self.write("sunucudan", to: local.appendingPathComponent("yeni.txt"))
+        var pair = SyncPair(localPath: local.path, remote: "srv", remotePath: "www", mode: .download, intervalMinutes: 15,
+                            confirmed: true, lastRun: start.addingTimeInterval(-86_400))
+        pair.lastRunUndo = SyncRunUndo(start: start, end: Date(), files: ["yeni.txt"])
+        model.syncPairs = [pair]
+        // Sahte Çöp Sepeti kapı açılana kadar bekler: geri alma "sürüyor" durumunda tutulur.
+        let gate = UndoGate()
+        let fakeTrash = model.trashItem
+        model.trashItem = { url in
+            gate.wait()
+            return try fakeTrash(url)
+        }
+
+        model.requestUndoLastSyncRun(pair.id)
+        #expect(await waitUntil(model) { model.alert != nil })
+        let confirm = try #require(model.alert?.action)
+        model.alert = nil
+        confirm()
+        #expect(model.isSyncPairBusy(pair.id) && !model.canUndoLastSyncRun(pair))
+        model.syncNow(pair.id)
+        #expect(model.shownToasts.last == fixture.settings.t(.syncErrorRunning))
+        // Çift zamanı gelmiş bir çifttir: zamanlayıcı onu denemez bile (deneme zamanı yazılmaz).
+        #expect(model.syncPair(pair.id)?.isDue() == true)
+        let engine = model.engineStates[.rclone]
+        model.engineStates[.rclone] = .running(version: "v1.75.2")
+        await model.scheduleDueSyncRuns()
+        model.engineStates[.rclone] = engine
+        #expect(model.syncAttempts[pair.id] == nil, "the scheduler skips a held pair")
+        #expect(!model.records.values.contains { $0.rclone?.sync?.pairID == pair.id }, "no run is queued during the undo")
+        model.requestRemoveSyncPair(pair.id)
+        #expect(model.alert?.message == fixture.settings.t(.syncErrorRunning))
+        model.alert = nil
+
+        gate.open()
+        #expect(await waitUntil(model) { model.shownToasts.last == fixture.settings.t(.syncUndoDone, 1) })
+        #expect(!model.isSyncPairBusy(pair.id) && model.syncUndoHolds.isEmpty)
+        #expect(Self.files(local).isEmpty)
+    }
+}
+
+/// Testin sahte Çöp Sepeti'ni açılana kadar bekleten kapı (ayrık işten çağrılır).
+private final class UndoGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isOpen = false
+
+    func open() { lock.withLock { isOpen = true } }
+
+    /// En çok 60 sn bekler (test takılı kalmasın).
+    func wait() {
+        let deadline = Date().addingTimeInterval(60)
+        while !lock.withLock({ isOpen }), Date() < deadline { usleep(10_000) }
+    }
 }

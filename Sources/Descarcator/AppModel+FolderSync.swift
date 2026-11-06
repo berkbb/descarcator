@@ -210,10 +210,15 @@ extension AppModel {
         records.first { $0.value.rclone?.sync?.pairID == pairID && !$0.value.status.isFinished }?.key
     }
 
+    /// Çiftin bitmemiş bir çalışması var ya da geri alması sürüyor (madde 501): yeni çalışma başlamaz, çift kaldırılamaz.
+    func isSyncPairBusy(_ pairID: UUID) -> Bool {
+        activeSyncRun(pairID) != nil || syncUndoHolds.contains(pairID)
+    }
+
     /// "Şimdi Eşitle": hazır çift hemen sıraya girer; karşılaştırılmamış çiftte önce karşılaştırma gösterilir.
     func syncNow(_ id: UUID) {
         guard let pair = syncPair(id) else { return }
-        guard activeSyncRun(id) == nil else {
+        guard !isSyncPairBusy(id) else {
             showToast(settings.t(.syncErrorRunning), systemImage: "arrow.triangle.2.circlepath")
             return
         }
@@ -227,7 +232,7 @@ extension AppModel {
     /// Çalışmayı aktarım listesine ekler (sırayla başlar). Yerel klasör hazırlanır ve sunucudan dosya gelecekse önce
     /// klasörün hâli kaydedilir (bitince gelen dosyalar karantinaya alınır).
     func enqueueSyncRun(_ id: UUID) async {
-        guard let current = syncPair(id), activeSyncRun(id) == nil, engineStates[.rclone]?.isRunning == true else { return }
+        guard let current = syncPair(id), !isSyncPairBusy(id), engineStates[.rclone]?.isRunning == true else { return }
         // Yerel klasörün diski (madde 99): takılıysa çifte yazılır (başka bir noktadaysa yol oraya taşınır); takılı değilse
         // çalışma klasöre dokunmadan bekler ve disk gelince sürer.
         refreshDiskMounts()
@@ -244,7 +249,7 @@ extension AppModel {
             updatePair(id) { $0.lastError = syncErrorMessage(error, pair: pair) }
             return
         }
-        guard activeSyncRun(id) == nil else { return }
+        guard !isSyncPairBusy(id) else { return }
         let run = SyncRun.make(pair, backups: syncBackupsDirectory, links: syncLinksDirectory, workdir: syncWorkDirectory,
                                localFileSystem: destinationFileSystem(of: pair.localPath))
         let recordID = TransferID(engine: .rclone, native: UUID().uuidString)
@@ -295,7 +300,7 @@ extension AppModel {
         guard !batteryHold else { return }
         await scheduleDiskConnectedSyncRuns()
         let now = Date()
-        for pair in syncPairs where pair.isDue(now: now) && activeSyncRun(pair.id) == nil {
+        for pair in syncPairs where pair.isDue(now: now) && !isSyncPairBusy(pair.id) {
             if let attempt = syncAttempts[pair.id], now.timeIntervalSince(attempt) < Self.syncRetryInterval { continue }
             syncAttempts[pair.id] = now
             await enqueueSyncRun(pair.id)
@@ -476,7 +481,7 @@ extension AppModel {
 
     func requestRemoveSyncPair(_ id: UUID) {
         guard let pair = syncPair(id) else { return }
-        guard activeSyncRun(id) == nil else {
+        guard !isSyncPairBusy(id) else {
             alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.syncErrorRunning))
             return
         }
@@ -485,7 +490,7 @@ extension AppModel {
     }
 
     func removeSyncPair(_ id: UUID) {
-        guard activeSyncRun(id) == nil else { return }
+        guard !isSyncPairBusy(id) else { return }
         syncPairs.removeAll { $0.id == id }
         saveSyncPairs()
         // Uygulamanın kısa bağı kaldırılır (yalnızca bağ; yerel klasöre ve yedeklere dokunulmaz).

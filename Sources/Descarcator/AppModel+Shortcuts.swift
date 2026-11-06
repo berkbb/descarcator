@@ -175,7 +175,7 @@ enum ShortcutActions {
         guard let pair = model.syncPair(id) else { throw Failure(message: settings.t(.toastNoticeSyncPairGone)) }
         guard model.engineStates[.rclone]?.isRunning == true else { throw Failure(message: settings.t(.intentErrorNotRunning)) }
         let name = SyncPairEntity.name(of: pair)
-        if model.activeSyncRun(id) != nil { return settings.t(.syncErrorRunning) }
+        if model.isSyncPairBusy(id) { return settings.t(.syncErrorRunning) }
         model.syncNow(id)
         return settings.t(pair.isReady ? .intentSyncQueued : .intentSyncCompare, name)
     }

@@ -426,6 +426,9 @@ final class AppModel {
     /// Kendiliğinden çalışmanın son denemesi: hazırlanamayan çift (ör. rclone klasör izni için meşgul) her yenilemede
     /// değil, `syncRetryInterval` sonra yeniden denenir.
     @ObservationIgnored var syncAttempts: [UUID: Date] = [:]
+    /// Madde 501: Son Çalışmayı Geri Al'ı ya da yedekten geri yüklemesi ana iş parçacığının dışında süren çiftler; bu
+    /// sırada çiftin çalışması başlamaz (zamanlanmış da) ve çift kaldırılamaz (`isSyncPairBusy`).
+    var syncUndoHolds: Set<UUID> = []
     /// Madde 380: bu açılışta sunucudaki yedekleri yeniden sayılmaya başlanan çalışmalar (her biri bir kez).
     @ObservationIgnored var syncBackupRecounts: Set<TransferID> = []
     /// "Bu disk takılınca eşitle" (madde 99): çiftin diskinin son görülen hâli (takılı mı); açılıştan sonraki ilk bakış
