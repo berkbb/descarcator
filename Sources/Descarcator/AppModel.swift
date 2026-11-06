@@ -750,6 +750,9 @@ final class AppModel {
     @ObservationIgnored var startLookObserver: ((TransferID, Bool) -> Void)?
     /// Verisi taşınan torrentler ("Verileri Taşı…", madde 15): taşıma bitene kadar yeniden taşınamaz.
     var movingTransfers: Set<TransferID> = []
+    /// Madde 111: verisi taşınıp duraklatılmış yeniden eklenen bağlantı indirmeleri: aria2 kendi baytını bildirene kadar
+    /// (sürülünce) kayıttaki diskteki bayt gösterilir.
+    @ObservationIgnored var pausedBytesOnDisk: Set<TransferID> = []
     /// Torrent oluşturma penceresi (madde 5).
     var createTorrentRequest: CreateTorrentRequest?
     /// Süren oluşturma (pencerenin İptal düğmesi durdurur).
@@ -1490,6 +1493,15 @@ final class AppModel {
                 continue
             }
             record.update(from: transfer)
+            // Madde 111: taşınan duraklatılmış indirmede aria2'nin 0'ı diskteki baytın yerine geçmez (sürülüp sırada
+            // beklerken de); aria2 indirmeye başlayınca kendi baytını bildirir.
+            if pausedBytesOnDisk.contains(id) {
+                if transfer.completedBytes > 0 || (transfer.status != .paused && transfer.status != .queued) {
+                    pausedBytesOnDisk.remove(id)
+                } else {
+                    record.completedBytes = previous.completedBytes
+                }
+            }
             // Bu yenilemede hata verdi: diski yüzünden mi (takılı değil, dolu)? Öyleyse hata değil bekleme (madde 67); yer
             // beklemesinden az önce süren aktarım yine "yer yok" dediyse gerçek hata (madde 137).
             if record.status == .failed, previous.status != .failed {
@@ -1592,6 +1604,11 @@ final class AppModel {
                 if id.engine != .transmission { transfer.labels = record.labels }
                 // Bitince yapılan doğrulama (madde 24) yalnızca kayıttadır.
                 transfer.verification = record.verification
+                // Madde 111: aria2 baytını bildirene kadar taşınan yarım dosyanın diskteki baytı.
+                if transfer.completedBytes == 0, pausedBytesOnDisk.contains(id) {
+                    transfer.completedBytes = record.completedBytes
+                    transfer.totalBytes = transfer.totalBytes ?? record.totalBytes
+                }
                 if record.nameCheck != nil {
                     // Motor torrenti hazırlık klasöründe görür; gösterilen klasör hedeftir, dosya henüz yoktur.
                     transfer.directory = record.directory.map { URL(fileURLWithPath: $0, isDirectory: true) }

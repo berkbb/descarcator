@@ -105,6 +105,12 @@ extension AppModel {
         moved.volume = nil
         moved.topItemInode = nil
         moved.status = .paused
+        // aria2 duraklatılmış yeniden eklenen indirmenin baytını sürülene kadar 0 bildirir: satır o zamana kadar yarım dosyanın
+        // diskteki baytını gösterir (`merge`, `rebuildTransfers`).
+        if let bytes = Self.partialBytesOnDisk(file, total: record.totalBytes) {
+            moved.completedBytes = bytes
+            pausedBytesOnDisk.insert(moved.id)
+        }
         records[record.id] = nil
         if selection.remove(record.id) != nil { selection.insert(moved.id) }
         rekeyHistory(from: record.id, to: moved.id)
@@ -112,5 +118,14 @@ extension AppModel {
         if record.speedLimitKB != nil {
             try? await client.changeOptions(gid, Aria2Configuration.itemLimitOptions(kilobytes: record.speedLimitKB))
         }
+    }
+
+    /// Yarım dosyanın diskteki baytı (`lstat`; `file-allocation=none`: boyut yazılan en uzak yerdir, birden çok parçayla
+    /// inen seyrek dosyada ayrılmış bloklar daha azdır). Bilinen toplamı aşmaz; sıradan dosya değilse nil.
+    nonisolated static func partialBytesOnDisk(_ url: URL, total: Int64?) -> Int64? {
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+        let bytes = min(Int64(info.st_size), Int64(info.st_blocks) * 512)
+        return total.map { min(bytes, $0) } ?? bytes
     }
 }

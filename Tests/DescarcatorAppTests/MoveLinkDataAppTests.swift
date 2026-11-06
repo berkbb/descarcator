@@ -57,6 +57,13 @@ struct MoveLinkDataAppTests {
         #expect(record.source == link.text, "\(record.completedBytes) / \(paused.completedBytes)")
         #expect(model.shownToasts.contains(fixture.settings.t(.toastMovedData, "başka klasör")), "\(model.shownToasts)")
         #expect(await waitUntil(model, timeout: 10) { model.transfer(record.id)?.status == .paused }, "duraklatılmış kalır")
+        // aria2 duraklatılmış yeniden eklenen indirmeye 0 der: satır sürülene kadar diskteki baytı gösterir (yenilemelerden sonra da).
+        await model.refresh()
+        await model.refresh()
+        let shown = try #require(model.transfer(record.id))
+        #expect(shown.completedBytes == Int64(partial.count) && shown.totalBytes == Int64(body.count),
+                "\(shown.completedBytes) / \(String(describing: shown.totalBytes))")
+        #expect(model.canMoveData(shown), "veri görünür: yeniden taşınabilir")
 
         server.heldBytes = [:]
         await model.resumeTransfers([record.id])
