@@ -66,6 +66,17 @@ public enum TrashPutBack {
                 }
             }
         }
+
+        /// Madde 501: verilen öğelerin hepsi bu Geri Koy'da kendi yollarına (yeni ad almadan) kondu mu. Biri yeni adla
+        /// konduysa, Çöp Sepeti'nde kaldıysa ya da artık orada değilse false: aktarım yeniden eklenmez, yalnızca veri döner.
+        public func putBackInPlace(_ items: [TrashedItem]) -> Bool {
+            guard !items.isEmpty else { return false }
+            let byTrash = Dictionary(placed.map { ($0.trashed, $0) }, uniquingKeysWith: { first, _ in first })
+            return items.allSatisfy { item in
+                guard let done = byTrash[item.trashed] else { return false }
+                return done.original == item.original && !done.isRenamed
+            }
+        }
     }
 
     /// Öğe hâlâ Çöp Sepeti'ndeki yerinde mi (adıyla `lstat`; inode kaydedildiyse aynı inode). Çöp Sepeti klasörü

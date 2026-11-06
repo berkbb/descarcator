@@ -60,6 +60,7 @@ extension AppModel {
                        trashedItems: [TrashedItem] = []) {
         guard settings.keepTransferHistory else { return }
         var entry = TransferHistoryEntry(record: record, result: result, failure: failure, endedAt: Date(), dataTrashed: dataTrashed)
+        entry.urlDigest = historyURLDigest(of: record)
         if record.direction == .download, !trashedItems.isEmpty { entry.trashedItems = trashedItems }
         if let index = TransferHistory.runIndex(of: record.id, startedAt: record.addedAt, in: transferHistory) {
             entry.id = transferHistory[index].id
@@ -88,12 +89,31 @@ extension AppModel {
             // Madde 79: yapacak bir şeyi olmayan eşitleme çalışması geçmişe yazılmadı; listeden kalkınca da yazılmaz.
             if record.rclone?.sync != nil, record.status == .completed { return }
             var entry = TransferHistoryEntry(record: record, result: .removed, endedAt: now, dataTrashed: trashed)
+            entry.urlDigest = historyURLDigest(of: record)
             entry.trashedItems = items.isEmpty ? nil : items
             entry.removedAt = now
             transferHistory.append(entry)
             trimHistory()
         }
         historyDirty = true
+    }
+
+    /// Madde 501: bu kurulumun tuzu (`<destek>/history-link-salt`, 0600): ilk gerektiğinde okunur ya da oluşturulur, bir
+    /// kez denenir. Ayar dışa aktarımına ve tanılama raporuna girmez.
+    var historyLinkDigest: LinkDigest? {
+        if !linkDigestLoad.tried {
+            _ = try? PrivateFiles.directory(supportDirectory)
+            linkDigestLoad = (true, LinkDigest.load(in: supportDirectory))
+            if linkDigestLoad.digest == nil { appLog.warning(.app, "Transfer history: the link digest salt could not be read or created") }
+        }
+        return linkDigestLoad.digest
+    }
+
+    /// Bağlantı indirmesinin (aria2 ya da torrent adresi) tam adresinin tuzlu özeti; sunucu aktarımlarında, magnetlerde ve
+    /// yerel dosyalarda nil.
+    func historyURLDigest(of record: TransferRecord) -> String? {
+        guard record.id.engine != .rclone, let source = record.source, TransferHistory.linkHost(source) != nil else { return nil }
+        return historyLinkDigest?.digest(of: source)
     }
 
     /// Kaydın Çöp Sepeti öğelerine yenileri eklenir (aynı yoldan gelen eskisinin yerine geçer); boşsa nil.

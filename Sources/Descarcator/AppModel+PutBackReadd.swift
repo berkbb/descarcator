@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import DescarcatorCore
+import Foundation
+
+// MARK: - Geri Koy'dan sonra aktarımı listeye geri ekleme (madde 501)
+
+/// "Kaldır ve Verileri Çöp Sepeti'ne Taşı" kaldırılan aktarımın kaydını yalnızca bellekte tutar. Geri Koy (balonun Geri
+/// Al'ı ya da Aktarım Geçmişi) o aktarımın Çöp Sepeti'ne giden öğelerinin hepsini kendi yollarına, yeni ad almadan koyarsa
+/// aktarım listeye geri eklenir; hiçbir şey kendiliğinden inmeye başlamaz:
+/// - aria2: aynı bağlantı aynı klasöre, dosyanın adıyla duraklatılmış eklenir (`.aria2` denetim dosyası da yerine dönmüş
+///   olmalı; yoksa sürdürülünce aria2 "ad.1" yazardı). Biten indirme (aria2 bitenleri tutmaz) kaydıyla "bitti" döner.
+/// - rclone: kayıt duraklatılmış (biten indirme "bitti") geri konur.
+/// - Transmission: henüz yeniden eklenmez (yalnızca veri döner; roadmap 501).
+/// Öğe yeni adla konduysa ("ad 2"), Çöp Sepeti'nde kaldıysa ya da kayıt artık bellekte değilse yalnızca veri döner (önceki
+/// gibi). Günlüğe yalnızca sayılar yazılır.
+extension AppModel {
+    struct RemovedForPutBack {
+        let record: TransferRecord
+        let items: [TrashedItem]
+    }
+
+    static let removedForPutBackLimit = 50
+
+    func keepForPutBack(_ record: TransferRecord, items: [TrashedItem]) {
+        guard record.direction == .download, record.id.engine != .transmission, !items.isEmpty else { return }
+        removedForPutBack.append(RemovedForPutBack(record: record, items: items))
+        if removedForPutBack.count > Self.removedForPutBackLimit {
+            removedForPutBack.removeFirst(removedForPutBack.count - Self.removedForPutBackLimit)
+        }
+    }
+
+    /// Bu Geri Koy'un dokunduğu kayıtlar bellekten çıkar; verisinin hepsi kendi yerine dönenler yeniden eklenmek üzere verilir.
+    func takeRemovedForPutBack(after outcome: TrashPutBack.Outcome) -> [RemovedForPutBack] {
+        let touched = Set(outcome.placed.map(\.trashed))
+        guard !touched.isEmpty else { return [] }
+        var readds: [RemovedForPutBack] = []
+        removedForPutBack.removeAll { removed in
+            guard removed.items.contains(where: { touched.contains($0.trashed) }) else { return false }
+            if outcome.putBackInPlace(removed.items) { readds.append(removed) }
+            return true
+        }
+        return readds
+    }
+
+    func readdAfterPutBack(_ readds: [RemovedForPutBack]) async {
+        var back: [String] = []
+        for removed in readds where await readdRemoved(removed) {
+            back.append(removed.record.name)
+        }
+        appLog.info(.transfer, "Re-added after Put Back: \(back.count) transfer(s), paused; \(readds.count - back.count) not re-added")
+        guard !back.isEmpty else { return }
+        saveRecords(force: true)
+        saveHistory(force: true)
+        let message = back.count == 1 ? settings.t(.toastPutBackReaddedOne, OpenSafety.visibleName(back[0]))
+            : settings.t(.toastPutBackReaddedMany, back.count)
+        showToast(message, systemImage: "arrow.uturn.backward")
+        await refresh()
+    }
+
+    /// - Returns: Aktarım listede yeniden.
+    private func readdRemoved(_ removed: RemovedForPutBack) async -> Bool {
+        var record = removed.record
+        guard record.direction == .download, record.nameCheck == nil, records[record.id] == nil, let path = record.localPath,
+              !isTerminating else { return false }
+        record.pausedForBattery = false
+        record.pausedForQueueHold = false
+        record.diskWait = nil
+        let originals = Set(removed.items.map(\.original))
+        switch record.id.engine {
+        case .aria2:
+            guard originals.contains(path), let source = record.source, record.fromMetalink != true, !RemoteMetalink.isMetalinkURL(source),
+                  LinkClassifier.classify(source)?.kind == .web else { return false }
+            if record.status == .completed {
+                insertRecord(record)
+                reopenHistoryRun(of: removed.record, as: record.id)
+                return true
+            }
+            guard originals.contains(path + ".aria2") else { return false }
+            let file = URL(fileURLWithPath: path)
+            let folder = file.deletingLastPathComponent()
+            guard await prepareFolderAccess(folder, for: .aria2), let client = await aria2.client else { return false }
+            do {
+                let id = try await readdPausedAria2(record, in: folder, file: file, client: client)
+                reopenHistoryRun(of: removed.record, as: id)
+                return true
+            } catch {
+                return false
+            }
+        case .transmission:
+            // Henüz yok (gerçek daemon'la sınanmadı): torrentte yalnızca veri döner.
+            return false
+        case .rclone:
+            guard let spec = record.rclone, spec.sync == nil, originals.contains(path) || originals.contains(path + ".partial")
+            else { return false }
+            record.rclone?.jobID = nil
+            if record.status != .completed {
+                record.status = .paused
+                record.note = nil
+                record.errorMessage = nil
+            }
+            insertRecord(record)
+            reopenHistoryRun(of: removed.record, as: record.id)
+            return true
+        }
+    }
+
+    /// Çalışma (aynı ekleme zamanı) sürüyor: kaldırılınca yazılan "kaldırıldı" kaydı silinir (biterken yenisi yazılır); bitmiş
+    /// ya da hatalı çalışmanın kaydından kaldırılma işareti kalkar ve kayıt yeni kimliğe taşınır.
+    private func reopenHistoryRun(of record: TransferRecord, as id: TransferID) {
+        let key = record.id.description
+        guard let index = transferHistory.lastIndex(where: { entry in
+            entry.transferID == key && entry.removedAt != nil && abs(entry.startedAt.timeIntervalSince(record.addedAt)) < 1
+        }) else { return }
+        if transferHistory[index].result == .removed {
+            transferHistory.remove(at: index)
+        } else {
+            transferHistory[index].removedAt = nil
+            transferHistory[index].transferID = id.description
+        }
+        historyDirty = true
+    }
+}

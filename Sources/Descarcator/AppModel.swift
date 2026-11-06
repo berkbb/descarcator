@@ -369,6 +369,13 @@ final class AppModel {
     /// Kullanıcının listeden kaldırdığı aktarımlar: motor bırakırken başlamış bir yenileme eski durumu birleştirip kaydı
     /// geri getirmez (aria2'de sonra "motorda yok" hatası olurdu). Aynı torrent yeniden eklenince çıkarılır.
     @ObservationIgnored var removedTransfers: Set<TransferID> = []
+    /// Madde 501: verisi Çöp Sepeti'ne taşınarak kaldırılan aktarımların kayıtları (yalnızca bellekte, en çok
+    /// `removedForPutBackLimit`): Geri Koy verilerini kendi yerlerine koyarsa aktarım listeye duraklatılmış geri eklenir.
+    @ObservationIgnored var removedForPutBack: [RemovedForPutBack] = []
+    /// Geri Koy'dan sonraki yeniden ekleme (testler bekler).
+    @ObservationIgnored var putBackReaddTask: Task<Void, Never>?
+    /// Madde 501: geçmişin tuzlu adres özeti (ilk kullanımda okunur ya da oluşturulur; okunamazsa nil kalır).
+    @ObservationIgnored var linkDigestLoad: (tried: Bool, digest: LinkDigest?) = (false, nil)
     /// Madde 498: duraklatılmış Metalink bağlantısını (aria2 oturumundan) bekleyen kayıtlar → bağlantının GID'i.
     @ObservationIgnored var metalinkLinkWaits: [TransferID: String] = [:]
     var selection: Set<TransferID> = []
@@ -2768,6 +2775,8 @@ final class AppModel {
             var trashedNames: [String] = []
             var trashedItems: [TrashedItem] = []
             for transfer in chosen {
+                // Madde 501: Geri Koy aktarımı yeniden ekleyebilsin diye kayıt motordan bırakılmadan önce bellekte tutulur.
+                let kept = trashData ? records[transfer.id] : nil
                 await detachFromEngine(transfer)
                 // Madde 505: bitmeden kaldırılan çalışmanın getirdikleri karantinaya alınır (Çöp Sepeti'ne de işaretli gider).
                 let pass = quarantineEndedRun(transfer.id)
@@ -2777,6 +2786,7 @@ final class AppModel {
                 if let items, !items.isEmpty {
                     trashedNames.append(transfer.name)
                     trashedItems += items
+                    if let kept { keepForPutBack(kept, items: items) }
                 }
                 recordRemovalInHistory(transfer.id, dataTrashed: trashData && items != nil, trashedItems: items ?? [])
                 records[transfer.id] = nil

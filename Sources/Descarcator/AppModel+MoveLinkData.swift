@@ -93,8 +93,9 @@ extension AppModel {
     }
 
     /// Bağlantı `folder`'a dosyanın adıyla duraklatılmış yeniden eklenir; kayıt yeni kimlikte sürer (ad, etiketler, ilerleme,
-    /// zaman çizelgesi, geçmiş ve hız sınırı korunur).
-    private func readdPausedAria2(_ record: TransferRecord, in folder: URL, file: URL, client: Aria2Client) async throws {
+    /// zaman çizelgesi, geçmiş ve hız sınırı korunur). - Returns: Yeni kimlik.
+    @discardableResult
+    func readdPausedAria2(_ record: TransferRecord, in folder: URL, file: URL, client: Aria2Client) async throws -> TransferID {
         guard let source = record.source else { throw RPCError.invalidResponse }
         let gid = try await client.addURIs([source], directory: folder, paused: true, checksum: record.expectedChecksum,
                                            output: file.lastPathComponent)
@@ -118,6 +119,7 @@ extension AppModel {
         if record.speedLimitKB != nil {
             try? await client.changeOptions(gid, Aria2Configuration.itemLimitOptions(kilobytes: record.speedLimitKB))
         }
+        return moved.id
     }
 
     /// Yarım dosyanın diskteki baytı (`lstat`; `file-allocation=none`: boyut yazılan en uzak yerdir, birden çok parçayla

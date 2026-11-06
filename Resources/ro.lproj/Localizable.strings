@@ -337,6 +337,8 @@
 "toastPutBackRenamed" = "„%1$@” exista deja; a fost pus înapoi ca „%2$@”";
 "toastPutBackFailed" = "Elemente care nu au putut fi puse înapoi: %ld (dosarul lor lipsește sau discul nu este conectat)";
 "toastPutBackMissing" = "Elemente care nu mai sunt în Coș: %ld";
+"toastPutBackReaddedOne" = "„%@” a revenit în listă, întrerupt";
+"toastPutBackReaddedMany" = "Transferuri revenite în listă, întrerupte: %ld";
 "removeTrashSize" = "Date descărcate care vor ajunge în Coș: %@.";
 "browserName" = "Nume";
 "browserSize" = "Dimensiune";

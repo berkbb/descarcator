@@ -7,7 +7,9 @@ import Foundation
 /// "Kaldır ve Verileri Çöp Sepeti'ne Taşı" ile Durdur'un Çöp Sepeti seçeneği, her öğenin Çöp Sepeti'nde düştüğü yolu
 /// geçmiş kaydına yazar (`TransferHistoryEntry.trashedItems`). Taşımadan sonraki balon Geri Al düğmesi gösterir; Aktarım
 /// Geçmişi, öğeleri hâlâ Çöp Sepeti'ndeki yerinde olan kayıtlar için Geri Koy sunar. Geri Koy hiçbir şeyin üzerine
-/// yazmaz ve hiçbir şeyi silmez (`TrashPutBack`); aktarım listeye yeniden eklenmez, yalnızca veri yerine döner.
+/// yazmaz ve hiçbir şeyi silmez (`TrashPutBack`). Madde 501: kaldırılan aktarımın kaydı hâlâ bellekteyse ve verisinin
+/// hepsi kendi yerine (yeni ad almadan) döndüyse aktarım listeye duraklatılmış geri eklenir (`AppModel+PutBackReadd.swift`);
+/// yoksa yalnızca veri yerine döner.
 extension AppModel {
     /// Geri Koy'un sonucu: bildirilecek metin, başarılı mı ve (tek öğede) Finder'da gösterilecek yer.
     struct PutBackResult: Equatable {
@@ -62,6 +64,8 @@ extension AppModel {
     func putBack(_ items: [TrashedItem]) -> PutBackResult {
         let outcome = TrashPutBack.putBack(items)
         updateHistory(after: outcome)
+        let readds = takeRemovedForPutBack(after: outcome)
+        if !readds.isEmpty { putBackReaddTask = Task { await readdAfterPutBack(readds) } }
         let main = outcome.mainItems
         let renamed = main.filter(\.isRenamed)
         appLog.info(.app, "Put Back: \(outcome.placed.count) item(s) put back (\(renamed.count) under a new name), "

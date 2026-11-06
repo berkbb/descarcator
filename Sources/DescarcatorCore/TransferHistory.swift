@@ -88,12 +88,16 @@ public struct TransferHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     /// Çöp Sepeti'ne taşınan öğelerin geldiği ve Çöp Sepeti'nde düştüğü yollar (madde 454, Geri Koy). Eski kayıtlarda,
     /// Çöp Sepeti'siz sonuçlarda ve geri konunca nil.
     public var trashedItems: [TrashedItem]?
+    /// Bağlantının tam adresinin tuzlu özeti (madde 501, `LinkDigest`; adres değil). Eski kayıtlarda nil: onlar sunucu adıyla
+    /// eşleşir.
+    public var urlDigest: String?
 
     public init(id: UUID = UUID(), transferID: String, name: String, kind: HistoryKind, direction: TransferDirection = .download,
                 result: HistoryResult, failure: HistoryFailure? = nil, totalBytes: Int64? = nil, completedBytes: Int64 = 0,
                 startedAt: Date, endedAt: Date, activeSeconds: Double? = nil, host: String? = nil, folder: String? = nil,
                 path: String? = nil, dataTrashed: Bool = false, removedAt: Date? = nil, volume: DiskVolume? = nil,
-                trashedItems: [TrashedItem]? = nil) {
+                trashedItems: [TrashedItem]? = nil, urlDigest: String? = nil) {
+        self.urlDigest = urlDigest
         self.id = id
         self.transferID = transferID
         self.name = name
@@ -129,7 +133,7 @@ public struct TransferHistoryEntry: Codable, Equatable, Identifiable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, transferID, name, kind, direction, result, failure, totalBytes, completedBytes, startedAt, endedAt, activeSeconds
-        case host, folder, path, dataTrashed, removedAt, volume, trashedItems
+        case host, folder, path, dataTrashed, removedAt, volume, trashedItems, urlDigest
     }
 
     /// Eksik ve bilinmeyen değerler varsayılanlarla okunur; yalnızca bitiş zamanı olmayan kayıt okunamaz sayılır.
@@ -155,6 +159,7 @@ public struct TransferHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         volume = (try? container.decodeIfPresent(DiskVolume.self, forKey: .volume)) ?? nil
         let trashed = ((try? container.decodeIfPresent([TrashedItem].self, forKey: .trashedItems)) ?? nil)?.filter(\.isValid)
         trashedItems = trashed?.isEmpty == false ? trashed : nil
+        urlDigest = ((try? container.decodeIfPresent(String.self, forKey: .urlDigest)) ?? nil).flatMap { LinkDigest.isValid($0) ? $0 : nil }
     }
 
     /// Süre: uygulamanın ölçtüğü veri taşıma süresi; bilinmiyorsa eklenmeden bitişe kadar geçen zaman.

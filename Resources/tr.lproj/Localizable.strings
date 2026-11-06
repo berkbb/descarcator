@@ -337,6 +337,8 @@
 "toastPutBackRenamed" = "“%1$@” zaten vardı; “%2$@” olarak geri kondu";
 "toastPutBackFailed" = "Geri konamayan öğe: %ld (klasörü yok ya da diski takılı değil)";
 "toastPutBackMissing" = "Çöp Sepeti'nde artık olmayan öğe: %ld";
+"toastPutBackReaddedOne" = "“%@” listeye duraklatılmış olarak geri eklendi";
+"toastPutBackReaddedMany" = "Listeye duraklatılmış olarak geri eklenen aktarım: %ld";
 "removeTrashSize" = "Çöp Sepeti'ne gidecek indirilen veri: %@.";
 "browserName" = "Ad";
 "browserSize" = "Boyut";

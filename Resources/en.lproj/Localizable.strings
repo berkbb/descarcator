@@ -337,6 +337,8 @@
 "toastPutBackRenamed" = "“%1$@” was already there; it was put back as “%2$@”";
 "toastPutBackFailed" = "Items that could not be put back: %ld (their folder is gone or its disk is not connected)";
 "toastPutBackMissing" = "Items no longer in the Trash: %ld";
+"toastPutBackReaddedOne" = "“%@” is back in the list, paused";
+"toastPutBackReaddedMany" = "Transfers back in the list, paused: %ld";
 "removeTrashSize" = "Downloaded data going to the Trash: %@.";
 "browserName" = "Name";
 "browserSize" = "Size";

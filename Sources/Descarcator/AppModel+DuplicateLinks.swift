@@ -21,9 +21,11 @@ extension AppModel {
         for entry in transferHistory.reversed() where entry.result == .completed && entry.kind == .link
             && entry.direction == .download && !entry.dataTrashed {
             guard let host = entry.host, let path = entry.path, !entry.name.isEmpty else { continue }
-            downloads.append(DuplicateLinks.Download(host: host, name: entry.name, path: path))
+            downloads.append(DuplicateLinks.Download(host: host, name: entry.name, path: path, digest: entry.urlDigest))
         }
-        return DuplicateLinks.Index(listed: listed, downloads: downloads)
+        // Madde 501: özeti olan kayıt bağlantıyla tam adres özetinden eşleşir (tuz yalnızca öyle bir kayıt varsa okunur).
+        let digester = downloads.contains { $0.digest != nil } ? historyLinkDigest : nil
+        return DuplicateLinks.Index(listed: listed, downloads: downloads, digester: digester)
     }
 
     /// Sayfanın metnindeki bağlantıların işaretlerini yeniler: dizin ana aktörde kurulur, dosyalar ana aktörün dışında

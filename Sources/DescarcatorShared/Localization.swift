@@ -155,7 +155,7 @@ public enum LKey: String, CaseIterable, Sendable {
     // Kaldırma
     case removeTrashTitle, removeTrashMessage, removeTrashButton, toastTrashFailed, toastMovedToTrashOne
     case toastMovedToTrashMany, toastUndo, toastPutBackOne, toastPutBackMany, toastPutBackRenamed, toastPutBackFailed
-    case toastPutBackMissing, removeTrashSize
+    case toastPutBackMissing, toastPutBackReaddedOne, toastPutBackReaddedMany, removeTrashSize
     // Uzak dosyalar
     case browserName, browserSize, browserModified, browserDownload, browserUpload, browserUploadHelp
     case browserNewFolder, browserNewFolderTitle, browserNewFolderPlaceholder, browserNewFolderCreate, browserNewFile

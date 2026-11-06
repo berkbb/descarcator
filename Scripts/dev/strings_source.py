@@ -366,6 +366,8 @@ GROUPS = [
 ("toastPutBackRenamed", "“%1$@” zaten vardı; “%2$@” olarak geri kondu", "“%1$@” was already there; it was put back as “%2$@”", "„%1$@” exista deja; a fost pus înapoi ca „%2$@”"),
 ("toastPutBackFailed", "Geri konamayan öğe: %ld (klasörü yok ya da diski takılı değil)", "Items that could not be put back: %ld (their folder is gone or its disk is not connected)", "Elemente care nu au putut fi puse înapoi: %ld (dosarul lor lipsește sau discul nu este conectat)"),
 ("toastPutBackMissing", "Çöp Sepeti'nde artık olmayan öğe: %ld", "Items no longer in the Trash: %ld", "Elemente care nu mai sunt în Coș: %ld"),
+("toastPutBackReaddedOne", "“%@” listeye duraklatılmış olarak geri eklendi", "“%@” is back in the list, paused", "„%@” a revenit în listă, întrerupt"),
+("toastPutBackReaddedMany", "Listeye duraklatılmış olarak geri eklenen aktarım: %ld", "Transfers back in the list, paused: %ld", "Transferuri revenite în listă, întrerupte: %ld"),
 ("removeTrashSize", "Çöp Sepeti'ne gidecek indirilen veri: %@.", "Downloaded data going to the Trash: %@.", "Date descărcate care vor ajunge în Coș: %@."),
 ]),
 ("Uzak dosyalar", [

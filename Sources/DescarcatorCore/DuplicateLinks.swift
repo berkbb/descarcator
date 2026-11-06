@@ -6,7 +6,8 @@ import Foundation
 /// İşaret yalnızca bilgidir: bağlantılar yine eklenebilir, "Yinelenenleri Atla" onları metinden çıkarır.
 ///
 /// Geçmiş (`history.json`, anayasa 11) tam adres saklamaz: geçmişteki bir indirme bağlantının sunucusu ve aria2'nin ona
-/// vereceği dosya adıyla eşleşir; listede duran biten indirmeler tam adresle. Dosya `lstat` ile, ana aktörün dışında ve en
+/// vereceği dosya adıyla eşleşir; listede duran biten indirmeler tam adresle. Madde 501: kaydın tuzlu adres özeti varsa
+/// (`LinkDigest`) ve bu kurulumun tuzu okunabildiyse eşleşme tamdır (yalnızca özetle); eski kayıtlar sunucu ve adla sürer. Dosya `lstat` ile, ana aktörün dışında ve en
 /// çok `maxFileChecks` yol için denetlenir. Adresler günlüğe yazılmaz.
 public enum DuplicateLinks {
     /// Bir hesaplamada en çok denetlenen yol: daha fazla aday varsa kalanlar işaretlenmez.
@@ -65,6 +66,8 @@ public enum DuplicateLinks {
         public var link: String?
         public var host: String?
         public var name: String?
+        /// Geçmiş kaydının tuzlu adres özeti (madde 501; eski kayıtlarda nil).
+        public var digest: String?
         public var path: String
 
         public init(link: String, path: String) {
@@ -72,9 +75,10 @@ public enum DuplicateLinks {
             self.path = path
         }
 
-        public init(host: String, name: String, path: String) {
+        public init(host: String, name: String, path: String, digest: String? = nil) {
             self.host = host.lowercased()
             self.name = name
+            self.digest = digest
             self.path = path
         }
     }
@@ -84,24 +88,33 @@ public enum DuplicateLinks {
         var listed: Set<String>
         var byLink: [String: [String]] = [:]
         var byHostName: [String: [String]] = [:]
+        var byDigest: [String: [String]] = [:]
+        let digester: LinkDigest?
 
         /// - Parameters:
         ///   - listed: Listede süren, duraklatılmış ya da sırada bekleyen aktarımların kaynakları.
         ///   - downloads: Biten indirmeler (en yenisi önce gelirse önce denetlenir).
-        public init(listed: some Sequence<String>, downloads: [Download]) {
+        ///   - digester: Bu kurulumun özeti (madde 501): özeti olan kayıtlar yalnızca onunla eşleşir. nil: sunucu ve adla.
+        public init(listed: some Sequence<String>, downloads: [Download], digester: LinkDigest? = nil) {
             self.listed = Set(listed.map(DuplicateLinks.normalize))
+            self.digester = digester
             for download in downloads {
                 if let link = download.link { byLink[link, default: []].append(download.path) }
-                if let host = download.host, let name = download.name { byHostName[host + "/" + name, default: []].append(download.path) }
+                if let digest = download.digest, digester != nil {
+                    byDigest[digest, default: []].append(download.path)
+                } else if let host = download.host, let name = download.name {
+                    byHostName[host + "/" + name, default: []].append(download.path)
+                }
             }
         }
 
-        public var isEmpty: Bool { listed.isEmpty && byLink.isEmpty && byHostName.isEmpty }
+        public var isEmpty: Bool { listed.isEmpty && byLink.isEmpty && byHostName.isEmpty && byDigest.isEmpty }
 
         /// Bağlantının dosyası olabilecek yollar (tekrarsız).
         func candidates(for link: ClassifiedLink) -> [String] {
             guard link.kind == .web else { return [] }
             var paths = byLink[DuplicateLinks.normalize(link.text)] ?? []
+            if let digest = digester?.digest(of: link.text) { paths += byDigest[digest] ?? [] }
             if let host = TransferHistory.linkHost(link.text), let name = DuplicateLinks.fileName(of: link.text) {
                 paths += byHostName[host + "/" + name] ?? []
             }
