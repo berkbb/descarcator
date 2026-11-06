@@ -138,12 +138,12 @@ extension AppModel {
             }
             records[id]?.directory = pair.localPath
             syncSnapshots[id] = nil
+        } else if pair.mode != .upload {
+            // Madde 505: çıkıştan önce kaydedilen hâl (aynı yolda) geçerlidir.
+            _ = await restoreBeforeState(id, sync: true, origin: run.remoteFs)
         }
         // Sunucudan gelecek dosyalar karantinaya alınsın diye klasörün hâli (disk yokken alınamamıştı).
-        if pair.mode != .upload, syncSnapshots[id] == nil {
-            let root = pair.localURL
-            syncSnapshots[id] = await Task.detached(priority: .utility) { LocalFolderSnapshot.take(root) }.value
-        }
+        if pair.mode != .upload, syncSnapshots[id] == nil { await recordBeforeState(id, root: pair.localURL) }
         guard records[id]?.status == .waitingForDisk else { return false }
         records[id]?.diskWait = nil
         records[id]?.status = .queued

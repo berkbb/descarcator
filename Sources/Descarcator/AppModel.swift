@@ -1009,6 +1009,8 @@ final class AppModel {
         removeUnusedKeptTorrents()
         // Kestirmelerin geçici dosyalarından bitmemiş bir yüklemenin kullanmadıkları (madde 490).
         sweepShortcutFiles(atLaunch: true)
+        // Madde 505: biten ya da listede olmayan aktarımların kaydedilmiş önceki klasör hâlleri.
+        pruneBeforeStates()
         // Yarım indirme klasörü ve (seçenek açıksa) eşitleme yedekleri Time Machine dışında (madde 458); açılışı bekletmez.
         Task { await applyBackupExclusions() }
 
@@ -1641,8 +1643,23 @@ final class AppModel {
                     .flatMap { DuplicateLinks.autoRenamedOriginal(name: path.lastPathComponent, expected: $0) }
                     .map { path.deletingLastPathComponent().appendingPathComponent($0) }
                 : nil
+            // Madde 505: önceki hâli kayıtlı sunucu klasör indirmesinde yalnızca indirmenin getirdikleri (klasör yoktuysa
+            // bütünü); önceden duran dosyalara dokunulmaz. Yeniden başlarken başlayan karantina önce beklenir.
+            let before = Self.isFolderDownload(record) ? syncSnapshots.removeValue(forKey: id) : nil
+            let received = before.flatMap { $0.root.standardizedFileURL.path == path.standardizedFileURL.path ? $0 : nil }
+            let previous = before == nil ? nil : quarantineTasks[id]
+            let store = runBeforeStates
             quarantineTasks[id] = Task.detached(priority: .utility) { [weak self] in
-                DownloadQuarantine.apply(to: path, agent: "Descarcator", origin: origin)
+                await previous?.value
+                if let received {
+                    let after = LocalFolderSnapshot.take(received.root)
+                    for item in Self.receivedItems(before: received, after: after, sync: false) {
+                        DownloadQuarantine.apply(to: item, agent: "Descarcator", origin: origin)
+                    }
+                } else {
+                    DownloadQuarantine.apply(to: path, agent: "Descarcator", origin: origin)
+                }
+                if before != nil { store.remove(for: id) }
                 await MainActor.run { _ = self?.quarantineTasks.removeValue(forKey: id) }
                 if opens { await self?.openAfterDownload(path) }
                 if reveals { await self?.revealAfterDownload(path) }
@@ -1885,9 +1902,18 @@ final class AppModel {
                 records[record.id]?.rclone?.sync?.leftoverPartials = spec.sync?.leftoverPartials
                 // Madde 500: açılışta ya da Sürdür ile yeniden başlayan çalışmanın klasör hâli bellekte yoktur (yalnızca
                 // sıraya girerken alınır); sunucudan gelecek dosyalar bitince karantinaya alınsın diye başlamadan alınır.
-                if run.mode != .upload, syncSnapshots[record.id] == nil {
-                    let root = pair.localURL
-                    syncSnapshots[record.id] = await Task.detached(priority: .utility) { LocalFolderSnapshot.take(root) }.value
+                // Madde 505: önce diske yazılan önceki hâl okunur (çıkıştan önce gelen dosyalar hemen karantinaya alınır).
+                if run.mode != .upload {
+                    let restored = await restoreBeforeState(record.id, sync: true, origin: run.remoteFs)
+                    if !restored { await recordBeforeState(record.id, root: pair.localURL) }
+                }
+            }
+            // Madde 505: sunucu klasör indirmesinin hedefinin hâli ilk başlatmada alınır (henüz bir şey gelmemişken);
+            // yeniden başlayan indirme diskteki hâli okur. Hâli olmayan eski kayıt bitince bugünkü gibi bütün klasörü işaretler.
+            if Self.isFolderDownload(record), let target = record.localPath {
+                let restored = await restoreBeforeState(record.id, sync: false, origin: record.source)
+                if !restored, record.completedBytes == 0 {
+                    await recordBeforeState(record.id, root: URL(fileURLWithPath: target, isDirectory: true))
                 }
             }
             do {

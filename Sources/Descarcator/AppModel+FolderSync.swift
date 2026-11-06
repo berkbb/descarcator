@@ -255,10 +255,8 @@ extension AppModel {
         let run = SyncRun.make(pair, backups: syncBackupsDirectory, links: syncLinksDirectory, workdir: syncWorkDirectory,
                                localFileSystem: destinationFileSystem(of: pair.localPath))
         let recordID = TransferID(engine: .rclone, native: UUID().uuidString)
-        if pair.mode != .upload {
-            let root = pair.localURL
-            syncSnapshots[recordID] = await Task.detached(priority: .utility) { LocalFolderSnapshot.take(root) }.value
-        }
+        // Madde 505: hâl diske de yazılır (çıkıştan sonra sürünce önceki oturumda gelen dosyalar da karantinaya alınır).
+        if pair.mode != .upload { await recordBeforeState(recordID, root: pair.localURL) }
         // Madde 455: önceki çalışma artık son çalışma değildir; geri alınamaz.
         updatePair(id) {
             $0.lastRun = Date()
@@ -395,11 +393,16 @@ extension AppModel {
         guard let before = syncSnapshots.removeValue(forKey: id) else { return }
         let origin = run.remoteFs
         let start = records[id]?.addedAt
+        // Madde 505: yeniden başlarken başlayan karantina önce beklenir; diskteki önceki hâl bitince silinir.
+        let previous = quarantineTasks[id]
+        let store = runBeforeStates
         quarantineTasks[id] = Task.detached(priority: .utility) { [weak self] in
+            await previous?.value
             let after = LocalFolderSnapshot.take(before.root)
-            for file in before.changedFiles(in: after) where file.lastPathComponent != FolderSync.markerName {
+            for file in Self.receivedItems(before: before, after: after, sync: true) {
                 _ = DownloadQuarantine.apply(to: file, agent: "Descarcator", origin: origin)
             }
+            store.remove(for: id)
             // Madde 455: aralığın sonu karantinadan sonradır (öznitelik durum değişim zamanını ilerletir). Madde 488: çalışmanın
             // değiştirdiği ya da kaldırdığı dosyalar Mac'teki yedeğindeyse geri almadan sonra geri yüklenmeleri sunulur.
             let backup = URL(fileURLWithPath: run.localBackup, isDirectory: true)
@@ -552,7 +555,8 @@ extension AppModel {
         records[id]?.errorMessage = message
         records[id]?.rclone?.jobID = nil
         recordsDirty = true
-        syncSnapshots[id] = nil
+        // Madde 505: kesilen taban çizgisinin getirdiği dosyalar da karantinaya alınır (önceki hâl de unutulur).
+        quarantineSyncedFiles(id, run: run)
         syncUndoCaptures[id] = nil
         updatePair(run.pairID) { pair in
             pair.lastError = message

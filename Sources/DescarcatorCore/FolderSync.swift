@@ -788,9 +788,9 @@ public struct SyncRunError: Error, Equatable, Sendable {
 
 /// Yerel klasörün dosyaları (göreli yol → boyut, değişiklik zamanı, inode). Eşitleme bir klasöre dosya yazmadan önce
 /// alınır; çalışma bitince yeni ya da değişen dosyalar sunucudan gelmiştir ve karantinaya alınır (anayasa 7). Sembolik
-/// bağlar izlenmez.
-public struct LocalFolderSnapshot: Equatable, Sendable {
-    public struct Stamp: Equatable, Sendable {
+/// bağlar izlenmez. Madde 505: çalışmanın önceki hâli olarak diske de yazılır (`RunBeforeStates`).
+public struct LocalFolderSnapshot: Codable, Equatable, Sendable {
+    public struct Stamp: Codable, Equatable, Sendable {
         public let size: Int64
         public let modified: Int64
         public let inode: UInt64
@@ -824,10 +824,28 @@ public struct LocalFolderSnapshot: Equatable, Sendable {
     /// Bu andan sonra yeni ya da değişmiş dosyalar. Yalnızca adı ya da yeri değişen dosya (aynı inode, boyut ve zaman;
     /// ör. çakışmada yerel kopyanın yeni adı) yeni sayılmaz.
     public func changedFiles(in later: LocalFolderSnapshot) -> [URL] {
+        changedPaths(in: later).map { root.appendingPathComponent($0) }
+    }
+
+    /// `changedFiles`'ın köke göre yolları (sıralı).
+    private func changedPaths(in later: LocalFolderSnapshot) -> [String] {
         let known = Set(files.values.map { "\($0.inode):\($0.size):\($0.modified)" })
         return later.files.compactMap { path, stamp in
-            files[path] == stamp || known.contains("\(stamp.inode):\(stamp.size):\(stamp.modified)") ? nil : root.appendingPathComponent(path)
-        }.sorted { $0.path < $1.path }
+            files[path] == stamp || known.contains("\(stamp.inode):\(stamp.size):\(stamp.modified)") ? nil : path
+        }.sorted()
+    }
+
+    /// Madde 505: bu hâl bir sunucu klasör indirmesinin hedefinden önce alındıysa indirmenin getirdiği öğeler,
+    /// `DownloadQuarantine.apply`'a verilecek en küçük liste. Klasör yoktu ya da boştu: kökün kendisi (içindeki her şey
+    /// çalışmayla geldi, bugünkü bütün klasör işaretlemesi). Değilse yeni ya da değişen dosyalar ve en üstteki yeni
+    /// klasörler (yeni bir klasörün içi o klasörle işaretlenir); önceden duran dosyalara dokunulmaz.
+    public func receivedItems(in later: LocalFolderSnapshot) -> [URL] {
+        if files.isEmpty && folders.isEmpty { return [root] }
+        let newFolders = later.folders.subtracting(folders)
+        func parent(_ path: String) -> String { (path as NSString).deletingLastPathComponent }
+        let topFolders = newFolders.filter { !newFolders.contains(parent($0)) }
+        let looseFiles = changedPaths(in: later).filter { !newFolders.contains(parent($0)) }
+        return (topFolders + looseFiles).sorted().map { root.appendingPathComponent($0) }
     }
 }
 
