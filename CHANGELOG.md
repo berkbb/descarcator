@@ -5,6 +5,7 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 ## [Unreleased]
 
 ### Added
+- **Preview shows names that differ only in case:** Preview Download… and Preview Upload… count names in one folder that differ from another name there only in upper and lower case (or in Unicode form) and list the first ones, because on a disk or server that ignores case they end up as one item (item 502).
 - **Browser windows come back at launch, like Cyberduck:** browser windows that show a connection when you quit reopen after the main window, each at its connection and folder, when **Reopen the last connection and folder at launch** is on in Settings; a folder that is gone opens the connection's start folder (item 161)
 - **Undo after Retry and Replace:** the toast after a checksum Retry, after replacing a file with a download from a server (also Save As) and after restoring a backup over a file offers Undo, which puts the old file back beside the new one; the Remove-with-Trash question says how much downloaded data goes to the Trash (item 454)
 - **Identical copies after a renamed download:** when a download was saved as "name.1.ext" because the name was taken, Descarcator compares it with the existing file (size, then SHA-256; hard links and APFS clones count as one file) and offers to move the identical new copy to the Trash, with Undo (item 456)
@@ -263,6 +264,9 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 - **A large Mail folder no longer hides hard links to other personal folders:** the check for second names of personal files gives each personal-data folder a fair share of its 20 000-item limit, so a large readable `~/Library/Mail` cannot use it up before the browser, chat and password-manager folders; the folder check before an upload or sync also no longer resolves the path of every file with more than one name (roadmap item 361).
 
 ### Fixed
+- **No sync starts while Undo Last Run is still working:** while Undo Last Run or its put-back runs in the background, Sync Now, the Sync Now shortcut, a scheduled run and Remove wait for it, so a sync can no longer start in the middle of the undo (item 501).
+- **Undo in Browse Backups works while the window is open:** the toast after Replace (and every other toast) appears inside the Browse Backups window, so its Undo button can be clicked without closing the window first (item 501).
+- **Preview applies Skipped Files patterns with "/":** Preview Download… and Preview Upload… now leave out what patterns such as `cache/*.tmp` or `/build/` leave out, the way the transfer itself does (item 502).
 - **⌘Q while a shortcut is being recorded (item 242):** pressing ⌘Q in Settings › Shortcuts while a command records now only shows the clash warning; the hold-to-quit display no longer appears and Descarcator does not quit.
 - **Questions from a browser window stay in that window:** Unmount's questions and errors and a failed mount started from a browser window's toolbar now appear in that window instead of the main window, and Sign In Again from its notice brings the main window forward with the connection sheet (item 158)
 - **A sync run settled at quit counts the server's backups after all:** its summary says "server backups not counted" until the next launch, when the server's backup folder is listed once and the row and the pair's status line show the full number (item 380)
