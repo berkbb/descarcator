@@ -1783,3 +1783,13 @@
 "shortcutsNone" = "None";
 "addLinksCredentialsMark" = "goes to %@";
 "addLinksCredentialsHelp" = "This link carries a user name or password (not shown); it really goes to %@, not to the name before the @ sign.";
+"browserPreviewDownload" = "Preview Download…";
+"browserPreviewUpload" = "Preview Upload…";
+"folderPreviewUpload" = "Upload";
+"folderPreviewTitle" = "Preview of “%@”";
+"folderPreviewFiles" = "To transfer: %1$ld file(s), %2$@.";
+"folderPreviewSkipped" = "Skipped Files leaves out: %1$ld item(s), %2$@ (%3$@).";
+"folderPreviewNothingSkipped" = "Skipped Files leaves nothing out.";
+"folderPreviewTooLarge" = "Files too large for the FAT32 disk (over 4 GiB): %ld";
+"folderPreviewCapped" = "The reading limit was reached; the real numbers may be larger.";
+"syncPortablePlainName" = "“%@” has a name Windows cannot read. This pair syncs names as Windows-safe look-alikes; it does not run until this item is renamed.";

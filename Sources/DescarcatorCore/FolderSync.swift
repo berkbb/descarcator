@@ -127,6 +127,10 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     public var maxSizeBytes: Int64?
     /// Madde 103: yerel sembolik bağlar (varsayılan atla; atlananlar özette sayılır).
     public var symlinks: SymlinkMode = .skip
+    /// Madde 420: yerel klasördeki adlar Windows'a uygun benzerleriyle eşitlenir (`PortableEncoding`). Klasör FAT ya da
+    /// exFAT diskteyken ve düz ya da benzer ad taşımadığı kanıtlanınca açılır (iki yönlüde yeni bir taban çizgisiyle); açıkken
+    /// her çalışmadan önce düz ad aranır. Klasör değişince kapanır.
+    public var portableNames = false
 
     public init(id: UUID = UUID(), localPath: String, remote: String, remotePath: String, mode: SyncMode, intervalMinutes: Int? = nil,
                 maxDeletePercent: Int = FolderSync.defaultMaxDeletePercent, hasBaseline: Bool = false, confirmed: Bool = false,
@@ -152,7 +156,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, localPath, remote, remotePath, mode, intervalMinutes, maxDeletePercent, hasBaseline, confirmed, createdAt, lastRun
         case lastSummary, lastError, volume, runWhenDiskConnected, interruptedRuns, iCloudOnly, lastRunUndo, lastSuccess, lastReminded
-        case diskMountedAt, minSizeBytes, maxSizeBytes, symlinks
+        case diskMountedAt, minSizeBytes, maxSizeBytes, symlinks, portableNames
     }
 
     public init(from decoder: Decoder) throws {
@@ -186,6 +190,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         minSizeBytes = (try? container.decodeIfPresent(Int64.self, forKey: .minSizeBytes)).flatMap { $0 > 0 ? $0 : nil }
         maxSizeBytes = (try? container.decodeIfPresent(Int64.self, forKey: .maxSizeBytes)).flatMap { $0 > 0 ? $0 : nil }
         symlinks = (try? container.decodeIfPresent(SymlinkMode.self, forKey: .symlinks)) ?? .skip
+        portableNames = (try? container.decodeIfPresent(Bool.self, forKey: .portableNames)) ?? false
     }
 
     /// Madde 113: boyut sınırları tutarlı (en küçük en büyükten büyük değil).
@@ -324,6 +329,9 @@ public struct SyncRun: Codable, Equatable, Sendable {
     public var maxSizeBytes: Int64?
     /// Madde 103: yerel sembolik bağlar; eski kayıtlarda nil (atla).
     public var symlinks: SymlinkMode?
+    /// Madde 420: yerel taraf `PortableEncoding` ile (klasör, kısa bağ ve yerel yedek klasörü aynı bağlantı dizesiyle);
+    /// eski kayıtlarda nil.
+    public var portableNames: Bool?
 
     /// FAT ve exFAT disklerinde kullanılan pay (Copiator rsync'e `--modify-window=1` verir).
     public static let fatModifyWindow = "2s"
@@ -362,6 +370,7 @@ public struct SyncRun: Codable, Equatable, Sendable {
         // Madde 103: yalnızca Mac'ten sunucuya; iki yönlüde `:local,links:` kökteki kısa bağı reddeder ("need .rclonelink
         // suffix", ölçüldü) ve izlemek Mac'e yazarken bağların gösterdiği yerlere yazardı. Orada bağlar atlanır.
         run.symlinks = pair.mode == .upload && pair.symlinks != .skip ? pair.symlinks : nil
+        run.portableNames = pair.portableNames ? true : nil
         return run
     }
 
@@ -383,12 +392,16 @@ public struct SyncRun: Codable, Equatable, Sendable {
         if let modifyWindow { shared["ModifyWindow"] = .string(modifyWindow) }
         // Madde 103: sembolik bağlar bağ olarak ya da izlenerek (yerel yolun bağlantı dizesiyle, `SymlinkMode.localFs`).
         let links = mode == .upload ? symlinks ?? .skip : .skip
-        let local = links.localFs(localPath)
+        // Madde 420: yedek klasörü aynı bağlantı dizesinde olmalıdır (düz yol "has to be on the same remote" ile durur).
+        let portable = portableNames == true
+        let local = portable ? PortableEncoding.localFs(localPath, links: links) : links.localFs(localPath)
+        let backup = portable ? PortableEncoding.localFs(localBackup) : localBackup
+        let path1 = linkPath ?? localPath
         switch mode {
         case .twoWay:
             var parameters: [String: JSONValue] = [
-                "path1": .string(linkPath ?? localPath), "path2": .string(remoteFs), "workdir": .string(workdir),
-                "backupDir1": .string(localBackup), "backupDir2": .string(remoteBackup),
+                "path1": .string(portable ? PortableEncoding.localFs(path1) : path1), "path2": .string(remoteFs), "workdir": .string(workdir),
+                "backupDir1": .string(backup), "backupDir2": .string(remoteBackup),
                 "checkAccess": true, "checkFilename": .string(FolderSync.markerName),
                 "maxDelete": .number(Double(maxDeletePercent)),
                 "conflictResolve": "none", "conflictLoser": "num", "conflictSuffix": .string(FolderSync.conflictSuffix),
@@ -401,7 +414,7 @@ public struct SyncRun: Codable, Equatable, Sendable {
         case .upload, .download:
             var config = shared
             config["UpdateOlder"] = true
-            config["BackupDir"] = .string(mode == .upload ? remoteBackup : localBackup)
+            config["BackupDir"] = .string(mode == .upload ? remoteBackup : backup)
             if dryRun { config["DryRun"] = true }
             return ("sync/copy", [
                 "srcFs": .string(mode == .upload ? local : remoteFs), "dstFs": .string(mode == .upload ? remoteFs : local),

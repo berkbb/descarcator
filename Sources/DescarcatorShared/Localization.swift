@@ -515,4 +515,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case helpServersTitle, helpServersBody, helpOtherAppsTitle, helpOtherAppsBody, helpShortcutsTitle
     case helpShortcutsBody, helpSafetyTitle, helpSafetyBody, shortcutsNone, addLinksCredentialsMark
     case addLinksCredentialsHelp
+    // Klasör önizlemesi ve FAT/exFAT benzer adları (madde 115, 390, 420)
+    case browserPreviewDownload, browserPreviewUpload, folderPreviewUpload, folderPreviewTitle, folderPreviewFiles
+    case folderPreviewSkipped, folderPreviewNothingSkipped, folderPreviewTooLarge, folderPreviewCapped
+    case syncPortablePlainName
 }

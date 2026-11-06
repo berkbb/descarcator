@@ -1783,3 +1783,13 @@
 "shortcutsNone" = "Niciuna";
 "addLinksCredentialsMark" = "duce la %@";
 "addLinksCredentialsHelp" = "Acest link conține un nume de utilizator sau o parolă (nu se afișează); de fapt duce la %@, nu la numele dinaintea semnului @.";
+"browserPreviewDownload" = "Previzualizează descărcarea…";
+"browserPreviewUpload" = "Previzualizează încărcarea…";
+"folderPreviewUpload" = "Încarcă";
+"folderPreviewTitle" = "Previzualizarea „%@”";
+"folderPreviewFiles" = "De transferat: %1$ld fișier(e), %2$@.";
+"folderPreviewSkipped" = "Fișiere omise lasă deoparte: %1$ld element(e), %2$@ (%3$@).";
+"folderPreviewNothingSkipped" = "Fișiere omise nu lasă nimic deoparte.";
+"folderPreviewTooLarge" = "Fișiere prea mari pentru discul FAT32 (peste 4 GiB): %ld";
+"folderPreviewCapped" = "Limita de citire a fost atinsă; numerele reale pot fi mai mari.";
+"syncPortablePlainName" = "„%@” are un nume pe care Windows nu îl poate citi. Această pereche sincronizează numele ca echivalente sigure pentru Windows; nu rulează până când elementul nu este redenumit.";

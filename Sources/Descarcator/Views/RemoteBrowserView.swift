@@ -80,6 +80,11 @@ struct RemoteBrowserView: View {
                             }
                             if entries.count == 1, let entry = entries.first, entry.isDirectory {
                                 Button(settings.t(.browserOpen), systemImage: "folder") { model.navigate(to: entry.path, in: session) }
+                                // Madde 115: başlamadan önce dosya sayısı, boyut ve dışarıda kalanlar.
+                                Button(settings.t(.browserPreviewDownload), systemImage: "list.bullet.rectangle") {
+                                    model.previewDownload(entry, in: session)
+                                }
+                                .disabled(model.engineStates[.rclone]?.isRunning != true)
                                 // Klasör eşitleme (madde 31).
                                 Button(settings.t(.syncNew), systemImage: "arrow.triangle.2.circlepath") {
                                     model.beginSyncPair(remote: state.remote.name, path: entry.path)
@@ -443,6 +448,13 @@ struct RemoteBrowserView: View {
                 Label(settings.t(.browserUpload), systemImage: "arrow.up.circle")
             }
             .help(settings.t(.browserUploadHelp))
+
+            Button {
+                model.choosePreviewUpload(in: session)
+            } label: {
+                Label(settings.t(.browserPreviewUpload), systemImage: "list.bullet.rectangle")
+            }
+            .help(settings.t(.browserPreviewUpload))
 
             Button {
                 session.newFolderPrompt = true

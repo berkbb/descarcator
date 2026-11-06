@@ -1903,6 +1903,18 @@ GROUPS = [
 ("addLinksCredentialsMark", "%@ adresine gider", "goes to %@", "duce la %@"),
 ("addLinksCredentialsHelp", "Bu bağlantı bir kullanıcı adı ya da parola taşıyor (gösterilmez); gerçekte @ işaretinden önceki ada değil, %@ adresine gider.", "This link carries a user name or password (not shown); it really goes to %@, not to the name before the @ sign.", "Acest link conține un nume de utilizator sau o parolă (nu se afișează); de fapt duce la %@, nu la numele dinaintea semnului @."),
 ]),
+("Klasör önizlemesi ve FAT/exFAT benzer adları (madde 115, 390, 420)", [
+("browserPreviewDownload", "İndirmeyi Önizle…", "Preview Download…", "Previzualizează descărcarea…"),
+("browserPreviewUpload", "Yüklemeyi Önizle…", "Preview Upload…", "Previzualizează încărcarea…"),
+("folderPreviewUpload", "Yükle", "Upload", "Încarcă"),
+("folderPreviewTitle", "“%@” önizlemesi", "Preview of “%@”", "Previzualizarea „%@”"),
+("folderPreviewFiles", "Aktarılacak: %1$ld dosya, %2$@.", "To transfer: %1$ld file(s), %2$@.", "De transferat: %1$ld fișier(e), %2$@."),
+("folderPreviewSkipped", "Atlanan Dosyalar dışarıda bırakır: %1$ld öğe, %2$@ (%3$@).", "Skipped Files leaves out: %1$ld item(s), %2$@ (%3$@).", "Fișiere omise lasă deoparte: %1$ld element(e), %2$@ (%3$@)."),
+("folderPreviewNothingSkipped", "Atlanan Dosyalar hiçbir şeyi dışarıda bırakmaz.", "Skipped Files leaves nothing out.", "Fișiere omise nu lasă nimic deoparte."),
+("folderPreviewTooLarge", "FAT32 diskine sığmayan dosya (4 GiB'tan büyük): %ld", "Files too large for the FAT32 disk (over 4 GiB): %ld", "Fișiere prea mari pentru discul FAT32 (peste 4 GiB): %ld"),
+("folderPreviewCapped", "Okuma sınırına varıldı; gerçek sayılar daha büyük olabilir.", "The reading limit was reached; the real numbers may be larger.", "Limita de citire a fost atinsă; numerele reale pot fi mai mari."),
+("syncPortablePlainName", "“%@” Windows'un okuyamayacağı bir ad taşıyor. Bu çiftin adları Windows'a uygun benzerleriyle eşitlenir; eşitleme bu öğe yeniden adlandırılana kadar başlamaz.", "“%@” has a name Windows cannot read. This pair syncs names as Windows-safe look-alikes; it does not run until this item is renamed.", "„%@” are un nume pe care Windows nu îl poate citi. Această pereche sincronizează numele ca echivalente sigure pentru Windows; nu rulează până când elementul nu este redenumit."),
+]),
 ]
 
 INFO_PLIST = {

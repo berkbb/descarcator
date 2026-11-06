@@ -1926,6 +1926,34 @@ final class AppModel {
                         records[record.id]?.rclone?.skippedLinks = spec.skippedLinks
                     }
                 }
+                // Madde 390: FAT ya da exFAT'e inen sunucu klasörünün içindeki adlar (ilk başlatmada karar verilir).
+                if record.direction == .download, spec.isDirectory, spec.sync == nil, spec.portableNames == nil {
+                    spec.portableNames = await portableNamesForDownload(spec)
+                    if records[record.id] != nil { records[record.id]?.rclone?.portableNames = spec.portableNames }
+                    if spec.portableNames == true { appLog.info(.transfer, "Folder download onto FAT or exFAT: names as Windows-safe look-alikes") }
+                }
+                // Madde 420: eşitlemenin adları her çalışmadan önce denetlenir.
+                if let run = spec.sync, let pair = syncPair(run.pairID) {
+                    switch await portableNamesDecision(pair, run: run) {
+                    case .off:
+                        spec.sync?.portableNames = nil
+                    case .on:
+                        spec.sync?.portableNames = true
+                    case .switchOn:
+                        spec.sync?.portableNames = true
+                        updatePair(pair.id) { $0.portableNames = true }
+                        appLog.info(.transfer, "Folder sync onto FAT or exFAT: names as Windows-safe look-alikes from now on")
+                    case .refuse(let name):
+                        let message = settings.t(.syncPortablePlainName, OpenSafety.visibleName(name))
+                        records[record.id]?.status = .failed
+                        records[record.id]?.errorMessage = message
+                        updatePair(pair.id) { $0.lastError = message }
+                        recordsDirty = true
+                        appLog.info(.transfer, "Folder sync did not start: a plain non-portable name in a look-alike folder")
+                        continue
+                    }
+                    if records[record.id] != nil { records[record.id]?.rclone?.sync?.portableNames = spec.sync?.portableNames }
+                }
                 let job = try await spec.start(with: client, exclusions: settings.activeTransferExclusions,
                                                protectedRules: check?.excludeRules ?? [])
                 guard records[record.id] != nil else {

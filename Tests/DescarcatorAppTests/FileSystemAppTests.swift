@@ -286,6 +286,50 @@ import Testing
         await disk.cleanUp()
         #expect(!(await AppTestDiskImage.attachedTestImages()).contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
     }
+
+    /// Madde 115 ve 390: gerçek rclone, `alias` sunucusu ve FAT32 ile exFAT disk görüntüleri. İndirmeyi Önizle… dosya
+    /// sayısını, boyutu ve Atlanan Dosyalar'ın dışarıda bıraktığını söyler; uyarının İndir düğmesi klasörü indirir ve
+    /// içindeki adlar Windows'a uygun benzerleriyle yazılır (`q？dir/a：b＊c.txt`), dışlanan dosya inmez.
+    @Test func aPreviewedServerFolderLandsWithLookAlikeNamesOnFatAndExfat() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let server = fixture.root.appendingPathComponent("sunucu", isDirectory: true)
+        try FileManager.default.createDirectory(at: server.appendingPathComponent("k:1/q?dir"), withIntermediateDirectories: true)
+        try Data(count: 300).write(to: server.appendingPathComponent("k:1/q?dir/a:b*c.txt"))
+        try Data(count: 20).write(to: server.appendingPathComponent("k:1/ok.txt"))
+        try Data(count: 5).write(to: server.appendingPathComponent("k:1/._ok.txt"))
+        let client = try #require(await model.rclone.client)
+        try await client.createRemote(name: "sunucu", type: "alias", parameters: ["remote": server.path])
+        await model.refreshRemotes()
+        model.sidebarSelection = .remote("sunucu")
+        model.selectRemote("sunucu")
+        #expect(await waitUntil(model, timeout: 15) { model.mainBrowser.browser?.entries.count == 1 })
+        let folder = try #require(model.mainBrowser.browser?.entries.first)
+        model.settings.transferExclusionsEnabled = true
+        model.settings.transferExclusionPatterns = TransferExclusions.defaultPatterns
+        for (index, fileSystem) in ["MS-DOS FAT32", "ExFAT"].enumerated() {
+            let disk = try await AppTestDiskImage(in: fixture.root.appendingPathComponent("images", isDirectory: true), megabytes: 40,
+                                                  fileSystem: fileSystem)
+            let mount = try #require(disk.mountPoint)
+            #expect(model.destinationFileSystem(of: mount).restrictsNames)
+            model.settings.downloadDirectory = mount.appendingPathComponent("Indirilenler", isDirectory: true)
+            await model.previewDownload(folder)?.value
+            let alert = try #require(model.alert)
+            #expect(alert.message.contains(model.settings.t(.folderPreviewFiles, 2, model.settings.bytes(320))), "\(alert.message)")
+            #expect(alert.message.contains("._ok.txt"), "\(alert.message)")
+            model.alert = nil
+            alert.action?()
+            #expect(await waitUntil(model, timeout: 60) { model.transfers.filter { $0.status == .completed }.count == index + 1 })
+            let root = model.settings.downloadDirectory.appendingPathComponent("k-1", isDirectory: true)
+            let names = (FileManager.default.subpaths(atPath: root.path) ?? []).filter { !($0 as NSString).lastPathComponent.hasPrefix("._") }
+            #expect(Set(names) == ["ok.txt", "q？dir", "q？dir/a：b＊c.txt"], "\(fileSystem): \(names)")
+            await disk.cleanUp()
+            #expect(!(await AppTestDiskImage.attachedTestImages()).contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
+        }
+        await fixture.shutdown()
+    }
 }
 
 // MARK: - Düzen

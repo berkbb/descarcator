@@ -1783,3 +1783,13 @@
 "shortcutsNone" = "Yok";
 "addLinksCredentialsMark" = "%@ adresine gider";
 "addLinksCredentialsHelp" = "Bu bağlantı bir kullanıcı adı ya da parola taşıyor (gösterilmez); gerçekte @ işaretinden önceki ada değil, %@ adresine gider.";
+"browserPreviewDownload" = "İndirmeyi Önizle…";
+"browserPreviewUpload" = "Yüklemeyi Önizle…";
+"folderPreviewUpload" = "Yükle";
+"folderPreviewTitle" = "“%@” önizlemesi";
+"folderPreviewFiles" = "Aktarılacak: %1$ld dosya, %2$@.";
+"folderPreviewSkipped" = "Atlanan Dosyalar dışarıda bırakır: %1$ld öğe, %2$@ (%3$@).";
+"folderPreviewNothingSkipped" = "Atlanan Dosyalar hiçbir şeyi dışarıda bırakmaz.";
+"folderPreviewTooLarge" = "FAT32 diskine sığmayan dosya (4 GiB'tan büyük): %ld";
+"folderPreviewCapped" = "Okuma sınırına varıldı; gerçek sayılar daha büyük olabilir.";
+"syncPortablePlainName" = "“%@” Windows'un okuyamayacağı bir ad taşıyor. Bu çiftin adları Windows'a uygun benzerleriyle eşitlenir; eşitleme bu öğe yeniden adlandırılana kadar başlamaz.";

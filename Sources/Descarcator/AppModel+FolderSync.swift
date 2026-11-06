@@ -138,6 +138,12 @@ extension AppModel {
                 guard let client = await self.rclone.client else { throw EngineError.notFound(.rclone) }
                 var run = SyncRun.make(draft, backups: self.syncBackupsDirectory, links: self.syncLinksDirectory, workdir: self.syncWorkDirectory,
                                        localFileSystem: self.destinationFileSystem(of: draft.localPath))
+                // Madde 420: karşılaştırma çalışmanın göreceği adları kullanır (karar burada kaydedilmez).
+                switch await self.portableNamesDecision(draft, run: run) {
+                case .on, .switchOn: run.portableNames = true
+                case .off: run.portableNames = nil
+                case .refuse(let name): throw SyncRunError(message: self.settings.t(.syncPortablePlainName, OpenSafety.visibleName(name)), output: "")
+                }
                 // Madde 370: rclone'un yerelde kalmış yarım dosyaları plana girmez.
                 leftovers = await self.syncLeftoverPartials(draft)
                 run.leftoverPartials = leftovers.isEmpty ? nil : leftovers
@@ -169,6 +175,8 @@ extension AppModel {
             // Madde 113 ve 103: iki yönlüde eşitlenen dosyaları değiştiren seçenekler yeni bir taban çizgisi ister.
             pair.hasBaseline = false
             pair.confirmed = false
+            // Madde 420: benzer adlar klasöre aittir; yeni klasör yeniden denetlenir.
+            if old.localPath != pair.localPath { pair.portableNames = false }
         } else if let old = syncPair(pair.id), !old.sameSelection(as: pair) {
             pair.confirmed = false
         }

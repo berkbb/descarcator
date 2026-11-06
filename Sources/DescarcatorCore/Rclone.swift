@@ -624,6 +624,9 @@ public struct RcloneSpec: Codable, Equatable, Sendable {
     public var symlinks: SymlinkMode?
     /// Madde 103: atlanan sembolik bağların sayısı (yalnızca "Atla" ile yüklenen klasörlerde, sıfırdan büyükse).
     public var skippedLinks: Int?
+    /// Madde 390: FAT ya da exFAT'e inen sunucu klasörünün içindeki adlar Windows'a uygun benzerleriyle yazılır
+    /// (`PortableEncoding`). İlk başlatmada karar verilir; sürdürmede aynı kalır (yoksa yarım klasörde iki ad yan yana olurdu).
+    public var portableNames: Bool?
 
     public init(srcFs: String, srcRemote: String?, dstFs: String, dstRemote: String?, isDirectory: Bool, jobID: Int? = nil,
                 backup: RemoteBackup? = nil, replaces: Bool? = nil, onlyMissing: Bool? = nil, sync: SyncRun? = nil) {
@@ -698,7 +701,8 @@ public struct RcloneSpec: Codable, Equatable, Sendable {
     public func start(with client: RcloneClient, exclusions: [String] = [], protectedRules: [String] = []) async throws -> Int {
         if let sync { return try await sync.start(with: client, exclusions: exclusions, protectedRules: protectedRules) }
         if isDirectory {
-            return try await client.copyDirectory(srcFs: (symlinks ?? .skip).localFs(srcFs), dstFs: dstFs, config: config,
+            let target = portableNames == true && dstFs.hasPrefix("/") ? PortableEncoding.localFs(dstFs) : dstFs
+            return try await client.copyDirectory(srcFs: (symlinks ?? .skip).localFs(srcFs), dstFs: target, config: config,
                                                   filter: TransferExclusions.filter(exclusions, extraRules: protectedRules))
         }
         return try await client.copyFile(srcFs: srcFs, srcRemote: srcRemote ?? "", dstFs: dstFs, dstRemote: dstRemote ?? "",
