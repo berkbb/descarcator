@@ -311,9 +311,18 @@ extension AppModel {
 
     /// Seçili hiçbir dosyası FAT32 diskine sığmayan torrent (madde 202): Transmission'dan (verisi silinmeden) kaldırılır,
     /// hazırlık klasörü (yalnızca uygulamanın verisi) silinir; kayıt notuyla "durduruldu" olarak listede kalır (bağlantısı
-    /// kopyalanıp başka bir diske eklenebilir). Hedefe hiçbir şey yazılmadı.
+    /// kopyalanıp başka bir diske eklenebilir). Hedefe hiçbir şey yazılmadı. Madde 421: kaldırmadan önce daemon'un
+    /// .torrent dosyası uygulamanın kendi klasöründe saklanır; Başka Klasöre İndir… torrenti oradan yeniden ekler.
     func stopTooLargeTorrent(_ id: TransferID, name: String) async {
         let staging = records[id]?.nameCheck?.staging
+        if let data = try? await torrentFileData(id) {
+            do {
+                try PrivateFiles.directory(keptTorrentsDirectory)
+                try PrivateFiles.write(data, to: keptTorrentFile(id))
+            } catch {
+                appLog.warning(.torrent, "The .torrent file of a torrent that does not fit on FAT32 could not be kept")
+            }
+        }
         try? await transmission.client?.remove([id.native])
         if let staging { removeStagingFolder(staging) }
         records[id]?.nameCheck = nil
@@ -353,6 +362,53 @@ extension AppModel {
         let root = torrentStagingDirectory.standardizedFileURL
         guard folder.deletingLastPathComponent().path == root.path else { return }
         try? FileManager.default.removeItem(at: folder)
+    }
+
+    // MARK: FAT32'ye sığmadığı için durdurulan torrentin .torrent dosyası (madde 421)
+
+    /// Saklanan .torrent dosyalarının klasörü (0700; dosyalar 0600, bilgi özetiyle adlandırılır).
+    var keptTorrentsDirectory: URL { supportDirectory.appendingPathComponent("kept-torrents", isDirectory: true) }
+
+    func keptTorrentFile(_ id: TransferID) -> URL {
+        keptTorrentsDirectory.appendingPathComponent(id.native.lowercased() + ".torrent")
+    }
+
+    /// FAT32'ye sığmadığı için durdurulan ve .torrent dosyası saklanan torrent: Başka Klasöre İndir… onu yeniden ekler.
+    func hasKeptTooLargeTorrent(_ transfer: Transfer) -> Bool {
+        guard transfer.engine == .transmission, transfer.status == .stopped, let record = records[transfer.id],
+              record.note == .tooLargeForFat else { return false }
+        return FileManager.default.fileExists(atPath: keptTorrentFile(transfer.id).path)
+    }
+
+    /// Saklanan .torrent dosyasıyla seçilen klasöre yeniden ekleme (ad ve FAT32 denetimleri yeniden yapılır; kayıt aynı bilgi
+    /// özetini taşıdığı için yerinde güncellenir). - Returns: Torrent yeni klasöre alındı ya da dosya listesini bekliyor.
+    func readdKeptTooLargeTorrent(_ id: TransferID, to folder: URL) async throws -> Bool {
+        let file = keptTorrentFile(id)
+        let data = try Self.readSmallFile(file)
+        guard (try? TorrentMetainfo.parse(data))?.infoHash?.lowercased() == id.native.lowercased() else {
+            throw TorrentFileError.mismatch
+        }
+        switch try await addTorrentChecked(.metainfo(data), to: folder, starts: settings.startAddedTorrents, announces: true,
+                                           labels: records[id]?.labels ?? []) {
+        case .added(_, .placed), .added(_, .waiting):
+            try? FileManager.default.removeItem(at: file)
+            return true
+        case .added(_, .stoppedTooLarge):
+            // Seçilen klasör de FAT32: torrent yine durduruldu ve söylendi, dosya saklı kalır.
+            return false
+        case .duplicate, .added:
+            return false
+        }
+    }
+
+    /// Açılışta: notuyla durdurulmuş bir kaydı olmayan saklı .torrent dosyaları silinir (yalnızca uygulamanın kopyaları).
+    func removeUnusedKeptTorrents() {
+        let used = Set(records.values.filter { $0.note == .tooLargeForFat && $0.id.engine == .transmission }
+            .map { keptTorrentFile($0.id).lastPathComponent })
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: keptTorrentsDirectory.path)) ?? []
+        for name in names where !used.contains(name) {
+            try? FileManager.default.removeItem(at: keptTorrentsDirectory.appendingPathComponent(name))
+        }
     }
 
     /// Açılışta: hiçbir bekleyen torrentin kullanmadığı hazırlık klasörleri silinir (motor henüz başlamadı).

@@ -997,6 +997,8 @@ final class AppModel {
         refreshShortcutParameters()
         // Bekleyen torrentlerin kullanmadığı hazırlık klasörleri (motor başlamadan).
         removeUnusedStagingFolders()
+        // FAT32'ye sığmadığı için durdurulan torrentlerden listede kalmayanların saklı .torrent dosyaları (madde 421).
+        removeUnusedKeptTorrents()
         // Kestirmelerin geçici dosyalarından bitmemiş bir yüklemenin kullanmadıkları (madde 490).
         sweepShortcutFiles(atLaunch: true)
         // Yarım indirme klasörü ve (seçenek açıksa) eşitleme yedekleri Time Machine dışında (madde 458); açılışı bekletmez.

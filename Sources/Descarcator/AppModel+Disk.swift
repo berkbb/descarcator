@@ -657,6 +657,8 @@ extension AppModel {
             || ((transfer.status == .queued || transfer.status == .paused) && transfer.direction == .download
                 && transfer.engine != .transmission && transfer.completedBytes == 0 && (records[transfer.id]?.completedBytes ?? 0) == 0
                 && !filePromiseTransfers.contains(transfer.id))
+            // Madde 421: FAT32'ye sığmadığı için durdurulan torrent saklanan .torrent dosyasıyla yeniden eklenir.
+            || hasKeptTooLargeTorrent(transfer)
         // Klasör eşitlemesinin çalışması (madde 99) çiftin klasörüne bağlıdır: başka klasöre taşınmaz, kaldırılır.
         return movable && records[transfer.id]?.nameCheck == nil && records[transfer.id]?.rclone?.sync == nil
             && !movingTransfers.contains(transfer.id)
@@ -711,6 +713,10 @@ extension AppModel {
                     try await (await aria2.client ?? client).unpause(gid)
                     records[moved.id]?.status = .queued
                 }
+            case .transmission where hasKeptTooLargeTorrent(transfer):
+                // Madde 421: torrent Transmission'da yok; saklanan .torrent dosyasıyla seçilen klasöre yeniden eklenir. Ad,
+                // FAT32 ve klasör izni denetimleri eklemenin kendisindedir; sığmazsa yine durdurulur ve söylenir.
+                guard try await readdKeptTooLargeTorrent(id, to: folder) else { return false }
             case .transmission:
                 guard let client = await transmission.client,
                       let torrent = try await client.torrents(fields: ["hashString", "files"], hashes: [id.native]).first else { return false }

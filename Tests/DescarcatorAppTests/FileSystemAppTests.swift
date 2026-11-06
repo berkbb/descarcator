@@ -213,6 +213,22 @@ import Testing
         let items = ((FileManager.default.enumerator(atPath: target.path)?.allObjects as? [String]) ?? [])
             .filter { !($0 as NSString).lastPathComponent.hasPrefix("._") }
         #expect(!items.contains("tek.iso") && !items.contains("Arsiv/film.mkv"), "\(items)")
+
+        // Madde 421: kaldırmadan önce .torrent dosyası saklandı; Başka Klasöre İndir… torrenti FAT32 olmayan bir klasöre
+        // yeniden ekler (bağlantı gerekmez), kayıt aynı bilgi özetiyle yerinde güncellenir ve saklanan dosya silinir.
+        let kept = model.keptTorrentFile(tek.id)
+        #expect(FileManager.default.fileExists(atPath: kept.path))
+        #expect(model.canDownloadElsewhere(try #require(model.transfer(tek.id))))
+        let other = try PrivateFiles.directory(fixture.root.appendingPathComponent("baska-klasor", isDirectory: true))
+        #expect(await model.downloadElsewhere(tek.id, to: other))
+        #expect(model.shownToasts.last == fixture.settings.t(.toastDownloadElsewhere, "tek.iso"), "\(model.shownToasts)")
+        let readded = try #require(await model.transmission.client)
+        #expect(try await readded.torrents(fields: ["hashString"], hashes: [tek.id.native]).count == 1)
+        // Not: yeni klasör için klasör izni beklenebilir (`waitingForFolderAccess`); FAT32 notu kalmaz.
+        let moved = try #require(model.records[tek.id])
+        #expect(moved.note != .tooLargeForFat && moved.status != .stopped, "\(String(describing: moved.note)) \(moved.status)")
+        #expect(moved.directory == other.path && moved.nameCheck == nil, "\(String(describing: moved.directory))")
+        #expect(!FileManager.default.fileExists(atPath: kept.path))
         await fixture.shutdown()
         await disk.cleanUp()
         #expect(!(await AppTestDiskImage.attachedTestImages()).contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
