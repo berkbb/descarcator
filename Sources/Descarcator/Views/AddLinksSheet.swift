@@ -72,9 +72,10 @@ struct AddLinksSheet: View {
         let plan = model.folderRulePlan(for: supported, directory: directory, followsRules: followsRules)
         let onFat = model.destinationFileSystem(of: plan.folder) == .fat
         let diskNote = model.diskEncryptionNote(for: plan.folder.path)
+        let space = model.folderSpace(for: plan.folder.path)
         let duplicates = draft.currentDuplicates
         let heights = heights(extraChrome: (onFat ? Self.fatNoteHeight : 0) + (diskNote != .none ? Self.diskNoteHeight : 0)
-                              + (duplicates.isEmpty ? 0 : Self.duplicatesNoteHeight))
+                              + (duplicates.isEmpty ? 0 : Self.duplicatesNoteHeight) + (space == nil ? 0 : FolderSpaceNote.height))
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "link.badge.plus")
@@ -175,7 +176,16 @@ struct AddLinksSheet: View {
             }
             .font(.callout)
             // Madde 453: klasörün diski ana aktörün dışında okunur.
-            .task(id: plan.folder.path) { await model.refreshDiskEncryption(for: plan.folder.path) }
+            .task(id: plan.folder.path) {
+                await model.refreshDiskEncryption(for: plan.folder.path)
+                // Madde 83: diskin adı ve boş alanı da ana aktörün dışında okunur.
+                await model.refreshFolderSpace(for: plan.folder.path)
+            }
+
+            // Madde 83: bağlantıların boyutu eklemeden önce bilinmez; yalnızca boş alan gösterilir.
+            if let space {
+                FolderSpaceNote(space: space, needed: nil, settings: settings, identifier: "descarcator.addLinks.freeSpace")
+            }
 
             // FAT32 hedefi (madde 82): bağlantının boyutu eklemeden önce bilinmez; sınır eklemeden önce söylenir.
             if onFat {

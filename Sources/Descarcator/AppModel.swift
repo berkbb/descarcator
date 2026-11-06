@@ -471,6 +471,16 @@ final class AppModel {
     var unencryptedDiskNotes: [String: AppModel.DiskEncryptionNote] = [:]
     /// Klasörün diskini okuyan (testler sahtesini verir; gerçeği yalnızca kaynak değerlerini okur).
     @ObservationIgnored var readVolumeEncryption: @MainActor (String) async -> VolumeEncryption? = { await VolumeEncryption.read(folder: $0) }
+    /// Ekleme sayfalarındaki klasörlerin diski ve boş alanı (madde 83; `AppModel+FolderSpace.swift`).
+    var folderSpaces: [String: FolderSpace] = [:]
+    /// Klasörün diskini ana aktörün dışında okuyan (testler sahtesini verir).
+    @ObservationIgnored var readFolderSpace: @Sendable (String) async -> FolderSpace? = { path in
+        await Task.detached(priority: .utility) { FolderSpace.read(folder: path) }.value
+    }
+    /// Bitmiş indirmenin özet penceresi (madde 124).
+    var fileChecksumRequest: FileChecksumRequest?
+    /// Bağlantıların alanı (madde 102, `operations/about`): ad → son okuma; `space` nil: arka uç bildirmiyor.
+    var remoteSpaces: [String: RemoteSpaceReading] = [:]
     /// Arşiv uygulamasını bulan Launch Services aramaları (madde 70; testler sahtesini verir).
     @ObservationIgnored var archiveLookup: any ArchiveAppLookup = WorkspaceArchiveLookup() { didSet { archiveAppCache = [:] } }
     /// Arşivleri verilen uygulamayla açar (testler uygulama açmadan kaydeder; gerçek açma yalnızca uygulama paketinde).
@@ -1959,7 +1969,7 @@ final class AppModel {
                 }
             }
             let rule = rulesApply ? folderRule(for: link, metalink: metalinks[index]) : nil
-            targets[index] = (rule?.folderURL ?? directory, rule)
+            targets[index] = (rule?.targetURL(at: clock()) ?? directory, rule)
         }
         // Kum havuzu klasöre henüz izin vermiyorsa (motor meşgul) aktarım duraklatılmış eklenir ve klasör izni bekler. Bütün
         // klasörler eklemeden önce istenir: motor ilk eklemeden sonra meşgul olurdu.

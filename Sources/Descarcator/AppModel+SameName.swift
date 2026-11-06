@@ -77,7 +77,7 @@ extension AppModel {
         let directory = directory ?? settings.downloadDirectory
         var ruleFolders: [String: URL] = [:]
         for entry in entries where !entry.isDirectory {
-            if let rule = DownloadFolderRules.firstMatch(for: entry.name, in: rules) { ruleFolders[entry.path] = rule.folderURL }
+            if let rule = DownloadFolderRules.firstMatch(for: entry.name, in: rules) { ruleFolders[entry.path] = rule.targetURL(at: clock()) }
         }
         let folder = { (entry: RemoteEntry) in ruleFolders[entry.path] ?? directory }
         // FAT32 (madde 82): boyutu bilinen ve 4 GiB'tan büyük dosyalar eklenmez ve söylenir (yazma hatası yarıda gelmesin).

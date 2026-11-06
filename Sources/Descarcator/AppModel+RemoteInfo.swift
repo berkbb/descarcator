@@ -21,6 +21,22 @@ struct RemoteInfoState: Equatable {
     var isLoading = true
     var error: String?
     var checksums: Checksums = .notRequested
+    /// Klasörün boyutu (madde 102): yalnızca istenince.
+    var folderSize: FolderSize = .notRequested
+
+    enum FolderSize: Equatable {
+        case notRequested
+        case computing
+        case shown(RemoteFolderSize)
+        case failed(String)
+    }
+}
+
+/// Bir bağlantının son okunan alanı (madde 102).
+struct RemoteSpaceReading: Equatable {
+    /// nil: arka uç alanı bildirmiyor ya da okunamadı.
+    var space: RemoteSpace?
+    var readAt: Date
 }
 
 /// Bilgi paneli (madde 30): tarayıcıda Ayrıntılar açıkken seçili öğenin boyutu, zamanı, MIME türü, izinleri ve sahibi
@@ -32,6 +48,7 @@ extension AppModel {
         let session = session ?? mainBrowser
         guard let remote = session.browser?.remote else { return }
         session.checksumTask?.cancel()
+        session.folderSizeTask?.cancel()
         session.remoteInfo = RemoteInfoState(remote: remote.name, path: entry.path, info: RemoteItemInfo(entry: entry))
         do {
             guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
@@ -50,6 +67,7 @@ extension AppModel {
             session.remoteInfo?.isLoading = false
             if info == nil { session.remoteInfo?.error = settings.t(.infoItemMissing) }
             if !types.isEmpty { session.remoteInfo?.checksums = .shown }
+            await loadRemoteSpace(remote, client: client)
         } catch is CancellationError {
             return
         } catch {
@@ -91,11 +109,56 @@ extension AppModel {
         }
     }
 
+    /// Bağlantının alanı (`operations/about`) en çok `remoteSpaceLifetime`'da bir okunur; desteklemeyen arka uçta (S3,
+    /// HTTP…) satır gösterilmez, hata söylenmez.
+    func loadRemoteSpace(_ remote: RemoteConnection, client: RcloneClient) async {
+        if let known = remoteSpaces[remote.name], clock().timeIntervalSince(known.readAt) < Self.remoteSpaceLifetime { return }
+        let space: RemoteSpace?
+        do {
+            let read = try await client.space(remote)
+            space = read.isEmpty ? nil : read
+        } catch is CancellationError {
+            return
+        } catch {
+            space = nil
+        }
+        remoteSpaces[remote.name] = RemoteSpaceReading(space: space, readAt: clock())
+    }
+
+    /// Bağlantının alanı en çok bu kadar saklanır (saniye).
+    static let remoteSpaceLifetime: TimeInterval = 60
+
+    /// Kullanıcı istedi: klasörün toplam boyutu ve dosya sayısı (`operations/size`; bütün ağaç listelenir).
+    func computeFolderSize(in session: BrowserSession? = nil) {
+        let session = session ?? mainBrowser
+        guard let state = session.remoteInfo, let remote = session.browser?.remote, remote.name == state.remote,
+              let entry = state.info?.entry, entry.isDirectory else { return }
+        session.folderSizeTask?.cancel()
+        session.remoteInfo?.folderSize = .computing
+        session.folderSizeTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                guard let client = await self.rclone.client else { throw EngineError.notFound(.rclone) }
+                let size = try await client.folderSize(remote, path: entry.path)
+                self.touchSession(remote.name)
+                guard !Task.isCancelled, self.isShowingInfo(remote: remote.name, path: entry.path, in: session) else { return }
+                session.remoteInfo?.folderSize = .shown(size)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled, self.isShowingInfo(remote: remote.name, path: entry.path, in: session) else { return }
+                session.remoteInfo?.folderSize = .failed(self.settings.engineError(error))
+            }
+        }
+    }
+
     /// Seçim değişti ya da panel kapandı: süren özet hesaplaması durdurulur (rclone'daki iş de).
     func clearRemoteInfo(in session: BrowserSession? = nil) {
         let session = session ?? mainBrowser
         session.checksumTask?.cancel()
         session.checksumTask = nil
+        session.folderSizeTask?.cancel()
+        session.folderSizeTask = nil
         session.remoteInfo = nil
     }
 

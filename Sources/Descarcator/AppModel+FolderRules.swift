@@ -51,6 +51,7 @@ extension AppModel {
     /// Bağlantı Ekle sayfasının klasör satırı: `followsRules` kapalıysa (klasör seçildi, etiketin klasörü) kural yoktur.
     func folderRulePlan(for links: [ClassifiedLink], directory: URL, followsRules: Bool) -> FolderRulePlan {
         var plan = FolderRulePlan(folder: directory)
+        let now = clock()
         guard followsRules, settings.folderRulesEnabled, !settings.folderRules.isEmpty else { return plan }
         var rules: [DownloadFolderRule?] = []
         for link in links {
@@ -67,9 +68,9 @@ extension AppModel {
             }
         }
         if plan.later == 0, plan.known > 0, plan.ruled == plan.known, let first = rules.first ?? nil,
-           rules.allSatisfy({ $0?.folder == first.folder }) {
+           rules.allSatisfy({ $0?.targetURL(at: now) == first.targetURL(at: now) }) {
             plan.rule = first
-            plan.folder = first.folderURL
+            plan.folder = first.targetURL(at: now)
         }
         return plan
     }
@@ -91,7 +92,7 @@ extension AppModel {
         let chosen = zip(item.files, item.wanted).filter(\.1).map(\.0)
         let files = (chosen.isEmpty ? item.files : chosen).map { (name: $0.path, length: $0.length) }
         item.folderRule = DownloadFolderRules.dominantMatch(files: files, in: settings.activeFolderRules)
-        item.destination = item.folderRule?.folderURL ?? automatic
+        item.destination = item.folderRule?.targetURL(at: clock()) ?? automatic
     }
 
     /// Ad denetiminde (dosya listesi bilinince): torrentin klasörü kuralla seçilir (seçili dosyaların çoğunu tutan kural).
@@ -104,7 +105,7 @@ extension AppModel {
         let wanted = files.filter(\.isWanted)
         let candidates = (wanted.isEmpty ? files : wanted).map { (name: $0.path, length: $0.length) }
         guard let rule = DownloadFolderRules.dominantMatch(files: candidates, in: settings.activeFolderRules) else { return nil }
-        let folder = rule.folderURL
+        let folder = rule.targetURL(at: clock())
         let incomplete = incompleteFolder(for: folder)
         records[id]?.directory = (incomplete ?? folder).path
         records[id]?.finalDirectory = incomplete == nil ? nil : folder.path

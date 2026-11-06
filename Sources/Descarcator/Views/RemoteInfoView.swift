@@ -91,9 +91,68 @@ struct RemoteInfoContent: View {
                     .lineLimit(6)
             }
             if !entry.isDirectory { checksums(info: info, state: state) }
+            if entry.isDirectory, state?.isLoading == false { folderSize(state: state) }
+            if let space = model.remoteSpaces[remote.name]?.space { serverSpace(space) }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Klasörün toplam boyutu ve dosya sayısı (madde 102): bütün ağaç listelenir, yalnızca istenince.
+    @ViewBuilder
+    private func folderSize(state: RemoteInfoState?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(settings.t(.infoFolderSize))
+                .font(.subheadline.weight(.semibold))
+            switch state?.folderSize ?? .notRequested {
+            case .notRequested:
+                Text(settings.t(.infoFolderSizeNote))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button(settings.t(.infoComputeFolderSize), systemImage: "sum") { model.computeFolderSize(in: session) }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .disabled(model.engineStates[.rclone]?.isRunning != true)
+                    .accessibilityIdentifier("descarcator.info.computeFolderSize")
+            case .computing:
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(settings.t(.infoComputing)).foregroundStyle(.secondary)
+                }
+                .font(.callout)
+            case .shown(let size):
+                Text(settings.t(.infoFolderSizeValue, size.count.formatted(.number.locale(settings.locale)), settings.bytes(size.bytes)))
+                    .font(.callout)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("descarcator.info.folderSize")
+                if size.sizeless > 0 {
+                    Text(settings.t(.infoFolderSizeless, size.sizeless.formatted(.number.locale(settings.locale))))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            case .failed(let message):
+                Label(OpenSafety.visibleName(message), systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .lineLimit(6)
+            }
+        }
+    }
+
+    /// Bağlantının kullanılan ve boş alanı (madde 102, `operations/about`; arka uç bildirmiyorsa gösterilmez).
+    private func serverSpace(_ space: RemoteSpace) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(settings.t(.infoServerSpace))
+                .font(.subheadline.weight(.semibold))
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 6) {
+                if let used = space.used { row(.infoSpaceUsed, settings.bytes(used)) }
+                if let free = space.free { row(.infoSpaceFree, settings.bytes(free)) }
+                if let total = space.total { row(.infoSpaceCapacity, settings.bytes(total)) }
+            }
+            .font(.callout)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("descarcator.info.serverSpace")
     }
 
     private var icon: NSImage {

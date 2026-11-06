@@ -87,6 +87,61 @@ public struct RemoteHashSupport: Equatable, Sendable {
     }
 }
 
+/// Bağlantının alanı (madde 102; `operations/about`): arka ucun bildirdiği değerler, bildirmediği nil.
+public struct RemoteSpace: Equatable, Sendable {
+    public var total: Int64?
+    public var used: Int64?
+    public var free: Int64?
+
+    public init(total: Int64? = nil, used: Int64? = nil, free: Int64? = nil) {
+        self.total = total
+        self.used = used
+        self.free = free
+    }
+
+    init(_ about: JSONValue) {
+        func value(_ key: String) -> Int64? { about[key]?.int64.flatMap { $0 >= 0 ? $0 : nil } }
+        total = value("total")
+        used = value("used")
+        free = value("free")
+    }
+
+    /// Hiçbir değer yok (arka uç alanı bildirmiyor).
+    public var isEmpty: Bool { total == nil && used == nil && free == nil }
+}
+
+/// Bir klasörün toplam boyutu ve dosya sayısı (madde 102; `operations/size`, yalnızca istenince: bütün ağaç listelenir).
+public struct RemoteFolderSize: Equatable, Sendable {
+    public var count: Int64
+    public var bytes: Int64
+    /// Boyutu bilinmeyen dosyalar (Google Docs belgeleri gibi); toplam bunları saymaz.
+    public var sizeless: Int64
+
+    public init(count: Int64, bytes: Int64, sizeless: Int64 = 0) {
+        self.count = count
+        self.bytes = bytes
+        self.sizeless = sizeless
+    }
+}
+
+extension RcloneClient {
+    /// Bağlantının alanı (`operations/about`); arka uç desteklemiyorsa rclone hata verir.
+    public func space(_ remote: RemoteConnection) async throws -> RemoteSpace {
+        RemoteSpace(try await call("operations/about", ["fs": .string(remote.fs)], timeout: 60))
+    }
+
+    /// Klasörün toplam boyutu ve dosya sayısı (`operations/size`). Bütün alt klasörler listelenir: iş olarak çalışır,
+    /// görev iptal edilince durur.
+    public func folderSize(_ remote: RemoteConnection, path: String) async throws -> RemoteFolderSize {
+        let (_, status) = try await runJobStatus("operations/size", ["fs": .string(remote.fs + RemotePath.normalized(path))])
+        guard status.success else { throw RPCError.engine(status.error ?? "") }
+        guard let output = status.output, let count = output["count"]?.int64, let bytes = output["bytes"]?.int64 else {
+            throw RPCError.invalidResponse
+        }
+        return RemoteFolderSize(count: max(0, count), bytes: max(0, bytes), sizeless: max(0, output["sizeless"]?.int64 ?? 0))
+    }
+}
+
 extension RcloneClient {
     /// Öğenin bilgisi (`operations/stat` `metadata`). `hashTypes` boş değilse bu özetler de istenir (yavaş arka uçlarda
     /// dosya okunur); yoksa nil.

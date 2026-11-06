@@ -75,16 +75,21 @@ public struct DownloadFolderRule: Codable, Equatable, Identifiable, Sendable {
     public var extensions: [String]
     /// Mutlak yol.
     public var folder: String
+    /// Klasörün altında indirmenin eklendiği yıl ve ay için `{year}/{month}` alt klasörü (madde 117; Copiator
+    /// `Placement.folderTemplate`'in "{year}/{month}" hazır şablonu). Eski ayarlarda yoktur: kapalı.
+    public var dateSubfolders: Bool
 
-    public init(id: UUID = UUID(), isEnabled: Bool = true, kind: FileKind?, extensions: [String] = [], folder: String) {
+    public init(id: UUID = UUID(), isEnabled: Bool = true, kind: FileKind?, extensions: [String] = [], folder: String,
+                dateSubfolders: Bool = false) {
         self.id = id
         self.isEnabled = isEnabled
         kindName = kind?.rawValue
         self.extensions = DownloadFolderRules.cleanedExtensions(extensions)
         self.folder = folder
+        self.dateSubfolders = dateSubfolders
     }
 
-    private enum CodingKeys: String, CodingKey { case id, isEnabled = "enabled", kindName = "kind", extensions, folder }
+    private enum CodingKeys: String, CodingKey { case id, isEnabled = "enabled", kindName = "kind", extensions, folder, dateSubfolders }
 
     /// Eksik değerler varsayılanlarla okunur (eski ya da elle düzenlenmiş ayarlar); yolu olmayan kural `decode`'da atılır.
     public init(from decoder: Decoder) throws {
@@ -94,6 +99,23 @@ public struct DownloadFolderRule: Codable, Equatable, Identifiable, Sendable {
         kindName = (try? container.decodeIfPresent(String.self, forKey: .kindName)).flatMap { $0.isEmpty ? nil : $0 }
         extensions = DownloadFolderRules.cleanedExtensions((try? container.decodeIfPresent([String].self, forKey: .extensions)) ?? [])
         folder = (try? container.decodeIfPresent(String.self, forKey: .folder)) ?? ""
+        dateSubfolders = (try? container.decodeIfPresent(Bool.self, forKey: .dateSubfolders)) ?? false
+    }
+
+    /// Kural klasörünün altındaki tarih klasörlerinin gösterilen şablonu.
+    public static let dateSubfolderTemplate = "{year}/{month}"
+
+    /// İndirmenin klasörü: kuralın klasörü, alt klasör açıksa altında `2026/11` (yıl dört, ay iki haneli; Gregoryen
+    /// takvim ve Mac'in saat dilimi, arayüz dilinden bağımsız). Klasör yalnızca seçilir; oluşturma, kum havuzu izni ve disk
+    /// beklemesi kural klasörününki gibidir (`prepareFolderAccess`).
+    public func targetURL(at date: Date, timeZone: TimeZone = .current) -> URL {
+        guard dateSubfolders else { return folderURL }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.year, .month], from: date)
+        let year = String(format: "%04d", parts.year ?? 1970)
+        let month = String(format: "%02d", parts.month ?? 1)
+        return folderURL.appendingPathComponent(year, isDirectory: true).appendingPathComponent(month, isDirectory: true)
     }
 
     public var kind: FileKind? { kindName.flatMap(FileKind.init(rawValue:)) }

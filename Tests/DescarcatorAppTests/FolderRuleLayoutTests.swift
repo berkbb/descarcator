@@ -81,6 +81,11 @@ extension WindowLayoutHarness {
             let downloads = URL(fileURLWithPath: "/Users/someone/Downloads/A very long folder name for downloads that keeps going on and on",
                                 isDirectory: true)
             settings.downloadDirectory = downloads
+            // Madde 83: uzun adlı, dolu bir disk; torrentin seçili dosyaları sığmaz (uyarı iki satır).
+            let space = FolderSpace(volumeName: "A very long external disk name for the layout test",
+                                    capacity: DiskCapacity(available: 1_500_000_000, total: 2_000_000_000_000))
+            model.readFolderSpace = { _ in space }
+            for folder in [downloads.path, longRuleFolder, "/Users/someone/Movies"] { model.folderSpaces[folder] = space }
             let film = "https://downloads.example-mirror-with-a-very-long-host-name.org/releases/2026/10/a-very-long-film-name-for-the-layout.mkv"
             let image = "https://example.org/pub/descarcator-1.0-universal-build-with-a-long-name.dmg"
             let magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=a.mkv"
@@ -118,7 +123,19 @@ extension WindowLayoutHarness {
                 let code = render(view, width: Int(AddTorrentSheet.width), heights: 200..<900, name: "\(language)-addtorrent-folder-rule-\(name)")
                 if code != 0 { return code }
             }
-            return 0
+            // Madde 139: açık ayrıntılar (uzun yorum, gizlenen anahtarlı izleyiciler, web kaynakları) sayfanın iç genişliğinde.
+            var detailed = TorrentMetainfo(name: long, files: files, infoHash: String(repeating: "ab", count: 20), pieceLength: 4_194_304,
+                                           pieceCount: 1_002, createdAt: Date(timeIntervalSince1970: 1_792_800_000),
+                                           createdBy: "Transmission/4.1.4 (a very long creator string for the layout test)",
+                                           comment: String(repeating: "\(long) ", count: 6),
+                                           trackers: [["https://tracker.example-with-a-very-long-host-name.org:443/announce?passkey=0123456789abcdef"],
+                                                      ["udp://tracker.example.org:1337/announce"]],
+                                           webSeeds: ["https://mirror.example.org/pub/\(long)/"])
+            detailed.moreTrackers = 3
+            let details = AnyView(AddTorrentDetails(info: detailed, isExpanded: .constant(true), settings: settings)
+                .frame(width: AddTorrentSheet.width - 40))
+            return render(details, width: Int(AddTorrentSheet.width - 40), heights: 40..<AddTorrentSheet.detailsHeight + 1,
+                          name: "\(language)-addtorrent-details")
         }
     }
 

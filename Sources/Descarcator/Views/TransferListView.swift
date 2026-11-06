@@ -326,6 +326,10 @@ struct TransferListView: View {
             .disabled(!transfers(ids).contains(where: TransferItems.isFinishedDownload))
             .accessibilityIdentifier("descarcator.transfer.quickLook")
         Button(settings.t(.menuReveal), systemImage: "folder") { model.reveal(transfer.id) }
+        // Biten dosyanın SHA-256'sı (madde 124): kopyalanır, yapıştırılan değerle karşılaştırılır.
+        Button(settings.t(.menuChecksum), systemImage: "number") { model.requestFileChecksum(transfer.id) }
+            .disabled(!model.canComputeChecksum(transfer))
+            .accessibilityIdentifier("descarcator.transfer.checksum")
         // Verisi Çöp Sepeti'nde duran torrent (madde 448).
         if transfer.noteKey?.isTrashedData == true {
             Button(settings.t(.menuShowInTrash), systemImage: "trash") { model.revealInTrash(transfer.id) }

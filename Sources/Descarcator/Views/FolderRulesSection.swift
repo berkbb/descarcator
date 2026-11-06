@@ -130,6 +130,16 @@ struct FolderRuleRow: View {
                     .accessibilityIdentifier("descarcator.settings.folderRule.folder")
                 }
                 .font(.callout)
+                // Madde 117: kuralın klasörünün altında {year}/{month} (Copiator `Placement.folderTemplate`).
+                Toggle(settings.t(.folderRuleDateSubfolders, DownloadFolderRule.dateSubfolderTemplate), isOn: Binding(
+                    get: { rule.dateSubfolders },
+                    set: { value in model.updateFolderRule(rule.id) { $0.dateSubfolders = value } }
+                ))
+                .toggleStyle(.checkbox)
+                .font(.callout)
+                .lineLimit(2)
+                .help(settings.t(.folderRuleDateSubfoldersHelp, OpenSafety.visibleName(datedExample)))
+                .accessibilityIdentifier("descarcator.settings.folderRule.dateSubfolders")
                 if rule.usesExtensions, !invalid.isEmpty {
                     Label(settings.t(.folderRuleExtensionsInvalid, invalid.map(OpenSafety.visibleName).joined(separator: ", ")),
                           systemImage: "exclamationmark.triangle")
@@ -150,6 +160,13 @@ struct FolderRuleRow: View {
             text = rule.extensions.joined(separator: ", ")
             invalid = []
         }
+    }
+
+    /// Alt klasörlerin bu ayki örneği ("…/Videolar/2026/11").
+    private var datedExample: String {
+        var dated = rule
+        dated.dateSubfolders = true
+        return dated.targetURL(at: model.clock()).path
     }
 
     private func iconButton(_ key: LKey, _ symbol: String, disabled: Bool, action: @escaping () -> Void) -> some View {

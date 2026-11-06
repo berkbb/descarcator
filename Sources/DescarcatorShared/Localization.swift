@@ -441,8 +441,13 @@ public enum LKey: String, CaseIterable, Sendable {
     case folderRuleKindDiskImage, folderRuleKindDocument, folderRuleKindApplication, folderRuleKindExtensions
     case folderRuleKindUnknown, folderRuleKind, folderRuleEnabled, folderRuleExtensionsPrompt
     case folderRuleExtensionsInvalid, folderRuleFolderHelp, folderRuleChooseFolder, folderRuleMoveUp
-    case folderRuleMoveDown, folderRuleRemove, addFolderRuleTag, addFolderRuleTagSome, addFolderRuleTagLater
-    case addFolderRuleHelpOne, addFolderRuleHelpSome, addFolderRuleHelpLater
+    case folderRuleMoveDown, folderRuleRemove, folderRuleDateSubfolders, folderRuleDateSubfoldersHelp, addFreeSpace
+    case addFreeSpaceTooSmall, menuChecksum, checksumTitle, checksumCopy, checksumCopied, checksumCompare
+    case checksumComparePrompt, checksumMatches, checksumDiffers, checksumFileMissing, checksumNotAFile
+    case checksumUnreadable, infoServerSpace, infoSpaceUsed, infoSpaceFree, infoSpaceCapacity, infoFolderSize
+    case infoComputeFolderSize, infoFolderSizeNote, infoFolderSizeValue, infoFolderSizeless, addTorrentDetails
+    case addFolderRuleTag, addFolderRuleTagSome, addFolderRuleTagLater, addFolderRuleHelpOne, addFolderRuleHelpSome
+    case addFolderRuleHelpLater
     // Finder Hızlı Bakış eklentisi (madde 123)
     case qlKindTorrent, qlKindMetalink, qlKindMetalinkVersion, qlFileCount, qlUnknownSizes, qlPrivate, qlPieces
     case qlPiecesValue, qlCreated, qlCreatedBy, qlInfoHash, qlComment, qlTrackers, qlWebSeeds, qlAddressesHidden

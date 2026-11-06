@@ -14,8 +14,14 @@ struct AddTorrentSheet: View {
     @Environment(\.sheetScreenHeight) private var screenHeight
     @State private var isAdding = false
     @State private var confirmsReplace = false
+    /// Madde 139: torrentin ayrıntıları (kapalı başlar; açılınca dosya listesi o kadar kısalır).
+    @State private var showsDetails = false
 
     static let width: CGFloat = 620
+    /// Açık ayrıntılar bölümünün en çok yüksekliği (başlığı ve kendi içinde kayan satırları).
+    static let detailsHeight: CGFloat = 170
+    /// Kapalı ayrıntılar satırı ve boşluğu (.torrent dosyalarında).
+    static let detailsRowHeight: CGFloat = 34
     /// Sayfada dosya listesinin dışında kalan bölümler için ayrılan yükseklik (başlık, klasör, seçenekler, düğmeler,
     /// boşluklar, pencere çerçevesi).
     static let chromeHeight: CGFloat = 330
@@ -29,6 +35,9 @@ struct AddTorrentSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             if let item = model.currentPendingTorrent {
                 header(item)
+                if case .file(_, _, let info) = item.source {
+                    AddTorrentDetails(info: info, isExpanded: $showsDetails, settings: settings)
+                }
                 destination(item)
                 if item.isMagnet {
                     Text(settings.t(.addTorrentMagnetNote))
@@ -171,8 +180,16 @@ struct AddTorrentSheet: View {
         let diskNote = model.diskEncryptionNote(for: item.destination.path)
         return VStack(alignment: .leading, spacing: 6) {
             destinationRow(item)
-                // Madde 453: klasörün diski ana aktörün dışında okunur.
-                .task(id: item.destination.path) { await model.refreshDiskEncryption(for: item.destination.path) }
+                // Madde 453: klasörün diski ana aktörün dışında okunur (madde 83: adı ve boş alanı da).
+                .task(id: item.destination.path) {
+                    await model.refreshDiskEncryption(for: item.destination.path)
+                    await model.refreshFolderSpace(for: item.destination.path)
+                }
+            // Madde 83: seçili dosyalar (magnette boyut bilinmez) madde 67'nin payıyla sığmıyorsa uyarı.
+            if let space = model.folderSpace(for: item.destination.path) {
+                FolderSpaceNote(space: space, needed: item.isMagnet ? nil : item.selectedSize, settings: settings,
+                                identifier: "descarcator.addTorrent.freeSpace")
+            }
             if diskNote != .none {
                 DiskEncryptionNoteView(note: diskNote, settings: settings, identifier: "descarcator.addTorrent.diskEncryption")
             }
@@ -220,7 +237,9 @@ struct AddTorrentSheet: View {
         let conflict = item.conflict != nil
         let height = min(Self.listHeight, SheetHeight.limit(screenHeight: screenHeight,
                                                             chrome: Self.chromeHeight + (conflict ? Self.conflictHeight : 0)
-                                                                + (model.diskEncryptionNote(for: item.destination.path) != .none ? Self.diskNoteHeight : 0),
+                                                                + (model.diskEncryptionNote(for: item.destination.path) != .none ? Self.diskNoteHeight : 0)
+                                                                + (model.folderSpace(for: item.destination.path) == nil ? 0 : FolderSpaceNote.height)
+                                                                + (item.isMagnet ? 0 : Self.detailsRowHeight) + (showsDetails ? Self.detailsHeight : 0),
                                                             minimum: conflict ? 60 : 120))
         let chosen = item.wanted.filter { $0 }.count
         return VStack(alignment: .leading, spacing: 8) {
@@ -327,6 +346,76 @@ struct AddTorrentSheet: View {
                     .disabled(!item.canAdd || isAdding || model.engineStates[.transmission]?.isRunning != true)
                     .accessibilityIdentifier("descarcator.addTorrent.add")
             }
+        }
+    }
+}
+
+/// .torrent dosyasının ayrıntıları (madde 139): parçalar, oluşturulma, oluşturan, bilgi özeti, yorum, izleyiciler ve web
+/// kaynakları, Hızlı Bakış önizlemesi gibi (`TorrentPreview`: adresler `AddressMask`'ten, adlar ve yorum
+/// `OpenSafety.visibleName`'den geçmiştir). Kapalı başlar; açılınca satırlar sayfanın sabit genişliğinde, kendi içinde kayar.
+struct AddTorrentDetails: View {
+    let info: TorrentMetainfo
+    @Binding var isExpanded: Bool
+    let settings: AppSettings
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $isExpanded) {
+            if isExpanded {
+                ScrollView {
+                    rows(TorrentPreview(info))
+                        .padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: AddTorrentSheet.detailsHeight - 30)
+            }
+        } label: {
+            Text(settings.t(.addTorrentDetails))
+                .font(.callout)
+        }
+        .accessibilityIdentifier("descarcator.addTorrent.details")
+    }
+
+    private func rows(_ torrent: TorrentPreview) -> some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 6) {
+            if let count = torrent.pieceCount, let length = torrent.pieceLength {
+                row(.qlPieces, settings.t(.qlPiecesValue, count.formatted(.number.locale(settings.locale)), settings.bytes(length)))
+            }
+            if let date = torrent.createdAt { row(.qlCreated, settings.date(date)) }
+            if let creator = torrent.creator { row(.qlCreatedBy, creator) }
+            if let hash = torrent.infoHash { row(.qlInfoHash, hash, monospaced: true) }
+            if let comment = torrent.comment { row(.qlComment, comment, lineLimit: 6) }
+            row(.qlTrackers, addresses(torrent.trackers) ?? settings.t(.trackersNone), lineLimit: nil)
+            if let seeds = addresses(torrent.webSeeds) { row(.qlWebSeeds, seeds, lineLimit: nil) }
+            if torrent.trackers.hidesSomething || torrent.webSeeds.hidesSomething {
+                GridRow {
+                    Color.clear.frame(width: 1, height: 1)
+                    Text(settings.t(.qlAddressesHidden))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .font(.callout)
+    }
+
+    /// Adresler satır satır; gösterilmeyenlerin sayısı sonda.
+    private func addresses(_ list: AddressList) -> String? {
+        guard !list.isEmpty else { return nil }
+        return (list.shown + (list.more > 0 ? [settings.t(.qlMore, list.more)] : [])).joined(separator: "\n")
+    }
+
+    private func row(_ key: LKey, _ value: String, lineLimit: Int? = 2, monospaced: Bool = false) -> some View {
+        GridRow {
+            Text(settings.t(key))
+                .foregroundStyle(.secondary)
+                .gridColumnAlignment(.trailing)
+            Text(value)
+                .font(monospaced ? .caption.monospaced() : .callout)
+                .textSelection(.enabled)
+                .lineLimit(lineLimit)
+                .truncationMode(.middle)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

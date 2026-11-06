@@ -29,6 +29,8 @@ final class BrowserSession: Identifiable {
     /// Bilgi panelinde gösterilen öğe (madde 30).
     var remoteInfo: RemoteInfoState?
     @ObservationIgnored var checksumTask: Task<Void, Never>?
+    /// Klasörün boyutu (madde 102, `operations/size`): seçim değişince durdurulur.
+    @ObservationIgnored var folderSizeTask: Task<Void, Never>?
     /// Tarayıcı penceresinin Ayrıntılar'ı (ana pencerede `AppModel.isInspectorVisible`).
     var isInspectorVisible = false
     /// Son başlayan listelemenin sırası (`AppModel.reloadBrowser(in:)`).
