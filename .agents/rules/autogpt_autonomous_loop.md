@@ -1,9 +1,9 @@
 # AutoGPT Platform Continuous Autonomous Goal Loop Standard (`autogpt_autonomous_loop.md`)
 
 > **Upstream Source:** <https://github.com/Significant-Gravitas/AutoGPT> (README and `classic/README.md`)
-> **Version / Date:** GitHub release `autogpt-platform-beta-v0.10.0` (2026-10-27)
-> **Last Reviewed:** 2026-11-04
-> **Change Summary:** 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for the plan–act–check cycle of coding agents (Descarcator runs no autonomous agent loop).
+> **Version / Date:** GitHub release `autogpt-platform-beta-v0.11.1` (2026-11-06; `autogpt-platform-beta-v0.11.0` of 2026-11-04 followed `v0.10.0` of 2026-10-27)
+> **Last Reviewed:** 2026-11-06
+> **Change Summary:** 2026-11-06: re-checked at the source (roadmap item 431): releases `autogpt-platform-beta-v0.11.0` and `v0.11.1` followed `v0.10.0`, recorded in a new release bullet; the README's Experts, Otto, account access, spending controls, review before sending, routines and licenses are unchanged; the summary now also records that `classic/README.md` calls Classic unsupported. 2026-11-04: rewritten to the current standard; upstream summary taken unchanged from the 2026-11-03 standards review (the text Arhivar's rule set recorded the same day; no new fetch); Descarcator requirements rewritten for the plan–act–check cycle of coding agents (Descarcator runs no autonomous agent loop).
 
 ---
 
@@ -12,8 +12,9 @@
 - The README presents AutoGPT as a team of AI "Experts" coordinated by an agent named Otto. Each Expert's role is shaped by instructions, context, skills, and connected apps; the Platform runs hosted (paid) or self-hosted with Docker.
 - Users choose which accounts each Expert can access, set spending controls, and follow progress in each Expert's activity. The demo run prepares work "for review without sending or publishing it".
 - The described cycle is choose an Expert, brief it, then review and refine; users can "Activate routines for jobs that keep coming back". A visual builder connects blocks and branch logic, and an API and MCP server run workflows from code.
-- `autogpt_platform/` is under Polyform Shield; `classic/` and the rest are MIT. AutoGPT Classic is described as "an experimental project to demonstrate autonomous GPT-4 operation".
-- Platform release tags carry the `beta` label (for example `autogpt-platform-beta-v0.10.0`).
+- `autogpt_platform/` is under Polyform Shield; `classic/` and the rest are MIT. AutoGPT Classic is described as "an experimental project to demonstrate autonomous GPT-4 operation"; `classic/README.md` says it is unsupported, that its dependencies will not be updated, and points to the Platform.
+- Platform release tags carry the `beta` label (for example `autogpt-platform-beta-v0.11.1`).
+- Release 0.11.0 (2026-11-04) moved payment enforcement to the backend setting `ENABLE_PLATFORM_PAYMENT` (off by default) and rejects request bodies over `MAX_REQUEST_BODY_MB` (10 MiB by default); 0.11.1 (2026-11-06) no longer ships Web Push keys and asks for confirmation before creating a GitHub repository in Auto mode.
 - Not stated on the canonical page, so not adopted here: "continuous" operation or a plan, execute, evaluate, replan goal loop as a Platform feature.
 
 ## Core Requirements
