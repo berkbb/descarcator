@@ -5,6 +5,7 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 ## [Unreleased]
 
 ### Added
+- **Browser windows come back at launch, like Cyberduck:** browser windows that show a connection when you quit reopen after the main window, each at its connection and folder, when **Reopen the last connection and folder at launch** is on in Settings; a folder that is gone opens the connection's start folder (item 161)
 - **Free space in the add windows, like Copiator:** Add Links and the Add Torrent window show the chosen folder's disk and its free space under the folder, and warn in orange when the selected torrent files do not fit with the space kept free for the system; adding is not blocked (the transfer waits for space), and links of unknown size show the free space only (item 83)
 - **Server space and folder sizes:** Details in the browser shows a connection's used, free and total space where the server reports it, and a folder's **Calculate Size** button counts its files and their total size on request (item 102)
 - **Year and month subfolders in folder rules:** a folder rule can put downloads into `{year}/{month}` subfolders of its folder (for example Videos/2026/11), from the month the download was added (item 117)
@@ -251,6 +252,7 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 
 ### Fixed
 - **⌘Q while a shortcut is being recorded (item 242):** pressing ⌘Q in Settings › Shortcuts while a command records now only shows the clash warning; the hold-to-quit display no longer appears and Descarcator does not quit.
+- **Questions from a browser window stay in that window:** Unmount's questions and errors and a failed mount started from a browser window's toolbar now appear in that window instead of the main window, and Sign In Again from its notice brings the main window forward with the connection sheet (item 158)
 - **A sync run settled at quit counts the server's backups after all:** its summary says "server backups not counted" until the next launch, when the server's backup folder is listed once and the row and the pair's status line show the full number (item 380)
 - **Renaming on a Mac, Windows or NAS disk shared over SFTP, WebDAV or FTP:** a rename that changes only upper and lower case (`b.txt` → `B.txt`) no longer fails with "already exists", and renaming onto a name that differs from another item only in case now asks the Replace question with the server's name. Descarcator asks the server about such a name first and then remembers that the connection ignores case (item 280).
 - **Case variants in a local folder on a case-sensitive disk:** Rename, Duplicate, New File and Move onto a name that differs from an existing item only in case (`RAPOR.pdf` next to `rapor.pdf`) no longer fail with "already exists" in a local or alias connection whose folder is on a case-sensitive volume; both items are kept (item 340).
