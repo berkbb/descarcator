@@ -4,7 +4,8 @@ import Foundation
 
 /// Madde 505: sunucudan Mac'e yazan rclone çalışmalarının önceki klasör hâli (`syncSnapshots`) diske de yazılır
 /// (`RunBeforeStates`). Uygulama kapanıp açılınca (ya da iki yönlü çalışma sonra Sürdür ile) yeniden başlayan çalışma
-/// o kaydı okur: çıkıştan önce gelen dosyalar o an karantinaya alınır ve bitişteki karantina da onları kapsar. Önceden
+/// o kaydı okur: çıkıştan önce gelen dosyalar o an karantinaya alınır ve bitişteki karantina da onları kapsar. Hatayla
+/// biten, durdurulan ya da bitmeden kaldırılan çalışma da aynı geçişi yapar (`quarantineEndedRun`). Önceden
 /// duran dosyalara hiç dokunulmaz. Klasör yürüyüşleri sınırlıdır (`LocalFolderSnapshot.maxFiles`) ve ana iş
 /// parçacığının dışında çalışır.
 extension AppModel {
@@ -58,6 +59,48 @@ extension AppModel {
             if self?.quarantineTasks[id] == task { self?.quarantineTasks[id] = nil }
         }
         return true
+    }
+
+    /// `complete()`'e hiç varmayan çalışma (hatayla biten, durdurulan ya da bitmeden listeden kaldırılan sunucu klasör
+    /// indirmesi; durdurulan ya da kaldırılan indirme ya da iki yönlü eşitleme çalışması) da önceki hâline göre
+    /// getirdiklerini karantinaya alır: bellekteki hâl, yoksa diskteki (ör. çıkıştan sonra hiç sürdürülmeden kaldırılan).
+    /// Önceden duran dosyalara dokunulmaz; yürüyüş sınırlıdır ve ana iş parçacığının dışındadır.
+    /// - Parameter keep: Hâl unutulmaz: hatalı indirme Yeniden Dene ile aynı çalışmayı sürdürür (hâli silinseydi bitişteki
+    ///   karantina önceden duran dosyalar dahil bütün klasörü işaretlerdi). Kayıt kaldırılınca hâl silinir.
+    /// - Returns: Karantina görevi (veri Çöp Sepeti'ne taşınmadan önce beklenir); önceki hâli olmayan aktarımda nil.
+    @discardableResult
+    func quarantineEndedRun(_ id: TransferID, keep: Bool = false) -> Task<Void, Never>? {
+        guard let record = records[id], record.status != .completed else { return nil }
+        let sync: Bool
+        let origin: String?
+        if let run = record.rclone?.sync {
+            guard run.mode != .upload else { return nil }
+            sync = true
+            origin = run.remoteFs
+        } else if Self.isFolderDownload(record) {
+            sync = false
+            origin = record.source
+        } else {
+            return nil
+        }
+        let memory = keep ? syncSnapshots[id] : syncSnapshots.removeValue(forKey: id)
+        let previous = quarantineTasks[id]
+        let store = runBeforeStates
+        let task = Task.detached(priority: .utility) {
+            await previous?.value
+            guard let before = memory ?? store.load(for: id) else { return }
+            let after = LocalFolderSnapshot.take(before.root)
+            for item in Self.receivedItems(before: before, after: after, sync: sync) {
+                _ = DownloadQuarantine.apply(to: item, agent: "Descarcator", origin: origin)
+            }
+            if !keep { store.remove(for: id) }
+        }
+        quarantineTasks[id] = task
+        Task { [weak self] in
+            await task.value
+            if self?.quarantineTasks[id] == task { self?.quarantineTasks[id] = nil }
+        }
+        return task
     }
 
     /// Önceki hâle göre karantinaya alınacaklar. Eşitleme: yeni ya da değişen dosyalar (işaret dosyası hariç); klasör

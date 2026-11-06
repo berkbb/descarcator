@@ -1826,6 +1826,9 @@ final class AppModel {
                         } else if let current = records[id], isBlockedByMacOS(current, message: status.error) {
                             records[id]?.note = .blockedByMacOS
                         }
+                        // Madde 505: hatalı sunucu klasör indirmesi `complete()`'e varmaz; gelenler şimdi karantinaya alınır
+                        // (önceki hâl Yeniden Dene için kalır).
+                        quarantineEndedRun(id, keep: true)
                         if let updated = records[id] { notifyFailure(updated) }
                     }
                 }
@@ -2712,6 +2715,9 @@ final class AppModel {
             var trashedItems: [TrashedItem] = []
             for transfer in chosen {
                 await detachFromEngine(transfer)
+                // Madde 505: bitmeden kaldırılan çalışmanın getirdikleri karantinaya alınır (Çöp Sepeti'ne de işaretli gider).
+                let pass = quarantineEndedRun(transfer.id)
+                if trashData { await pass?.value }
                 let items = trashData ? moveDownloadedDataToTrash(transfer) : []
                 if trashData, items == nil { trashProblems += 1 }
                 if let items, !items.isEmpty {
@@ -2855,6 +2861,9 @@ final class AppModel {
             var trashedItems: [TrashedItem] = []
             for transfer in chosen {
                 await detachFromEngine(transfer)
+                // Madde 505: durdurulan çalışma sürmez; getirdikleri karantinaya alınır, önceki hâli silinir.
+                let pass = quarantineEndedRun(transfer.id)
+                if trashData { await pass?.value }
                 let items = trashData ? moveDownloadedDataToTrash(transfer) : []
                 if trashData, items == nil { trashProblems += 1 }
                 if let items, !items.isEmpty {
