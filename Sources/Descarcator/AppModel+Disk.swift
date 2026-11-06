@@ -35,7 +35,10 @@ extension AppModel {
 
     /// Bu yenilemenin bağlama tablosu (yenilemenin başında bir kez okunur) ve boş alanlar.
     func refreshDiskMounts() {
-        diskMounts = diskProbe.mounts()
+        let mounts = diskProbe.mounts()
+        // Madde 493: Ayarlar'daki "bitince çıkar" listesi (gözlenen değer) yalnızca tablo değişince yenilenir.
+        if mounts != diskMounts { diskListRevision &+= 1 }
+        diskMounts = mounts
         diskCapacities = [:]
         let now = clock()
         ejectingVolumes = ejectingVolumes.filter { now.timeIntervalSince($0.value) < Self.ejectGrace }
@@ -526,12 +529,89 @@ extension AppModel {
         observe(NSWorkspace.willUnmountNotification) { [weak self] path in self?.volumeWillUnmount(path) }
         observe(NSWorkspace.didUnmountNotification) { [weak self] path in self?.volumeDidChange(path) }
         observe(NSWorkspace.didMountNotification) { [weak self] path in self?.volumeDidChange(path) }
+        // Madde 73: Finder'ın dışındaki çıkarmalar (`diskutil`, `hdiutil`, başka uygulamalar) yalnızca DiskArbitration'ın
+        // ayırma onayından geçer. Yalnızca gerçek pakette kaydedilir (sınamalar `approveUnmount`'ı kendileri çağırır).
+        if WorkspaceArchiveHandoff.isAppBundle, unmountApproval == nil {
+            unmountApproval = UnmountApproval { [weak self] path in
+                AppModel.waitForUnmountDecision(path, model: self)
+            }
+            unmountApproval?.start()
+            updateUnmountWatch()
+        }
     }
 
     func stopObservingVolumes() {
         let center = NSWorkspace.shared.notificationCenter
         for observer in volumeObservers { center.removeObserver(observer) }
         volumeObservers = []
+        unmountApproval?.stop()
+        unmountApproval = nil
+    }
+
+    // MARK: Her çıkarmadan önce (madde 73)
+
+    /// Ayırma onayı en çok bu kadar bekler; aktarımlar bu sürede dosyalarını kapatmadıysa itiraz edilir.
+    nonisolated static let unmountApprovalWait: TimeInterval = 5
+
+    /// Dosya açık tutan aktarım durumları (sırada bekleyen ve duraklatılan aktarım dosya açık tutmaz).
+    static let holdsFilesOpen: Set<TransferStatus> = [.downloading, .uploading, .seeding, .checking, .fetchingMetadata]
+
+    /// DiskArbitration kuyruğunda: kararı ana aktörden sınırlı süre bekler (ana iş parçacığı hiç beklemez).
+    nonisolated static func waitForUnmountDecision(_ path: String, model: AppModel?) -> Bool {
+        guard let model else { return true }
+        final class Box: @unchecked Sendable { var approved = true }
+        let box = Box()
+        let semaphore = DispatchSemaphore(value: 0)
+        Task { @MainActor in
+            box.approved = await model.approveUnmount(path)
+            semaphore.signal()
+        }
+        guard semaphore.wait(timeout: .now() + unmountApprovalWait + 1) == .success else { return false }
+        return box.approved
+    }
+
+    /// Bir araç diski ayırmak üzere: o diskteki aktarımlar Finder'ın çıkarmasındaki gibi bekler (motorda duraklatılır,
+    /// dosyalarını kapatırlar). - Returns: true: dosya açık tutan aktarım kalmadı (onay); false: süre doldu (itiraz).
+    func approveUnmount(_ path: String) async -> Bool {
+        guard holdsFilesOpen(onMountPath: path) else { return true }
+        volumeWillUnmount(path)
+        let deadline = ContinuousClock.now + .seconds(Self.unmountApprovalWait)
+        while true {
+            await refresh()
+            guard holdsFilesOpen(onMountPath: path) else {
+                appLog.info(.volume, "A disk is being detached; its transfers closed their files")
+                return true
+            }
+            guard ContinuousClock.now < deadline else {
+                appLog.warning(.volume, "A disk is being detached while its transfers still hold files open; the unmount was refused")
+                return false
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    /// Bağlama noktasında dosya açık tutan aktarım var mı.
+    func holdsFilesOpen(onMountPath path: String) -> Bool {
+        let scope = WhenDone.Scope.disk(mountPaths: [path], uuids: [], mounts: diskMounts)
+        let busy = transfers.filter { Self.holdsFilesOpen.contains($0.status) }.map { transfer in
+            WhenDone.Activity(.transfer, paths: [transfer.directory?.path, transfer.localPath?.path,
+                                                 records[transfer.id]?.rclone?.sync?.localPath].compactMap { $0 })
+        }
+        return WhenDone.verdict(busy, scope: scope) != .finished
+    }
+
+    /// Yenilemenin sonunda: onaydan önce sorulan bağlama noktaları (dosya açık tutan aktarımların yerel diskleri).
+    func updateUnmountWatch() {
+        guard let unmountApproval else { return }
+        var points: Set<String> = []
+        for transfer in transfers where Self.holdsFilesOpen.contains(transfer.status) {
+            let paths = [transfer.directory?.path, transfer.localPath?.path, records[transfer.id]?.rclone?.sync?.localPath].compactMap { $0 }
+            for path in paths {
+                guard let mount = DiskVolumes.mount(containing: path, in: diskMounts), mount.isLocal, mount.path != "/" else { continue }
+                points.insert(mount.path)
+            }
+        }
+        unmountApproval.watch(points, reason: settings.t(.unmountRefusedReason))
     }
 
     /// Disk çıkarılmak üzere: o diskteki aktarımlar hemen duraklatılır ve bekler.

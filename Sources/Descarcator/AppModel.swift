@@ -384,6 +384,8 @@ final class AppModel {
     /// "Bu disk takılınca eşitle" (madde 99): çiftin diskinin son görülen hâli (takılı mı); açılıştan sonraki ilk bakış
     /// yalnızca kaydedilir, takılı olmadığı görülen disk takılınca çift bir kez çalışır.
     @ObservationIgnored var syncDiskPresence: [UUID: Bool] = [:]
+    /// Madde 211: bu açılışta diskine bir kez bakılan çiftler.
+    @ObservationIgnored var syncDiskLaunchLooked: Set<UUID> = []
     /// Madde 116: ayarlanan gün sayısı kadar başarıyla eşitlenmeyen elle çalışan çiftler (menü çubuğu penceresindeki satır;
     /// her yenilemede `remindOverdueSyncPairs` yazar).
     var overdueSyncPairs: [UUID] = []
@@ -774,6 +776,11 @@ final class AppModel {
     @ObservationIgnored var ejectTriggers: [String: WhenDoneTrigger] = [:]
     /// Çıkarılmakta olan diskler (bütün diskin BSD adı): aynı disk iki kez çıkarılmaz.
     @ObservationIgnored var ejectsInFlight: Set<String> = []
+    /// Madde 493: Arhivar'a verilen "Buraya Çıkar"lar (diski tutar) ve Arhivar'ın açık dosyaları (sınamalar sahtesini verir).
+    @ObservationIgnored var arhivarExtractions: [ArhivarExtraction] = []
+    @ObservationIgnored var arhivarOpenFiles: @Sendable () -> [String] = { AppModel.arhivarOpenFiles() }
+    /// Madde 493: bağlama tablosu her değiştiğinde artar; Ayarlar'daki disk listesi açıkken yenilenir.
+    var diskListRevision = 0
     /// Son çıkarma (testler bekler).
     @ObservationIgnored var ejectTask: Task<Void, Never>?
     /// Diski çıkarır; hata iletisi, başarıda nil. Uygulamada `NSWorkspace.unmountAndEjectDevice`; testler sahtesini verir
@@ -794,6 +801,8 @@ final class AppModel {
     /// Uygulama önde mi (geri sayım bildirimi pencere önde değilken gönderilir); testler değiştirir.
     @ObservationIgnored var isAppActive: () -> Bool = { NSApp?.isActive == true }
     @ObservationIgnored var volumeObservers: [NSObjectProtocol] = []
+    /// Madde 73: DiskArbitration ayırma onayı (yalnızca gerçek pakette).
+    @ObservationIgnored var unmountApproval: UnmountApproval?
     @ObservationIgnored private(set) var isTerminating = false
     /// Süren bir yenileme var (aynı anda tek yenileme; çıkıştaki son aria2 okuması da bunu tutar, madde 59).
     @ObservationIgnored var refreshInFlight = false
@@ -1279,6 +1288,7 @@ final class AppModel {
         updateActivity()
         // Bitince diski çıkar ve Mac'i uyut (madde 80, 101).
         evaluateWhenDone()
+        updateUnmountWatch()
     }
 
     /// Yalnızca ana pencerede gösterilen veriler (madde 459): parça çubukları, Ayrıntılar'daki torrentin ayrıntıları ve rclone

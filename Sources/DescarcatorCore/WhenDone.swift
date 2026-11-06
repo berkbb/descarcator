@@ -27,6 +27,8 @@ public enum WhenDone {
         case volume
         /// Önbelleğinden yüklenmeyi bekleyen dosyaları olan Finder birimi.
         case volumeUploads
+        /// Arhivar'a verilen "Buraya Çıkar" (madde 493): Arhivar ya da alt süreci arşivin diskinde dosya açık tuttukça.
+        case extraction
     }
 
     /// Bir iş: türü, okuduğu ya da yazdığı yerel yollar ve beklediği diskin UUID'si.
@@ -113,20 +115,30 @@ public struct VolumeEjectInfo: Equatable, Sendable {
     public var wholeDisk: String?
     /// Çıkarılabilen (çıkarılabilir ya da sökülebilir ortam ya da harici disk) ve kök dosya sistemi değil.
     public var isEjectable: Bool
+    /// Madde 493: fiziksel diskin BSD adı (APFS'te kabın değil, kabı taşıyan bölümün diski: "disk4s2" → "disk4"). Aynı
+    /// fiziksel diskin başka bölümlerindeki birimler de onunla birlikte çıkarılır. Bilinmiyorsa nil (`wholeDisk` geçer).
+    public var physicalDisk: String?
 
-    public init(wholeDisk: String?, isEjectable: Bool) {
+    public init(wholeDisk: String?, isEjectable: Bool, physicalDisk: String? = nil) {
         self.wholeDisk = wholeDisk
         self.isEjectable = isEjectable
+        self.physicalDisk = physicalDisk
     }
+
+    /// Birlikte çıkarılan birimlerin ortak anahtarı: fiziksel disk, bilinmiyorsa bütün disk.
+    public var ejectKey: String? { physicalDisk ?? wholeDisk }
 }
 
 public extension DiskProbing {
     /// Bilinmiyorsa nil: disk hiç çıkarılmaz.
     func ejectInfo(ofVolumeAt mountPath: String) -> VolumeEjectInfo? { nil }
+    /// Madde 211: birimin diskinin göründüğü (takıldığı) an; bilinmiyorsa nil.
+    func appearanceTime(ofVolumeAt mountPath: String) -> Date? { nil }
 }
 
 public enum DiskEject {
-    /// Çıkarılacak disk: bütün diskin adı ve o diskin şu an bağlı her birimi.
+    /// Çıkarılacak disk: fiziksel diskin (bilinmiyorsa bütün diskin) adı ve o diskin şu an bağlı her birimi (madde 493:
+    /// başka bölümlerdekiler ve başka APFS kaplarındakiler de).
     public struct Disk: Equatable, Sendable {
         public var wholeDisk: String
         public var volumes: [DiskVolume]
@@ -147,11 +159,11 @@ public enum DiskEject {
         guard let entry = mounts.first(where: { DiskVolumes.kernelPath($0.path) == DiskVolumes.kernelPath(volume.mountPath) }),
               DiskVolumes.isMounted(volume, mounts: mounts, probe: probe) else { return .failure(.notMounted) }
         guard entry.isLocal, DiskVolumes.isRemovableDestination(entry) else { return .failure(.notEjectable) }
-        guard let info = probe.ejectInfo(ofVolumeAt: entry.path), let whole = info.wholeDisk else { return .failure(.unknown) }
+        guard let info = probe.ejectInfo(ofVolumeAt: entry.path), let whole = info.ejectKey else { return .failure(.unknown) }
         guard info.isEjectable else { return .failure(.notEjectable) }
         var volumes: [DiskVolume] = []
         for mount in mounts where mount.isLocal {
-            guard probe.ejectInfo(ofVolumeAt: mount.path)?.wholeDisk == whole else { continue }
+            guard probe.ejectInfo(ofVolumeAt: mount.path)?.ejectKey == whole else { continue }
             // Başlangıç diskinin ya da dahili bir diskin birimi: disk çıkarılmaz.
             guard DiskVolumes.isRemovableDestination(mount), probe.ejectInfo(ofVolumeAt: mount.path)?.isEjectable == true else {
                 return .failure(.notEjectable)
@@ -186,5 +198,43 @@ public enum MacSleep {
                 }
             }
         }
+    }
+}
+
+// MARK: - Arhivar'ın çıkarması (madde 493)
+
+/// Başka bir uygulamanın açık dosyaları (`proc_pidinfo`, aynı kullanıcının süreçleri; yönetici izni gerekmez). Arhivar
+/// "Buraya Çıkar"ı kendi sürecinde ya da bir alt süreçte yapar: ikisinin de açık dosyalarına bakılır.
+public enum OpenFiles {
+    /// Sürecin ve doğrudan alt süreçlerinin açık dosyalarının yolları (okunamayan süreç atlanır).
+    public static func paths(ofProcessAndChildren pid: pid_t) -> [String] {
+        var pids = [pid]
+        let childCount = proc_listchildpids(pid, nil, 0)
+        if childCount > 0 {
+            var children = [pid_t](repeating: 0, count: Int(childCount) + 8)
+            let got = children.withUnsafeMutableBytes { proc_listchildpids(pid, $0.baseAddress, Int32($0.count)) }
+            if got > 0 { pids += children.prefix(Int(got)).filter { $0 > 0 } }
+        }
+        return pids.flatMap(paths(of:))
+    }
+
+    static func paths(of pid: pid_t) -> [String] {
+        let bytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
+        guard bytes > 0 else { return [] }
+        let stride = MemoryLayout<proc_fdinfo>.stride
+        var fds = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(bytes) / stride + 16)
+        let got = fds.withUnsafeMutableBytes { proc_pidinfo(pid, PROC_PIDLISTFDS, 0, $0.baseAddress, Int32($0.count)) }
+        guard got > 0 else { return [] }
+        var result: [String] = []
+        for fd in fds.prefix(Int(got) / stride) where fd.proc_fdtype == UInt32(PROX_FDTYPE_VNODE) {
+            var info = vnode_fdinfowithpath()
+            let size = Int32(MemoryLayout<vnode_fdinfowithpath>.size)
+            guard proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDVNODEPATHINFO, &info, size) == size else { continue }
+            let path = withUnsafeBytes(of: &info.pvip.vip_path) { raw in
+                String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+            }
+            if !path.isEmpty { result.append(path) }
+        }
+        return result
     }
 }

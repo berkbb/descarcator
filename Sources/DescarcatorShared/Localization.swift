@@ -467,8 +467,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case diagnosticsNote, diagnosticsSave, diagnosticsFileName, diagnosticsSaveFailed
     // Bitince diski çıkar ve Mac'i uyut (madde 80, 101)
     case settingsWhenDoneSection, settingsEjectDisk, settingsEjectNoDisk, settingsEjectNote, settingsSleepWhileSeeding
-    case toastDiskEjected, notifyEjectFailedTitle, notifyEjectFailedBody, menuSleepWhenDone, sleepArmedNotice
-    case sleepCountdownNotice, sleepNowButton, notifySleepTitle, notifySleepBody, toastSleepFailed
+    case settingsEjectStopsSeeding, unmountRefusedReason, toastDiskEjected, notifyEjectFailedTitle
+    case notifyEjectFailedBody, menuSleepWhenDone, sleepArmedNotice, sleepCountdownNotice, sleepNowButton
+    case notifySleepTitle, notifySleepBody, toastSleepFailed
     // Eşitleme yedeklerine göz atma (madde 104)
     case syncBrowseBackups, syncBackupsTitle, syncBackupsBrowse, syncBackupsCompare, syncBackupsSearch
     case syncBackupsNote, syncBackupsCompareNote, syncBackupsEmpty, syncBackupsSearchNone, syncBackupsHit

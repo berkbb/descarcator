@@ -11,6 +11,8 @@ struct WhenDoneSettingsSection: View {
 
     var body: some View {
         Section(settings.t(.settingsWhenDoneSection)) {
+            // Madde 493: takılan ya da çıkarılan disk, Ayarlar açıkken de listeye yansır.
+            let _ = model.diskListRevision
             let choices = model.ejectChoices()
             if choices.isEmpty {
                 Text(settings.t(.settingsEjectNoDisk))
@@ -26,6 +28,8 @@ struct WhenDoneSettingsSection: View {
                 }
                 .accessibilityIdentifier("descarcator.settings.ejectWhenDone.\(choice.id)")
             }
+            Toggle(settings.t(.settingsEjectStopsSeeding), isOn: $settings.ejectStopsSeeding)
+                .accessibilityIdentifier("descarcator.settings.ejectStopsSeeding")
             Text(settings.t(.settingsEjectNote))
                 .font(.caption)
                 .foregroundStyle(.secondary)

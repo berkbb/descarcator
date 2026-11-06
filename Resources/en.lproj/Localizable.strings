@@ -1582,6 +1582,8 @@
 "settingsEjectNoDisk" = "Connect a removable disk to choose it.";
 "settingsEjectNote" = "The disk is ejected once the transfers writing to it, seeding torrents, folder syncs, checksum checks and Finder volumes on it are done. The startup disk and internal disks are never ejected.";
 "settingsSleepWhileSeeding" = "Sleep even while torrents seed";
+"settingsEjectStopsSeeding" = "Stop seeding, then eject";
+"unmountRefusedReason" = "Descarcator is still pausing the transfers on this disk. Try again in a few seconds.";
 "toastDiskEjected" = "“%@” was ejected";
 "notifyEjectFailedTitle" = "The disk could not be ejected";
 "notifyEjectFailedBody" = "“%1$@” could not be ejected: %2$@";

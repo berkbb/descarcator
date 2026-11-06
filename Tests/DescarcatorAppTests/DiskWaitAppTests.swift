@@ -13,6 +13,8 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
     private var capacities: [String: DiskCapacity]
     /// Birimlerin bütün diski ve çıkarılabilirliği (madde 80); başlangıç diskininki yoktur (hiç çıkarılmaz).
     private var ejectInfos: [String: VolumeEjectInfo] = [:]
+    /// Diskin takılma anı (madde 211).
+    private var appearances: [String: Date] = [:]
 
     init(startupFree: Int64 = 500_000_000_000) {
         entries = [MountEntry(path: "/", source: "/dev/disk3s1s1", type: "apfs", owner: 0)]
@@ -21,13 +23,15 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
     }
 
     func attach(_ path: String, name: String, uuid: String, free: Int64 = 50_000_000_000, total: Int64 = 100_000_000_000,
-                type: String = "apfs", wholeDisk: String = "disk9", ejectable: Bool = true) {
+                type: String = "apfs", wholeDisk: String = "disk9", ejectable: Bool = true, physicalDisk: String? = nil,
+                appeared: Date? = nil) {
         lock.withLock {
             entries.removeAll { $0.path == path }
             entries.append(MountEntry(path: path, source: "/dev/\(wholeDisk)s1", type: type, owner: getuid()))
             identities[path] = (uuid, name)
             capacities[path] = DiskCapacity(available: free, total: total)
-            ejectInfos[path] = VolumeEjectInfo(wholeDisk: wholeDisk, isEjectable: ejectable)
+            ejectInfos[path] = VolumeEjectInfo(wholeDisk: wholeDisk, isEjectable: ejectable, physicalDisk: physicalDisk)
+            appearances[path] = appeared
         }
     }
 
@@ -41,6 +45,7 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
     func identity(ofVolumeAt mountPath: String) -> (uuid: String?, name: String?) { lock.withLock { identities[mountPath] ?? (nil, nil) } }
     func capacity(ofVolumeAt mountPath: String) -> DiskCapacity? { lock.withLock { capacities[mountPath] } }
     func ejectInfo(ofVolumeAt mountPath: String) -> VolumeEjectInfo? { lock.withLock { ejectInfos[mountPath] } }
+    func appearanceTime(ofVolumeAt mountPath: String) -> Date? { lock.withLock { appearances[mountPath] } }
 }
 
 /// Gönderilen bildirimler.

@@ -186,6 +186,8 @@ extension AppModel {
             // `NSPerformService` ana iş parçacığında hizmetin yanıtını bekler (madde 460): süre App Log'a yazılır.
             let started = ContinuousClock.now
             succeeded = performArchiveService(urls, app)
+            // Madde 493: "bitince çıkar" seçilen disk çıkarma sürerken çıkarılmaz.
+            if succeeded, app.isArhivar { noteArhivarExtraction(urls) }
             logArchiveServiceDuration(AppLog.milliseconds(since: started), count: urls.count)
             if !succeeded { showToast(settings.t(.toastArchiveServiceFailed, app.name), systemImage: "exclamationmark.triangle") }
         case .open:

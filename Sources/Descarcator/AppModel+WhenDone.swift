@@ -47,7 +47,55 @@ extension AppModel {
             let uploading = volume.pendingUploads > 0 || volume.state == .waitingForUploads
             list.append(WhenDone.Activity(uploading ? .volumeUploads : .volume, paths: paths))
         }
+        list += arhivarExtractionActivities()
         return list
+    }
+
+    // MARK: Arhivar'ın çıkarması (madde 493)
+
+    /// Verildikten sonra bu süre boyunca çıkarma sürüyor sayılır (Arhivar arşivi henüz açmamış olabilir).
+    static let extractionGrace: TimeInterval = 30
+    /// Bundan eski bir verme diski hiç tutmaz (Arhivar açık kalsa da).
+    static let extractionHoldLimit: TimeInterval = 6 * 3600
+
+    /// Arhivar'a "Buraya Çıkar" ile verilen arşivler.
+    struct ArhivarExtraction: Equatable {
+        var paths: [String]
+        var since: Date
+    }
+
+    func noteArhivarExtraction(_ urls: [URL]) {
+        let paths = urls.flatMap { [$0.path, $0.deletingLastPathComponent().path] }
+        arhivarExtractions.append(ArhivarExtraction(paths: paths, since: clock()))
+    }
+
+    /// Süren çıkarmalar: verildikten sonraki kısa süre ya da Arhivar'ın (veya alt sürecinin) arşivin diskinde açık dosyası
+    /// varken. Bitenler listeden düşer.
+    func arhivarExtractionActivities() -> [WhenDone.Activity] {
+        guard !arhivarExtractions.isEmpty else { return [] }
+        let now = clock()
+        var open: [String]?
+        var held: [ArhivarExtraction] = []
+        for extraction in arhivarExtractions where now.timeIntervalSince(extraction.since) < Self.extractionHoldLimit {
+            if now.timeIntervalSince(extraction.since) < Self.extractionGrace {
+                held.append(extraction)
+                continue
+            }
+            let files = open ?? arhivarOpenFiles()
+            open = files
+            let mounts = extraction.paths.compactMap { DiskVolumes.mount(containing: $0, in: diskMounts)?.path }
+            guard !mounts.isEmpty else { continue }
+            let scope = WhenDone.Scope.disk(mountPaths: mounts, uuids: [], mounts: diskMounts)
+            if WhenDone.verdict([WhenDone.Activity(.extraction, paths: files)], scope: scope) != .finished { held.append(extraction) }
+        }
+        arhivarExtractions = held
+        return held.map { WhenDone.Activity(.extraction, paths: $0.paths) }
+    }
+
+    /// Çalışan Arhivar'ların ve alt süreçlerinin açık dosyaları.
+    nonisolated static func arhivarOpenFiles() -> [String] {
+        ArchiveApps.arhivarBundleIdentifiers.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0) }
+            .flatMap { OpenFiles.paths(ofProcessAndChildren: $0.processIdentifier) }
     }
 
     /// Yenilemenin sonunda: seçilen diskler ve uyutma seçimi.
@@ -123,20 +171,31 @@ extension AppModel {
             let scope = WhenDone.Scope.disk(mountPaths: disk.volumes.map(\.mountPath), uuids: disk.volumes.compactMap(\.uuid),
                                             mounts: diskMounts)
             var trigger = ejectTriggers[key] ?? WhenDoneTrigger()
-            let fire = trigger.update(finished: WhenDone.verdict(activities, scope: scope) == .finished)
+            // Madde 493: "Önce göndermeyi durdur" açıkken gönderen torrentler diski tutmaz; diğer işler bitince durdurulur.
+            let ignoring: Set<WhenDone.Work> = settings.ejectStopsSeeding ? [.seeding] : []
+            let fire = trigger.update(finished: WhenDone.verdict(activities, scope: scope, ignoring: ignoring) == .finished)
             ejectTriggers[key] = trigger
             guard fire else { continue }
             handled.insert(disk.wholeDisk)
-            eject(disk, chosen: volume)
+            let seeding: Set<TransferID> = settings.ejectStopsSeeding ? Set(transfers.filter { transfer in
+                let paths = [transfer.directory?.path, transfer.localPath?.path].compactMap { $0 }
+                return transfer.status == .seeding && WhenDone.verdict([WhenDone.Activity(.seeding, paths: paths)], scope: scope) != .finished
+            }.map(\.id)) : []
+            eject(disk, chosen: volume, stopping: seeding)
         }
     }
 
-    private func eject(_ disk: DiskEject.Disk, chosen volume: DiskVolume) {
+    private func eject(_ disk: DiskEject.Disk, chosen volume: DiskVolume, stopping seeding: Set<TransferID>) {
         ejectsInFlight.insert(disk.wholeDisk)
         appLog.info(.volume, "Ejecting a disk whose transfers finished (\(disk.volumes.count) volumes)", detail: volume.mountPath)
         let ejector = diskEjector
         let url = URL(fileURLWithPath: volume.mountPath, isDirectory: true)
         ejectTask = Task { [weak self] in
+            if !seeding.isEmpty, let self {
+                // Gönderim durdurulur (Transmission dosyaları kapatır), sonra disk çıkarılır.
+                self.appLog.info(.volume, "Stopping \(seeding.count) seeding torrents before ejecting their disk")
+                await self.pauseNow(seeding)
+            }
             let error = await ejector(url)
             self?.didEject(disk, volume: volume, error: error)
         }

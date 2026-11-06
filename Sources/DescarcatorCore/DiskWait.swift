@@ -2,6 +2,7 @@
 import Darwin
 import DescarcatorShared
 import DiskArbitration
+import IOKit
 import Foundation
 
 // MARK: - Boş alan (madde 67; Copiator'daki gibi)
@@ -117,12 +118,47 @@ public struct SystemDiskProbe: DiskProbing {
         let ejectable = values.volumeIsRootFileSystem != true
             && (values.volumeIsEjectable == true || values.volumeIsRemovable == true || values.volumeIsInternal == false)
         var whole: String?
+        var physical: String?
         if let session = DASessionCreate(kCFAllocatorDefault),
-           let disk = DADiskCreateFromVolumePath(kCFAllocatorDefault, session, url as CFURL),
-           let wholeDisk = DADiskCopyWholeDisk(disk), let name = DADiskGetBSDName(wholeDisk) {
-            whole = String(cString: name)
+           let disk = DADiskCreateFromVolumePath(kCFAllocatorDefault, session, url as CFURL) {
+            if let wholeDisk = DADiskCopyWholeDisk(disk), let name = DADiskGetBSDName(wholeDisk) { whole = String(cString: name) }
+            physical = Self.physicalDisk(of: disk)
         }
-        return VolumeEjectInfo(wholeDisk: whole, isEjectable: ejectable)
+        return VolumeEjectInfo(wholeDisk: whole, isEjectable: ejectable, physicalDisk: physical)
+    }
+
+    /// Madde 211: DiskArbitration'ın `DAAppearanceTime` değeri (diskin göründüğü an, `CFAbsoluteTime`).
+    public func appearanceTime(ofVolumeAt mountPath: String) -> Date? {
+        let url = URL(fileURLWithPath: mountPath, isDirectory: true)
+        guard let session = DASessionCreate(kCFAllocatorDefault),
+              let disk = DADiskCreateFromVolumePath(kCFAllocatorDefault, session, url as CFURL),
+              let description = DADiskCopyDescription(disk) as? [String: Any],
+              let time = description["DAAppearanceTime"] as? Double else { return nil }
+        return Date(timeIntervalSinceReferenceDate: time)
+    }
+
+    /// Madde 493: birimin ortamından IOKit hizmet düzleminde yukarı çıkılır; en üstteki bütün ortam ("Whole") fiziksel
+    /// disktir (APFS'te kabın sentezlenmiş diskinin de üstündeki, kabı taşıyan bölümün diski).
+    static func physicalDisk(of disk: DADisk) -> String? {
+        let media = DADiskCopyIOMedia(disk)
+        guard media != 0 else { return nil }
+        var entry = media
+        var found: String?
+        for _ in 0..<64 {
+            if IOObjectConformsTo(entry, "IOMedia") != 0,
+               (IORegistryEntryCreateCFProperty(entry, "Whole" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool) == true,
+               let name = IORegistryEntryCreateCFProperty(entry, "BSD Name" as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue() as? String {
+                found = name
+            }
+            var parent: io_registry_entry_t = 0
+            let status = IORegistryEntryGetParentEntry(entry, kIOServicePlane, &parent)
+            IOObjectRelease(entry)
+            guard status == KERN_SUCCESS, parent != 0 else { return found }
+            entry = parent
+        }
+        IOObjectRelease(entry)
+        return found
     }
 }
 

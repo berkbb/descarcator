@@ -111,6 +111,9 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     public var lastSuccess: Date?
     /// Madde 116: çiftin son "eşitlenmedi" hatırlatması (günde en çok bir kez); eski kayıtlarda nil.
     public var lastReminded: Date?
+    /// Madde 211: "Bu disk takılınca eşitle" açıkken diskin görülen son takılma anı (DiskArbitration'ın görünme zamanı).
+    /// Açılışta disk bundan ve son çalışmadan sonra takılmışsa çift bir kez çalışır. Eski kayıtlarda nil.
+    public var diskMountedAt: Date?
 
     public init(id: UUID = UUID(), localPath: String, remote: String, remotePath: String, mode: SyncMode, intervalMinutes: Int? = nil,
                 maxDeletePercent: Int = FolderSync.defaultMaxDeletePercent, hasBaseline: Bool = false, confirmed: Bool = false,
@@ -136,6 +139,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, localPath, remote, remotePath, mode, intervalMinutes, maxDeletePercent, hasBaseline, confirmed, createdAt, lastRun
         case lastSummary, lastError, volume, runWhenDiskConnected, interruptedRuns, iCloudOnly, lastRunUndo, lastSuccess, lastReminded
+        case diskMountedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -165,6 +169,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         lastRunUndo = (try? container.decodeIfPresent(SyncRunUndo.self, forKey: .lastRunUndo)) ?? nil
         lastSuccess = (try? container.decodeIfPresent(Date.self, forKey: .lastSuccess)) ?? nil
         lastReminded = (try? container.decodeIfPresent(Date.self, forKey: .lastReminded)) ?? nil
+        diskMountedAt = (try? container.decodeIfPresent(Date.self, forKey: .diskMountedAt)) ?? nil
     }
 
     /// Madde 370: diski çalışırken giden bir çalışma. Sonuncuyla kesişen aralık (aynı çalışmanın yeniden kesilmesi) onunla

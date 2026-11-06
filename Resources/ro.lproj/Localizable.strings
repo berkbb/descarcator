@@ -1582,6 +1582,8 @@
 "settingsEjectNoDisk" = "Conectați un disc amovibil pentru a-l alege.";
 "settingsEjectNote" = "Discul este scos o dată ce transferurile care scriu pe el, torrentele în partajare, sincronizările de dosare, verificările sumelor de control și volumele Finder de pe el s-au terminat. Discul de pornire și discurile interne nu sunt scoase niciodată.";
 "settingsSleepWhileSeeding" = "Pune în repaus și în timpul partajării";
+"settingsEjectStopsSeeding" = "Oprește partajarea, apoi scoate discul";
+"unmountRefusedReason" = "Descarcator încă întrerupe transferurile de pe acest disc. Încercați din nou peste câteva secunde.";
 "toastDiskEjected" = "„%@” a fost scos";
 "notifyEjectFailedTitle" = "Discul nu a putut fi scos";
 "notifyEjectFailedBody" = "„%1$@” nu a putut fi scos: %2$@";

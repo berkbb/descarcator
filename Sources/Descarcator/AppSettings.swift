@@ -151,6 +151,7 @@ final class AppSettings {
         static let engineBackgroundPriority = "engineBackgroundPriority"
         static let ejectWhenDoneDisks = "ejectWhenDoneDisks"
         static let sleepWhileSeeding = "sleepWhileSeeding"
+        static let ejectStopsSeeding = "ejectStopsSeeding"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, showDockSpeed, showMenuBarSpeed, preventSleep,
             keepDisplayAwake, pauseOnCriticalBattery, confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -169,6 +170,7 @@ final class AppSettings {
             compactRows, showPieceBar, watchFolderPath, trashAddedTorrentFiles, verifyAfterDownload, finishSound,
             extractArchivesWhenDone, folderRulesEnabled, folderRules, keepTransferHistory, keyboardShortcuts, retentionRule, serverRetentionConsent,
             syncBackupsOutOfTimeMachine, syncReminderDays, engineBackgroundPriority, ejectWhenDoneDisks, sleepWhileSeeding,
+            ejectStopsSeeding,
         ]
     }
 
@@ -424,6 +426,8 @@ final class AppSettings {
     var ejectWhenDoneDisks: [String: String] { didSet { defaults.set(ejectWhenDoneDisks, forKey: Key.ejectWhenDoneDisks) } }
     /// "Bitince Mac'i uyut" (madde 101) gönderen torrentleri beklemez (varsayılan kapalı: gönderim sürerken uyutulmaz).
     var sleepWhileSeeding: Bool { didSet { defaults.set(sleepWhileSeeding, forKey: Key.sleepWhileSeeding) } }
+    /// Madde 493: "bitince çıkar" seçilen diskte gönderen torrentler diski tutmaz; diğer işler bitince durdurulur, disk çıkarılır.
+    var ejectStopsSeeding: Bool { didSet { defaults.set(ejectStopsSeeding, forKey: Key.ejectStopsSeeding) } }
     /// Tarayıcı adı "." ile başlayan öğeleri de gösterir (madde 29; ⌘⇧.). Varsayılan açık: önceki sürümler hepsini
     /// gösteriyordu ve web barındırmada `.htaccess` gibi dosyalar görünür olmalı.
     var browserShowsHiddenFiles: Bool { didSet { defaults.set(browserShowsHiddenFiles, forKey: Key.browserShowsHiddenFiles) } }
@@ -580,6 +584,7 @@ final class AppSettings {
         engineBackgroundPriority = defaults.object(forKey: Key.engineBackgroundPriority) as? Bool ?? false
         ejectWhenDoneDisks = (defaults.dictionary(forKey: Key.ejectWhenDoneDisks) as? [String: String]) ?? [:]
         sleepWhileSeeding = defaults.object(forKey: Key.sleepWhileSeeding) as? Bool ?? false
+        ejectStopsSeeding = defaults.object(forKey: Key.ejectStopsSeeding) as? Bool ?? false
         browserShowsHiddenFiles = defaults.object(forKey: Key.browserShowsHiddenFiles) as? Bool ?? true
         transferExclusionsEnabled = defaults.object(forKey: Key.transferExclusionsEnabled) as? Bool ?? true
         transferExclusionPatterns = (defaults.stringArray(forKey: Key.transferExclusionPatterns)?.filter(TransferExclusions.isValid))
@@ -682,6 +687,7 @@ final class AppSettings {
         engineBackgroundPriority = false
         ejectWhenDoneDisks = [:]
         sleepWhileSeeding = false
+        ejectStopsSeeding = false
         browserShowsHiddenFiles = true
         transferExclusionsEnabled = true
         transferExclusionPatterns = TransferExclusions.defaultPatterns

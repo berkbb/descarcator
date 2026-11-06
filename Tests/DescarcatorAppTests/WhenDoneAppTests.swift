@@ -153,6 +153,99 @@ import Testing
         #expect(setup.calls.ejected == [Self.disk], "ejected once")
     }
 
+    /// Madde 493: aynı fiziksel diskin başka bölümü (başka bir APFS kabı ya da bölüm) diski tutar; "önce göndermeyi durdur"
+    /// gönderen torrenti durdurup çıkarır; Arhivar'ın süren çıkarması diski tutar; bağlama tablosu değişince Ayarlar'daki
+    /// liste yenilenir.
+    @Test func otherPartitionsSeedingArhivarAndTheSettingsListAreHandled() async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        var now = Date(timeIntervalSince1970: 1_900_000_000)
+        model.clock = { now }
+        let revision = model.diskListRevision
+        // Aynı fiziksel diskin (disk7) iki bölümü: APFS kabının birimi (disk8) ve ayrı bir bölüm (disk7s3).
+        let partition = Self.disk + "-HFS"
+        setup.probe.attach(Self.disk, name: "USB Fake", uuid: "EJECT-UUID-1", wholeDisk: "disk8", physicalDisk: "disk7")
+        setup.probe.attach(Self.sibling, name: "USB Fake 2", uuid: "EJECT-UUID-2", wholeDisk: "disk8", physicalDisk: "disk7")
+        setup.probe.attach(partition, name: "USB HFS", uuid: "EJECT-UUID-3", wholeDisk: "disk7", physicalDisk: "disk7")
+        model.refreshDiskMounts()
+        #expect(model.diskListRevision != revision, "a changed mount table refreshes the Settings list")
+        let unchanged = model.diskListRevision
+        model.refreshDiskMounts()
+        #expect(model.diskListRevision == unchanged)
+
+        setup.settings.ejectWhenDoneDisks = ["EJECT-UUID-1": "USB Fake"]
+        model.injectForPreview([transfer("a", .downloading), transfer("p", .downloading, folder: partition + "/D")])
+        model.evaluateWhenDone()
+        model.injectForPreview([transfer("a", .completed), transfer("p", .downloading, folder: partition + "/D")])
+        model.evaluateWhenDone()
+        #expect(setup.calls.ejected.isEmpty, "a download on another partition of the same physical disk keeps it")
+
+        // Arhivar'ın çıkarması: verildikten sonraki kısa süre ve Arhivar'ın diskte açık dosyası olduğu sürece.
+        let openFiles = Calls()
+        model.arhivarOpenFiles = { openFiles.ejected }
+        model.noteArhivarExtraction([URL(fileURLWithPath: partition + "/D/a.zip")])
+        model.injectForPreview([transfer("a", .completed), transfer("p", .completed, folder: partition + "/D")])
+        model.evaluateWhenDone()
+        now += AppModel.extractionGrace + 1
+        openFiles.eject(URL(fileURLWithPath: partition + "/D/a/inside.txt"))
+        model.evaluateWhenDone()
+        #expect(setup.calls.ejected.isEmpty, "Arhivar extracting on the disk keeps it")
+        #expect(model.arhivarExtractions.count == 1)
+
+        // "Önce göndermeyi durdur": gönderen torrent diski tutmaz; çıkarmadan önce durdurulur.
+        setup.settings.ejectStopsSeeding = true
+        model.arhivarOpenFiles = { [] }
+        model.injectForPreview([transfer("s", .downloading, engine: .transmission)])
+        model.evaluateWhenDone()
+        #expect(model.arhivarExtractions.isEmpty, "a finished extraction is dropped")
+        model.injectForPreview([transfer("s", .seeding, engine: .transmission)])
+        model.evaluateWhenDone()
+        await model.ejectTask?.value
+        #expect(setup.calls.ejected == [Self.disk])
+        setup.settings.ejectStopsSeeding = false
+    }
+
+    /// Madde 73: ayırma onayı izlenmeyen bir bağlama noktasında karar verene sormadan onaylar; izlenen noktada karar
+    /// olumsuzsa gerekçeyle itiraz eder. Model, dosya açık tutan aktarımın diskini izler.
+    @Test func theUnmountApprovalAsksOnlyForDisksWhoseTransfersHoldFilesOpen() throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let asked = Calls()
+        let approval = try #require(UnmountApproval { path in
+            asked.eject(URL(fileURLWithPath: path))
+            return false
+        })
+        approval.watch([Self.disk + "/."], reason: "busy")
+        #expect(approval.decide(mountPath: "/Volumes/Other") == nil)
+        #expect(asked.ejected.isEmpty)
+        #expect(approval.decide(mountPath: Self.disk) == "busy")
+        #expect(asked.ejected == [Self.disk])
+        model.injectForPreview([transfer("a", .downloading), transfer("q", .paused, folder: Self.sibling + "/D")])
+        #expect(model.holdsFilesOpen(onMountPath: Self.disk))
+        #expect(!model.holdsFilesOpen(onMountPath: Self.sibling), "a paused transfer holds no file open")
+        model.unmountApproval = approval
+        model.updateUnmountWatch()
+        #expect(approval.isWatched(Self.disk) && !approval.isWatched(Self.sibling))
+        model.unmountApproval = nil
+        #expect(AppModel.waitForUnmountDecision(Self.disk, model: nil), "no model: approved")
+    }
+
+    /// Madde 211: açılışta, disk çiftin gördüğü son takılmadan ve son çalışmadan sonra takıldıysa bir kez çalışılır.
+    @Test func aPairRunsAtLaunchOnlyWhenItsDiskWasMountedWhileClosed() throws {
+        let lastRun = Date(timeIntervalSince1970: 1_900_000_000)
+        var pair = SyncPair(localPath: "/Volumes/X/S", remote: "r", remotePath: "p", mode: .download, lastRun: lastRun)
+        #expect(!AppModel.mountedWhileClosed(appeared: lastRun + 600, pair: pair), "a mount never seen before is only recorded")
+        pair.diskMountedAt = lastRun - 600
+        #expect(AppModel.mountedWhileClosed(appeared: lastRun + 600, pair: pair))
+        #expect(!AppModel.mountedWhileClosed(appeared: lastRun - 600, pair: pair), "the same mount")
+        #expect(!AppModel.mountedWhileClosed(appeared: lastRun - 300, pair: pair), "mounted before the last run")
+        #expect(!AppModel.mountedWhileClosed(appeared: nil, pair: pair), "unknown mount time")
+        let old = Data(#"{"id":"\#(UUID().uuidString)","localPath":"/a","remote":"r","mode":"download"}"#.utf8)
+        #expect(try JSONDecoder().decode(SyncPair.self, from: old).diskMountedAt == nil)
+    }
+
     @Test func startupInternalAndFailedEjectsAreRefusedOrReportedOnce() async throws {
         let setup = try makeModel(ejectError: "The disk is in use")
         defer { setup.cleanUp() }

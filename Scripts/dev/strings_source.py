@@ -1691,6 +1691,8 @@ GROUPS = [
 ("settingsEjectNoDisk", "Seçmek için çıkarılabilir bir disk takın.", "Connect a removable disk to choose it.", "Conectați un disc amovibil pentru a-l alege."),
 ("settingsEjectNote", "Disk; ona yazan aktarımlar, gönderen torrentler, klasör eşitlemeleri, sağlama denetimleri ve Finder birimleri bitince bir kez çıkarılır. Başlangıç diski ve dahili diskler hiç çıkarılmaz.", "The disk is ejected once the transfers writing to it, seeding torrents, folder syncs, checksum checks and Finder volumes on it are done. The startup disk and internal disks are never ejected.", "Discul este scos o dată ce transferurile care scriu pe el, torrentele în partajare, sincronizările de dosare, verificările sumelor de control și volumele Finder de pe el s-au terminat. Discul de pornire și discurile interne nu sunt scoase niciodată."),
 ("settingsSleepWhileSeeding", "Torrentler gönderirken de uyut", "Sleep even while torrents seed", "Pune în repaus și în timpul partajării"),
+("settingsEjectStopsSeeding", "Gönderimi durdur, sonra diski çıkar", "Stop seeding, then eject", "Oprește partajarea, apoi scoate discul"),
+("unmountRefusedReason", "Descarcator bu diskteki aktarımları hâlâ duraklatıyor. Birkaç saniye sonra yeniden deneyin.", "Descarcator is still pausing the transfers on this disk. Try again in a few seconds.", "Descarcator încă întrerupe transferurile de pe acest disc. Încercați din nou peste câteva secunde."),
 ("toastDiskEjected", "“%@” çıkarıldı", "“%@” was ejected", "„%@” a fost scos"),
 ("notifyEjectFailedTitle", "Disk çıkarılamadı", "The disk could not be ejected", "Discul nu a putut fi scos"),
 ("notifyEjectFailedBody", "“%1$@” çıkarılamadı: %2$@", "“%1$@” could not be ejected: %2$@", "„%1$@” nu a putut fi scos: %2$@"),

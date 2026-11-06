@@ -149,14 +149,34 @@ extension AppModel {
         return true
     }
 
+    /// Madde 211: açılıştaki ilk bakış. Disk, Descarcator'ın gördüğü son takılmasından (`diskMountedAt`) ve çiftin son
+    /// çalışmasından (yoksa oluşturulmasından) sonra takıldıysa (Descarcator kapalıyken) çift bir kez çalışır. Takılma anı
+    /// bilinmiyorsa ya da çift bu takılmayı görmediyse yalnızca kaydedilir.
+    nonisolated static func mountedWhileClosed(appeared: Date?, pair: SyncPair) -> Bool {
+        guard let appeared, let seen = pair.diskMountedAt else { return false }
+        let tolerance: TimeInterval = 1
+        return appeared > seen.addingTimeInterval(tolerance) && appeared > (pair.lastRun ?? pair.createdAt).addingTimeInterval(tolerance)
+    }
+
+    /// Diskin takılma anı çiftte saklanır (yalnızca değişince; kaydetme her yenilemede olmaz).
+    private func recordDiskMount(_ pairID: UUID, _ appeared: Date?) {
+        guard let appeared, let index = syncPairs.firstIndex(where: { $0.id == pairID }) else { return }
+        if let seen = syncPairs[index].diskMountedAt, abs(seen.timeIntervalSince(appeared)) <= 1 { return }
+        syncPairs[index].diskMountedAt = appeared
+        saveSyncPairs()
+    }
+
     /// "Bu disk takılınca eşitle": diskin takılmadığı görülen çift, disk takıldığı görülünce bir kez sıraya girer.
     func scheduleDiskConnectedSyncRuns() async {
         for pair in syncPairs {
+            // Madde 211: açılıştan sonraki ilk bakış; seçenek kapalıyken de tüketilir (sonradan açmak yalnızca kaydeder).
+            let launchLook = syncDiskLaunchLooked.insert(pair.id).inserted
             guard pair.runWhenDiskConnected else {
                 syncDiskPresence[pair.id] = nil
                 continue
             }
             let present: Bool
+            var appeared: Date?
             switch syncDiskState(pair) {
             case .notRemovable:
                 syncDiskPresence[pair.id] = nil
@@ -164,12 +184,18 @@ extension AppModel {
             case .mounted(let volume):
                 present = true
                 if pair.recordedVolume?.uuid == nil { adoptSyncVolume(pair.id, volume) }
+                appeared = diskProbe.appearanceTime(ofVolumeAt: volume.mountPath)
             case .missing:
                 present = false
             }
             let before = syncDiskPresence.updateValue(present, forKey: pair.id)
-            guard before == false, present, pair.isReady, activeSyncRun(pair.id) == nil else { continue }
-            appLog.info(.transfer, "Folder sync: the pair's disk was connected; one run is queued", detail: "pair: \(pair.id.uuidString)")
+            let current = syncPair(pair.id) ?? pair
+            let closedMount = launchLook && present && Self.mountedWhileClosed(appeared: appeared, pair: current)
+            if present { recordDiskMount(pair.id, appeared) }
+            guard (before == false && present) || closedMount, current.isReady, activeSyncRun(pair.id) == nil else { continue }
+            appLog.info(.transfer, closedMount ? "Folder sync: the pair's disk was connected while Descarcator was closed; one run is queued"
+                                               : "Folder sync: the pair's disk was connected; one run is queued",
+                        detail: "pair: \(pair.id.uuidString)")
             await enqueueSyncRun(pair.id)
         }
     }
