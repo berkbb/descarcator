@@ -85,4 +85,36 @@ import Testing
         #expect(FolderPreview.local(root: space.url("k").path, exclusions: patterns, limit: 2).isCapped)
         #expect(!FolderPreview.isExcluded("node_modules", isDirectory: false, patterns: patterns), "\"/\" ile biten desen yalnızca klasöre uyar")
     }
+
+    /// Madde 502: "/" içeren desenler önizlemede de rclone'daki gibi uygulanır. Ölçüldü (rclone v1.75.2 `lsf -R` aynı
+    /// ağaçta, 2026-11-06): `alt/*.tmp` her derinlikteki `alt/` altındaki `.tmp`'ye uyar ama `alt/derin/c.tmp`'ye uymaz;
+    /// `/build/` yalnızca kökteki `build` klasörüne uyar. Kalanlar: `a.txt`, `alt/derin/c.tmp`, `src/build/x.o`.
+    @Test func aFolderPreviewAppliesSkippedFilesPatternsWithASlashLikeRclone() throws {
+        let space = try Workspace()
+        for path in ["a.txt", "alt/b.tmp", "alt/derin/c.tmp", "build/out.o", "src/build/x.o", "x/alt/d.tmp"] {
+            try space.write("k/" + path, Data(count: 1))
+        }
+        let preview = FolderPreview.local(root: space.url("k").path, exclusions: ["alt/*.tmp", "/build/"])
+        #expect(preview.files == 3 && preview.skippedFiles == 3, "\(preview.skippedNames)")
+        #expect(Set(preview.skippedNames) == ["alt/b.tmp", "build", "x/alt/d.tmp"])
+        #expect(FolderPreview.isExcluded("x.o", path: "a/b/c/x.o", isDirectory: false, patterns: ["a/**/x.o"]), "\"**\" crosses \"/\"")
+    }
+
+    /// Madde 502: önizleme aynı klasörde yalnızca büyük-küçük harfle ya da Unicode biçimiyle ayrılan aktarılacak adları
+    /// gösterir (büyük-küçük harf ayırmayan bir diskte tek dosyaya düşerler); dışarıda kalan ad sayılmaz.
+    @Test func aFolderPreviewNamesSameFolderNamesThatDifferOnlyInCase() async throws {
+        let listing: [String: [RemoteEntry]] = [
+            "srv/k": [RemoteEntry(path: "srv/k/Readme.txt", name: "Readme.txt", size: 1, modified: nil, isDirectory: false),
+                      RemoteEntry(path: "srv/k/README.txt", name: "README.txt", size: 2, modified: nil, isDirectory: false),
+                      RemoteEntry(path: "srv/k/readme.tmp", name: "readme.tmp", size: 3, modified: nil, isDirectory: false),
+                      RemoteEntry(path: "srv/k/README.TMP", name: "README.TMP", size: 4, modified: nil, isDirectory: false),
+                      RemoteEntry(path: "srv/k/alt", name: "alt", size: nil, modified: nil, isDirectory: true)],
+            "srv/k/alt": [RemoteEntry(path: "srv/k/alt/caf\u{E9}.txt", name: "caf\u{E9}.txt", size: 1, modified: nil, isDirectory: false),
+                          RemoteEntry(path: "srv/k/alt/cafe\u{301}.txt", name: "cafe\u{301}.txt", size: 1, modified: nil, isDirectory: false)],
+        ]
+        let preview = try await FolderPreview.remote(root: "srv/k", exclusions: ["readme.tmp"]) { listing[$0] ?? [] }
+        // README.TMP kalır (desenler büyük-küçük harfe duyarlıdır, rclone'da da); dışarıda kalan readme.tmp ile çakışmaz.
+        #expect(preview.files == 5 && preview.skippedFiles == 1)
+        #expect(preview.clashes == 2 && preview.clashNames == ["README.txt", "alt/cafe\u{301}.txt"], "\(preview.clashNames)")
+    }
 }

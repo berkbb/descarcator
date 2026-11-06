@@ -1798,4 +1798,5 @@
 "folderPreviewNothingSkipped" = "Fișiere omise nu lasă nimic deoparte.";
 "folderPreviewTooLarge" = "Fișiere prea mari pentru discul FAT32 (peste 4 GiB): %ld";
 "folderPreviewCapped" = "Limita de citire a fost atinsă; numerele reale pot fi mai mari.";
+"folderPreviewClashes" = "Nume care diferă de alt nume din același folder doar prin majuscule: %1$ld (%2$@). Pe un disc sau server care nu ține cont de majuscule ajung la un singur element.";
 "syncPortablePlainName" = "„%@” are un nume pe care Windows nu îl poate citi. Această pereche sincronizează numele ca echivalente sigure pentru Windows; nu rulează până când elementul nu este redenumit.";

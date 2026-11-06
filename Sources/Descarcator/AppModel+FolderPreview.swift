@@ -77,6 +77,10 @@ extension AppModel {
         }
         if preview.skippedLinks > 0 { lines.append(settings.t(.skippedSymlinks, preview.skippedLinks)) }
         if preview.tooLarge > 0 { lines.append(settings.t(.folderPreviewTooLarge, preview.tooLarge)) }
+        // Madde 502: aynı klasörde yalnızca büyük-küçük harfle ayrılan adlar (ilk adlarla).
+        if preview.clashes > 0 {
+            lines.append(settings.t(.folderPreviewClashes, preview.clashes, preview.clashNames.map(OpenSafety.visibleName).joined(separator: ", ")))
+        }
         if preview.isCapped { lines.append(settings.t(.folderPreviewCapped)) }
         return lines.joined(separator: "\n")
     }

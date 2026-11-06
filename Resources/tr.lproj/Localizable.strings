@@ -1798,4 +1798,5 @@
 "folderPreviewNothingSkipped" = "Atlanan Dosyalar hiçbir şeyi dışarıda bırakmaz.";
 "folderPreviewTooLarge" = "FAT32 diskine sığmayan dosya (4 GiB'tan büyük): %ld";
 "folderPreviewCapped" = "Okuma sınırına varıldı; gerçek sayılar daha büyük olabilir.";
+"folderPreviewClashes" = "Aynı klasördeki başka bir addan yalnızca büyük-küçük harfle ayrılan ad: %1$ld (%2$@). Büyük-küçük harf ayırmayan bir diskte ya da sunucuda bunlar tek bir öğeye düşer.";
 "syncPortablePlainName" = "“%@” Windows'un okuyamayacağı bir ad taşıyor. Bu çiftin adları Windows'a uygun benzerleriyle eşitlenir; eşitleme bu öğe yeniden adlandırılana kadar başlamaz.";

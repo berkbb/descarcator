@@ -1798,4 +1798,5 @@
 "folderPreviewNothingSkipped" = "Skipped Files leaves nothing out.";
 "folderPreviewTooLarge" = "Files too large for the FAT32 disk (over 4 GiB): %ld";
 "folderPreviewCapped" = "The reading limit was reached; the real numbers may be larger.";
+"folderPreviewClashes" = "Names that differ from another name in the same folder only in case: %1$ld (%2$@). On a disk or server that ignores case they land on one item.";
 "syncPortablePlainName" = "“%@” has a name Windows cannot read. This pair syncs names as Windows-safe look-alikes; it does not run until this item is renamed.";

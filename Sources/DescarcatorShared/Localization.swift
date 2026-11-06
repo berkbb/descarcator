@@ -519,5 +519,5 @@ public enum LKey: String, CaseIterable, Sendable {
     // Klasör önizlemesi ve FAT/exFAT benzer adları (madde 115, 390, 420)
     case browserPreviewDownload, browserPreviewUpload, folderPreviewUpload, folderPreviewTitle, folderPreviewFiles
     case folderPreviewSkipped, folderPreviewNothingSkipped, folderPreviewTooLarge, folderPreviewCapped
-    case syncPortablePlainName
+    case folderPreviewClashes, syncPortablePlainName
 }

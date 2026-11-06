@@ -8,8 +8,9 @@ import Foundation
 /// en çok `maxEntries` öğe (sunucuda en çok `maxFolders` klasör listelenir); sınıra varınca `isCapped`.
 ///
 /// Atlanan Dosyalar desenleri rclone'daki gibi her derinlikte bir ada uyar (`TransferExclusions.rules`); "/" ile biten
-/// desen yalnızca klasöre uyar, "/" içeren desenler önizlemede değerlendirilmez (rclone onları da uygular), `{a,b}`
-/// yaklaşık değerlendirilir (`fnmatch`).
+/// desen yalnızca klasöre uyar. "/" içeren desen (madde 502) rclone'daki gibi köke göre yolun sonundaki tam bileşenlere
+/// uyar, "/" ile başlayan desen yalnızca kökten; `*` "/"yi geçmez (`**` içeren desende geçer). `{a,b}` yaklaşık
+/// değerlendirilir (`fnmatch`).
 public struct FolderPreview: Equatable, Sendable {
     public var files = 0
     public var bytes: Int64 = 0
@@ -21,6 +22,11 @@ public struct FolderPreview: Equatable, Sendable {
     public var skippedLinks = 0
     /// Diske sığmayan dosyalar (FAT32, 4 GiB − 1 bayt).
     public var tooLarge = 0
+    /// Aynı klasördeki başka bir aktarılan addan yalnızca büyük-küçük harfle (ya da Unicode biçimiyle) ayrılan adlar
+    /// (madde 502): büyük-küçük harf ayırmayan bir diskte ya da sunucuda tek öğeye düşerler.
+    public var clashes = 0
+    /// İlk çakışan adlar (köke göre yollar, en çok `shownSkipped`).
+    public var clashNames: [String] = []
     public var isCapped = false
 
     public static let maxEntries = 50_000
@@ -29,16 +35,27 @@ public struct FolderPreview: Equatable, Sendable {
 
     public init() {}
 
-    /// Atlanan Dosyalar desenlerinden biri bu ada uyar.
-    public static func isExcluded(_ name: String, isDirectory: Bool, patterns: [String]) -> Bool {
+    /// Atlanan Dosyalar desenlerinden biri bu öğeye uyar.
+    /// - Parameter path: Öğenin aktarılan klasörün köküne göre yolu ("/" içeren desenler için; nil: ad).
+    public static func isExcluded(_ name: String, path: String? = nil, isDirectory: Bool, patterns: [String]) -> Bool {
         patterns.contains { pattern in
             guard TransferExclusions.isValid(pattern) else { return false }
             var trimmed = pattern
             if trimmed.hasSuffix("/**") { trimmed.removeLast(3) }
             let foldersOnly = trimmed.hasSuffix("/")
             if foldersOnly { trimmed.removeLast() }
-            guard !trimmed.isEmpty, !trimmed.contains("/"), !foldersOnly || isDirectory else { return false }
-            return fnmatch(trimmed, name, 0) == 0
+            guard !trimmed.isEmpty, !foldersOnly || isDirectory else { return false }
+            guard trimmed.contains("/") else { return fnmatch(trimmed, name, 0) == 0 }
+            let flags = trimmed.contains("**") ? 0 : FNM_PATHNAME
+            let relative = path ?? name
+            if trimmed.hasPrefix("/") { return fnmatch(String(trimmed.dropFirst()), relative, flags) == 0 }
+            // Yolun sonundaki tam bileşenler: "a/b/c" için "a/b/c", "b/c" ve "c" denenir.
+            var candidate = Substring(relative)
+            while true {
+                if fnmatch(trimmed, String(candidate), flags) == 0 { return true }
+                guard let slash = candidate.firstIndex(of: "/") else { return false }
+                candidate = candidate[candidate.index(after: slash)...]
+            }
         }
     }
 
@@ -46,6 +63,16 @@ public struct FolderPreview: Equatable, Sendable {
         skippedFiles += 1
         skippedBytes = skippedBytes.addingReportingOverflow(size).overflow ? .max : skippedBytes + size
         if skippedNames.count < Self.shownSkipped { skippedNames.append(path) }
+    }
+
+    /// Bir klasörün aktarılan adları: ilk addan sonra aynı katlanmış ada sahip her ad bir çakışmadır (Swift'in `String`
+    /// eşitliği NFC ile NFD'yi aynı sayar).
+    private mutating func noteClashes(_ items: [(name: String, path: String)]) {
+        var seen = Set<String>()
+        for item in items where !seen.insert(UniqueName.caseFolded(item.name)).inserted {
+            clashes += 1
+            if clashNames.count < Self.shownSkipped { clashNames.append(item.path) }
+        }
     }
 
     private mutating func add(_ size: Int64, limit: Int64?) {
@@ -62,9 +89,11 @@ public struct FolderPreview: Equatable, Sendable {
         var seen = 0
         var folders = [""]
         while let relative = folders.popLast() {
+            var kept: [(name: String, path: String)] = []
             for name in DirectoryEntries.names(atPath: relative.isEmpty ? root : root + "/" + relative) ?? [] {
                 seen += 1
                 guard seen <= limit else {
+                    preview.noteClashes(kept)
                     preview.isCapped = true
                     return preview
                 }
@@ -72,10 +101,11 @@ public struct FolderPreview: Equatable, Sendable {
                 var info = stat()
                 guard lstat(root + "/" + path, &info) == 0 else { continue }
                 let kind = info.st_mode & S_IFMT
-                if isExcluded(name, isDirectory: kind == S_IFDIR, patterns: exclusions) {
+                if isExcluded(name, path: path, isDirectory: kind == S_IFDIR, patterns: exclusions) {
                     preview.skip(path, bytes: kind == S_IFREG ? Int64(info.st_size) : 0)
                     continue
                 }
+                kept.append((name, path))
                 switch kind {
                 case S_IFDIR: folders.append(path)
                 case S_IFREG: preview.add(Int64(info.st_size), limit: fileSizeLimit)
@@ -83,6 +113,7 @@ public struct FolderPreview: Equatable, Sendable {
                 default: break
                 }
             }
+            preview.noteClashes(kept)
         }
         return preview
     }
@@ -103,24 +134,28 @@ public struct FolderPreview: Equatable, Sendable {
             }
             listed += 1
             try Task.checkCancellation()
+            var kept: [(name: String, path: String)] = []
             for entry in try await list(folder) {
                 seen += 1
                 guard seen <= limit else {
+                    preview.noteClashes(kept)
                     preview.isCapped = true
                     return preview
                 }
                 let full = RemotePath.normalized(entry.path)
                 let path = prefix.isEmpty ? full : String(full.dropFirst(min(full.count, prefix.count + 1)))
-                if isExcluded(entry.name, isDirectory: entry.isDirectory, patterns: exclusions) {
+                if isExcluded(entry.name, path: path, isDirectory: entry.isDirectory, patterns: exclusions) {
                     preview.skip(path, bytes: entry.isDirectory ? 0 : max(entry.size ?? 0, 0))
                     continue
                 }
+                kept.append((entry.name, path))
                 if entry.isDirectory {
                     folders.append(entry.path)
                 } else {
                     preview.add(max(entry.size ?? 0, 0), limit: fileSizeLimit)
                 }
             }
+            preview.noteClashes(kept)
         }
         return preview
     }
