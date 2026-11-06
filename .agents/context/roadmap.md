@@ -165,6 +165,8 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
     - **Depends on:** none open
 502. ⬜ **[Low] Portable names and preview leftovers:** since items 115, 390 and 420 (2026-11-06, rclone `:local,encoding=…` on FAT and exFAT): the preview does not show same-name clashes and skips Skipped Files patterns containing "/"; a download merging into an existing folder keeps plain names; item 370's leftover-file exclusions use on-disk names, so they miss decoded names when encoding is on; Undo and the backup browser show encoded names; two-way bisync with encoding was not re-tested live (bisync's lock file name exceeded 255 bytes with long scratch paths).
     - **Depends on:** none open
+503. ⬜ **[Low] The proxy app test fails under full-run load:** `ProxyAppTests.enginesFollowThePlainProxyAndRestartOnlyWhenIdle` failed in both full runs of 2026-11-06 after the low-priority rounds (one of its two `data.bin` aria2 downloads ended `failed 0/-1` with no error text) and passes alone; find which of the two downloads fails and why (the test HTTP server under parallel load, or a change from items 78, 112, 129 or 482 in how links are added).
+    - **Depends on:** none open
 
 ### Torrent Features (Transmission parity)
 
