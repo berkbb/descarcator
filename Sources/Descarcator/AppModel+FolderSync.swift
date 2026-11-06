@@ -152,7 +152,7 @@ extension AppModel {
                 let check = await self.protectedContents(of: RcloneSpec(srcFs: draft.localPath, srcRemote: nil, dstFs: run.remoteFs,
                                                                          dstRemote: nil, isDirectory: true, sync: run), direction: .upload)
                 result = .done(try await client.previewSync(run, exclusions: self.settings.activeTransferExclusions,
-                                                            protectedRules: check?.excludeRules ?? []))
+                                                            protectedRules: check?.excludeRules(standardNames: run.portableNames == true) ?? []))
                 self.touchSession(draft.remote)
             } catch is CancellationError {
                 return

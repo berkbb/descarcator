@@ -2043,8 +2043,9 @@ final class AppModel {
                         continue
                     }
                 }
+                // Madde 502: benzer adlı çiftte kurallar rclone'un adlarıyla yazılır.
                 let job = try await spec.start(with: client, exclusions: settings.activeTransferExclusions,
-                                               protectedRules: check?.excludeRules ?? [])
+                                               protectedRules: check?.excludeRules(standardNames: spec.sync?.portableNames == true) ?? [])
                 guard records[record.id] != nil else {
                     // Başlarken listeden kaldırıldı.
                     try? await client.stopJob(job)

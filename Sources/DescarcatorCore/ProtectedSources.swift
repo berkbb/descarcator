@@ -209,6 +209,15 @@ public struct SourceCheck: Equatable, Sendable {
         Self.anchoredRules(folders: protectedItems + datalessFolders, files: personalLinks + datalessFiles)
     }
 
+    /// Madde 502: benzer adlı (`PortableEncoding`) bir çiftte rclone süzgeçleri diskteki adla değil rclone'un adıyla eşleşir
+    /// (ölçüldü, rclone v1.75.2, exFAT görüntüsü ve `alias` bağlantısı: `/gizli：k` kuralı klasörü dışlamaz, `/gizli:k`
+    /// dışlar). `standardNames` açıkken yollar önce `PortableEncoding.standardPath` ile çevrilir, sonra kaçışlanır.
+    public func excludeRules(standardNames: Bool) -> [String] {
+        guard standardNames else { return excludeRules }
+        let standard = { (paths: [String]) in paths.map(PortableEncoding.standardPath) }
+        return Self.anchoredRules(folders: standard(protectedItems + datalessFolders), files: standard(personalLinks + datalessFiles))
+    }
+
     static func anchoredRules(folders: [String], files: [String]) -> [String] {
         var rules: [String] = []
         for (path, isFolder) in folders.map({ ($0, true) }) + files.map({ ($0, false) }) {

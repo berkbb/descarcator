@@ -21,7 +21,9 @@ final class TestDiskImage: @unchecked Sendable {
         name = "DescTest-\(UUID().uuidString.prefix(8))"
         image = folder.appendingPathComponent("\(name).dmg")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        _ = try Self.run(["create", "-size", "\(megabytes)m", "-fs", fileSystem, "-volname", name, "-layout", "NONE", image.path])
+        // FAT ve exFAT birim adları en çok 11 ve 15 karakterdir (`AppTestDiskImage` gibi); bağlama noktası plist'ten okunur.
+        let volume = fileSystem.hasSuffix("APFS") ? name : "DF" + name.suffix(8)
+        _ = try Self.run(["create", "-size", "\(megabytes)m", "-fs", fileSystem, "-volname", volume, "-layout", "NONE", image.path])
         try attach()
     }
 

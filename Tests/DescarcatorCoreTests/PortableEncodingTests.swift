@@ -113,6 +113,50 @@ import Testing
         #expect(SyncBackupBrowser.search("a:b", in: backups, portableNames: true).hits.map(\.relativePath) == ["alt/a：b.txt"])
     }
 
+    /// Madde 502: benzer adlı çiftte madde 90'ın korunan yerleri ve madde 449'un iCloud'da bekleyen öğeleri rclone'un
+    /// adlarıyla dışlanır. Testin kendi exFAT görüntüsü, bir `alias` bağlantısı ve gerçek rclone: diskteki adla yazılan
+    /// kurallar (eski davranış) hiçbirini dışlamaz, rclone'un adıyla yazılanlar ikisini de dışlar. Görüntü sonunda çıkarılır.
+    @Test func protectedAndICloudRulesUseRcloneNamesOnALookAlikePair() throws {
+        let check = SourceCheck(protectedItems: ["gizli：k"], datalessFiles: ["alt/bulut＊.txt"])
+        #expect(check.excludeRules(standardNames: false) == check.excludeRules)
+        #expect(check.excludeRules(standardNames: true) == ["/gizli:k", "/gizli:k/**", #"/alt/bulut\*.txt"#])
+
+        let space = try Workspace()
+        let disk = try TestDiskImage(in: space.url("images"), megabytes: 32, fileSystem: "ExFAT")
+        defer { disk.cleanUp() }
+        let root = try #require(disk.mountPoint).appendingPathComponent("Esit", isDirectory: true)
+        let pair = SyncPair(localPath: root.path, remote: "z502srv", remotePath: "", mode: .upload)
+        var run = SyncRun.make(pair, backups: space.url("S"), links: space.url("L"), workdir: space.url("W"))
+        run.portableNames = true
+        func z502Rules(standard: Bool) -> [String] {
+            let call = run.call(dryRun: false, exclusions: [], protectedRules: check.excludeRules(standardNames: standard))
+            return call.parameters["_filter"]?["ExcludeRule"]?.array?.compactMap(\.string) ?? []
+        }
+        #expect(z502Rules(standard: true).contains("/gizli:k/**"))
+        guard let rclone = vendoredEngine(.rclone) else { return }
+
+        for (path, text) in [("a：b.txt", "1"), ("gizli：k/s.txt", "2"), ("alt/bulut＊.txt", "3"), ("alt/ok.txt", "4")] {
+            let url = root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: url)
+        }
+        let config = space.url("z502.conf")
+        try "[z502srv]\ntype = alias\nremote = \(space.url("sunucu").path)\n".write(to: config, atomically: true, encoding: .utf8)
+        /// Aynı kurallarla `copy` (rc'nin `_filter` `ExcludeRule`'u ile `--exclude` aynı süzgeçtir); sunucuya varan dosyalar.
+        func z502Copy(_ rules: [String], into folder: String) throws -> Set<String> {
+            let source = try #require(run.call(dryRun: false, exclusions: []).parameters["srcFs"]?.string)
+            _ = try runTool(rclone, ["--config", config.path, "copy", source, "z502srv:" + folder] + rules.flatMap { ["--exclude", $0] })
+            let listed = try runTool(rclone, ["--config", config.path, "lsf", "-R", "--files-only", "z502srv:" + folder])
+            // macOS'un exFAT'e eklediği `._*` dosyaları sayılmaz.
+            return Set(listed.split(separator: "\n").map(String.init).filter { !$0.split(separator: "/").contains { $0.hasPrefix("._") } })
+        }
+        #expect(try z502Copy(z502Rules(standard: false), into: "eski") == ["a:b.txt", "gizli:k/s.txt", "alt/bulut*.txt", "alt/ok.txt"],
+                "diskteki adla yazılan kural dışlamaz")
+        #expect(try z502Copy(z502Rules(standard: true), into: "yeni") == ["a:b.txt", "alt/ok.txt"])
+        #expect(disk.detach())
+        #expect(!TestDiskImage.attachedTestImages().contains { $0.hasSuffix("/" + disk.image.lastPathComponent) })
+    }
+
     /// Bir aracı çalıştırır, standart çıktısını döndürür (sıfırdan başka çıkış hatadır).
     private func runTool(_ executable: URL, _ arguments: [String]) throws -> String {
         let process = Process()
