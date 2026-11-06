@@ -5,3 +5,7 @@
 "Pause ${applicationName}" = "${applicationName} uygulamasını duraklat";
 "Resume all downloads in ${applicationName}" = "${applicationName} indirmelerini sürdür";
 "Resume ${applicationName}" = "${applicationName} uygulamasını sürdür";
+"Sync ${pair} with ${applicationName}" = "${applicationName} ile ${pair} çiftini eşitle";
+"Mount ${connection} with ${applicationName}" = "${applicationName} ile ${connection} bağlantısını Finder'da bağla";
+"Unmount ${connection} in ${applicationName}" = "${applicationName} içinde ${connection} bağlamasını kaldır";
+"Turn alternative speed ${mode} in ${applicationName}" = "${applicationName} alternatif hızını ${mode} yap";

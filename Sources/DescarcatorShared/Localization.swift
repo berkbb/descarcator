@@ -376,9 +376,16 @@ public enum LKey: String, CaseIterable, Sendable {
     case intentDuplicate, intentPaused, intentResumed, intentErrorEmptyLink, intentErrorUnsupportedLink
     case intentErrorFolder, intentErrorNotRunning, intentErrorAddFailed, serviceNoTorrentFiles, intentUploadTitle
     case intentUploadDescription, intentFilesParameter, intentConnectionParameter, intentUploadAsking
-    case intentUploadChoose, intentUploadNothing, intentErrorNoFiles, intentErrorUploadFolder, serviceNoUploadItems
-    case uploadTargetTitle, uploadTargetNote, uploadTargetConnection, uploadTargetNoConnections, uploadTargetUpload
-    case uploadTargetShowFolders
+    case intentUploadChoose, intentUploadNothing, intentErrorNoFiles, intentErrorUploadFolder
+    case intentPauseTransferTitle, intentPauseTransferDescription, intentResumeTransferTitle
+    case intentResumeTransferDescription, intentTransferParameter, intentSyncNowDescription, intentSyncPairParameter
+    case intentMountDescription, intentUnmountDescription, intentAltSpeedTitle, intentAltSpeedDescription
+    case intentAltSpeedParameter, intentAltSpeedOn, intentAltSpeedOff, intentTransferPaused, intentTransferResumed
+    case intentTransferCannotPause, intentTransferCannotResume, intentErrorTransferGone, intentSyncQueued
+    case intentSyncCompare, intentMounted, intentAlreadyMounted, intentErrorMountFailed, intentUnmounted
+    case intentUnmountAsking, intentErrorNotMounted, intentErrorConnectionGone, intentAltSpeedOnDone
+    case intentAltSpeedOffDone, serviceNoUploadItems, uploadTargetTitle, uploadTargetNote, uploadTargetConnection
+    case uploadTargetNoConnections, uploadTargetUpload, uploadTargetShowFolders
     // Başka uygulamalardan gelen bağlantılar ve tarayıcı eklentisi (madde 8)
     case serviceNoLinks, addLinksReceived, addLinksLeftOut, toastBrowserLinksRefused, toastOpenedLinksRefused
     case settingsBrowserExtension, settingsBrowserExtensionTitle, settingsBrowserExtensionNote

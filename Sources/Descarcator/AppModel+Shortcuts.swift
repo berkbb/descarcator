@@ -95,6 +95,102 @@ enum ShortcutActions {
         }
     }
 
+    // MARK: Tek bir aktarım, eşitleme çifti ya da bağlantı (madde 98)
+
+    /// Kestirmeler'in seçicisindeki aktarımlar; `ids` verilirse yalnızca onlar. Uygulama kestirme için yeni açıldıysa açılış
+    /// beklenir (bağlantılar rclone başlayınca, aktarımlar ilk yenilemede listelenir).
+    static func transferEntities(_ ids: [String]?, model: AppModel) async -> [TransferEntity] {
+        _ = await model.waitForLaunch(timeout: launchTimeout)
+        return model.transfers.filter { ids?.contains($0.id.description) ?? true }.map { TransferEntity($0, settings: model.settings) }
+    }
+
+    static func syncPairEntities(_ ids: [UUID]?, model: AppModel) async -> [SyncPairEntity] {
+        _ = await model.waitForLaunch(timeout: launchTimeout)
+        return model.syncPairs.filter { ids?.contains($0.id) ?? true }.map { SyncPairEntity($0, model: model) }
+    }
+
+    static func connectionEntities(_ ids: [String]?, model: AppModel) async -> [ConnectionEntity] {
+        _ = await model.waitForLaunch(timeout: launchTimeout)
+        return model.remotes.filter { ids?.contains($0.name) ?? true }.map(ConnectionEntity.init)
+    }
+
+    static func transferEntities(_ ids: [String]?) async throws -> [TransferEntity] { try await transferEntities(ids, model: model()) }
+    static func syncPairEntities(_ ids: [UUID]?) async throws -> [SyncPairEntity] { try await syncPairEntities(ids, model: model()) }
+    static func connectionEntities(_ ids: [String]?) async throws -> [ConnectionEntity] { try await connectionEntities(ids, model: model()) }
+
+    /// Aktarımı Duraklat: listedeki Duraklat'ın yolu (`pauseTransfers`).
+    static func pauseTransfer(_ id: String, model: AppModel) async throws -> String {
+        try await waitForEngines(model)
+        let transfer = try listedTransfer(id, model: model)
+        let name = ShortcutInput.entityName(transfer.name)
+        guard AppModel.canPause(transfer) else { return model.settings.t(.intentTransferCannotPause, name) }
+        await model.pauseTransfers([transfer.id])
+        return model.settings.t(.intentTransferPaused, name)
+    }
+
+    /// Aktarımı Sürdür: listedeki Sürdür'ün yolu (`resumeTransfers`: disk, klasör izni ve pil beklemesi denetimleri).
+    static func resumeTransfer(_ id: String, model: AppModel) async throws -> String {
+        try await waitForEngines(model)
+        let transfer = try listedTransfer(id, model: model)
+        let name = ShortcutInput.entityName(transfer.name)
+        guard AppModel.canResume(transfer) else { return model.settings.t(.intentTransferCannotResume, name) }
+        await model.resumeTransfers([transfer.id])
+        return model.settings.t(.intentTransferResumed, name)
+    }
+
+    private static func listedTransfer(_ id: String, model: AppModel) throws -> Transfer {
+        guard let transferID = TransferID(string: id), let transfer = model.transfer(transferID) else {
+            throw Failure(message: model.settings.t(.intentErrorTransferGone))
+        }
+        return transfer
+    }
+
+    /// Şimdi Eşitle: `syncNow`'un yolu. Karşılaştırılmamış çiftte ana pencere öne gelir ve karşılaştırma gösterilir.
+    static func syncNow(_ id: UUID, model: AppModel) async throws -> String {
+        try await waitForEngines(model)
+        let settings = model.settings
+        guard let pair = model.syncPair(id) else { throw Failure(message: settings.t(.toastNoticeSyncPairGone)) }
+        guard model.engineStates[.rclone]?.isRunning == true else { throw Failure(message: settings.t(.intentErrorNotRunning)) }
+        let name = SyncPairEntity.name(of: pair)
+        if model.activeSyncRun(id) != nil { return settings.t(.syncErrorRunning) }
+        model.syncNow(id)
+        return settings.t(pair.isReady ? .intentSyncQueued : .intentSyncCompare, name)
+    }
+
+    /// Finder'da Bağla: `mountNow`'un yolu. Bağlanamazsa uyarı ana pencerede gösterilir.
+    static func mount(_ name: String, model: AppModel) async throws -> String {
+        try await waitForEngines(model)
+        let settings = model.settings
+        guard model.remotes.contains(where: { $0.name == name }) else { throw Failure(message: settings.t(.intentErrorConnectionGone)) }
+        let shown = ShortcutInput.entityName(name)
+        guard model.engineStates[.rclone]?.isRunning == true else { throw Failure(message: settings.t(.intentErrorNotRunning)) }
+        if let volume = model.volume(name), !volume.isFailed { return settings.t(.intentAlreadyMounted, shown) }
+        if await model.mountNow(name) { return settings.t(.intentMounted, shown) }
+        model.presentMainWindow()
+        throw Failure(message: settings.t(.intentErrorMountFailed, shown))
+    }
+
+    /// Bağlamayı Kaldır: birim satırındaki Bağlamayı Kaldır'ın yolu (`requestUnmount` / `unmountOrAsk`). Yüklenmeyi bekleyen
+    /// dosya varsa ya da birim kullanımdaysa ana pencere öne gelir ve uygulama sorar.
+    static func unmount(_ name: String, model: AppModel) async throws -> String {
+        try await waitForEngines(model)
+        let settings = model.settings
+        let shown = ShortcutInput.entityName(name)
+        guard let volume = model.volume(name) else { throw Failure(message: settings.t(.intentErrorNotMounted, shown)) }
+        if volume.state == .mounted { await model.unmountOrAsk(name) } else { model.requestUnmount(name) }
+        if model.volume(name) == nil { return settings.t(.intentUnmounted, shown) }
+        model.presentMainWindow()
+        return settings.t(.intentUnmountAsking, shown)
+    }
+
+    /// Alternatif Hızı Ayarla: menü çubuğundaki anahtarın yolu (`setAlternativeSpeed`). Motor gerekmez: başlamayan motorlar
+    /// geçerli sınırları açılışta okur.
+    static func setAlternativeSpeed(_ isOn: Bool, model: AppModel) async throws -> String {
+        _ = await model.waitForLaunch(timeout: launchTimeout)
+        model.setAlternativeSpeed(isOn)
+        return model.settings.t(isOn ? .intentAltSpeedOnDone : .intentAltSpeedOffDone)
+    }
+
     /// Uygulama kestirme için yeni açıldıysa motorlar başlayana kadar beklenir; hiçbiri çalışmıyorsa söylenir.
     static func waitForEngines(_ model: AppModel) async throws {
         guard await model.waitForLaunch(timeout: launchTimeout), !model.isTerminating,

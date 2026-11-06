@@ -90,6 +90,7 @@ struct MenuBarContent: View {
             .accessibilityIdentifier("descarcator.menuBar.altSpeed")
             Button(settings.t(.menuAddLinks), systemImage: "link.badge.plus") { model.beginAddLinks() }
                 .buttonStyle(.borderless)
+            syncNowMenu
             volumeSection
             recentSection
             Divider()
@@ -101,6 +102,27 @@ struct MenuBarContent: View {
         }
         .padding(14)
         .frame(width: 320)
+    }
+
+    /// Şimdi Eşitle (madde 98): her çift için Eşitleme listesindeki düğmenin yolu (`syncNow`: süren çalışma, karşılaştırılmamış
+    /// çift ve disk denetimleri). Süren çifti yeniden başlatmaz; rclone çalışmıyorsa kapalıdır.
+    @ViewBuilder
+    private var syncNowMenu: some View {
+        if !model.syncPairs.isEmpty {
+            Menu {
+                ForEach(model.syncPairs) { pair in
+                    Button(OpenSafety.visibleName(model.syncRunName(pair))) { model.syncNow(pair.id) }
+                        .disabled(model.activeSyncRun(pair.id) != nil)
+                }
+            } label: {
+                Label(settings.t(.syncNow), systemImage: "arrow.triangle.2.circlepath")
+                    .lineLimit(1)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .disabled(model.engineStates[.rclone]?.isRunning != true)
+            .accessibilityIdentifier("descarcator.menuBar.syncNow")
+        }
     }
 
     /// Finder'da bağlı birimler (Finder'da göster, kaldır) ve bağlanabilecek bağlantılar (madde 44).

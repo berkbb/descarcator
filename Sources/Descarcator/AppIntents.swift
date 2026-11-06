@@ -98,10 +98,116 @@ struct UploadFilesIntent: AppIntent {
     }
 }
 
+// Tek bir aktarım, eşitleme çifti ya da bağlantı için eylemler (madde 98). Her biri arka planda, çalışan uygulamayla
+// yapılır ve arayüzün çağırdığı model işlevine gider (`ShortcutActions`); kullanıcının yanıtı gerektiğinde (karşılaştırılmamış
+// çift, yüklenmeyi bekleyen dosyalar, kullanımdaki birim, bağlanamayan bağlantı) ana pencere öne gelir ve uygulama sorar.
+
+/// Aktarımı Duraklat: listedeki Duraklat düğmesinin yolu.
+struct PauseTransferIntent: AppIntent {
+    static let title: LocalizedStringResource = "intentPauseTransferTitle"
+    static let description = IntentDescription("intentPauseTransferDescription")
+    static let supportedModes: IntentModes = .background
+
+    @Parameter(title: "intentTransferParameter")
+    var transfer: TransferEntity
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        .result(dialog: try await ShortcutIntentError.dialog { try await ShortcutActions.pauseTransfer(transfer.id, model: ShortcutActions.model()) })
+    }
+}
+
+/// Aktarımı Sürdür: listedeki Sürdür düğmesinin yolu (disk, klasör izni ve pil beklemesi denetimleriyle).
+struct ResumeTransferIntent: AppIntent {
+    static let title: LocalizedStringResource = "intentResumeTransferTitle"
+    static let description = IntentDescription("intentResumeTransferDescription")
+    static let supportedModes: IntentModes = .background
+
+    @Parameter(title: "intentTransferParameter")
+    var transfer: TransferEntity
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        .result(dialog: try await ShortcutIntentError.dialog { try await ShortcutActions.resumeTransfer(transfer.id, model: ShortcutActions.model()) })
+    }
+}
+
+/// Şimdi Eşitle: Eşitleme listesindeki ve menü çubuğundaki Şimdi Eşitle'nin yolu.
+struct SyncNowIntent: AppIntent {
+    static let title: LocalizedStringResource = "syncNow"
+    static let description = IntentDescription("intentSyncNowDescription")
+    static let supportedModes: IntentModes = .background
+
+    @Parameter(title: "intentSyncPairParameter")
+    var pair: SyncPairEntity
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        .result(dialog: try await ShortcutIntentError.dialog { try await ShortcutActions.syncNow(pair.id, model: ShortcutActions.model()) })
+    }
+}
+
+/// Finder'da Bağla: kenar çubuğundaki ve menü çubuğundaki Finder'da Bağla'nın yolu.
+struct MountConnectionIntent: AppIntent {
+    static let title: LocalizedStringResource = "volumeMount"
+    static let description = IntentDescription("intentMountDescription")
+    static let supportedModes: IntentModes = .background
+
+    @Parameter(title: "intentConnectionParameter")
+    var connection: ConnectionEntity
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        .result(dialog: try await ShortcutIntentError.dialog { try await ShortcutActions.mount(connection.id, model: ShortcutActions.model()) })
+    }
+}
+
+/// Bağlamayı Kaldır: birim satırındaki Bağlamayı Kaldır'ın yolu (bekleyen yüklemeler ve kullanımdaki birim sorulur).
+struct UnmountConnectionIntent: AppIntent {
+    static let title: LocalizedStringResource = "volumeUnmount"
+    static let description = IntentDescription("intentUnmountDescription")
+    static let supportedModes: IntentModes = .background
+
+    @Parameter(title: "intentConnectionParameter")
+    var connection: ConnectionEntity
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        .result(dialog: try await ShortcutIntentError.dialog { try await ShortcutActions.unmount(connection.id, model: ShortcutActions.model()) })
+    }
+}
+
+/// Alternatif Hızı Ayarla: menü çubuğundaki ve araç çubuğundaki alternatif hız anahtarının yolu.
+struct SetAlternativeSpeedIntent: AppIntent {
+    static let title: LocalizedStringResource = "intentAltSpeedTitle"
+    static let description = IntentDescription("intentAltSpeedDescription")
+    static let supportedModes: IntentModes = .background
+
+    @Parameter(title: "intentAltSpeedParameter", default: .on)
+    var mode: AlternativeSpeedMode
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        .result(dialog: try await ShortcutIntentError.dialog {
+            try await ShortcutActions.setAlternativeSpeed(mode == .on, model: ShortcutActions.model())
+        })
+    }
+}
+
 /// Kestirmenin gösterdiği hata: uygulamanın dilindeki ileti, bağlantıyı içermez.
 struct ShortcutIntentError: Error, CustomLocalizedStringResourceConvertible {
     let message: String
     var localizedStringResource: LocalizedStringResource { LocalizedStringResource("\(message)") }
+
+    /// Eylemin yanıtı; `ShortcutActions.Failure` kestirmenin hatası olur.
+    @MainActor
+    static func dialog(_ body: () async throws -> String) async throws -> IntentDialog {
+        do {
+            return IntentDialog(LocalizedStringResource("\(try await body())"))
+        } catch let failure as ShortcutActions.Failure {
+            throw ShortcutIntentError(message: failure.message)
+        }
+    }
 }
 
 /// Siri ve Spotlight'ın kendiliğinden sunduğu kestirmeler. Cümleler İngilizce yazılır ve `AppShortcuts.strings`'in
@@ -126,5 +232,40 @@ struct DescarcatorShortcuts: AppShortcutsProvider {
             shortTitle: "intentResumeAllTitle",
             systemImageName: "play.circle"
         )
+        // Madde 98: parametreli cümleler. Çiftlerin ve bağlantıların adları `updateAppShortcutParameters()` ile bildirilir
+        // (`AppModel.refreshShortcutParameters`); aktarımların adları sık değiştiği için cümlelerde yoktur, eylemleri
+        // Kestirmeler'de seçilir.
+        AppShortcut(
+            intent: SyncNowIntent(),
+            phrases: ["Sync \(\.$pair) with \(.applicationName)"],
+            shortTitle: "syncNow",
+            systemImageName: "arrow.triangle.2.circlepath"
+        )
+        AppShortcut(
+            intent: MountConnectionIntent(),
+            phrases: ["Mount \(\.$connection) with \(.applicationName)"],
+            shortTitle: "volumeMount",
+            systemImageName: "externaldrive.badge.plus"
+        )
+        AppShortcut(
+            intent: UnmountConnectionIntent(),
+            phrases: ["Unmount \(\.$connection) in \(.applicationName)"],
+            shortTitle: "volumeUnmount",
+            systemImageName: "eject"
+        )
+        AppShortcut(
+            intent: SetAlternativeSpeedIntent(),
+            phrases: ["Turn alternative speed \(\.$mode) in \(.applicationName)"],
+            shortTitle: "intentAltSpeedTitle",
+            systemImageName: "tortoise"
+        )
+    }
+}
+
+extension AppModel {
+    /// Siri cümlelerindeki çift ve bağlantı adlarını yeniler (madde 98; yalnızca gerçek uygulama paketinde).
+    func refreshShortcutParameters() {
+        guard Bundle.main.bundleIdentifier == AppInfo.bundleIdentifier else { return }
+        DescarcatorShortcuts.updateAppShortcutParameters()
     }
 }

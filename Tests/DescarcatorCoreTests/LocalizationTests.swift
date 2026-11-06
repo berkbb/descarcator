@@ -136,17 +136,22 @@ private func literals(_ pattern: String, in source: String) -> [String] {
 }
 
 /// Siri cümleleri her dilde aynı anahtarlarla (koddaki İngilizce cümleler) çevrilir ve uygulamanın adını bir kez içerir;
+/// parametreli cümleler (madde 98: `${pair}`, `${connection}`, `${mode}`) her dilde aynı parametreleri birer kez adlandırır;
 /// Hizmetler menüsünün üç adı (Finder hizmeti, seçilen metnin bağlantıları, madde 8, ve yükleme, madde 97) her dilde çevrilir.
 @Test func shortcutPhrasesAndServiceTitleAreTranslated1to1() throws {
     let phrases = literals(#""([^"]*\\\(\.applicationName\)[^"]*)""#, in: try appIntentsSource())
-        .map { $0.replacingOccurrences(of: "\\(.applicationName)", with: "${applicationName}") }
-    #expect(phrases.count == 6)
+        .map { $0.replacingOccurrences(of: "\\(.applicationName)", with: "${applicationName}")
+            .replacingOccurrences(of: #"\\\(\\\.\$([A-Za-z]+)\)"#, with: "\\${$1}", options: .regularExpression) }
+    #expect(phrases.count == 10)
+    func parameters(_ text: String) -> [String] { literals(#"(\$\{[A-Za-z]+\})"#, in: text).sorted() }
+    #expect(phrases.filter { parameters($0).count == 2 }.count == 4, "four parameterized phrases")
     let english = try table("en", "AppShortcuts")
     #expect(Set(english.keys) == Set(phrases))
     for code in AppLanguage.supportedCodes {
         let shortcuts = try table(code, "AppShortcuts")
         #expect(Set(shortcuts.keys) == Set(phrases), "\(code)")
         #expect(shortcuts.values.allSatisfy { $0.components(separatedBy: "${applicationName}").count == 2 }, "\(code)")
+        #expect(shortcuts.allSatisfy { parameters($0.key) == parameters($0.value) }, "\(code): parametreler 1:1")
         let services = try table(code, "ServicesMenu")
         #expect(Set(services.keys) == ["Download with Descarcator", "Download Links with Descarcator", "Upload with Descarcator"], "\(code)")
         #expect(Set(services.values).count == services.count, "\(code): iki hizmet aynı adla görünmez")
@@ -158,16 +163,21 @@ private func literals(_ pattern: String, in source: String) -> [String] {
 }
 
 /// Kestirmeler'in başlıkları, açıklamaları ve parametre adları dil tablosunun anahtarlarıdır (Kestirmeler onları
-/// `Localizable.strings`'te arar; LKey dışı bir anahtar ekranda anahtar olarak görünürdü).
+/// `Localizable.strings`'te arar; LKey dışı bir anahtar ekranda anahtar olarak görünürdü). Madde 98'in varlık türlerinin ve
+/// alternatif hız seçeneklerinin adları (`AppEntities.swift`) da öyledir.
 @Test func appIntentStringsAreLocalizationKeys() throws {
     let source = try appIntentsSource()
+    let entities = try String(contentsOf: packageRoot.appendingPathComponent("Sources/Descarcator/AppEntities.swift"), encoding: .utf8)
     let keys = literals(#"LocalizedStringResource = "([^"]+)""#, in: source)
         + literals(#"IntentDescription\("([^"]+)"\)"#, in: source)
         + literals(#"@Parameter\(title: "([^"]+)""#, in: source)
         + literals(#"shortTitle: "([^"]+)""#, in: source)
-    #expect(keys.count == 4 + 4 + 5 + 3)
+    #expect(keys.count == 10 + 10 + 11 + 7)
+    let entityKeys = literals(#"TypeDisplayRepresentation\(name: "([^"]+)"\)"#, in: entities)
+        + literals(#"\.(?:on|off): "([^"]+)""#, in: entities)
+    #expect(entityKeys.count == 4 + 2)
     let known = Set(LKey.allCases.map(\.rawValue))
-    for key in keys { #expect(known.contains(key), "\(key) LKey değil") }
+    for key in keys + entityKeys { #expect(known.contains(key), "\(key) LKey değil") }
 }
 
 /// Info.plist'teki Finder hizmeti: yalnızca BitTorrent belgeleri, iletisi `downloadTorrentFiles`, adı ServicesMenu'de.

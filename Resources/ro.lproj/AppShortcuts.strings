@@ -5,3 +5,7 @@
 "Pause ${applicationName}" = "Întrerupe ${applicationName}";
 "Resume all downloads in ${applicationName}" = "Reia toate descărcările din ${applicationName}";
 "Resume ${applicationName}" = "Reia ${applicationName}";
+"Sync ${pair} with ${applicationName}" = "Sincronizează ${pair} cu ${applicationName}";
+"Mount ${connection} with ${applicationName}" = "Montează ${connection} cu ${applicationName}";
+"Unmount ${connection} in ${applicationName}" = "Demontează ${connection} în ${applicationName}";
+"Turn alternative speed ${mode} in ${applicationName}" = "Setează viteza alternativă ${mode} în ${applicationName}";

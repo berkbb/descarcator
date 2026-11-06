@@ -5,3 +5,7 @@
 "Pause ${applicationName}" = "Pause ${applicationName}";
 "Resume all downloads in ${applicationName}" = "Resume all downloads in ${applicationName}";
 "Resume ${applicationName}" = "Resume ${applicationName}";
+"Sync ${pair} with ${applicationName}" = "Sync ${pair} with ${applicationName}";
+"Mount ${connection} with ${applicationName}" = "Mount ${connection} with ${applicationName}";
+"Unmount ${connection} in ${applicationName}" = "Unmount ${connection} in ${applicationName}";
+"Turn alternative speed ${mode} in ${applicationName}" = "Turn alternative speed ${mode} in ${applicationName}";

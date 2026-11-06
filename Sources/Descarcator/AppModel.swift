@@ -893,6 +893,7 @@ final class AppModel {
         observeClockChanges()
         // Klasör eşitleme çiftleri (madde 31): yerel klasörleri rclone'un kum havuzuna ilk başlatmada girer.
         syncPairs = syncPairStore.load()
+        refreshShortcutParameters()
         // Bekleyen torrentlerin kullanmadığı hazırlık klasörleri (motor başlamadan).
         removeUnusedStagingFolders()
         // Yarım indirme klasörü ve (seçenek açıksa) eşitleme yedekleri Time Machine dışında (madde 458); açılışı bekletmez.
@@ -2132,10 +2133,14 @@ final class AppModel {
     func pause(_ ids: Set<TransferID>) {
         // Kullanıcının duraklattığı aktarım güç gelince kendiliğinden sürmez (madde 445).
         pausedForBattery.subtract(ids)
-        Task {
-            await pauseNow(ids)
-            await refresh()
-        }
+        Task { await pauseTransfers(ids) }
+    }
+
+    /// Duraklat'ın beklenen hâli: Aktarımı Duraklat kestirmesi (madde 98) bunu bekler.
+    func pauseTransfers(_ ids: Set<TransferID>) async {
+        pausedForBattery.subtract(ids)
+        await pauseNow(ids)
+        await refresh()
     }
 
     /// Duraklatır ve rclone işleri gerçekten durana kadar bekler (pil beklemesi de bununla duraklatır, madde 445).
@@ -3032,7 +3037,11 @@ final class AppModel {
             let settingUp = remoteSetup.flatMap { $0.mode == .create ? $0.name : nil }
             let hidden = removingRemotes.union(settingUp.map { [$0] } ?? [])
             let updated = list.filter { !hidden.contains($0.name) }
-            if updated != remotes { remotes = updated }
+            if updated != remotes {
+                remotes = updated
+                // Siri cümlelerindeki bağlantı adları (madde 98).
+                refreshShortcutParameters()
+            }
             if let local = try? await client.remotesOnThisMac(), local != remotesOnThisMac { remotesOnThisMac = local }
             // Açık tarayıcılardaki bağlantının bilgileri (ör. yeniden oturum açınca istemci kimliği) güncel tutulur.
             for session in browserSessions {

@@ -26,6 +26,9 @@ for _, rows in GROUPS:
 for row in APP_SHORTCUTS:
     if row[0] != row[2] or any("${applicationName}" not in text for text in row[1:]):
         sys.exit(f"app shortcut phrase must be its English text and name ${{applicationName}}: {row[0]}")
+    # Madde 98: parametreli cümleler (${pair}, ${connection}, ${mode}) her dilde aynı parametreleri birer kez adlandırır.
+    if len({tuple(sorted(re.findall(r"\$\{[A-Za-z]+\}", text))) for text in row[1:]}) != 1:
+        sys.exit(f"app shortcut phrase parameters differ between languages: {row[0]}")
 # Tarayıcı eklentisi (madde 8): anahtarlar tek, yer tutucular ($AD$) her dilde aynı, ad ve açıklama Chrome'un sınırlarında.
 extension_keys = [row[0] for row in BROWSER_EXTENSION]
 if len(set(extension_keys)) != len(extension_keys):

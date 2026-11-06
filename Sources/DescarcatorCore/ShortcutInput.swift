@@ -56,6 +56,16 @@ public enum ShortcutInput {
         return limited(OpenSafety.visibleName(LogScrubber().scrub(name)))
     }
 
+    /// Kestirmeler'in seçicisinde ve yanıtlarında görünen aktarım, eşitleme çifti ya da bağlantı adı (madde 98). Adresle
+    /// adlandırılmış bir aktarımın (adı henüz bilinmeyen indirme, magnet) adı `displayName(of:)` gibi kısaltılır: kullanıcı
+    /// adı, parola, sorgu ve parça söylenmez; öbür adlar bilinen gizli bilgi biçimlerinden arındırılır ve görünür kılınır.
+    public static func entityName(_ raw: String) -> String {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.lowercased().hasPrefix("magnet:") { return displayName(of: ClassifiedLink(text: text, kind: .magnet, line: 1)) }
+        if text.contains("://") { return displayName(of: ClassifiedLink(text: text, kind: .web, line: 1)) }
+        return limited(OpenSafety.visibleName(LogScrubber().scrub(text)))
+    }
+
     /// Söylenen adın en çok karakteri.
     public static let maxNameLength = 120
 

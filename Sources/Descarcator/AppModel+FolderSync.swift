@@ -43,6 +43,8 @@ extension AppModel {
     var syncPairStore: SyncPairStore { SyncPairStore(url: supportDirectory.appendingPathComponent("sync-pairs.json")) }
 
     func saveSyncPairs() {
+        // Siri cümlelerindeki çift adları (madde 98).
+        refreshShortcutParameters()
         do {
             try syncPairStore.save(syncPairs)
         } catch {

@@ -281,10 +281,14 @@ extension AppModel {
             return
         }
         guard volume.state == .mounted || volume.state == .waitingForUploads else { return }
-        Task {
-            let pending = await pendingMountUploads(only: name)
-            if pending > 0 { askBeforeUnmounting(name, pending: pending) } else { await unmount(name, force: false) }
-        }
+        Task { await unmountOrAsk(name) }
+    }
+
+    /// Kaldırmanın beklenen kısmı: yüklenmeyi bekleyen dosya varsa sorar, yoksa kaldırır (Bağlamayı Kaldır kestirmesi,
+    /// madde 98, bunu bekler).
+    func unmountOrAsk(_ name: String) async {
+        let pending = await pendingMountUploads(only: name)
+        if pending > 0 { askBeforeUnmounting(name, pending: pending) } else { await unmount(name, force: false) }
     }
 
     private func askBeforeUnmounting(_ name: String, pending: Int) {

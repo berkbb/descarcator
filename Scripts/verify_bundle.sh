@@ -104,7 +104,8 @@ for key in NSLocalNetworkUsageDescription NSDesktopFolderUsageDescription NSDocu
   done
 done
 
-# Kestirmeler ve Siri (madde 6): üst veri dört eylemi (madde 97: Dosyaları Yükle) ve kestirme sağlayıcısını listeler, adları ikilideki türlerdir; her
+# Kestirmeler ve Siri (madde 6): üst veri on eylemi (madde 97: Dosyaları Yükle; madde 98: tek aktarım, çift, bağlantı ve
+# alternatif hız) ve kestirme sağlayıcısını listeler, adları ikilideki türlerdir; her
 # başlık ve parametre adı her dilin Localizable.strings'inde, her Siri cümlesi her dilin AppShortcuts.strings'inde
 # (aynı anahtarlarla ve uygulama adıyla) bulunur.
 ACTIONS="$APP/Contents/Resources/Metadata.appintents/extract.actionsdata"
@@ -121,7 +122,8 @@ else
   # Çıktılar bir kez okunur ("| grep -q" pipefail altında SIGPIPE ile başarısız sayılabilir).
   SYMBOLS_ARM64="$(nm -arch arm64 "$APP/Contents/MacOS/Descarcator" 2>/dev/null)"
   SYMBOLS_X86_64="$(nm -arch x86_64 "$APP/Contents/MacOS/Descarcator" 2>/dev/null)"
-  for intent in AddLinkIntent PauseAllIntent ResumeAllIntent UploadFilesIntent; do
+  ITEM98_INTENTS=(PauseTransferIntent ResumeTransferIntent SyncNowIntent MountConnectionIntent UnmountConnectionIntent SetAlternativeSpeedIntent)
+  for intent in AddLinkIntent PauseAllIntent ResumeAllIntent UploadFilesIntent "${ITEM98_INTENTS[@]}"; do
     mangled="$(meta "actions.$intent.mangledTypeName")"
     [[ "$mangled" == 11Descarcator* ]] || { fail "Üst veride eylem yok ya da modülü yanlış: $intent"; continue; }
     grep -qF " _\$s${mangled}Mn" <<< "$SYMBOLS_ARM64" || fail "Üst verideki tür ikilide yok (arm64): $mangled"
@@ -135,9 +137,14 @@ else
   [ "$(meta "actions.ResumeAllIntent.supportedModes")" = 1 ] || fail "Tümünü Sürdür arka planda çalışmıyor (supportedModes)"
   [ "$(meta "actions.UploadFilesIntent.supportedModes")" = 2 ] || fail "Dosyaları Yükle uygulamayı öne getirmiyor (supportedModes)"
   [ "$(meta "actions.UploadFilesIntent.parameters")" = 3 ] || fail "Dosyaları Yükle'nin üç parametresi yok"
+  # Madde 98: tek öğe eylemleri arka planda çalışır ve birer parametre alır.
+  for intent in "${ITEM98_INTENTS[@]}"; do
+    [ "$(meta "actions.$intent.supportedModes")" = 1 ] || fail "$intent arka planda çalışmıyor (supportedModes)"
+    [ "$(meta "actions.$intent.parameters")" = 1 ] || fail "$intent eyleminin bir parametresi yok"
+  done
   [[ "$(meta autoShortcutProviderMangledName)" == 11Descarcator* ]] || fail "Üst veride kestirme sağlayıcısı yok"
   SHORTCUTS="$(meta autoShortcuts)"
-  [ "${SHORTCUTS:-0}" = 3 ] || fail "Üst veride 3 kestirme yok (${SHORTCUTS:-0})"
+  [ "${SHORTCUTS:-0}" = 7 ] || fail "Üst veride 7 kestirme yok (${SHORTCUTS:-0})"
   PHRASES=()
   for ((index = 0; index < ${SHORTCUTS:-0}; index++)); do
     LOCALIZED_KEYS+=("$(meta "autoShortcuts.$index.shortTitle.key")")
