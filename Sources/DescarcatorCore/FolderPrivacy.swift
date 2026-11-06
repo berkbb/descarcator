@@ -72,16 +72,40 @@ public enum FolderPrivacy {
             var info = stat()
             if stat(current, &info) == 0 {
                 guard info.st_mode & S_IFMT == S_IFDIR else { return false }
-                if info.st_flags & UInt32(UF_IMMUTABLE | SF_IMMUTABLE) != 0 { return false }
-                var volume = statfs()
-                if statfs(current, &volume) == 0, volume.f_flags & UInt32(MNT_RDONLY) != 0 { return false }
-                return allows(mode: info.st_mode, owner: info.st_uid, group: info.st_gid)
+                return writeProblem(path: current, info: info) == nil
             }
             let code = errno
             if code == EACCES { return false }
             guard code == ENOENT || code == EPERM, current != "/" else { return nil }
             current = (current as NSString).deletingLastPathComponent
         }
+    }
+
+    /// Seçilen bir klasöre neden yazılamayacağı (madde 129): yalnızca salt okunur birim, kilitli klasör ve POSIX "izin yok".
+    public enum WriteProblem: String, Sendable, Equatable, CaseIterable {
+        /// Birim salt okunur bağlanmış (ör. macOS'un yalnızca okuduğu NTFS diskleri; `MNT_RDONLY`).
+        case readOnlyVolume
+        /// Klasör kilitli (Finder › Bilgi Al › Kilitli; `UF_IMMUTABLE`/`SF_IMMUTABLE`).
+        case locked
+        /// Sahip, grup ve öbürleri bitleri kullanıcıya yazma ve girme izni vermiyor (ACL'lere bakılmaz).
+        case noPermission
+    }
+
+    /// Seçilen klasöre yazılabilir mi (madde 129). Yalnızca klasörün kendi `stat`'ı ve biriminin `statfs`'i okunur: hiçbir
+    /// şey yazılmaz ve içi listelenmez, bu yüzden macOS'un Dosyalar ve Klasörler sorusu açılmaz (madde 475). Klasör
+    /// okunamadıysa ya da klasör değilse nil (karar motorun ilk yazmasına kalır).
+    public static func writeProblem(_ path: String) -> WriteProblem? {
+        let current = DiskVolumes.kernelPath(path)
+        var info = stat()
+        guard stat(current, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
+        return writeProblem(path: current, info: info)
+    }
+
+    static func writeProblem(path: String, info: stat) -> WriteProblem? {
+        var volume = statfs()
+        if statfs(path, &volume) == 0, volume.f_flags & UInt32(MNT_RDONLY) != 0 { return .readOnlyVolume }
+        if info.st_flags & UInt32(UF_IMMUTABLE | SF_IMMUTABLE) != 0 { return .locked }
+        return allows(mode: info.st_mode, owner: info.st_uid, group: info.st_gid) ? nil : .noPermission
     }
 
     /// Klasörün var olan en yakın hâli (kendisi ya da en yakın üst klasörü; macOS içine bakmayı engelliyorsa, EPERM, onun da
@@ -113,7 +137,8 @@ public enum FolderPrivacy {
     }
 
     /// Uygulama klasöre şimdi yazabiliyor mu: benzersiz adlı gizli bir dosya oluşturulur (`O_EXCL`: hiçbir öğenin üzerine
-    /// yazılmaz, bağlantı izlenmez) ve hemen silinir. Yalnızca macOS'un engellediği bir klasöre uygulamaya dönülünce bakılır.
+    /// yazılmaz, bağlantı izlenmez) ve hemen silinir. Yalnızca aria2'nin hata 18'inde korunan bir yerde denenir (madde 474);
+    /// uygulamaya dönülünce artık denenmez (madde 475).
     public static func canCreateFile(in folder: URL) -> Bool {
         let probe = folder.appendingPathComponent(".descarcator-access-check-\(UUID().uuidString)").path
         let descriptor = open(probe, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)

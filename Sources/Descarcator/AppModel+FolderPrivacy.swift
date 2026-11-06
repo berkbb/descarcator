@@ -37,25 +37,7 @@ extension AppModel {
         openURL(FolderPrivacy.settingsURL)
     }
 
-    /// Uygulamaya dönülünce: macOS'un engellediği klasörlere uygulamanın kendisi yazmayı dener (gizli, benzersiz bir dosya
-    /// oluşturulup silinir; ana iş parçacığı dışında). Yazabiliyorsa not kalkar, aktarım Yeniden Dene ile hatalı kalır;
-    /// yazamıyorsa hiçbir şey değişmez.
-    func recheckBlockedFolders() async {
-        let blocked = records.filter { $0.value.note == .blockedByMacOS && $0.value.status == .failed }
-        let folders = Set(blocked.values.compactMap(\.directory))
-        guard !folders.isEmpty else { return }
-        let probe = folderWriteProbe
-        let writable = await Task.detached(priority: .utility) {
-            Set(folders.filter { probe(URL(fileURLWithPath: $0, isDirectory: true)) })
-        }.value
-        var cleared = 0
-        for (id, record) in blocked where record.directory.map(writable.contains) == true {
-            guard records[id]?.note == .blockedByMacOS, records[id]?.status == .failed else { continue }
-            records[id]?.note = nil
-            recordsDirty = true
-            clearVisibleNote(.blockedByMacOS, of: id)
-            cleared += 1
-        }
-        if cleared > 0 { appLog.info(.app, "macOS allows writing again: \(cleared) transfer note(s) cleared") }
-    }
+    // Madde 475: uygulamaya dönülünce engellenen klasörlere artık yazma denemesi yapılmaz. İzin "karar verilmedi"ye
+    // döndürüldüyse (`tccutil reset`) uygulamanın bu yazması macOS'un sorusunu kullanıcının beklemediği bir anda açardı.
+    // Not, aktarım hatalı kaldıkça kalır; satır ve bildirim Gizlilik ayarlarını ve Yeniden Dene'yi sunar.
 }

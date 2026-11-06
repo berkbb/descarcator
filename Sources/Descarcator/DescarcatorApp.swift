@@ -280,8 +280,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await AppModel.shared.rcloneConfigChanged() }
         // Giriş öğesi Sistem Ayarları'nda onaylanmış ya da kapatılmış olabilir.
         AppModel.shared.refreshLoginItemStatus()
-        // Gizlilik ayarlarında klasöre izin verilmiş olabilir (madde 447).
-        Task { await AppModel.shared.recheckBlockedFolders() }
+        // Madde 475: macOS'un engellediği klasörlere burada yazma denemesi yapılmaz (soru açabilirdi); Yeniden Dene kalır.
         // Bildirim izni de (madde 450): bant yeni duruma göre görünür ya da kalkar.
         Task { await AppModel.shared.refreshNotificationPermission() }
     }
@@ -604,14 +603,29 @@ enum TorrentPanels {
         model.open(panel.urls)
     }
 
+    /// İndirme, taşıma ve kural klasörü seçimi. Madde 129: seçilen klasöre yazılamayacaksa (salt okunur disk, kilitli klasör,
+    /// POSIX izni yok) bu, ilk yazmadan önce, seçilirken söylenir; kullanıcı başka bir klasör seçer ya da yine de kullanır.
+    /// Yalnızca klasörün `stat`'ı ve biriminin `statfs`'i okunur: hiçbir şey yazılmaz, macOS'un sorusu açılmaz.
     static func chooseFolder(settings: AppSettings, current: URL) -> URL? {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.directoryURL = current
-        panel.prompt = settings.t(.buttonChoose)
-        return panel.runModal() == .OK ? panel.url : nil
+        var start = current
+        while true {
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = false
+            panel.canChooseDirectories = true
+            panel.canCreateDirectories = true
+            panel.allowsMultipleSelection = false
+            panel.directoryURL = start
+            panel.prompt = settings.t(.buttonChoose)
+            guard panel.runModal() == .OK, let url = panel.url else { return nil }
+            guard let problem = FolderPrivacy.writeProblem(url.path) else { return url }
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = settings.t(.chosenFolderNotWritableTitle)
+            alert.informativeText = settings.chosenFolderProblem(problem)
+            alert.addButton(withTitle: settings.t(.chosenFolderChooseAnother))
+            alert.addButton(withTitle: settings.t(.chosenFolderUseAnyway))
+            guard alert.runModal() == .alertFirstButtonReturn else { return url }
+            start = url
+        }
     }
 }

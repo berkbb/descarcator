@@ -103,8 +103,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case progressRemaining, progressPeers, progressRatio, noteInterrupted, noteMissingInEngine
     case noteRestartsCurrentFile, noteWaitingForFolderAccess, noteQueuedToSeed, noteStalled
     case notePausedWhileWaitingForDisk, noteNoSpaceDespiteFreeSpace, noteBlockedByMacOS, blockedByMacOSHelp
-    case noteFolderNotCreated, noteFolderNotWritable, openPrivacySettings, noteChecksumMismatch, noteTooLargeForFat
-    case noteDataInTrash, noteDataPartlyInTrash
+    case noteFolderNotCreated, noteFolderNotWritable, chosenFolderNotWritableTitle, chosenFolderReadOnlyVolume
+    case chosenFolderLocked, chosenFolderNoPermission, chosenFolderChooseAnother, chosenFolderUseAnyway
+    case openPrivacySettings, noteChecksumMismatch, noteTooLargeForFat, noteDataInTrash, noteDataPartlyInTrash
     // Ayrıntılar
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
@@ -209,13 +210,13 @@ public enum LKey: String, CaseIterable, Sendable {
     case quitConfirmMessage, quitConfirmButton, quitConfirmSuppress
     // Hatalar
     case errorTitle, errorAddTitle, errorEngineNotFound, errorEngineLaunch, errorEngineNotResponding
-    case errorSandboxUnavailable, errorSandboxFailed, sandboxFailedTitle, sandboxFailedMessage, sandboxRunWithout
-    case uploadProtectedTitle, uploadProtectedMessage, leftOutProtected, leftOutProtectedHelp, leftOutICloud
-    case leftOutICloudHelp, datalessTitle, datalessMessage, datalessDownloadOnlyMessage, datalessNoSpace
-    case datalessDownloadFirst, datalessLeaveOut, datalessRememberedForPair, datalessStillInICloud
-    case toastICloudDownloading, errorEngineUnreachable, errorUnauthorized, errorHTTP, errorInvalidResponse
-    case errorRclonePasswordMissing, errorKeychain, errorRclonePasswordCharacters, errorRcloneEncryption
-    case errorInvalidPath, errorSaveFailed, errorStoreCorrupt
+    case errorEngineMayBeBlocked, errorSandboxUnavailable, errorSandboxFailed, sandboxFailedTitle
+    case sandboxFailedMessage, sandboxRunWithout, uploadProtectedTitle, uploadProtectedMessage, leftOutProtected
+    case leftOutProtectedHelp, leftOutICloud, leftOutICloudHelp, datalessTitle, datalessMessage
+    case datalessDownloadOnlyMessage, datalessNoSpace, datalessDownloadFirst, datalessLeaveOut
+    case datalessRememberedForPair, datalessStillInICloud, toastICloudDownloading, errorEngineUnreachable
+    case errorUnauthorized, errorHTTP, errorInvalidResponse, errorRclonePasswordMissing, errorKeychain
+    case errorRclonePasswordCharacters, errorRcloneEncryption, errorInvalidPath, errorSaveFailed, errorStoreCorrupt
     // Ayarlar
     case settingsGeneral, settingsTransfers, settingsTorrents, settingsConnections, settingsEngines, settingsLanguage
     case languageSystem, restartWarningTitle, restartMenuBarNotice, settingsAppearance, appearanceSystem

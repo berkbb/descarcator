@@ -1002,6 +1002,22 @@ final class AppModel {
         restoreQueueHold()
     }
 
+    /// Motorun başlamadığını anlatan ileti. Madde 132: kullanıcının seçtiği motor dosyası zamanında yanıt vermediyse ya da
+    /// sürümünü söylemeden kapandıysa macOS (Gatekeeper) onu engelliyor olabilir; ileti Gizlilik ve Güvenlik'i gösterir.
+    /// Paketteki motorlarda ve kum havuzu sorunlarında (kullanıcıya ayrıca sorulur) eklenmez.
+    func engineStartFailure(_ kind: EngineKind, _ error: Error) -> String {
+        let message = settings.engineError(error)
+        guard settings.customEnginePath(kind) != nil, Self.mayBeBlockedByGatekeeper(error) else { return message }
+        return message + "\n" + settings.t(.errorEngineMayBeBlocked)
+    }
+
+    static func mayBeBlockedByGatekeeper(_ error: Error) -> Bool {
+        switch error {
+        case EngineError.notResponding, EngineError.launchFailed: !isSandboxProblem(error)
+        default: false
+        }
+    }
+
     /// Motoru (yeniden) başlatır.
     func startEngine(_ kind: EngineKind) async {
         // Çıkarken (ya da test temizliğinde) motor başlatılmaz: kum havuzu için süren bir yeniden başlatma, kapanış motoru
@@ -1081,7 +1097,7 @@ final class AppModel {
             // Madde 62: önceki durdurmada `stats.json`'a yazılmamış olabilecek sayılar karara bağlanır.
             if kind == .transmission { await settleTransmissionStatisticsAfterStart() }
         } catch {
-            engineStates[kind] = .failed(message: settings.engineError(error))
+            engineStates[kind] = .failed(message: engineStartFailure(kind, error))
             // Türü açık, ayrıntısı (motorun son çıktısı, yollar) gizli. Boş bir hata da yazılır: 2026-10-27'de iptal edilen
             // açılış motorları boş bir iletiyle durdurmuştu ("cancelled").
             let (reason, detail) = AppLog.describe(error)

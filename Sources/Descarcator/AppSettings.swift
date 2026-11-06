@@ -909,6 +909,15 @@ final class AppSettings {
         }
     }
 
+    /// Seçilen klasöre neden yazılamayacağı (madde 129).
+    func chosenFolderProblem(_ problem: FolderPrivacy.WriteProblem) -> String {
+        switch problem {
+        case .readOnlyVolume: t(.chosenFolderReadOnlyVolume)
+        case .locked: t(.chosenFolderLocked)
+        case .noPermission: t(.chosenFolderNoPermission)
+        }
+    }
+
     /// Motor hatasının kullanıcıya gösterilen açıklaması.
     func engineError(_ error: Error) -> String {
         switch error {

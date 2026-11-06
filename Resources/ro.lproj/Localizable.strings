@@ -125,6 +125,12 @@
 "blockedByMacOSHelp" = "Permiteți Descarcator pentru acest loc în Configurări sistem › Confidențialitate și securitate › Fișiere și dosare, apoi reîncercați.";
 "noteFolderNotCreated" = "Dosarul de descărcare nu a putut fi creat.";
 "noteFolderNotWritable" = "Nu se poate scrie în dosarul de descărcare.";
+"chosenFolderNotWritableTitle" = "Nu se poate scrie în acest dosar";
+"chosenFolderReadOnlyVolume" = "Discul pe care se află dosarul este numai pentru citire (de exemplu un disc Windows NTFS, pe care macOS îl poate doar citi). Orice descărcare aici ar eșua.";
+"chosenFolderLocked" = "Dosarul este blocat. Debifați Blocat în fereastra Obține informații din Finder sau alegeți alt dosar.";
+"chosenFolderNoPermission" = "Nu aveți permisiunea de a scrie în acest dosar. Acordați-o din Finder › Obține informații › Partajare și permisiuni sau alegeți alt dosar.";
+"chosenFolderChooseAnother" = "Alege alt dosar…";
+"chosenFolderUseAnyway" = "Folosește oricum";
 "openPrivacySettings" = "Deschide configurările de confidențialitate";
 "noteChecksumMismatch" = "Fișierul nu corespunde sumei sale de control. A fost lăsat pe loc, pus în carantină și nu a fost deschis; Reîncearcă îl mută în Coș și îl descarcă din nou.";
 "noteTooLargeForFat" = "Are peste 4 GiB și nu încape pe discul FAT32 al acestui dosar. Descărcați-l într-un dosar de pe alt disc.";
@@ -568,6 +574,7 @@
 "errorEngineNotFound" = "%@ nu a fost găsit în pachetul aplicației. Descărcați din nou Descarcator sau alegeți un fișier în Setări › Motoare.";
 "errorEngineLaunch" = "Motorul nu a putut porni: %@";
 "errorEngineNotResponding" = "Motorul nu a răspuns la timp.";
+"errorEngineMayBeBlocked" = "Este posibil ca macOS să blocheze fișierul de motor ales. Alegeți Deschide oricum pentru el în Configurări sistem › Confidențialitate și securitate, apoi reporniți motorul sau reveniți la motorul inclus.";
 "errorSandboxUnavailable" = "Instrumentul sandbox (/usr/bin/sandbox-exec) nu a fost găsit.";
 "errorSandboxFailed" = "Motorul nu a putut porni în sandbox: %@";
 "sandboxFailedTitle" = "%@ nu a putut porni în sandbox";

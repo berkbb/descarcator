@@ -108,4 +108,28 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: locked.path).isEmpty)
         #expect(FolderPrivacy.settingsURL.absoluteString == "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")
     }
+
+    /// Madde 129: seçilen klasöre neden yazılamayacağı, yalnızca `stat` ve `statfs` ile (hiçbir şey yazılmaz, içi okunmaz).
+    /// Salt okunur birim olarak sistem birimi (`/usr`, imzalı ve salt okunur) kullanılır.
+    @Test func aChosenFolderSaysWhyItCannotBeWritten() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("DescarcatorChosen-\(UUID().uuidString)", isDirectory: true)
+        let open = root.appendingPathComponent("acik", isDirectory: true)
+        let noAccess = root.appendingPathComponent("izinsiz", isDirectory: true)
+        let locked = root.appendingPathComponent("kilitli", isDirectory: true)
+        for folder in [open, noAccess, locked] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        #expect(chmod(noAccess.path, 0o555) == 0)
+        #expect(chflags(locked.path, UInt32(UF_IMMUTABLE)) == 0)
+        defer {
+            _ = chflags(locked.path, 0)
+            _ = chmod(noAccess.path, 0o755)
+            try? FileManager.default.removeItem(at: root)
+        }
+        #expect(FolderPrivacy.writeProblem(open.path) == nil)
+        #expect(FolderPrivacy.writeProblem(noAccess.path) == .noPermission)
+        #expect(FolderPrivacy.writeProblem(locked.path) == .locked)
+        #expect(FolderPrivacy.writeProblem("/usr") == .readOnlyVolume)
+        // Okunamayan ya da klasör olmayan yol: karar motorun ilk yazmasına kalır.
+        #expect(FolderPrivacy.writeProblem(root.appendingPathComponent("yok").path) == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: open.path).isEmpty, "hiçbir şey yazılmaz")
+    }
 }

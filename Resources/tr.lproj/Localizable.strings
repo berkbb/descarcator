@@ -125,6 +125,12 @@
 "blockedByMacOSHelp" = "Sistem Ayarları › Gizlilik ve Güvenlik › Dosyalar ve Klasörler'de Descarcator'a bu yer için izin verin, sonra yeniden deneyin.";
 "noteFolderNotCreated" = "İndirme klasörü oluşturulamadı.";
 "noteFolderNotWritable" = "İndirme klasörüne yazılamıyor.";
+"chosenFolderNotWritableTitle" = "Bu klasöre yazılamaz";
+"chosenFolderReadOnlyVolume" = "Klasörün bulunduğu disk salt okunur (ör. macOS'un yalnızca okuyabildiği bir Windows NTFS diski). Buraya indirilen her şey başarısız olur.";
+"chosenFolderLocked" = "Klasör kilitli. Finder'da Bilgi Al penceresinde Kilitli kutusunu kaldırın ya da başka bir klasör seçin.";
+"chosenFolderNoPermission" = "Bu klasöre yazma izniniz yok. Finder'da Bilgi Al › Paylaşma ve İzinler'den izin verin ya da başka bir klasör seçin.";
+"chosenFolderChooseAnother" = "Başka Klasör Seç…";
+"chosenFolderUseAnyway" = "Yine de Kullan";
 "openPrivacySettings" = "Gizlilik Ayarlarını Aç";
 "noteChecksumMismatch" = "Dosya özetine uymuyor. Yerinde bırakıldı, karantinaya alındı ve açılmadı; Yeniden Dene onu Çöp Sepeti'ne taşıyıp yeniden indirir.";
 "noteTooLargeForFat" = "4 GiB'tan büyük ve bu klasörün FAT32 diskine sığmaz. Başka bir diskteki bir klasöre indirin.";
@@ -568,6 +574,7 @@
 "errorEngineNotFound" = "%@ uygulama paketinde bulunamadı. Descarcator'ı yeniden indirin ya da Ayarlar › Motorlar'dan bir dosya seçin.";
 "errorEngineLaunch" = "Motor başlatılamadı: %@";
 "errorEngineNotResponding" = "Motor zamanında yanıt vermedi.";
+"errorEngineMayBeBlocked" = "Seçtiğiniz motor dosyasını macOS engelliyor olabilir. Sistem Ayarları › Gizlilik ve Güvenlik'te dosya için Yine de Aç'ı seçin, sonra motoru yeniden başlatın ya da paketteki motora dönün.";
 "errorSandboxUnavailable" = "Kum havuzu aracı (/usr/bin/sandbox-exec) bulunamadı.";
 "errorSandboxFailed" = "Motor kum havuzunda başlatılamadı: %@";
 "sandboxFailedTitle" = "%@ kum havuzunda başlatılamadı";

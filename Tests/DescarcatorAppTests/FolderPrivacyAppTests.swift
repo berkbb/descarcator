@@ -121,15 +121,10 @@ import Testing
         model.merge(live: report, liveEngines: [.aria2, .transmission])
         #expect(model.records[blocked.id]?.note == .blockedByMacOS && model.records[torrent.id]?.note == .blockedByMacOS)
 
-        // Uygulamaya dönülünce: uygulama hâlâ yazamıyor, not kalır; izin verildi, not kalkar (Yeniden Dene kalır).
-        await model.recheckBlockedFolders()
-        #expect(Set(setup.seams.probed) == [desktop, documents])
-        #expect(model.records[blocked.id]?.note == .blockedByMacOS)
-        setup.seams.lock.withLock { setup.seams.writable = [desktop] }
-        await model.recheckBlockedFolders()
-        #expect(model.records[blocked.id]?.note == nil && model.transfer(blocked.id)?.noteKey == nil)
+        // Madde 475: iletideki "izin verilmedi" ile sınıflandırmada ve sonrasında korunan klasörlere hiç yazma denemesi
+        // yapılmaz (uygulamaya dönülünce de; "karar verilmedi" izninde bu yazma macOS'un sorusunu açardı). Yeniden Dene kalır.
+        #expect(setup.seams.lock.withLock { setup.seams.probed }.isEmpty)
         #expect(model.transfer(blocked.id).map { AppModel.rowActions(for: $0).toggle } == .retry)
-        #expect(model.records[torrent.id]?.note == .blockedByMacOS)
     }
 
     /// Madde 474: aria2'nin hata 18'i ("Download aborted.") neden taşımaz. Klasör korunan bir yerdeyse, POSIX izinleri
