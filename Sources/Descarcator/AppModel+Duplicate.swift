@@ -38,6 +38,8 @@ extension AppModel {
         copy.minSizeBytes = pair.minSizeBytes
         copy.maxSizeBytes = pair.maxSizeBytes
         copy.symlinks = pair.symlinks
+        copy.includeKinds = pair.includeKinds
+        copy.includeExtensions = pair.includeExtensions
         presentMainWindow()
         syncPairRequest = SyncPairRequest(draft: copy, isNew: true)
     }

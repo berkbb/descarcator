@@ -173,6 +173,35 @@ struct SyncPairSheet: View {
                 label(.syncMaxSize)
                 sizeField(.syncMaxSize, bytes: draft.maxSizeBytes, unit: 1024 * 1024, identifier: "maxSize") { $0.maxSizeBytes = $1 }
             }
+            // Madde 113: yalnızca bu türler ya da uzantılar (ikisi de boşsa her dosya; öteki dosyalara dokunulmaz).
+            GridRow {
+                label(.syncIncludeKinds)
+                Menu {
+                    ForEach(FileKind.allCases) { kind in
+                        Toggle(settings.t(kind.titleKey), isOn: Binding(
+                            get: { draft.includeKinds.contains(kind.rawValue) },
+                            set: { on in
+                                model.updateSyncDraft { pair in
+                                    pair.includeKinds.removeAll { $0 == kind.rawValue }
+                                    if on { pair.includeKinds.append(kind.rawValue) }
+                                }
+                            }))
+                    }
+                } label: {
+                    Text(includeKindsSummary(draft))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .frame(maxWidth: 300, alignment: .leading)
+                .help(settings.t(.syncIncludeHelp))
+                .accessibilityLabel(settings.t(.syncIncludeKinds))
+                .accessibilityIdentifier("descarcator.sync.includeKinds")
+            }
+            GridRow {
+                label(.syncIncludeExtensions)
+                SyncIncludeExtensionsField(draft: draft)
+                    .id(draft.id)
+            }
             // Madde 103: yerel sembolik bağlar (yalnızca Mac'ten sunucuya; öbür yönlerde atlanır ve sayılır).
             if draft.mode == .upload {
                 GridRow {
@@ -209,6 +238,12 @@ struct SyncPairSheet: View {
     }
 
     /// Boyut alanı: KB ya da MB olarak yazılır, bayt olarak saklanır; boş ya da 0 sınır yok demektir.
+    /// Madde 113: seçilen türlerin adları; seçim yoksa "Tüm dosyalar" (bilinmeyen türler adsız sayılır).
+    private func includeKindsSummary(_ draft: SyncPair) -> String {
+        let names = FileKind.allCases.filter { draft.includeKinds.contains($0.rawValue) }.map { settings.t($0.titleKey) }
+        return names.isEmpty ? settings.t(.syncIncludeAll) : names.joined(separator: ", ")
+    }
+
     private func sizeField(_ key: LKey, bytes: Int64?, unit: Int64, identifier: String,
                            set: @escaping (inout SyncPair, Int64?) -> Void) -> some View {
         TextField(settings.t(.syncSizeNoLimit), value: Binding<Int?>(
@@ -494,5 +529,33 @@ extension ConflictPolicy {
         case .mac: .syncConflictMac
         case .server: .syncConflictServer
         }
+    }
+}
+
+/// Madde 113: dahil kuralının uzantı alanı. Yazılan metin burada tutulur (her tuşta ayrıştırılıp yeniden yazılsaydı virgül
+/// ve boşluk silinirdi); ayrıştırılan uzantılar taslağa yazılır (İndirme klasörü kurallarının alanı gibi).
+private struct SyncIncludeExtensionsField: View {
+    let draft: SyncPair
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    @State private var text: String
+
+    init(draft: SyncPair) {
+        self.draft = draft
+        _text = State(initialValue: draft.includeExtensions.joined(separator: ", "))
+    }
+
+    var body: some View {
+        TextField(settings.t(.syncIncludeExtensions), text: $text, prompt: Text(settings.t(.folderRuleExtensionsPrompt)))
+            .labelsHidden()
+            .textFieldStyle(.roundedBorder)
+            .autocorrectionDisabled()
+            .lineLimit(1)
+            .help(settings.t(.syncIncludeHelp))
+            .accessibilityIdentifier("descarcator.sync.includeExtensions")
+            .onChange(of: text) { _, newText in
+                let parsed = DownloadFolderRules.parseExtensions(newText)
+                model.updateSyncDraft { $0.includeExtensions = parsed.extensions }
+            }
     }
 }

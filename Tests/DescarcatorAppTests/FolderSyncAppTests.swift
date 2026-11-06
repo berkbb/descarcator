@@ -341,6 +341,36 @@ extension AppModelTests {
         #expect(run.syncSummary?.conflicts == 1 && run.syncSummary?.backedUp == 1, "\(String(describing: run.syncSummary))")
     }
 
+    /// Madde 113, gerçek rclone ile: "yalnızca görseller" kuralı olan iki yönlü çift alt klasörlerdeki görselleri (büyük
+    /// harfli uzantılar dahil) iki yöne eşitler, öteki dosyalara iki tarafta da dokunmaz ve denetim dosyası çalışır.
+    @Test func twoWayIncludeRuleSyncsOnlyTheChosenKinds() async throws {
+        let fixture = try await Self.shortFixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let server = try await Self.localServer(fixture, files: ["site/e.jpg": "e", "site/f.txt": "f"])
+        let site = server.appendingPathComponent("site", isDirectory: true)
+        let local = fixture.root.appendingPathComponent("Yerel", isDirectory: true)
+        for name in ["a.jpg", "c.txt", "alt/b.PNG", "alt/d.pdf"] { try Self.write(name, to: local.appendingPathComponent(name)) }
+        model.beginSyncPair(remote: "yerel", path: "site")
+        model.updateSyncDraft {
+            $0.localPath = local.path
+            $0.mode = .twoWay
+            $0.includeKinds = [FileKind.image.rawValue]
+        }
+        _ = try #require(await Self.compare(model))
+        model.saveSyncDraft(runNow: true)
+        #expect(await waitUntil(model, timeout: 60) { Self.syncRun(model)?.status.isFinished == true })
+        let run = try #require(Self.syncRun(model))
+        #expect(run.status == .completed, "\(run.errorMessage ?? "")")
+        #expect(run.rclone?.sync?.includePatterns?.contains("*.[jJ][pP][gG]") == true)
+        let onServer = Self.files(site)
+        let onMac = Self.files(local)
+        #expect(["a.jpg", "alt/b.PNG", "e.jpg", "f.txt"].allSatisfy(onServer.contains) && !onServer.contains("c.txt")
+                && !onServer.contains("alt/d.pdf"), "\(onServer)")
+        #expect(["a.jpg", "alt/b.PNG", "alt/d.pdf", "c.txt", "e.jpg"].allSatisfy(onMac.contains) && !onMac.contains("f.txt"), "\(onMac)")
+    }
+
     /// Yükle… penceresinde seçilen seçenek bu yüklemeye yazılır (Ayarlar'dakinin yerine); izlemede bağ döngüsü varsa yükleme
     /// başlamaz ve sunucuya hiçbir şey yazılmaz (rclone döngüyü fark etmez, ölçüldü).
     @Test func uploadWindowChoosesSymlinksAndFollowStopsAtALoop() async throws {
@@ -369,5 +399,14 @@ extension AppModelTests {
         #expect(await waitUntil(model, timeout: 60) { model.records.values.contains { $0.name == "Duz" && $0.status == .completed } })
         #expect(model.records.values.first { $0.name == "Duz" }?.rclone?.symlinks == .links)
         #expect(Self.files(server.appendingPathComponent("hedef/Duz")) == ["b.txt", "bag.txt.rclonelink"])
+
+        // "Descarcator ile Yükle" sayfasının seçeneği de bu yüklemeye yazılır (uploadFromOtherApp → requestUpload).
+        try FileManager.default.createDirectory(at: server.appendingPathComponent("ikinci"), withIntermediateDirectories: true)
+        model.activateApp = {}
+        #expect(await model.uploadFromOtherApp([plain], toRemote: "yerel", folder: "ikinci", symlinks: .links) == .started(1))
+        #expect(await waitUntil(model, timeout: 60) {
+            model.records.values.filter { $0.name == "Duz" && $0.status == .completed }.count == 2
+        })
+        #expect(Self.files(server.appendingPathComponent("ikinci/Duz")) == ["b.txt", "bag.txt.rclonelink"])
     }
 }

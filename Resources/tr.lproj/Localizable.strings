@@ -1129,6 +1129,10 @@
 "syncMaxSize" = "En büyük dosya (MB)";
 "syncSizeNoLimit" = "Sınır yok";
 "syncErrorSizeRange" = "En küçük dosya boyutu en büyükten büyük olamaz.";
+"syncIncludeKinds" = "Yalnızca bu türler";
+"syncIncludeExtensions" = "Yalnızca bu uzantılar";
+"syncIncludeAll" = "Tüm dosyalar";
+"syncIncludeHelp" = "Türler ve uzantılar birlikte geçerlidir; ikisi de boşsa her dosya eşitlenir. Öteki dosyalara iki tarafta da dokunulmaz; değiştirmek iki yönlü bir çiftte yeni bir karşılaştırma ister.";
 "syncExcludedNote" = "Ayarlardaki listeyle atlananlar: %@";
 "syncConflicts" = "Çakışmalar";
 "syncConflictKeepBoth" = "İkisini de sakla";

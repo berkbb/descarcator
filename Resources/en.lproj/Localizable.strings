@@ -1129,6 +1129,10 @@
 "syncMaxSize" = "Largest file (MB)";
 "syncSizeNoLimit" = "No limit";
 "syncErrorSizeRange" = "The smallest file size cannot be larger than the largest.";
+"syncIncludeKinds" = "Only these kinds";
+"syncIncludeExtensions" = "Only these extensions";
+"syncIncludeAll" = "All files";
+"syncIncludeHelp" = "Kinds and extensions add up; with both empty every file is synced. Other files are left alone on both sides; changing this needs a new comparison on a two-way pair.";
 "syncExcludedNote" = "Skipped by the list in Settings: %@";
 "syncConflicts" = "Conflicts";
 "syncConflictKeepBoth" = "Keep both";

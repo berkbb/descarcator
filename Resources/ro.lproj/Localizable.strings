@@ -1129,6 +1129,10 @@
 "syncMaxSize" = "Cel mai mare fișier (MB)";
 "syncSizeNoLimit" = "Fără limită";
 "syncErrorSizeRange" = "Dimensiunea celui mai mic fișier nu poate depăși pe cea a celui mai mare.";
+"syncIncludeKinds" = "Doar aceste tipuri";
+"syncIncludeExtensions" = "Doar aceste extensii";
+"syncIncludeAll" = "Toate fișierele";
+"syncIncludeHelp" = "Tipurile și extensiile se adună; dacă ambele sunt goale, se sincronizează toate fișierele. Celelalte fișiere rămân neatinse pe ambele părți; modificarea cere o nouă comparație la o pereche bidirecțională.";
 "syncExcludedNote" = "Omise de lista din Configurări: %@";
 "syncConflicts" = "Conflicte";
 "syncConflictKeepBoth" = "Păstrează-le pe amândouă";

@@ -340,9 +340,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case syncUndoMessageTwoWay, syncUndoNothing, syncUndoDone, syncUndoPutBackTitle, syncUndoPutBackMessage
     case syncUndoPutBackButton, syncUndoPutBackDone, syncUndoPutBackFailed, syncSummaryFormat
     case syncServerBackupsNotCounted, syncSymlinks, syncMinSize, syncMaxSize, syncSizeNoLimit, syncErrorSizeRange
-    case syncExcludedNote, syncConflicts, syncConflictKeepBoth, syncConflictNewer, syncConflictMac, syncConflictServer
-    case notifySyncedTitle, notifySyncReminderTitle, notifySyncReminderOne, notifySyncReminderNever
-    case notifySyncReminderMany, menuBarSyncOverdueOne, menuBarSyncOverdueMany, toastNoticeSyncPairGone
+    case syncIncludeKinds, syncIncludeExtensions, syncIncludeAll, syncIncludeHelp, syncExcludedNote, syncConflicts
+    case syncConflictKeepBoth, syncConflictNewer, syncConflictMac, syncConflictServer, notifySyncedTitle
+    case notifySyncReminderTitle, notifySyncReminderOne, notifySyncReminderNever, notifySyncReminderMany
+    case menuBarSyncOverdueOne, menuBarSyncOverdueMany, toastNoticeSyncPairGone
     // Tarayıcı: geçmiş
     case menuGo, browserBack, browserForward
     // Alternatif hız (madde 14)

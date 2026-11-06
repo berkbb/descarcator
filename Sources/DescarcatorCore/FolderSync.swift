@@ -169,6 +169,10 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     public var portableNames = false
     /// Madde 113: iki yönlü çakışmalarda ne olacağı (varsayılan ve eski kayıtlarda ikisini de sakla).
     public var conflictPolicy: ConflictPolicy = .keepBoth
+    /// Madde 113: yalnızca bu türlerdeki (`FileKind` ham değerleri; daha yeni bir sürümün bilinmeyen türü saklanır, hiçbir
+    /// şeye uymaz) ya da bu uzantılardaki dosyalar eşitlenir. İkisi de boşsa (varsayılan, eski kayıtlar) her dosya.
+    public var includeKinds: [String] = []
+    public var includeExtensions: [String] = []
 
     public init(id: UUID = UUID(), localPath: String, remote: String, remotePath: String, mode: SyncMode, intervalMinutes: Int? = nil,
                 maxDeletePercent: Int = FolderSync.defaultMaxDeletePercent, hasBaseline: Bool = false, confirmed: Bool = false,
@@ -194,7 +198,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, localPath, remote, remotePath, mode, intervalMinutes, maxDeletePercent, hasBaseline, confirmed, createdAt, lastRun
         case lastSummary, lastError, volume, runWhenDiskConnected, interruptedRuns, iCloudOnly, lastRunUndo, lastSuccess, lastReminded
-        case diskMountedAt, minSizeBytes, maxSizeBytes, symlinks, portableNames, conflictPolicy
+        case diskMountedAt, minSizeBytes, maxSizeBytes, symlinks, portableNames, conflictPolicy, includeKinds, includeExtensions
     }
 
     public init(from decoder: Decoder) throws {
@@ -230,7 +234,12 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         symlinks = (try? container.decodeIfPresent(SymlinkMode.self, forKey: .symlinks)) ?? .skip
         portableNames = (try? container.decodeIfPresent(Bool.self, forKey: .portableNames)) ?? false
         conflictPolicy = (try? container.decodeIfPresent(ConflictPolicy.self, forKey: .conflictPolicy)) ?? .keepBoth
+        includeKinds = ((try? container.decodeIfPresent([String].self, forKey: .includeKinds)) ?? []).filter { !$0.isEmpty }
+        includeExtensions = DownloadFolderRules.cleanedExtensions((try? container.decodeIfPresent([String].self, forKey: .includeExtensions)) ?? [])
     }
+
+    /// Madde 113: dahil kuralının rclone desenleri (`SyncIncludeRules`); boşsa her dosya eşitlenir.
+    public var includePatterns: [String] { SyncIncludeRules.patterns(kinds: includeKinds, extensions: includeExtensions) }
 
     /// Madde 113: boyut sınırları tutarlı (en küçük en büyükten büyük değil).
     public var sizeRangeIsValid: Bool {
@@ -238,10 +247,12 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         return minSizeBytes <= maxSizeBytes
     }
 
-    /// Hangi dosyaların eşitlendiğini değiştiren seçenekler aynı mı (boyut sınırları, sembolik bağlar). İki yönlü çiftte
-    /// değişirlerse yeni bir taban çizgisi gerekir: süzgeçten yeni çıkan bir dosyayı bisync bir tarafta silinmiş sayardı.
+    /// Hangi dosyaların eşitlendiğini değiştiren seçenekler aynı mı (boyut sınırları, sembolik bağlar, dahil kuralı). İki
+    /// yönlü çiftte değişirlerse yeni bir taban çizgisi gerekir: süzgeçten yeni çıkan bir dosyayı bisync bir tarafta
+    /// silinmiş sayardı.
     public func sameSelection(as other: SyncPair) -> Bool {
         minSizeBytes == other.minSizeBytes && maxSizeBytes == other.maxSizeBytes && symlinks == other.symlinks
+            && includePatterns == other.includePatterns
     }
 
     /// Madde 370: diski çalışırken giden bir çalışma. Sonuncuyla kesişen aralık (aynı çalışmanın yeniden kesilmesi) onunla
@@ -373,6 +384,8 @@ public struct SyncRun: Codable, Equatable, Sendable {
     public var portableNames: Bool?
     /// Madde 113: iki yönlü çakışma kuralı; eski kayıtlarda ve ikisini de saklarken nil.
     public var conflictPolicy: ConflictPolicy?
+    /// Madde 113: dahil kuralının rclone desenleri (`SyncIncludeRules`); eski kayıtlarda ve her dosya eşitlenirken nil.
+    public var includePatterns: [String]?
 
     /// FAT ve exFAT disklerinde kullanılan pay (Copiator rsync'e `--modify-window=1` verir).
     public static let fatModifyWindow = "2s"
@@ -413,6 +426,8 @@ public struct SyncRun: Codable, Equatable, Sendable {
         run.symlinks = pair.mode == .upload && pair.symlinks != .skip ? pair.symlinks : nil
         run.portableNames = pair.portableNames ? true : nil
         run.conflictPolicy = pair.mode == .twoWay && pair.conflictPolicy != .keepBoth ? pair.conflictPolicy : nil
+        let includes = pair.includePatterns
+        run.includePatterns = includes.isEmpty ? nil : includes
         return run
     }
 
@@ -423,6 +438,15 @@ public struct SyncRun: Codable, Equatable, Sendable {
     public func call(dryRun: Bool, exclusions: [String], protectedRules: [String] = []) -> (path: String, parameters: [String: JSONValue]) {
         let extraRules = ["/" + FolderSync.backupFolderName + "/**"] + protectedRules + (leftoverPartials ?? []).map(RclonePartials.excludeRule)
         var filter: JSONValue = TransferExclusions.filter(exclusions, extraRules: extraRules) ?? [:]
+        // Madde 113: dahil kuralı sıralı bir `FilterRule` listesiyle (rclone v1.75.2'de ölçüldü): önce dışlamalar, sonra
+        // bisync'in denetim dosyası ve dahil desenleri, en sonda "- *". "- *" her derinlikteki dosyaları dışlar ama klasörleri
+        // dışlamaz (alt klasörlerdeki uyan dosyalar eşitlenir); `IncludeRule` ile `ExcludeRule` birlikte verilince sıraları
+        // belirsizdir.
+        if let includes = includePatterns, !includes.isEmpty {
+            let excludes = extraRules + TransferExclusions.rules(exclusions)
+            let rules = excludes.map { "- " + $0 } + ["+ " + FolderSync.markerName] + includes.map { "+ " + $0 } + ["- *"]
+            filter = .object(["FilterRule": .array(rules.map(JSONValue.string))])
+        }
         // Madde 113: boyut sınırları (rclone v1.75.2'de ölçüldü: JSON sayısı bayttır).
         if case .object(var object) = filter, minSizeBytes != nil || maxSizeBytes != nil {
             if let minSizeBytes { object["MinSize"] = .number(Double(minSizeBytes)) }

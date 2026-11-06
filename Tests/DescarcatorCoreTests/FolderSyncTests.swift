@@ -172,6 +172,35 @@ import Testing
         #expect(SymlinkMode.skip.localFs("/a") == "/a" && SymlinkMode.follow.localFs("srv:a") == "srv:a")
     }
 
+    /// Madde 113: dahil kuralı (tür ve uzantı) sıralı bir `FilterRule` listesine gider: dışlamalar önce, bisync'in denetim
+    /// dosyası ve büyük küçük harf ayrımsız desenler sonra, en sonda "- *"; boyut sınırları korunur. Kural seçimi değiştirir
+    /// (iki yönlüde yeni taban çizgisi); eski kayıtlar ve bilinmeyen türler her dosyayı sessizce eşitlemez.
+    @Test func includeRulesBecomeAnOrderedRcloneFilter() throws {
+        var pair = SyncPair(localPath: "/Users/x/Foto", remote: "srv", remotePath: "foto", mode: .twoWay)
+        pair.includeKinds = [FileKind.image.rawValue]
+        pair.includeExtensions = ["PDF", ".tar.gz", "pdf", "bad/ext"]
+        pair.maxSizeBytes = 1_000
+        #expect(pair.includeExtensions.count == 4, "taslak olduğu gibi; temizleme desenlerde")
+        let run = SyncRun.make(pair, backups: URL(fileURLWithPath: "/S"), links: URL(fileURLWithPath: "/R/l"), workdir: URL(fileURLWithPath: "/R/b"))
+        let filter = run.call(dryRun: true, exclusions: ["node_modules/"]).parameters["_filter"]
+        guard case .array(let values)? = filter?["FilterRule"] else { Issue.record("FilterRule yok: \(String(describing: filter))"); return }
+        let rules = values.compactMap { value -> String? in if case .string(let rule) = value { rule } else { nil } }
+        #expect(rules.prefix(3) == ["- /.descarcator-sync-backups/**", "- node_modules/", "- node_modules/**"])
+        #expect(rules.contains("+ " + FolderSync.markerName) && rules.last == "- *")
+        #expect(rules.contains("+ *.[jJ][pP][gG]") && rules.contains("+ *.[pP][dD][fF]") && rules.contains("+ *.[tT][aA][rR].[gG][zZ]"))
+        #expect(rules.filter { $0 == "+ *.[pP][dD][fF]" }.count == 1 && !rules.contains { $0.contains("bad") })
+        #expect(filter?["MaxSize"] == 1_000 && filter?["ExcludeRule"] == nil)
+
+        var plain = pair
+        plain.includeKinds = []
+        plain.includeExtensions = []
+        #expect(!pair.sameSelection(as: plain) && SyncRun.make(plain, backups: URL(fileURLWithPath: "/S"), links: URL(fileURLWithPath: "/R/l"),
+                                                              workdir: URL(fileURLWithPath: "/R/b")).includePatterns == nil)
+        #expect(SyncIncludeRules.patterns(kinds: [FileKind.archive.rawValue], extensions: []).contains("*.[rR][0-9][0-9]"))
+        let newer = try JSONDecoder().decode(SyncPair.self, from: Data(#"{"id":"\#(UUID().uuidString)","localPath":"/a","remote":"srv","includeKinds":["hologram"]}"#.utf8))
+        #expect(newer.includeKinds == ["hologram"] && !newer.includePatterns.isEmpty, "bilinmeyen tür her dosya demek değildir")
+    }
+
     /// Madde 113: çakışma kuralı bisync'e `conflictResolve` ve kaybedeni yedeğe taşıyan `conflictLoser delete` olarak gider;
     /// varsayılan, eski kayıtlar ve bilinmeyen değer ikisini de saklar. Tek yönlü çiftte kural yoktur.
     @Test func conflictPoliciesReachBisync() throws {
