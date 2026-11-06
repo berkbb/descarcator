@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import DescarcatorCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(AppModel.self) private var model
@@ -67,14 +68,18 @@ struct ContentView: View {
                     prompt: Text(settings.t(model.isBrowsingRemote ? .searchPromptBrowser : .searchPrompt)))
         .dropDestination(for: URL.self) { urls, _ in
             if case .remote = model.sidebarSelection {
-                model.requestUpload(urls.filter(\.isFileURL))
+                // Madde 128: ayar açıksa önce sorulur.
+                model.uploadDropped(urls)
             } else {
                 model.handleDrop(urls)
             }
             return !urls.isEmpty
         } isTargeted: { model.isDropTargeted = $0 }
-        .onPasteCommand(of: [.url, .plainText]) { providers in
+        // ⌘V (madde 122): sunucu açıkken Finder'da kopyalanan öğeler yüklenir; öbür durumlarda Bağlantı Ekle. Metin alanları
+        // yapıştırmayı kendileri alır.
+        .onPasteCommand(of: [.fileURL, .url, .plainText]) { providers in
             Task { @MainActor in
+                if model.isBrowsingRemote, model.pasteUpload(await PasteReader.fileURLs(from: providers)) { return }
                 let text = await PasteReader.text(from: providers)
                 if !text.isEmpty { model.beginAddLinks(text) }
             }
@@ -392,6 +397,15 @@ struct ToastView: View {
 
 /// Yapıştırılan metin ya da bağlantılar.
 enum PasteReader {
+    /// Panodaki yerel öğeler (Finder'da kopyalanan dosyalar ve klasörler).
+    static func fileURLs(from providers: [NSItemProvider]) async -> [URL] {
+        var urls: [URL] = []
+        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            if let url = try? await provider.loadURL(), url.isFileURL { urls.append(url) }
+        }
+        return urls
+    }
+
     static func text(from providers: [NSItemProvider]) async -> String {
         var lines: [String] = []
         for provider in providers {

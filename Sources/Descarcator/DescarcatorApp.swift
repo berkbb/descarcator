@@ -499,6 +499,7 @@ struct AppCommands: Commands {
             Toggle(settings.t(.menuSleepWhenDone), isOn: Binding(get: { model.sleepWhenDone }, set: { model.sleepWhenDone = $0 }))
             Divider()
             Button(settings.t(.menuReveal)) { if let id = selected.first?.id { model.reveal(id) } }
+                .keyboardShortcut(.reveal, settings)
                 .disabled(selected.count != 1)
             Button(settings.t(.menuCopySource)) { if let id = selected.first?.id { model.copySource(id) } }
                 .disabled(selected.count != 1 || selected.first?.source == nil)
@@ -539,6 +540,10 @@ struct AppCommands: Commands {
             }
                 .keyboardShortcut(.enclosingFolder, settings)
                 .disabled(browsing?.browser?.path.isEmpty != false)
+            // ⌘↓ (madde 122): seçili klasöre girer ya da öğeyi açar; listede biten indirmeleri açar.
+            Button(settings.t(.browserOpen)) { model.openSelectionCommand(in: browsing) }
+                .keyboardShortcut(.openSelection, settings)
+                .disabled(!model.canOpenSelection(in: browsing))
         }
 
         CommandGroup(before: .windowList) {

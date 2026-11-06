@@ -7,12 +7,14 @@ import Testing
 /// varsayılan yanlışlıkla değişirse tablo yakalar); çakışma diğer komutu ya da sabit kısayolu adıyla bulur; saklanan
 /// değerler gidip gelir, eski ya da yeni sürümlerin değerleri güvenle okunur.
 @Suite struct KeyboardShortcutTests {
-    /// Madde 121'den önce `AppCommands`'ta yazılı olan kısayollar (⌃⌥⇧⌘ sırasıyla).
+    /// Madde 121'den önce `AppCommands`'ta yazılı olan kısayollar (⌃⌥⇧⌘ sırasıyla); Finder'da Göster ve Aç madde 122'de
+    /// eklendi.
     static let previousMenu: [ShortcutAction: String] = [
         .addLinks: "⌘N", .openTorrent: "⌘O", .newBrowserWindow: "⇧⌘N", .newConnection: "⌘K", .editConnection: "⌘E",
         .disconnect: "⌘Y", .resume: "⌘R", .pause: "⌘.", .resumeAll: "⌥⌘R", .pauseAll: "⌥⌘.", .remove: "⌘⌫",
         .removeAndTrash: "⌥⌘⌫", .back: "⌘[", .forward: "⌘]", .enclosingFolder: "⌘↑", .messageLog: "⌥⌘L",
         .appLog: "⌥⇧⌘L", .transferHistory: "⇧⌘H", .inspector: "⌘I", .showHiddenFiles: "⇧⌘.",
+        .reveal: "⇧⌘R", .openSelection: "⌘↓",
     ]
 
     @Test func defaultsAreTheMenusShortcutsBeforeItem121() {

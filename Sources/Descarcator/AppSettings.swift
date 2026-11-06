@@ -142,6 +142,8 @@ final class AppSettings {
         static let resumeInterruptedAtLaunch = "resumeInterruptedAtLaunch"
         static let finishSound = "finishSound"
         static let extractArchivesWhenDone = "extractArchivesWhenDone"
+        static let revealAfterDownload = "revealAfterDownload"
+        static let confirmDropUploads = "confirmDropUploads"
         static let folderRulesEnabled = "folderRulesEnabled"
         static let folderRules = "folderRules"
         static let keepTransferHistory = "keepTransferHistory"
@@ -173,7 +175,7 @@ final class AppSettings {
             compactRows, showPieceBar, watchFolderPath, trashAddedTorrentFiles, verifyAfterDownload, finishSound,
             extractArchivesWhenDone, folderRulesEnabled, folderRules, keepTransferHistory, keyboardShortcuts, retentionRule, serverRetentionConsent,
             syncBackupsOutOfTimeMachine, syncReminderDays, engineBackgroundPriority, ejectWhenDoneDisks, sleepWhileSeeding,
-            ejectStopsSeeding, resumeInterruptedAtLaunch,
+            ejectStopsSeeding, resumeInterruptedAtLaunch, revealAfterDownload, confirmDropUploads,
         ]
     }
 
@@ -280,6 +282,9 @@ final class AppSettings {
     /// İndirme bitince arşivleri çıkar (madde 70; varsayılan kapalı): Arhivar kuruluysa onun Buraya Çıkar'ı, değilse türün
     /// varsayılan uygulaması.
     var extractArchivesWhenDone: Bool { didSet { defaults.set(extractArchivesWhenDone, forKey: Key.extractArchivesWhenDone) } }
+    /// Biten bağlantı ve torrent indirmelerini Finder'da göster (madde 127; varsayılan kapalı): karantinadan sonra, "İndirince
+    /// aç" seçilmemişse.
+    var revealAfterDownload: Bool { didSet { defaults.set(revealAfterDownload, forKey: Key.revealAfterDownload) } }
     /// İndirme klasörü kuralları (madde 71; varsayılan kapalı, kural yok): dosya türüne ya da uzantısına göre varsayılan
     /// klasörün yerine geçen klasör. Kurallar ayarlar sıfırlanınca kalır (etiket grupları gibi), yalnızca kapanır.
     var folderRulesEnabled: Bool { didSet { defaults.set(folderRulesEnabled, forKey: Key.folderRulesEnabled) } }
@@ -401,6 +406,9 @@ final class AppSettings {
     var discoverNearbyServers: Bool { didSet { defaults.set(discoverNearbyServers, forKey: Key.discoverNearbyServers) } }
     /// Aktarım yokken de bağlantıyı kesmeden önce sor (Cyberduck ve Mountain Duck'taki gibi; varsayılan kapalı).
     var confirmDisconnect: Bool { didSet { defaults.set(confirmDisconnect, forKey: Key.confirmDisconnect) } }
+    /// Bırakılan öğeleri yüklemeden önce sor (madde 128; varsayılan kapalı): herkese açık bir sunucuya yanlışlıkla bırakılan
+    /// dosya geri alınamaz.
+    var confirmDropUploads: Bool { didSet { defaults.set(confirmDropUploads, forKey: Key.confirmDropUploads) } }
     /// Sunucudaki bir dosyanın üzerine yazılırken (yükleme, düzenleme, sürüm geri yükleme) önceki sürüm
     /// ".descarcator-versions" klasöründe saklansın (Cyberduck ve Mountain Duck'taki sürüm saklama gibi; varsayılan kapalı:
     /// web barındırmada bu klasör web'den erişilebilir olabilir, eski PHP dosyaları çalıştırılabilir kalır).
@@ -539,6 +547,7 @@ final class AppSettings {
         resumeInterruptedAtLaunch = defaults.object(forKey: Key.resumeInterruptedAtLaunch) as? Bool ?? false
         finishSound = defaults.object(forKey: Key.finishSound) as? Bool ?? false
         extractArchivesWhenDone = defaults.object(forKey: Key.extractArchivesWhenDone) as? Bool ?? false
+        revealAfterDownload = defaults.object(forKey: Key.revealAfterDownload) as? Bool ?? false
         folderRulesEnabled = defaults.object(forKey: Key.folderRulesEnabled) as? Bool ?? false
         folderRules = DownloadFolderRules.decode(defaults.data(forKey: Key.folderRules))
         keepTransferHistory = defaults.object(forKey: Key.keepTransferHistory) as? Bool ?? true
@@ -588,6 +597,7 @@ final class AppSettings {
         unsandboxedEngines = Set((defaults.stringArray(forKey: Key.unsandboxedEngines) ?? []).filter { EngineKind(rawValue: $0) != nil })
         remoteStartFolders = (defaults.dictionary(forKey: Key.remoteStartFolders) as? [String: String]) ?? [:]
         confirmDisconnect = defaults.object(forKey: Key.confirmDisconnect) as? Bool ?? false
+        confirmDropUploads = defaults.object(forKey: Key.confirmDropUploads) as? Bool ?? false
         discoverNearbyServers = defaults.object(forKey: Key.discoverNearbyServers) as? Bool ?? false
         keepRemoteVersions = defaults.object(forKey: Key.keepRemoteVersions) as? Bool ?? false
         retentionRule = defaults.data(forKey: Key.retentionRule).flatMap { try? JSONDecoder().decode(RetentionRule.self, from: $0) } ?? .off
@@ -693,6 +703,7 @@ final class AppSettings {
         unsandboxedEngines = []
         remoteStartFolders = [:]
         confirmDisconnect = false
+        confirmDropUploads = false
         discoverNearbyServers = false
         keepRemoteVersions = false
         retentionRule = .off
@@ -727,6 +738,7 @@ final class AppSettings {
         resumeInterruptedAtLaunch = false
         finishSound = false
         extractArchivesWhenDone = false
+        revealAfterDownload = false
         folderRulesEnabled = false
         keepTransferHistory = true
         shortcutBindings = ShortcutBindings()

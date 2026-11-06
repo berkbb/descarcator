@@ -6,6 +6,8 @@ import SwiftUI
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
+    /// Madde 134: imlecin üzerinde durduğu Son satırı ⌫ ile kaldırılır.
+    @State private var removeKey = RecentRemovalKey()
 
     var body: some View {
         @Bindable var model = model
@@ -130,7 +132,7 @@ struct SidebarView: View {
             if !recent.isEmpty {
                 Section(settings.t(.sidebarRecent)) {
                     ForEach(recent) { entry in
-                        HistoryRow(entry: entry, model: model, settings: settings)
+                        HistoryRow(entry: entry, model: model, settings: settings, removeKey: removeKey)
                     }
                 }
             }
@@ -185,6 +187,8 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        .onAppear { removeKey.install { model.removeHistoryEntry($0) } }
+        .onDisappear { removeKey.uninstall() }
         .safeAreaInset(edge: .bottom) {
             let failed = EngineKind.allCases.filter { if case .failed = model.engineStates[$0] { true } else { false } }
             if !failed.isEmpty {
@@ -274,6 +278,8 @@ struct TransferListView: View {
                 } primaryAction: { ids in
                     if let id = ids.first { model.reveal(id) }
                 }
+                // ⌘C (madde 122): seçili biten indirmeler Finder'a yapıştırılacak dosyalar olarak kopyalanır.
+                .onCopyCommand { model.copyableDownloads(model.selection).map { NSItemProvider(object: $0 as NSURL) } }
                 // Boşluk: Görünüm › Hızlı Bakış menüsü tuşu önce alır; menü henüz güncellenmediyse tuş buraya gelir.
                 .onKeyPress(.space) {
                     guard model.canToggleQuickLook else { return .ignored }

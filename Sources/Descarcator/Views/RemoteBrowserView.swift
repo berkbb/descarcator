@@ -286,15 +286,18 @@ struct RemoteBrowserView: View {
                     Label(OpenSafety.visibleName(state.remote.name), systemImage: RemoteIcon.systemImage(for: state.remote.type))
                 }
                 .buttonStyle(.borderless)
+                .modifier(PathBarDropTarget(model: model, session: session, folder: ""))
                 ForEach(Array(components.enumerated()), id: \.offset) { index, component in
                     Image(systemName: "chevron.right")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                         .accessibilityHidden(true)
+                    let folder = components.prefix(index + 1).joined(separator: "/")
                     Button(OpenSafety.visibleName(component)) {
-                        model.navigate(to: components.prefix(index + 1).joined(separator: "/"), in: session)
+                        model.navigate(to: folder, in: session)
                     }
                     .buttonStyle(.borderless)
+                    .modifier(PathBarDropTarget(model: model, session: session, folder: folder))
                 }
                 if state.isLoading || session.quickLookLoading != nil || session.search.isRunning {
                     ProgressView().controlSize(.small).padding(.leading, 6)

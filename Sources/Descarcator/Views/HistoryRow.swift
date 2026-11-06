@@ -7,6 +7,8 @@ struct HistoryRow: View {
     let entry: ConnectionHistory.Entry
     let model: AppModel
     let settings: AppSettings
+    /// Madde 134: üzerindeyken ⌫ satırı kaldırır.
+    var removeKey: RecentRemovalKey?
 
     var body: some View {
         Button {
@@ -20,6 +22,10 @@ struct HistoryRow: View {
         .help(OpenSafety.visibleName(entry.remote + ":" + entry.path))
         .disabled(model.engineStates[.rclone]?.isRunning != true)
         .accessibilityIdentifier("descarcator.sidebar.recent")
+        .onHover { inside in
+            guard let removeKey else { return }
+            if inside { removeKey.hovered = entry } else if removeKey.hovered == entry { removeKey.hovered = nil }
+        }
         .contextMenu {
             Button(settings.t(.historyRemove), systemImage: "minus.circle") { model.removeHistoryEntry(entry) }
             Button(settings.t(.historyClear), systemImage: "trash") { model.clearHistory() }

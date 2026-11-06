@@ -64,8 +64,11 @@ struct BrowserWindowContent: View {
             // Pencereye bırakılan dosyalar bu pencerenin klasörüne yüklenir; aynı ad sorusu bu pencerede gösterilir.
             .dropDestination(for: URL.self) { urls, _ in
                 guard session.browser != nil else { return false }
-                model.requestUpload(urls.filter(\.isFileURL), in: session)
-                return !urls.isEmpty
+                return model.uploadDropped(urls, in: session)
+            }
+            // ⌘V (madde 122): Finder'da kopyalanan öğeler bu pencerenin klasörüne yüklenir.
+            .onPasteCommand(of: [.fileURL]) { providers in
+                Task { @MainActor in model.pasteUpload(await PasteReader.fileURLs(from: providers), in: session) }
             }
             // Menü komutları (Git, Hızlı Bakış, Ayrıntılar, Bağlantıyı Kes) öndeki pencerenin oturumunu kullanır.
             .focusedSceneValue(\.browserSession, session)

@@ -115,8 +115,8 @@ public struct KeyboardShortcutData: Codable, Hashable, Sendable {
 /// değiştirilmedi (Arhivar ile ⌘Y ve Uygulama Günlüğü farkı kullanıcının kararıdır, roadmap).
 public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case addLinks, openTorrent, newBrowserWindow, newConnection, editConnection, disconnect
-    case resume, pause, resumeAll, pauseAll, remove, removeAndTrash
-    case back, forward, enclosingFolder
+    case resume, pause, resumeAll, pauseAll, remove, removeAndTrash, reveal
+    case back, forward, enclosingFolder, openSelection
     case messageLog, appLog, transferHistory
     case inspector, showHiddenFiles
 
@@ -137,9 +137,11 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .pauseAll: .menuPauseAll
         case .remove: .menuRemove
         case .removeAndTrash: .menuRemoveAndTrash
+        case .reveal: .menuReveal
         case .back: .browserBack
         case .forward: .browserForward
         case .enclosingFolder: .browserUp
+        case .openSelection: .browserOpen
         case .messageLog: .menuMessageLog
         case .appLog: .menuAppLog
         case .transferHistory: .menuTransferHistory
@@ -162,9 +164,12 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .pauseAll: KeyboardShortcutData(".", option: true)
         case .remove: KeyboardShortcutData(.delete)
         case .removeAndTrash: KeyboardShortcutData(.delete, option: true)
+        // Madde 122: Finder ve Arhivar'daki gibi ⇧⌘R ve ⌘↓.
+        case .reveal: KeyboardShortcutData("r", shift: true)
         case .back: KeyboardShortcutData("[")
         case .forward: KeyboardShortcutData("]")
         case .enclosingFolder: KeyboardShortcutData(.upArrow)
+        case .openSelection: KeyboardShortcutData(.downArrow)
         case .messageLog: KeyboardShortcutData("l", option: true)
         case .appLog: KeyboardShortcutData("l", shift: true, option: true)
         case .transferHistory: KeyboardShortcutData("h", shift: true)

@@ -1808,6 +1808,17 @@ GROUPS = [
 ("menuVerifyAgain", "Sunucuyla Yeniden Doğrula", "Verify Against the Server Again", "Verifică din nou cu serverul"),
 ("toastVerifyAgainWaits", "rclone şu anda aktarım yapıyor; aktarımlar bitince yeniden doğrulayın.", "rclone is transferring right now; verify again when the transfers finish.", "rclone transferă chiar acum; verificați din nou când se termină transferurile."),
 ]),
+("Finder tarzı tuşlar ve bırakmalar (madde 122, 126, 127, 128, 131, 134)", [
+("settingsRevealAfterDownload", "Bitince Finder'da göster", "Show in Finder when finished", "Afișează în Finder la final"),
+("settingsRevealAfterDownloadNote", "Biten bağlantı ve torrent indirmeleri karantinaya alındıktan sonra Finder'da seçilir. İndirince açılacak öğeler açılır, ayrıca gösterilmez.", "Finished link and torrent downloads are selected in Finder after they are quarantined. Items set to open after download are opened instead.", "Descărcările finalizate de linkuri și torente sunt selectate în Finder după ce sunt puse în carantină. Elementele setate să se deschidă după descărcare sunt deschise în schimb."),
+("settingsConfirmDropUploads", "Bırakılan öğeleri yüklemeden önce sor", "Ask before uploading dropped items", "Întreabă înainte de a încărca elementele plasate"),
+("uploadDropConfirmTitle", "“%@” klasörüne yüklensin mi?", "Upload to “%@”?", "Încărcați în „%@”?"),
+("uploadDropConfirmMessage", "Yüklenecek öğe: %ld. Sunucuya yüklenen bir dosya geri alınamaz.", "Items to upload: %ld. A file uploaded to a server cannot be taken back.", "Elemente de încărcat: %ld. Un fișier încărcat pe un server nu poate fi retras."),
+("uploadDropFolderFailed", "“%@” listelenemedi; hiçbir şey yüklenmedi", "“%@” could not be listed, so nothing was uploaded", "„%@” nu a putut fi listat, deci nu s-a încărcat nimic"),
+("dropOrdinaryTitle", "Torrent ya da Metalink olmayan öğe: %ld", "Items that are not torrents or Metalinks: %ld", "Elemente care nu sunt torente sau Metalink: %ld"),
+("dropOrdinaryMessage", "Bu öğeden bir torrent oluşturabilir ya da onu bir sunucuya yükleyebilirsiniz.", "You can create a torrent from this item or upload it to a server.", "Puteți crea un torent din acest element sau îl puteți încărca pe un server."),
+("dropOrdinaryUploadMessage", "Öğeleri bir sunucuya yükleyebilirsiniz; torrent tek bir dosyadan ya da klasörden oluşturulur.", "You can upload the items to a server; a torrent is created from a single file or folder.", "Puteți încărca elementele pe un server; un torent se creează dintr-un singur fișier sau dosar."),
+]),
 ]
 
 INFO_PLIST = {

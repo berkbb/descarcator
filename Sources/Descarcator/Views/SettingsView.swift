@@ -983,6 +983,9 @@ private struct ConnectionSettings: View {
                 Button(settings.t(.menuNewConnection)) { model.beginNewConnection() }
                     .disabled(model.engineStates[.rclone]?.isRunning != true)
                 Toggle(settings.t(.settingsConfirmDisconnect), isOn: $settings.confirmDisconnect)
+                // Madde 128: bırakılan öğeler yüklenmeden önce sorulur.
+                Toggle(settings.t(.settingsConfirmDropUploads), isOn: $settings.confirmDropUploads)
+                    .accessibilityIdentifier("descarcator.settings.confirmDropUploads")
                 Toggle(settings.t(.settingsReopenLastConnection), isOn: $settings.reopenLastConnection)
                 Button(settings.t(.historyClear)) { model.clearHistory() }
                     .disabled(settings.connectionHistory.entries.isEmpty)

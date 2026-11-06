@@ -223,6 +223,12 @@ extension AppModel {
         return true
     }
 
+    /// "Bitince Finder'da göster" (madde 127): karantinaya alınmış öğe Finder'da seçilir (açılmaz); yoksa hiçbir şey olmaz.
+    func revealAfterDownload(_ path: URL) {
+        guard FileManager.default.fileExists(atPath: path.path) else { return }
+        revealInFinder(path)
+    }
+
     // MARK: Yükleme
 
     /// Yerel öğeleri tarayıcıdaki klasöre yükler. Uzak klasörde aynı adlı öğe varsa ne yapılacağı sorulur. Sunucu büyük küçük
@@ -230,11 +236,13 @@ extension AppModel {
     /// "Rapor.pdf"i yüklerken sunucudaki "rapor.pdf"nin içeriğini değiştirir, "klasor" sunucudaki "Klasor"a yazılır.
     /// rclone ayrımlı dese de böyle adlar önce sunucuya sorulur (madde 148, `uploadNamesIgnoreCase(on:folder:probing:)`).
     /// Her tarayıcı penceresi kendi klasörüne yükler ve sorusunu kendisi gösterir (madde 37).
+    /// - Parameter target: Açık klasörden başka bir klasör ve onun listesi (madde 131: yol çubuğuna bırakılanlar); nil:
+    ///   tarayıcının açık klasörü.
     /// - Returns: Sunucuya sorulan adların görevi (madde 148); başka uygulamalardan gelen yüklemeler (madde 97) onu bekler.
     @discardableResult
-    func requestUpload(_ urls: [URL], in session: BrowserSession? = nil) -> Task<Void, Never>? {
+    func requestUpload(_ urls: [URL], in session: BrowserSession? = nil, into target: RemoteBrowserState? = nil) -> Task<Void, Never>? {
         let session = session ?? mainBrowser
-        guard let state = session.browser else { return nil }
+        guard let state = target ?? session.browser else { return nil }
         let items = urls.filter(\.isFileURL)
         // Kişisel veri klasörlerindeki öğeleri rclone'un kum havuzu okumaz (madde 1): yükleme yarıda kalmasın, baştan söylenir.
         // Çok adlı bir dosya korunan yerlerin taranmasını gerektirir: o denetim arka planda biter, yükleme sonra sürer

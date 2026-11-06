@@ -29,6 +29,12 @@ struct FinishActionsSection: View {
                 Text(settings.t(.settingsExtractArchivesNote))
             }
             .accessibilityIdentifier("descarcator.settings.extractArchives")
+            // Madde 127: Arhivar'ın `revealAfterOperation`'ı gibi.
+            Toggle(isOn: $settings.revealAfterDownload) {
+                Text(settings.t(.settingsRevealAfterDownload))
+                Text(settings.t(.settingsRevealAfterDownloadNote))
+            }
+            .accessibilityIdentifier("descarcator.settings.revealAfterDownload")
             // Madde 446: karantina işareti Gatekeeper kapalıyken denetime yol açmaz; yalnızca bilgi verilir.
             if gatekeeperOff {
                 Label(settings.t(.settingsGatekeeperOff), systemImage: "exclamationmark.shield")

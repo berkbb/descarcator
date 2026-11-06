@@ -1536,12 +1536,15 @@ final class AppModel {
            let path = transfer.localPath ?? record.localPath.map({ URL(fileURLWithPath: $0) }) {
             let origin = record.source
             let opens = record.openWhenDone
+            // Madde 127: biten bağlantı ve torrent Finder'da gösterilir (açılacaksa gösterilmez; sunucudan indirmeler değil).
+            let reveals = settings.revealAfterDownload && !opens && record.id.engine != .rclone
             // "İndirince aç" ve bildirimdeki Aç (madde 68): dosya ancak karantinaya alındıktan sonra açılır.
             let id = record.id
             quarantineTasks[id] = Task.detached(priority: .utility) { [weak self] in
                 DownloadQuarantine.apply(to: path, agent: "Descarcator", origin: origin)
                 await MainActor.run { _ = self?.quarantineTasks.removeValue(forKey: id) }
                 if opens { await self?.openAfterDownload(path) }
+                if reveals { await self?.revealAfterDownload(path) }
             }
             record.quarantined = true
         }
@@ -2178,7 +2181,11 @@ final class AppModel {
     func handleDrop(_ urls: [URL]) {
         let added = droppedURLsToAdd(urls)
         guard !added.isEmpty else { return }
-        open(added)
+        // Madde 126: torrent ya da Metalink olmayan dosyalar sessizce yok sayılmaz; torrent oluşturma ya da yükleme önerilir.
+        let ordinary = Self.ordinaryFiles(added)
+        let rest = added.filter { url in !ordinary.contains { $0.path == url.standardizedFileURL.path } }
+        if !rest.isEmpty { open(rest) }
+        if !ordinary.isEmpty { offerOrdinaryFiles(ordinary) }
     }
 
     func droppedURLsToAdd(_ urls: [URL]) -> [URL] {

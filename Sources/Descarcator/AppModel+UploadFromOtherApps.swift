@@ -129,24 +129,40 @@ extension AppModel {
     }
 
     /// Kenar çubuğundaki bir bağlantıya bırakılan Finder öğeleri (madde 97): bağlantının açık klasörüne (tarayıcı o
-    /// bağlantıdaysa) ya da başlangıç klasörüne, `uploadFromOtherApp` ile. - Returns: Bırakılanlar arasında öğe vardı.
+    /// bağlantıdaysa) ya da başlangıç klasörüne, `uploadFromOtherApp` ile. - Returns: Yüklemenin görevi; öğe yoksa ya da önce soruluyorsa (madde 128) nil.
     @discardableResult
     func uploadDropped(_ urls: [URL], onConnection name: String) -> Task<UploadHandoffOutcome, Never>? {
         let items = Self.uploadableItems(urls)
         guard !items.isEmpty, remotes.contains(where: { $0.name == name }) else { return nil }
         appLog.info(.transfer, "Items dropped on a connection in the sidebar: \(items.count)")
+        // Madde 128: ayar açıksa önce sorulur (yükleme yanıttan sonra başlar; görev yok).
+        guard !settings.confirmDropUploads else {
+            let open = mainBrowser.browser
+            let folder = open?.remote.name == name ? open?.path ?? "" : settings.startFolder(for: name)
+            confirmDroppedUpload(items.count, remote: name, folder: folder, in: mainBrowser) { [weak self] in
+                Task { await self?.uploadFromOtherApp(items, toRemote: name, folder: nil) }
+            }
+            return nil
+        }
         return Task { await uploadFromOtherApp(items, toRemote: name, folder: nil) }
     }
 
     /// Kenar çubuğundaki bir eşitleme çiftine bırakılan Finder öğeleri (madde 97): çiftin sunucudaki klasörüne,
     /// `uploadFromOtherApp` ile. Çiftin çalışması sürerken bırakılanlar alınmaz (çalışmanın gördüğü klasör değişmesin).
-    /// - Returns: Yükleme başladı; bırakılanlar arasında öğe yoksa, çift ya da bağlantısı yoksa ya da çalışıyorsa nil.
+    /// - Returns: Yükleme başladı; bırakılanlar arasında öğe yoksa, çift ya da bağlantısı yoksa, çalışıyorsa ya da önce
+    ///   soruluyorsa (madde 128) nil.
     @discardableResult
     func uploadDropped(_ urls: [URL], onSyncPair id: UUID) -> Task<UploadHandoffOutcome, Never>? {
         let items = Self.uploadableItems(urls)
         guard !items.isEmpty, let pair = syncPairs.first(where: { $0.id == id }), activeSyncRun(id) == nil,
               remotes.contains(where: { $0.name == pair.remote }) else { return nil }
         appLog.info(.transfer, "Items dropped on a sync pair in the sidebar: \(items.count)")
+        guard !settings.confirmDropUploads else {
+            confirmDroppedUpload(items.count, remote: pair.remote, folder: RemotePath.normalized(pair.remotePath), in: mainBrowser) { [weak self] in
+                Task { await self?.uploadFromOtherApp(items, toRemote: pair.remote, folder: pair.remotePath) }
+            }
+            return nil
+        }
         return Task { await uploadFromOtherApp(items, toRemote: pair.remote, folder: pair.remotePath) }
     }
 }
