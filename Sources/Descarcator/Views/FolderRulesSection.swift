@@ -24,30 +24,41 @@ struct FolderRulesSection: View {
             ForEach(Array(rules.enumerated()), id: \.element.id) { index, rule in
                 FolderRuleRow(model: model, settings: settings, rule: rule, isFirst: index == 0, isLast: index == rules.count - 1)
             }
-            // Başlıklı Menu başlatıcısı: VoiceOver açılır düğmenin adını okur (yalnızca Label veren bir Menu'nün adı erişilebilirlik
-            // ağacında boş kalıyordu, madde 135'in denetimi buldu).
             Menu(settings.t(.settingsFolderRulesAdd), systemImage: "plus") {
-                ForEach(FileKind.allCases) { kind in
-                    Button {
-                        add(kind)
-                    } label: {
-                        Label(settings.t(kind.titleKey), systemImage: kind.systemImage)
-                    }
-                }
-                Divider()
-                Button {
-                    add(nil)
-                } label: {
-                    Label(settings.t(.folderRuleKindExtensions), systemImage: "textformat.abc")
+                addRuleItems
+            }
+            // Madde 143: Form içindeki bu Menu'nün başlığı erişilebilirlik ağacında boş kalıyordu (`.accessibilityLabel`'lı,
+            // etiketsiz, simgesiz ve `.labelStyle(.iconOnly)`'li Label biçimlerinde de; `.accessibilityElement(children:
+            // .combine)` da adlandırmadı). Aynı öğeleri taşıyan başlıklı bir Menu temsili adlı bir `AXPopUpButton` verir;
+            // `Button(başlık) {}` temsili de adlanıyordu ama VoiceOver'la basılınca hiçbir şey açmazdı.
+            .accessibilityRepresentation {
+                Menu(settings.t(.settingsFolderRulesAdd)) {
+                    addRuleItems
                 }
             }
+            // Temsilden sonra: menü de temsil de en çok kural sayısında kapanır.
             .disabled(rules.count >= DownloadFolderRules.maxRules)
-            // `.accessibilityLabel` yok (madde 143): bir Menu'ye verilen etiket ekran dışı anlık görüntüde başlığı boşaltıyor
-            // (Bağla menüsünde ölçüldü); Ekle'nin adı etiketle de etiketsiz de (simgesiz de) boş geliyor, denetim kimliğine güvenir.
             .accessibilityIdentifier("descarcator.settings.addFolderRule")
             Text(settings.t(.settingsFolderRulesNote))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Kural Ekle'nin öğeleri (menü ve erişilebilirlik temsili aynı öğeleri gösterir).
+    @ViewBuilder private var addRuleItems: some View {
+        ForEach(FileKind.allCases) { kind in
+            Button {
+                add(kind)
+            } label: {
+                Label(settings.t(kind.titleKey), systemImage: kind.systemImage)
+            }
+        }
+        Divider()
+        Button {
+            add(nil)
+        } label: {
+            Label(settings.t(.folderRuleKindExtensions), systemImage: "textformat.abc")
         }
     }
 

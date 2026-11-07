@@ -75,9 +75,11 @@ import Testing
     ]
     /// Kendi kimliğiyle bulunması gereken basılabilir denetimler (madde 144): öğe olmayan bir pencere köküne konan kimlik
     /// (`descarcator.appLog`, `.log`, `.history`, `.transfers`) SwiftUI'de her alt denetime yayılıyor ve bu düğmelerin
-    /// kimliklerini gölgeliyordu; sürücü ve VoiceOver kullanıcısı onlara belgelenen kimlikleriyle ulaşamıyordu.
+    /// kimliklerini gölgeliyordu; sürücü ve VoiceOver kullanıcısı onlara belgelenen kimlikleriyle ulaşamıyordu. Kural Ekle
+    /// (madde 143) adını erişilebilirlik temsilinden alır: temsil kimliğini kaybederse ya da kaldırılırsa burada yakalanır.
     static let requiredIdentifiers: [String: [String]] = [
         "main-transfers": ["descarcator.transfers.sort", "descarcator.transfers.compact"],
+        "settings-transfers": ["descarcator.settings.addFolderRule"],
         "message-log": ["descarcator.log.copy", "descarcator.log.showInFinder"],
         "app-log": ["descarcator.appLog.copy", "descarcator.appLog.clear", "descarcator.appLog.showInFinder",
                     "descarcator.appLog.openInConsole"],
@@ -183,13 +185,8 @@ import Testing
             problems.append("\(screen) (\(language)): \(audit.controls.count) controls, expected at least \(minimum)")
         }
         for control in audit.controls where control.name.trimmingCharacters(in: .whitespaces).isEmpty {
-            // SwiftUI açılır Menu düğmesinin adını bu ekran dışı anlık görüntü her zaman doldurmuyor (takip maddesi 143).
-            // Ölçüldü (2026-11-06): yalnızca başlıklı `Menu(başlık)` adlı geliyor; `.accessibilityLabel` ya da `Text` etiketi
-            // eklenince ad boşalıyor, `label:` kapanışlı biçimde ad simgeden geliyor. İkinci ölçüm (2026-11-06): bu
-            // tolerans kapatılınca yalnızca Ayarlar › Aktarımlar'ın Kural Ekle menüsü adsız kaldı: `.accessibilityLabel`'lı,
-            // etiketsiz ve simgesiz `Menu(başlık)` biçiminde de (`AccessibilityNode`). Kimliği varsa (sürücü ona ulaşır)
-            // boşluk sayılmaz.
-            if control.role == NSAccessibility.Role.menuButton.rawValue, !control.identifier.isEmpty { continue }
+            // Adsız menü düğmesine tolerans yok (madde 143, 2026-11-07): tek adsız olan Kural Ekle artık adını aynı öğeli
+            // bir Menu temsilinden alıyor (`FolderRulesSection`); bir `Menu` yine adsız kalırsa bu test başarısız olur.
             problems.append("\(screen) (\(language)): unnamed \(control.role) id=\(control.identifier.debugDescription) \(Int(control.width))x\(Int(control.height)) (\(control.typeName))")
         }
         // Çakışma yalnızca aynı kimliği taşıyan, ADLARI farklı iki basılabilir denetim için (gerçek geliştirici hatası): bir
