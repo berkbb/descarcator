@@ -1432,6 +1432,10 @@ final class AppModel {
                 if await restartUnportableAria2Names(statuses, client: client), let again = try? await client.statuses() {
                     statuses = again
                 }
+                // Daha hızlı biten böyle bir indirme bitince aynı klasörde uygun ada taşınır ve burada biter.
+                if await renameFinishedUnportableAria2Names(statuses, client: client), let again = try? await client.statuses() {
+                    statuses = again
+                }
                 liveEngines.insert(.aria2)
                 for transfer in statuses.compactMap(Aria2Mapper.transfer) { live[transfer.id] = transfer }
             }

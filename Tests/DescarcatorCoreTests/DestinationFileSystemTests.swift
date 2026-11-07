@@ -140,4 +140,35 @@ import Testing
         #expect(TooLargeFilePlan.make(lengths: [big], wanted: [true], limit: DestinationFileSystem.exfat.maxFileSize) == nil)
         #expect(TooLargeFilePlan.make(lengths: [big], wanted: [true], limit: DestinationFileSystem.other.maxFileSize) == nil)
     }
+
+    /// 2026-11-07: FSKit'in FAT ve exFAT sürücüleri U+F001–U+F029'u ham karakterin diskteki hâli olarak yazar (`p` U+F022
+    /// `q.txt` diskte `p:q.txt`'dir): bu karakterler de "_" olur; yakınındaki özel kullanım karakterleri ve benzerleri kalır.
+    @Test func z802MappedPrivateUseCharactersAreNotPortable() {
+        #expect(PortableName.sanitized("p\u{F022}q.txt") == "p_q.txt")
+        #expect(PortableName.sanitized("c\u{F001}d.txt") == "c_d.txt")
+        #expect(PortableName.sanitized("trail\u{F028}") == "trail_")
+        #expect(PortableName.sanitized("trail\u{F029}") == "trail_")
+        #expect(PortableName.isPortable("p\u{F02A}q.txt") && PortableName.isPortable("p\u{F000}q.txt"))
+        #expect(PortableName.isPortable("a\u{FF1A}b.txt") && PortableName.isPortable("x\u{201B}y.txt"))
+    }
+
+    /// rclone'un tırnağı (U+201B): öğenin kendi adında ya da klasörün derinindeki bir adda bulunur; bağlar izlenmez.
+    @Test func z802RcloneQuoteNamesAreFoundInTheItemOrDeepInsideItsFolder() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("z802-quote-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let clean = root.appendingPathComponent("temiz", isDirectory: true)
+        try FileManager.default.createDirectory(at: clean.appendingPathComponent("alt"), withIntermediateDirectories: true)
+        try Data("a".utf8).write(to: clean.appendingPathComponent("alt/a：b.txt"))
+        let deep = root.appendingPathComponent("derin", isDirectory: true)
+        try FileManager.default.createDirectory(at: deep.appendingPathComponent("alt/iç"), withIntermediateDirectories: true)
+        try Data("b".utf8).write(to: deep.appendingPathComponent("alt/iç/x\u{201B}y.txt"))
+        let single = root.appendingPathComponent("q\u{201B}a.txt")
+        try Data("c".utf8).write(to: single)
+        // Klasörü gösteren bağın içindeki ad sayılmaz (bağ izlenmez).
+        try FileManager.default.createSymbolicLink(at: clean.appendingPathComponent("bag"), withDestinationURL: deep)
+        #expect(RcloneQuoteName.firstPath(in: clean) == nil)
+        #expect(RcloneQuoteName.firstPath(in: deep) == "derin/alt/iç/x\u{201B}y.txt")
+        #expect(RcloneQuoteName.firstPath(in: single) == "q\u{201B}a.txt")
+        #expect(RcloneQuoteName.firstPath(in: root.appendingPathComponent("yok.txt")) == nil)
+    }
 }

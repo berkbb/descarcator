@@ -10,6 +10,11 @@ import Foundation
 /// ("File too large") verir; exFAT'te sınır yoktur. İki sürücü de `" * : < > ? \ |` içeren ve sonu nokta ya da boşluk olan
 /// adları kabul eder ve diske Unicode'un özel kullanım karakterleriyle yazar (`:` → U+F022, `?` → U+F025, `*` → U+F021):
 /// Mac'te ad aynı görünür, Windows ve televizyon, fotoğraf makinesi gibi aygıtlar adı bozuk gösterir ya da dosyayı açamaz.
+/// Yeniden ölçüldü (macOS 27.0.1, 2026-11-07, 40 MB FAT32 ve exFAT görüntüleri): iki sürücü aynı adları kabul eder ve
+/// reddeder. Bu dokuz karakter, 0x01–0x1F ve 0x7F, sondaki nokta ve boşluk, `CON` ikisinde de yazılır ve yeniden bağlamadan
+/// sonra aynı listelenir; ikisi de yalnızca UTF-16'da 255 birimden uzun adı (`ENAMETOOLONG`; 255 × "é" = 510 bayt yazılır)
+/// ve büyük küçük harf ya da eşlemeyle aynı olan adı reddeder: U+F001–U+F029 ham karakterin diskteki hâlidir (`p` U+F022
+/// `q.txt`, `p:q.txt` olarak listelenir; "trail" U+F028, "trail " varken `EEXIST`).
 public enum DestinationFileSystem: String, Sendable, Equatable {
     /// FAT12/16/32 (`msdos`).
     case fat
@@ -48,11 +53,16 @@ public enum DestinationFileSystem: String, Sendable, Equatable {
     public var restrictsNames: Bool { self != .other }
 }
 
-/// FAT ve exFAT disklerinde her aygıtın okuyabileceği tek bileşenlik ad: `" * / : < > ? \ |` ve denetim karakterleri
-/// "_" olur; sondaki noktalar ve boşluklar atılır (Windows onları siler, adı başka bir dosyanınkiyle aynı olabilir).
+/// FAT ve exFAT disklerinde her aygıtın okuyabileceği tek bileşenlik ad: `" * / : < > ? \ |`, denetim karakterleri ve
+/// macOS'in bunları diske yazdığı özel kullanım karakterleri (U+F001–U+F029) "_" olur; sondaki noktalar ve boşluklar
+/// atılır (Windows onları siler, adı başka bir dosyanınkiyle aynı olabilir).
 public enum PortableName {
-    /// FAT ve exFAT'in kabul etmediği karakterler (`/` yol ayırıcısıdır, ama tek bileşenlik bir adda da yer almaz).
+    /// Windows'un ve öbür aygıtların ad olarak kabul etmediği karakterler (`/` yol ayırıcısıdır, ama tek bileşenlik bir adda
+    /// da yer almaz). macOS'in FSKit FAT ve exFAT sürücüleri bunları reddetmez, özel kullanım karakterleriyle yazar.
     public static let invalidCharacters: Set<Character> = ["\"", "*", "/", ":", "<", ">", "?", "\\", "|"]
+    /// Ham karakterlerin diskteki hâli (Services for Macintosh eşlemesi): 0x01–0x1F → U+F001–U+F01F, `" * : < > ? \ |`
+    /// → U+F020–U+F027, sondaki boşluk ve nokta → U+F028 ve U+F029. Ölçüldü: böyle bir ad ham adla aynı öğedir (madde 82).
+    public static let mappedRange: ClosedRange<UInt32> = 0xF001...0xF029
 
     public static func isPortable(_ name: String) -> Bool { sanitized(name) == name }
 
@@ -60,7 +70,9 @@ public enum PortableName {
     public static func sanitized(_ name: String) -> String {
         var result = String(name.map { character -> Character in
             if invalidCharacters.contains(character) { return "_" }
-            if character.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) { return "_" }
+            if character.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F || mappedRange.contains($0.value) }) {
+                return "_"
+            }
             return character
         })
         while let last = result.last, last == "." || last == " " { result.removeLast() }
@@ -74,6 +86,25 @@ public enum PortableName {
         let safe = sanitized(name)
         guard safe != name else { return nil }
         return UniqueName.available(for: safe, in: directory, excluding: excluding).lastPathComponent
+    }
+}
+
+// MARK: - Var olan öğenin yerine geçmeyen yeniden adlandırma (2026-11-07)
+
+extension PortableName {
+    /// Aynı klasörde, hiçbir öğenin yerine geçmeden yeniden adlandırır: `renamex_np(RENAME_EXCL)`. Ölçüldü (macOS 27.0.1,
+    /// 40 MB görüntüler, 2026-11-07): FSKit'in FAT32 sürücüsü bayrağı destekler, exFAT sürücüsü boş hedefte `ENOTSUP` verir
+    /// (dolu hedefte `EEXIST`). O zaman ad önce `O_CREAT | O_EXCL` ile boş bir dosya olarak ayrılır ve `rename` yalnızca bu
+    /// kendi boş dosyasının yerine geçer; taşıma olmazsa o boş dosya silinir. - Returns: Taşındı.
+    public static func renameExclusively(_ source: URL, to target: URL) -> Bool {
+        if renamex_np(source.path, target.path, UInt32(RENAME_EXCL)) == 0 { return true }
+        guard errno == ENOTSUP else { return false }
+        let placeholder = open(target.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        guard placeholder >= 0 else { return false }
+        close(placeholder)
+        if rename(source.path, target.path) == 0 { return true }
+        unlink(target.path)
+        return false
     }
 }
 

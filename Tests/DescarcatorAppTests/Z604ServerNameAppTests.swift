@@ -112,24 +112,21 @@ final class Z604DispositionServer: @unchecked Sendable {
 /// HEAD'in göstermediği `Content-Disposition` adları FAT ve exFAT'e (madde 82) uygun adla iner: HEAD'de başlık yok, başlıkta
 /// ad yok (`attachment`) ya da boş dosyanın aralığı 416 ile reddediliyor.
 @Suite(.serialized) @MainActor struct Z604ServerNameAppTests {
-    /// Ad sorusu: başlıksız ve adsız HEAD'den sonra tek baytlık GET, 416'dan sonra bir aralıksız GET; başka istek yok.
-    @Test func z604NamesTheHeadHidesAreFoundWithTheFewestRequests() async throws {
+    /// Ad sorusu yalnızca HEAD gönderir (2026-11-07): başlıksız, adsız ve boş dosyanın HEAD'inden sonra GET yok, ad yok.
+    @Test func z604NamesTheHeadHidesCostNoGetRequest() async throws {
         let server = try Z604DispositionServer(payload: Data((0..<50_000).map { UInt8(truncatingIfNeeded: $0 &* 3 &+ 2) }))
         try await server.start()
         defer { server.stop() }
         let links = ["bare", "nameless", "empty"].map(server.url)
         let names = await ServerFileName.names(for: links, proxy: nil)
-        #expect(names == [links[0]: "a:b?.txt", links[1]: "c:d*.txt", links[2]: "e<f>.txt"], "\(names)")
+        #expect(names.isEmpty, "\(names)")
         let requests = server.requests
-        #expect(requests.filter { $0.contains("/z604/bare") }.sorted() == ["GET /z604/bare range", "HEAD /z604/bare"], "\(requests)")
-        #expect(requests.filter { $0.contains("/z604/nameless") }.sorted() == ["GET /z604/nameless range", "HEAD /z604/nameless"],
-                "\(requests)")
-        #expect(requests.filter { $0.contains("/z604/empty") }.sorted()
-                    == ["GET /z604/empty", "GET /z604/empty range", "HEAD /z604/empty"], "\(requests)")
+        #expect(requests.sorted() == ["HEAD /z604/bare", "HEAD /z604/empty", "HEAD /z604/nameless"], "\(requests)")
     }
 
-    /// Gerçek FAT32 disk görüntüsü ve gerçek aria2: üç bağlantı da `out` ile "a_b_.txt", "c_d_.txt" ve "e_f_.txt" olarak iner,
-    /// diskte uygun olmayan adlı hiçbir öğe oluşmaz; görüntü sonunda çıkarılır.
+    /// Gerçek FAT32 disk görüntüsü ve gerçek aria2: üç bağlantı da `out`'suz eklenir; aria2'nin GET'ten aldığı ad yeniden
+    /// başlatmayla ya da bitince yeniden adlandırmayla "a_b_.txt", "c_d_.txt" ve "e_f_.txt" olur ve diskte uygun olmayan adlı
+    /// hiçbir öğe kalmaz; görüntü sonunda çıkarılır.
     @Test func z604GetOnlyDispositionNamesLandPortableOnFat32() async throws {
         let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
@@ -149,7 +146,6 @@ final class Z604DispositionServer: @unchecked Sendable {
 
         let links = try ["bare", "nameless", "empty"].map { try #require(LinkClassifier.classify(server.url($0))) }
         #expect(await model.add(links, directory: target).isEmpty)
-        #expect(model.shownToasts.last == fixture.settings.t(.toastDiskRenamedMany, 3))
         #expect(await waitUntil(model, timeout: 60) {
             model.transfers.count == 3 && model.transfers.allSatisfy { $0.status == .completed }
         }, "\(model.transfers.map { ($0.name, $0.status) })")

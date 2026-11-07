@@ -34,10 +34,10 @@ extension AppModel {
     }
 
     /// FAT ya da exFAT diskine eklenecek bağlantıların sunucunun verdiği adları (madde 201): aria2 `Content-Disposition`
-    /// adını yanıt gelince kullanır ve yeniden adlandırılamaz; bu yüzden eklemeden önce HEAD isteği (adı vermezse tek baytlık
-    /// GET, madde 391) gönderilir (aria2'nin
-    /// vekil sunucusuyla, sertifikalar denetlenerek). Yanıt vermeyen ya da adı vermeyen bağlantı sözlükte yoktur (bugünkü
-    /// davranış: aria2 adı kendisi seçer).
+    /// adını yanıt gelince kullanır; bu yüzden eklemeden önce yalnızca bir HEAD isteği gönderilir (aria2'nin vekil sunucusuyla,
+    /// sertifikalar denetlenerek). Yanıt vermeyen ya da adı vermeyen bağlantı sözlükte yoktur: aria2'nin GET'ten aldığı ad
+    /// yeniden başlatmayla (`restartUnportableAria2Names`) ya da bitince yeniden adlandırmayla
+    /// (`renameFinishedUnportableAria2Names`) uygun olur.
     /// - Parameter links: (adres, klasör) çiftleri.
     func serverFileNames(for links: [(String, URL)]) async -> [String: String] {
         let asked = links.filter { destinationFileSystem(of: $0.1).restrictsNames }.map(\.0)
@@ -197,5 +197,67 @@ extension AppModel {
         }
         if changed { saveRecords(force: true) }
         return changed
+    }
+
+    /// Madde 82, hızlı sunucu: ilk yenilemeden önce 32 MiB'tan fazlasını yazan (ya da hemen biten) indirme uygun olmayan
+    /// adıyla biter. İlk kez bitmiş görülünce dosyası aynı klasörde uygun ada taşınır: yalnızca indirmenin kendi dosyası
+    /// (düzenli dosya, aria2'nin boyutunda, `.aria2` dosyası yok, klasörüyle aynı birimde), ad boşsa o, doluysa Finder'daki
+    /// gibi boş bir ad (`PortableName.freeName`, bitmemiş indirmelerin adları da dolu sayılır) ve
+    /// `PortableName.renameExclusively` ile (var olan hiçbir öğenin yerine geçmez, anayasa 5; exFAT `RENAME_EXCL`'i
+    /// desteklemez). Sonra aria2'nin sonucu silinir (aria2 bitmiş indirmeyi oturumuna zaten
+    /// yazmaz) ve kayıt burada yeni adla, yeni yoluyla biter (`complete`: karantina, geçmiş ve bildirim yeni adı görür);
+    /// silinemezse dosya eski adına döner ve indirme olağan yoldan biter.
+    /// - Returns: aria2'de bir şey değişti (durumlar yeniden okunmalı).
+    func renameFinishedUnportableAria2Names(_ statuses: [JSONValue], client: Aria2Client) async -> Bool {
+        guard !isTerminating else { return false }
+        var renamed: [NameCheckOutcome.Renamed] = []
+        for status in statuses {
+            guard (status["following"]?.string ?? "").isEmpty, let transfer = Aria2Mapper.transfer(from: status) else { continue }
+            let id = transfer.id
+            guard transfer.direction == .download, transfer.status == .completed, transfer.files.count <= 1,
+                  let path = transfer.localPath, !PortableName.isPortable(path.lastPathComponent),
+                  let record = records[id], !record.status.isDone, record.fromMetalink != true, record.diskWait == nil,
+                  record.status != .stopped, !removedTransfers.contains(id),
+                  let source = record.source ?? transfer.source, LinkClassifier.classify(source)?.kind == .web,
+                  !RemoteMetalink.isMetalinkURL(source),
+                  let directory = transfer.directory ?? record.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) }),
+                  path.deletingLastPathComponent().standardizedFileURL.path == directory.standardizedFileURL.path,
+                  destinationFileSystem(of: directory).restrictsNames else { continue }
+            var info = stat()
+            var folderInfo = stat()
+            var control = stat()
+            guard lstat(path.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+                  lstat(directory.path, &folderInfo) == 0, folderInfo.st_mode & S_IFMT == S_IFDIR, info.st_dev == folderInfo.st_dev,
+                  transfer.totalBytes.map({ $0 == Int64(info.st_size) }) ?? true,
+                  lstat(path.path + ".aria2", &control) != 0 else { continue }
+            let rawName = path.lastPathComponent
+            guard let free = PortableName.freeName(for: rawName, in: directory, excluding: unfinishedAria2TopLevels(in: directory))
+            else { continue }
+            let target = directory.appendingPathComponent(free)
+            guard PortableName.renameExclusively(path, to: target) else {
+                appLog.info(.engine, "aria2: a finished download in a FAT or exFAT folder could not be renamed to a portable name")
+                continue
+            }
+            // aria2 sonucu tutarsa her yenileme kayda eski yolu yazardı: önce sonuç silinir, silinemezse ad geri alınır.
+            guard (try? await client.removeDownloadResult(id.native)) != nil else {
+                _ = PortableName.renameExclusively(target, to: path)
+                continue
+            }
+            var finished = record
+            finished.update(from: transfer)
+            finished.name = free
+            finished.localPath = target.path
+            finished.topItemInode = nil
+            finished.finishedAt = finished.finishedAt ?? transfer.finishedAt ?? Date()
+            complete(&finished, transfer: finished.transfer)
+            records[id] = finished
+            recordsDirty = true
+            renamed.append(.init(old: rawName, new: free))
+            appLog.info(.engine, "aria2: a finished download in a FAT or exFAT folder was renamed to a portable name")
+        }
+        guard !renamed.isEmpty else { return false }
+        announceDiskRenamed(renamed)
+        saveRecords(force: true)
+        return true
     }
 }
