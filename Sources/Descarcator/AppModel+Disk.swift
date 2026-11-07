@@ -8,8 +8,9 @@ import Foundation
 /// Hedef disk çıkarılınca ya da dolunca indirme hata vermez, bekler (`TransferStatus.waitingForDisk`) ve disk geri gelince
 /// ya da yer açılınca kendiliğinden sürer. Kapsam: aria2 indirmeleri, torrentler (inen ve gönderen) ve rclone'un yerel
 /// klasöre indirmeleri; klasör eşitlemesinin çalışmaları yerel klasörün diskini bekler (madde 99, `AppModel+SyncDisk`).
-/// Yüklemeler ve Descarcator'ın kendi Finder birimleri (`rclone nfsmount`) kapsam dışıdır: kendi birimleri hiçbir zaman
-/// hedef disk sayılmaz.
+/// Düz rclone yüklemeleri kaynaklarının diskini bekler (yalnızca disk yokken; boş alana bakılmaz, `AppModel+UploadDisk`).
+/// Descarcator'ın kendi Finder birimleri (`rclone nfsmount`) kapsam dışıdır: kendi birimleri hiçbir zaman hedef disk
+/// sayılmaz.
 ///
 /// Algılama:
 /// - Disk yok: bağlama tablosu (`getfsstat`, yenilemede ve açılışta) ve `NSWorkspace` bağlama bildirimleri. Birim, kayıtta
@@ -70,12 +71,18 @@ extension AppModel {
         return point != "/" && !point.hasPrefix("/System/Volumes")
     }
 
-    /// Aktarımın disk denetimine giren klasörü: indirmeler (torrentler dahil) ve rclone'un yerel klasöre indirmeleri.
-    /// Yüklemeler, klasör eşitlemesi ve bitmiş ya da durdurulmuş aktarımlar nil.
+    /// Aktarımın disk denetimine giren klasörü: indirmeler (torrentler dahil) ve rclone'un yerel klasöre indirmeleri;
+    /// düz rclone yüklemelerinde kaynak öğenin kendisi (madde 67, yükleme kaynağı: yüklenen birimin kökü de kendi diskindedir).
+    /// Klasör eşitlemesi ve bitmiş ya da durdurulmuş aktarımlar nil.
     func diskFolder(for record: TransferRecord) -> String? {
-        guard record.direction == .download, record.rclone?.sync == nil, record.status != .stopped,
-              let directory = record.directory, !directory.isEmpty else { return nil }
+        guard record.rclone?.sync == nil, record.status != .stopped else { return nil }
         if record.status == .completed, record.id.engine != .transmission { return nil }
+        if record.direction == .upload {
+            guard record.id.engine == .rclone, let source = record.localPath ?? record.directory, !source.isEmpty else { return nil }
+            if let mount = DiskVolumes.mount(containing: source, in: diskMounts), mount.isLocalNFS { return nil }
+            return source
+        }
+        guard let directory = record.directory, !directory.isEmpty else { return nil }
         // Descarcator'ın kendi Finder birimleri hiçbir zaman hedef disk değildir.
         if let mount = DiskVolumes.mount(containing: directory, in: diskMounts), mount.isLocalNFS { return nil }
         return directory
@@ -138,7 +145,7 @@ extension AppModel {
     func diskWaitBeforeStart(_ record: TransferRecord) -> DiskWait? {
         guard let state = diskState(for: record) else { return nil }
         let verdict = DiskWaitRules.verdict(status: .queued, total: record.totalBytes, completed: record.completedBytes,
-                                            problem: nil, failedNow: false, state: state)
+                                            problem: nil, failedNow: false, state: state, readsOnly: record.direction == .upload)
         guard case .wait(let reason, let needed, let available) = verdict else { return nil }
         return DiskWait(reason: reason, volume: state.volume, needed: needed, available: available, since: clock())
     }
@@ -147,8 +154,9 @@ extension AppModel {
     /// (ya da yazamadı ve yer gerçekten az). - Returns: bekleme; nil ise gerçek bir hatadır.
     func diskWaitForFailure(_ record: TransferRecord, problem: DiskProblem?, completed: Int64) -> DiskWait? {
         guard let state = diskState(for: record) else { return nil }
+        // Yüklemenin kaynağı (madde 67): yalnızca diskin yokluğu; "yer yok" sunucunun hatasıdır.
         let verdict = DiskWaitRules.verdict(status: .failed, total: record.totalBytes, completed: completed, problem: problem,
-                                            failedNow: true, state: state)
+                                            failedNow: true, state: state, readsOnly: record.direction == .upload)
         guard case .wait(let reason, let needed, let available) = verdict else { return nil }
         // Motor "yer yok" dedi (madde 137): birimin o anki boş alanı saklanır, bekleme ancak boş alan artınca sürer.
         let atFailure = problem == .noSpace && reason == .notEnoughSpace ? available : nil
@@ -207,16 +215,23 @@ extension AppModel {
                 }
                 let state = diskState(of: wait.volume)
                 let key = DiskVolumes.kernelPath(wait.volume.mountPath)
+                let upload = record.direction == .upload
                 let verdict = DiskWaitRules.resumeVerdict(wait: wait, total: record.totalBytes, completed: record.completedBytes,
-                                                          state: state, claimed: claimed[key] ?? 0)
+                                                          state: state, claimed: claimed[key] ?? 0, readsOnly: upload)
                 switch verdict {
                 case .proceed:
                     // Pil beklemesinde (madde 445) disk gelse de aktarım bekler; güç gelince sonraki yenilemede sürer.
                     if batteryHold { continue }
+                    // Yüklemenin kaynağı disk yokken değiştiyse (madde 67) yükleme sürmez, nedeni söylenir.
+                    if upload, let current = records[id], uploadSourceChanged(current) {
+                        failUploadWithChangedSource(id, wait: wait)
+                        continue
+                    }
                     // Motor aktarımı eski klasörde tutuyor (madde 73): önce yeni klasöre alınır; olmazsa bekleme sürer.
                     let moved = movedEngineFolder(id, wait: wait, live: live)
                     guard await prepareEngineFolder(id, moved: moved, live: live) else { continue }
-                    if let needed = DiskWaitRules.needed(total: record.totalBytes, completed: record.completedBytes) {
+                    // Yükleme kaynağının diskine yazmaz: yer ayırmaz.
+                    if !upload, let needed = DiskWaitRules.needed(total: record.totalBytes, completed: record.completedBytes) {
                         claimed[key, default: 0] = claimed[key, default: 0].saturatingAdding(needed)
                     }
                     if await leaveDiskWait(id, live: live, moved: moved != nil) {
@@ -257,7 +272,7 @@ extension AppModel {
                 continue
             }
             let verdict = DiskWaitRules.verdict(status: status, total: record.totalBytes, completed: record.completedBytes,
-                                                problem: nil, failedNow: false, state: state)
+                                                problem: nil, failedNow: false, state: state, readsOnly: record.direction == .upload)
             guard case .wait(let reason, let needed, let available) = verdict else { continue }
             await enterDiskWait(id, DiskWait(reason: reason, volume: state.volume, needed: needed, available: available, since: clock()),
                                 engineStatus: status)
@@ -369,6 +384,12 @@ extension AppModel {
         if record.direction == .download, var spec = record.rclone, spec.sync == nil {
             spec.dstFs = moved(spec.dstFs) ?? spec.dstFs
             record.rclone = spec
+        }
+        // Düz yüklemenin kaynağı (madde 67): işin yerel kaynak klasörü ve kaydın kaynağı da.
+        if record.direction == .upload, var spec = record.rclone, spec.sync == nil {
+            spec.srcFs = moved(spec.srcFs) ?? spec.srcFs
+            record.rclone = spec
+            record.source = moved(record.source)
         }
         record.volume = found
         record.diskWait?.volume = found
@@ -653,7 +674,8 @@ extension AppModel {
     func canDownloadElsewhere(_ transfer: Transfer) -> Bool {
         // Madde 111: sırada bekleyen ya da duraklatılan bağlantı ve sunucu indirmesi de, henüz veri gelmemişse (eski klasörde
         // yarım veri kalmasın; torrentlerde Veriyi Taşı… vardır). Sürükleme aktarımları (madde 457) taşınmaz.
-        let movable = transfer.status == .waitingForDisk
+        // Kaynağının diskini bekleyen yükleme (madde 67) başka klasöre indirilmez.
+        let movable = (transfer.status == .waitingForDisk && transfer.direction == .download)
             || ((transfer.status == .queued || transfer.status == .paused) && transfer.direction == .download
                 && transfer.engine != .transmission && transfer.completedBytes == 0 && (records[transfer.id]?.completedBytes ?? 0) == 0
                 && !filePromiseTransfers.contains(transfer.id))

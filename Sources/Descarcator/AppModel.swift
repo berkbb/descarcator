@@ -1773,7 +1773,9 @@ final class AppModel {
                    id: record.id, category: NotificationActions.blockedCategory)
             return
         }
-        notify(title: settings.t(.notifyFailedTitle), body: OpenSafety.visibleName(record.name), id: record.id,
+        // Kaynağı diski yokken değişen yükleme (madde 67): bildirim nedenini de söyler.
+        let reason = record.note == .uploadSourceChanged ? "\n" + settings.note(.uploadSourceChanged) : ""
+        notify(title: settings.t(.notifyFailedTitle), body: OpenSafety.visibleName(record.name) + reason, id: record.id,
                category: retryable ? NotificationActions.failedCategory : nil)
     }
 
@@ -1968,6 +1970,8 @@ final class AppModel {
             // Başlatma çağrısı beklenirken kayıt artık sırada değildir (başka bir geçiş onu yeniden başlatmasın).
             records[record.id]?.status = record.direction == .upload ? .uploading : .downloading
             records[record.id]?.sawIncomplete = true
+            // Madde 67: kaynağın diski giderse yükleme ancak aynı dosyayla sürer; dosyanın bu başlatmadaki izi.
+            stampUploadSource(record.id)
             if startNowRcloneTransfers.remove(record.id) == nil { slots -= 1 }
             startingRcloneTransfers.insert(record.id)
             defer { startingRcloneTransfers.remove(record.id) }

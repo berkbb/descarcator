@@ -955,6 +955,7 @@ final class AppSettings {
         case .folderNotWritable: t(.noteFolderNotWritable)
         case .dataPartlyInTrash: t(.noteDataPartlyInTrash)
         case .heldInQueue: t(.noteHeldInQueue)
+        case .uploadSourceChanged: t(.noteUploadSourceChanged)
         }
     }
 

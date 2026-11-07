@@ -470,12 +470,12 @@ public enum DiskWaitRules {
         return max(0, total.saturatingAdding(-max(0, completed)))
     }
 
-    /// Diski kullanan durum: takılı olmayan diskte beklemeye geçer (gönderen torrent de; duraklatılan, biten ve hatalı
-    /// aktarımlara dokunulmaz).
+    /// Diski kullanan durum: takılı olmayan diskte beklemeye geçer (gönderen torrent de; kaynağı çıkarılabilen diskteki düz
+    /// yükleme de, madde 67; duraklatılan, biten ve hatalı aktarımlara dokunulmaz).
     public static func usesDisk(_ status: TransferStatus) -> Bool {
         switch status {
-        case .queued, .fetchingMetadata, .checking, .downloading, .seeding: true
-        case .uploading, .paused, .completed, .failed, .stopped, .waitingForDisk: false
+        case .queued, .fetchingMetadata, .checking, .downloading, .uploading, .seeding: true
+        case .paused, .completed, .failed, .stopped, .waitingForDisk: false
         }
     }
 
@@ -487,8 +487,10 @@ public enum DiskWaitRules {
     ///   - problem: Motorun bildirdiği disk sorunu (yalnızca hatalı aktarımlarda).
     ///   - failedNow: Aktarım bu yenilemede hata verdi (önceden hatalı olanlar, başka bir nedenle hata vermiş olabilir).
     ///   - state: Birimin durumu; nil: bilinmiyor (bağlama tablosu okunamadı), hiçbir şey yapılmaz.
+    ///   - readsOnly: Disk yalnızca okunur (yüklemenin kaynağı): yalnızca diskin yokluğu bekletir; boş alan ve motorun
+    ///     "yer yok" hatası (sunucunun hatasıdır) bekletmez.
     public static func verdict(status: TransferStatus, total: Int64?, completed: Int64, problem: DiskProblem?, failedNow: Bool,
-                               state: VolumeState?) -> Verdict {
+                               state: VolumeState?, readsOnly: Bool = false) -> Verdict {
         guard let state else { return .proceed }
         let needed = needed(total: total, completed: completed)
         let available = state.capacity?.available
@@ -496,6 +498,7 @@ public enum DiskWaitRules {
         if state.isRemovable, !state.isMounted {
             return usesDisk(status) || failedForDisk ? .wait(.diskMissing, needed: needed, available: nil) : .proceed
         }
+        if readsOnly { return .proceed }
         // Takılı birim: yalnızca boş alan.
         if status == .failed {
             guard problem != nil else { return .proceed }
@@ -518,10 +521,13 @@ public enum DiskWaitRules {
     /// Bekleyen bir aktarım sürebilir mi.
     /// - Parameter claimed: Bu yenilemede aynı birimde sürdürülen öbür bekleyenlerin gereken alanı (ikisi birden aynı yere
     ///   sığmaya kalkmasın).
-    public static func resumeVerdict(wait: DiskWait, total: Int64?, completed: Int64, state: VolumeState?, claimed: Int64 = 0) -> Verdict {
+    /// - Parameter readsOnly: Disk yalnızca okunur (yüklemenin kaynağı): takılıysa sürer, boş alana bakılmaz.
+    public static func resumeVerdict(wait: DiskWait, total: Int64?, completed: Int64, state: VolumeState?, claimed: Int64 = 0,
+                                     readsOnly: Bool = false) -> Verdict {
         guard let state else { return .wait(wait.reason, needed: wait.needed, available: wait.available) }
         let needed = needed(total: total, completed: completed) ?? wait.needed
         if state.isRemovable, !state.isMounted { return .wait(.diskMissing, needed: needed, available: nil) }
+        if readsOnly { return .proceed }
         guard let capacity = state.capacity else { return .proceed }
         // Motor yer bildiren bir birimde "yer yok" dedi (madde 137): birim aynı yeri bildirdikçe sürmek yine aynı hatayla
         // biterdi (sahte bir durumda 60 sn'de 258 bekleme ve sürme). Boş alan hatadan bu yana kalan boyut kadar (en az alt
@@ -568,5 +574,35 @@ public enum DiskWaitRules {
         guard problem == .noSpace, let resumedAt else { return false }
         let elapsed = now.timeIntervalSince(resumedAt)
         return elapsed >= 0 && elapsed < noSpaceRepeatWindow
+    }
+}
+
+/// Düz tek dosya yüklemesinin kaynağı, rclone işi başlarken (madde 67, yükleme kaynağı): disk çıkarılıp geri gelince
+/// yükleme yalnızca dosya aynıysa (boyut ve değişiklik zamanı) sürer. Değişiklik zamanı saniye olarak saklanır: kayıt
+/// dosyasının ISO 8601 tarihleri saniyenin kesirini atardı. Inode karşılaştırılmaz (FAT ve exFAT'te yeniden takınca
+/// değişebilir).
+public struct UploadSourceStamp: Codable, Equatable, Sendable {
+    public var size: Int64
+    /// `st_mtime` (1970'ten bu yana saniye).
+    public var modified: Double
+
+    public init(size: Int64, modified: Double) {
+        self.size = size
+        self.modified = modified
+    }
+
+    /// Sıradan dosyanın izi (sembolik bağ izlenmez); okunamazsa, dosya değilse nil.
+    public static func read(_ path: String) -> UploadSourceStamp? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+              attributes[.type] as? FileAttributeType == .typeRegular,
+              let size = (attributes[.size] as? NSNumber)?.int64Value,
+              let modified = attributes[.modificationDate] as? Date else { return nil }
+        return UploadSourceStamp(size: size, modified: modified.timeIntervalSince1970)
+    }
+
+    /// Aynı dosya mı: boyut aynı, değişiklik zamanı 1 ms içinde (JSON'dan dönen sayının yuvarlanması değişiklik sayılmaz).
+    public func matches(_ other: UploadSourceStamp?) -> Bool {
+        guard let other else { return false }
+        return size == other.size && abs(modified - other.modified) < 0.001
     }
 }

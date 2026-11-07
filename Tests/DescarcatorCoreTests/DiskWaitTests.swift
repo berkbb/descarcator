@@ -278,7 +278,7 @@ final class StaticDiskProbe: DiskProbing, @unchecked Sendable {
 
     @Test func missingDiskStopsTransfersThatUseIt() {
         let missing = Self.state(mounted: false)
-        for status in [TransferStatus.downloading, .queued, .checking, .fetchingMetadata, .seeding] {
+        for status in [TransferStatus.downloading, .queued, .checking, .fetchingMetadata, .seeding, .uploading] {
             #expect(DiskWaitRules.verdict(status: status, total: 10, completed: 4, problem: nil, failedNow: false, state: missing)
                 == .wait(.diskMissing, needed: 6, available: nil), "\(status)")
         }
@@ -415,6 +415,64 @@ final class StaticDiskProbe: DiskProbing, @unchecked Sendable {
         #expect(!DiskWaitRules.failsAgain(problem: .writeFailed, resumedAt: resumed, now: resumed + 3))
         #expect(!DiskWaitRules.failsAgain(problem: nil, resumedAt: resumed, now: resumed + 3))
         #expect(!DiskWaitRules.failsAgain(problem: .noSpace, resumedAt: nil, now: resumed))
+    }
+}
+
+extension DiskWaitRuleTests {
+    /// Madde 67, yükleme kaynağı: yalnızca okunan disk yalnızca yokken bekletir; boş alan ve motorun "yer yok" hatası
+    /// (sunucunun hatası) bekletmez.
+    @Test func z603AnUploadSourceWaitsOnlyForItsMissingDisk() {
+        let missing = Self.state(mounted: false)
+        let full = Self.state(free: 1)
+        #expect(DiskWaitRules.verdict(status: .uploading, total: 10, completed: 4, problem: nil, failedNow: false, state: missing,
+                                      readsOnly: true) == .wait(.diskMissing, needed: 6, available: nil))
+        #expect(DiskWaitRules.verdict(status: .failed, total: 10, completed: 4, problem: .writeFailed, failedNow: true, state: missing,
+                                      readsOnly: true) == .wait(.diskMissing, needed: 6, available: nil))
+        for status in [TransferStatus.queued, .uploading] {
+            #expect(DiskWaitRules.verdict(status: status, total: 10, completed: 4, problem: nil, failedNow: false, state: full,
+                                          readsOnly: true) == .proceed)
+        }
+        #expect(DiskWaitRules.verdict(status: .failed, total: 10, completed: 4, problem: .noSpace, failedNow: true, state: full,
+                                      readsOnly: true) == .proceed)
+        #expect(DiskWaitRules.verdict(status: .queued, total: 10, completed: 4, problem: nil, failedNow: false, state: full) != .proceed,
+                "an engine that writes still waits for space")
+        let wait = DiskWait(reason: .diskMissing, volume: Self.usb)
+        #expect(DiskWaitRules.resumeVerdict(wait: wait, total: 10, completed: 0, state: full, readsOnly: true) == .proceed)
+        #expect(DiskWaitRules.resumeVerdict(wait: wait, total: 10, completed: 0, state: missing, readsOnly: true)
+            == .wait(.diskMissing, needed: 10, available: nil))
+    }
+
+    /// İz boyut ve değişiklik zamanıyla karşılaştırılır; kayıt dosyasının ISO 8601 tarihleri saniyenin kesirini atar, iz
+    /// atmaz.
+    @Test func z603AnUploadSourceStampMatchesOnlyTheSameFileAndSurvivesTheRecordFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("z603-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("kaynak.bin")
+        try Data(repeating: 1, count: 1000).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_800_000_000.123456)], ofItemAtPath: file.path)
+        let stamp = try #require(UploadSourceStamp.read(file.path))
+        #expect(stamp.size == 1000 && abs(stamp.modified - 1_800_000_000.123456) < 0.001)
+        #expect(stamp.matches(UploadSourceStamp.read(file.path)) && !stamp.matches(nil))
+        #expect(UploadSourceStamp.read(folder.path) == nil && UploadSourceStamp.read(folder.appendingPathComponent("yok").path) == nil)
+
+        var record = TransferRecord(id: TransferID(engine: .rclone, native: "u"), name: "kaynak.bin", status: .uploading, direction: .upload,
+                                    localPath: file.path)
+        record.uploadSource = stamp
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let again = try decoder.decode(TransferRecord.self, from: try encoder.encode(record))
+        #expect(again.uploadSource.map { stamp.matches($0) } == true)
+        #expect(try decoder.decode(TransferRecord.self, from: Data(#"{"id":{"engine":"rclone","native":"u"},"uploadSource":{"size":"x"}}"#.utf8)).uploadSource == nil)
+
+        // Aynı boyut, başka bir değişiklik zamanı; ya da başka bir boyut: başka dosya.
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_800_000_001)], ofItemAtPath: file.path)
+        #expect(!stamp.matches(UploadSourceStamp.read(file.path)))
+        try Data(repeating: 1, count: 1001).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_800_000_000.123456)], ofItemAtPath: file.path)
+        #expect(!stamp.matches(UploadSourceStamp.read(file.path)))
     }
 }
 

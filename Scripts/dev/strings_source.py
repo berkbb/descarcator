@@ -152,6 +152,7 @@ GROUPS = [
 ("noteTooLargeForFat", "4 GiB'tan büyük ve bu klasörün FAT32 diskine sığmaz. Başka bir diskteki bir klasöre indirin.", "Larger than 4 GiB and does not fit on the FAT32 disk of this folder. Download it to a folder on another disk.", "Are peste 4 GiB și nu încape pe discul FAT32 al acestui dosar. Descărcați-l într-un dosar de pe alt disc."),
 ("noteDataInTrash", "Verisi Çöp Sepeti'nde, bu yüzden durdu. Listeden kaldırmak veriye dokunmaz.", "Its data is in the Trash, so it stopped. Removing it from the list leaves the data alone.", "Datele sale sunt în Coș, așa că s-a oprit. Eliminarea din listă nu atinge datele."),
 ("noteDataPartlyInTrash", "Verisinin bir kısmı Çöp Sepeti'nde, bu yüzden durdu. Listeden kaldırmak veriye dokunmaz.", "Part of its data is in the Trash, so it stopped. Removing it from the list leaves the data alone.", "O parte din datele sale este în Coș, așa că s-a oprit. Eliminarea din listă nu atinge datele."),
+("noteUploadSourceChanged", "Kaynak dosya, diski yokken değişti; yükleme sürdürülmedi. Yeniden Dene yeni hâlini baştan yükler.", "The source file changed while its disk was away, so the upload did not resume. Retry uploads the new version from the start.", "Fișierul sursă s-a schimbat cât timp discul său a lipsit, așa că încărcarea nu a fost reluată. Reîncearcă încarcă noua versiune de la început."),
 ]),
 ("Ayrıntılar", [
 ("detailNoSelection", "Ayrıntıları görmek için bir aktarım seçin.", "Select a transfer to see its details.", "Selectați un transfer pentru a vedea detaliile."),

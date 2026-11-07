@@ -124,29 +124,33 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
         let engines = [live(aria2, .downloading), live(seeding, .seeding), live(elsewhere, .downloading)]
         await check(model, engines)
         #expect(model.transfers.allSatisfy { $0.status != .waitingForDisk })
-        // Disk ilk görüldüğünde UUID'siyle kayda yazılır (yalnızca diskteki indirmeler).
+        // Disk ilk görüldüğünde UUID'siyle kayda yazılır (diskteki indirmeler ve kaynağı diskte olan yükleme, madde 67).
         #expect(model.records[aria2.id]?.volume == DiskVolume(mountPath: Self.disk, name: "USB Fake", uuid: "USB-UUID-1"))
-        #expect(model.records[elsewhere.id]?.volume == nil && model.records[upload.id]?.volume == nil)
+        #expect(model.records[upload.id]?.volume == model.records[aria2.id]?.volume)
+        #expect(model.records[elsewhere.id]?.volume == nil)
 
         setup.probe.eject(Self.disk)
         await check(model, engines)
-        let waiting = Set([aria2.id, seeding.id, rclone.id])
+        let waiting = Set([aria2.id, seeding.id, rclone.id, upload.id])
         #expect(Set(model.transfers.filter { $0.status == .waitingForDisk }.map(\.id)) == waiting)
-        #expect(model.transfer(elsewhere.id)?.status == .downloading && model.transfer(upload.id)?.status == .uploading)
+        #expect(model.transfer(elsewhere.id)?.status == .downloading)
         for id in waiting {
             #expect(model.transfer(id)?.diskWait?.reason == .diskMissing)
             #expect(model.transfer(id).map { setup.settings.diskWait($0.diskWait!) } == "Waiting for disk “USB Fake”")
             #expect(model.transfer(id)?.downloadSpeed == 0)
         }
-        #expect(model.count(for: .waitingForDisk) == 3 && model.count(for: .downloading) == 2)
+        #expect(model.count(for: .waitingForDisk) == 4 && model.count(for: .downloading) == 1)
         #expect(model.sidebarFilters.last == .waitingForDisk)
         #expect(AppModel.rowActions(for: try #require(model.transfer(aria2.id))) == TransferRowActions(toggle: .pause, stop: nil, removeAsks: true))
+        // Bekleyen yükleme başka klasöre indirilmez.
+        #expect(model.canDownloadElsewhere(try #require(model.transfer(rclone.id))))
+        #expect(!model.canDownloadElsewhere(try #require(model.transfer(upload.id))))
         // Birim ve neden başına tek bildirim.
         #expect(setup.notifications.items.map(\.title) == ["Waiting for disk “USB Fake”"])
-        #expect(setup.notifications.items.first?.body == "Transfers: 3")
+        #expect(setup.notifications.items.first?.body == "Transfers: 4")
         // Günlük: özet birimin adını ve yolları taşımaz, ayrıntı taşır.
         let entries = model.appLog.entries.filter { $0.message.hasPrefix("Transfer waiting for its disk") }
-        #expect(entries.count == 3)
+        #expect(entries.count == 4)
         #expect(entries.allSatisfy { !$0.message.contains("USB Fake") && !$0.message.contains("/Volumes") })
         #expect(entries.allSatisfy { $0.detail?.contains("volume: USB Fake") == true })
 
@@ -155,20 +159,73 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
         await check(model, stopped)
         setup.probe.attach(Self.disk, name: "USB Fake", uuid: "OTHER-UUID")
         await check(model, stopped)
-        #expect(model.count(for: .waitingForDisk) == 3)
+        #expect(model.count(for: .waitingForDisk) == 4)
         #expect(setup.notifications.items.count == 1)
 
-        // Disk geri geldi: aria2 sıraya, torrent doğrulamaya, rclone sıraya; tek "sürüyor" bildirimi.
+        // Disk geri geldi: aria2 sıraya, torrent doğrulamaya, rclone indirmesi ve yükleme sıraya; tek "sürüyor" bildirimi.
         setup.probe.attach(Self.disk, name: "USB Fake", uuid: "USB-UUID-1")
         await check(model, stopped)
         #expect(model.records[aria2.id]?.status == .queued && model.records[aria2.id]?.diskWait == nil)
         #expect(model.records[seeding.id]?.status == .checking)
         #expect(model.records[rclone.id]?.status == .queued)
+        #expect(model.records[upload.id]?.status == .queued && model.records[upload.id]?.diskWait == nil)
         #expect(setup.notifications.items.map(\.title) == ["Waiting for disk “USB Fake”", "Transfers continue on “USB Fake”"])
         // Toplu disk bildirimleri düğmesizdir (madde 68): tek bir aktarımın öğesi ya da yeniden denemesi yok.
         #expect(setup.notifications.items.allSatisfy { $0.category == nil })
         #expect(model.sidebarFilters == TransferFilter.alwaysShown)
-        #expect(model.appLog.entries.filter { $0.message.hasPrefix("Transfer resumed after waiting") }.count == 3)
+        #expect(model.appLog.entries.filter { $0.message.hasPrefix("Transfer resumed after waiting") }.count == 4)
+    }
+
+    /// Madde 67, yükleme kaynağı (sınamanın klasörü disk gibi): kaynağının diskinde yer olmasa da yükleme beklemez; disk
+    /// gidince bekler, disk (UUID'siyle) gelince aynı dosya sıraya girer, diski yokken değişen dosya sürmez ve nedeni
+    /// satırda ve bildirimde söylenir. Yeniden Dene işi yeni izle başlatır.
+    @Test func z603AnUploadWaitsForItsSourceDiskAndResumesOnlyWithTheSameFile() async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let disk = FileManager.default.temporaryDirectory.appendingPathComponent("z603-usb-\(UUID().uuidString.prefix(6))", isDirectory: true)
+        try FileManager.default.createDirectory(at: disk, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: disk) }
+        setup.probe.attach(disk.path, name: "z603 USB", uuid: "Z603-UUID", free: 1)
+        func z603Upload(_ name: String, order: Double) throws -> TransferRecord {
+            let file = disk.appendingPathComponent(name)
+            try Data(repeating: 7, count: 1000).write(to: file)
+            let remote = RemoteConnection(name: "sunucu", type: "alias")
+            var record = TransferRecord(id: TransferID(engine: .rclone, native: name), name: name, status: .uploading, direction: .upload,
+                                        source: file.path, directory: disk.path, localPath: file.path, totalBytes: 1000,
+                                        completedBytes: 300, rclone: RcloneSpec.upload(file, isDirectory: false, to: remote, folder: ""),
+                                        queueOrder: order)
+            record.sawIncomplete = true
+            model.records[record.id] = record
+            model.stampUploadSource(record.id)
+            return record
+        }
+        let same = try z603Upload("ayni.bin", order: 0)
+        let changed = try z603Upload("degisen.bin", order: 1)
+        #expect(model.records[same.id]?.uploadSource?.size == 1000)
+
+        // Kaynağın diskinde yer yok: yükleme diske yazmaz, beklemez.
+        await check(model, [])
+        #expect(model.transfers.allSatisfy { $0.status == .uploading })
+        #expect(model.records[same.id]?.volume?.uuid == "Z603-UUID")
+
+        setup.probe.eject(disk.path)
+        await check(model, [])
+        #expect(model.transfers.allSatisfy { $0.status == .waitingForDisk && $0.diskWait?.reason == .diskMissing })
+        #expect(model.transfer(same.id).map { setup.settings.diskWait($0.diskWait!) } == "Waiting for disk “z603 USB”")
+
+        // Disk yokken (sınamada klasör yerinde) dosyalardan biri değişir; disk aynı UUID'yle geri gelir.
+        try Data(repeating: 8, count: 1200).write(to: disk.appendingPathComponent("degisen.bin"))
+        setup.probe.attach(disk.path, name: "z603 USB", uuid: "Z603-UUID", free: 1)
+        await check(model, [])
+        #expect(model.records[same.id]?.status == .queued && model.records[same.id]?.diskWait == nil)
+        let failed = try #require(model.transfer(changed.id))
+        #expect(failed.status == .failed && failed.noteKey == .uploadSourceChanged && failed.diskWait == nil && AppModel.canResume(failed))
+        #expect(setup.settings.note(.uploadSourceChanged).hasPrefix("The source file changed while its disk was away"))
+        #expect(setup.notifications.items.contains { $0.body == "degisen.bin\n" + setup.settings.note(.uploadSourceChanged) },
+                "\(setup.notifications.items.map(\.body))")
+        #expect(setup.notifications.items.contains { $0.title == "Transfers continue on “z603 USB”" && $0.body == "ayni.bin" })
+        #expect(model.appLog.entries.contains { $0.message.hasPrefix("An upload waiting for its source disk did not resume") })
     }
 
     /// Madde 73: diski "USB 1" olarak geri gelen rclone indirmesi: aynı adla eski yerde takılı başka disk kullanılmaz; aynı

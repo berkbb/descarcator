@@ -296,6 +296,9 @@ public enum TransferNote: String, Codable, Sendable {
     /// Kuyruk bekletiliyor (madde 105): sıradaki aktarım başlamasın diye motorda duraklatıldı ya da (rclone) sırada bekliyor;
     /// yalnızca gösterilir, kayda yazılmaz. Kuyruk sürdürülünce kendiliğinden başlar.
     case heldInQueue
+    /// Düz yüklemenin kaynağının diski çıkarılmışken dosya değişti (madde 67, yükleme kaynağı: boyut ya da değişiklik
+    /// zamanı farklı, ya da dosya yok): disk gelince yükleme sürmez, hata verir; Yeniden Dene yeni hâlini baştan yükler.
+    case uploadSourceChanged
 
     /// Verisi (ya da bir kısmı) Çöp Sepeti'nde duran torrent (madde 448, 481).
     public var isTrashedData: Bool { self == .dataInTrash || self == .dataPartlyInTrash }

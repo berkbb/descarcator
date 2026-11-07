@@ -137,6 +137,7 @@
 "noteTooLargeForFat" = "Are peste 4 GiB și nu încape pe discul FAT32 al acestui dosar. Descărcați-l într-un dosar de pe alt disc.";
 "noteDataInTrash" = "Datele sale sunt în Coș, așa că s-a oprit. Eliminarea din listă nu atinge datele.";
 "noteDataPartlyInTrash" = "O parte din datele sale este în Coș, așa că s-a oprit. Eliminarea din listă nu atinge datele.";
+"noteUploadSourceChanged" = "Fișierul sursă s-a schimbat cât timp discul său a lipsit, așa că încărcarea nu a fost reluată. Reîncearcă încarcă noua versiune de la început.";
 "detailNoSelection" = "Selectați un transfer pentru a vedea detaliile.";
 "detailEngine" = "Motor";
 "detailDirection" = "Direcție";

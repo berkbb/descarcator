@@ -106,6 +106,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case noteFolderNotCreated, noteFolderNotWritable, chosenFolderNotWritableTitle, chosenFolderReadOnlyVolume
     case chosenFolderLocked, chosenFolderNoPermission, chosenFolderChooseAnother, chosenFolderUseAnyway
     case openPrivacySettings, noteChecksumMismatch, noteTooLargeForFat, noteDataInTrash, noteDataPartlyInTrash
+    case noteUploadSourceChanged
     // Ayrıntılar
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
