@@ -31,11 +31,13 @@ extension AppModelTests {
         // Yavaş bir çalışma sürerken rclone ölür.
         let payload = Data((0..<2_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ 7) })
         try payload.write(to: local.appendingPathComponent("big.bin"))
+        // Sunucu yerel bir klasördür (`alias`): rclone yerelden yerele kopyayı yalnızca yükleme ("Tx") sınırıyla her zaman
+        // yavaşlatmaz, 2 MB anında biter ve öldürülecek iş kalmazdı (2026-11-07'de görüldü). İki yön de sınırlanır ve
+        // `applyEngineSettings` arka planda gönderdiği için sınır çalışmadan önce beklenerek verilir.
         fixture.settings.uploadLimitKB = 100
+        fixture.settings.downloadLimitKB = 100
         model.applyEngineSettings()
-        // `applyEngineSettings` sınırı arka planda gönderir; çalışma ondan önce başlarsa 2 MB hemen biter ve rclone'u
-        // öldürecek bir iş kalmazdı (yük altında görüldü). Sınır çalışmadan önce beklenerek verilir.
-        try await (await model.rclone.client)?.setBandwidth(fixture.settings.limitsInEffect)
+        try await (await model.rclone.client)?.setBandwidth(download: 100 * 1024, upload: 100 * 1024)
         model.syncNow(id)
         #expect(await waitUntil(model, timeout: 30) { Self.syncRun(model).map { $0.status.isActive && $0.rclone?.jobID != nil } == true })
         let run = try #require(Self.syncRun(model))
@@ -46,6 +48,7 @@ extension AppModelTests {
                 "\(model.shownToasts)")
         await model.stopEngine(.rclone)
         fixture.settings.uploadLimitKB = 0
+        fixture.settings.downloadLimitKB = 0
         model.applyEngineSettings()
         await model.startEngine(.rclone)
         #expect(model.engineStates[.rclone]?.isRunning == true)
