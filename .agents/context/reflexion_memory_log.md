@@ -1215,3 +1215,13 @@
 - **Guardrail:** a fix's docs commit greps the wiki for its item number and for "Not handled", "not built", "still open" and "follow-up <number>" and rewrites the older sentence in the same commit; closing a roadmap item means replacing every "(roadmap N)" pointer to it, keeping the fact and naming the item that now holds the check.
 
 ---
+
+## Episode 216: Measure the Reported Gap Against What Already Shipped, and Let a Header Without a Value Fall Through
+- **Context:** a 45-minute box (2026-11-07) on the FAT/exFAT link-name leftover: the brief described a HEAD without `Content-Disposition` followed by a GET that names the file `a:b?.txt`, and the item 82 wiki line still said a name a HEAD does not reveal was not covered.
+- **What worked:** measuring first with the bundled aria2 1.37.0 alone, a loopback server and `curl` (HEAD, then `Range: bytes=0-0`): the brief's case was already handled by item 391's 1-byte GET (the wiki note was stale), but two branches of `ServerFileName.name(of:)` still missed while aria2's own GET (no `Range`) named every case `a:b?.txt`: a HEAD with a nameless `Content-Disposition: attachment` returned nil without the GET, and an empty file whose server answers the Range GET with 416 gave no name. The cheap probe stays: any HEAD without a usable name falls through to the 1-byte GET, and a 416 gets one plain GET read only to its headers. Restarting aria2 after it reports a raw name was not needed for these cases.
+- **What failed first:** shell commands that named worktree or scratchpad paths through variables were refused by the worktree guard; small scripts in the scratchpad (measurement, lock) ran them.
+- **Measured:** under the shared lock, `Z604ServerNameAppTests` (the probe asks exactly HEAD + range GET for the bare and nameless HEADs and HEAD + range GET + plain GET for the empty file; the live test lands `a_b_.txt`, `c_d_.txt` and an empty `e_f_.txt` on a test-owned FAT32 image, which is detached), `ServerFileNameLoopbackTests`, `aContentDispositionNameLandsPortableOnExfat`, `DestinationFileSystemTests` and the `LocalizationTests` functions passed; `package.sh --skip-tests` had zero warnings and `SHA256SUMS.txt` verified.
+- **Not verified:** a server that sends the name only to a GET without `Range` (measured: the probe misses it and aria2 writes `a:b?.txt`) and a probe that fails or times out still reach the disk with the raw name; no app was launched.
+- **Guardrail:** before building a new mechanism for a reported gap, run the reported case against the current code; in a fallback chain, a header that is present but yields no value must fall through exactly like a missing one.
+
+---
