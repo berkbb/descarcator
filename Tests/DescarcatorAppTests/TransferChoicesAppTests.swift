@@ -172,7 +172,8 @@ extension AppModelTests {
 
 extension TransferActionsAppTests {
     /// Madde 114: ayar açıkken başlatılan tek dosya yüklemesi bitince sunucudaki kopya özetle doğrulanır ve kaynak yalnızca
-    /// özet aynıysa Çöp Sepeti'ne (testin klasörü) taşınır; klasörler ve ayar kapalıyken başlatılanlar yerinde kalır.
+    /// özet aynıysa Çöp Sepeti'ne (testin klasörü) taşınır; ayar kapalıyken başlatılanlar yerinde kalır. Klasör de
+    /// (2026-11-07, `UploadTrashFolderAppTests`) her dosyası doğrulanınca tek öğe olarak taşınır.
     @Test func verifiedUploadsMoveOnlyTheirSourceFilesToTheTrash() async throws {
         let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
@@ -190,10 +191,10 @@ extension TransferActionsAppTests {
 
         #expect(await model.uploadFromOtherApp([file, folder], toRemote: "sunucu", folder: "Gelen") == .started(2))
         #expect(await waitUntil(model) { completed() == 2 })
-        #expect(await waitUntil(model) { !trash.items.isEmpty })
+        #expect(await waitUntil(model) { trash.items.count == 2 })
         await model.waitForVerifications()
-        #expect(trash.items == [file] && !FileManager.default.fileExists(atPath: file.path))
-        #expect(FileManager.default.fileExists(atPath: folder.path), "klasörler yerinde kalır")
+        #expect(Set(trash.items) == [file, folder] && !FileManager.default.fileExists(atPath: file.path))
+        #expect(!FileManager.default.fileExists(atPath: folder.path), "the verified folder goes as one item")
         #expect(try Data(contentsOf: server.appendingPathComponent("Gelen/veri.bin")) == bytes)
         let record = try #require(model.records.values.first { $0.localPath == file.path })
         #expect(record.trashSourceAfterUpload == nil)
@@ -207,6 +208,6 @@ extension TransferActionsAppTests {
         #expect(await model.uploadFromOtherApp([second], toRemote: "sunucu", folder: "Gelen") == .started(1))
         #expect(await waitUntil(model) { completed() == 3 })
         await model.waitForVerifications()
-        #expect(trash.items == [file] && FileManager.default.fileExists(atPath: second.path))
+        #expect(trash.items.count == 2 && FileManager.default.fileExists(atPath: second.path))
     }
 }

@@ -408,6 +408,14 @@
 "toastUploadRenamed" = "“%1$@” adını başka bir yükleme kullanıyor; bu öğe “%2$@” adıyla yükleniyor";
 "toastUploadTrashed" = "“%@” sunucuda doğrulandı ve Çöp Sepeti'ne taşındı";
 "toastUploadKept" = "“%@” yerinde kaldı: sunucudaki kopya özetle doğrulanamadı";
+"toastUploadKeptChanged" = "“%@” yerinde kaldı: yükleme başladıktan sonra içinde bir şey değişti ya da eklendi";
+"toastUploadKeptMissing" = "“%1$@” yerinde kaldı: sunucuda bulunmayan dosya: %2$ld";
+"toastUploadKeptLink" = "“%1$@” yerinde kaldı: içinde sembolik bağ var (“%2$@”)";
+"toastUploadKeptSpecial" = "“%1$@” yerinde kaldı: içinde özel dosya var (“%2$@”)";
+"toastUploadKeptProtected" = "“%1$@” yerinde kaldı: içinde korunan bir öğe var (“%2$@”)";
+"toastUploadKeptICloud" = "“%1$@” yerinde kaldı: içinde yalnızca iCloud'da duran bir öğe var (“%2$@”)";
+"toastUploadKeptLocation" = "“%@” yerinde kaldı: ev klasörü, kökteki klasörler ve disklerin kökleri Çöp Sepeti'ne taşınmaz";
+"toastUploadKeptUnrecorded" = "“%@” yerinde kaldı: içeriği yükleme başlarken eksiksiz kaydedilemedi";
 "toastUploadRenamedMany" = "Adını başka bir yükleme kullandığı için yeni adla yüklenen öğe: %ld";
 "toastDiskRenamed" = "“%1$@” “%2$@” adıyla kaydediliyor: FAT ve exFAT diskleri adlarda bazı karakterlere izin vermez";
 "toastDiskRenamedMany" = "FAT ya da exFAT diski için yeni adla kaydedilen öğe: %ld";
@@ -1798,9 +1806,9 @@
 "settingsSameNameDefault" = "Aynı adlı öğelerde önceden seçili olan";
 "settingsSameNameDefaultNote" = "Soru yine sorulur. Sürdür yalnızca klasörlerde geçerlidir; yerine koyma hiçbir zaman önceden seçilmez ve her zaman ayrıca onaylanır.";
 "settingsTrashUploaded" = "Yüklenen dosyaları doğrulanınca Çöp Sepeti'ne taşı";
-"settingsTrashUploadedNote" = "Yalnızca tek dosyalar ve yalnızca sunucudaki kopyanın özeti bu Mac'tekiyle aynı çıkınca. Klasörler ve özet bildirmeyen sunuculara (FTP gibi) yüklenen dosyalar yerinde kalır. Hiçbir şey silinmez.";
+"settingsTrashUploadedNote" = "Dosyalar ve klasörler, yalnızca sunucudaki her dosyanın özeti bu Mac'tekiyle aynı çıkınca. Yükleme başladıktan sonra değişen ya da sembolik bağ, özel dosya, korunan veya yalnızca iCloud'da duran öğe tutan klasörler ve özet bildirmeyen sunuculara (FTP gibi) yüklenenler yerinde kalır. Hiçbir şey silinmez.";
 "trashUploadedConfirmTitle" = "Yüklenen dosyalar Çöp Sepeti'ne taşınsın mı?";
-"trashUploadedConfirmMessage" = "Bundan sonra başlatılan her dosya yüklemesi bitince sunucudaki kopyayla özetle karşılaştırılır; özetler aynıysa bu Mac'teki dosya Çöp Sepeti'ne taşınır. Çöp Sepeti boşaltılınca dosyanın tek kopyası sunucudaki olur.";
+"trashUploadedConfirmMessage" = "Bundan sonra başlatılan her dosya ve klasör yüklemesi bitince sunucudaki kopyayla özetle karşılaştırılır; özetler aynıysa bu Mac'teki dosya ya da klasör Çöp Sepeti'ne taşınır. Çöp Sepeti boşaltılınca tek kopya sunucudaki olur.";
 "trashUploadedConfirmButton" = "Aç";
 "uploadDropConfirmTitle" = "“%@” klasörüne yüklensin mi?";
 "uploadDropConfirmMessage" = "Yüklenecek öğe: %ld. Sunucuya yüklenen bir dosya geri alınamaz.";

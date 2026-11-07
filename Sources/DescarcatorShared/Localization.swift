@@ -171,7 +171,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case shareLinkSignedNote, shareLinkPublicNote, shareLinkExpiry, shareLinkHour, shareLinkDay, shareLinkWeek
     case shareLinkCreate, shareLinkCopy, shareLinkCopied, shareLinkExpires, shareLinkNoExpiry, deleteRemoteTitle
     case deleteRemoteMessage, deleteRemoteButton, uploadReplaceButton, toastUploadAdded, toastUploadRenamed
-    case toastUploadTrashed, toastUploadKept, toastUploadRenamedMany, toastDiskRenamed, toastDiskRenamedMany
+    case toastUploadTrashed, toastUploadKept, toastUploadKeptChanged, toastUploadKeptMissing, toastUploadKeptLink
+    case toastUploadKeptSpecial, toastUploadKeptProtected, toastUploadKeptICloud, toastUploadKeptLocation
+    case toastUploadKeptUnrecorded, toastUploadRenamedMany, toastDiskRenamed, toastDiskRenamedMany
     case toastTooLargeForFat, toastTooLargeForFatMany, addLinksFatNote, diskUnencryptedNote, diskUnencryptedNoteNotMac
     case addTorrentTooLargeOne, addTorrentTooLargeSome, toastTooLargeDeselected, toastTooLargeStopped
     // Bağlantılar

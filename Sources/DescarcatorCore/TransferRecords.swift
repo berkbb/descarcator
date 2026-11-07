@@ -96,7 +96,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     /// Madde 82: FAT ya da exFAT klasörüne aria2'nin uygun olmayan adla başlattığı indirme bu kayıtla bir kez uygun adla
     /// yeniden eklendi (ya da eklenemedi): bir daha yeniden başlatılmaz. Yalnızca true yazılır; eski kayıtlarda nil.
     public var portableRestart: Bool?
-    /// Madde 114: "Yüklenen dosyaları doğrulanınca Çöp Sepeti'ne taşı" açıkken başlatılan tek dosya yüklemesi: bitince
+    /// Madde 114: "Yüklenen dosyaları doğrulanınca Çöp Sepeti'ne taşı" açıkken başlatılan dosya ya da klasör yüklemesi: bitince
     /// sunucudaki kopya özetle doğrulanır, aynıysa kaynak Çöp Sepeti'ne taşınır; sonuç ne olursa olsun bir kez (sonra nil).
     /// Yalnızca true yazılır; eski kayıtlarda nil.
     public var trashSourceAfterUpload: Bool?

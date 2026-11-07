@@ -466,8 +466,12 @@ extension AppModel {
                 status: .queued, direction: .upload, source: item.path, directory: item.deletingLastPathComponent().path,
                 localPath: item.path, totalBytes: size, sawIncomplete: true, rclone: spec
             )
-            // Madde 114: ayar açıkken başlatılan tek dosya yüklemesi doğrulanınca kaynağı Çöp Sepeti'ne taşınır.
-            if settings.trashUploadedAfterVerify, Self.isRegularFile(item) { record.trashSourceAfterUpload = true }
+            // Madde 114: ayar açıkken başlatılan dosya ya da klasör yüklemesi doğrulanınca kaynağı Çöp Sepeti'ne taşınır;
+            // klasörün ağaç izi şimdi alınır.
+            if settings.trashUploadedAfterVerify, isDirectory || Self.isRegularFile(item) {
+                record.trashSourceAfterUpload = true
+                if isDirectory { recordUploadTree(item, for: record.id) }
+            }
             insertRecord(record)
             added += 1
         }

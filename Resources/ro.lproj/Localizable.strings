@@ -408,6 +408,14 @@
 "toastUploadRenamed" = "Altă încărcare folosește numele „%1$@”; acest element se încarcă drept „%2$@”";
 "toastUploadTrashed" = "„%@” a fost verificat pe server și mutat în Coș";
 "toastUploadKept" = "„%@” rămâne pe loc: copia de pe server nu a putut fi verificată prin suma de control";
+"toastUploadKeptChanged" = "„%@” rămâne pe loc: ceva din el s-a schimbat sau a fost adăugat după începerea încărcării";
+"toastUploadKeptMissing" = "„%1$@” rămâne pe loc: fișiere negăsite pe server: %2$ld";
+"toastUploadKeptLink" = "„%1$@” rămâne pe loc: conține o legătură simbolică („%2$@”)";
+"toastUploadKeptSpecial" = "„%1$@” rămâne pe loc: conține un fișier special („%2$@”)";
+"toastUploadKeptProtected" = "„%1$@” rămâne pe loc: conține un element protejat („%2$@”)";
+"toastUploadKeptICloud" = "„%1$@” rămâne pe loc: conține un element aflat doar în iCloud („%2$@”)";
+"toastUploadKeptLocation" = "„%@” rămâne pe loc: dosarul de pornire, dosarele de nivel superior și rădăcinile discurilor nu sunt mutate niciodată în Coș";
+"toastUploadKeptUnrecorded" = "„%@” rămâne pe loc: conținutul său nu a putut fi înregistrat complet la începerea încărcării";
 "toastUploadRenamedMany" = "Elemente încărcate cu un nume nou, deoarece altă încărcare folosește numele: %ld";
 "toastDiskRenamed" = "„%1$@” se salvează drept „%2$@”: discurile FAT și exFAT nu permit unele caractere în nume";
 "toastDiskRenamedMany" = "Elemente salvate cu un nume nou pentru discul FAT sau exFAT: %ld";
@@ -1798,9 +1806,9 @@
 "settingsSameNameDefault" = "Alegerea preselectată pentru elementele cu același nume";
 "settingsSameNameDefaultNote" = "Sunteți întrebat în continuare. Reia se aplică doar dosarelor; Înlocuiește nu este niciodată preselectat și cere mereu confirmare.";
 "settingsTrashUploaded" = "Mută fișierele încărcate în Coș după verificare";
-"settingsTrashUploadedNote" = "Doar fișiere individuale și doar când suma de control a copiei de pe server corespunde fișierului de pe acest Mac. Dosarele și fișierele încărcate pe servere care nu raportează sume de control (cum ar fi FTP) rămân pe loc. Nimic nu este șters.";
+"settingsTrashUploadedNote" = "Fișiere și dosare, doar când suma de control a fiecărui fișier de pe server corespunde copiei de pe acest Mac. Dosarele care s-au schimbat după începerea încărcării sau conțin legături simbolice, fișiere speciale, elemente protejate sau aflate doar în iCloud, precum și încărcările pe servere care nu raportează sume de control (cum ar fi FTP), rămân pe loc. Nimic nu este șters.";
 "trashUploadedConfirmTitle" = "Mutați fișierele încărcate în Coș?";
-"trashUploadedConfirmMessage" = "Fiecare încărcare de fișier pornită de acum înainte este comparată prin suma de control cu copia de pe server când se termină; dacă sumele se potrivesc, fișierul de pe acest Mac este mutat în Coș. După golirea Coșului, copia de pe server este singura.";
+"trashUploadedConfirmMessage" = "Fiecare încărcare de fișier sau dosar pornită de acum înainte este comparată prin suma de control cu copia de pe server când se termină; dacă sumele se potrivesc, fișierul sau dosarul de pe acest Mac este mutat în Coș. După golirea Coșului, copia de pe server este singura.";
 "trashUploadedConfirmButton" = "Activează";
 "uploadDropConfirmTitle" = "Încărcați în „%@”?";
 "uploadDropConfirmMessage" = "Elemente de încărcat: %ld. Un fișier încărcat pe un server nu poate fi retras.";

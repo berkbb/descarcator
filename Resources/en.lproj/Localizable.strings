@@ -408,6 +408,14 @@
 "toastUploadRenamed" = "Another upload uses the name “%1$@”; this item is uploaded as “%2$@”";
 "toastUploadTrashed" = "“%@” was verified on the server and moved to the Trash";
 "toastUploadKept" = "“%@” stays where it is: the copy on the server could not be verified by checksum";
+"toastUploadKeptChanged" = "“%@” stays where it is: something in it changed or was added after the upload started";
+"toastUploadKeptMissing" = "“%1$@” stays where it is: files not found on the server: %2$ld";
+"toastUploadKeptLink" = "“%1$@” stays where it is: it holds a symbolic link (“%2$@”)";
+"toastUploadKeptSpecial" = "“%1$@” stays where it is: it holds a special file (“%2$@”)";
+"toastUploadKeptProtected" = "“%1$@” stays where it is: it holds a protected item (“%2$@”)";
+"toastUploadKeptICloud" = "“%1$@” stays where it is: it holds an item that is only in iCloud (“%2$@”)";
+"toastUploadKeptLocation" = "“%@” stays where it is: the home folder, top-level folders and disk roots are never moved to the Trash";
+"toastUploadKeptUnrecorded" = "“%@” stays where it is: its contents could not be recorded in full when the upload started";
 "toastUploadRenamedMany" = "Items uploaded under a new name because another upload uses the name: %ld";
 "toastDiskRenamed" = "“%1$@” is saved as “%2$@”: FAT and exFAT disks do not allow some characters in names";
 "toastDiskRenamedMany" = "Items saved under a new name for the FAT or exFAT disk: %ld";
@@ -1798,9 +1806,9 @@
 "settingsSameNameDefault" = "Preselected choice for items with the same name";
 "settingsSameNameDefaultNote" = "You are still asked. Resume applies only to folders; Replace is never preselected and always asks for confirmation.";
 "settingsTrashUploaded" = "Move uploaded files to the Trash once verified";
-"settingsTrashUploadedNote" = "Only single files, and only when the checksum of the copy on the server matches the file on this Mac. Folders, and files uploaded to servers that report no checksum (such as FTP), stay where they are. Nothing is deleted.";
+"settingsTrashUploadedNote" = "Files and folders, only when the checksum of every file on the server matches the copy on this Mac. Folders that changed after the upload started or hold symbolic links, special files, protected or iCloud-only items, and uploads to servers that report no checksum (such as FTP), stay where they are. Nothing is deleted.";
 "trashUploadedConfirmTitle" = "Move uploaded files to the Trash?";
-"trashUploadedConfirmMessage" = "Each file upload started from now on is compared by checksum with the copy on the server when it finishes; when the checksums match, the file on this Mac is moved to the Trash. Once the Trash is emptied, the copy on the server is the only one.";
+"trashUploadedConfirmMessage" = "Each file and folder upload started from now on is compared by checksum with the copy on the server when it finishes; when the checksums match, the file or folder on this Mac is moved to the Trash. Once the Trash is emptied, the copy on the server is the only one.";
 "trashUploadedConfirmButton" = "Turn On";
 "uploadDropConfirmTitle" = "Upload to “%@”?";
 "uploadDropConfirmMessage" = "Items to upload: %ld. A file uploaded to a server cannot be taken back.";

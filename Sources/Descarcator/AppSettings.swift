@@ -438,8 +438,8 @@ final class AppSettings {
     /// Aynı adlı öğeler sayfasında önceden seçili seçim (madde 110; varsayılan İkisini de tut, Copiator
     /// `defaultConflictPolicy`). Sayfa yine sorar; yerine koyma hiçbir zaman önceden seçilmez (okunursa İkisini de tut).
     var sameNameDefault: SameNameChoice { didSet { defaults.set(sameNameDefault.rawValue, forKey: Key.sameNameDefault) } }
-    /// Yüklenen dosyaları doğrulanınca Çöp Sepeti'ne taşı (madde 114; varsayılan kapalı, açılırken onaylanır): yalnızca tek
-    /// dosyalar, yalnızca sunucudaki kopyanın özeti aynı çıkınca; hiçbir şey silinmez.
+    /// Yüklenen dosyaları doğrulanınca Çöp Sepeti'ne taşı (madde 114; varsayılan kapalı, açılırken onaylanır): dosyalar ve
+    /// klasörler (`UploadFolderTrash`), yalnızca sunucudaki kopyanın özeti aynı çıkınca; hiçbir şey silinmez.
     var trashUploadedAfterVerify: Bool { didSet { defaults.set(trashUploadedAfterVerify, forKey: Key.trashUploadedAfterVerify) } }
     /// Sunucudaki bir dosyanın üzerine yazılırken (yükleme, düzenleme, sürüm geri yükleme) önceki sürüm
     /// ".descarcator-versions" klasöründe saklansın (Cyberduck ve Mountain Duck'taki sürüm saklama gibi; varsayılan kapalı:

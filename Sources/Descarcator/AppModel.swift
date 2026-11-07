@@ -761,6 +761,9 @@ final class AppModel {
     @ObservationIgnored var quarantineTasks: [TransferID: Task<Void, Never>] = [:]
     /// Bitince yapılan doğrulamalar (madde 24; testler bekler).
     @ObservationIgnored var verificationTasks: [TransferID: Task<Void, Never>] = [:]
+    /// Madde 114: Çöp Sepeti'ne taşınacak klasör yüklemelerinin başlarken alınan ağaç izleri (bellekte; uygulama yeniden
+    /// açılınca iz yoktur ve klasör yerinde kalır).
+    @ObservationIgnored var uploadTreeSnapshots: [TransferID: Task<UploadTreeSnapshot, Never>] = [:]
     /// aria2'nin listelemediği bitmemiş kayıtların dosya denetimleri (madde 59; `checkUnlistedAria2Download`).
     @ObservationIgnored var leftoverChecks: [TransferID: Task<Void, Never>] = [:]
     /// Adları şu an hedef klasörde denetlenen torrentler (aynı torrent iki kez denetlenmesin).

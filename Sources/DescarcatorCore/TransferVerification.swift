@@ -53,12 +53,16 @@ public struct RcloneCheckResult: Equatable, Sendable {
     public let differ: [String]
     public let missingOnDestination: [String]
     public let errors: [String]
+    /// İki tarafta aynı çıkan dosyalar (yalnızca `match` istenince; madde 114, klasör yüklemesi).
+    public let matched: [String]
 
-    public init(hashType: String?, differ: [String] = [], missingOnDestination: [String] = [], errors: [String] = []) {
+    public init(hashType: String?, differ: [String] = [], missingOnDestination: [String] = [], errors: [String] = [],
+                matched: [String] = []) {
         self.hashType = hashType
         self.differ = differ
         self.missingOnDestination = missingOnDestination
         self.errors = errors
+        self.matched = matched
     }
 
     public init(_ output: JSONValue) {
@@ -67,6 +71,7 @@ public struct RcloneCheckResult: Equatable, Sendable {
         differ = list("differ")
         missingOnDestination = list("missingOnDst")
         errors = list("error")
+        matched = list("match")
     }
 
     public var verification: TransferVerification {
@@ -86,6 +91,18 @@ extension RcloneClient {
         // Fark bulunan denetim işin hatasıdır ("2 differences found"); sonuç çıktıdadır.
         guard let output = status.output, output.object != nil else { throw RPCError.engine(status.error ?? "") }
         return RcloneCheckResult(output).verification
+    }
+
+    /// Madde 114: yüklenen klasörü sunucudaki kopyasıyla karşılaştırır (`operations/check`, kaynak bu Mac'teki klasör,
+    /// `oneWay`: sunucuda fazladan dosya sorun değildir). Süzgeç verilmez: yüklemenin dışarıda bıraktığı her dosya
+    /// "sunucuda yok" çıkar. Aynı çıkan dosyalar da istenir (`match`; rclone v1.75.2'de ölçüldü): her yerel dosyanın
+    /// listede olduğu çağıranda denetlenir.
+    public func checkUploadedFolder(local: URL, destination: String) async throws -> RcloneCheckResult {
+        let (_, status) = try await runJobStatus("operations/check", [
+            "srcFs": .string(local.path), "dstFs": .string(destination), "oneWay": true, "match": true,
+        ])
+        guard let output = status.output, output.object != nil else { throw RPCError.engine(status.error ?? "") }
+        return RcloneCheckResult(output)
     }
 
     /// İndirilen dosyayı kaynağıyla karşılaştırır: ortak bir özet varsa iki tarafın özeti (kopyanın adı farklı olabilir:
