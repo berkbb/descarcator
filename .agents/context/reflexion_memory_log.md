@@ -1170,3 +1170,13 @@
 - **Guardrail:** a name that only an audit reads is not enough: a representation must keep the control's role and actions, never an empty button standing in for a menu.
 
 ---
+
+## Episode 210: Measure Which Side an Engine Names Before Trusting a Direction, and Keep What a Rolling List Drops
+- **Context:** item 501's leftovers (2026-11-07) in a 50-minute box: a torrent re-added after Put Back lost its file selection and per-torrent limits; Undo Last Run on the Server set aside nothing for two-way runs and nothing for uploads of more than about 100 files.
+- **What worked:** the torrent's selection and options are read at removal the way the inspector reads them (`torrent-get` → `TransmissionMapper.detail`) and written back in one `torrent-set` inside `addTorrentChecked` before the name check, so the verify already sees them. For the server undo, measuring first settled the design: `core/transferred` entries carry `srcFs`/`dstFs`, so the direction is the server folder's `fs.ConfigString`, taken from `operations/fsinfo` (`Name`, `Root`), which also covers an alias that rclone resolves to a local path; polling `core/transferred` in the existing refresh and deduplicating per job keeps entries the 100-entry list drops.
+- **What failed first:** the first measurement with two long scratch paths failed with "prior lock file found": bisync's session name (both paths) passed 255 bytes; a memory remote for the server side kept it short. Seeding both sides before `--resync` failed with "out of sync" (the known modtime mismatch), and a memory remote needs its folder made first.
+- **Measured:** rclone v1.75.2: bisync `transferring` entries Mac→server have `dstFs` = path2, server→Mac `srcFs` = path2; a backup copy on a backend without server-side move is `transferring` to the backup folder; `listing file` entries fill the list; `transfers` counts both directions. Under the shared lock `swift build --build-tests`, `SyncServerUndoTests`, the upload server-undo app test (alias), `PutBackReaddTorrentAppTests` (two-file torrent, one file unwanted, a priority, speed, ratio and idle limits), `PutBackReaddAppTests`, `PutBackReaddModelTests` and `LocalizationTests` passed; `package.sh --skip-tests` had zero warnings and `SHA256SUMS.txt` verified.
+- **Not verified:** no app was launched; no two-way run against a real server; a run where more than about 100 transfers finish between two refreshes falls back to backups only; a resync retry records only its second attempt.
+- **Guardrail:** never infer a transfer's direction from the run's mode; read which side the engine names, compare it with the engine's own name for that side, and when a list is bounded, collect it while it runs and trust it only when its count reaches the engine's total.
+
+---
