@@ -204,12 +204,7 @@ extension AppModel {
             }
             reservedNames[directory.path, default: []].insert(target.lastPathComponent)
             if localName != UniqueName.sanitized(entry.name) { diskRenamed.append(.init(old: entry.name, new: target.lastPathComponent, forDisk: true)) }
-            let id = TransferID(engine: .rclone, native: UUID().uuidString)
-            insertRecord(TransferRecord(
-                id: id, name: entry.name, status: .queued,
-                direction: .download, source: remote.fs + entry.path, directory: directory.path, localPath: target.path,
-                totalBytes: entry.isDirectory ? nil : entry.size, sawIncomplete: true, rclone: spec, openWhenDone: openWhenDone
-            ))
+            let id = insertServerDownload(entry, from: remote, directory: directory, target: target, spec: spec, openWhenDone: openWhenDone)
             if ruleFolders[entry.path] != nil, let rule = DownloadFolderRules.firstMatch(for: entry.name, in: settings.activeFolderRules) {
                 logFolderRuleApplied(id, rule)
             }
@@ -217,6 +212,20 @@ extension AppModel {
         }
         reportStarted(added: added, skipped: skipped, trashFailures: trashFailures, upload: false, putBack: replaced, session: session)
         announceDiskRenamed(diskRenamed)
+    }
+
+    /// Sunucu indirmesinin kaydı (`RcloneSpec.download` ya da `into` ile kurulan iş). Madde 111'in çoğaltması da bu yoldan
+    /// duraklatılmış ekler.
+    @discardableResult
+    func insertServerDownload(_ entry: RemoteEntry, from remote: RemoteConnection, directory: URL, target: URL, spec: RcloneSpec,
+                              status: TransferStatus = .queued, openWhenDone: Bool = false, labels: [String] = []) -> TransferID {
+        let id = TransferID(engine: .rclone, native: UUID().uuidString)
+        insertRecord(TransferRecord(
+            id: id, name: entry.name, status: status,
+            direction: .download, source: remote.fs + entry.path, directory: directory.path, localPath: target.path,
+            totalBytes: entry.isDirectory ? nil : entry.size, sawIncomplete: true, rclone: spec, openWhenDone: openWhenDone, labels: labels
+        ))
+        return id
     }
 
     /// "Farklı İndir…": tek öğe tam bu yola indirilir. Kayıt panelinde "Değiştir" onaylandıysa var olan öğe önce Çöp

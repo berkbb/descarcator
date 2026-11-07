@@ -89,7 +89,7 @@ extension AppModelTests {
         let link = TransferID(engine: .aria2, native: "0123456789abcdef")
         model.insertRecord(TransferRecord(id: link, name: "dosya.iso", status: .completed, source: "https://example.com/dosya.iso",
                                           directory: new.path, labels: ["iş"]))
-        #expect(!model.canDuplicate(try #require(model.transfer(queued))))
+        #expect(model.canDuplicate(try #require(model.transfer(queued))), "sunucu indirmesi de çoğaltılır (duraklatılmış, aynı klasöre)")
         model.duplicateTransfer(link)
         let added = try #require(model.addLinksRequest)
         #expect(added.text == "https://example.com/dosya.iso" && added.directory.path == new.path && added.label == "iş")
@@ -104,6 +104,69 @@ extension AppModelTests {
         #expect(copy.isNew && copy.draft.id != pair.id && copy.draft.localPath == pair.localPath && copy.draft.remotePath == "yedek")
         #expect(copy.draft.mode == .twoWay && copy.draft.intervalMinutes == 60 && copy.draft.maxSizeBytes == 1_000)
         #expect(!copy.draft.hasBaseline && !copy.draft.confirmed && model.syncPairs.count == 1)
+    }
+
+    /// Madde 111, gerçek rclone ve testin `alias` bağlantısıyla: sunucu indirmesinin (dosya ve klasör) çoğaltması aynı yerel
+    /// klasöre boş bir adla duraklatılmış yeniden sıraya girer (bitmemiş kopyanın adı da alınmaz), balonla söylenir ve
+    /// kendiliğinden başlamaz; sürdürülünce aynı sunucu öğesi yeni adla iner, ilk indirmeye dokunulmaz.
+    @Test func z606ServerDownloadDuplicatesPausedUnderAFreeNameInTheSameFolder() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let server = fixture.root.appendingPathComponent("z606-server", isDirectory: true)
+        try FileManager.default.createDirectory(at: server.appendingPathComponent("klasor"), withIntermediateDirectories: true)
+        let payload = Data("z606 sunucu dosyası".utf8)
+        try payload.write(to: server.appendingPathComponent("rapor.txt"))
+        try Data("iç".utf8).write(to: server.appendingPathComponent("klasor/ic.txt"))
+        let client = try #require(await model.rclone.client)
+        try await client.createRemote(name: "z606-alias", type: "alias", parameters: ["remote": server.path])
+        await model.refreshRemotes()
+        model.sidebarSelection = .remote("z606-alias")
+        model.selectRemote("z606-alias")
+        #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.count == 2 })
+        model.download(try #require(model.mainBrowser.browser?.entries))
+        #expect(await waitUntil(model, timeout: 30) {
+            model.transfers.filter { $0.direction == .download && $0.status == .completed }.count == 2
+        })
+        let file = try #require(model.transfers.first { $0.name == "rapor.txt" }?.id)
+        let folder = try #require(model.transfers.first { $0.name == "klasor" }?.id)
+        let fileTransfer = try #require(model.transfer(file))
+        let folderTransfer = try #require(model.transfer(folder))
+        #expect(model.canDuplicate(fileTransfer) && model.canDuplicate(folderTransfer))
+
+        func z606Added(_ action: () -> Void) throws -> TransferID {
+            let before = Set(model.records.keys)
+            action()
+            return try #require(Set(model.records.keys).subtracting(before).first)
+        }
+        let fileCopy = try z606Added { model.duplicateTransfer(file) }
+        let folderCopy = try z606Added { model.duplicateTransfer(folder) }
+        let again = try z606Added { model.duplicateTransfer(file) }
+        #expect(model.addLinksRequest == nil, "sunucu indirmesinin sayfası yoktur")
+        #expect(model.shownToasts.filter { $0 == fixture.settings.t(.toastDuplicated, 1) }.count == 3, "\(model.shownToasts)")
+        let downloads = fixture.downloads
+        #expect(model.records[fileCopy]?.localPath == downloads.appendingPathComponent("rapor 2.txt").path)
+        #expect(model.records[again]?.localPath == downloads.appendingPathComponent("rapor 3.txt").path, "bitmemiş kopyanın adı alınmaz")
+        #expect(model.records[folderCopy]?.localPath == downloads.appendingPathComponent("klasor 2").path)
+        #expect(model.records[fileCopy]?.source == model.records[file]?.source && model.records[fileCopy]?.rclone?.srcRemote == "rapor.txt")
+        #expect(model.records[folderCopy]?.rclone?.srcFs == model.records[folder]?.rclone?.srcFs)
+
+        // Hiçbir şey kendiliğinden başlamaz.
+        await model.refresh()
+        try await Task.sleep(for: .seconds(1))
+        await model.refresh()
+        for id in [fileCopy, folderCopy, again] { #expect(model.records[id]?.status == .paused) }
+        #expect(!FileManager.default.fileExists(atPath: downloads.appendingPathComponent("rapor 2.txt").path))
+
+        await model.resumeTransfers([fileCopy, folderCopy])
+        #expect(await waitUntil(model, timeout: 60) {
+            model.records[fileCopy]?.status == .completed && model.records[folderCopy]?.status == .completed
+        })
+        #expect(try Data(contentsOf: downloads.appendingPathComponent("rapor 2.txt")) == payload)
+        #expect(try Data(contentsOf: downloads.appendingPathComponent("klasor 2/ic.txt")) == Data("iç".utf8))
+        #expect(try Data(contentsOf: downloads.appendingPathComponent("rapor.txt")) == payload)
+        #expect(model.records[again]?.status == .paused)
     }
 }
 

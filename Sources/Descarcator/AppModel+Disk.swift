@@ -784,10 +784,7 @@ extension AppModel {
             case .rclone:
                 guard var spec = record.rclone else { return false }
                 // Madde 111: bu klasöre inecek başka bitmemiş indirmelerin adları da kullanılmaz (biri ötekinin üzerine yazmasın).
-                let reserved = Set(records.values.filter { $0.id != id && $0.direction == .download && !$0.status.isFinished }
-                    .compactMap(\.localPath).map { URL(fileURLWithPath: $0) }
-                    .filter { $0.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path }
-                    .map(\.lastPathComponent))
+                let reserved = unfinishedDownloadNames(in: folder, except: id)
                 let target = UniqueName.available(for: record.localPath.map { ($0 as NSString).lastPathComponent } ?? record.name, in: folder,
                                                   excluding: reserved)
                 if spec.isDirectory {
