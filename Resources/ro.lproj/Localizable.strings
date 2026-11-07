@@ -610,6 +610,8 @@
 "sandboxRunWithout" = "Rulează fără sandbox";
 "uploadProtectedTitle" = "Elementul dintr-un dosar protejat nu a fost încărcat";
 "uploadProtectedMessage" = "„%1$@” se află într-un dosar cu date personale (%2$@). Sandboxul rclone nu citește aceste dosare. Copiați mai întâi elementul în alt dosar sau dezactivați sandboxul rclone în Configurări › Motoare.";
+"uploadQuoteNameTitle" = "Elementul cu ‛ în nume nu a fost încărcat";
+"uploadQuoteNameMessage" = "„%1$@” nu a fost încărcat: rclone citește caracterul ‛ (U+201B) din numele său drept propriul caracter de evadare și nu găsește fișierul. Redenumiți elementul fără acest caracter și încărcați-l din nou.";
 "leftOutProtected" = "Elemente protejate lăsate deoparte: %ld";
 "leftOutProtectedHelp" = "Sandboxul rclone nu citește dosarele cu date personale din acest dosar, iar al doilea nume (legăturile fixe) ale fișierelor personale nu sunt trimise nici ele.";
 "leftOutICloud" = "Elemente din iCloud lăsate deoparte: %ld";

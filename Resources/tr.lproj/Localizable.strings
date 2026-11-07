@@ -610,6 +610,8 @@
 "sandboxRunWithout" = "Kum Havuzu Olmadan Çalıştır";
 "uploadProtectedTitle" = "Korunan klasördeki öğe yüklenmedi";
 "uploadProtectedMessage" = "“%1$@” kişisel veri tutan bir klasörde (%2$@). rclone'un kum havuzu bu klasörleri okumaz. Öğeyi önce başka bir klasöre kopyalayın ya da Ayarlar › Motorlar'da rclone'un kum havuzunu kapatın.";
+"uploadQuoteNameTitle" = "Adında ‛ olan öğe yüklenmedi";
+"uploadQuoteNameMessage" = "“%1$@” yüklenmedi: adındaki ‛ (U+201B) karakterini rclone kendi kaçış karakteri olarak okur ve dosyayı bulamaz. Öğeyi bu karakter olmadan yeniden adlandırıp tekrar yükleyin.";
 "leftOutProtected" = "Korunan öğe dışarıda bırakıldı: %ld";
 "leftOutProtectedHelp" = "rclone'un kum havuzu bu klasörün içindeki kişisel veri klasörlerini okumaz; kişisel dosyaların başka yerdeki ikinci adları (sabit bağlantılar) da gönderilmez.";
 "leftOutICloud" = "iCloud'da bekleyen öğe dışarıda bırakıldı: %ld";

@@ -325,6 +325,35 @@ extension AppModel {
                                                     OpenSafety.visibleName(first.folder))), in: session)
         }
         guard !items.isEmpty else { return nil }
+        // rclone `‛` (U+201B) içeren yerel adı bulamaz (2026-11-07, `RcloneQuoteName`): böyle bir öğe, ya da içinde böyle bir
+        // öğe olan klasör, yüklemeye başlamadan reddedilir ve adı söylenir. Klasörler ana iş parçacığının dışında yürünür.
+        guard items.contains(where: Self.isLocalDirectory) else {
+            return continueUploadNames(refusingQuoted(items, found: items.map { RcloneQuoteName.firstPath(in: $0) }, in: session),
+                                       into: state, in: session, symlinks: symlinks)
+        }
+        let walked = items
+        return Task {
+            let found = await Task.detached { walked.map { RcloneQuoteName.firstPath(in: $0) } }.value
+            let session = session.isClosed ? mainBrowser : session
+            await continueUploadNames(refusingQuoted(walked, found: found, in: session), into: state, in: session,
+                                      symlinks: symlinks)?.value
+        }
+    }
+
+    /// `‛` içeren öğeleri çıkarır ve ilkini adıyla söyler. - Parameter found: Her öğe için `RcloneQuoteName.firstPath`.
+    private func refusingQuoted(_ items: [URL], found: [String?], in session: BrowserSession) -> [URL] {
+        guard let first = found.compactMap({ $0 }).first else { return items }
+        showAlert(AlertItem(title: settings.t(.uploadQuoteNameTitle),
+                            message: settings.t(.uploadQuoteNameMessage, OpenSafety.visibleName(first))), in: session)
+        appLog.info(.engine, "rclone: an upload whose name contains rclone's quote character was refused")
+        return zip(items, found).filter { $0.1 == nil }.map(\.0)
+    }
+
+    /// Aynı adlı öğeleri sorar ya da yüklemeyi başlatır (madde 148'in sunucu sorusuyla).
+    @discardableResult
+    private func continueUploadNames(_ items: [URL], into state: RemoteBrowserState, in session: BrowserSession,
+                                     symlinks: SymlinkMode?) -> Task<Void, Never>? {
+        guard !items.isEmpty else { return nil }
         let ignoresCase = uploadNamesIgnoreCase(on: state.remote)
         // Madde 148: ayrımlı denen sunucuda adı sunucudakinden yalnızca harfleriyle ayrılan öğeler önce sunucuya sorulur.
         let probes = ignoresCase ? [] : Self.caseVariantNames(items.map(\.lastPathComponent), in: state.entries)

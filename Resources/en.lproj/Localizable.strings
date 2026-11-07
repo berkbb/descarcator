@@ -610,6 +610,8 @@
 "sandboxRunWithout" = "Run Without Sandbox";
 "uploadProtectedTitle" = "Item in a Protected Folder Not Uploaded";
 "uploadProtectedMessage" = "“%1$@” is in a folder that holds personal data (%2$@). rclone's sandbox does not read these folders. Copy the item to another folder first, or turn off rclone's sandbox in Settings › Engines.";
+"uploadQuoteNameTitle" = "Item With ‛ in Its Name Not Uploaded";
+"uploadQuoteNameMessage" = "“%1$@” was not uploaded: rclone reads the ‛ (U+201B) character in its name as its own escape character and cannot find the file. Rename the item without this character and upload it again.";
 "leftOutProtected" = "Protected items left out: %ld";
 "leftOutProtectedHelp" = "rclone's sandbox does not read the personal-data folders inside this folder, and second names (hard links) of personal files elsewhere are not sent either.";
 "leftOutICloud" = "iCloud items left out: %ld";

@@ -217,12 +217,13 @@ public enum LKey: String, CaseIterable, Sendable {
     // Hatalar
     case errorTitle, errorAddTitle, errorEngineNotFound, errorEngineLaunch, errorEngineNotResponding
     case errorEngineMayBeBlocked, errorSandboxUnavailable, errorSandboxFailed, sandboxFailedTitle
-    case sandboxFailedMessage, sandboxRunWithout, uploadProtectedTitle, uploadProtectedMessage, leftOutProtected
-    case leftOutProtectedHelp, leftOutICloud, leftOutICloudHelp, datalessTitle, datalessMessage
-    case datalessDownloadOnlyMessage, datalessNoSpace, datalessDownloadFirst, datalessLeaveOut
-    case datalessRememberedForPair, datalessStillInICloud, toastICloudDownloading, errorEngineUnreachable
-    case errorUnauthorized, errorHTTP, errorInvalidResponse, errorRclonePasswordMissing, errorKeychain
-    case errorRclonePasswordCharacters, errorRcloneEncryption, errorInvalidPath, errorSaveFailed, errorStoreCorrupt
+    case sandboxFailedMessage, sandboxRunWithout, uploadProtectedTitle, uploadProtectedMessage, uploadQuoteNameTitle
+    case uploadQuoteNameMessage, leftOutProtected, leftOutProtectedHelp, leftOutICloud, leftOutICloudHelp
+    case datalessTitle, datalessMessage, datalessDownloadOnlyMessage, datalessNoSpace, datalessDownloadFirst
+    case datalessLeaveOut, datalessRememberedForPair, datalessStillInICloud, toastICloudDownloading
+    case errorEngineUnreachable, errorUnauthorized, errorHTTP, errorInvalidResponse, errorRclonePasswordMissing
+    case errorKeychain, errorRclonePasswordCharacters, errorRcloneEncryption, errorInvalidPath, errorSaveFailed
+    case errorStoreCorrupt
     // Ayarlar
     case settingsGeneral, settingsTransfers, settingsTorrents, settingsConnections, settingsEngines, settingsLanguage
     case languageSystem, restartWarningTitle, restartMenuBarNotice, settingsAppearance, appearanceSystem
