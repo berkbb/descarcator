@@ -29,7 +29,11 @@ extension AppModelTests {
         let local = fixture.root.appendingPathComponent("big.bin")
         try Data((0..<2_000_000).map { UInt8(truncatingIfNeeded: $0 &* 13 &+ 5) }).write(to: local)
         fixture.settings.uploadLimitKB = 100
+        fixture.settings.downloadLimitKB = 100
         model.applyEngineSettings()
+        // Yerelden yerele (`alias`) kopyayı yalnızca yükleme sınırı her zaman yavaşlatmaz: iki yön de sınırlanır ve
+        // sınır işten önce beklenerek verilir (2026-11-07).
+        try await (await model.rclone.client)?.setBandwidth(download: 100 * 1024, upload: 100 * 1024)
         _ = await model.requestUpload([local])?.value
         func upload() -> TransferRecord? { model.records.values.first { $0.direction == .upload } }
         #expect(await waitUntil(model, timeout: 30) { upload().map { $0.status.isActive && $0.rclone?.jobID != nil } == true })
@@ -39,6 +43,7 @@ extension AppModelTests {
         #expect(model.records[id]?.rclone?.killed == true)
         await model.stopEngine(.rclone)
         fixture.settings.uploadLimitKB = 0
+        fixture.settings.downloadLimitKB = 0
         model.applyEngineSettings()
         await model.startEngine(.rclone)
         #expect(model.engineStates[.rclone]?.isRunning == true)
@@ -96,7 +101,11 @@ extension AppModelTests {
     private func z606KilledUpload(_ fixture: Fixture, _ item: URL) async throws -> TransferID {
         let model = fixture.model
         fixture.settings.uploadLimitKB = 100
+        fixture.settings.downloadLimitKB = 100
         model.applyEngineSettings()
+        // Yerelden yerele (`alias`) kopyayı yalnızca yükleme sınırı her zaman yavaşlatmaz: iki yön de sınırlanır ve
+        // sınır işten önce beklenerek verilir (2026-11-07).
+        try await (await model.rclone.client)?.setBandwidth(download: 100 * 1024, upload: 100 * 1024)
         _ = await model.requestUpload([item])?.value
         func upload() -> TransferRecord? { model.records.values.first { $0.direction == .upload } }
         #expect(await waitUntil(model, timeout: 30) { upload().map { $0.status.isActive && $0.rclone?.jobID != nil } == true })
@@ -105,6 +114,7 @@ extension AppModelTests {
         #expect(model.records[id]?.status == .paused && model.records[id]?.rclone?.killed == true)
         await model.stopEngine(.rclone)
         fixture.settings.uploadLimitKB = 0
+        fixture.settings.downloadLimitKB = 0
         model.applyEngineSettings()
         await model.startEngine(.rclone)
         #expect(model.engineStates[.rclone]?.isRunning == true)
@@ -191,9 +201,11 @@ extension AppModelTests {
 
         // Bağları izleyen yavaş yükleme sürerken rclone ölür.
         fixture.settings.uploadLimitKB = 100
+        fixture.settings.downloadLimitKB = 100
         model.applyEngineSettings()
-        // Bağlantının klasör izni rclone'u yeniden başlatmış olabilir: sınır o anki istemciyle, yüklemeden önce verilir.
-        try await (await model.rclone.client)?.setBandwidth(fixture.settings.limitsInEffect)
+        // Yerelden yerele (`alias`) kopyayı yalnızca yükleme sınırı her zaman yavaşlatmaz: iki yön de sınırlanır ve
+        // sınır işten önce beklenerek verilir (2026-11-07).
+        try await (await model.rclone.client)?.setBandwidth(download: 100 * 1024, upload: 100 * 1024)
         _ = await model.requestUpload([local], symlinks: .follow)?.value
         func z704Upload() -> TransferRecord? { model.records.values.first { $0.direction == .upload } }
         #expect(await waitUntil(model, timeout: 30) { z704Upload().map { $0.status.isActive && $0.rclone?.jobID != nil } == true })
@@ -203,6 +215,7 @@ extension AppModelTests {
         #expect(model.records[id]?.status == .paused && model.records[id]?.rclone?.killed == true)
         await model.stopEngine(.rclone)
         fixture.settings.uploadLimitKB = 0
+        fixture.settings.downloadLimitKB = 0
         model.applyEngineSettings()
         await model.startEngine(.rclone)
         #expect(model.engineStates[.rclone]?.isRunning == true)
