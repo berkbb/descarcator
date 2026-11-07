@@ -233,7 +233,7 @@ public enum Aria2Mapper {
             // "Download aborted.").
             noteKey: transferStatus != .failed ? nil : errorCode == Self.checksumMismatchCode ? .checksumMismatch
                 : errorCode == Self.folderNotCreatedCode ? .folderNotCreated
-                : errorCode == Self.folderNotWritableCode ? .folderNotWritable : nil,
+                : errorCode == Self.folderNotWritableCode ? (Self.nameIsTooLong(localPath) ? .fileNameTooLong : .folderNotWritable) : nil,
             files: files.compactMap { file -> TransferFile? in
                 guard let path = file["path"]?.string, !path.isEmpty else { return nil }
                 return TransferFile(
@@ -254,6 +254,14 @@ public enum Aria2Mapper {
     /// aria2'nin "could not create new file" çıkış kodu: var olan ama yazılamayan klasöre indirme (1.37.0'da ölçüldü, madde
     /// 485: POSIX izni de kum havuzu da `errorMessage` "Download aborted.", neden yok).
     public static let folderNotWritableCode = "16"
+    /// Dosya adının en çok bayt sayısı (`NAME_MAX`). Madde 498, 1.37.0'da ölçüldü: 300 baytlık ad adresten de `out` ile de
+    /// hata 16 "Download aborted." verir (klasör hatasıyla aynı biçim); yazılamayan klasör de 16'dır, ayrımı ad yapar.
+    public static let maxNameBytes = 255
+
+    /// aria2'nin bildirdiği dosyanın adı diskin alabileceğinden uzun mu.
+    static func nameIsTooLong(_ path: URL?) -> Bool {
+        (path?.lastPathComponent.utf8.count ?? 0) > maxNameBytes
+    }
 
     /// Tek dosyada dosyanın kendisi; çok dosyada indirme klasörünün altındaki ortak üst klasör.
     static func topLevelItem(paths: [String], directory: URL?) -> URL? {

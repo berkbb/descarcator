@@ -956,6 +956,7 @@ final class AppSettings {
         case .dataPartlyInTrash: t(.noteDataPartlyInTrash)
         case .heldInQueue: t(.noteHeldInQueue)
         case .uploadSourceChanged: t(.noteUploadSourceChanged)
+        case .fileNameTooLong: t(.noteFileNameTooLong)
         }
     }
 

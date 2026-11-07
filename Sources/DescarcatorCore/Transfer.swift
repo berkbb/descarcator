@@ -299,12 +299,18 @@ public enum TransferNote: String, Codable, Sendable {
     /// Düz yüklemenin kaynağının diski çıkarılmışken dosya değişti (madde 67, yükleme kaynağı: boyut ya da değişiklik
     /// zamanı farklı, ya da dosya yok): disk gelince yükleme sürmez, hata verir; Yeniden Dene yeni hâlini baştan yükler.
     case uploadSourceChanged
+    /// aria2 dosyayı oluşturamadı (hata 16 "Download aborted.") ve dosyanın adı 255 bayttan uzun (madde 498, 1.37.0'da
+    /// ölçüldü: adresten de `out` ile de aynı hata): satır klasör notu yerine bunu söyler.
+    case fileNameTooLong
 
     /// Verisi (ya da bir kısmı) Çöp Sepeti'nde duran torrent (madde 448, 481).
     public var isTrashedData: Bool { self == .dataInTrash || self == .dataPartlyInTrash }
 
     /// aria2'nin nedensiz klasör hataları (madde 474 ve 485): uygulama macOS'un engelleyip engellemediğine kendisi bakar.
     public var isAria2FolderFailure: Bool { self == .folderNotCreated || self == .folderNotWritable }
+
+    /// aria2'nin nedensiz "Download aborted." iletisinin yerine gösterilen notlar (madde 474, 485, 498).
+    public var replacesAria2Message: Bool { isAria2FolderFailure || self == .fileNameTooLong }
 }
 
 /// Kenar çubuğundaki süzgeçler (Transmission'daki gibi).

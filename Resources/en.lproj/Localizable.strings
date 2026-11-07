@@ -126,6 +126,7 @@
 "blockedByMacOSHelp" = "Allow Descarcator for this place in System Settings › Privacy & Security › Files and Folders, then retry.";
 "noteFolderNotCreated" = "The download folder could not be created.";
 "noteFolderNotWritable" = "The download folder cannot be written to.";
+"noteFileNameTooLong" = "The file name is longer than the disk allows (more than 255 bytes).";
 "chosenFolderNotWritableTitle" = "This Folder Cannot Be Written To";
 "chosenFolderReadOnlyVolume" = "The disk this folder is on is read-only (for example a Windows NTFS disk, which macOS can only read). Anything downloaded here would fail.";
 "chosenFolderLocked" = "The folder is locked. Turn off Locked in Finder's Get Info window or choose another folder.";

@@ -126,6 +126,7 @@
 "blockedByMacOSHelp" = "Sistem Ayarları › Gizlilik ve Güvenlik › Dosyalar ve Klasörler'de Descarcator'a bu yer için izin verin, sonra yeniden deneyin.";
 "noteFolderNotCreated" = "İndirme klasörü oluşturulamadı.";
 "noteFolderNotWritable" = "İndirme klasörüne yazılamıyor.";
+"noteFileNameTooLong" = "Dosyanın adı diskin izin verdiğinden uzun (255 bayttan fazla).";
 "chosenFolderNotWritableTitle" = "Bu klasöre yazılamaz";
 "chosenFolderReadOnlyVolume" = "Klasörün bulunduğu disk salt okunur (ör. macOS'un yalnızca okuyabildiği bir Windows NTFS diski). Buraya indirilen her şey başarısız olur.";
 "chosenFolderLocked" = "Klasör kilitli. Finder'da Bilgi Al penceresinde Kilitli kutusunu kaldırın ya da başka bir klasör seçin.";

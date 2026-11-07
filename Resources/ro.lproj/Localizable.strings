@@ -126,6 +126,7 @@
 "blockedByMacOSHelp" = "Permiteți Descarcator pentru acest loc în Configurări sistem › Confidențialitate și securitate › Fișiere și dosare, apoi reîncercați.";
 "noteFolderNotCreated" = "Dosarul de descărcare nu a putut fi creat.";
 "noteFolderNotWritable" = "Nu se poate scrie în dosarul de descărcare.";
+"noteFileNameTooLong" = "Numele fișierului este mai lung decât permite discul (peste 255 de octeți).";
 "chosenFolderNotWritableTitle" = "Nu se poate scrie în acest dosar";
 "chosenFolderReadOnlyVolume" = "Discul pe care se află dosarul este numai pentru citire (de exemplu un disc Windows NTFS, pe care macOS îl poate doar citi). Orice descărcare aici ar eșua.";
 "chosenFolderLocked" = "Dosarul este blocat. Debifați Blocat în fereastra Obține informații din Finder sau alegeți alt dosar.";
