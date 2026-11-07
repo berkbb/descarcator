@@ -2818,7 +2818,10 @@ final class AppModel {
     /// her zaman `delete-local-data: false`), rclone işi durdurulur ve bitmesi beklenir.
     private func detachFromEngine(_ transfer: Transfer) async {
         switch transfer.engine {
-        case .aria2: try? await aria2.client?.remove(transfer.id.native)
+        case .aria2:
+            try? await aria2.client?.remove(transfer.id.native)
+            // Madde 498: son kaydıyla birlikte, onu bekleten duraklatılmış Metalink bağlantısı da aria2'den kalkar.
+            await releaseHeldMetalinkLink(of: transfer.id)
         case .transmission:
             try? await transmission.client?.remove([transfer.id.native])
             // Ad denetimi bekleyen torrentin hazırlık klasörü yalnızca uygulamanın verisidir.

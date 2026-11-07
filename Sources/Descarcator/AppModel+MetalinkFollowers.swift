@@ -182,7 +182,7 @@ extension AppModel {
             let folder = URL(fileURLWithPath: directory, isDirectory: true).standardizedFileURL.path
             let waiting: [TransferRecord] = records.values.filter { record in
                 record.id.engine == .aria2 && record.fromMetalink == true && !live.contains(record.id.native)
-                    && record.source == uri
+                    && !removedTransfers.contains(record.id) && record.source == uri
                     && record.directory.map({ URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL.path }) == folder
                     && !record.status.isDone && record.status != .stopped && record.diskWait == nil && record.nameCheck == nil
                     && (record.status != .failed || record.note == .missingInEngine)
@@ -216,6 +216,21 @@ extension AppModel {
         recordsDirty = true
         try await aria2.client?.unpause(link)
         return true
+    }
+
+    /// Madde 498: bağlantısını bekleyen son kayıt kaldırılınca duraklatılmış Metalink bağlantısı da aria2'den kaldırılır
+    /// (`forceRemove` + `removeDownloadResult`); yoksa aria2'nin oturumunda kalır ve bir sonraki açılışta düz bir satır
+    /// olurdu. Dosyalara dokunulmaz: bağlantı belgeyi bu oturumda indirmemiştir; önceki belge kopyası ve kayıtların yarım
+    /// dosyaları kendi kurallarıyla kalır (Kaldır verileri yerinde bırakır, Çöp Sepeti seçeneği yalnızca kaydın öğelerini taşır).
+    func releaseHeldMetalinkLink(of id: TransferID) async {
+        guard let link = metalinkLinkWaits.removeValue(forKey: id) else { return }
+        // Aynı bağlantıyı bekleyen ve kaldırılmayan başka bir kayıt varsa bağlantı onun için kalır.
+        guard !metalinkLinkWaits.contains(where: { $0.value == link && records[$0.key] != nil && !removedTransfers.contains($0.key) })
+        else { return }
+        metalinkLinkWaits = metalinkLinkWaits.filter { $0.value != link }
+        removedTransfers.insert(TransferID(engine: .aria2, native: link))
+        try? await aria2.client?.remove(link)
+        appLog.info(.app, "The paused Metalink link aria2 kept in its session was removed with the last record it held")
     }
 
     /// Madde 498: aria2'nin yeniden indirdiği belge kopyası ("list" → "list.1", "m.meta4" → "m.1.meta4") Çöp Sepeti'ne

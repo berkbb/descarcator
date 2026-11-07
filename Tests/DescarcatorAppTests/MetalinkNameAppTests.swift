@@ -334,6 +334,76 @@ struct MetalinkNameAppTests {
         await fixture.shutdown()
     }
 
+    /// Madde 498'in artığı (madde 507 ile): duraklatılmış Metalink bağlantısını bekleyen kayıtların hepsi kaldırılınca bağlantı
+    /// da aria2'den kalkar; biri kalırken bağlantı onun için durur. Bir sonraki açılışta düz bir satır olmaz ve hiçbir dosyaya
+    /// (belge, yarım dosyalar, `.aria2` denetim dosyaları) dokunulmaz.
+    @Test func z507RemovingEveryHeldRecordRemovesThePausedMetalinkLink() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        #expect(model.engineStates[.aria2]?.isRunning == true)
+
+        let a = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 3 &+ 7) })
+        let b = Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 17 &+ 1) })
+        let server = try NamingHTTPServer(files: ["a.bin": a, "b.bin": b], redirects: [:], dispositions: [:])
+        server.heldBytes = ["a.bin": 100_000, "b.bin": 50_000]
+        try await server.start()
+        defer { server.stop() }
+        server.metalinks = ["list": Self.metalink([("Proj/a.txt", "files/a.bin", a.count), ("Proj/b.txt", "files/b.bin", b.count)],
+                                                  port: server.port)]
+        let link = try #require(LinkClassifier.classify(server.url("ml/list")))
+        #expect(await model.add([link], directory: fixture.downloads).isEmpty, "\(model.alert?.message ?? "-")")
+        #expect(await waitUntil(model, timeout: 30) {
+            let rows = model.records.values.filter { $0.fromMetalink == true }
+            return rows.count == 2 && rows.allSatisfy { $0.completedBytes > 0 && $0.localPath != nil }
+        }, "\(model.records.values.map { ($0.name, $0.completedBytes) })")
+        await model.pauseTransfers(Set(model.records.keys))
+        #expect(await waitUntil(model, timeout: 15) { model.records.values.allSatisfy { $0.status == .paused } })
+        await model.stopEngine(.aria2)
+        await model.startEngine(.aria2)
+        #expect(await waitUntil(model, timeout: 30) { model.records.count == 2 && model.metalinkLinkWaits.count == 2 },
+                "\(model.records.values.map { ($0.id.native, $0.name, $0.status, $0.note as Any) })")
+        let links = Set(model.metalinkLinkWaits.values)
+        let linkGID = try #require(links.first)
+        #expect(links.count == 1)
+        let client = try #require(await model.aria2.client)
+        #expect(try await client.statuses().contains { $0["gid"]?.string == linkGID })
+        let before = Self.snapshot(fixture.downloads)
+        #expect(before.keys.contains("list") && before.keys.contains("Proj/a.txt.aria2"), "\(before.keys.sorted())")
+
+        // İlk kayıt kalkar: bağlantı öbürü için durur.
+        let ids = model.records.keys.sorted()
+        model.requestRemoveFromList([ids[0]])
+        let removeFirst = try #require(model.alert?.action)
+        removeFirst()
+        model.alert = nil
+        #expect(await waitUntil(model, timeout: 15) { model.records.count == 1 })
+        #expect(try await client.statuses().contains { $0["gid"]?.string == linkGID }, "bir kayıt bekliyor")
+        // Son kayıt kalkar: bağlantı da aria2'den kalkar.
+        model.requestRemoveFromList([ids[1]])
+        let removeLast = try #require(model.alert?.action)
+        removeLast()
+        model.alert = nil
+        #expect(await waitUntil(model, timeout: 15) { model.records.isEmpty && model.transfers.isEmpty })
+        #expect(await waitUntilAwaiting(model, timeout: 15) {
+            !((try? await client.statuses()) ?? []).contains { $0["gid"]?.string == linkGID }
+        })
+        #expect(model.metalinkLinkWaits.isEmpty)
+        #expect(Self.snapshot(fixture.downloads) == before, "hiçbir dosyaya dokunulmadı")
+
+        // Bir sonraki açılış: bağlantı oturumda yok, düz bir satır olmaz.
+        await model.stopEngine(.aria2)
+        let session = (try? String(contentsOf: fixture.root.appendingPathComponent("support/aria2/aria2.session"), encoding: .utf8)) ?? ""
+        #expect(!session.contains("ml/list"), "\(session)")
+        await model.startEngine(.aria2)
+        try await Task.sleep(for: .seconds(2))
+        await model.refresh()
+        #expect(model.records.isEmpty && model.transfers.isEmpty, "\(model.records.values.map(\.name))")
+        #expect(Self.snapshot(fixture.downloads) == before)
+        await fixture.shutdown()
+    }
+
     /// Madde 498: aria2'nin yeniden adlandırdığı belge adından ilk ad.
     @Test func aria2RenamedDocumentNamesPointToTheirOriginal() {
         #expect(AppModel.aria2RenamedOriginals(of: "list.1") == ["list"])
