@@ -372,6 +372,9 @@ final class AppModel {
     /// Madde 501: verisi Çöp Sepeti'ne taşınarak kaldırılan aktarımların kayıtları (yalnızca bellekte, en çok
     /// `removedForPutBackLimit`): Geri Koy verilerini kendi yerlerine koyarsa aktarım listeye duraklatılmış geri eklenir.
     @ObservationIgnored var removedForPutBack: [RemovedForPutBack] = []
+    /// Madde 501: süren yükleme ve iki yönlü eşitleme çalışmalarının biriken `core/transferred` öğeleri (yalnızca bellekte;
+    /// çalışma bitince sunucuda geri alma kaydı bunlardan yazılır).
+    @ObservationIgnored var syncTransferLogs: [TransferID: SyncTransferLog] = [:]
     /// Geri Koy'dan sonraki yeniden ekleme (testler bekler).
     @ObservationIgnored var putBackReaddTask: Task<Void, Never>?
     /// Madde 501: geçmişin tuzlu adres özeti (ilk kullanımda okunur ya da oluşturulur; okunamazsa nil kalır).
@@ -1839,6 +1842,10 @@ final class AppModel {
                 records[id]?.completedBytes = stats.bytes
                 if let total = stats.totalBytes { records[id]?.totalBytes = max(total, stats.bytes) }
                 rcloneProgress[id] = RcloneProgress(speed: status.finished ? 0 : stats.speed, eta: status.finished ? nil : stats.eta)
+            }
+            // Madde 501: rclone yalnızca son 100 bitmiş aktarımı tutar; eşitleme çalışmasınınkiler sürerken biriktirilir.
+            if !status.finished, !isTerminating, let run = record.rclone?.sync {
+                await collectSyncTransfers(id, run: run, job: job, client: client, timeout: timeout)
             }
             if status.finished {
                 rcloneProgress[id] = nil

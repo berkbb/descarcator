@@ -162,9 +162,10 @@ extension AppModel {
             let setAside = SyncServerUndo.setAsideFolder(remotePath: pair.remotePath, date: clock())
             let from = pair.remote + ":" + (undo.backupFolder(remotePath: pair.remotePath) ?? "")
             let into = pair.remote + ":" + setAside
-            let message = pair.mode == .twoWay
-                ? settings.t(.syncUndoServerMessageTwoWay, plan.restore.count, from, into)
-                : settings.t(.syncUndoServerMessageUpload, plan.setAside.count, into, plan.restore.count, from)
+            // İki yönlü çalışmanın yüklemeleri biriken liste tamsa kayıtlıdır (madde 501): yoksa yalnızca yedekten geri taşıma.
+            let message = pair.mode != .twoWay ? settings.t(.syncUndoServerMessageUpload, plan.setAside.count, into, plan.restore.count, from)
+                : undo.uploaded == nil ? settings.t(.syncUndoServerMessageTwoWay, plan.restore.count, from, into)
+                : settings.t(.syncUndoServerMessageTwoWayUploads, plan.setAside.count, into, plan.restore.count, from)
             alert = AlertItem(title: settings.t(.syncUndoServerTitle), message: message, actionTitle: settings.t(.syncUndoServerButton),
                               action: { [weak self] in self?.undoLastSyncRunOnServer(id, undo: undo, plan: plan, setAside: setAside) })
         }

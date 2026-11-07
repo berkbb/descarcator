@@ -18,16 +18,25 @@ import Testing
         }
     }
 
-    static func z501uItem(_ name: String, size: Int = 3, what: String = "transferring", error: String = "") -> JSONValue {
-        ["name": .string(name), "size": .number(Double(size)), "what": .string(what), "error": .string(error)]
+    static let z501uMac = "/Users/z/Belgeler"
+    static let z501uServer = "srv:site"
+
+    /// `core/transferred` öğesi, rclone v1.75.2'de ölçülen alanlarla (yükleme: `srcFs` Mac, `dstFs` sunucu klasörü).
+    static func z501uItem(_ name: String, size: Int = 3, what: String = "transferring", error: String = "",
+                          from: String = z501uMac, to: String = z501uServer, started: String = "t0") -> JSONValue {
+        ["name": .string(name), "size": .number(Double(size)), "what": .string(what), "error": .string(error),
+         "srcFs": .string(from), "dstFs": .string(to), "group": "job/7", "started_at": .string(started)]
     }
 
     @Test func serverUndoRecordsOnlyCompleteUploadListsAndOldPairsDecode() throws {
         let items = [Self.z501uItem("a.txt"), Self.z501uItem("alt/b.txt", size: 5), Self.z501uItem("bozuk.txt", error: "io"),
                      Self.z501uItem("c.txt", what: "checking"), Self.z501uItem("../dis.txt"),
                      Self.z501uItem(FolderSync.backupFolderName + "/x.txt"), Self.z501uItem(FolderSync.markerName)]
-        #expect(SyncServerUndo.uploads(transferred: items, expected: 2) == ["a.txt": 3, "alt/b.txt": 5])
-        #expect(SyncServerUndo.uploads(transferred: items, expected: 3) == nil, "rclone dropped older entries: the list is not trusted")
+        #expect(SyncServerUndo.uploads(transferred: items, expected: 5, serverFs: Self.z501uServer) == ["a.txt": 3, "alt/b.txt": 5])
+        #expect(SyncServerUndo.uploads(transferred: items, expected: 6, serverFs: Self.z501uServer) == nil,
+                "rclone dropped older entries: the list is not trusted")
+        #expect(SyncServerUndo.reportedFs(name: "local", root: "/tmp/srv/site") == "/tmp/srv/site", "an alias resolves to its folder")
+        #expect(SyncServerUndo.reportedFs(name: "srv", root: "site") == Self.z501uServer)
 
         let undo = SyncServerUndo(backup: "2026-11-06 10.00.00.000", uploaded: ["a.txt": 3, "alt/b.txt": 5])
         let plan = undo.plan(backupFiles: ["alt/b.txt", "silinen.txt", "../kacak.txt"])
@@ -45,6 +54,31 @@ import Testing
         #expect(unreadable.lastRunServerUndo == nil && unreadable.remotePath == "site")
         pair.lastRunServerUndo = undo
         #expect(try JSONDecoder().decode(SyncPair.self, from: JSONEncoder().encode(pair)).lastRunServerUndo == undo)
+    }
+
+    /// İki yönlü çalışma, rclone v1.75.2'de ölçülen biçimle: yalnızca Mac'ten sunucu klasörüne gidenler yüklemedir; sunucudan
+    /// gelenler ve sunucu tarafı taşıması olmayan bağlantıda yedeğe kopyalar sayılır ama kaydedilmez. Uzun çalışmada her okuma
+    /// yalnızca son 100'ü gösterir: biriken liste her yüklemeyi bir kez tutar.
+    @Test func z501lTwoWayRunsRecordOnlyMacToServerCopiesAcrossPolls() {
+        let backup = Self.z501uServer + "/" + FolderSync.backupFolderName + "/2026-11-07 10.00.00.000"
+        let run = [Self.z501uItem("from-mac.txt", size: 8),
+                   Self.z501uItem("from-server.txt", size: 17, from: Self.z501uServer, to: Self.z501uMac),
+                   Self.z501uItem("both.txt", size: 8, from: Self.z501uServer, to: backup), Self.z501uItem("both.txt", size: 17),
+                   Self.z501uItem("base.txt", size: 5, what: "moving", from: "", to: ""),
+                   Self.z501uItem("x.txt", what: "listing file - Path1", from: "", to: "")]
+        #expect(SyncServerUndo.uploads(transferred: run, expected: 4, serverFs: Self.z501uServer) == ["from-mac.txt": 8, "both.txt": 17])
+        let unknown = run + [["name": "y.txt", "size": 1, "what": "transferring", "error": ""]]
+        #expect(SyncServerUndo.uploads(transferred: unknown, expected: 4, serverFs: Self.z501uServer) == nil, "direction unknown: not trusted")
+
+        // 250 yükleme; her okumada son 100'ü görünür (önceki okumanın yarısı yeniden).
+        let all = (0..<250).map { Self.z501uItem("f\($0).txt", started: "t\($0)") }
+        var log = SyncTransferLog(job: 7)
+        for end in stride(from: 50, through: 250, by: 50) { log.add(Array(all[max(0, end - 100)..<end])) }
+        log.add(run.filter { $0["what"]?.string != "transferring" })
+        #expect(log.items.count == 250 && !log.overflowed)
+        #expect(SyncServerUndo.uploads(transferred: log.items, expected: 250, serverFs: Self.z501uServer)?.count == 250)
+        #expect(SyncServerUndo.uploads(transferred: Array(all.suffix(100)), expected: 250, serverFs: Self.z501uServer) == nil,
+                "the last list alone is not enough")
     }
 
     @Test func serverUndoMovesOnlyWithFreeTargetsAndKeepsLaterChanges() async throws {

@@ -319,6 +319,8 @@ extension AppModel {
     /// - Parameter job: rclone iş kimliği (madde 501: yüklemenin `core/transferred` listesi sunucuda geri alma için okunur).
     func finishSyncRun(_ id: TransferID, run: SyncRun, status: RcloneClient.JobStatus, stats: RcloneClient.Stats?, client: RcloneClient,
                        job: Int? = nil) async {
+        // Madde 501: çalışma boyunca biriken `core/transferred` öğeleri yalnızca bu çalışmanındır.
+        defer { syncTransferLogs[id] = nil }
         let output = status.output?["output"]?.string ?? ""
         let failure = status.success ? nil : FolderSync.failure(error: status.error, output: output)
         if failure == .outOfSyncAfterResync, run.resync, !run.retried {
@@ -354,7 +356,8 @@ extension AppModel {
             }
             // Saklama kuralı (madde 100): yalnızca başarılı çalışmadan sonra; Mac'te Çöp Sepeti'ne, sunucuda onayla.
             // Madde 501: sunucuda geri alma kaydı (saklama kuralından önce: yedek klasörü hâlâ yerindedir).
-            let serverUndo = await serverRunUndo(run, job: job, stats: stats, summary: summary, localBackups: localFiles, client: client)
+            let serverUndo = await serverRunUndo(id, run: run, job: job, stats: stats, summary: summary, localBackups: localFiles,
+                                                 client: client)
             pruneLocalSyncBackups(run.pairID)
             await pruneServerSyncBackups(run, client: client)
             records[id]?.status = .completed
@@ -442,15 +445,31 @@ extension AppModel {
         updatePair(pairID) { $0.lastRunUndo = undo }
     }
 
+    /// Madde 501: çalışma sürerken `core/transferred` öğeleri biriktirilir (rclone yalnızca son 100'ü tutar); sunucuya bir
+    /// şey yazmayan indirme çalışmasında okunmaz.
+    func collectSyncTransfers(_ id: TransferID, run: SyncRun, job: Int, client: RcloneClient, timeout: TimeInterval = 15) async {
+        guard run.mode != .download,
+              let transferred = try? await client.call("core/transferred", ["group": .string("job/\(job)")], timeout: timeout)["transferred"]?.array
+        else { return }
+        var log = syncTransferLogs[id].flatMap { $0.job == job ? $0 : nil } ?? SyncTransferLog(job: job)
+        log.add(transferred)
+        syncTransferLogs[id] = log
+    }
+
     /// Madde 501: yükleme ve iki yönlü çalışmanın sunucuda geri alınması için kayıt: çalışmanın sunucudaki yedek klasörü ve
-    /// (yalnızca yüklemede, liste tamsa) `core/transferred`'daki yüklenen dosyalar. Geri alınacak bir şey yoksa nil.
-    private func serverRunUndo(_ run: SyncRun, job: Int?, stats: RcloneClient.Stats?, summary: SyncSummary, localBackups: Int,
-                               client: RcloneClient) async -> SyncServerUndo? {
+    /// (biriken liste tamsa) `core/transferred`'daki Mac'ten sunucuya yüklenen dosyalar. Geri alınacak bir şey yoksa nil.
+    private func serverRunUndo(_ id: TransferID, run: SyncRun, job: Int?, stats: RcloneClient.Stats?, summary: SyncSummary,
+                               localBackups: Int, client: RcloneClient) async -> SyncServerUndo? {
         guard run.mode != .download, let stamp = run.remoteBackup.split(separator: "/").last.map(String.init) else { return nil }
         var uploaded: [String: Int64]?
-        if run.mode == .upload, let job, let stats,
-           let transferred = try? await client.call("core/transferred", ["group": .string("job/\(job)")])["transferred"]?.array {
-            uploaded = SyncServerUndo.uploads(transferred: transferred, expected: stats.transfers)
+        // Sunucu klasörünün rclone'un öğelerde yazdığı biçimi (bir `alias` yerel yoluna çözülür).
+        if let job, let stats, let info = try? await client.call("operations/fsinfo", ["fs": .string(run.remoteFs)]),
+           let name = info["Name"]?.string, let root = info["Root"]?.string {
+            await collectSyncTransfers(id, run: run, job: job, client: client)
+            if let final = syncTransferLogs[id], final.job == job, !final.overflowed {
+                uploaded = SyncServerUndo.uploads(transferred: final.items, expected: stats.transfers,
+                                                  serverFs: SyncServerUndo.reportedFs(name: name, root: root))
+            }
         }
         let backedUp = summary.remoteBackupsListed == false || summary.backedUp > localBackups
         guard uploaded?.isEmpty == false || backedUp else { return nil }

@@ -8,10 +8,12 @@ import Foundation
 /// - çalışmanın değiştirdiği ya da kaldırdığı dosyalar (rclone'un `BackupDir`/`backupDir2` ile çalışmanın tarihli yedek
 ///   klasörüne taşıdıkları) oradan yerlerine geri taşınır.
 ///
-/// Çalışmanın yüklediği dosyalar çalışma bitince `core/transferred`'dan okunur. rclone o listede yalnızca son 100 bitmiş
-/// aktarımı (artı `transfers`) tutar (ölçüldü, v1.75.2: 131 yüklemenin 104'ü); liste aktarım sayısını karşılamıyorsa
-/// `uploaded` nil olur ve yalnızca yedekten geri taşıma sunulur. `--log-file` kullanılmaz (anayasa madde 4). İki yönlü
-/// çalışmalarda kaydın yönü ölçülmedi: `uploaded` nil, yalnızca yedekten geri taşıma.
+/// Çalışmanın yüklediği dosyalar `core/transferred`'dan okunur: çalışma sürerken her yenilemede ve bitince
+/// (`SyncTransferLog`), çünkü rclone o listede yalnızca son 100 bitmiş aktarımı (artı `transfers`) tutar (ölçüldü, v1.75.2:
+/// 131 yüklemenin 104'ü). Biriken liste aktarım sayısını karşılamıyorsa `uploaded` nil olur ve yalnızca yedekten geri taşıma
+/// sunulur. `--log-file` kullanılmaz (anayasa madde 4). Yön `srcFs`/`dstFs`'ten gelir (ölçüldü, v1.75.2, `sync/bisync` ve
+/// `sync/copy`): Mac'ten sunucuya giden öğenin `dstFs`'i sunucu klasörüdür (`reportedFs`), sunucudan gelenin `srcFs`'i;
+/// sunucu tarafı taşıması olmayan bağlantıda yedeğe kopya `dstFs`'i yedek klasörü olan bir "transferring" öğesidir.
 public struct SyncServerUndo: Codable, Equatable, Sendable {
     /// Çalışmanın sunucudaki yedek klasörünün adı (`FolderSync.stamp`; `<uzak klasör>/.descarcator-sync-backups/` altında).
     public var backup: String
@@ -23,17 +25,29 @@ public struct SyncServerUndo: Codable, Equatable, Sendable {
         self.uploaded = uploaded
     }
 
-    /// `core/transferred` öğelerinden yüklenen dosyalar: hatasız "transferring" öğeleri, güvenli göreli yollarla. Listede
-    /// `expected` (`core/stats` `transfers`) kadar öğe yoksa (rclone eskileri attı) ya da `SyncRunUndo.maxItems` aşıldıysa nil.
-    public static func uploads(transferred: [JSONValue], expected: Int) -> [String: Int64]? {
+    /// `core/transferred` öğelerinden yüklenen dosyalar: `dstFs`'i sunucu klasörü olan hatasız "transferring" öğeleri,
+    /// güvenli göreli yollarla. Hatasız "transferring" öğeleri (iki yön ve yedeğe kopyalar; rclone `transfers`'ı yalnızca
+    /// başarılı aktarımlarla sayar) `expected` (`core/stats` `transfers`) kadar değilse (rclone eskileri attı), yönü
+    /// bilinmeyen (`dstFs`'siz) bir öğe varsa ya da `SyncRunUndo.maxItems` aşıldıysa nil.
+    /// - Parameter serverFs: Sunucu klasörünün rclone'un yazdığı biçimi (`reportedFs`).
+    public static func uploads(transferred: [JSONValue], expected: Int, serverFs: String) -> [String: Int64]? {
         var files: [String: Int64] = [:]
-        for item in transferred {
-            guard item["what"]?.string == "transferring", (item["error"]?.string ?? "").isEmpty,
-                  let name = item["name"]?.string, isMovable(name) else { continue }
+        var transfers = 0
+        for item in transferred where item["what"]?.string == "transferring" && (item["error"]?.string ?? "").isEmpty {
+            transfers += 1
+            guard let destination = item["dstFs"]?.string else { return nil }
+            guard destination == serverFs, item["srcFs"]?.string != serverFs, let name = item["name"]?.string, isMovable(name)
+            else { continue }
             files[name] = item["size"]?.int64 ?? -1
         }
-        guard files.count >= expected, files.count <= SyncRunUndo.maxItems else { return nil }
+        guard transfers >= expected, files.count <= SyncRunUndo.maxItems else { return nil }
         return files
+    }
+
+    /// rclone'un `core/transferred`'daki `srcFs`/`dstFs` biçimi (`fs.ConfigString`), `operations/fsinfo`'nun `Name` ve
+    /// `Root`'undan: yerel dosya sistemi yalnızca yoludur (bir `alias` da yerel klasörüne çözülür; ölçüldü), öbürleri `ad:kök`.
+    public static func reportedFs(name: String, root: String) -> String {
+        name == "local" ? root : name + ":" + root
     }
 
     /// Yedek klasörünün dışına çıkmayan, yedek klasörünün ya da işaret dosyasının kendisi olmayan göreli yol.
@@ -77,6 +91,40 @@ public struct SyncServerUndo: Codable, Equatable, Sendable {
     public func backupFolder(remotePath: String) -> String? {
         guard !backup.contains("/"), Retention.date(of: backup, format: .syncBackup) != nil else { return nil }
         return RemotePath.join(remotePath, FolderSync.backupFolderName + "/" + backup)
+    }
+}
+
+/// Bir çalışmanın `core/transferred` öğeleri, çalışma sürerken biriktirilir (rclone listede yalnızca son 100 bitmiş aktarımı
+/// tutar). Yalnızca "transferring" öğeleri tutulur (iki yönlü çalışma her dosya için "listing file" öğesi de yazar; ölçüldü).
+/// Aynı aktarım her okumada yeniden görünür: ad, boyut, iki taraf, iş ve başlama zamanı aynıysa bir öğedir; son görülen
+/// hâli (hata, bitiş) kalır. En çok `limit` öğe; aşılırsa `overflowed` (liste güvenilmez).
+public struct SyncTransferLog: Equatable, Sendable {
+    public static let limit = SyncRunUndo.maxItems * 2
+    /// rclone iş kimliği: yeniden başlayan çalışmanın (yeni iş) öğeleri öncekilerle karışmaz.
+    public let job: Int
+    private var entries: [String: JSONValue] = [:]
+    private var order: [String] = []
+    public private(set) var overflowed = false
+
+    public init(job: Int) {
+        self.job = job
+    }
+
+    public var items: [JSONValue] { order.compactMap { entries[$0] } }
+
+    public mutating func add(_ transferred: [JSONValue]) {
+        for item in transferred where item["what"]?.string == "transferring" {
+            let key = ["what", "name", "size", "srcFs", "dstFs", "group", "started_at"]
+                .map { item[$0].map { "\($0)" } ?? "-" }.joined(separator: "\u{1}")
+            if entries[key] == nil {
+                guard order.count < Self.limit else {
+                    overflowed = true
+                    continue
+                }
+                order.append(key)
+            }
+            entries[key] = item
+        }
     }
 }
 
