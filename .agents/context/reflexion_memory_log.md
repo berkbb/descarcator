@@ -1205,3 +1205,13 @@
 - **Guardrail:** before reporting or excluding an engine's leftover, measure whether the engine's next run reuses that exact name (a deterministic suffix makes a check at resume a false alarm); and on a case-insensitive test disk, decoy names must differ in more than case.
 
 ---
+
+## Episode 213: A Fix Must Rewrite the Older Wiki Note That Named Its Gap, and a Closed Item Makes Every Pointer to It Dead
+- **Context:** a docs-only audit (2026-11-07, about 35 minutes) of `domain_wiki.md` notes that claimed a gap ("Not handled", "not built", "still open", "follow-up NNN", "roadmap NNN") while the roadmap had only items 9, 46, 120, 240, 154, 103, 489 and 497 open.
+- **What worked:** listing every such sentence with a scratchpad script, then settling each one with the graph (`SyncPair.includeKinds`, `excludesServerPartials`, `trashSourceAfterUpload`, `DiskWaitRules.usesDisk`), the wiki's own later item lines and `git log`; edits were exact-match replacements that fail on any count other than one.
+- **What failed first:** nothing failed, but 24 notes were stale: each fix commit wrote its own new wiki line (items 73, 113, 137, 143, 144, 145, 242, 250, 280, 340, 380, 390, 410, 420, 482 and 498) and left the earlier "Not handled" or "follow-up NNN" sentence claiming the gap, sometimes in the line just above the fix. Item 12's closure left about 25 "(roadmap 12)" pointers dead.
+- **Measured:** 24 stale notes rewritten, about 25 dead pointers to item 12 and to shipped follow-ups removed or redirected to items 154, 489 and 497, 8 notes kept as open code work and 2 marked unclear; no source file changed.
+- **Not verified:** whether a disk ejected and attached between two refreshes is now caught by item 73's unmount approval, and whether the rclone connection returned to a dropped backend (1-minute idle close) is accepted behaviour or open work.
+- **Guardrail:** a fix's docs commit greps the wiki for its item number and for "Not handled", "not built", "still open" and "follow-up <number>" and rewrites the older sentence in the same commit; closing a roadmap item means replacing every "(roadmap N)" pointer to it, keeping the fact and naming the item that now holds the check.
+
+---
