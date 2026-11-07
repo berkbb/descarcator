@@ -1551,22 +1551,39 @@ struct AppModelTests {
 
 /// Ana pencere görünümleri ekran dışı bir pencerede çizilir: ortam nesnesi eksikliği ya da düzen çökmesi yakalanır.
 /// DESCARCATOR_SNAPSHOT_DIR verilirse her çizim o klasöre PNG olarak da yazılır.
+/// Madde 495: her dil kendi alt sürecinde (exit test) çizilir. Test sürecinde dil başına ~70 pencere çizmek tam koşuda ana
+/// aktörü tutuyordu; vekil sunucu, kısayollar ve listeyi temizle gibi uygulama testleri bu sırada süre aşımına uğruyordu.
+/// Diller sırayla (`.serialized`) çalışır: bu testin aynı anda en çok bir alt süreci çizer. `LayoutProcessSlots` yuvası
+/// alınmaz: bu çizim önceden de düzen alt süreçleriyle aynı anda test sürecinde yapılıyordu (yük aynıdır); yuva alan her dil
+/// düzen kuyruğunun sonuna düşüyor, son dil düzen testlerinden sonra başlıyor ve koşuyu ~80 sn uzatıyordu. Çizim çökerse
+/// yalnızca alt süreç düşer; bekçi (`ChildWatchdog`) her pencereden sonra baştan sayar. Alt süreçte kaydedilen `#expect`
+/// sorunları ve fırlatılan hatalar ana sürece iletilir.
 @Suite(.serialized)
-@MainActor
 struct ViewRenderTests {
     private static let snapshotDirectory = ProcessInfo.processInfo.environment["DESCARCATOR_SNAPSHOT_DIR"].map { URL(fileURLWithPath: $0) }
 
-    private func render<V: View>(_ view: V, model: AppModel, settings: AppSettings, size: NSSize = NSSize(width: 1120, height: 700),
-                                 name: String, appearance: NSAppearance.Name = .aqua) async {
+    @Test(arguments: ["tr", "en", "ro"])
+    func everyScreenRendersInEveryLanguage(code: String) async {
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [code = code as String] in
+            // Takılan bir çizim testi bekletmez: süreç 97 koduyla biter (süre bir pencerenindir, `render` bekçiyi yeniden kurar).
+            ChildWatchdog.arm(60)
+            try await ViewRenderTests.renderEveryScreen(code: code)
+            LayoutChild.finish(0)
+        }
+        LayoutChild.report(result)
+    }
+
+    @MainActor
+    private static func render<V: View>(_ view: V, model: AppModel, settings: AppSettings, size: NSSize = NSSize(width: 1120, height: 700),
+                                        name: String, appearance: NSAppearance.Name = .aqua) async {
         _ = NSApplication.shared
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance)
         let host = NSHostingView(rootView: view.environment(model).environment(settings).background(Color(nsColor: .windowBackgroundColor)))
         window.contentView = host
-        // Madde 495: bekleme ana aktörü bırakır. İç içe `RunLoop.main.run(until:)` bir ana aktör işinin içinden ana kuyruğu
-        // boşaltmaz; dil başına ~50 çizimde test sürecinin ana aktörü onlarca saniye tutuluyor, öbür testlerin duvar saati
-        // beklemeleri doluyordu. Çizim ve düzen aynıdır, SwiftUI'nin ertelenen işleri beklemeler arasında çalışır.
+        // Madde 495: bekleme ana aktörü bırakır (iç içe `RunLoop.main.run(until:)` ana kuyruğu boşaltmaz). Çizim ve düzen
+        // aynıdır, SwiftUI'nin ertelenen işleri beklemeler arasında çalışır.
         for _ in 0..<4 {
             window.layoutIfNeeded()
             window.displayIfNeeded()
@@ -1578,10 +1595,12 @@ struct ViewRenderTests {
             try? rep.representation(using: .png, properties: [:])?.write(to: directory.appendingPathComponent("\(name).png"))
         }
         window.close()
+        ChildWatchdog.progress()
     }
 
-    @Test(arguments: ["tr", "en", "ro"])
-    func everyScreenRendersInEveryLanguage(code: String) async throws {
+    /// Alt süreçte: `code` dilinde her ekranı sırayla çizer (sonraki çizimler öncekilerin model durumunu sürdürür).
+    @MainActor
+    static func renderEveryScreen(code: String) async throws {
         let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
         let settings = fixture.settings
@@ -1850,6 +1869,7 @@ struct ViewRenderTests {
         }
     }
 
+    @MainActor
     static func sampleTransfers(downloads: URL) -> [Transfer] {
         let now = Date(timeIntervalSince1970: 1_792_800_000)
         return [
