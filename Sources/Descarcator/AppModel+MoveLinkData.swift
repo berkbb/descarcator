@@ -94,21 +94,23 @@ extension AppModel {
 
     /// Bağlantı `folder`'a dosyanın adıyla duraklatılmış yeniden eklenir; kayıt yeni kimlikte sürer (ad, etiketler, ilerleme,
     /// zaman çizelgesi, geçmiş ve hız sınırı korunur). - Returns: Yeni kimlik.
+    /// - Parameter file: nil: dosyası henüz yok; ad `output`'tan (o da nil ise aria2 adı bağlantıdan alır).
     @discardableResult
-    func readdPausedAria2(_ record: TransferRecord, in folder: URL, file: URL, client: Aria2Client) async throws -> TransferID {
+    func readdPausedAria2(_ record: TransferRecord, in folder: URL, file: URL?, output: String? = nil,
+                          client: Aria2Client) async throws -> TransferID {
         guard let source = record.source else { throw RPCError.invalidResponse }
         let gid = try await client.addURIs([source], directory: folder, paused: true, checksum: record.expectedChecksum,
-                                           output: file.lastPathComponent)
+                                           output: file?.lastPathComponent ?? output)
         var moved = record
         moved.id = TransferID(engine: .aria2, native: gid)
         moved.directory = folder.path
-        moved.localPath = file.path
+        moved.localPath = file?.path
         moved.volume = nil
         moved.topItemInode = nil
         moved.status = .paused
         // aria2 duraklatılmış yeniden eklenen indirmenin baytını sürülene kadar 0 bildirir: satır o zamana kadar yarım dosyanın
         // diskteki baytını gösterir (`merge`, `rebuildTransfers`).
-        if let bytes = Self.partialBytesOnDisk(file, total: record.totalBytes) {
+        if let file, let bytes = Self.partialBytesOnDisk(file, total: record.totalBytes) {
             moved.completedBytes = bytes
             pausedBytesOnDisk.insert(moved.id)
         }

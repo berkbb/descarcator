@@ -259,10 +259,63 @@ extension AppModel {
         guard !isTerminating, sandboxRestarts.insert(kind).inserted else { return }
         defer { sandboxRestarts.remove(kind) }
         appLog.info(.engine, "Restarting \(kind.rawValue): \(reason)", detail: detail)
+        let kept = kind == .aria2 ? await pausedAria2BeforeRestart() : []
         await stopEngine(kind)
         engineStoppedForSandboxRestart?(kind)
         await startEngine(kind)
+        if !kept.isEmpty { await readdAria2LostAtRestart(kept) }
         if kind == .rclone, engineStates[.rclone]?.isRunning == true { await refreshRemotes() }
+    }
+
+    /// Yeniden başlatmadan önce aria2'de duraklatılmış duran bağlantı indirmesi (madde 507): kaydı ve aria2'deki `out` adı.
+    struct PausedAria2Download {
+        let id: TransferID
+        let output: String?
+    }
+
+    /// Madde 507: yeniden başlatmanın kaydedemediği oturum (durdurmadan önceki `saveSession` zaman aşımı) duraklatılmış
+    /// indirmeleri kaybeder; klasör izni bekleyen (Başka Klasöre İndir'de aria2 meşgulken) ve az önce duraklatılmış yeniden
+    /// eklenen indirme "motorda yok" olurdu. aria2'nin şu an bildiği, duraklatılmış (ya da klasör izni bekleyen) her düz
+    /// bağlantı indirmesi önceden yazılır; aria2'nin bilmediği kayıt (zaten "motorda yok") yazılmaz, Yeniden Dene onundur.
+    func pausedAria2BeforeRestart() async -> [PausedAria2Download] {
+        guard let client = await aria2.client else { return [] }
+        var kept: [PausedAria2Download] = []
+        for (id, record) in records where id.engine == .aria2 && !removedTransfers.contains(id)
+            && (record.status == .paused || record.note == .waitingForFolderAccess)
+            && record.nameCheck == nil && record.diskWait == nil && record.fromMetalink != true && record.directory != nil {
+            guard let source = record.source, !RemoteMetalink.isMetalinkURL(source), LinkClassifier.classify(source)?.kind == .web,
+                  let options = try? await client.options(of: id.native) else { continue }
+            kept.append(PausedAria2Download(id: id, output: options["out"].flatMap { $0.isEmpty ? nil : $0 }))
+        }
+        return kept
+    }
+
+    /// Yeniden başlayan aria2'nin bilmediği duraklatılmış indirmeler kayıttan bir kez yeniden eklenir: aynı bağlantı, klasör,
+    /// özet ve `out` adı, duraklatılmış (klasör izni bekleyen, notuyla; `releaseWaitingTransfers` sürdürür). Dosya yolla
+    /// eşlenir (Yeniden Dene gibi): kaydın yolu klasördeyse onun adı verilir, `.aria2` denetim dosyasıyla kaldığı yerden sürer.
+    /// aria2 listeyi vermezse ya da ekleme başarısız olursa hiçbir şey denenmez (kayıt "motorda yok" olur; döngü yok).
+    func readdAria2LostAtRestart(_ kept: [PausedAria2Download]) async {
+        guard let client = await aria2.client, let statuses = try? await client.statuses() else { return }
+        let known = Set(statuses.compactMap { $0["gid"]?.string })
+        for download in kept where !known.contains(download.id.native) {
+            guard let record = records[download.id], !removedTransfers.contains(download.id), let directory = record.directory else { continue }
+            let folder = URL(fileURLWithPath: directory, isDirectory: true)
+            let current = record.localPath.map { URL(fileURLWithPath: $0) }
+            let file = current.flatMap { $0.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path ? $0 : nil }
+            do {
+                let new = try await readdPausedAria2(record, in: folder, file: file, output: download.output, client: client)
+                removedTransfers.insert(download.id)
+                // Klasör aynıdır: diski ve en üst öğesi kalır.
+                records[new]?.volume = record.volume
+                records[new]?.topItemInode = record.topItemInode
+                appLog.info(.transfer, "Paused link download re-added after a sandbox restart lost it",
+                            detail: "id: \(download.id.description) → \(new.description)\nname: \(record.name)")
+            } catch {
+                appLog.error(.transfer, "Paused link download lost at a sandbox restart could not be re-added",
+                             detail: "id: \(download.id.description)\n\(error.localizedDescription)")
+            }
+        }
+        saveRecords(force: true)
     }
 
     /// Klasörüne artık yazılabilen bekleyen aktarımlar başlatılır.
