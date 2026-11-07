@@ -75,4 +75,120 @@ extension AppModelTests {
         for name in others + ["big.bin"] { #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path), "\(name)") }
         #expect(model.transfers.first { $0.id == id }?.serverPartials == 0)
     }
+
+    /// Testin FTP sunucusu ve bağlantısı (`z606` adlarıyla); tarayıcı "up" klasöründe açılır.
+    private func z606Server(_ fixture: Fixture, _ name: String) async throws -> URL {
+        let served = fixture.root.appendingPathComponent(name, isDirectory: true)
+        let folder = served.appendingPathComponent("up", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let port = try await fixture.serveFTP(served, user: "z606", password: "z606-parola").port
+        let draft = ConnectionDraft(name: name, profile: .ftp,
+                                    values: [.host: "127.0.0.1", .port: String(port), .user: "z606", .password: "z606-parola"],
+                                    startFolder: "/up/")
+        try await fixture.model.saveConnection(draft, mode: .new)
+        #expect(await waitUntil(fixture.model, timeout: 15) {
+            fixture.model.mainBrowser.browser?.path == "up" && fixture.model.mainBrowser.browser?.isLoading == false
+        })
+        return folder
+    }
+
+    /// Yavaş yüklemesi sürerken rclone ölür; motor sınırsız yeniden başlar. - Returns: Yüklemenin kaydı.
+    private func z606KilledUpload(_ fixture: Fixture, _ item: URL) async throws -> TransferID {
+        let model = fixture.model
+        fixture.settings.uploadLimitKB = 100
+        model.applyEngineSettings()
+        model.requestUpload([item])
+        func upload() -> TransferRecord? { model.records.values.first { $0.direction == .upload } }
+        #expect(await waitUntil(model, timeout: 30) { upload().map { $0.status.isActive && $0.rclone?.jobID != nil } == true })
+        let id = try #require(upload()?.id)
+        model.engineExited(.rclone, diagnostic: "z606")
+        #expect(model.records[id]?.status == .paused && model.records[id]?.rclone?.killed == true)
+        await model.stopEngine(.rclone)
+        fixture.settings.uploadLimitKB = 0
+        model.applyEngineSettings()
+        await model.startEngine(.rclone)
+        #expect(model.engineStates[.rclone]?.isRunning == true)
+        return id
+    }
+
+    private func z606Plant(_ names: [String], in folder: URL) throws {
+        for name in names {
+            let url = folder.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("yarım".utf8).write(to: url)
+        }
+    }
+
+    /// Madde 410, klasör yüklemesi: rclone ölünce kayıt işaretlenir; bitince yüklenen klasör bir kez özyinelemeli listelenir
+    /// ve yalnızca gönderilen bir dosyanın kendi klasöründeki yarım dosyaları sayılır. Kaldırma yalnızca onaydan sonra.
+    @Test func z606KilledFolderUploadReportsOnlyPartialsOfSentFilesAndRemovesThemOnlyAfterConsent() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let folder = try await z606Server(fixture, "z606-ftp")
+        let local = fixture.root.appendingPathComponent("z606src", isDirectory: true)
+        try FileManager.default.createDirectory(at: local.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        try Data((0..<2_000_000).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ 3) }).write(to: local.appendingPathComponent("a.bin"))
+        try Data("b".utf8).write(to: local.appendingPathComponent("sub/b.bin"))
+        let id = try await z606KilledUpload(fixture, local)
+
+        let uploaded = folder.appendingPathComponent("z606src", isDirectory: true)
+        let own = ["a.bin.0badf00d.partial", "sub/b.bin.1a2b3c4d.partial"]
+        let others = ["sub/a.bin.0badf00d.partial", "other.bin.0badf00d.partial", "a.bin.DEADBEEF.partial", "sub/b.bin.1a2b3c4.partial",
+                      "sub/b.bin.1a2b3c4d.partial.txt"]
+        try z606Plant(own + others, in: uploaded)
+        try z606Plant(["a.bin.0badf00d.partial"], in: folder)
+        await model.resumeTransfers([id])
+        #expect(await waitUntil(model, timeout: 60) { model.records[id]?.status == .completed }, "\(model.records[id]?.errorMessage ?? "")")
+        let toast = fixture.settings.t(.toastServerPartialsLeftInFolder, "z606src", 2)
+        #expect(await waitUntil(model, timeout: 30) { model.shownToasts.contains(toast) }, "\(model.shownToasts)")
+        #expect(model.records[id]?.rclone?.serverPartials == own && model.records[id]?.rclone?.killed == nil)
+        let transfer = try #require(model.transfers.first { $0.id == id })
+        #expect(transfer.serverPartials == 2 && model.canRemoveServerPartials(transfer))
+        for name in own + others { #expect(FileManager.default.fileExists(atPath: uploaded.appendingPathComponent(name).path), "nothing is deleted: \(name)") }
+
+        while model.alert != nil { model.alert = nil }
+        model.requestRemoveServerPartials(id)
+        let alert = try #require(model.alert)
+        #expect(alert.isDestructive && alert.title == fixture.settings.t(.deleteRemoteTitle, 2) && own.allSatisfy { alert.message.contains($0) })
+        alert.action?()
+        #expect(await waitUntil(model, timeout: 30) { model.records[id]?.rclone?.serverPartials == nil }, "\(model.records[id]?.rclone?.serverPartials ?? [])")
+        for name in own { #expect(!FileManager.default.fileExists(atPath: uploaded.appendingPathComponent(name).path), "\(name)") }
+        for name in others + ["a.bin", "sub/b.bin"] { #expect(FileManager.default.fileExists(atPath: uploaded.appendingPathComponent(name).path), "\(name)") }
+        #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("a.bin.0badf00d.partial").path))
+    }
+
+    /// Madde 410: rclone'un öldüğü yükleme bitmeden kaldırılınca aynı tek bakış yapılır: yalnızca kendi yarım dosyası
+    /// bildirilir ve kaldırılması tarayıcının Sil onayıyla sunulur; onaysız hiçbir şey silinmez.
+    @Test func z606RemovingAKilledUnfinishedUploadOffersTheSameCheckAndDeletesOnlyAfterConsent() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let folder = try await z606Server(fixture, "z606-ftp2")
+        let local = fixture.root.appendingPathComponent("big.bin")
+        try Data((0..<2_000_000).map { UInt8(truncatingIfNeeded: $0 &* 11 &+ 1) }).write(to: local)
+        let id = try await z606KilledUpload(fixture, local)
+        let own = "big.bin.0badf00d.partial"
+        let others = ["big.bin.DEADBEEF.partial", "other.bin.0badf00d.partial", "alt/big.bin.0badf00d.partial"]
+        try z606Plant([own] + others, in: folder)
+
+        while model.alert != nil { model.alert = nil }
+        model.requestRemoveFromList([id])
+        let remove = try #require(model.alert)
+        // Düğme uyarıyı kapatır (sıradaki uyarı ondan sonra gösterilir).
+        model.alert = nil
+        remove.action?()
+        #expect(await waitUntil(model, timeout: 30) { model.records[id] == nil })
+        let toast = fixture.settings.t(.toastServerPartialsLeft, "big.bin", 1)
+        #expect(await waitUntil(model, timeout: 30) { model.shownToasts.contains(toast) }, "\(model.shownToasts)")
+        #expect(await waitUntil(model, timeout: 10) { model.alert?.title == fixture.settings.t(.deleteRemoteTitle, 1) })
+        let consent = try #require(model.alert)
+        #expect(consent.isDestructive && consent.message.contains(own))
+        for name in [own] + others { #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path), "nothing is deleted: \(name)") }
+        consent.action?()
+        #expect(await waitUntil(model, timeout: 30) { !FileManager.default.fileExists(atPath: folder.appendingPathComponent(own).path) })
+        for name in others { #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path), "\(name)") }
+    }
 }

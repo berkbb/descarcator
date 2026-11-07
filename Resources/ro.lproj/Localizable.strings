@@ -244,6 +244,7 @@
 "toastMetalinkKeptBoth" = "„%1$@” exista deja în dosar; descărcarea Metalink se salvează ca „%2$@”";
 "toastServerPartialsExcluded" = "rclone s-a oprit în timp ce „%@” rula. Fișierele „.partial” neterminate pe care le scria pot rămâne pe server; descărcările și rulările în ambele sensuri ale acestei sincronizări le lasă deoparte.";
 "toastServerPartialsLeft" = "Fișiere „.partial” neterminate lăsate pe server lângă „%1$@” de rularea rclone oprită forțat: %2$ld. Nimic nu a fost șters.";
+"toastServerPartialsLeftInFolder" = "Fișiere „.partial” neterminate lăsate pe server în „%1$@” de rularea rclone oprită forțat: %2$ld. Nimic nu a fost șters.";
 "noteServerPartialsLeft" = "Fișiere „.partial” neterminate lăsate lângă el pe server de o rulare rclone oprită forțat: %ld. Nimic nu a fost șters.";
 "toastMetalinkKeptBothMany" = "Elemente Metalink salvate cu un nume nou, deoarece numele era folosit: %ld";
 "errorMetalinkRefused" = "„%1$@” nu a fost adăugat: Descarcator citește un document Metalink înainte de a-l adăuga pentru a-i verifica numele dosarelor și poate citi doar documente UTF-8 fără DTD care listează cel mult %2$ld fișiere.";

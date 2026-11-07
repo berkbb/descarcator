@@ -130,13 +130,13 @@ public enum LKey: String, CaseIterable, Sendable {
     case addTorrentNameInUse, addTorrentNameInUseFiles, addTorrentKeepBoth, addTorrentNameSkip, addTorrentUseExisting
     case addTorrentMagnetNameLabel, torrentNameKeepBothShort, torrentNameSkipShort, torrentNameUseExistingShort
     case toastTorrentKeptBoth, toastTorrentKeptBothMany, toastMetalinkKeptBoth, toastServerPartialsExcluded
-    case toastServerPartialsLeft, noteServerPartialsLeft, toastMetalinkKeptBothMany, errorMetalinkRefused
-    case errorMetalinkDownload, errorMetalinkTooLarge, errorMetalinkRetry, toastTorrentNameSkipped
-    case torrentReplaceTrashFailed, moveDataTitle, moveDataConflictTitle, moveDataConflictMessage
-    case moveDataReplaceTitle, moveDataReplaceMessage, moveDataTrashFailed, moveDataWaitingForAccess, moveDataNotOwned
-    case moveDataTimedOut, moveDataIncompleteFailed, moveLinkDataFailed, moveLinkDataConflictMessage
-    case moveLinkDataWaitingForAccess, settingsAddingTorrents, settingsStartAdded, settingsShowAddWindow
-    case settingsShowAddWindowNote, settingsIncompleteFolder, settingsIncompleteFolderNote
+    case toastServerPartialsLeft, toastServerPartialsLeftInFolder, noteServerPartialsLeft, toastMetalinkKeptBothMany
+    case errorMetalinkRefused, errorMetalinkDownload, errorMetalinkTooLarge, errorMetalinkRetry
+    case toastTorrentNameSkipped, torrentReplaceTrashFailed, moveDataTitle, moveDataConflictTitle
+    case moveDataConflictMessage, moveDataReplaceTitle, moveDataReplaceMessage, moveDataTrashFailed
+    case moveDataWaitingForAccess, moveDataNotOwned, moveDataTimedOut, moveDataIncompleteFailed, moveLinkDataFailed
+    case moveLinkDataConflictMessage, moveLinkDataWaitingForAccess, settingsAddingTorrents, settingsStartAdded
+    case settingsShowAddWindow, settingsShowAddWindowNote, settingsIncompleteFolder, settingsIncompleteFolderNote
     case settingsIncompleteFolderPath
     // Torrent oluşturma
     case menuCreateTorrent, createTorrentTitle, createTorrentSubtitle, createTorrentSource, createTorrentNoSource

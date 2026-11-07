@@ -244,6 +244,7 @@
 "toastMetalinkKeptBoth" = "“%1$@” already existed in the folder; the Metalink download is saved as “%2$@”";
 "toastServerPartialsExcluded" = "rclone stopped while “%@” was running. Unfinished “.partial” files it was writing may remain on the server; this sync's downloads and two-way runs leave them out.";
 "toastServerPartialsLeft" = "Unfinished “.partial” files the killed rclone run left next to “%1$@” on the server: %2$ld. Nothing was deleted.";
+"toastServerPartialsLeftInFolder" = "Unfinished “.partial” files the killed rclone run left inside “%1$@” on the server: %2$ld. Nothing was deleted.";
 "noteServerPartialsLeft" = "Unfinished “.partial” files a killed rclone run left next to it on the server: %ld. Nothing was deleted.";
 "toastMetalinkKeptBothMany" = "Metalink items saved under a new name because the name was in use: %ld";
 "errorMetalinkRefused" = "“%1$@” was not added: Descarcator reads a Metalink document before adding it to check its folder names, and it can read only UTF-8 documents without a DTD that list at most %2$ld files.";

@@ -368,6 +368,25 @@ import Testing
         #expect(try JSONDecoder().decode(RcloneSpec.self, from: JSONEncoder().encode(spec)) == spec)
     }
 
+    /// Madde 410: öldürülen klasör yüklemesinin özyinelemeli listesinde yalnızca gönderilen bir dosyanın kendi klasöründeki
+    /// tam yarım dosyaları sayılır (yollar yüklenen klasöre göre).
+    @Test func z606FolderUploadLeftoversMatchOnlyFilesTheUploadSent() {
+        func entry(_ path: String, directory: Bool = false) -> RemoteEntry {
+            RemoteEntry(path: "up/src/" + path, name: RemotePath.lastComponent(path), size: directory ? nil : 1, modified: nil,
+                        isDirectory: directory)
+        }
+        let sent: Set<String> = ["a.bin", "sub/b.bin", "sub/deep/c.bin"]
+        let entries = ["a.bin", "a.bin.d63d7220.partial", "sub/b.bin.7fc39b29.partial", "sub/deep/c.bin.fbcfcff2.partial",
+                       "sub/a.bin.d63d7220.partial", "b.bin.7fc39b29.partial", "a.bin.D63D7220.partial", "a.bin.d63d722.partial",
+                       "other.bin.d63d7220.partial", "sub/b.bin.7fc39b29.partial.txt"].map { entry($0) }
+            + [entry("sub/deep/c.bin.1a2b3c4d.partial", directory: true),
+               RemoteEntry(path: "up/a.bin.d63d7220.partial", name: "a.bin.d63d7220.partial", size: 1, modified: nil, isDirectory: false)]
+        #expect(RclonePartials.folderUploadLeftovers(sent: sent, root: "/up/src/", in: entries)
+            == ["a.bin.d63d7220.partial", "sub/b.bin.7fc39b29.partial", "sub/deep/c.bin.fbcfcff2.partial"])
+        #expect(RclonePartials.folderUploadLeftovers(sent: [], root: "up/src", in: entries).isEmpty)
+        #expect(RclonePartials.basePath(of: "sub/b.bin.7fc39b29.partial") == "sub/b.bin" && RclonePartials.basePath(of: "sub/b.bin") == nil)
+    }
+
     /// Madde 370: yalnızca rclone'un tam yarım dosya biçimi (`<ad>.<8 küçük onaltılık>.partial`) ve yalnızca `<ad>` yanında
     /// duruyorsa ya da kesilmiş bir çalışma sırasında oluştuysa artıktır; köke bağlı, kaçışlı bir kuralla dışlanır.
     @Test func onlyRclonesExactPartialNamesFromAnInterruptedRunOrBesideTheirFileAreLeftovers() throws {

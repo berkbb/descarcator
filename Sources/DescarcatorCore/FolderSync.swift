@@ -994,6 +994,30 @@ public enum RclonePartials {
         return entries.filter { !$0.isDirectory && !$0.name.contains("/") && baseName(of: $0.name) == name }.map(\.name).sorted()
     }
 
+    /// `alt/<ad>.<8 küçük onaltılık>.partial` → `alt/<ad>` (klasörüyle); başka her yol nil.
+    public static func basePath(of path: String) -> String? {
+        let slash = path.lastIndex(of: "/")
+        let name = slash.map { String(path[path.index(after: $0)...]) } ?? path
+        guard let base = baseName(of: name) else { return nil }
+        return slash.map { String(path[...$0]) + base } ?? base
+    }
+
+    /// Madde 410: öldürülen klasör yüklemesinin hedef klasörünün tek bir özyinelemeli listesinden (`entries`, yollar
+    /// bağlantının köküne göre), yalnızca yüklemenin gönderdiği bir dosyanın (`sent`: yerel kaynak ağacında köke göre
+    /// yollar) kendi klasöründeki `<ad>.<8 küçük onaltılık>.partial` dosyaları. rclone v1.75.2 yarım dosyayı hedef dosyanın
+    /// klasörüne yazar (yerel `rclone serve sftp` ile ölçüldü). Döner: `root`'a göre yollar, sıralı.
+    public static func folderUploadLeftovers(sent: Set<String>, root: String, in entries: [RemoteEntry]) -> [String] {
+        let root = RemotePath.normalized(root)
+        let prefix = root.isEmpty ? "" : root + "/"
+        return entries.compactMap { entry -> String? in
+            let path = RemotePath.normalized(entry.path)
+            guard !entry.isDirectory, path.hasPrefix(prefix), path.count > prefix.count else { return nil }
+            let relative = String(path.dropFirst(prefix.count))
+            guard let base = basePath(of: relative), sent.contains(base) else { return nil }
+            return relative
+        }.sorted()
+    }
+
     /// rclone dışlama kuralı: eşitlenen klasörün köküne bağlı ("/alt/a.txt.1a2b3c4d.partial"), glob karakterleri kaçışlı
     /// (rclone v1.75.2 ile denendi: yalnızca o dosya dışlanır).
     public static func excludeRule(_ path: String) -> String {

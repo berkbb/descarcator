@@ -2800,7 +2800,10 @@ final class AppModel {
             var trashProblems = 0
             var trashedNames: [String] = []
             var trashedItems: [TrashedItem] = []
+            // Madde 410: rclone'un öldüğü, bitmeden kaldırılan yüklemelerin sunucu klasörlerine kaldırmadan sonra bir kez bakılır.
+            var killedUploads: [KilledUploadPlace] = []
             for transfer in chosen {
+                if let place = killedUploadPlaceOnRemoval(transfer.id) { killedUploads.append(place) }
                 // Madde 501: Geri Koy aktarımı yeniden ekleyebilsin diye kayıt motordan bırakılmadan önce bellekte tutulur.
                 let kept = trashData ? records[transfer.id] : nil
                 // Torrent: daemon kaldırınca .torrent dosyasını siler; yeniden ekleme için önce okunur (dosya seçimi ve
@@ -2826,6 +2829,7 @@ final class AppModel {
             saveRecords(force: true)
             showTrashResult(problems: trashProblems, names: trashedNames, items: trashedItems)
             await refresh()
+            for place in killedUploads where !isTerminating { await checkRemovedKilledUpload(place) }
         }
     }
 

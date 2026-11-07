@@ -244,6 +244,7 @@
 "toastMetalinkKeptBoth" = "“%1$@” klasörde zaten vardı; Metalink indirmesi “%2$@” adıyla kaydediliyor";
 "toastServerPartialsExcluded" = "rclone, “%@” sürerken durdu. Sunucuya yazdığı yarım “.partial” dosyaları orada kalmış olabilir; bu eşitlemenin indirmeleri ve iki yönlü çalışmaları onları dışarıda bırakır.";
 "toastServerPartialsLeft" = "Öldürülen rclone çalışmasının sunucuda “%1$@” yanında bıraktığı yarım “.partial” dosyaları: %2$ld. Hiçbir şey silinmedi.";
+"toastServerPartialsLeftInFolder" = "Öldürülen rclone çalışmasının sunucuda “%1$@” klasörünün içinde bıraktığı yarım “.partial” dosyaları: %2$ld. Hiçbir şey silinmedi.";
 "noteServerPartialsLeft" = "Öldürülen bir rclone çalışmasının sunucuda yanında bıraktığı yarım “.partial” dosyaları: %ld. Hiçbir şey silinmedi.";
 "toastMetalinkKeptBothMany" = "Adı kullanıldığı için yeni adla kaydedilen Metalink öğesi: %ld";
 "errorMetalinkRefused" = "“%1$@” eklenmedi: Descarcator klasör adlarını denetlemek için Metalink belgesini eklemeden önce okur ve yalnızca DTD içermeyen, UTF-8 ve en çok %2$ld dosya listeleyen belgeleri okuyabilir.";
