@@ -144,6 +144,68 @@ struct PutBackReaddAppTests {
         #expect(run.urlDigest != nil && run.urlDigest == expected)
         await fixture.shutdown()
     }
+
+    /// Kaldırma ile Geri Koy arasında uygulama yeniden açılır: kaldırılan kaydın diskteki kopyası (0600, destek klasöründe)
+    /// açılışta okunur; Aktarım Geçmişi'nin Geri Koy'u satırı duraklatılmış geri getirir, sürdürülünce aynı dosyaya biter.
+    /// Sonra kopya boştur.
+    @Test func z702APausedLinkDownloadComesBackPausedAfterARelaunchAndPutBack() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        #expect(model.engineStates[.aria2]?.isRunning == true)
+
+        let body = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 11 &+ 5) })
+        let server = try NamingHTTPServer(files: ["z702.bin": body], redirects: [:], dispositions: [:])
+        server.heldBytes = ["z702.bin": 120_000]
+        try await server.start()
+        defer { server.stop() }
+        let link = try #require(LinkClassifier.classify(server.url("files/z702.bin")))
+        #expect(await model.add([link], directory: fixture.downloads, labels: ["z702"]).isEmpty, "\(model.alert?.message ?? "-")")
+        #expect(await waitUntil(model, timeout: 30) { model.transfers.first { $0.completedBytes > 0 } != nil })
+        let id = try #require(model.transfers.first?.id)
+        await model.pauseNow([id])
+        #expect(await waitUntil(model, timeout: 20) { model.transfer(id)?.status == .paused })
+
+        let file = fixture.downloads.appendingPathComponent("z702.bin")
+        model.requestRemove([id], trashData: true)
+        let action = try #require(model.alert?.action)
+        action()
+        model.alert = nil
+        #expect(await waitUntil(model, timeout: 20) { model.records[id] == nil && model.toast?.putBack.isEmpty == false })
+        #expect(!FileManager.default.fileExists(atPath: file.path) && !FileManager.default.fileExists(atPath: file.path + ".aria2"))
+        let keptFile = model.putBackRecordStore.url
+        #expect(try FileManager.default.attributesOfItem(atPath: keptFile.path)[.posixPermissions] as? Int == 0o600)
+        #expect(model.putBackRecordStore.load().map(\.record.source) == [link.text])
+        await fixture.shutdown()
+
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        defer { await reopened.cleanUp() }
+        let again = reopened.model
+        await again.launch()
+        #expect(again.removedForPutBack.map(\.record.name) == ["z702.bin"], "read back at launch")
+        let entry = try #require(again.transferHistory.first { $0.name == "z702.bin" && $0.trashedItems != nil })
+        #expect(again.canPutBack(entry))
+        let result = again.putBackTransferHistoryEntries([entry.id])
+        #expect(result.succeeded, "\(result.message)")
+        await again.putBackReaddTask?.value
+        let record = try #require(again.records.values.first { $0.labels == ["z702"] })
+        #expect(record.status == .paused && record.localPath == file.path && record.source == link.text)
+        #expect(again.shownToasts.contains(reopened.settings.t(.toastPutBackReaddedOne, "z702.bin")), "\(again.shownToasts)")
+        #expect(again.removedForPutBack.isEmpty && again.putBackRecordStore.load().isEmpty, "taken by the Put Back")
+        await again.refresh()
+        try await Task.sleep(for: .seconds(1))
+        await again.refresh()
+        #expect(again.transfer(record.id)?.status == .paused, "never starts by itself")
+
+        server.heldBytes = [:]
+        await again.resumeTransfers([record.id])
+        #expect(await waitUntil(again, timeout: 30) { again.records[record.id]?.status == .completed },
+                "\(String(describing: again.records[record.id]?.status))")
+        #expect(try Data(contentsOf: file) == body, "finished in place from the put-back data")
+        #expect(((try? FileManager.default.contentsOfDirectory(atPath: fixture.downloads.path)) ?? []) == ["z702.bin"])
+        await reopened.shutdown()
+    }
 }
 
 /// Madde 501, gerçek transmission-create ve transmission-daemon ile (ağ yok: izleyici yok, DHT, PEX ve LPD kapalı): iki

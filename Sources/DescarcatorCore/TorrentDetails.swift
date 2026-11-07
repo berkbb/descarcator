@@ -105,9 +105,9 @@ public struct TorrentTracker: Hashable, Sendable {
 
 /// Torrentin kendi ayarları (madde 13; `torrent-get` / `torrent-set`). Hız sınırları KB/sn'dir (1000 bayt, Transmission'ın
 /// `speed-units`'i), boşta kalma sınırı dakikadır.
-public struct TorrentOptions: Equatable, Sendable {
+public struct TorrentOptions: Codable, Equatable, Sendable {
     /// Oran ve boşta kalma sınırının kaynağı (`seedRatioMode`, `seedIdleMode`: 0 genel ayar, 1 bu torrentin değeri, 2 sınırsız).
-    public enum LimitMode: Int, CaseIterable, Sendable {
+    public enum LimitMode: Int, Codable, CaseIterable, Sendable {
         case global = 0
         case custom = 1
         case unlimited = 2

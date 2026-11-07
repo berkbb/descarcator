@@ -149,6 +149,8 @@ extension AppModel {
         guard removed > 0 else { return }
         historyDirty = true
         saveHistory(force: true)
+        // Madde 501: geçmiş kaydı giden kaldırılmış aktarımın diskteki kopyası da gider.
+        saveRemovedForPutBack()
         appLog.info(.app, "Transfer history: \(removed) entry(ies) removed")
     }
 
@@ -158,6 +160,7 @@ extension AppModel {
         transferHistory = []
         historyDirty = true
         saveHistory(force: true)
+        saveRemovedForPutBack()
         appLog.info(.app, "Transfer history cleared: \(count) entry(ies)")
     }
 

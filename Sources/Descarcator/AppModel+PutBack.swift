@@ -65,6 +65,7 @@ extension AppModel {
         let outcome = TrashPutBack.putBack(items)
         updateHistory(after: outcome)
         let readds = takeRemovedForPutBack(after: outcome)
+        if !outcome.placed.isEmpty { saveRemovedForPutBack() }
         if !readds.isEmpty { putBackReaddTask = Task { await readdAfterPutBack(readds) } }
         let main = outcome.mainItems
         let renamed = main.filter(\.isRenamed)

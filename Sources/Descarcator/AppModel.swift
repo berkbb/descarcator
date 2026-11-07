@@ -374,8 +374,9 @@ final class AppModel {
     /// Kullanıcının listeden kaldırdığı aktarımlar: motor bırakırken başlamış bir yenileme eski durumu birleştirip kaydı
     /// geri getirmez (aria2'de sonra "motorda yok" hatası olurdu). Aynı torrent yeniden eklenince çıkarılır.
     @ObservationIgnored var removedTransfers: Set<TransferID> = []
-    /// Madde 501: verisi Çöp Sepeti'ne taşınarak kaldırılan aktarımların kayıtları (yalnızca bellekte, en çok
-    /// `removedForPutBackLimit`): Geri Koy verilerini kendi yerlerine koyarsa aktarım listeye duraklatılmış geri eklenir.
+    /// Madde 501: verisi Çöp Sepeti'ne taşınarak kaldırılan aktarımların kayıtları (en çok `removedForPutBackLimit`): Geri
+    /// Koy verilerini kendi yerlerine koyarsa aktarım listeye duraklatılmış geri eklenir. Geçmiş kaydı duranların küçük bir
+    /// kopyası `put-back-records.json`'dadır (`PutBackReaddStore`): yeniden açılıştan sonra da geri eklenir.
     @ObservationIgnored var removedForPutBack: [RemovedForPutBack] = []
     /// Madde 501: süren yükleme ve iki yönlü eşitleme çalışmalarının biriken `core/transferred` öğeleri (yalnızca bellekte;
     /// çalışma bitince sunucuda geri alma kaydı bunlardan yazılır).
@@ -1021,6 +1022,8 @@ final class AppModel {
         remeasurePausedAria2Bytes()
         // Aktarım geçmişi (madde 72).
         loadHistory()
+        // Madde 501: Geri Koy'un yeniden ekleyebileceği kaldırılmış aktarımlar (geçmiş kaydı duranlar).
+        loadRemovedForPutBack()
         // rclone işleri motorla birlikte kaybolur: kapanırken süren aktarımlar sürdürülmeyi bekler.
         var killedAtLaunch: [TransferID] = []
         for (id, record) in records where id.engine == .rclone && record.status.isActive {
@@ -2832,6 +2835,7 @@ final class AppModel {
                 selection.remove(transfer.id)
             }
             saveHistory(force: true)
+            if trashData { saveRemovedForPutBack() }
             recordsDirty = true
             saveRecords(force: true)
             showTrashResult(problems: trashProblems, names: trashedNames, items: trashedItems)

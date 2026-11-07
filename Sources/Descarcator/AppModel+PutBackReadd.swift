@@ -16,7 +16,10 @@ import Foundation
 ///   okunamadıysa ya da torrentin adı değiştiyse ("ikisini de tut", diske uygun ad) yalnızca veri döner. Bilgisi gelmemiş
 ///   magnetin diskte verisi yoktur, Çöp Sepeti'ne bir şey gitmez.
 /// Öğe yeni adla konduysa ("ad 2"), Çöp Sepeti'nde kaldıysa ya da kayıt artık bellekte değilse yalnızca veri döner (önceki
-/// gibi). Günlüğe yalnızca sayılar yazılır.
+/// gibi). Günlüğe yalnızca sayılar yazılır. Yeniden açılış: geçmiş kaydı duran kayıtların küçük bir kopyası
+/// `<destek>/put-back-records.json`'dadır (`PutBackReaddStore`: 0600, en çok 50, .torrent en çok 2 MB; geçmiş kaydı gidince
+/// kopya da gider), açılışta belleğe okunur. Metalink dosyaları (yeniden eklemek bütün belgeyi yeniden açardı) ve eşitleme
+/// çalışmaları (çift yeniden çalışır) yeniden eklenmez.
 extension AppModel {
     struct RemovedForPutBack {
         let record: TransferRecord
@@ -37,7 +40,26 @@ extension AppModel {
         var options: TorrentOptions?
     }
 
-    static let removedForPutBackLimit = 50
+    static let removedForPutBackLimit = PutBackReaddStore.limit
+
+    var putBackRecordStore: PutBackReaddStore {
+        PutBackReaddStore(url: supportDirectory.appendingPathComponent(PutBackReaddStore.fileName))
+    }
+
+    /// Açılışta (geçmişten sonra): geçmişte Çöp Sepeti'ndeki öğesi duran kayıtlar.
+    func loadRemovedForPutBack() {
+        removedForPutBack = PutBackReaddStore.pruned(putBackRecordStore.load(), history: transferHistory).map(RemovedForPutBack.init)
+    }
+
+    /// Bellekteki kayıtlardan geçmişte öğesi duranlar yazılır (kaldırmadan, Geri Koy'dan ve geçmiş silinince sonra).
+    func saveRemovedForPutBack() {
+        let kept = PutBackReaddStore.pruned(removedForPutBack.map(\.kept), history: transferHistory)
+        do {
+            try putBackRecordStore.save(kept)
+        } catch {
+            appLog.warning(.app, "Put Back: the removed transfers could not be saved for a relaunch (error \((error as NSError).code))")
+        }
+    }
 
     /// Torrent Transmission'dan bırakılmadan önce: daemon'un .torrent dosyası (bilgi özeti torrentinkiyle aynı), dosya
     /// seçimi, öncelikleri ve kendi ayarları (Ayrıntılar'ın okuduğu gibi: `torrent-get`, `TransmissionMapper.detail`). Ad
@@ -192,5 +214,20 @@ extension AppModel {
             transferHistory[index].transferID = id.description
         }
         historyDirty = true
+    }
+}
+
+extension AppModel.RemovedForPutBack {
+    /// Diskteki kopyası (`PutBackReaddStore`).
+    var kept: PutBackKeptRecord {
+        PutBackKeptRecord(record: record, items: items, metainfo: metainfo,
+                          files: files.map { KeptTorrentFiles(paths: $0.paths, wanted: $0.wanted, priorities: $0.priorities) },
+                          options: options)
+    }
+
+    init(_ kept: PutBackKeptRecord) {
+        self.init(record: kept.record, items: kept.items, metainfo: kept.metainfo,
+                  files: kept.files.map { AppModel.TorrentFileSelection(paths: $0.paths, wanted: $0.wanted, priorities: $0.priorities) },
+                  options: kept.options)
     }
 }
