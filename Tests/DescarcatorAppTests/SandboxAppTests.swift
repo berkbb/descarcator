@@ -267,7 +267,7 @@ extension AppModelTests {
         model.selectRemote("sunucu")
         #expect(await waitUntil(model, timeout: 15) { model.mainBrowser.browser?.entries != nil })
 
-        model.requestUpload([key, notes])
+        _ = await model.requestUpload([key, notes])?.value
         let alert = try #require(model.alert)
         #expect(alert.title == fixture.settings.t(.uploadProtectedTitle))
         #expect(alert.message.contains("id_test") && alert.message.contains(".ssh"))
@@ -316,13 +316,13 @@ extension AppModelTests {
         try FileManager.default.linkItem(at: key, to: single)
 
         // Tek başına seçilen ikinci ad korunan yerlerin taranmasını gerektirir: denetim arka planda biter (madde 442).
-        model.requestUpload([single])
+        _ = await model.requestUpload([single])?.value
         #expect(await waitUntil(model, timeout: 10) { model.alert != nil })
         let alert = try #require(model.alert)
         #expect(alert.title == fixture.settings.t(.uploadProtectedTitle) && alert.message.contains("tek-kopya"))
         model.alert = nil
 
-        model.requestUpload([folder])
+        _ = await model.requestUpload([folder])?.value
         #expect(await waitUntil(model, timeout: 30) { model.transfers.contains { $0.name.hasSuffix("Proje") && $0.status == .completed } })
         #expect(FileManager.default.fileExists(atPath: server.appendingPathComponent("Proje/notlar.txt").path))
         #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent("Proje/alt/anahtar-kopya").path))
@@ -345,7 +345,7 @@ extension AppModelTests {
         try Data("yazı".utf8).write(to: home.appendingPathComponent("Library/Fonts/a.otf"))
         try Data("belge".utf8).write(to: home.appendingPathComponent("belge.txt"))
 
-        model.requestUpload([home])
+        _ = await model.requestUpload([home])?.value
         #expect(model.alert == nil)
         #expect(await waitUntil(model, timeout: 30) { model.transfers.contains { $0.name.hasSuffix("home") && ($0.status.isDone || $0.status == .failed) } })
         let transfer = try #require(model.transfers.first { $0.name.hasSuffix("home") })

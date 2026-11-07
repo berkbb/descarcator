@@ -131,7 +131,7 @@ extension AppModelTests {
         }
         func tree(_ root: URL) -> [String] { ((try? FileManager.default.subpathsOfDirectory(atPath: root.path)) ?? []).sorted() }
 
-        model.requestUpload([local])
+        _ = await model.requestUpload([local])?.value
         #expect(await waitUntil(model) { model.transfers.contains { $0.direction == .upload && $0.status == .completed } })
         #expect(tree(server.appendingPathComponent("yerel-site")) == [".htaccess", "css", "css/site.css", "index.php"])
 

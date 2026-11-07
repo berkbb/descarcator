@@ -48,7 +48,7 @@ extension AppModelTests {
         try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
         let fresh = local.appendingPathComponent("yeni.txt")
         try Data("yeni".utf8).write(to: fresh)
-        model.requestUpload([fresh], in: b)
+        _ = await model.requestUpload([fresh], in: b)?.value
         #expect(await waitUntil(model, timeout: 20) { model.transfers.contains { $0.direction == .upload && $0.status == .completed } })
         #expect(Self.text(serverB.appendingPathComponent("B/yeni.txt")) == "yeni")
         #expect(!FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("server-yerel/A/yeni.txt").path))
@@ -56,7 +56,7 @@ extension AppModelTests {
         // Aynı ad sorusu B'de, ana pencerede değil.
         let clash = local.appendingPathComponent("rapor.txt")
         try Data("yerel".utf8).write(to: clash)
-        model.requestUpload([clash], in: b)
+        _ = await model.requestUpload([clash], in: b)?.value
         let question = try #require(b.sameNameRequest)
         #expect(question.remote.name == "ikinci" && question.folder == "B" && question.conflicts == ["rapor.txt"])
         #expect(main.sameNameRequest == nil && model.alert == nil)

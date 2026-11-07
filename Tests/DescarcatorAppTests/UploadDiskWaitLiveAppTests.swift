@@ -44,7 +44,7 @@ extension AppModelTests {
         fixture.settings.downloadLimitKB = 300
         model.applyEngineSettings()
 
-        model.requestUpload([same, changed])
+        _ = await model.requestUpload([same, changed])?.value
         func z603Uploads() -> [TransferRecord] { model.records.values.filter { $0.direction == .upload } }
         #expect(await waitUntil(model, timeout: 40) {
             z603Uploads().count == 2 && z603Uploads().allSatisfy { $0.status == .uploading && $0.completedBytes > 0 && $0.rclone?.jobID != nil }

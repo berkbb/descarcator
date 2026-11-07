@@ -388,14 +388,14 @@ extension AppModelTests {
         try FileManager.default.createSymbolicLink(atPath: plain.appendingPathComponent("bag.txt").path, withDestinationPath: "b.txt")
         #expect(fixture.settings.uploadSymlinks == .skip)
 
-        model.requestUpload([loop], symlinks: .follow)
+        _ = await model.requestUpload([loop], symlinks: .follow)?.value
         #expect(await waitUntil(model, timeout: 30) { model.records.values.contains { $0.name == "Dongu" && $0.status == .failed } })
         let failed = try #require(model.records.values.first { $0.name == "Dongu" })
         #expect(failed.rclone?.symlinks == .follow && failed.rclone?.jobID == nil)
         #expect(failed.errorMessage == fixture.settings.t(.symlinkLoopError, "alt/yukari"))
         #expect(!FileManager.default.fileExists(atPath: server.appendingPathComponent("hedef/Dongu").path), "sunucuya bir şey yazılmadı")
 
-        model.requestUpload([plain], symlinks: .links)
+        _ = await model.requestUpload([plain], symlinks: .links)?.value
         #expect(await waitUntil(model, timeout: 60) { model.records.values.contains { $0.name == "Duz" && $0.status == .completed } })
         #expect(model.records.values.first { $0.name == "Duz" }?.rclone?.symlinks == .links)
         #expect(Self.files(server.appendingPathComponent("hedef/Duz")) == ["b.txt", "bag.txt.rclonelink"])

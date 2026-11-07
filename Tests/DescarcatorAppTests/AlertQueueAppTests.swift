@@ -74,7 +74,7 @@ extension AppModelTests {
         SourceCheck.injectedDataless.withLock { $0.formUnion(injected) }
         defer { SourceCheck.injectedDataless.withLock { $0.subtract(injected) } }
 
-        model.requestUpload(folders)
+        _ = await model.requestUpload(folders)?.value
         let title = settings.t(.datalessTitle)
         #expect(await waitUntil(model, timeout: 30) { model.alertQueue.filter { $0.title == title }.count == 2 })
         func transfer(_ name: String) throws -> Transfer { try #require(model.transfers.first { $0.name.hasSuffix(name) }) }

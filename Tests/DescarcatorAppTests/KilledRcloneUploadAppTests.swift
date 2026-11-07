@@ -30,7 +30,7 @@ extension AppModelTests {
         try Data((0..<2_000_000).map { UInt8(truncatingIfNeeded: $0 &* 13 &+ 5) }).write(to: local)
         fixture.settings.uploadLimitKB = 100
         model.applyEngineSettings()
-        model.requestUpload([local])
+        _ = await model.requestUpload([local])?.value
         func upload() -> TransferRecord? { model.records.values.first { $0.direction == .upload } }
         #expect(await waitUntil(model, timeout: 30) { upload().map { $0.status.isActive && $0.rclone?.jobID != nil } == true })
         let id = try #require(upload()?.id)
@@ -97,7 +97,7 @@ extension AppModelTests {
         let model = fixture.model
         fixture.settings.uploadLimitKB = 100
         model.applyEngineSettings()
-        model.requestUpload([item])
+        _ = await model.requestUpload([item])?.value
         func upload() -> TransferRecord? { model.records.values.first { $0.direction == .upload } }
         #expect(await waitUntil(model, timeout: 30) { upload().map { $0.status.isActive && $0.rclone?.jobID != nil } == true })
         let id = try #require(upload()?.id)
@@ -194,7 +194,7 @@ extension AppModelTests {
         model.applyEngineSettings()
         // Bağlantının klasör izni rclone'u yeniden başlatmış olabilir: sınır o anki istemciyle, yüklemeden önce verilir.
         try await (await model.rclone.client)?.setBandwidth(fixture.settings.limitsInEffect)
-        model.requestUpload([local], symlinks: .follow)
+        _ = await model.requestUpload([local], symlinks: .follow)?.value
         func z704Upload() -> TransferRecord? { model.records.values.first { $0.direction == .upload } }
         #expect(await waitUntil(model, timeout: 30) { z704Upload().map { $0.status.isActive && $0.rclone?.jobID != nil } == true })
         let id = try #require(z704Upload()?.id)

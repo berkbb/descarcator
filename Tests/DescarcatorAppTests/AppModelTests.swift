@@ -660,14 +660,14 @@ struct AppModelTests {
         // Yükleme ve klasör oluşturma.
         let local = fixture.root.appendingPathComponent("yeni.md")
         try Data("# yeni".utf8).write(to: local)
-        model.requestUpload([local])
+        _ = await model.requestUpload([local])?.value
         #expect(await waitUntil(model) { model.transfers.contains { $0.direction == .upload && $0.status == .completed } })
         #expect(try String(contentsOf: remoteRoot.appendingPathComponent("Belgeler/yeni.md"), encoding: .utf8) == "# yeni")
         model.makeFolder(named: "Arşiv")
         #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.contains { $0.name == "Arşiv" && $0.isDirectory } == true })
 
         // Aynı adlı öğe yüklenirken önce sorulur.
-        model.requestUpload([local])
+        _ = await model.requestUpload([local])?.value
         #expect(model.mainBrowser.sameNameRequest?.direction == .upload && model.mainBrowser.sameNameRequest?.conflicts == ["yeni.md"])
         model.mainBrowser.sameNameRequest = nil
 

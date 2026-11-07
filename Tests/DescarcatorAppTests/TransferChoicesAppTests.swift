@@ -27,13 +27,13 @@ extension AppModelTests {
         model.mainBrowser.browser = RemoteBrowserState(remote: remote, path: "p", entries: onServer)
         let perItem: [String: SameNameChoice] = ["a.txt": .keepBoth, "b.txt": .skip, "c.txt": .replace, "Klasor": .resume]
 
-        model.requestUpload(items)
+        _ = await model.requestUpload(items)?.value
         let request = try #require(model.mainBrowser.sameNameRequest)
         #expect(request.conflicts == names + ["Klasor"] && request.folderConflicts == ["Klasor"])
         model.resolveSameName(request, choice: .keepBoth, perItem: perItem)
         #expect(model.records.isEmpty, "yerine koyma onaysız yapılmaz")
 
-        model.requestUpload(items)
+        _ = await model.requestUpload(items)?.value
         model.resolveSameName(try #require(model.mainBrowser.sameNameRequest), choice: .skip, perItem: perItem, replaceConfirmed: true)
         #expect(Self.uploadTargets(model, in: "p", on: remote) == ["Klasor", "a 2.txt", "c.txt"])
         let bySource = Dictionary(model.records.values.compactMap { record in record.localPath.map { (URL(fileURLWithPath: $0).lastPathComponent, record) } },

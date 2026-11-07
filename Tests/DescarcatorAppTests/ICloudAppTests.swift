@@ -31,7 +31,7 @@ extension AppModelTests {
         SourceCheck.injectedDataless.withLock { $0.formUnion(injected) }
         defer { SourceCheck.injectedDataless.withLock { $0.subtract(injected) } }
 
-        model.requestUpload([folder])
+        _ = await model.requestUpload([folder])?.value
         #expect(await waitUntil(model, timeout: 30) { model.alert?.title == settings.t(.datalessTitle) })
         let question = try #require(model.alert)
         #expect(question.message.hasPrefix(settings.t(.datalessMessage, 2, "Belgeler", settings.bytes(3072))), "\(question.message)")

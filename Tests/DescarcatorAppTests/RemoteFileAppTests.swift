@@ -83,13 +83,13 @@ extension AppModelTests {
         try FileManager.default.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("<?php echo 2;".utf8).write(to: local)
 
-        model.requestUpload([local])
+        _ = await model.requestUpload([local])?.value
         let sameName = try #require(model.mainBrowser.sameNameRequest)
         #expect(sameName.direction == .upload && sameName.conflicts == ["index.php"])
         // Onaysız "yerine koy" hiçbir şey yapmaz.
         model.resolveSameName(sameName, choice: .replace)
         #expect(model.mainBrowser.sameNameRequest == nil && model.transfers.isEmpty)
-        model.requestUpload([local])
+        _ = await model.requestUpload([local])?.value
         model.resolveSameName(try #require(model.mainBrowser.sameNameRequest), choice: .replace, replaceConfirmed: true)
         #expect(await waitUntil(model) { model.transfers.contains { $0.direction == .upload && $0.status == .completed } })
         #expect(Self.text(served.appendingPathComponent("public_html/index.php")) == "<?php echo 2;")
@@ -111,7 +111,7 @@ extension AppModelTests {
 
         // Ayar kapalıyken üzerine yazılır ama sürüm saklanmaz (uyarı bunu söyler).
         fixture.settings.keepRemoteVersions = false
-        model.requestUpload([local])
+        _ = await model.requestUpload([local])?.value
         model.resolveSameName(try #require(model.mainBrowser.sameNameRequest), choice: .replace, replaceConfirmed: true)
         #expect(await waitUntil(model) { model.transfers.filter { $0.direction == .upload && $0.status == .completed }.count == 2 })
         #expect(Self.text(served.appendingPathComponent("public_html/index.php")) == "<?php echo 2;")
@@ -130,7 +130,7 @@ extension AppModelTests {
         #expect(await Self.browse(model, "yerel-s3", path: "kova") { model.mainBrowser.browser?.entries.map(\.name) == ["rapor.txt"] })
         let report = fixture.root.appendingPathComponent("yerel/rapor.txt")
         try Data("iki".utf8).write(to: report)
-        model.requestUpload([report])
+        _ = await model.requestUpload([report])?.value
         model.resolveSameName(try #require(model.mainBrowser.sameNameRequest), choice: .replace, replaceConfirmed: true)
         #expect(await waitUntil(model) { model.transfers.filter { $0.direction == .upload && $0.status == .completed }.count == 3 })
         #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.contains { $0.name == "rapor.txt" } == true })
@@ -682,7 +682,7 @@ extension AppModelTests {
         try Data("c".utf8).write(to: site.appendingPathComponent("assets/c.css"))
         let uploads = [site.appendingPathComponent("index.php"), site.appendingPathComponent("assets")]
 
-        model.requestUpload(uploads)
+        _ = await model.requestUpload(uploads)?.value
         request = try #require(model.mainBrowser.sameNameRequest)
         #expect(request.direction == .upload && request.conflicts == ["index.php", "assets"] && request.foldersConflict)
         model.resolveSameName(request, choice: .keepBoth)
@@ -691,13 +691,13 @@ extension AppModelTests {
         #expect(Self.text(html.appendingPathComponent("index.php")) == "<?php echo 1;")
 
         #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.contains { $0.name == "assets 2" } == true })
-        model.requestUpload(uploads)
+        _ = await model.requestUpload(uploads)?.value
         model.resolveSameName(try #require(model.mainBrowser.sameNameRequest), choice: .resume)
         #expect(await waitUntil(model) { completed(.upload) == 3 })
         #expect(Self.text(html.appendingPathComponent("assets/c.css")) == "c" && Self.text(html.appendingPathComponent("assets/a.css")) == "a")
         #expect(Self.text(html.appendingPathComponent("index.php")) == "<?php echo 1;")
 
-        model.requestUpload(uploads)
+        _ = await model.requestUpload(uploads)?.value
         model.resolveSameName(try #require(model.mainBrowser.sameNameRequest), choice: .replace, replaceConfirmed: true)
         #expect(await waitUntil(model) { completed(.upload) == 5 })
         #expect(Self.text(html.appendingPathComponent("index.php")) == "<?php echo 9;", "aynı boyutlu dosya da yazılır")
@@ -765,7 +765,7 @@ extension AppModelTests {
 
         // Sunucuda aynı ad yok: soru sorulmaz, sonrakiler yeni ad alır ve bildirim kaçının yeni adla yüklendiğini söyler.
         model.mainBrowser.browser = RemoteBrowserState(remote: remote, path: "belgeler")
-        model.requestUpload([a, b, c, folderA, folderB])
+        _ = await model.requestUpload([a, b, c, folderA, folderB])?.value
         #expect(model.mainBrowser.sameNameRequest == nil)
         #expect(Self.uploadTargets(model, in: "belgeler", on: remote) == ["Klasor", "Klasor 2", "Rapor 3.pdf", "rapor 2.pdf", "rapor.pdf"])
         #expect(model.toast?.message == settings.t(.toastUploadRenamedMany, 3))
@@ -775,41 +775,41 @@ extension AppModelTests {
         #expect(byTarget["Klasor"]?.localPath == folderA.path && byTarget["Klasor 2"]?.rclone?.dstFs == "sunucu:belgeler/Klasor 2")
 
         // Bitmemiş (sıradaki) yüklemenin adı da ayrılmıştır; başka bir klasördeki yüklemeleri etkilemez.
-        model.requestUpload([b])
+        _ = await model.requestUpload([b])?.value
         #expect(model.mainBrowser.sameNameRequest == nil)
         #expect(Self.uploadTargets(model, in: "belgeler", on: remote).contains("rapor 4.pdf"))
         #expect(model.toast?.message == settings.t(.toastUploadRenamed, "rapor.pdf", "rapor 4.pdf"))
         model.mainBrowser.browser = RemoteBrowserState(remote: remote, path: "arsiv")
-        model.requestUpload([a])
+        _ = await model.requestUpload([a])?.value
         #expect(Self.uploadTargets(model, in: "arsiv", on: remote) == ["rapor.pdf"])
         #expect(model.toast?.message == settings.t(.toastUploadAdded, 1))
 
         // Sunucuda aynı adlar var: her ad bir kez sorulur; seçim yalnızca ilk öğeye uygulanır, sonrakiler yeni ad alır.
         let onServer = [RemoteEntry(path: "p/rapor.pdf", name: "rapor.pdf", size: 3, modified: nil, isDirectory: false),
                         RemoteEntry(path: "p/Klasor", name: "Klasor", size: nil, modified: nil, isDirectory: true)]
-        func ask(_ folder: String) throws -> SameNameRequest {
+        func ask(_ folder: String) async throws -> SameNameRequest {
             model.mainBrowser.browser = RemoteBrowserState(remote: remote, path: folder, entries: onServer)
-            model.requestUpload([a, b, folderA, folderB])
+            _ = await model.requestUpload([a, b, folderA, folderB])?.value
             let request = try #require(model.mainBrowser.sameNameRequest)
             #expect(request.conflicts == ["rapor.pdf", "Klasor"] && request.foldersConflict)
             return request
         }
-        model.resolveSameName(try ask("yerine"), choice: .replace, replaceConfirmed: true)
+        model.resolveSameName(try await ask("yerine"), choice: .replace, replaceConfirmed: true)
         #expect(Self.uploadTargets(model, in: "yerine", on: remote) == ["Klasor", "Klasor 2", "rapor 2.pdf", "rapor.pdf"])
         let replaced = model.records.values.filter { $0.rclone?.dstFs.hasPrefix("sunucu:yerine") == true }
         #expect(replaced.filter { $0.rclone?.replaces == true }.map(\.name).sorted() == ["Klasor", "rapor.pdf"])
         #expect(replaced.first { $0.name == "rapor 2.pdf" }?.localPath == b.path)
         #expect(model.toast?.message == settings.t(.toastUploadRenamedMany, 2))
 
-        model.resolveSameName(try ask("atla"), choice: .skip)
+        model.resolveSameName(try await ask("atla"), choice: .skip)
         #expect(Self.uploadTargets(model, in: "atla", on: remote).isEmpty, "atlanan adı sonraki öğe de atlar")
         #expect(model.toast?.message == settings.t(.toastSkipped, 4))
 
-        model.resolveSameName(try ask("surdur"), choice: .resume)
+        model.resolveSameName(try await ask("surdur"), choice: .resume)
         #expect(Self.uploadTargets(model, in: "surdur", on: remote) == ["Klasor", "Klasor 2"])
         #expect(model.records.values.first { $0.rclone?.dstFs == "sunucu:surdur/Klasor" }?.rclone?.onlyMissing == true)
 
-        model.resolveSameName(try ask("ikisi"), choice: .keepBoth)
+        model.resolveSameName(try await ask("ikisi"), choice: .keepBoth)
         #expect(Self.uploadTargets(model, in: "ikisi", on: remote) == ["Klasor 2", "Klasor 3", "rapor 2.pdf", "rapor 3.pdf"])
         #expect(model.toast?.message == settings.t(.toastUploadAdded, 4), "ikisini de tut seçildi: yeni adlar soruldu")
     }
@@ -830,15 +830,15 @@ extension AppModelTests {
         let folder = local.appendingPathComponent("klasor", isDirectory: true)
         let onServer = [RemoteEntry(path: "rapor.pdf", name: "rapor.pdf", size: 3, modified: nil, isDirectory: false),
                         RemoteEntry(path: "Klasor", name: "Klasor", size: nil, modified: nil, isDirectory: true)]
-        func ask(_ path: String, _ nameCase: RemoteNameCase?) -> SameNameRequest? {
+        func ask(_ path: String, _ nameCase: RemoteNameCase?) async -> SameNameRequest? {
             model.nameCaseForPreview(remote.name, nameCase)
             model.mainBrowser.browser = RemoteBrowserState(remote: remote, path: path, entries: onServer)
-            model.requestUpload([upper, folder])
+            _ = await model.requestUpload([upper, folder])?.value
             return model.mainBrowser.sameNameRequest
         }
 
         for nameCase: RemoteNameCase? in [nil, .unreported, .insensitive] {
-            let request = try #require(ask("sor", nameCase), "\(String(describing: nameCase))")
+            let request = try #require(await ask("sor", nameCase), "\(String(describing: nameCase))")
             #expect(request.conflicts == ["Rapor.pdf", "klasor"] && request.foldersConflict && request.ignoresCase)
             #expect(request.serverNames == ["Rapor.pdf": "rapor.pdf", "klasor": "Klasor"])
             model.mainBrowser.sameNameRequest = nil
@@ -851,18 +851,18 @@ extension AppModelTests {
             asked.append(path)
             return nil
         }
-        #expect(ask("ayrimli", .sensitive) == nil)
+        #expect(await ask("ayrimli", .sensitive) == nil)
         #expect(await waitUntil(model, timeout: 5) { Self.uploadTargets(model, in: "ayrimli", on: remote) == ["Rapor.pdf", "klasor"] })
         #expect(model.mainBrowser.sameNameRequest == nil && asked == ["ayrimli/Rapor.pdf", "ayrimli/klasor"])
         #expect(model.remoteNameCases["sunucu"] == .sensitive)
 
         // Sürdür: klasör sunucudaki adıyla; dosya atlanır.
-        model.resolveSameName(try #require(ask("surdur", nil)), choice: .resume)
+        model.resolveSameName(try #require(await ask("surdur", nil)), choice: .resume)
         #expect(Self.uploadTargets(model, in: "surdur", on: remote) == ["Klasor"])
         #expect(model.records.values.first { $0.rclone?.dstFs == "sunucu:surdur/Klasor" }?.rclone?.onlyMissing == true)
 
         // Yerine koy: ikisi de sunucudaki adı hedefler; önceki sürüm o adla saklanır.
-        model.resolveSameName(try #require(ask("yerine", .insensitive)), choice: .replace, replaceConfirmed: true)
+        model.resolveSameName(try #require(await ask("yerine", .insensitive)), choice: .replace, replaceConfirmed: true)
         #expect(Self.uploadTargets(model, in: "yerine", on: remote) == ["Klasor", "rapor.pdf"])
         let replaced = model.records.values.filter { $0.rclone?.dstFs.hasPrefix("sunucu:yerine") == true }
         #expect(replaced.allSatisfy { $0.rclone?.replaces == true } && replaced.count == 2)
@@ -872,7 +872,7 @@ extension AppModelTests {
         #expect(directory.backup?.directory == "sunucu:yerine/.descarcator-versions/Klasor")
 
         // İkisini de tut: yeni adlar sunucudaki adlarla ayrımsız boştur.
-        model.resolveSameName(try #require(ask("ikisi", .unreported)), choice: .keepBoth)
+        model.resolveSameName(try #require(await ask("ikisi", .unreported)), choice: .keepBoth)
         #expect(Self.uploadTargets(model, in: "ikisi", on: remote) == ["Rapor 2.pdf", "klasor 2"])
     }
 
@@ -891,9 +891,9 @@ extension AppModelTests {
         for file in [upper, fresh] { try Data("yeni".utf8).write(to: file) }
         let onServer = [RemoteEntry(path: "klasor/rapor.pdf", name: "rapor.pdf", size: 3, modified: nil, isDirectory: false)]
         var asked: [String] = []
-        func upload(_ path: String) {
+        func upload(_ path: String) async {
             model.mainBrowser.browser = RemoteBrowserState(remote: remote, path: path, entries: onServer)
-            model.requestUpload([upper, fresh])
+            _ = await model.requestUpload([upper, fresh])?.value
         }
         model.nameCaseForPreview(remote.name, .sensitive)
         #expect(AppModel.caseVariantNames(["Rapor.pdf", "rapor.pdf", "yeni.txt", "Rapor.pdf"], in: onServer) == ["Rapor.pdf"])
@@ -903,7 +903,7 @@ extension AppModelTests {
             asked.append(path)
             throw RPCError.engine("stat başarısız (test)")
         }
-        upload("klasor")
+        await upload("klasor")
         #expect(await waitUntil(model, timeout: 5) { model.mainBrowser.sameNameRequest != nil })
         var request = try #require(model.mainBrowser.sameNameRequest)
         #expect(request.conflicts == ["Rapor.pdf"] && request.ignoresCase && request.serverNames == ["Rapor.pdf": "rapor.pdf"])
@@ -915,14 +915,14 @@ extension AppModelTests {
             asked.append(path)
             return RemoteEntry(path: path, name: "Rapor.pdf", size: 3, modified: nil, isDirectory: false)
         }
-        upload("klasor")
+        await upload("klasor")
         #expect(await waitUntil(model, timeout: 5) { model.mainBrowser.sameNameRequest != nil })
         request = try #require(model.mainBrowser.sameNameRequest)
         #expect(request.conflicts == ["Rapor.pdf"] && request.ignoresCase)
         #expect(asked.count == 2 && model.remoteNameCases["sunucu"] == .insensitive && model.uploadNamesIgnoreCase(on: remote))
         model.mainBrowser.sameNameRequest = nil
         // Sonraki yükleme sunucuya sormadan, hemen sorar.
-        upload("klasor")
+        await upload("klasor")
         #expect(model.mainBrowser.sameNameRequest?.conflicts == ["Rapor.pdf"] && asked.count == 2)
         #expect(model.transfers.isEmpty)
     }
@@ -957,7 +957,7 @@ extension AppModelTests {
         let folders = [fixture.root.appendingPathComponent("yerel/A/Klasor"), fixture.root.appendingPathComponent("yerel/B/Klasor")]
         func completedUploads() -> Int { model.transfers.filter { $0.direction == .upload && $0.status == .completed }.count }
 
-        model.requestUpload([a, b, c] + folders)
+        _ = await model.requestUpload([a, b, c] + folders)?.value
         #expect(model.mainBrowser.sameNameRequest == nil)
         #expect(await waitUntil(model, timeout: 60) { completedUploads() == 5 })
         #expect(try Data(contentsOf: server.appendingPathComponent("rapor.pdf")) == first)
@@ -973,7 +973,7 @@ extension AppModelTests {
         #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.count == 5 })
         let fourth = pseudoRandom(250_000, seed: 4), fifth = pseudoRandom(250_001, seed: 5)
         let d = try write(fourth, "D/rapor.pdf"), e = try write(fifth, "E/rapor.pdf")
-        model.requestUpload([d, e])
+        _ = await model.requestUpload([d, e])?.value
         let request = try #require(model.mainBrowser.sameNameRequest)
         #expect(request.conflicts == ["rapor.pdf"])
         model.resolveSameName(request, choice: .replace, replaceConfirmed: true)
@@ -1015,7 +1015,7 @@ extension AppModelTests {
         let folder = local.appendingPathComponent("klasor", isDirectory: true)
         func completedUploads() -> Int { model.transfers.filter { $0.direction == .upload && $0.status == .completed }.count }
 
-        model.requestUpload([upper, folder])
+        _ = await model.requestUpload([upper, folder])?.value
         if model.mainBrowser.sameNameRequest == nil {
             // Eski davranışın ölçümü: soru sorulmadan yüklendi; sunucudaki öğelerin ne olduğu kaydedilir.
             _ = await waitUntil(model, timeout: 60) { completedUploads() == 2 }
@@ -1035,7 +1035,7 @@ extension AppModelTests {
         #expect(model.transfers.isEmpty && model.toast?.message == fixture.settings.t(.toastSkipped, 2))
 
         // İkisini de tut: yeni adlar sunucudaki adlarla büyük küçük harf ayrımsız da boştur.
-        model.requestUpload([upper, folder])
+        _ = await model.requestUpload([upper, folder])?.value
         model.resolveSameName(try #require(model.mainBrowser.sameNameRequest), choice: .keepBoth)
         #expect(await waitUntil(model, timeout: 60) { completedUploads() == 2 })
         #expect(Self.contents(server) == ["Klasor", "Rapor 2.pdf", "klasor 2", "rapor.pdf"])
@@ -1047,7 +1047,7 @@ extension AppModelTests {
 
         // Sürdür: klasör sunucudaki adıyla ("Klasor") hedeflenir; yalnızca eksik dosya gelir, var olana dokunulmaz.
         #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.count == 4 })
-        model.requestUpload([folder])
+        _ = await model.requestUpload([folder])?.value
         request = try #require(model.mainBrowser.sameNameRequest)
         #expect(request.conflicts == ["klasor"] && request.serverNames == ["klasor": "Klasor"])
         model.resolveSameName(request, choice: .resume)
@@ -1057,7 +1057,7 @@ extension AppModelTests {
         #expect(Self.text(server.appendingPathComponent("Klasor/not.txt")) == "sunucudaki not")
 
         // Yerine koy (onaylı): sunucudaki "rapor.pdf" hedeflenir; önceki sürüm saklanır, ad sunucudaki gibi kalır.
-        model.requestUpload([upper])
+        _ = await model.requestUpload([upper])?.value
         model.resolveSameName(try #require(model.mainBrowser.sameNameRequest), choice: .replace, replaceConfirmed: true)
         let replacing = try #require(model.records.values.first { $0.rclone?.replaces == true })
         #expect(replacing.name == "rapor.pdf" && replacing.rclone?.dstRemote == "rapor.pdf" && replacing.localPath == upper.path)
@@ -1108,7 +1108,7 @@ extension AppModelTests {
             Dictionary(try await client.list(remote, path: "kova").map { ($0.name, $0.size ?? -1) }, uniquingKeysWith: { $1 })
         }
 
-        model.requestUpload([upper])
+        _ = await model.requestUpload([upper])?.value
         #expect(model.mainBrowser.sameNameRequest == nil, "ayrımlı sunucuda sorulmaz")
         #expect(await waitUntil(model, timeout: 60) { completedUploads() == 1 })
         #expect(try await onServer() == ["rapor.pdf": 11, "Rapor.pdf": 16])
@@ -1128,7 +1128,7 @@ extension AppModelTests {
         let shouting = fixture.root.appendingPathComponent("yerel2/RAPOR.pdf")
         try FileManager.default.createDirectory(at: shouting.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("shouting".utf8).write(to: shouting)
-        model.requestUpload([shouting])
+        _ = await model.requestUpload([shouting])?.value
         let request = try #require(model.mainBrowser.sameNameRequest, "okunamayan sunucu ayrımsız sayılır: sorulur")
         #expect(request.conflicts == ["RAPOR.pdf"] && request.ignoresCase && request.serverNames["RAPOR.pdf"] != nil)
         model.resolveSameName(request, choice: .keepBoth)
@@ -1145,7 +1145,7 @@ extension AppModelTests {
         #expect(recovered > beforeRecovery)
         let other = local.appendingPathComponent("rapor 2.PDF")
         try Data("x".utf8).write(to: other)
-        model.requestUpload([other])
+        _ = await model.requestUpload([other])?.value
         #expect(model.mainBrowser.sameNameRequest == nil)
         #expect(await waitUntil(model, timeout: 60) { completedUploads() == 3 })
         #expect(try await onServer() == ["rapor.pdf": 11, "Rapor.pdf": 16, "RAPOR 2.pdf": 8, "rapor 2.PDF": 1])
@@ -1182,7 +1182,7 @@ extension AppModelTests {
         try Data("yüklenen rapor".utf8).write(to: upper)
         func completedUploads() -> Int { model.transfers.filter { $0.direction == .upload && $0.status == .completed }.count }
 
-        model.requestUpload([upper])
+        _ = await model.requestUpload([upper])?.value
         // Soru sunucunun yanıtından sonra gelir.
         _ = await waitUntil(model, timeout: 30) { model.mainBrowser.sameNameRequest != nil || completedUploads() == 1 }
         if model.mainBrowser.sameNameRequest == nil {
@@ -1206,7 +1206,7 @@ extension AppModelTests {
 
         // Yerine koy (onaylı): bağlantı artık ayrımsız bilinir, soru hemen gelir; sunucudaki ad hedeflenir, önceki sürüm saklanır.
         #expect(await waitUntil(model, timeout: 10) { model.mainBrowser.browser?.entries.count == 2 })
-        model.requestUpload([upper])
+        _ = await model.requestUpload([upper])?.value
         model.resolveSameName(try #require(model.mainBrowser.sameNameRequest), choice: .replace, replaceConfirmed: true)
         let replacing = try #require(model.records.values.first { $0.rclone?.replaces == true })
         #expect(replacing.rclone?.dstRemote == "rapor.pdf")
@@ -1430,7 +1430,7 @@ extension AppModelTests {
 
         // Ayrımlı bağlantıda harf çeşidi önce denetlenir (burada birim, başka sunucuda madde 148'in `operations/stat`'ı): soru
         // gelecekse ondan sonra gelir.
-        model.requestUpload([upper])
+        _ = await model.requestUpload([upper])?.value
         #expect(await waitUntil(model, timeout: 60) { completedUploads() == 1 || model.mainBrowser.sameNameRequest != nil })
         if let request = model.mainBrowser.sameNameRequest {
             Issue.record("Same-name question on a case-sensitive volume: conflicts \(request.conflicts), server names \(request.serverNames)")

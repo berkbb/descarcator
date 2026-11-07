@@ -499,7 +499,7 @@ struct TransferActionsAppTests {
         try await Self.browse(fixture, server, count: 0)
         let local = fixture.root.appendingPathComponent("yukle.bin")
         try Data(repeating: 4, count: 12_000_000).write(to: local)
-        model.requestUpload([local])
+        _ = await model.requestUpload([local])?.value
         #expect(await waitUntil(model) { model.transfers.contains { $0.direction == .upload && $0.status == .uploading } })
         let upload = try #require(model.transfers.first { $0.direction == .upload }?.id)
         model.requestRemoveFromList([upload])
