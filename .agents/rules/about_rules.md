@@ -46,7 +46,7 @@ The app implements none of these. Each file records the upstream facts and turns
 | `openai_harmony_response_format.md` | OpenAI Harmony (`openai-harmony` 0.0.8) | Not applicable (gpt-oss only). |
 | `microsoft_agent_framework.md` | Microsoft Agent Framework (`python-1.24.0`, `dotnet-1.27.0`) | Functions over agents in the app; explicit handoffs; one writer per file. |
 | `qwen_agent_interpreter.md` | Alibaba Qwen-Agent (`v0.0.26`, PyPI 0.0.34) | No interpreter in the app; agent code runs outside the project tree. |
-| `mistral_function_calling.md` | Mistral Function Calling & Agents API (undated docs) | A proposed call is not an execution; the engines' RPC contracts are checked. |
+| `mistral_function_calling.md` | Mistral Function Calling, Agents SDK & Managed Agents (undated docs, public preview) | A proposed call is not an execution; the engines' RPC contracts are checked. |
 | `langgraph_state_machine.md` | LangGraph `1.2.19` | The app's state graphs are explicit; agent state is written down. |
 | `crewai_task_delegation.md` | CrewAI `1.15.34` | Scoped tasks with explicit dependencies. |
 | `autogpt_autonomous_loop.md` | AutoGPT Platform (`beta-v0.10.0`) | No goal loop in the app; bounded plan–act–check cycles (3-Strike Rule). |
