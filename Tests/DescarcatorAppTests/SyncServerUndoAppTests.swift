@@ -65,4 +65,50 @@ extension AppModelTests {
         #expect(stored.lastRunServerUndo == nil && !model.canUndoLastSyncRunOnServer(stored))
         #expect(model.syncPairStore.load().first?.lastRunServerUndo == nil, "offered once, also after a relaunch")
     }
+
+    /// Çalışmanın sunucuda oluşturduğu klasör (`yeni/derin`) geri almada kenara koyma klasörüne taşınır; geri yüklenen dosyanın
+    /// klasörü (`var`, çalışmadan önce vardı) yerinde kalır. Sonuç balonu klasörleri sayar; hiçbir şey silinmez.
+    @Test func z702ServerUndoSetsAsideTheFoldersTheRunCreated() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let server = try await Self.localServer(fixture, files: [:], name: "z702")
+        let site = server.appendingPathComponent("site", isDirectory: true)
+        let local = fixture.root.appendingPathComponent("Belgeler", isDirectory: true)
+        let hourAgo = Date(timeIntervalSinceNow: -3_600)
+        try Self.write("derin", to: local.appendingPathComponent("yeni/derin/a.txt"))
+        try Self.write("yerel daha yeni", to: local.appendingPathComponent("var/eski.txt"))
+        try Self.write("ikinci", to: local.appendingPathComponent("var/yeni2.txt"))
+        try Self.write("sunucu eski", to: site.appendingPathComponent("var/eski.txt"), modified: hourAgo)
+        let pair = SyncPair(localPath: local.path, remote: "z702", remotePath: "site", mode: .upload, confirmed: true)
+        model.syncPairs = [pair]
+
+        let run = try #require(await Self.runSync(model, pair.id))
+        #expect(run.status == .completed, "\(run.errorMessage ?? "")")
+        let undo = try #require(model.syncPair(pair.id)?.lastRunServerUndo)
+        #expect(undo.uploaded.map { Set($0.keys) } == ["yeni/derin/a.txt", "var/eski.txt", "var/yeni2.txt"])
+        let before = Self.files(site).count
+
+        let now = Date()
+        model.clock = { now }
+        model.requestUndoLastSyncRunOnServer(pair.id)
+        #expect(await waitUntil(model, timeout: 30) { model.alert != nil })
+        let confirm = try #require(model.alert?.action)
+        model.alert = nil
+        confirm()
+
+        let done = fixture.settings.t(.syncUndoServerDoneFolders, 3, 1, 0, 1, 0)
+        #expect(await waitUntil(model, timeout: 60) { model.shownToasts.contains(done) }, "\(model.shownToasts)")
+        let aside = site.appendingPathComponent(FolderSync.backupFolderName + "/" + FolderSync.stamp(now), isDirectory: true)
+        #expect(!FileManager.default.fileExists(atPath: site.appendingPathComponent("yeni").path), "the created folder is set aside")
+        #expect(Self.text(aside.appendingPathComponent("yeni/derin/a.txt")) == "derin")
+        #expect(Self.text(site.appendingPathComponent("var/eski.txt")) == "sunucu eski")
+        #expect(Self.text(aside.appendingPathComponent("var/eski.txt")) == "yerel daha yeni")
+        #expect(Self.text(aside.appendingPathComponent("var/yeni2.txt")) == "ikinci")
+        #expect(((try? FileManager.default.contentsOfDirectory(atPath: site.appendingPathComponent("var").path)) ?? []) == ["eski.txt"],
+                "the folder that was there before stays")
+        #expect(Self.files(site).count == before, "nothing on the server is deleted")
+    }
 }
+

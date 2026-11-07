@@ -14,6 +14,14 @@ import Foundation
 /// sunulur. `--log-file` kullanılmaz (anayasa madde 4). Yön `srcFs`/`dstFs`'ten gelir (ölçüldü, v1.75.2, `sync/bisync` ve
 /// `sync/copy`): Mac'ten sunucuya giden öğenin `dstFs`'i sunucu klasörüdür (`reportedFs`), sunucudan gelenin `srcFs`'i;
 /// sunucu tarafı taşıması olmayan bağlantıda yedeğe kopya `dstFs`'i yedek klasörü olan bir "transferring" öğesidir.
+///
+/// Çalışmanın oluşturduğu klasörler (2026-11-07): kenara konan dosyaların uzak klasörün içindeki üst klasörlerinden, geri
+/// yüklenecek bir dosyanın üst klasörü olmayanlar (`createdFolders`; o dosya çalışmadan önce oradaydı). Böyle bir klasörde
+/// çalışmanın değişmemiş yüklemelerinden başka dosya yoksa klasör bütün olarak kenara koyma klasöründe aynı yere taşınır
+/// (`moveFolder`: rclone `sync/move`, `createEmptySrcDirs` ve `deleteEmptySrcDirs`; hedef boş olmalı): bu, dosyaları kenara
+/// koyup boş kalan klasörü taşımakla aynıdır. Dosyalardan sonra taşınamaz: hedef klasör varken (kenara konan dosyalar
+/// oradadır) rclone kaynak klasörü yerinde bırakır (ölçüldü, v1.75.2, `alias`). Taşınamayan ve boş kalan klasör yerinde
+/// kalır ve sayılır; hiçbir klasör silinmez.
 public struct SyncServerUndo: Codable, Equatable, Sendable {
     /// Çalışmanın sunucudaki yedek klasörünün adı (`FolderSync.stamp`; `<uzak klasör>/.descarcator-sync-backups/` altında).
     public var backup: String
@@ -80,6 +88,22 @@ public struct SyncServerUndo: Codable, Equatable, Sendable {
         /// Çalışmadan sonra değiştiği, artık bulunmadığı ya da yeri dolu olduğu için dokunulmayanlar.
         public var kept = 0
         public var failed = 0
+        /// Kenara konan, çalışmanın oluşturduğu klasörler (içlerindeki dosyalar `setAside`'da sayılır).
+        public var foldersSetAside = 0
+        /// Çalışmanın oluşturduğu, boş kalan ama taşınamayan klasörler: yerlerinde kalır.
+        public var foldersKept = 0
+    }
+
+    /// Çalışmanın oluşturmuş olabileceği klasörler (uzak klasöre göre, en sığdan): kenara konacak dosyaların üst klasörleri;
+    /// geri yüklenecek bir dosyanın üst klasörü çalışmadan önce vardı, alınmaz.
+    public static func createdFolders(_ plan: Plan) -> [String] {
+        func ancestors(_ path: String) -> [String] {
+            let parts = path.split(separator: "/").map(String.init).dropLast()
+            return parts.indices.map { parts[parts.startIndex...$0].joined(separator: "/") }
+        }
+        let existed = Set(plan.restore.filter(isMovable).flatMap(ancestors))
+        let folders = Set(plan.setAside.filter(isMovable).flatMap(ancestors)).subtracting(existed)
+        return folders.sorted { ($0.split(separator: "/").count, $0) < ($1.split(separator: "/").count, $1) }
     }
 
     /// Yeni, tarihli kenara koyma klasörü (`<uzak klasör>/.descarcator-sync-backups/<şimdi>`): Yedeklere Göz At'ta görünür.
@@ -134,6 +158,10 @@ public protocol SyncServerMover: Sendable {
     func size(at path: String) async throws -> Int64?
     /// Hedef boş değilse hata atar; hiçbir şeyin üzerine yazmaz.
     func move(from source: String, to destination: String) async throws
+    /// Klasörün altındaki dosyalar (klasöre göre yol → boyut, özyinelemeli; alt klasörler sayılmaz).
+    func files(under folder: String) async throws -> [String: Int64]
+    /// Klasör taşıması; hedef boş değilse hata atar. Hiçbir şey silinmez.
+    func moveFolder(from source: String, to destination: String) async throws
 }
 
 extension SyncServerUndo {
@@ -146,7 +174,8 @@ extension SyncServerUndo {
             outcome.kept = plan.setAside.count + plan.restore.count
             return outcome
         }
-        for path in plan.setAside where Self.isMovable(path) {
+        let (moved, unsure) = await setAsideCreatedFolders(plan, remotePath: remotePath, folder: folder, mover: mover, outcome: &outcome)
+        for path in plan.setAside where Self.isMovable(path) && !moved.contains(where: { path.hasPrefix($0 + "/") }) {
             do {
                 // Artık bulunmayan ya da çalışmadan sonra değişen dosya kalır.
                 guard try await setAsideIfUnchanged(path, remotePath: remotePath, folder: folder, mover: mover) else {
@@ -180,7 +209,50 @@ extension SyncServerUndo {
                 outcome.failed += 1
             }
         }
+        // Taşınamayan klasörler: dosyaları kenara konduktan sonra boş kalanlar yerinde kalır ve sayılır.
+        var counted: [String] = []
+        for created in unsure where !counted.contains(where: { created.hasPrefix($0 + "/") }) {
+            let current = RemotePath.join(remotePath, created)
+            guard (try? await mover.size(at: current)) == -2, (try? await mover.files(under: current))?.isEmpty == true else { continue }
+            counted.append(created)
+            outcome.foldersKept += 1
+        }
         return outcome
+    }
+
+    /// Çalışmanın oluşturduğu, yalnızca onun değişmemiş yüklemelerini tutan klasörler bütün olarak kenara konur (en sığdan;
+    /// taşınan klasörün içindekilere yeniden bakılmaz). - Returns: taşınanlar ve taşınamayıp sonra yeniden bakılacaklar.
+    private func setAsideCreatedFolders(_ plan: Plan, remotePath: String, folder: String, mover: some SyncServerMover,
+                                        outcome: inout Outcome) async -> (moved: [String], unsure: [String]) {
+        let planned = Set(plan.setAside)
+        var moved: [String] = []
+        var unsure: [String] = []
+        for created in Self.createdFolders(plan) where !moved.contains(where: { created.hasPrefix($0 + "/") }) {
+            let current = RemotePath.join(remotePath, created)
+            let target = RemotePath.join(folder, created)
+            do {
+                let files = try await mover.files(under: current)
+                // Başka bir dosya (çalışmadan önce vardı ya da sonra kondu) ya da sonradan değişen bir yükleme: klasör kalır.
+                guard files.allSatisfy({ file in
+                    let path = created + "/" + file.key
+                    guard planned.contains(path) else { return false }
+                    let recorded = uploaded?[path] ?? -1
+                    return recorded < 0 || recorded == file.value
+                }) else { continue }
+                guard try await mover.size(at: target) == nil else {
+                    unsure.append(created)
+                    continue
+                }
+                try await mover.moveFolder(from: current, to: target)
+                moved.append(created)
+                outcome.setAside += files.count
+                // Klasör taşımasını desteklemeyen arka uçta rclone boş kaynak klasörü bırakabilir: yerinde kalır, sayılır.
+                if try await mover.size(at: current) == nil { outcome.foldersSetAside += 1 } else { outcome.foldersKept += 1 }
+            } catch {
+                unsure.append(created)
+            }
+        }
+        return (moved, unsure)
     }
 
     /// Dosya varsa, klasör değilse ve boyutu kayıttakiyle aynıysa (kayıt yoksa denetlenmez) kenara koyma klasörüne taşınır.
@@ -211,5 +283,22 @@ public struct RcloneServerMover: SyncServerMover {
 
     public func move(from source: String, to destination: String) async throws {
         try await client.move(remote, from: source, to: destination, isDirectory: false)
+    }
+
+    /// Bir özyinelemeli `operations/list`.
+    public func files(under folder: String) async throws -> [String: Int64] {
+        let folder = RemotePath.normalized(folder)
+        var files: [String: Int64] = [:]
+        for entry in try await client.listRecursively(remote, path: folder) where !entry.isDirectory {
+            let path = RemotePath.normalized(entry.path)
+            guard path.hasPrefix(folder + "/") else { continue }
+            files[String(path.dropFirst(folder.count + 1))] = entry.size ?? -1
+        }
+        return files
+    }
+
+    /// `RcloneClient.move` klasörde: `sync/move`, `createEmptySrcDirs` ve `deleteEmptySrcDirs` ile (hedef önce boş bulunmalı).
+    public func moveFolder(from source: String, to destination: String) async throws {
+        try await client.move(remote, from: source, to: destination, isDirectory: true)
     }
 }

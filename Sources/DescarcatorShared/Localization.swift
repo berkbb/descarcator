@@ -345,11 +345,12 @@ public enum LKey: String, CaseIterable, Sendable {
     case syncUndoPutBackButton, syncUndoPutBackDone, syncUndoPutBackFailed, syncUndoServerTitle
     case syncUndoServerMessageUpload, syncUndoServerMessageTwoWay, syncUndoServerMessageTwoWayUploads
     case syncUndoServerButton, syncUndoServerNothing, syncUndoServerUnreadable, syncUndoServerDone
-    case syncUndoServerFailed, syncSummaryFormat, syncServerBackupsNotCounted, syncSymlinks, syncMinSize, syncMaxSize
-    case syncSizeNoLimit, syncErrorSizeRange, syncIncludeKinds, syncIncludeExtensions, syncIncludeAll, syncIncludeHelp
-    case syncExcludedNote, syncConflicts, syncConflictKeepBoth, syncConflictNewer, syncConflictMac, syncConflictServer
-    case notifySyncedTitle, notifySyncReminderTitle, notifySyncReminderOne, notifySyncReminderNever
-    case notifySyncReminderMany, menuBarSyncOverdueOne, menuBarSyncOverdueMany, toastNoticeSyncPairGone
+    case syncUndoServerDoneFolders, syncUndoServerFailed, syncSummaryFormat, syncServerBackupsNotCounted, syncSymlinks
+    case syncMinSize, syncMaxSize, syncSizeNoLimit, syncErrorSizeRange, syncIncludeKinds, syncIncludeExtensions
+    case syncIncludeAll, syncIncludeHelp, syncExcludedNote, syncConflicts, syncConflictKeepBoth, syncConflictNewer
+    case syncConflictMac, syncConflictServer, notifySyncedTitle, notifySyncReminderTitle, notifySyncReminderOne
+    case notifySyncReminderNever, notifySyncReminderMany, menuBarSyncOverdueOne, menuBarSyncOverdueMany
+    case toastNoticeSyncPairGone
     // Tarayıcı: geçmiş
     case menuGo, browserBack, browserForward
     // Alternatif hız (madde 14)

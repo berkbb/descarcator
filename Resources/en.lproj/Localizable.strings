@@ -1145,6 +1145,7 @@
 "syncUndoServerNothing" = "Nothing the last run did on the server is left to undo";
 "syncUndoServerUnreadable" = "The run's backup folder on the server could not be read; nothing was moved on the server.";
 "syncUndoServerDone" = "Undone on the server: %1$ld files set aside, %2$ld put back, %3$ld left in place";
+"syncUndoServerDoneFolders" = "Undone on the server: %1$ld files set aside, %2$ld put back, %3$ld left in place; folders the run created: %4$ld set aside, %5$ld left empty in place";
 "syncUndoServerFailed" = "Files that could not be moved on the server: %ld; they stay where they are";
 "syncSummaryFormat" = "Copied: %ld · Backed up: %ld · Conflicts: %ld";
 "syncServerBackupsNotCounted" = "server backups not counted";

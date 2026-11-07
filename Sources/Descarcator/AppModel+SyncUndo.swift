@@ -120,7 +120,8 @@ extension AppModel {
 /// Madde 501: Son Çalışmayı Sunucuda Geri Al. Yükleme ve iki yönlü çalışmanın sunucuda yaptığı, yalnızca rclone'un sunucu
 /// tarafı taşımalarıyla geri alınır (`SyncServerUndo`): yazdığı dosyalar çiftin sunucudaki yedek klasöründe yeni, tarihli bir
 /// klasöre, değiştirdiği ya da kaldırdığı dosyalar çalışmanın yedeğinden yerlerine. Neyin nereye taşınacağı sayılarıyla
-/// onaydan önce gösterilir; hiçbir şey silinmez, taşınamayan dosya yerinde kalır ve sayılır. Bir kez sunulur.
+/// onaydan önce gösterilir; hiçbir şey silinmez, taşınamayan dosya yerinde kalır ve sayılır. Bir kez sunulur. Çalışmanın
+/// oluşturduğu ve yalnızca onun yüklemelerini tutan klasörler de kenara konur; taşınamayan boş klasör kalır ve sayılır.
 extension AppModel {
     func canUndoLastSyncRunOnServer(_ pair: SyncPair) -> Bool {
         pair.lastRunServerUndo != nil && !isSyncPairBusy(pair.id)
@@ -187,9 +188,14 @@ extension AppModel {
                                           mover: RcloneServerMover(client: client, remote: remote))
             syncUndoHolds.remove(id)
             appLog.info(.transfer, "Folder sync: the last run was undone on the server",
-                        detail: "set aside: \(outcome.setAside), restored: \(outcome.restored), kept: \(outcome.kept), failed: \(outcome.failed)")
+                        detail: "set aside: \(outcome.setAside), restored: \(outcome.restored), kept: \(outcome.kept), failed: \(outcome.failed), "
+                            + "folders set aside: \(outcome.foldersSetAside), folders kept: \(outcome.foldersKept)")
             if outcome.failed > 0 {
                 showToast(settings.t(.syncUndoServerFailed, outcome.failed), systemImage: "exclamationmark.triangle")
+            } else if outcome.foldersSetAside + outcome.foldersKept > 0 {
+                // Çalışmanın oluşturduğu klasörler kenara kondu ya da (taşınamadıysa) boş olarak yerlerinde kaldı.
+                showToast(settings.t(.syncUndoServerDoneFolders, outcome.setAside, outcome.restored, outcome.kept, outcome.foldersSetAside,
+                                     outcome.foldersKept), systemImage: "arrow.uturn.backward")
             } else {
                 showToast(settings.t(.syncUndoServerDone, outcome.setAside, outcome.restored, outcome.kept), systemImage: "arrow.uturn.backward")
             }

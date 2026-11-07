@@ -1145,6 +1145,7 @@
 "syncUndoServerNothing" = "Nu a mai rămas nimic de anulat din ce a făcut ultima rulare pe server";
 "syncUndoServerUnreadable" = "Dosarul de rezervă al rulării de pe server nu a putut fi citit; nimic nu a fost mutat pe server.";
 "syncUndoServerDone" = "Anulat pe server: %1$ld fișiere puse deoparte, %2$ld puse înapoi, %3$ld lăsate pe loc";
+"syncUndoServerDoneFolders" = "Anulat pe server: %1$ld fișiere puse deoparte, %2$ld puse înapoi, %3$ld lăsate pe loc; dosare create de rulare: %4$ld puse deoparte, %5$ld lăsate goale pe loc";
 "syncUndoServerFailed" = "Fișiere care nu au putut fi mutate pe server: %ld; rămân unde sunt";
 "syncSummaryFormat" = "Copiate: %ld · Mutate în copia de rezervă: %ld · În conflict: %ld";
 "syncServerBackupsNotCounted" = "copiile de rezervă de pe server nu au fost numărate";

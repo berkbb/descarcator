@@ -1145,6 +1145,7 @@
 "syncUndoServerNothing" = "Son çalışmanın sunucuda yaptığından geri alınacak bir şey kalmadı";
 "syncUndoServerUnreadable" = "Çalışmanın sunucudaki yedek klasörü okunamadı; sunucuda hiçbir şey taşınmadı.";
 "syncUndoServerDone" = "Sunucuda geri alındı: %1$ld dosya kenara taşındı, %2$ld dosya yerine döndü, %3$ld dosya yerinde kaldı";
+"syncUndoServerDoneFolders" = "Sunucuda geri alındı: %1$ld dosya kenara taşındı, %2$ld dosya yerine döndü, %3$ld dosya yerinde kaldı; çalışmanın oluşturduğu klasör: %4$ld kenara taşındı, %5$ld boş olarak yerinde kaldı";
 "syncUndoServerFailed" = "Sunucuda taşınamayan dosya: %ld; yerlerinde kaldılar";
 "syncSummaryFormat" = "Kopyalanan: %ld · Yedeğe taşınan: %ld · Çakışan: %ld";
 "syncServerBackupsNotCounted" = "sunucudaki yedekler sayılmadı";

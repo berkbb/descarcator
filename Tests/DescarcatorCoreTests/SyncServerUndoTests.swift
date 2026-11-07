@@ -7,14 +7,44 @@ import Testing
 /// çözülür; geri alma hiçbir şeyin üzerine yazmaz, hiçbir şeyi silmez ve çalışmadan sonra değişen dosyayı bırakır.
 @Suite struct SyncServerUndoTests {
     /// Bellekte bir sunucu: taşıma hedef doluysa hata atar (rclone `move`'un `requireFree`'si gibi).
+    /// Klasörler dosyalarının yollarından ve `folders`'taki boş klasörlerden çıkar; `refusesFolders`: klasör taşıması hata atar.
     actor Z501uServer: SyncServerMover {
         var files: [String: String]
-        init(_ files: [String: String]) { self.files = files }
-        func size(at path: String) async throws -> Int64? { files[path].map { Int64($0.utf8.count) } }
+        var folders: Set<String>
+        let refusesFolders: Bool
+        init(_ files: [String: String], folders: Set<String> = [], refusesFolders: Bool = false) {
+            self.files = files
+            self.folders = folders
+            self.refusesFolders = refusesFolders
+        }
+        func isFolder(_ path: String) -> Bool {
+            folders.contains(path) || (files.keys.map { $0 } + folders).contains { $0.hasPrefix(path + "/") }
+        }
+        func size(at path: String) async throws -> Int64? {
+            if let text = files[path] { return Int64(text.utf8.count) }
+            return isFolder(path) ? -2 : nil
+        }
         func move(from source: String, to destination: String) async throws {
-            guard files[destination] == nil else { throw RemoteFileError.exists(destination) }
+            guard files[destination] == nil, !isFolder(destination) else { throw RemoteFileError.exists(destination) }
             guard let text = files.removeValue(forKey: source) else { throw RemoteFileError.invalidName }
             files[destination] = text
+        }
+        func files(under folder: String) async throws -> [String: Int64] {
+            guard isFolder(folder) else { throw RemoteFileError.invalidName }
+            return Dictionary(uniqueKeysWithValues: files.filter { $0.key.hasPrefix(folder + "/") }
+                .map { (String($0.key.dropFirst(folder.count + 1)), Int64($0.value.utf8.count)) })
+        }
+        func moveFolder(from source: String, to destination: String) async throws {
+            guard !refusesFolders else { throw RemoteFileError.invalidName }
+            guard files[destination] == nil, !isFolder(destination) else { throw RemoteFileError.exists(destination) }
+            for (path, text) in files where path.hasPrefix(source + "/") {
+                files[path] = nil
+                files[destination + path.dropFirst(source.count)] = text
+            }
+            for path in folders where path == source || path.hasPrefix(source + "/") {
+                folders.remove(path)
+                folders.insert(destination + path.dropFirst(source.count))
+            }
         }
     }
 
@@ -101,5 +131,41 @@ import Testing
         #expect(files["site/degisti.txt"] == "sonra degisti", "changed after the run: stays")
         #expect(files["site/dolu.txt"] == "baskasi" && files[backup + "/dolu.txt"] == "eski", "never over a name")
         #expect(files.count == 7, "nothing is deleted")
+    }
+
+    /// Çalışmanın oluşturduğu klasör (yalnızca değişmemiş yüklemeleri ve boş bir alt klasörü var) bütün olarak kenara konur;
+    /// başka dosyası olan ve geri yüklenen dosyanın klasörü (çalışmadan önce vardı) kalır; klasör taşınamazsa dosyaları kenara
+    /// konur, boş kalan klasör yerinde kalır ve sayılır. Hiçbir şey silinmez.
+    @Test func z702CreatedFoldersAreSetAsideWholeOnlyWhenTheyHoldOnlyTheRunsUploads() async throws {
+        let backup = "site/" + FolderSync.backupFolderName + "/2026-11-07 10.00.00.000"
+        let aside = "site/" + FolderSync.backupFolderName + "/2026-11-07 11.00.00.000"
+        let undo = SyncServerUndo(backup: "2026-11-07 10.00.00.000",
+                                  uploaded: ["yeni/a.txt": 3, "yeni/alt/b.txt": 3, "karisik/c.txt": 3, "eski/d.txt": 3, "eski/e.txt": 3])
+        let plan = undo.plan(backupFiles: ["eski/e.txt"])
+        #expect(SyncServerUndo.createdFolders(plan) == ["karisik", "yeni", "yeni/alt"], "eski held a file before the run")
+        let start: [String: String] = [
+            "site/yeni/a.txt": "aaa", "site/yeni/alt/b.txt": "bbb", "site/karisik/c.txt": "ccc", "site/karisik/baska.txt": "kullanici",
+            "site/eski/d.txt": "ddd", "site/eski/e.txt": "run", backup + "/eski/e.txt": "eski",
+        ]
+        let server = Z501uServer(start, folders: ["site/yeni/bos"])
+        let outcome = await undo.undo(plan, remotePath: "site", setAside: aside, mover: server)
+        #expect(outcome == SyncServerUndo.Outcome(setAside: 5, restored: 1, kept: 0, failed: 0, foldersSetAside: 1, foldersKept: 0), "\(outcome)")
+        let files = await server.files
+        let folders = await server.folders
+        #expect(files[aside + "/yeni/a.txt"] == "aaa" && files[aside + "/yeni/alt/b.txt"] == "bbb")
+        #expect(folders == [aside + "/yeni/bos"], "the run's empty sub-folder goes with it")
+        let stillThere = await server.isFolder("site/yeni")
+        #expect(!stillThere, "the created folder is no longer in the server folder")
+        #expect(files["site/karisik/baska.txt"] == "kullanici" && files[aside + "/karisik/c.txt"] == "ccc")
+        #expect(files["site/eski/e.txt"] == "eski" && files[aside + "/eski/e.txt"] == "run" && files[aside + "/eski/d.txt"] == "ddd")
+        #expect(files.count == start.count, "nothing is deleted")
+
+        // Klasör taşınamıyor: dosyalar tek tek kenara konur, boş kalan klasör yerinde kalır ve sayılır.
+        let stuck = Z501uServer(start, folders: ["site/yeni/bos"], refusesFolders: true)
+        let left = await undo.undo(plan, remotePath: "site", setAside: aside, mover: stuck)
+        #expect(left == SyncServerUndo.Outcome(setAside: 5, restored: 1, kept: 0, failed: 0, foldersSetAside: 0, foldersKept: 1), "\(left)")
+        let emptyLeft = await stuck.isFolder("site/yeni/bos")
+        let stuckFiles = await stuck.files
+        #expect(emptyLeft && stuckFiles.count == start.count)
     }
 }
