@@ -2777,8 +2777,9 @@ final class AppModel {
             for transfer in chosen {
                 // Madde 501: Geri Koy aktarımı yeniden ekleyebilsin diye kayıt motordan bırakılmadan önce bellekte tutulur.
                 let kept = trashData ? records[transfer.id] : nil
-                // Torrent: daemon kaldırınca .torrent dosyasını siler; yeniden ekleme için önce okunur.
-                let metainfo = await metainfoForPutBack(transfer, record: kept)
+                // Torrent: daemon kaldırınca .torrent dosyasını siler; yeniden ekleme için önce okunur (dosya seçimi ve
+                // kendi ayarlarıyla).
+                let torrent = await torrentForPutBack(transfer, record: kept)
                 await detachFromEngine(transfer)
                 // Madde 505: bitmeden kaldırılan çalışmanın getirdikleri karantinaya alınır (Çöp Sepeti'ne de işaretli gider).
                 let pass = quarantineEndedRun(transfer.id)
@@ -2788,7 +2789,7 @@ final class AppModel {
                 if let items, !items.isEmpty {
                     trashedNames.append(transfer.name)
                     trashedItems += items
-                    if let kept { keepForPutBack(kept, items: items, metainfo: metainfo) }
+                    if let kept { keepForPutBack(kept, items: items, torrent: torrent) }
                 }
                 recordRemovalInHistory(transfer.id, dataTrashed: trashData && items != nil, trashedItems: items ?? [])
                 records[transfer.id] = nil

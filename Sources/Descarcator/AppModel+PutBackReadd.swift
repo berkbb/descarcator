@@ -10,8 +10,9 @@ import Foundation
 /// - aria2: aynı bağlantı aynı klasöre, dosyanın adıyla duraklatılmış eklenir (`.aria2` denetim dosyası da yerine dönmüş
 ///   olmalı; yoksa sürdürülünce aria2 "ad.1" yazardı). Biten indirme (aria2 bitenleri tutmaz) kaydıyla "bitti" döner.
 /// - rclone: kayıt duraklatılmış (biten indirme "bitti") geri konur.
-/// - Transmission: kaldırılmadan önce daemon'un .torrent dosyası belleğe okunur; aynı klasöre "var olan veriyi kullan"la,
-///   başlatılmadan eklenir, Transmission veriyi doğrular (satır duraklatılmış, tamamsa "bitti" döner). .torrent dosyası
+/// - Transmission: kaldırılmadan önce daemon'un .torrent dosyası, dosya seçimi, öncelikleri ve kendi ayarları (hız, oran ve
+///   boşta kalma sınırları) belleğe okunur; aynı klasöre "var olan veriyi kullan"la, başlatılmadan eklenir, seçim ve ayarlar
+///   doğrulamadan önce geri yazılır, Transmission veriyi doğrular (satır duraklatılmış, tamamsa "bitti" döner). .torrent dosyası
 ///   okunamadıysa ya da torrentin adı değiştiyse ("ikisini de tut", diske uygun ad) yalnızca veri döner. Bilgisi gelmemiş
 ///   magnetin diskte verisi yoktur, Çöp Sepeti'ne bir şey gitmez.
 /// Öğe yeni adla konduysa ("ad 2"), Çöp Sepeti'nde kaldıysa ya da kayıt artık bellekte değilse yalnızca veri döner (önceki
@@ -23,20 +24,45 @@ extension AppModel {
         /// Torrentte daemon'un .torrent dosyasının içeriği (en çok `TorrentMetainfo.maxFileBytes`); yoksa torrent yeniden
         /// eklenmez.
         var metainfo: Data?
+        /// Torrentin dosya seçimi ve öncelikleri (daemon sırasıyla, yollarıyla) ve kendi ayarları (hız sınırları, oran ve
+        /// boşta kalma sınırı); okunamadıysa nil, torrent varsayılanlarla döner.
+        var files: TorrentFileSelection?
+        var options: TorrentOptions?
+    }
+
+    /// Kaldırılmadan önce daemon'dan okunan torrent: .torrent dosyası, dosya seçimi ve kendi ayarları.
+    struct TorrentForPutBack {
+        var metainfo: Data
+        var files: TorrentFileSelection?
+        var options: TorrentOptions?
     }
 
     static let removedForPutBackLimit = 50
 
-    /// Torrent Transmission'dan bırakılmadan önce: daemon'un .torrent dosyası (bilgi özeti torrentinkiyle aynı). Ad
+    /// Torrent Transmission'dan bırakılmadan önce: daemon'un .torrent dosyası (bilgi özeti torrentinkiyle aynı), dosya
+    /// seçimi, öncelikleri ve kendi ayarları (Ayrıntılar'ın okuduğu gibi: `torrent-get`, `TransmissionMapper.detail`). Ad
     /// denetimini bekleyen torrentin verisi hazırlık klasöründedir, okunmaz.
-    func metainfoForPutBack(_ transfer: Transfer, record: TransferRecord?) async -> Data? {
-        guard let record, transfer.engine == .transmission, transfer.direction == .download, record.nameCheck == nil else { return nil }
-        return try? await torrentFileData(transfer.id)
+    func torrentForPutBack(_ transfer: Transfer, record: TransferRecord?) async -> TorrentForPutBack? {
+        guard let record, transfer.engine == .transmission, transfer.direction == .download, record.nameCheck == nil,
+              let data = try? await torrentFileData(transfer.id) else { return nil }
+        var kept = TorrentForPutBack(metainfo: data)
+        if let client = await transmission.client,
+           let torrent = try? await client.torrents(fields: ["hashString", "files", "fileStats"] + TorrentOptions.fields,
+                                                    hashes: [transfer.id.native]).first {
+            let detail = TransmissionMapper.detail(from: torrent)
+            if !detail.files.isEmpty {
+                kept.files = TorrentFileSelection(paths: detail.files.map(\.path), wanted: detail.files.map(\.isWanted),
+                                                  priorities: detail.files.map(\.priority))
+            }
+            kept.options = detail.options
+        }
+        return kept
     }
 
-    func keepForPutBack(_ record: TransferRecord, items: [TrashedItem], metainfo: Data? = nil) {
-        guard record.direction == .download, record.id.engine != .transmission || metainfo != nil, !items.isEmpty else { return }
-        removedForPutBack.append(RemovedForPutBack(record: record, items: items, metainfo: metainfo))
+    func keepForPutBack(_ record: TransferRecord, items: [TrashedItem], torrent: TorrentForPutBack? = nil) {
+        guard record.direction == .download, record.id.engine != .transmission || torrent != nil, !items.isEmpty else { return }
+        removedForPutBack.append(RemovedForPutBack(record: record, items: items, metainfo: torrent?.metainfo, files: torrent?.files,
+                                                   options: torrent?.options))
         if removedForPutBack.count > Self.removedForPutBackLimit {
             removedForPutBack.removeFirst(removedForPutBack.count - Self.removedForPutBackLimit)
         }
@@ -135,8 +161,9 @@ extension AppModel {
             guard incompleteFolder(for: destination)?.standardizedFileURL.path == folder.path else { return false }
         }
         do {
+            // Dosya seçimi, öncelikler ve kendi ayarları ad denetiminden (ve doğrulamadan) önce geri yazılır.
             switch try await addTorrentChecked(.metainfo(data), to: destination, starts: false, choice: .useExisting,
-                                               labels: record.labels) {
+                                               files: removed.files, labels: record.labels, options: removed.options) {
             case .added(let id, .placed), .added(let id, .waiting):
                 // Geçmişteki çalışma aynı ekleme zamanıyla eşleşir.
                 records[id]?.addedAt = record.addedAt

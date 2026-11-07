@@ -75,9 +75,12 @@ extension AppModel {
     ///   - announces: Sonucu (yeni ad, atlama) kendisi söyler; toplu eklemeler kendileri özetler.
     ///   - followsFolderRules: `destination` varsayılan klasördür; dosya listesi bilinince klasörü indirme klasörü kuralları
     ///     seçer (madde 71).
+    ///   - options: Torrentin kendi ayarları (Geri Koy'dan sonra yeniden eklenen torrent, madde 501); dosya seçimiyle aynı
+    ///     `torrent-set`'te, ad denetiminden (ve doğrulamadan) önce yazılır.
     func addTorrentChecked(_ source: TorrentAddSource, to destination: URL, starts: Bool, choice: TorrentNameChoice = .keepBoth,
                            files selection: TorrentFileSelection? = nil, announces: Bool = false,
-                           labels: [String] = [], followsFolderRules: Bool = false) async throws -> TorrentAddOutcome {
+                           labels: [String] = [], followsFolderRules: Bool = false,
+                           options: TorrentOptions? = nil) async throws -> TorrentAddOutcome {
         // Yarım indirme klasörü açıksa (madde 22) torrent orada iner, bitince hedefe taşınır.
         let incomplete = incompleteFolder(for: destination)
         // Klasör izni şimdiden istenir (motor boşsa hemen yeniden başlatılır); sonuç denetimin sonunda yeniden okunur.
@@ -115,13 +118,18 @@ extension AppModel {
                                                                 followsFolderRules: followsFolderRules),
                                     finalDirectory: incomplete == nil ? nil : destination.path, labels: labels))
         saveRecords(force: true)
-        if let selection, !selection.isDefault {
+        let selection = selection.flatMap { $0.isDefault ? nil : $0 }
+        if selection != nil || options != nil {
             do {
-                let daemonFiles = try await client.torrents(fields: ["hashString", "files"], hashes: [added.hash]).first
-                    .map { TransmissionMapper.detail(from: $0).files.map(\.path) } ?? []
-                let choice = TorrentFileChoice.mapped(paths: selection.paths, wanted: selection.wanted, priorities: selection.priorities,
-                                                      onto: daemonFiles)
-                try await client.set([added.hash], TorrentFileChoice.arguments(wanted: choice.wanted, priorities: choice.priorities))
+                var values = options?.values ?? [:]
+                if let selection {
+                    let daemonFiles = try await client.torrents(fields: ["hashString", "files"], hashes: [added.hash]).first
+                        .map { TransmissionMapper.detail(from: $0).files.map(\.path) } ?? []
+                    let choice = TorrentFileChoice.mapped(paths: selection.paths, wanted: selection.wanted, priorities: selection.priorities,
+                                                          onto: daemonFiles)
+                    values.merge(TorrentFileChoice.arguments(wanted: choice.wanted, priorities: choice.priorities)) { $1 }
+                }
+                try await client.set([added.hash], values)
             } catch {
                 await discardStagedTorrent(id)
                 throw error

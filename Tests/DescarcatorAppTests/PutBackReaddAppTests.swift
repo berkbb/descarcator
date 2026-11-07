@@ -149,7 +149,8 @@ struct PutBackReaddAppTests {
 /// Madde 501, gerçek transmission-create ve transmission-daemon ile (ağ yok: izleyici yok, DHT, PEX ve LPD kapalı): iki
 /// dosyalı torrentin yalnızca ilk dosyası diskte; "var olan veriyi kullan"la eklenip doğrulanan duraklatılmış torrent Çöp
 /// Sepeti'yle (testin klasörü) kaldırılır. Geri Al klasörü geri koyar; torrent aynı klasöre aynı bilgi özetiyle yeniden
-/// eklenir, Transmission veriyi yeniden doğrular, satır duraklatılmış döner ve kendiliğinden başlamaz.
+/// eklenir, Transmission veriyi yeniden doğrular, satır kendiliğinden başlamaz. Eksik dosyanın istenmemesi, öncelik, hız ve
+/// oran sınırları da geri gelir (istenen veri tam: satır "bitti").
 @Suite(.serialized, .enabled(if: allEnginesAvailable && EngineSandbox.isAvailable
     && FileManager.default.isExecutableFile(atPath: packageRoot.appendingPathComponent("Vendor/transmission/transmission-create").path)))
 @MainActor
@@ -184,6 +185,14 @@ struct PutBackReaddTorrentAppTests {
         #expect(await waitUntil(model, timeout: 60) {
             model.transfer(id)?.status == .paused && model.transfer(id)?.completedBytes == 131_072
         }, "\(String(describing: model.transfer(id)))")
+        // Eksik 2.bin istenmiyor, 1.bin yüksek öncelikli, indirme hızı ve oran sınırı (z501l): Geri Koy'dan sonra da öyle.
+        let client = try #require(await model.transmission.client)
+        let options = TorrentOptions(downloadLimited: true, downloadLimitKB: 321, ratioMode: .custom, ratioLimit: 1.5,
+                                     idleMode: .custom, idleMinutes: 45)
+        try await client.setFiles(id.native, indices: [1], wanted: false)
+        try await client.setPriority(id.native, indices: [0], priority: .high)
+        try await client.setOptions(id.native, options)
+        #expect(await waitUntil(model, timeout: 30) { model.transfer(id)?.status == .completed }, "only wanted data counts")
 
         model.requestRemove([id], trashData: true)
         let action = try #require(model.alert?.action)
@@ -191,7 +200,6 @@ struct PutBackReaddTorrentAppTests {
         model.alert = nil
         #expect(await waitUntil(model, timeout: 30) { model.records[id] == nil && model.toast?.putBack.isEmpty == false })
         #expect(!FileManager.default.fileExists(atPath: folder.path))
-        let client = try #require(await model.transmission.client)
         #expect(try await client.torrents(fields: ["hashString"], hashes: [id.native]).isEmpty, "removed from the daemon")
 
         let shown = try #require(model.toast)
@@ -202,15 +210,21 @@ struct PutBackReaddTorrentAppTests {
         #expect(record.directory == fixture.downloads.path && record.nameCheck == nil && record.labels == ["z501t"])
         #expect(model.shownToasts.contains(fixture.settings.t(.toastPutBackReaddedOne, "z501tAlbum")), "\(model.shownToasts)")
         #expect(await waitUntil(model, timeout: 60) {
-            model.transfer(id)?.status == .paused && model.transfer(id)?.completedBytes == 131_072
-        }, "verified again: \(String(describing: model.transfer(id)))")
-        let verified = try #require(try await client.torrents(fields: ["hashString", "haveValid", "status", "downloadDir"],
-                                                              hashes: [id.native]).first)
+            model.transfer(id)?.status == .completed && model.transfer(id)?.completedBytes == 131_072
+        }, "verified again, 2.bin still unwanted: \(String(describing: model.transfer(id)))")
+        let verified = try #require(try await client.torrents(fields: ["hashString", "haveValid", "status", "downloadDir", "files", "fileStats"]
+                                                                  + TorrentOptions.fields, hashes: [id.native]).first)
         #expect(verified["haveValid"]?.int64 == 131_072 && verified["status"]?.int == 0, "\(verified)")
+        let detail = TransmissionMapper.detail(from: verified)
+        #expect(detail.files.map(\.isWanted) == [true, false] && detail.files.map(\.priority) == [.high, .normal], "\(detail.files)")
+        #expect(detail.options?.downloadLimited == true && detail.options?.downloadLimitKB == 321, "\(String(describing: detail.options))")
+        #expect(detail.options?.ratioMode == .custom && detail.options?.ratioLimit == 1.5 && detail.options?.idleMode == .custom
+            && detail.options?.idleMinutes == 45, "\(String(describing: detail.options))")
         await model.refresh()
         try await Task.sleep(for: .seconds(1))
         await model.refresh()
-        #expect(model.transfer(id)?.status == .paused, "never starts by itself")
+        let later = try await client.torrents(fields: ["hashString", "status"], hashes: [id.native]).first
+        #expect(model.transfer(id)?.status == .completed && later?["status"]?.int == 0, "never starts by itself")
         #expect(((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []) == ["1.bin"])
         #expect(((try? FileManager.default.contentsOfDirectory(atPath: model.torrentStagingDirectory.path)) ?? []).isEmpty)
         #expect(!model.transferHistory.contains { $0.transferID == id.description && $0.removedAt != nil })
