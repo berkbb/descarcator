@@ -8,7 +8,9 @@ import Foundation
 /// bir HEAD isteği gönderilir; sunucunun verdiği ad uygun değilse aria2'ye `out` ile uygun, boş bir ad verilir.
 /// HEAD'i reddeden (405, 501), adı HEAD yanıtında vermeyen ya da adı yalnızca GET yanıtında (yönlendirmeden sonra da) veren
 /// sunucuya ikinci olarak tek baytlık bir GET (`Range: bytes=0-0`) gönderilir ve yalnızca başlıkları okunur (madde 391:
-/// aria2 adı GET yanıtından alır, 1.37.0 ile ölçüldü). Yine adı vermeyen ya da yanıt vermeyen sunucuda aria2 adı kendisi seçer.
+/// aria2 adı GET yanıtından alır, 1.37.0 ile ölçüldü). HEAD'in `Content-Disposition`'ında ad yoksa (`attachment`) da GET
+/// gönderilir; aralığı 416 ile reddeden sunucuya (boş dosya) bir kez de aralıksız GET. Yine adı vermeyen ya da yanıt vermeyen
+/// sunucuda aria2 adı kendisi seçer.
 public enum ServerFileName {
     /// HEAD isteğinin süresi (saniye): yanıt vermeyen sunucu eklemeyi uzun süre bekletmez.
     public static let timeout: TimeInterval = 8
@@ -141,18 +143,34 @@ public enum ServerFileName {
         request.httpMethod = "HEAD"
         request.setValue("aria2/1.37.0", forHTTPHeaderField: "User-Agent")
         if let (_, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse,
-           (200..<300).contains(http.statusCode), let header = http.value(forHTTPHeaderField: "Content-Disposition") {
-            return fromContentDisposition(header)
+           (200..<300).contains(http.statusCode), let header = http.value(forHTTPHeaderField: "Content-Disposition"),
+           let name = fromContentDisposition(header) {
+            return name
         }
-        // Madde 391: HEAD adı vermedi. Tek baytlık GET'in yalnızca başlıkları okunur; gövde beklenmeden istek iptal edilir
-        // (aralığı yok sayıp bütün dosyayı gönderen sunucudan da en çok ilk parça gelir).
+        // Madde 391: HEAD adı vermedi (reddetti, yanıt vermedi, başlık yok ya da başlıkta ad yok: `attachment`). Tek baytlık
+        // GET'in yalnızca başlıkları okunur; gövde beklenmeden istek iptal edilir (aralığı yok sayıp bütün dosyayı gönderen
+        // sunucudan da en çok ilk parça gelir).
         request.httpMethod = "GET"
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        guard let (status, header) = await headers(of: request, session: session) else { return nil }
+        if status == 416 {
+            // Boş dosya ya da aralığı reddeden sunucu (416): aria2'nin kendi GET'inde `Range` yoktur (1.37.0 ile ölçüldü), bu
+            // yüzden bir kez aralıksız GET gönderilir ve yine yalnızca başlıkları okunur.
+            request.setValue(nil, forHTTPHeaderField: "Range")
+            guard let (plainStatus, plainHeader) = await headers(of: request, session: session),
+                  (200..<300).contains(plainStatus) else { return nil }
+            return plainHeader.flatMap(fromContentDisposition)
+        }
+        guard (200..<300).contains(status) else { return nil }
+        return header.flatMap(fromContentDisposition)
+    }
+
+    /// GET yanıtının durum kodu ve `Content-Disposition` başlığı; gövde beklenmeden istek iptal edilir. Yanıt yoksa nil.
+    static func headers(of request: URLRequest, session: URLSession) async -> (status: Int, disposition: String?)? {
         guard let (bytes, response) = try? await session.bytes(for: request) else { return nil }
         bytes.task.cancel()
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-              let header = http.value(forHTTPHeaderField: "Content-Disposition") else { return nil }
-        return fromContentDisposition(header)
+        guard let http = response as? HTTPURLResponse else { return nil }
+        return (http.statusCode, http.value(forHTTPHeaderField: "Content-Disposition"))
     }
 
     /// Önbelleksiz, çerezsiz oturum; vekil sunucu aria2'ninkiyle aynıdır (TLS sertifikaları aria2 gibi her zaman denetlenir:
