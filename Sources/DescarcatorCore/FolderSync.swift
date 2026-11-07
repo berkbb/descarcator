@@ -649,6 +649,12 @@ public enum FolderSync {
     public static let intervalChoices = [15, 60, 360, 1440]
     /// rclone'un iki yolun adından ürettiği çalışma dosyası adının sınırı (dosya sistemi: 255 bayt).
     public static let maxSessionNameLength = 255
+    /// Madde 512: bisync'in çalışma klasöründeki en uzun ek (karşılaştırmanın listesi; rclone v1.75.2'de ölçüldü: oturum adı
+    /// 237 bayta kadar her şey çalışır, 238'de karşılaştırma, 242'de çalışma, 252'de kilit dosyası "file name too long" olur).
+    public static let longestSessionSuffix = ".path1.lst-dry-new"
+    /// Madde 512: karşılaştırma eski biçimli adın ("{…}" ekiyle) listesini de arar (`stat`); o ad sığmazsa durur (ölçüldü:
+    /// iki tarafı `local{Qmlrs}` olan uygulamada bugünkü ad 231 baytı geçince).
+    public static let legacySessionSuffix = ".path1.lst"
 
     static func clampedMaxDelete(_ value: Int) -> Int { min(max(value, maxDeleteRange.lowerBound), maxDeleteRange.upperBound) }
 
@@ -674,10 +680,35 @@ public enum FolderSync {
         links.appendingPathComponent(String(id.uuidString.prefix(8)).lowercased())
     }
 
-    /// rclone'un çalışma dosyası adının uzunluğu için üst sınır tahmini: iki yolun "_" ile birleşmiş hâli, "..", bağlantı
-    /// adındaki olası ek ("{abcde}") ve en uzun uzantı (".path1.lst-dry-new"). Sınırı aşan iki yönlü çift kurulmaz.
+    /// Taslağın çalışma dosyası adı uzunluğu (bağlantıya sormadan): yerel kısa bağ ve "bağlantı:klasör" metni. Bir `alias`
+    /// gösterdiği klasörün yoluna çözülür (daha uzun); kesin denetim `RcloneClient.sessionNameLength`'tir. Sınırı aşan iki
+    /// yönlü çift kurulmaz.
     public static func sessionNameLength(path1: String, path2: String) -> Int {
-        "local{abcde}:".count + path1.utf8.count + 2 + path2.utf8.count + "{abcde}".count + ".path1.lst-dry-new".count
+        let colon = path2.firstIndex(of: ":")
+        let name = colon.map { String(path2[..<$0]) } ?? "local"
+        let root = colon.map { String(path2[path2.index(after: $0)...]) } ?? path2
+        return sessionFileLength(sessionPartLength(name: "local", root: path1), sessionPartLength(name: name, root: root))
+    }
+
+    /// Madde 512: bir tarafın bisync oturum adındaki uzunluğu (rclone v1.75.2 `bilib.SessionName`, ölçüldü). `local` yalnızca
+    /// kökünü verir ("/a/b" → "a_b"); öteki bağlantılar "ad:kök"tür ("nas:x" → "nas_x"; `--local-no-clone` ile uygulamanın
+    /// yerel bağlantısı `local{Qmlrs}` → "local__a_b"). Bugünkü adda "{…}" eki atılır, eski biçimli adda kalır; baştaki ve
+    /// sondaki "/" kırpılır, ":", "/" ve boşluklar "_" olur (uzunluk değişmez). rclone adı kısaltmaz ya da özetlemez; `alias`
+    /// (adlı ya da `:alias,remote=…:`) gösterdiği klasöre çözülür ve `workdir` adın dışındadır.
+    public static func sessionPartLength(name: String, root: String) -> (current: Int, legacy: Int) {
+        // Yalnızca eksiz "local" kökünü verir (`local{Qmlrs}` "local:" ile başlar).
+        func length(_ shown: String) -> Int {
+            let path = name == "local" ? root : shown + ":" + root
+            return path.trimmingCharacters(in: CharacterSet(charactersIn: "/\\")).utf8.count
+        }
+        return (length(name.replacingOccurrences(of: "\\{[^}]*\\}", with: "", options: .regularExpression)), length(name))
+    }
+
+    /// Madde 512: iki tarafın oturum adı uzunluklarından bisync'in en uzun çalışma dosyası adı: bugünkü ad ".." ve en uzun ekle
+    /// ya da eski biçimli ad ve listesinin ekiyle (hangisi uzunsa). `maxSessionNameLength`'i aşarsa karşılaştırma durur.
+    public static func sessionFileLength(_ part1: (current: Int, legacy: Int), _ part2: (current: Int, legacy: Int)) -> Int {
+        max(part1.current + 2 + part2.current + longestSessionSuffix.utf8.count,
+            part1.legacy + 2 + part2.legacy + legacySessionSuffix.utf8.count)
     }
 
     /// Günlük satırının iletisi: ANSI renk kodları ve "2026/10/26 17:31:00 NOTICE: " öneki çıkarılır.
@@ -722,10 +753,19 @@ public enum FolderSync {
         case locked
         /// Taban çizgisi kuruldu ama son karşılaştırma zamanları farklı buldu (bkz. `SyncRun.retried`).
         case outOfSyncAfterResync
+        /// Madde 512: oturum adı 255 baytı aştı; çalışma klasöründeki kilit ya da liste dosyası "file name too long". rclone
+        /// v1.75.2 bunu "prior lock file found" (`maxLock` olmadan), "cannot create lock file" ya da "Must run --resync to
+        /// recover" ile bitirir (ölçüldü): taban çizgisi yeniden kurulmaz, yollar kısalmalıdır.
+        case pathTooLong
     }
+
+    /// Madde 512: bisync'in kilit (`.lck`) ya da liste (`.path1.lst…`) dosyasında ENAMETOOLONG.
+    static let sessionFileTooLong = #"\.(lck|path[12]\.lst[a-z-]*): file name too long"#
 
     public static func failure(error: String?, output: String) -> Failure? {
         let text = stripANSI((error ?? "") + "\n" + output)
+        // Önce: aynı çıktıda "prior lock file found" ve "Must run --resync" de bulunur.
+        if text.range(of: sessionFileTooLong, options: .regularExpression) != nil { return .pathTooLong }
         if text.contains("too many deletes") { return .tooManyDeletes }
         if text.contains("check file check failed") || text.contains("Access test failed") { return .markerMissing }
         if text.contains("prior lock file found") { return .locked }
@@ -737,14 +777,15 @@ public enum FolderSync {
 
 extension RcloneClient {
     /// bisync'in çalışma dosyası adının gerçek uzunluğu: rclone adı iki yolun çözülmüş hâlinden (`operations/fsinfo`
-    /// `Name` ve `Root`; bir `alias` bağlantısı gösterdiği yerel klasörün yolunu verir) ve en uzun uzantıdan kurar.
+    /// `Name` ve `Root`; bir `alias` bağlantısı gösterdiği yerel klasörün yolunu verir) ve en uzun uzantıdan kurar. Madde 512:
+    /// rclone'un kuralıyla (`FolderSync.sessionPartLength`); `path1` çalışmanın vereceği biçimdir (kodlamalı yerel taraf uzundur).
     public func sessionNameLength(path1: String, path2: String) async throws -> Int {
-        var length = 2 + ".path1.lst-dry-new".count
+        var parts: [(current: Int, legacy: Int)] = []
         for path in [path1, path2] {
             let info = try await call("operations/fsinfo", ["fs": .string(path)], timeout: 60)
-            length += (info["Name"]?.string ?? "").utf8.count + 1 + (info["Root"]?.string ?? path).utf8.count
+            parts.append(FolderSync.sessionPartLength(name: info["Name"]?.string ?? "", root: info["Root"]?.string ?? path))
         }
-        return length
+        return FolderSync.sessionFileLength(parts[0], parts[1])
     }
 
     /// Çalışmanın sunucudaki yedek klasöründeki dosyalar (120 sn'ye kadar). Klasör yoksa 0 (rclone "directory not found");

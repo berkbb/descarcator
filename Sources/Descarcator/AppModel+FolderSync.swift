@@ -397,6 +397,7 @@ extension AppModel {
                 pair.lastError = message
                 // rclone bu durumlarda yeni bir taban çizgisi ister; işaret dosyası eksikse kullanıcı klasörleri yeniden karşılaştırmalı.
                 // Madde 410: "prior lock file found" yarıda öldürülmüş bir çalışmanın kilididir: taban çizgisi akışı gibi karşılaştırma ister.
+                // Madde 512: uzun yolların "file name too long"u (`pathTooLong`) taban çizgisini bırakmaz: karşılaştırma onu düzeltmez.
                 if [.needsBaseline, .outOfSyncAfterResync, .markerMissing, .locked].contains(failure) { pair.hasBaseline = false }
             }
             if let updated = records[id] { notifyFailure(updated) }
@@ -511,8 +512,12 @@ extension AppModel {
             try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: target)
         }
         // Çalışma dosyasının adı 255 baytı aşmamalı (yerel klasörlere giden `alias` bağlantılarında uzak yol uzun olabilir).
+        // Madde 512: rclone'un kuralıyla tam ölçülür; kodlamalı yerel taraf (FAT ve exFAT'te açılabilir, madde 420) başka bir
+        // bağlantı adıdır (`:local{…}`) ve adı uzatır.
         guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
-        if try await client.sessionNameLength(path1: link.path, path2: pair.remoteFs) > FolderSync.maxSessionNameLength {
+        let portable = pair.portableNames || destinationFileSystem(of: pair.localPath).restrictsNames
+        if try await client.sessionNameLength(path1: portable ? PortableEncoding.localFs(link.path) : link.path, path2: pair.remoteFs)
+            > FolderSync.maxSessionNameLength {
             throw SyncPrepareError.pathTooLong
         }
         // İşaret dosyaları yalnızca taban çizgisi kurulurken konur: sonraki çalışmalarda eksik bir işaret, boş ya da yanlış
@@ -766,6 +771,7 @@ extension AppModel {
             case .markerMissing: return settings.t(.syncErrorMarkerMissing)
             case .needsBaseline, .outOfSyncAfterResync: return settings.t(.syncErrorNeedsBaseline)
             case .locked: return settings.t(.syncErrorLocked)
+            case .pathTooLong: return settings.t(.syncErrorPathTooLong)
             case nil:
                 let lines = FolderSync.errorLines(in: error.output)
                 return OpenSafety.visibleName(lines.isEmpty ? error.message : lines.joined(separator: "\n"))

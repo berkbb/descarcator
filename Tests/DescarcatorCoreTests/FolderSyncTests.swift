@@ -449,4 +449,48 @@ import Testing
         #expect(try JSONDecoder().decode(SyncPair.self, from: legacy).excludesServerPartials == false)
         #expect(FolderSync.failure(error: "prior lock file found: /w/x.lck", output: "") == .locked)
     }
+
+    /// Madde 512: bisync oturum adı rclone v1.75.2'nin kuralıyla ölçülür (sınama klasörleri ve `alias` bağlantılarıyla
+    /// ölçüldü) ve 255 baytı aşan adın kilit ya da liste dosyası hatası "kilit bulundu" ya da "taban çizgisi gerekir" değil,
+    /// "yollar çok uzun" sayılır.
+    @Test func z512SessionNamesFollowRclonesRuleAndTheirOverflowIsNamed() {
+        // Ölçülen adlar: "private_tmp_z512c_l", "_local__private_tmp_z512c_l", "z512mem_bucket_sub"; `--local-no-clone`
+        // ile "local__private_tmp_z512d_l" ve karşılaştırmanın aradığı eski "local{Qmlrs}__private_tmp_z512d_l".
+        func part(_ current: String, _ legacy: String? = nil) -> (current: Int, legacy: Int) {
+            (current.utf8.count, (legacy ?? current).utf8.count)
+        }
+        func same(_ a: (current: Int, legacy: Int), _ b: (current: Int, legacy: Int)) -> Bool { a.current == b.current && a.legacy == b.legacy }
+        #expect(same(FolderSync.sessionPartLength(name: "local", root: "/private/tmp/z512c/l"), part("private_tmp_z512c_l")))
+        #expect(same(FolderSync.sessionPartLength(name: ":local{fbZPM}", root: "/private/tmp/z512c/l"),
+                     part("_local__private_tmp_z512c_l", "_local{fbZPM}__private_tmp_z512c_l")))
+        #expect(same(FolderSync.sessionPartLength(name: "local{Qmlrs}", root: "/private/tmp/z512d/l"),
+                     part("local__private_tmp_z512d_l", "local{Qmlrs}__private_tmp_z512d_l")))
+        #expect(same(FolderSync.sessionPartLength(name: "z512mem", root: "bucket/sub"), part("z512mem_bucket_sub")))
+        #expect(same(FolderSync.sessionPartLength(name: "local", root: "/a/şç/"), part("a_şç")))
+        // Düz adlarla 237 baytlık oturum adı sığar, 238 sığmaz (karşılaştırmanın ".path1.lst-dry-new" dosyası).
+        let root = "/" + String(repeating: "d", count: 200)
+        #expect(FolderSync.sessionNameLength(path1: root, path2: "nas:" + String(repeating: "u", count: 31)) == 255)
+        #expect(FolderSync.sessionNameLength(path1: root, path2: "nas:" + String(repeating: "u", count: 32)) == 256)
+        // İki tarafı `local{Qmlrs}` olan uygulamada eski ad bağlar: bugünkü ad 231 baytta sığar, 232'de sığmaz (ölçüldü).
+        #expect(FolderSync.sessionFileLength((100, 107), (129, 136)) == 255)
+        #expect(FolderSync.sessionFileLength((100, 107), (130, 137)) == 256)
+
+        let e = Self.esc
+        let lock = "/W/bisync/a..b.lck"
+        #expect(FolderSync.failure(error: "prior lock file found: \(lock) \nTip: this indicates that another bisync run", output: """
+            2026/11/07 09:41:56 ERROR : \(lock): error reading lock file: open \(lock): file name too long
+            2026/11/07 09:41:56 ERROR : \(lock): \(e)[31mLock file exists, but contents are unreadable. (decode error: invalid argument)\(e)[0m
+            """) == .pathTooLong)
+        #expect(FolderSync.failure(error: "cannot create lock file: \(lock): open \(lock): file name too long", output: "") == .pathTooLong)
+        #expect(FolderSync.failure(error: "bisync aborted", output: """
+            2026/11/07 09:46:36 ERROR : *bisync.fileList: error saving ls1 from resync: open /W/bisync/a..b.path1.lst-new: file name too long
+            2026/11/07 09:46:36 ERROR : \(e)[31mBisync aborted. Must run --resync to recover.\(e)[0m
+            """) == .pathTooLong)
+        #expect(FolderSync.failure(error: "stat /W/bisync/a..b.path1.lst-dry: file name too long", output: "") == .pathTooLong)
+        #expect(FolderSync.failure(error: "bisync aborted", output: """
+            ERROR : Bisync critical error: cannot read prior listing of Path1: open /W/bisync/a..b.path1.lst: file name too long
+            """) == .pathTooLong)
+        // Eşitlenen bir dosyanın kendi adı çok uzunsa bu durum değildir.
+        #expect(FolderSync.failure(error: "Failed to copy: open /x/notes.txt: file name too long", output: "") == nil)
+    }
 }
