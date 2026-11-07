@@ -352,9 +352,19 @@ struct SyncPairSheet: View {
         .accessibilityIdentifier("descarcator.sync.plan")
     }
 
-    /// Madde 370: karşılaştırmanın dışında tuttuğu rclone yarım dosyaları ve onaylı Çöp Sepeti'ne taşıma.
+    /// Madde 370: karşılaştırmanın dışında tuttuğu rclone yarım dosyaları ve onaylı Çöp Sepeti'ne taşıma. Adı `‛` (U+201B)
+    /// içeren ve eşitlemenin dışında kalan yerel öğeler de burada adıyla söylenir (2026-11-07).
     @ViewBuilder
     private func leftovers(_ request: SyncPairRequest) -> some View {
+        if case .done = request.plan, let first = request.quoteNames.first {
+            Label(settings.t(.syncQuoteNameNote, OpenSafety.visibleName(first.path), request.quoteNames.count),
+                  systemImage: "exclamationmark.triangle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .help(request.quoteNames.prefix(20).map { OpenSafety.visibleName($0.path) }.joined(separator: "\n"))
+                .accessibilityIdentifier("descarcator.sync.quoteNames")
+        }
         if case .done = request.plan, !request.leftoverPartials.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Label(settings.t(.syncLeftoversNote, request.leftoverPartials.count), systemImage: "doc.badge.ellipsis")

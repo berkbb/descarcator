@@ -417,6 +417,10 @@ public struct SyncRun: Codable, Equatable, Sendable {
     public var conflictPolicy: ConflictPolicy?
     /// Madde 113: dahil kuralının rclone desenleri (`SyncIncludeRules`); eski kayıtlarda ve her dosya eşitlenirken nil.
     public var includePatterns: [String]?
+    /// Yerel klasörde adı `‛` (U+201B) içeren öğeler (2026-11-07, `RcloneQuoteName`): rclone onları bulamaz, iki yönlü
+    /// taban çizgisi "Bisync critical error" ile durur. Her başlatmadan ve karşılaştırmadan önce yeniden bulunur ve köke
+    /// bağlı kurallarla dışlanır (yalnızca Mac'ten sunucuya ve iki yönlü çalışmalarda). Eski kayıtlarda nil.
+    public var quoteNames: [RcloneQuoteName.Found]?
 
     /// FAT ve exFAT disklerinde kullanılan pay (Copiator rsync'e `--modify-window=1` verir).
     public static let fatModifyWindow = "2s"
@@ -473,8 +477,10 @@ public struct SyncRun: Codable, Equatable, Sendable {
         let leftovers = (leftoverPartials ?? []).map { portableNames == true ? PortableEncoding.standardPath($0) : $0 }
         // Madde 410: öldürülen rclone'un sunucuda bıraktığı yarım dosyalar Mac'e gelmez (yalnızca rclone'un tam adı).
         let partialPattern = excludesServerPartials == true && mode != .upload ? [RclonePartials.patternRule] : []
+        // rclone'un tırnağını taşıyan yerel adlar rclone'un okuduğu adla (`‛‛`) dışlanır; öbür dosyalar eşitlenir.
+        let quoted = mode == .download ? [] : (quoteNames ?? []).map { RcloneQuoteName.excludeRule($0, standardNames: portableNames == true) }
         let extraRules = ["/" + FolderSync.backupFolderName + "/**"] + protectedRules + leftovers.map(RclonePartials.excludeRule)
-            + partialPattern
+            + partialPattern + quoted
         var filter: JSONValue = TransferExclusions.filter(exclusions, extraRules: extraRules) ?? [:]
         // Madde 113: dahil kuralı sıralı bir `FilterRule` listesiyle (rclone v1.75.2'de ölçüldü): önce dışlamalar, sonra
         // bisync'in denetim dosyası ve dahil desenleri, en sonda "- *". "- *" her derinlikteki dosyaları dışlar ama klasörleri

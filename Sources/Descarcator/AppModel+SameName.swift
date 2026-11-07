@@ -94,6 +94,12 @@ extension AppModel {
         (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
     }
 
+    /// Bağın gösterdiği klasör (bağ izlenir; bağ değilse ya da klasöre gitmiyorsa false).
+    static func isLinkedDirectory(_ url: URL) -> Bool {
+        var info = stat()
+        return stat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
+    }
+
     // MARK: İndirme
 
     /// Uzak öğeleri indirme klasörüne (ya da seçilen klasöre) indirir. Aynı adlı öğe varsa ne yapılacağı sorulur. Klasör
@@ -327,13 +333,15 @@ extension AppModel {
         guard !items.isEmpty else { return nil }
         // rclone `‛` (U+201B) içeren yerel adı bulamaz (2026-11-07, `RcloneQuoteName`): böyle bir öğe, ya da içinde böyle bir
         // öğe olan klasör, yüklemeye başlamadan reddedilir ve adı söylenir. Klasörler ana iş parçacığının dışında yürünür.
-        guard items.contains(where: Self.isLocalDirectory) else {
+        // "Bağları izle" ile bağlı klasörlerin içi de yürünür (rclone `copy_links` onları bağın yolunda gönderir).
+        let follow = symlinks == .follow
+        guard items.contains(where: { Self.isLocalDirectory($0) || (follow && Self.isLinkedDirectory($0)) }) else {
             return continueUploadNames(refusingQuoted(items, found: items.map { RcloneQuoteName.firstPath(in: $0) }, in: session),
                                        into: state, in: session, symlinks: symlinks)
         }
         let walked = items
         return Task {
-            let found = await Task.detached { walked.map { RcloneQuoteName.firstPath(in: $0) } }.value
+            let found = await Task.detached { walked.map { RcloneQuoteName.firstPath(in: $0, followLinks: follow) } }.value
             let session = session.isClosed ? mainBrowser : session
             await continueUploadNames(refusingQuoted(walked, found: found, in: session), into: state, in: session,
                                       symlinks: symlinks)?.value

@@ -1134,6 +1134,7 @@
 "syncTrashMessage" = "Copiile de rezervă de pe Mac ale sincronizării „%@” sunt mutate în Coș; pot fi recuperate până la golirea Coșului. Copiile de rezervă de pe server nu sunt atinse.";
 "syncTrashButton" = "Mută în Coș";
 "syncLeftoversNote" = "Copii rclone neterminate excluse din sincronizare: %ld. Rămân în urmă când un disc este deconectat în timpul unei copieri („nume.1a2b3c4d.partial”).";
+"syncQuoteNameNote" = "Elemente lăsate în afara sincronizării deoarece numele lor conține ‛: %2$ld. Primul este „%1$@”: rclone citește caracterul ‛ (U+201B) drept propriul caracter de evadare și nu găsește aceste elemente. Celelalte fișiere sunt sincronizate; pentru a sincroniza aceste elemente, redenumiți-le fără acest caracter.";
 "syncLeftoversTrash" = "Mută în Coș…";
 "syncLeftoversTrashTitle" = "Mutați copiile rclone neterminate în Coș?";
 "syncLeftoversTrashMessage" = "%ld copii neterminate sunt mutate din dosarul de pe acest Mac în Coș; pot fi recuperate până la golirea Coșului. Serverul și celelalte fișiere nu sunt atinse.";

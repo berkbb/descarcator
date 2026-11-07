@@ -342,7 +342,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case syncErrorNoConnection, syncErrorPathTooLong, syncErrorDiskMissing, syncErrorEngineBusy
     case syncErrorTooManyDeletes, syncErrorMarkerMissing, syncErrorNeedsBaseline, syncErrorLocked
     case syncErrorDiskInterrupted, syncErrorRunning, syncRemoveTitle, syncRemoveMessage, syncRemoveButton
-    case syncTrashTitle, syncTrashMessage, syncTrashButton, syncLeftoversNote, syncLeftoversTrash
+    case syncTrashTitle, syncTrashMessage, syncTrashButton, syncLeftoversNote, syncQuoteNameNote, syncLeftoversTrash
     case syncLeftoversTrashTitle, syncLeftoversTrashMessage, syncNoBackups, syncUndoTitle, syncUndoMessageDownload
     case syncUndoMessageTwoWay, syncUndoNothing, syncUndoDone, syncUndoPutBackTitle, syncUndoPutBackMessage
     case syncUndoPutBackButton, syncUndoPutBackDone, syncUndoPutBackFailed, syncUndoServerTitle

@@ -1134,6 +1134,7 @@
 "syncTrashMessage" = "“%@” eşitlemesinin Mac'teki yedekleri Çöp Sepeti'ne taşınır; Çöp Sepeti boşaltılana kadar geri alınabilirler. Sunucudaki yedeklere dokunulmaz.";
 "syncTrashButton" = "Çöp Sepeti'ne Taşı";
 "syncLeftoversNote" = "Eşitlemenin dışında tutulan yarım rclone kopyaları: %ld. Bir kopyalama sürerken disk çıkarılınca kalırlar (“ad.1a2b3c4d.partial”).";
+"syncQuoteNameNote" = "Adında ‛ olduğu için eşitlemenin dışında kalan öğeler: %2$ld. İlki “%1$@”: rclone ‛ (U+201B) karakterini kendi kaçış karakteri olarak okur ve bu öğeleri bulamaz. Öbür dosyalar eşitlenir; bu öğeleri eşitlemek için onları bu karakter olmadan yeniden adlandırın.";
 "syncLeftoversTrash" = "Çöp Sepeti'ne Taşı…";
 "syncLeftoversTrashTitle" = "Yarım rclone kopyaları Çöp Sepeti'ne taşınsın mı?";
 "syncLeftoversTrashMessage" = "Mac'teki klasörden %ld yarım kopya Çöp Sepeti'ne taşınır; Çöp Sepeti boşaltılana kadar geri alınabilirler. Sunucuya ve öbür dosyalara dokunulmaz.";

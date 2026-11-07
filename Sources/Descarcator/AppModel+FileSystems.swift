@@ -208,8 +208,10 @@ extension AppModel {
     /// yazmaz) ve kayıt burada yeni adla, yeni yoluyla biter (`complete`: karantina, geçmiş ve bildirim yeni adı görür);
     /// silinemezse dosya eski adına döner ve indirme olağan yoldan biter.
     /// - Returns: aria2'de bir şey değişti (durumlar yeniden okunmalı).
-    func renameFinishedUnportableAria2Names(_ statuses: [JSONValue], client: Aria2Client) async -> Bool {
-        guard !isTerminating else { return false }
+    /// - Parameter atQuit: Çıkışın son aria2 okuması (`finishBeforeQuit`): son yenilemeden sonra biten indirme de uygun
+    ///   adla biter (2026-11-07).
+    func renameFinishedUnportableAria2Names(_ statuses: [JSONValue], client: Aria2Client, atQuit: Bool = false) async -> Bool {
+        guard atQuit || !isTerminating else { return false }
         var renamed: [NameCheckOutcome.Renamed] = []
         for status in statuses {
             guard (status["following"]?.string ?? "").isEmpty, let transfer = Aria2Mapper.transfer(from: status) else { continue }
@@ -220,24 +222,12 @@ extension AppModel {
                   record.status != .stopped, !removedTransfers.contains(id),
                   let source = record.source ?? transfer.source, LinkClassifier.classify(source)?.kind == .web,
                   !RemoteMetalink.isMetalinkURL(source),
-                  let directory = transfer.directory ?? record.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) }),
-                  path.deletingLastPathComponent().standardizedFileURL.path == directory.standardizedFileURL.path,
-                  destinationFileSystem(of: directory).restrictsNames else { continue }
-            var info = stat()
-            var folderInfo = stat()
-            var control = stat()
-            guard lstat(path.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-                  lstat(directory.path, &folderInfo) == 0, folderInfo.st_mode & S_IFMT == S_IFDIR, info.st_dev == folderInfo.st_dev,
-                  transfer.totalBytes.map({ $0 == Int64(info.st_size) }) ?? true,
-                  lstat(path.path + ".aria2", &control) != 0 else { continue }
-            let rawName = path.lastPathComponent
-            guard let free = PortableName.freeName(for: rawName, in: directory, excluding: unfinishedAria2TopLevels(in: directory))
+                  let directory = transfer.directory ?? record.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) })
             else { continue }
-            let target = directory.appendingPathComponent(free)
-            guard PortableName.renameExclusively(path, to: target) else {
-                appLog.info(.engine, "aria2: a finished download in a FAT or exFAT folder could not be renamed to a portable name")
-                continue
-            }
+            let rawName = path.lastPathComponent
+            guard let moved = renameFinishedAria2File(path, in: directory, totalBytes: transfer.totalBytes) else { continue }
+            let free = moved.name
+            let target = moved.url
             // aria2 sonucu tutarsa her yenileme kayda eski yolu yazardı: önce sonuç silinir, silinemezse ad geri alınır.
             guard (try? await client.removeDownloadResult(id.native)) != nil else {
                 _ = PortableName.renameExclusively(target, to: path)
@@ -259,5 +249,31 @@ extension AppModel {
         announceDiskRenamed(renamed)
         saveRecords(force: true)
         return true
+    }
+
+    /// Bitmiş tek dosyalık bağlantı indirmesinin uygun olmayan adlı dosyası aynı klasörde uygun ada taşınır: yalnızca
+    /// klasörü FAT ya da exFAT olan, klasörün doğrudan içindeki, klasörüyle aynı birimdeki kendi düzenli dosyası (bilinen
+    /// boyutta), yanında `.aria2` dosyası yokken; ad `PortableName.freeName` (bitmemiş indirmelerin adları da dolu sayılır),
+    /// taşıma `PortableName.renameExclusively` (hiçbir öğenin yerine geçmez). Yenilemede, çıkışın son okumasında ve bir
+    /// sonraki açılışta (`Aria2Leftover`) aynı kurallar. - Returns: Yeni ad ve yol; taşınmadıysa nil.
+    func renameFinishedAria2File(_ path: URL, in directory: URL, totalBytes: Int64?) -> (name: String, url: URL)? {
+        guard !PortableName.isPortable(path.lastPathComponent),
+              path.deletingLastPathComponent().standardizedFileURL.path == directory.standardizedFileURL.path,
+              destinationFileSystem(of: directory).restrictsNames else { return nil }
+        var info = stat()
+        var folderInfo = stat()
+        var control = stat()
+        guard lstat(path.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              lstat(directory.path, &folderInfo) == 0, folderInfo.st_mode & S_IFMT == S_IFDIR, info.st_dev == folderInfo.st_dev,
+              totalBytes.map({ $0 == Int64(info.st_size) }) ?? true,
+              lstat(path.path + ".aria2", &control) != 0 else { return nil }
+        guard let free = PortableName.freeName(for: path.lastPathComponent, in: directory,
+                                               excluding: unfinishedAria2TopLevels(in: directory)) else { return nil }
+        let target = directory.appendingPathComponent(free)
+        guard PortableName.renameExclusively(path, to: target) else {
+            appLog.info(.engine, "aria2: a finished download in a FAT or exFAT folder could not be renamed to a portable name")
+            return nil
+        }
+        return (free, target)
     }
 }

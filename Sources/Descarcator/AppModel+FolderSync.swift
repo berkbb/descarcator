@@ -20,6 +20,8 @@ struct SyncPairRequest: Identifiable {
     var comparedDraft: SyncPair?
     /// Madde 370: karşılaştırmanın dışında tuttuğu rclone yarım dosyaları (yerel klasöre göre yollar).
     var leftoverPartials: [String] = []
+    /// Karşılaştırmanın dışında tuttuğu, adı `‛` içeren yerel öğeler (2026-11-07, `RcloneQuoteName`).
+    var quoteNames: [RcloneQuoteName.Found] = []
 
     /// Taslak karşılaştırıldığı gibi mi (eşitlemeyi değiştiren alanlar aynı).
     var isCompared: Bool {
@@ -133,6 +135,7 @@ extension AppModel {
             guard let self else { return }
             let result: SyncPairRequest.PlanState
             var leftovers: [String] = []
+            var quoted: [RcloneQuoteName.Found] = []
             do {
                 // Klasör izni rclone'u yeniden başlatabilir: istemci hazırlıktan sonra alınır.
                 try await self.prepareSyncFolders(draft)
@@ -148,6 +151,9 @@ extension AppModel {
                 // Madde 370: rclone'un yerelde kalmış yarım dosyaları plana girmez.
                 leftovers = await self.syncLeftoverPartials(draft)
                 run.leftoverPartials = leftovers.isEmpty ? nil : leftovers
+                // rclone'un tırnağını (U+201B) taşıyan adlar planın dışında kalır ve sayfada adıyla söylenir.
+                quoted = await self.syncQuoteNames(draft, symlinks: run.symlinks)
+                run.quoteNames = quoted.isEmpty ? nil : quoted
                 // Korunan yerler (madde 90–91) karşılaştırmada da dışarıda kalır (okuma hatası yerine).
                 let check = await self.protectedContents(of: RcloneSpec(srcFs: draft.localPath, srcRemote: nil, dstFs: run.remoteFs,
                                                                          dstRemote: nil, isDirectory: true, sync: run), direction: .upload)
@@ -164,6 +170,7 @@ extension AppModel {
             guard !Task.isCancelled, self.syncPairRequest?.draft.id == draft.id else { return }
             self.syncPairRequest?.plan = result
             self.syncPairRequest?.leftoverPartials = leftovers
+            self.syncPairRequest?.quoteNames = quoted
             if case .done = result { self.syncPairRequest?.comparedDraft = draft }
         }
     }
@@ -702,6 +709,23 @@ extension AppModel {
             updatePair(pair.id) { stored in stored.interruptedRuns.removeAll { runs.contains($0) && !scan.matchedRuns.contains($0) } }
         }
         return scan.paths
+    }
+
+    /// Mac'ten sunucuya ve iki yönlü çiftin yerel klasöründe adı `‛` içeren öğeler (arka planda, `readdir`; bağlar yalnızca
+    /// yüklemenin "Bağları izle" seçimiyle izlenir). İndirme çiftlerinde boş: yerel klasör okunmaz, yazılır.
+    func syncQuoteNames(_ pair: SyncPair, symlinks: SymlinkMode?) async -> [RcloneQuoteName.Found] {
+        guard pair.mode != .download else { return [] }
+        let root = pair.localURL
+        let follow = pair.mode == .upload && symlinks == .follow
+        return await Task.detached(priority: .utility) { RcloneQuoteName.paths(in: root, followLinks: follow) }.value
+    }
+
+    /// Çalışma başlarken dışarıda kalan `‛` adları adıyla söylenir; aynı çiftin aynı adları bu oturumda bir kez.
+    func announceSyncQuoteNames(_ pairID: UUID, _ quoted: [RcloneQuoteName.Found]) {
+        guard let first = quoted.first, announcedSyncQuoteNames[pairID] != quoted else { return }
+        announcedSyncQuoteNames[pairID] = quoted
+        showToast(settings.t(.syncQuoteNameNote, OpenSafety.visibleName(first.path), quoted.count), systemImage: "exclamationmark.triangle")
+        appLog.info(.engine, "rclone: \(quoted.count) local item(s) with rclone's quote character left out of a sync run")
     }
 
     /// Karşılaştırmanın dışında tuttuğu yarım dosyalar, onaylanınca Çöp Sepeti'ne taşınır (kalıcı silme yok).

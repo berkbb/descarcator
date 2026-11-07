@@ -97,15 +97,49 @@ extension PortableName {
     /// (dolu hedefte `EEXIST`). O zaman ad önce `O_CREAT | O_EXCL` ile boş bir dosya olarak ayrılır ve `rename` yalnızca bu
     /// kendi boş dosyasının yerine geçer; taşıma olmazsa o boş dosya silinir. - Returns: Taşındı.
     public static func renameExclusively(_ source: URL, to target: URL) -> Bool {
-        if renamex_np(source.path, target.path, UInt32(RENAME_EXCL)) == 0 { return true }
-        guard errno == ENOTSUP else { return false }
-        let placeholder = open(target.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
-        guard placeholder >= 0 else { return false }
-        close(placeholder)
-        if rename(source.path, target.path) == 0 { return true }
-        unlink(target.path)
-        return false
+        (try? ExclusiveRename.move(source, to: target)) != nil
     }
+}
+
+/// Var olan hiçbir öğenin yerine geçmeyen taşıma (aynı birimde). Önce `renamex_np(RENAME_EXCL)`; sürücü bayrağı
+/// desteklemezse (`ENOTSUP`) ad önce ayrılır, sonra `rename` yalnızca bu ayrılmış boş öğenin yerine geçer. Ölçüldü (macOS
+/// 27.0.1, FSKit exFAT, 40 MB görüntü, 2026-11-07): `RENAME_EXCL` dosyada da klasörde de boş hedefte `ENOTSUP`, dolu
+/// hedefte `EEXIST` verir; `O_CREAT | O_EXCL` ve `mkdir` dolu adda `EEXIST` verir; `rename` dosyayı boş dosyanın, klasörü
+/// boş klasörün yerine koyar, dolu klasöre `ENOTEMPTY`, dosyaya klasör `ENOTDIR`, klasöre dosya `EISDIR` ile reddedilir.
+/// Dosya için ayrılan ad boş bir dosya, klasör için boş bir klasördür; taşıma olmazsa yalnızca hâlâ o boş öğeyse kaldırılır.
+public enum ExclusiveRename {
+    /// - Throws: `POSIXError` (`EEXIST`: ad dolu; `EXDEV`: başka birim).
+    public static func move(_ source: URL, to target: URL) throws {
+        if renamex_np(source.path, target.path, UInt32(RENAME_EXCL)) == 0 { return }
+        let code = errno
+        guard code == ENOTSUP else { throw failure(code) }
+        var info = stat()
+        guard lstat(source.path, &info) == 0 else { throw failure(errno) }
+        let isFolder = info.st_mode & S_IFMT == S_IFDIR
+        var reserved = stat()
+        if isFolder {
+            guard mkdir(target.path, 0o700) == 0 else { throw failure(errno) }
+        } else {
+            let placeholder = open(target.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+            guard placeholder >= 0 else { throw failure(errno) }
+            fstat(placeholder, &reserved)
+            close(placeholder)
+        }
+        if rename(source.path, target.path) == 0 { return }
+        let renameError = errno
+        if isFolder {
+            rmdir(target.path)
+        } else {
+            // Ayrılan ad bu arada başka bir öğe olduysa ona dokunulmaz.
+            var now = stat()
+            if lstat(target.path, &now) == 0, now.st_mode & S_IFMT == S_IFREG, now.st_size == 0, now.st_ino == reserved.st_ino {
+                unlink(target.path)
+            }
+        }
+        throw failure(renameError)
+    }
+
+    static func failure(_ code: Int32) -> POSIXError { POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO) }
 }
 
 // MARK: - Torrent klasörünün içindeki adlar (madde 200)

@@ -154,15 +154,14 @@ public enum TrashPutBack {
         return lstat(url.path, &info) == 0
     }
 
-    /// Üzerine yazmayan taşıma: `renamex_np(RENAME_EXCL)`; hedef varsa `EEXIST`. Başka birime (olmaması gerekir: her
+    /// Üzerine yazmayan taşıma: `ExclusiveRename.move` (`renamex_np(RENAME_EXCL)`; exFAT bayrağı desteklemez, orada ad
+    /// önce boş bir dosya ya da klasörle ayrılır, 2026-11-07); hedef varsa `EEXIST`. Başka birime (olmaması gerekir: her
     /// birimin kendi Çöp Sepeti vardır) FileManager taşır, o da var olan hedefi reddeder.
     public static func moveExclusively(_ source: URL, _ target: URL) throws {
-        if renamex_np(source.path, target.path, UInt32(RENAME_EXCL)) == 0 { return }
-        let code = errno
-        if code == EXDEV {
+        do {
+            try ExclusiveRename.move(source, to: target)
+        } catch let error as POSIXError where error.code == .EXDEV {
             try FileManager.default.moveItem(at: source, to: target)
-            return
         }
-        throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
     }
 }

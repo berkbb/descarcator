@@ -445,6 +445,8 @@ final class AppModel {
     /// Madde 501: çiftin eşitlenen klasörüne geri yüklenen sunucu yedeği indirmeleri; bitince dosya geri yükleme anının
     /// tarihini alır (madde 494). Yalnızca bellekte: uygulama arada kapanırsa dosya yedeğin tarihini korur.
     @ObservationIgnored var restoredIntoSyncFolder: Set<TransferID> = []
+    /// Çiftlerin bu oturumda söylenen, adı `‛` içeren ve eşitlemenin dışında kalan yerel öğeleri (2026-11-07).
+    @ObservationIgnored var announcedSyncQuoteNames: [UUID: [RcloneQuoteName.Found]] = [:]
     /// Süren karşılaştırma (sayfa kapanınca durdurulur).
     @ObservationIgnored var syncCompareTask: Task<Void, Never>?
     /// Çalışma başlamadan önce yerel klasörün dosyaları: bitince yeni ya da değişen dosyalar (sunucudan gelenler)
@@ -2000,6 +2002,11 @@ final class AppModel {
                 let leftovers = await syncLeftoverPartials(pair)
                 spec.sync?.leftoverPartials = leftovers.isEmpty ? nil : leftovers
                 records[record.id]?.rclone?.sync?.leftoverPartials = spec.sync?.leftoverPartials
+                // rclone'un tırnağını (U+201B) taşıyan yerel adlar her başlatmada yeniden bulunur, dışlanır ve söylenir.
+                let quoted = await syncQuoteNames(pair, symlinks: run.symlinks)
+                spec.sync?.quoteNames = quoted.isEmpty ? nil : quoted
+                records[record.id]?.rclone?.sync?.quoteNames = spec.sync?.quoteNames
+                announceSyncQuoteNames(run.pairID, quoted)
                 // Madde 410: çift sıraya girdikten sonra öldürülmüş bir çalışma gördüyse bu çalışma da yarım dosyaları dışlar.
                 if pair.excludesServerPartials, run.mode != .upload {
                     spec.sync?.excludesServerPartials = true

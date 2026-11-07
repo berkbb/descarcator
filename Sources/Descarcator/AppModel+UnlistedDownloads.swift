@@ -78,7 +78,18 @@ extension AppModel {
         // Bu arada durduruldu, kaldırıldı ya da yeniden denendi: karar artık bu kaydın değildir.
         guard var record = records[id], record.status == .checking, !removedTransfers.contains(id) else { return }
         switch decision {
-        case .finished(let file, let changedAt):
+        case .finished(var file, let changedAt):
+            // Madde 82: FAT ya da exFAT klasörüne uygun olmayan adıyla biten bağlantı indirmesi burada da uygun ada taşınır
+            // (yenilemedeki `renameFinishedUnportableAria2Names` kurallarıyla; 2026-11-07).
+            if record.fromMetalink != true, let source = record.source, LinkClassifier.classify(source)?.kind == .web,
+               !RemoteMetalink.isMetalinkURL(source), let directory = record.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) }),
+               let moved = renameFinishedAria2File(file, in: directory, totalBytes: record.totalBytes) {
+                announceDiskRenamed([.init(old: file.lastPathComponent, new: moved.name)])
+                appLog.info(.engine, "aria2: a download that finished after the last refresh was renamed to a portable name at launch")
+                file = moved.url
+                record.name = moved.name
+                record.topItemInode = nil
+            }
             record.status = .completed
             record.note = nil
             record.errorMessage = nil
@@ -129,7 +140,18 @@ extension AppModel {
         var live: [TransferID: Transfer] = [:]
         var read = Set<EngineKind>()
         if engineStates[.aria2]?.isRunning == true, let client = await aria2.client {
-            if let statuses = try? await client.statuses(timeout: 3) {
+            if var statuses = try? await client.statuses(timeout: 3) {
+                // Madde 82: son yenilemeden sonra FAT ya da exFAT klasörüne uygun olmayan adıyla biten indirme burada da uygun
+                // ada taşınır ve biter (2026-11-07); yeniden okunamazsa taşınanlar birleştirmeye eski yollarıyla girmez.
+                let doneBeforeRename = Set(records.filter { $0.value.status.isDone }.keys)
+                if await renameFinishedUnportableAria2Names(statuses, client: client, atQuit: true) {
+                    if let again = try? await client.statuses(timeout: 3) {
+                        statuses = again
+                    } else {
+                        let renamed = Set(records.filter { $0.value.status.isDone && !doneBeforeRename.contains($0.key) }.keys)
+                        statuses.removeAll { Aria2Mapper.transfer(from: $0).map { renamed.contains($0.id) } == true }
+                    }
+                }
                 read.insert(.aria2)
                 for transfer in statuses.compactMap(Aria2Mapper.transfer) { live[transfer.id] = transfer }
             } else {
