@@ -242,6 +242,8 @@
 "toastTorrentKeptBothMany" = "Adı kullanıldığı için yeni adla kaydedilen torrent: %ld";
 "toastMetalinkKeptBoth" = "“%1$@” klasörde zaten vardı; Metalink indirmesi “%2$@” adıyla kaydediliyor";
 "toastServerPartialsExcluded" = "rclone, “%@” sürerken durdu. Sunucuya yazdığı yarım “.partial” dosyaları orada kalmış olabilir; bu eşitlemenin indirmeleri ve iki yönlü çalışmaları onları dışarıda bırakır.";
+"toastServerPartialsLeft" = "Öldürülen rclone çalışmasının sunucuda “%1$@” yanında bıraktığı yarım “.partial” dosyaları: %2$ld. Hiçbir şey silinmedi.";
+"noteServerPartialsLeft" = "Öldürülen bir rclone çalışmasının sunucuda yanında bıraktığı yarım “.partial” dosyaları: %ld. Hiçbir şey silinmedi.";
 "toastMetalinkKeptBothMany" = "Adı kullanıldığı için yeni adla kaydedilen Metalink öğesi: %ld";
 "errorMetalinkRefused" = "“%1$@” eklenmedi: Descarcator klasör adlarını denetlemek için Metalink belgesini eklemeden önce okur ve yalnızca DTD içermeyen, UTF-8 ve en çok %2$ld dosya listeleyen belgeleri okuyabilir.";
 "errorMetalinkDownload" = "“%1$@” Metalink belgesi eklenmeden önce indirilemedi: %2$@";
@@ -1785,6 +1787,7 @@
 "settingsResumeInterruptedNote" = "Uygulama kapanırken süren yüklemeler ve sunucu indirmeleri açılışta sıraya geri girer; yarım kalan dosya baştan aktarılır. Kapalıyken duraklatılmış kalırlar ve Sürdür'ü beklerler. Tek yönlü klasör eşitlemeleri de sıraya girer; iki yönlü eşitleme duraklatılmış kalır.";
 "toastResumedAtLaunch" = "Yarıda kalan sunucu aktarımları sürdürüldü: %ld";
 "menuVerifyAgain" = "Sunucuyla Yeniden Doğrula";
+"menuRemoveServerPartials" = "Kalan Yarım Dosyaları Kaldır…";
 "toastVerifyAgainWaits" = "rclone şu anda aktarım yapıyor; aktarımlar bitince yeniden doğrulayın.";
 "settingsRevealAfterDownload" = "Bitince Finder'da göster";
 "settingsRevealAfterDownloadNote" = "Biten bağlantı ve torrent indirmeleri karantinaya alındıktan sonra Finder'da seçilir. İndirince açılacak öğeler açılır, ayrıca gösterilmez.";

@@ -627,6 +627,12 @@ public struct RcloneSpec: Codable, Equatable, Sendable {
     /// Madde 390: FAT ya da exFAT'e inen sunucu klasörünün içindeki adlar Windows'a uygun benzerleriyle yazılır
     /// (`PortableEncoding`). İlk başlatmada karar verilir; sürdürmede aynı kalır (yoksa yarım klasörde iki ad yan yana olurdu).
     public var portableNames: Bool?
+    /// Madde 410: düz tek dosya yüklemesi sürerken rclone öldü (yarım dosyası sunucuda kalır). Yükleme sonra bitince hedef
+    /// klasör bir kez listelenir ve bayrak kalkar.
+    public var killed: Bool?
+    /// Madde 410: o listede bulunan, yüklemenin kendi yarım dosyaları (hedef klasördeki adlar). Silinmez; yalnızca
+    /// kullanıcı onaylarsa kaldırılır.
+    public var serverPartials: [String]?
 
     public init(srcFs: String, srcRemote: String?, dstFs: String, dstRemote: String?, isDirectory: Bool, jobID: Int? = nil,
                 backup: RemoteBackup? = nil, replaces: Bool? = nil, onlyMissing: Bool? = nil, sync: SyncRun? = nil) {

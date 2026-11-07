@@ -193,6 +193,8 @@ public struct Transfer: Identifiable, Equatable, Sendable {
     public var leftOutICloud: [String] = []
     /// Klasör yüklemesinde atlanan sembolik bağlar (madde 103; kayıttan, eşitlemelerde özettedir).
     public var skippedLinks = 0
+    /// Madde 410: öldürülen yüklemenin sunucuda kalan yarım dosyaları (`RcloneSpec.serverPartials`).
+    public var serverPartials = 0
 
     public init(
         id: TransferID, name: String, status: TransferStatus, direction: TransferDirection = .download,

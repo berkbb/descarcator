@@ -232,6 +232,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         transfer.leftOut = leftOut ?? []
         transfer.leftOutICloud = rclone?.leftOutDataless ?? []
         transfer.skippedLinks = rclone?.skippedLinks ?? 0
+        transfer.serverPartials = rclone?.serverPartials?.count ?? 0
         return transfer
     }
 

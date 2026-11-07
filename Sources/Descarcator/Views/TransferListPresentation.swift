@@ -135,6 +135,10 @@ struct TransferCompactRow: View {
         if transfer.status == .waitingForDisk, let wait = transfer.diskWait {
             return [OpenSafety.visibleName(transfer.name), settings.diskWait(wait), settings.diskWaitHelp(wait)].joined(separator: "\n")
         }
+        // Madde 410: öldürülen yüklemenin sunucuda kalan yarım dosyaları (sayısıyla).
+        if transfer.serverPartials > 0 {
+            return [OpenSafety.visibleName(transfer.name), settings.t(.noteServerPartialsLeft, transfer.serverPartials)].joined(separator: "\n")
+        }
         return OpenSafety.visibleName(transfer.name)
     }
 

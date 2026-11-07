@@ -943,6 +943,16 @@ public enum RclonePartials {
     /// `big.bin.57ef4182.partial`'ını bununla planlamaz, öbür dosyalar eskisi gibi gelir.
     public static let patternRule = "*." + String(repeating: "[0-9a-f]", count: 8) + suffix
 
+    /// Madde 410: öldürülen düz (eşitleme dışı) tek dosya yüklemesinin hedef klasörünün tek bir listesinden, yalnızca
+    /// yüklemenin kendisinin yazabileceği yarım dosyalar: tam `<yüklenen ad>.<8 küçük onaltılık>.partial` adlı dosyalar
+    /// (klasörler, büyük harfli ya da kısa ekler, başka adların yarım dosyaları sayılmaz). rclone v1.75.2 eki kaynağın
+    /// parmak izinden türetir (yerel `rclone serve sftp` ile ölçüldü): aynı dosyanın sürdürülen yüklemesi aynı yarım
+    /// dosyaya yazıp adını değiştirir, kaynak arada değiştiyse öldürülen çalışmanınki sunucuda kalır. Sıralı adlar.
+    public static func uploadLeftovers(of name: String, in entries: [RemoteEntry]) -> [String] {
+        guard !name.isEmpty else { return [] }
+        return entries.filter { !$0.isDirectory && !$0.name.contains("/") && baseName(of: $0.name) == name }.map(\.name).sorted()
+    }
+
     /// rclone dışlama kuralı: eşitlenen klasörün köküne bağlı ("/alt/a.txt.1a2b3c4d.partial"), glob karakterleri kaçışlı
     /// (rclone v1.75.2 ile denendi: yalnızca o dosya dışlanır).
     public static func excludeRule(_ path: String) -> String {

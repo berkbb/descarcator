@@ -242,6 +242,8 @@
 "toastTorrentKeptBothMany" = "Torrente salvate cu un nume nou, deoarece numele era folosit: %ld";
 "toastMetalinkKeptBoth" = "„%1$@” exista deja în dosar; descărcarea Metalink se salvează ca „%2$@”";
 "toastServerPartialsExcluded" = "rclone s-a oprit în timp ce „%@” rula. Fișierele „.partial” neterminate pe care le scria pot rămâne pe server; descărcările și rulările în ambele sensuri ale acestei sincronizări le lasă deoparte.";
+"toastServerPartialsLeft" = "Fișiere „.partial” neterminate lăsate pe server lângă „%1$@” de rularea rclone oprită forțat: %2$ld. Nimic nu a fost șters.";
+"noteServerPartialsLeft" = "Fișiere „.partial” neterminate lăsate lângă el pe server de o rulare rclone oprită forțat: %ld. Nimic nu a fost șters.";
 "toastMetalinkKeptBothMany" = "Elemente Metalink salvate cu un nume nou, deoarece numele era folosit: %ld";
 "errorMetalinkRefused" = "„%1$@” nu a fost adăugat: Descarcator citește un document Metalink înainte de a-l adăuga pentru a-i verifica numele dosarelor și poate citi doar documente UTF-8 fără DTD care listează cel mult %2$ld fișiere.";
 "errorMetalinkDownload" = "Documentul Metalink „%1$@” nu a putut fi descărcat înainte de adăugare: %2$@";
@@ -1785,6 +1787,7 @@
 "settingsResumeInterruptedNote" = "Încărcările și descărcările de pe servere care rulau la închiderea aplicației revin în coadă la pornire; un fișier neterminat începe de la capăt. Când opțiunea este dezactivată, rămân puse pe pauză până le reluați. Sincronizările de dosare într-un singur sens revin și ele în coadă; o sincronizare în ambele sensuri rămâne pusă pe pauză.";
 "toastResumedAtLaunch" = "Transferuri cu serverele întrerupte reluate: %ld";
 "menuVerifyAgain" = "Verifică din nou cu serverul";
+"menuRemoveServerPartials" = "Elimină fișierele parțiale rămase…";
 "toastVerifyAgainWaits" = "rclone transferă chiar acum; verificați din nou când se termină transferurile.";
 "settingsRevealAfterDownload" = "Afișează în Finder la final";
 "settingsRevealAfterDownloadNote" = "Descărcările finalizate de linkuri și torente sunt selectate în Finder după ce sunt puse în carantină. Elementele setate să se deschidă după descărcare sunt deschise în schimb.";

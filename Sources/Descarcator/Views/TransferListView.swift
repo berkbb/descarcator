@@ -389,6 +389,13 @@ struct TransferListView: View {
             Button(settings.t(.menuVerify), systemImage: "checkmark.shield") { model.verify(transfer.id) }
             Button(settings.t(.menuReannounce), systemImage: "antenna.radiowaves.left.and.right") { model.reannounce(transfer.id) }
         }
+        // Madde 410: öldürülen yüklemenin sunucuda kalan yarım dosyaları, tarayıcının Sil'indeki onayla.
+        if model.canRemoveServerPartials(transfer) {
+            Button(settings.t(.menuRemoveServerPartials), systemImage: "trash", role: .destructive) {
+                model.requestRemoveServerPartials(transfer.id)
+            }
+            .accessibilityIdentifier("descarcator.transfer.removeServerPartials")
+        }
         Divider()
         Button(settings.t(.menuRemove), systemImage: "minus.circle") { model.requestRemove(ids, trashData: false) }
         // Verisi zaten Çöp Sepeti'nde olan torrentte (madde 448) taşınacak bir şey yoktur.

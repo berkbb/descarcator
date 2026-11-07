@@ -1872,6 +1872,10 @@ final class AppModel {
                     // Çıkarken tarayıcı yeniden okunmaz (sunucunun listesi çıkışı bekletmesin).
                     // Saklama kuralı (madde 100): önceki sürümü saklanan dosya yüklemesinden sonra (onay verilen sunucuda).
                     if record.direction == .upload, !isTerminating, let spec = record.rclone { pruneVersionsAfterUpload(spec) }
+                    // Madde 410: rclone bu yüklemenin önceki bir çalışması sürerken öldü; hedef klasöre bir kez bakılır.
+                    if record.direction == .upload, !isTerminating, records[id]?.rclone?.killed == true {
+                        Task { await checkKilledUploadPartials(id) }
+                    }
                     if record.direction == .upload, !isTerminating, let fs = record.rclone?.dstFs.prefix(while: { $0 != ":" }).appending(":") {
                         for session in browserSessions where session.browser?.remote.fs == fs { await reloadBrowser(in: session) }
                     }

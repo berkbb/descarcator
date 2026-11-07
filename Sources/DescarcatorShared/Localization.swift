@@ -129,12 +129,13 @@ public enum LKey: String, CaseIterable, Sendable {
     case addTorrentNameInUse, addTorrentNameInUseFiles, addTorrentKeepBoth, addTorrentNameSkip, addTorrentUseExisting
     case addTorrentMagnetNameLabel, torrentNameKeepBothShort, torrentNameSkipShort, torrentNameUseExistingShort
     case toastTorrentKeptBoth, toastTorrentKeptBothMany, toastMetalinkKeptBoth, toastServerPartialsExcluded
-    case toastMetalinkKeptBothMany, errorMetalinkRefused, errorMetalinkDownload, errorMetalinkTooLarge
-    case errorMetalinkRetry, toastTorrentNameSkipped, torrentReplaceTrashFailed, moveDataTitle, moveDataConflictTitle
-    case moveDataConflictMessage, moveDataReplaceTitle, moveDataReplaceMessage, moveDataTrashFailed
-    case moveDataWaitingForAccess, moveDataNotOwned, moveDataTimedOut, moveDataIncompleteFailed, moveLinkDataFailed
-    case moveLinkDataConflictMessage, moveLinkDataWaitingForAccess, settingsAddingTorrents, settingsStartAdded
-    case settingsShowAddWindow, settingsShowAddWindowNote, settingsIncompleteFolder, settingsIncompleteFolderNote
+    case toastServerPartialsLeft, noteServerPartialsLeft, toastMetalinkKeptBothMany, errorMetalinkRefused
+    case errorMetalinkDownload, errorMetalinkTooLarge, errorMetalinkRetry, toastTorrentNameSkipped
+    case torrentReplaceTrashFailed, moveDataTitle, moveDataConflictTitle, moveDataConflictMessage
+    case moveDataReplaceTitle, moveDataReplaceMessage, moveDataTrashFailed, moveDataWaitingForAccess, moveDataNotOwned
+    case moveDataTimedOut, moveDataIncompleteFailed, moveLinkDataFailed, moveLinkDataConflictMessage
+    case moveLinkDataWaitingForAccess, settingsAddingTorrents, settingsStartAdded, settingsShowAddWindow
+    case settingsShowAddWindowNote, settingsIncompleteFolder, settingsIncompleteFolderNote
     case settingsIncompleteFolderPath
     // Torrent oluşturma
     case menuCreateTorrent, createTorrentTitle, createTorrentSubtitle, createTorrentSource, createTorrentNoSource
@@ -511,7 +512,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case detailTimeline, timelineAdded, timelineStarted, timelinePaused, timelineInterrupted, timelineWaitingForDisk
     case timelineCompleted, timelineFailed, timelineStopped, timelineVerified, timelineVerificationDamaged
     case timelineVerificationFailed, timelineRestarted, timelineResumedAtLaunch, settingsResumeInterrupted
-    case settingsResumeInterruptedNote, toastResumedAtLaunch, menuVerifyAgain, toastVerifyAgainWaits
+    case settingsResumeInterruptedNote, toastResumedAtLaunch, menuVerifyAgain, menuRemoveServerPartials
+    case toastVerifyAgainWaits
     // Finder tarzı tuşlar ve bırakmalar (madde 122, 126, 127, 128, 131, 134)
     case settingsRevealAfterDownload, settingsRevealAfterDownloadNote, settingsConfirmDropUploads
     case settingsSameNameDefault, settingsSameNameDefaultNote, settingsTrashUploaded, settingsTrashUploadedNote

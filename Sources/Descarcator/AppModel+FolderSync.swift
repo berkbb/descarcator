@@ -621,6 +621,8 @@ extension AppModel {
     /// kayıtlar): eşitleme çalışması `killed` olur, çifti rclone'un yarım dosya desenini bundan sonra dışarıda bırakır ve
     /// kullanıcıya söylenir. Sunucudaki yarım dosyalar silinmez (kalıcı olurdu): bildirilir ve Mac'e gelmez.
     func noteKilledRcloneRuns(_ ids: [TransferID]) {
+        // Düz tek dosya yüklemeleri de işaretlenir: bitince hedef klasörlerine bir kez bakılır.
+        noteKilledUploads(ids)
         var names: [String] = []
         for id in ids {
             guard let run = records[id]?.rclone?.sync, syncPair(run.pairID) != nil else { continue }

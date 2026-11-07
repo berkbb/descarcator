@@ -349,6 +349,25 @@ import Testing
         #expect(changed == ["alt/eski.txt", "gelen.txt"].map { URL(fileURLWithPath: $0).lastPathComponent })
     }
 
+    /// Madde 410: öldürülen düz yüklemenin hedef klasöründe yalnızca kendi adının tam yarım dosyaları sayılır; işaret ve
+    /// bulunan adlar kayıtta saklanır, eski kayıtlar (alanlar yok) okunur.
+    @Test func z410uOnlyTheUploadsOwnPartialNamesAreReported() throws {
+        func entry(_ name: String, directory: Bool = false) -> RemoteEntry {
+            RemoteEntry(path: "up/" + name, name: name, size: directory ? nil : 1, modified: nil, isDirectory: directory)
+        }
+        let entries = ["big.bin", "big.bin.0badf00d.partial", "big.bin.deadbeef.partial", "big.bin.0BADF00D.partial", "big.bin.0badf00.partial",
+                       "other.bin.0badf00d.partial", "big.bin.0badf00d.partial.txt", "big.bin.partial", "xbig.bin.0badf00d.partial"].map { entry($0) }
+            + [entry("big.bin.1a2b3c4d.partial", directory: true)]
+        #expect(RclonePartials.uploadLeftovers(of: "big.bin", in: entries) == ["big.bin.0badf00d.partial", "big.bin.deadbeef.partial"])
+        #expect(RclonePartials.uploadLeftovers(of: "", in: entries).isEmpty)
+        var spec = RcloneSpec(srcFs: "/tmp", srcRemote: "big.bin", dstFs: "sunucu:up", dstRemote: "big.bin", isDirectory: false)
+        let old = try JSONDecoder().decode(RcloneSpec.self, from: JSONEncoder().encode(spec))
+        #expect(old.killed == nil && old.serverPartials == nil)
+        spec.killed = true
+        spec.serverPartials = ["big.bin.0badf00d.partial"]
+        #expect(try JSONDecoder().decode(RcloneSpec.self, from: JSONEncoder().encode(spec)) == spec)
+    }
+
     /// Madde 370: yalnızca rclone'un tam yarım dosya biçimi (`<ad>.<8 küçük onaltılık>.partial`) ve yalnızca `<ad>` yanında
     /// duruyorsa ya da kesilmiş bir çalışma sırasında oluştuysa artıktır; köke bağlı, kaçışlı bir kuralla dışlanır.
     @Test func onlyRclonesExactPartialNamesFromAnInterruptedRunOrBesideTheirFileAreLeftovers() throws {
