@@ -110,4 +110,92 @@ extension AppModel {
         }
         if stopped { saveRecords(force: true) }
     }
+
+    /// Uygun olmayan adla başlayan indirmenin yeniden eklenebileceği en çok veri (32 MiB): yeniden başlatma yalnızca bunu
+    /// yeniden indirir. Ad ilk yanıtla gelir ve sonraki yenileme (en geç 1 s) çoğunlukla çok daha azını görür; aria2'nin
+    /// oturumundan süren daha dolu bir indirme eski adıyla kalır.
+    nonisolated static let portableRestartLimit: Int64 = 32 << 20
+    /// Diskin adı reddettiği aria2 hataları: "could not create new file" (16) ve "file I/O error" (17).
+    nonisolated static let portableRestartErrorCodes: Set<String> = ["16", "17"]
+
+    /// Madde 82, adı ancak eklendikten sonra bilinen indirme: aria2 `Content-Disposition` adını yanıt gelince kullanır. Adı
+    /// yalnızca aralıksız GET'te veren sunucu, yanıt vermeyen ya da zaman aşımına uğrayan ad sorusu (`ServerFileName`)
+    /// `out`'suz eklenir ve aria2 FAT ya da exFAT klasörüne `a:b?.txt` gibi uygun olmayan bir ad yazar (ya da disk adı
+    /// reddedince yazamayıp 16 ya da 17 ile hata verir). Böyle bir indirme anlamlı veri yazmadan görülünce aria2'den
+    /// kaldırılır (`remove`: durdurur, sonucunu siler), yalnızca kendi boş ya da yarım dosyası ve `.aria2` dosyası Çöp
+    /// Sepeti'ne taşınır (`DownloadTrash`: klasörün içinde, kalıcı silme yok) ve aynı bağlantı aynı klasöre, aynı özetle,
+    /// ad sorusunun kuralıyla (`portableAria2Output`) bulunan uygun bir `out` adıyla yeniden eklenir. Kayıt başına bir kez
+    /// (`portableRestart`): yeni kayıt bir daha yeniden başlatılmaz, eklenemeyen kayıt hatalı kalır.
+    /// - Returns: aria2'de bir şey değişti (durumlar yeniden okunmalı).
+    func restartUnportableAria2Names(_ statuses: [JSONValue], client: Aria2Client) async -> Bool {
+        guard !isTerminating else { return false }
+        var changed = false
+        var given: [String: Set<String>] = [:]
+        for status in statuses {
+            guard (status["following"]?.string ?? "").isEmpty, let transfer = Aria2Mapper.transfer(from: status) else { continue }
+            let id = transfer.id
+            let failedOnName = transfer.status == .failed && Self.portableRestartErrorCodes.contains(status["errorCode"]?.string ?? "")
+            guard transfer.direction == .download, transfer.files.count <= 1, transfer.status == .downloading || failedOnName,
+                  let path = transfer.localPath, !PortableName.isPortable(path.lastPathComponent),
+                  let record = records[id], record.portableRestart != true, record.fromMetalink != true,
+                  record.status != .stopped, record.status != .failed, record.diskWait == nil,
+                  record.note != .waitingForFolderAccess, !removedTransfers.contains(id),
+                  let source = record.source ?? transfer.source, LinkClassifier.classify(source)?.kind == .web,
+                  !RemoteMetalink.isMetalinkURL(source),
+                  let directory = transfer.directory ?? record.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) }),
+                  path.deletingLastPathComponent().standardizedFileURL.path == directory.standardizedFileURL.path,
+                  max(transfer.completedBytes, record.completedBytes) <= Self.portableRestartLimit else { continue }
+            let fileSystem = destinationFileSystem(of: directory)
+            guard fileSystem.restrictsNames, !fileSystem.exceedsFileSize(transfer.totalBytes) else { continue }
+            // Yalnızca indirmenin kendi boş ya da yarım dosyası: düzenli bir dosya (bağlantı ya da klasör değil), sınırdan küçük.
+            var info = stat()
+            if lstat(path.path, &info) == 0, info.st_mode & S_IFMT != S_IFREG || Int64(info.st_size) > Self.portableRestartLimit {
+                continue
+            }
+            let rawName = path.lastPathComponent
+            let excluded = (given[directory.path] ?? []).union(unfinishedAria2TopLevels(in: directory))
+            guard let output = portableAria2Output(for: source, in: directory, excluding: excluded, serverName: rawName) else { continue }
+            changed = true
+            // `remove` indirme gerçekten durana kadar bekler ve sonucunu siler: dosyalar ondan sonra taşınır.
+            try? await client.remove(id.native)
+            if (try? DownloadTrash.moveToTrash(path, engine: .aria2, inside: directory, trash: moveToTrash)) == nil {
+                appLog.info(.engine, "aria2: the partial file of a download restarted under a portable name could not be moved to the Trash")
+            }
+            do {
+                let gid = try await client.addURIs([source], directory: directory, checksum: record.expectedChecksum, output: output)
+                // Kaldırılan indirme etkindi: yeniden eklenen sıranın sonunda değil başında bekler (zaten başladıysa aria2 reddeder).
+                _ = try? await client.changePosition(gid, to: 0)
+                given[directory.path, default: []].insert(output)
+                var restarted = TransferRecord(id: TransferID(engine: .aria2, native: gid), name: output, status: .queued, source: source,
+                                               directory: directory.path, addedAt: record.addedAt, sawIncomplete: true,
+                                               openWhenDone: record.openWhenDone, queueOrder: record.queueOrder, labels: record.labels,
+                                               expectedChecksum: record.expectedChecksum)
+                restarted.portableRestart = true
+                restarted.volume = record.volume
+                restarted.timeline = record.timeline
+                restarted.noteEvent(.restarted)
+                restarted.speedLimitKB = record.speedLimitKB
+                if record.speedLimitKB != nil {
+                    try? await client.changeOptions(gid, Aria2Configuration.itemLimitOptions(kilobytes: record.speedLimitKB))
+                }
+                records[id] = nil
+                removedTransfers.insert(id)
+                if selection.remove(id) != nil { selection.insert(restarted.id) }
+                rekeyHistory(from: id, to: restarted.id)
+                insertRecord(restarted)
+                announceDiskRenamed([.init(old: rawName, new: output)])
+                appLog.info(.engine, "aria2: a download into a FAT or exFAT folder was restarted under a portable name")
+            } catch {
+                // aria2'de artık yok: kayıt "motorda yok" denetimine düşmesin, hatasıyla kalır (Yeniden Dene uygun adı yine bulur).
+                records[id]?.portableRestart = true
+                records[id]?.status = .failed
+                records[id]?.errorMessage = settings.engineError(error)
+                recordsDirty = true
+                if let failed = records[id] { notifyFailure(failed) }
+                appLog.info(.engine, "aria2: a download into a FAT or exFAT folder could not be restarted under a portable name")
+            }
+        }
+        if changed { saveRecords(force: true) }
+        return changed
+    }
 }

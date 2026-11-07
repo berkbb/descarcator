@@ -1418,6 +1418,11 @@ final class AppModel {
                 holdPausedMetalinkLinks(statuses)
                 // aria2'nin bir bağlantıdan açtığı Metalink'in duraklatılmış indirmeleri (madde 482): adlar klasörde denetlenir.
                 if await checkMetalinkFollowers(statuses, client: client), let again = try? await client.statuses() { statuses = again }
+                // Madde 82: FAT ya da exFAT klasörüne adı yalnızca aralıksız GET'te gelen (ya da sorusu yanıtsız kalan) indirme,
+                // veri yazmadan uygun adla bir kez yeniden eklenir; birleştirme yeni GID'i görür.
+                if await restartUnportableAria2Names(statuses, client: client), let again = try? await client.statuses() {
+                    statuses = again
+                }
                 liveEngines.insert(.aria2)
                 for transfer in statuses.compactMap(Aria2Mapper.transfer) { live[transfer.id] = transfer }
             }

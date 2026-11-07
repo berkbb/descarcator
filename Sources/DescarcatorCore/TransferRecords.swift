@@ -93,6 +93,9 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     /// Bir Metalink belgesinin dosyası (madde 483; yerel ya da bağlantıdan gelen belge, aria2'nin bir bağlantıdan açtığı
     /// belge de, madde 482): Yeniden Dene bağlantıyı yeniden eklemez, nedenini söyler. Yalnızca true yazılır; eski kayıtlarda nil.
     public var fromMetalink: Bool?
+    /// Madde 82: FAT ya da exFAT klasörüne aria2'nin uygun olmayan adla başlattığı indirme bu kayıtla bir kez uygun adla
+    /// yeniden eklendi (ya da eklenemedi): bir daha yeniden başlatılmaz. Yalnızca true yazılır; eski kayıtlarda nil.
+    public var portableRestart: Bool?
     /// Madde 114: "Yüklenen dosyaları doğrulanınca Çöp Sepeti'ne taşı" açıkken başlatılan tek dosya yüklemesi: bitince
     /// sunucudaki kopya özetle doğrulanır, aynıysa kaynak Çöp Sepeti'ne taşınır; sonuç ne olursa olsun bir kez (sonra nil).
     /// Yalnızca true yazılır; eski kayıtlarda nil.
@@ -152,7 +155,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         case errorMessage, note, quarantined, notified, sawIncomplete, rclone, openWhenDone, staysPausedAfterFolderAccess, nameCheck
         case queueOrder, finalDirectory, syncSummary, labels, verification, verificationAttempts, volume, diskWait, expectedChecksum
         case archiveHandled, activeSeconds, leftOut, pausedForBattery, topItemInode, trashedName, fromMetalink, pausedForQueueHold, speedLimitKB, timeline
-        case trashSourceAfterUpload, uploadSource
+        case trashSourceAfterUpload, uploadSource, portableRestart
     }
 
     /// Eksik ya da bilinmeyen alanlar varsayılanlarla okunur (geriye dönük uyumluluk).
@@ -198,6 +201,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         topItemInode = (try? container.decodeIfPresent(UInt64.self, forKey: .topItemInode)) ?? nil
         trashedName = (try? container.decodeIfPresent(String.self, forKey: .trashedName)).flatMap { $0.isEmpty ? nil : $0 }
         fromMetalink = (try? container.decodeIfPresent(Bool.self, forKey: .fromMetalink)) == true ? true : nil
+        portableRestart = (try? container.decodeIfPresent(Bool.self, forKey: .portableRestart)) == true ? true : nil
         trashSourceAfterUpload = (try? container.decodeIfPresent(Bool.self, forKey: .trashSourceAfterUpload)) == true ? true : nil
         uploadSource = (try? container.decodeIfPresent(UploadSourceStamp.self, forKey: .uploadSource)) ?? nil
         timeline = (try? container.decodeIfPresent(TransferEventList.self, forKey: .timeline)).flatMap { $0.events.isEmpty ? nil : $0.events }
