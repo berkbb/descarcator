@@ -18,6 +18,10 @@ extension AppModel {
         var name: String
         /// Klasör yüklemesi: yerel kaynak klasörü (gönderilen dosyalar onun ağacıdır); yarım dosya yolları `folder`'a göre.
         var source: String?
+        /// Klasör yüklemesinin bağ seçeneği ve benzer adları: gönderilenler rclone'un sunucuya yazdığı yollarla okunur
+        /// (`UploadTree`; izlenen bağların dosyaları, kodlanmış adlar).
+        var links: SymlinkMode = .skip
+        var portableNames = false
 
         var isDirectory: Bool { source != nil }
     }
@@ -96,7 +100,8 @@ extension AppModel {
         let path = RemotePath.normalized(String(spec.dstFs[spec.dstFs.index(after: colon)...]))
         if spec.isDirectory {
             guard spec.dstRemote == nil, spec.srcRemote == nil, !path.isEmpty, spec.srcFs.hasPrefix("/") else { return nil }
-            return KilledUploadPlace(remote: remote, folder: path, name: RemotePath.lastComponent(path), source: spec.srcFs)
+            return KilledUploadPlace(remote: remote, folder: path, name: RemotePath.lastComponent(path), source: spec.srcFs,
+                                     links: spec.symlinks ?? .skip, portableNames: spec.portableNames == true)
         }
         guard let name = spec.dstRemote, !name.isEmpty, !name.contains("/") else { return nil }
         return KilledUploadPlace(remote: remote, folder: path, name: name, source: nil)
@@ -105,7 +110,7 @@ extension AppModel {
     // MARK: Yardımcılar
 
     /// Tek liste (klasör yüklemesinde özyinelemeli) ve yüklemenin kendi yarım dosyaları; klasörde gönderilen dosyalar yerel
-    /// kaynak ağacından bir kez okunur. - Returns: nil: liste okunamadı.
+    /// kaynak ağacından bir kez, sunucudaki yollarıyla okunur (`UploadTree.sentPaths`). - Returns: nil: liste okunamadı.
     private func findUploadPartials(_ place: KilledUploadPlace) async -> [String]? {
         guard let client = await rclone.client else { return nil }
         let remote = remotes.first { $0.name == place.remote } ?? RemoteConnection(name: place.remote, type: "")
@@ -113,8 +118,10 @@ extension AppModel {
             guard let source = place.source else {
                 return RclonePartials.uploadLeftovers(of: place.name, in: try await client.list(remote, path: place.folder))
             }
+            let links = place.links
+            let portable = place.portableNames
             let sent = await Task.detached(priority: .utility) {
-                Set(DirectoryEntries.regularFiles(under: source, limit: LocalFolderSnapshot.maxFiles).map(\.path))
+                UploadTree.sentPaths(under: source, links: links, portableNames: portable)
             }.value
             guard !sent.isEmpty else { return [] }
             return RclonePartials.folderUploadLeftovers(sent: sent, root: place.folder,

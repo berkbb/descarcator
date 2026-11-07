@@ -626,6 +626,8 @@ public struct RcloneSpec: Codable, Equatable, Sendable {
     public var skippedLinks: Int?
     /// Madde 390: FAT ya da exFAT'e inen sunucu klasörünün içindeki adlar Windows'a uygun benzerleriyle yazılır
     /// (`PortableEncoding`). İlk başlatmada karar verilir; sürdürmede aynı kalır (yoksa yarım klasörde iki ad yan yana olurdu).
+    /// Klasör yüklemesinde yerel kaynak aynı kodlamayla okunur (diskteki `a：b.txt` sunucuya `a:b.txt` gider; madde 410'un
+    /// gönderilenler listesi de bu adları tutar, `UploadTree`). Uygulama bugün yüklemelerde açmaz.
     public var portableNames: Bool?
     /// Madde 410: düz tek dosya yüklemesi sürerken rclone öldü (yarım dosyası sunucuda kalır). Yükleme sonra bitince hedef
     /// klasör bir kez listelenir ve bayrak kalkar.
@@ -707,8 +709,11 @@ public struct RcloneSpec: Codable, Equatable, Sendable {
     public func start(with client: RcloneClient, exclusions: [String] = [], protectedRules: [String] = []) async throws -> Int {
         if let sync { return try await sync.start(with: client, exclusions: exclusions, protectedRules: protectedRules) }
         if isDirectory {
-            let target = portableNames == true && dstFs.hasPrefix("/") ? PortableEncoding.localFs(dstFs) : dstFs
-            return try await client.copyDirectory(srcFs: (symlinks ?? .skip).localFs(srcFs), dstFs: target, config: config,
+            let links = symlinks ?? .skip
+            let portable = portableNames == true
+            let source = portable && srcFs.hasPrefix("/") ? PortableEncoding.localFs(srcFs, links: links) : links.localFs(srcFs)
+            let target = portable && dstFs.hasPrefix("/") ? PortableEncoding.localFs(dstFs) : dstFs
+            return try await client.copyDirectory(srcFs: source, dstFs: target, config: config,
                                                   filter: TransferExclusions.filter(exclusions, extraRules: protectedRules))
         }
         return try await client.copyFile(srcFs: srcFs, srcRemote: srcRemote ?? "", dstFs: dstFs, dstRemote: dstRemote ?? "",

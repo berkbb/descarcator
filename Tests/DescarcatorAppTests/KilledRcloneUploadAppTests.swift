@@ -159,6 +159,79 @@ extension AppModelTests {
         #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("a.bin.0badf00d.partial").path))
     }
 
+    /// Madde 410, klasör yüklemesi, testin `alias` bağlantısı ve klasörleriyle: gönderilenler listesi rclone'un sunucuya
+    /// yazdığı yollardır. Bağlar izlenince bağın gösterdiği dosya ve klasörün dosyaları bağın yolunun altında, benzer adlar
+    /// açıkken (`portableNames`; uygulama bugün yüklemelerde açmaz) rclone'un adıyla (`a:b.bin`) sayılır; düz benzer ad,
+    /// bağ dosyası adı ve başka klasördeki aynı ad sayılmaz. Hiçbir şey kendiliğinden silinmez.
+    @Test func z704KilledFolderUploadMatchesFilesSentThroughFollowedLinksAndUnderLookAlikeNames() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let server = fixture.root.appendingPathComponent("z704-sunucu", isDirectory: true)
+        try FileManager.default.createDirectory(at: server, withIntermediateDirectories: true)
+        let client = try #require(await model.rclone.client)
+        try await client.createRemote(name: "z704-sunucu", type: "alias", parameters: ["remote": server.path])
+        await model.refreshRemotes()
+        model.sidebarSelection = .remote("z704-sunucu")
+        model.selectRemote("z704-sunucu")
+        #expect(await waitUntil(model, timeout: 15) {
+            model.mainBrowser.browser?.remote.name == "z704-sunucu" && model.mainBrowser.browser?.isLoading == false
+        })
+
+        let local = fixture.root.appendingPathComponent("z704src", isDirectory: true)
+        let outside = fixture.root.appendingPathComponent("z704dis", isDirectory: true)
+        try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outside.appendingPathComponent("dir"), withIntermediateDirectories: true)
+        try Data((0..<2_000_000).map { UInt8(truncatingIfNeeded: $0 &* 5 &+ 9) }).write(to: local.appendingPathComponent("big.bin"))
+        try Data("t".utf8).write(to: outside.appendingPathComponent("target.bin"))
+        try Data("i".utf8).write(to: outside.appendingPathComponent("dir/inner.bin"))
+        try FileManager.default.createSymbolicLink(atPath: local.appendingPathComponent("lf.bin").path, withDestinationPath: "../z704dis/target.bin")
+        try FileManager.default.createSymbolicLink(atPath: local.appendingPathComponent("ld").path, withDestinationPath: "../z704dis/dir")
+
+        // Bağları izleyen yavaş yükleme sürerken rclone ölür.
+        fixture.settings.uploadLimitKB = 100
+        model.applyEngineSettings()
+        // Bağlantının klasör izni rclone'u yeniden başlatmış olabilir: sınır o anki istemciyle, yüklemeden önce verilir.
+        try await (await model.rclone.client)?.setBandwidth(fixture.settings.limitsInEffect)
+        model.requestUpload([local], symlinks: .follow)
+        func z704Upload() -> TransferRecord? { model.records.values.first { $0.direction == .upload } }
+        #expect(await waitUntil(model, timeout: 30) { z704Upload().map { $0.status.isActive && $0.rclone?.jobID != nil } == true })
+        let id = try #require(z704Upload()?.id)
+        #expect(model.records[id]?.rclone?.symlinks == .follow)
+        model.engineExited(.rclone, diagnostic: "z704")
+        #expect(model.records[id]?.status == .paused && model.records[id]?.rclone?.killed == true)
+        await model.stopEngine(.rclone)
+        fixture.settings.uploadLimitKB = 0
+        model.applyEngineSettings()
+        await model.startEngine(.rclone)
+        #expect(model.engineStates[.rclone]?.isRunning == true)
+
+        // Benzer adlı dosya öldürülen çalışmadan sonra eklenir; sürdürme kaynağı benzer adlarla okur.
+        try Data("ab".utf8).write(to: local.appendingPathComponent("a：b.bin"))
+        model.records[id]?.rclone?.portableNames = true
+        let uploaded = server.appendingPathComponent("z704src", isDirectory: true)
+        let own = ["a:b.bin.0badf00d.partial", "ld/inner.bin.1a2b3c4d.partial", "lf.bin.2b3c4d5e.partial"].sorted()
+        let others = ["a：b.bin.0badf00d.partial", "ld/other.bin.1a2b3c4d.partial", "inner.bin.1a2b3c4d.partial",
+                      "ld.rclonelink.0badf00d.partial", "lf.bin.rclonelink.2b3c4d5e.partial"]
+        for name in own + others {
+            let url = uploaded.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("yarım".utf8).write(to: url)
+        }
+        await model.resumeTransfers([id])
+        #expect(await waitUntil(model, timeout: 60) { model.records[id]?.status == .completed }, "\(model.records[id]?.errorMessage ?? "")")
+        let toast = fixture.settings.t(.toastServerPartialsLeftInFolder, "z704src", 3)
+        #expect(await waitUntil(model, timeout: 30) { model.shownToasts.contains(toast) }, "\(model.shownToasts)")
+        #expect(model.records[id]?.rclone?.serverPartials == own, "\(model.records[id]?.rclone?.serverPartials ?? [])")
+        // rclone listenin tuttuğu yolları yazdı: izlenen bağların dosyaları bağın yolunun altında, benzer ad rclone'un adıyla.
+        for name in ["big.bin", "lf.bin", "ld/inner.bin", "a:b.bin"] {
+            #expect(FileManager.default.fileExists(atPath: uploaded.appendingPathComponent(name).path), "\(name)")
+        }
+        #expect(!FileManager.default.fileExists(atPath: uploaded.appendingPathComponent("a：b.bin").path))
+        for name in own + others { #expect(FileManager.default.fileExists(atPath: uploaded.appendingPathComponent(name).path), "nothing is deleted: \(name)") }
+    }
+
     /// Madde 410: rclone'un öldüğü yükleme bitmeden kaldırılınca aynı tek bakış yapılır: yalnızca kendi yarım dosyası
     /// bildirilir ve kaldırılması tarayıcının Sil onayıyla sunulur; onaysız hiçbir şey silinmez.
     @Test func z606RemovingAKilledUnfinishedUploadOffersTheSameCheckAndDeletesOnlyAfterConsent() async throws {

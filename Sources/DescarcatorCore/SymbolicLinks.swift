@@ -109,7 +109,7 @@ public enum SymlinkMode: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     /// Dışlama desenlerinin ad süzgeci (yalnızca "/" içermeyen desenler, `fnmatch` ile).
-    private static func nameFilter(_ patterns: [String]) -> (String) -> Bool {
+    static func nameFilter(_ patterns: [String]) -> (String) -> Bool {
         let names = patterns.compactMap { pattern -> String? in
             let trimmed = pattern.hasSuffix("/") ? String(pattern.dropLast()) : pattern
             return trimmed.isEmpty || trimmed.contains("/") ? nil : trimmed
