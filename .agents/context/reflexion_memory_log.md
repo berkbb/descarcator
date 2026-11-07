@@ -1284,3 +1284,13 @@
 - **Guardrail:** before moving a user's folder after a transfer, require positive evidence for every file (a match list compared with a snapshot taken when the transfer was added), compare without the transfer's own filters, take the snapshot again just before the move, and make the row's verification say what the decision saw.
 
 ---
+
+## Episode 226: Time the Engine's Own Stages Before Blaming the App for a Load Flake
+- **Context:** item 507's torrent load flake (`keepBothSkipAndCancelLeaveTheSameNamedFileUntouched` not seeding within 60 s, then "film 2.bin" missing), 2026-11-07, a 35-minute box in a fresh worktree.
+- **What worked:** a temporary, uncommitted probe in the test: verbose engine logs (`verboseEngineLogs` before `launch`) and a `torrent-get` of status, `percentDone`, `peersConnected` and `peers` on every poll of the seeding wait. It showed the app path is done before the wait (one verify at the add in the empty staging folder, none after `torrent-set-location`, no sandbox restart, the torrent already running), and that the 10–11.5 s wait is the daemon's: the resume-file peer connects over µTP within 1 s, `clientIsInterested` stays false until Transmission's 10 s pulse, then the data arrives in about 1 s.
+- **What failed first:** CPU load alone did not reproduce the failure (5 runs with 16 and 48 `yes` burners on 8 cores, all 10–11.5 s); shell variables holding the repository path were refused by the worktree guard again, so the probes ran from scripts in the scratchpad.
+- **Change:** no app change and no longer timeout; `transmissionTimeoutDump` prints `peersConnected` and each peer's µTP, encryption, interest, choke and byte counts, so the next loaded failure shows whether the peer was never connected, lost, never interested or choked.
+- **Not verified:** the full-run failure itself (no log of it was kept); a µTP connection lost under real full-run load and Transmission's reconnect backoff are the remaining suspects.
+- **Guardrail:** before changing app code for a load flake, time each stage the engine goes through on its own (connect, interest, unchoke, data) next to the app's steps; if the app's steps finish before the wait, improve the failure dump instead of the timeout.
+
+---
