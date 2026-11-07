@@ -122,6 +122,50 @@ extension AppModel {
         return moved.id
     }
 
+    /// Madde 111: aria2 yeniden açılışta oturumundan gelen duraklatılmış indirmenin baytını da sürülene kadar 0 bildirir ve
+    /// `pausedBytesOnDisk` yalnızca bellektedir. Açılışta duraklatılmış her aria2 kaydının yarım dosyası yeniden ölçülür
+    /// (kayıttaki eski bayta güvenilmez; yalnızca yanında aria2'nin `.aria2` denetim dosyası varsa: dosya aria2'nin yarım
+    /// dosyasıdır, aynı adlı başka bir dosya değil) ve aria2 kendi baytını bildirene kadar o gösterilir (`merge`,
+    /// `rebuildTransfers`). Ölçüm arka plandadır: ölü bir ağ biriminde `lstat` açılışı bekletmesin (madde 443).
+    func remeasurePausedAria2Bytes() {
+        let candidates: [(TransferID, String, Int64?)] = records.compactMap { id, record in
+            guard id.engine == .aria2, record.status == .paused, record.diskWait == nil, let path = record.localPath else { return nil }
+            return (id, path, record.totalBytes)
+        }
+        guard !candidates.isEmpty else { return }
+        Task { [weak self] in
+            let measured = await Task.detached(priority: .utility) {
+                candidates.compactMap { id, path, total in AppModel.aria2PartialBytesOnDisk(path, total: total).map { (id, $0) } }
+            }.value
+            guard let self, !self.isTerminating else { return }
+            self.applyPausedBytesOnDisk(measured)
+        }
+    }
+
+    /// Ölçülen baytlar kayda ve satıra işlenir; bu arada sürülen, kaldırılan ya da diski beklemeye geçen kayıt atlanır.
+    func applyPausedBytesOnDisk(_ measured: [(TransferID, Int64)]) {
+        var shown = Dictionary(uniqueKeysWithValues: transfers.map { ($0.id, $0) })
+        var changed = false
+        for (id, bytes) in measured {
+            guard let record = records[id], record.status == .paused, record.diskWait == nil, !removedTransfers.contains(id) else { continue }
+            records[id]?.completedBytes = bytes
+            pausedBytesOnDisk.insert(id)
+            shown[id]?.completedBytes = bytes
+            if shown[id]?.totalBytes == nil { shown[id]?.totalBytes = record.totalBytes }
+            changed = true
+        }
+        guard changed else { return }
+        recordsDirty = true
+        rebuildTransfers(live: shown)
+    }
+
+    /// Duraklatılmış aria2 indirmesinin diskteki baytı, yalnızca yanında `.aria2` denetim dosyası varsa; yoksa nil.
+    nonisolated static func aria2PartialBytesOnDisk(_ path: String, total: Int64?) -> Int64? {
+        var control = stat()
+        guard lstat(path + ".aria2", &control) == 0, control.st_mode & S_IFMT == S_IFREG else { return nil }
+        return partialBytesOnDisk(URL(fileURLWithPath: path), total: total)
+    }
+
     /// Yarım dosyanın diskteki baytı (`lstat`; `file-allocation=none`: boyut yazılan en uzak yerdir, birden çok parçayla
     /// inen seyrek dosyada ayrılmış bloklar daha azdır). Bilinen toplamı aşmaz; sıradan dosya değilse nil.
     nonisolated static func partialBytesOnDisk(_ url: URL, total: Int64?) -> Int64? {

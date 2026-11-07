@@ -1017,6 +1017,8 @@ final class AppModel {
         ChildProcessGuard.configure(stateFile: processFile)
 
         loadRecords()
+        // Madde 111: duraklatılmış aria2 indirmelerinin yarım dosyası arka planda yeniden ölçülür (aria2 sürülene kadar 0 der).
+        remeasurePausedAria2Bytes()
         // Aktarım geçmişi (madde 72).
         loadHistory()
         // rclone işleri motorla birlikte kaybolur: kapanırken süren aktarımlar sürdürülmeyi bekler.

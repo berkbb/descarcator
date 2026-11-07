@@ -75,4 +75,55 @@ struct MoveLinkDataAppTests {
         #expect(((try? FileManager.default.contentsOfDirectory(atPath: fixture.downloads.path)) ?? []).isEmpty)
         await fixture.shutdown()
     }
+
+    /// Taşınan duraklatılmış indirmenin diskteki baytı yeniden açılışta da gösterilir: aria2 oturumundan gelen indirmeye
+    /// sürülene kadar 0 der, uygulama yarım dosyayı açılışta yeniden ölçer (kayıttaki eski değere güvenmez).
+    @Test func z601AMovedPausedLinkDownloadShowsItsBytesOnDiskAfterARelaunch() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let body = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ 3) })
+        let server = try NamingHTTPServer(files: ["z601.bin": body], redirects: [:], dispositions: [:])
+        server.heldBytes = ["z601.bin": 120_000]
+        try await server.start()
+        defer { server.stop() }
+        let link = try #require(LinkClassifier.classify(server.url("files/z601.bin")))
+        #expect(await model.add([link], directory: fixture.downloads).isEmpty, "\(model.alert?.message ?? "-")")
+        #expect(await waitUntil(model, timeout: 30) { model.transfers.first { $0.completedBytes > 0 } != nil })
+        let id = try #require(model.transfers.first?.id)
+        await model.pauseNow([id])
+        #expect(await waitUntil(model, timeout: 20) { model.transfer(id)?.status == .paused })
+        let elsewhere = fixture.root.appendingPathComponent("z601 klasör", isDirectory: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        #expect(await model.prepareMoveData(id, to: elsewhere), "\(model.alert?.message ?? "-")")
+        let moved = elsewhere.appendingPathComponent("z601.bin")
+        let partial = try Data(contentsOf: moved)
+        let movedID = try #require(model.records.values.first { $0.localPath == moved.path }?.id)
+        #expect(await waitUntil(model, timeout: 10) { model.transfer(movedID)?.completedBytes == Int64(partial.count) })
+        await model.prepareForTermination()
+        // Kayıttaki değer eskidir (ör. başka bir sürümün yazdığı): açılış ona değil diske bakar.
+        model.records[movedID]?.completedBytes = 7
+        model.saveRecords(force: true)
+
+        let reopened = try await Fixture(root: fixture.root, suite: fixture.suite, keychain: fixture.keychain)
+        defer { await reopened.cleanUp() }
+        let second = reopened.model
+        await second.launch()
+        #expect(await waitUntil(second, timeout: 15) { second.transfer(movedID)?.status == .paused })
+        await second.refresh()
+        await second.refresh()
+        let shown = try #require(second.transfer(movedID))
+        #expect(shown.completedBytes == Int64(partial.count) && shown.totalBytes == Int64(body.count),
+                "\(shown.completedBytes) / \(String(describing: shown.totalBytes))")
+        #expect(second.records[movedID]?.completedBytes == Int64(partial.count))
+        #expect(second.canMoveData(shown), "veri görünür: yeniden taşınabilir")
+
+        server.heldBytes = [:]
+        await second.resumeTransfers([movedID])
+        #expect(await waitUntil(second, timeout: 30) { second.records[movedID]?.status == .completed },
+                "\(String(describing: second.records[movedID]?.status))")
+        #expect(try Data(contentsOf: moved) == body, "kaldığı yerden aynı dosyaya tamamlandı")
+        await reopened.shutdown()
+    }
 }
