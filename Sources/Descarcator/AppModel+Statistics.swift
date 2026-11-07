@@ -56,9 +56,12 @@ extension AppModel {
     /// Madde 62: Transmission durdurulmadan hemen önce (çıkış, yeniden başlatma) `session-stats` bir kez okunur ve
     /// `statistics.json`'a yazılır. Daemon "stopped" duyurusunu `announceWait`'ten uzun beklerse ikinci SIGTERM onu
     /// `stats.json`'ı yazmadan bitirir; oturumun sayıları böylece uygulamada kalır. Okunamazsa eski kayıt korunur.
+    /// Başlatmadan sonraki okuma başarısız olduysa önceki durdurmanın kaydı önce bu okumayla karara bağlanır: üzerine
+    /// yazılsaydı o oturumun daemon'un yazmadığı baytı kaybolurdu. Aynı daemon'da ikinci okuma (başlatma olmadan) yalnızca
+    /// kaydı yeniler.
     func recordTransmissionStatisticsBeforeStop() async {
-        guard engineStates[.transmission]?.isRunning == true, let client = await transmission.client,
-              let stats = try? await client.sessionStats(timeout: 3) else { return }
+        guard engineStates[.transmission]?.isRunning == true, let stats = await readTransmissionSessionStats(timeout: 3) else { return }
+        if transmissionStatisticsUnsettled { settleTransmissionStatistics(with: stats) }
         appStatistics.transmissionAtStop = stats
         statisticsDirty = true
         saveStatistics(force: true)
@@ -66,10 +69,33 @@ extension AppModel {
 
     /// Madde 62: Transmission başlayınca (her başlatmada, önce) durdurmadan önceki okuma daemon'un açılışta okuduğu
     /// `stats.json` ile karşılaştırılır (`TransmissionSessionStats.unwritten`): yazılmadıysa eksik kısım uygulamanın
-    /// toplamına eklenir, yazıldıysa hiçbir şey (iki kez sayılmaz). Okunamazsa karar bir sonraki başlatmaya kalır.
+    /// toplamına eklenir, yazıldıysa hiçbir şey (iki kez sayılmaz). Okunamazsa kayıt kalır ve bu daemon'un sıradaki
+    /// başarılı okumasıyla karara bağlanır (`transmissionStatisticsUnsettled`): daemon'un açılışta okuduğu dosya oturum
+    /// boyunca `cumulative - current`'tır, yani durdurmadan önceki okuma da İstatistikler penceresininki de aynı kararı verir.
     func settleTransmissionStatisticsAfterStart() async {
-        guard let stop = appStatistics.transmissionAtStop, let client = await transmission.client,
-              let next = try? await client.sessionStats(timeout: 3) else { return }
+        guard appStatistics.transmissionAtStop != nil else {
+            transmissionStatisticsUnsettled = false
+            return
+        }
+        guard let next = await readTransmissionSessionStats(timeout: 3) else {
+            transmissionStatisticsUnsettled = true
+            appLog.info(.engine, "Transmission's statistics could not be read after the start; the previous session is settled at the next read")
+            return
+        }
+        settleTransmissionStatistics(with: next)
+    }
+
+    /// Çalışan daemon'un `session-stats`'ı (testlerde `transmissionStatsSource`); okunamazsa nil.
+    func readTransmissionSessionStats(timeout: TimeInterval) async -> TransmissionSessionStats? {
+        if let source = transmissionStatsSource { return try? await source() }
+        guard let client = await transmission.client else { return nil }
+        return try? await client.sessionStats(timeout: timeout)
+    }
+
+    /// Kayıtlı durdurma, durdurmadan sonra başlayan daemon'un bir okumasıyla (`next`) karara bağlanır; kayıt silinir.
+    private func settleTransmissionStatistics(with next: TransmissionSessionStats) {
+        transmissionStatisticsUnsettled = false
+        guard let stop = appStatistics.transmissionAtStop else { return }
         let unwritten = TransmissionSessionStats.unwritten(stop: stop, next: next)
         appStatistics.transmissionAtStop = nil
         appStatistics.transmissionUnwritten = appStatistics.transmissionUnwritten + unwritten
@@ -86,12 +112,12 @@ extension AppModel {
     /// İstatistikler penceresi: motorların kendi sayıları. Çalışmayan motorun satırı boş kalır.
     func refreshEngineStatistics() async {
         var snapshot = EngineStatisticsSnapshot(updatedAt: Date())
-        if engineStates[.transmission]?.isRunning == true, let client = await transmission.client {
-            if var stats = try? await client.sessionStats() {
-                // Madde 62: Transmission'ın yazamadığı oturumlar tüm zamanlar toplamına eklenir.
-                stats.cumulative = stats.cumulative + appStatistics.transmissionUnwritten
-                snapshot.transmission = stats
-            }
+        if engineStates[.transmission]?.isRunning == true, var stats = await readTransmissionSessionStats(timeout: 15) {
+            // Madde 62: başlatmadan sonra okunamayan önceki durdurma burada karara bağlanır; Transmission'ın yazamadığı
+            // oturumlar tüm zamanlar toplamına eklenir.
+            if transmissionStatisticsUnsettled { settleTransmissionStatistics(with: stats) }
+            stats.cumulative = stats.cumulative + appStatistics.transmissionUnwritten
+            snapshot.transmission = stats
         }
         if engineStates[.aria2]?.isRunning == true, let client = await aria2.client {
             snapshot.aria2 = try? await client.globalStat()

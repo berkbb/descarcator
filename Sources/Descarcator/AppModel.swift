@@ -346,6 +346,11 @@ final class AppModel {
     @ObservationIgnored var byteCounter = TransferByteCounter()
     @ObservationIgnored var statisticsDirty = false
     @ObservationIgnored var statisticsSavedAt = Date.distantPast
+    /// Madde 62: başlatmadan sonraki `session-stats` okuması başarısız oldu; kayıtlı `transmissionAtStop` bu daemon'dan
+    /// önceki oturumundur ve sıradaki başarılı okumada (durdurmadan önce, İstatistikler penceresi) karara bağlanır.
+    @ObservationIgnored var transmissionStatisticsUnsettled = false
+    /// Testler daemon yerine bunu verir (madde 62: başarısız okumalar); nil: çalışan daemon'un `session-stats`'ı.
+    @ObservationIgnored var transmissionStatsSource: (() async throws -> TransmissionSessionStats)?
     /// Açılış anı: bundan sonra eklenen aktarımlar ilk görülüşlerinde baştan sayılır.
     @ObservationIgnored var launchedAt = Date()
 
