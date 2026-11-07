@@ -152,6 +152,57 @@ extension AppModelTests {
         #expect(try Data(contentsOf: elsewhere.appendingPathComponent("later.pdf")) == genuine)
     }
 
+    /// Madde 507, gerçek aria2 ve yerel sunucuyla: Başka Klasöre İndir'in yeni klasörü için kum havuzu aria2'yi yeniden
+    /// başlatır ve bu yeniden başlatma aria2'nin oturumunu kaybeder (kaydedilemeyen oturum: durdurmadan sonra silinir).
+    /// İzin eklemeden önce istendiği için indirme yeni GID'iyle yeni klasörde sürer ve özetiyle biter ("GID … is not found" yok).
+    @Test func z507DownloadElsewhereSurvivesARestartThatLosesTheSession() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        #expect(model.engineStates[.aria2]?.isRunning == true)
+        let served = fixture.root.appendingPathComponent("z507-served", isDirectory: true)
+        try FileManager.default.createDirectory(at: served, withIntermediateDirectories: true)
+        let data = Self.pseudoRandom(count: 600_000, seed: 507)
+        try data.write(to: served.appendingPathComponent("z507.bin"))
+        let (_, port) = try await fixture.serve(served)
+
+        // Diski takılı olmayan klasöre eklenen indirme diski bekler (sınamanın bağlama tablosu; gerçek bir diske dokunulmaz).
+        let probe = FakeDiskProbe()
+        let fakeDisk = "/Volumes/DescFakeZ507-\(UUID().uuidString.prefix(6))"
+        probe.attach(fakeDisk, name: "Z507 Fake", uuid: "Z507-UUID-1")
+        model.diskProbe = probe
+        model.refreshDiskMounts()
+        probe.eject(fakeDisk)
+        #expect(await model.add([try #require(LinkClassifier.classify("http://127.0.0.1:\(port)/z507.bin"))],
+                                directory: URL(fileURLWithPath: fakeDisk + "/In", isDirectory: true),
+                                checksum: Self.expectedSHA256(data)).isEmpty)
+        let waitingID = try #require(model.transfers.first { $0.name == "z507.bin" }?.id)
+        #expect(await waitUntil(model, timeout: 10) { model.transfer(waitingID)?.status == .waitingForDisk })
+
+        let session = fixture.root.appendingPathComponent("support/aria2/aria2.session")
+        var restarts = 0
+        model.engineStoppedForSandboxRestart = { kind in
+            guard kind == .aria2 else { return }
+            restarts += 1
+            try? FileManager.default.removeItem(at: session)
+        }
+        let elsewhere = fixture.root.appendingPathComponent("z507-elsewhere", isDirectory: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        let pidBefore = await model.aria2.pid
+        #expect(await model.downloadElsewhere(waitingID, to: elsewhere), "\(model.shownToasts)")
+        #expect(restarts == 1, "kum havuzu yeni klasör için aria2'yi yeniden başlattı")
+        #expect(await model.aria2.pid != pidBefore)
+        #expect(model.shownToasts.last == fixture.settings.t(.toastDownloadElsewhere, "z507.bin"), "\(model.shownToasts)")
+        let moved = try #require(model.transfers.first { $0.name == "z507.bin" })
+        #expect(moved.id != waitingID && model.records[waitingID] == nil)
+        #expect(await waitUntil(model, timeout: 60) { model.transfer(moved.id)?.status == .completed },
+                "\(String(describing: model.transfer(moved.id)?.status)) \(model.shownToasts)")
+        #expect(model.transfer(moved.id)?.verification == .expectedChecksumMatched("sha-256"))
+        #expect(try Data(contentsOf: elsewhere.appendingPathComponent("z507.bin")) == data)
+        await fixture.shutdown()
+    }
+
     /// Madde 69: indirmeler sürerken çıkılıp yeniden açılınca aria2 özeti oturum dosyasından, uygulama kayıttan okur; uyan
     /// indirme doğrulanmış, uymayan hatalı biter (dosya yerinde).
     @Test func checksumSurvivesQuittingDuringTheDownload() async throws {

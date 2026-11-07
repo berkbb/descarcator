@@ -260,6 +260,7 @@ extension AppModel {
         defer { sandboxRestarts.remove(kind) }
         appLog.info(.engine, "Restarting \(kind.rawValue): \(reason)", detail: detail)
         await stopEngine(kind)
+        engineStoppedForSandboxRestart?(kind)
         await startEngine(kind)
         if kind == .rclone, engineStates[.rclone]?.isRunning == true { await refreshRemotes() }
     }

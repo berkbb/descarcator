@@ -686,12 +686,28 @@ extension AppModel {
         do {
             switch id.engine {
             case .aria2:
-                guard let client = await aria2.client, let source = record.source else { return false }
-                try? await client.remove(id.native)
-                // Beklenen özet (madde 69) yeni klasörde de denetlenir.
-                let gid = try await client.addURIs([source], directory: folder, paused: true, checksum: record.expectedChecksum,
+                guard let oldClient = await aria2.client, let source = record.source else { return false }
+                try? await oldClient.remove(id.native)
+                // Madde 507: yeni klasörün kum havuzu izni eklemeden önce istenir. Önceden bağlantı duraklatılmış eklenip
+                // sonra aria2 izin için yeniden başlatılıyordu; durdurmadan önceki `saveSession` yük altında zaman aşımına
+                // uğrayınca yeni aria2 GID'i bilmiyor, `unpause` "GID … is not found" diyordu. Eski kayıt bu arada
+                // kaldırılmış sayılır: motorda yok diye denetlenmez, sıradaysa motoru meşgul göstermez.
+                removedTransfers.insert(id)
+                var folderReady = true
+                if !staysPaused { folderReady = await prepareFolderAccess(folder, for: .aria2) }
+                let gid: String
+                let client: Aria2Client
+                do {
+                    guard let current = await aria2.client else { throw EngineError.notFound(.aria2) }
+                    client = current
+                    // Beklenen özet (madde 69) yeni klasörde de denetlenir.
+                    gid = try await client.addURIs([source], directory: folder, paused: true, checksum: record.expectedChecksum,
                                                    output: portableAria2Output(for: source, in: folder,
                                                                                serverName: await serverFileNames(for: [(source, folder)])[source]))
+                } catch {
+                    removedTransfers.remove(id)
+                    throw error
+                }
                 var moved = record
                 moved.id = TransferID(engine: .aria2, native: gid)
                 moved.directory = folder.path
@@ -707,11 +723,15 @@ extension AppModel {
                 if selection.remove(id) != nil { selection.insert(moved.id) }
                 rekeyHistory(from: id, to: moved.id)
                 insertRecord(moved)
-                if !staysPaused, await !mustWaitForFolderAccess(moved.transfer) {
-                    // Yeni klasör için aria2 kum havuzu genişletilerek yeniden başlatılmış olabilir (yeni kapı ve gizli
-                    // simge): eski istemci "motora ulaşılamıyor" derdi (madde 69 sınanırken bulundu).
-                    try await (await aria2.client ?? client).unpause(gid)
-                    records[moved.id]?.status = .queued
+                if !staysPaused {
+                    if folderReady, !waitsForFolderAccess(moved) {
+                        // Ekleme ile sürdürme arasında yeniden başlatma yoktur; istemci yine de en yenisidir (madde 69).
+                        try await (await aria2.client ?? client).unpause(gid)
+                        records[moved.id]?.status = .queued
+                    } else {
+                        // Motor meşgul: indirme duraklatılmış kalır, motor boşalınca `reconcileSandboxGrants` sürdürür.
+                        records[moved.id]?.note = .waitingForFolderAccess
+                    }
                 }
             case .transmission where hasKeptTooLargeTorrent(transfer):
                 // Madde 421: torrent Transmission'da yok; saklanan .torrent dosyasıyla seçilen klasöre yeniden eklenir. Ad,

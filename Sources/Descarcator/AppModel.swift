@@ -571,6 +571,9 @@ final class AppModel {
     @ObservationIgnored var quickLookFetch: (@MainActor (RemoteEntry, URL) async throws -> Void)?
     /// Finder dışındaki uygulamaya sürüklenen dosyanın indirmesi yerine (madde 457; testler); nil: rclone indirir.
     @ObservationIgnored var promiseFetch: (@MainActor (RemoteEntry, URL) async throws -> Void)?
+    /// Kum havuzu için yeniden başlatılan motor durduktan sonra, yeniden başlamadan önce çağrılır (madde 507: testler aria2'nin
+    /// oturumunu siler, kaydedilemeyen oturumu taklit eder); nil: hiçbir şey.
+    @ObservationIgnored var engineStoppedForSandboxRestart: (@MainActor (EngineKind) -> Void)?
     /// Finder dışındaki uygulamanın sözü en çok bu kadar bekler (testler kısaltır) ve işin durumu bu aralıkla okunur.
     @ObservationIgnored var filePromiseTimeout: Duration = FilePromiseDelivery.timeout
     @ObservationIgnored var filePromisePoll: Duration = .milliseconds(250)
@@ -1567,7 +1570,8 @@ final class AppModel {
                 guard !record.status.isDone, record.status != .failed, record.diskWait == nil else { break }
                 // aria2 bitmiş indirmeleri oturumuna yazmaz (madde 59): dosya bitmiş görünüyorsa olağan bitiş yolu çalışır,
                 // değilse eskisi gibi "motorda yok". Kapanırken karar verilmez; bir sonraki açılış dosyaya bakar.
-                guard !isTerminating, leftoverChecks[id] == nil, metalinkLinkWaits[id] == nil else { break }
+                // Kaldırılan ya da yeni kimliğe taşınmakta olan kayda (madde 507: Başka Klasöre İndir izin beklerken) bakılmaz.
+                guard !isTerminating, leftoverChecks[id] == nil, metalinkLinkWaits[id] == nil, !removedTransfers.contains(id) else { break }
                 // Klasörünün diski takılı değil (madde 151): dosyaya bakılamaz, kayıt diski bekler (madde 67); disk gelince
                 // `leaveDiskWait` dosyaya bakar. Duraklatılmış kayıt beklemez (kendiliğinden sürmesin): eskisi gibi denetlenir.
                 if DiskWaitRules.usesDisk(record.status), let state = diskState(for: record), state.isRemovable, !state.isMounted {
