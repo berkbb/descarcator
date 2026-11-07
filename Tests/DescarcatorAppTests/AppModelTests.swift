@@ -287,11 +287,16 @@ func transmissionTimeoutDump(_ model: AppModel) async -> String {
                      + "removed=\(model.removedTransfers.contains(id)) startConfirmation=\(model.startConfirmations[id] != nil)")
     }
     let fields = ["hashString", "status", "isFinished", "error", "errorString", "percentDone", "uploadRatio", "seedRatioMode",
-                  "seedRatioLimit"]
+                  "seedRatioLimit", "peersConnected"]
+    // Madde 507 (reflexion episode 226): eşten inen torrentte hangi aşamada kalındığı (bağlantı, ilgi, boğma, veri).
+    let peerFields = ["isUTP", "isEncrypted", "clientIsInterested", "clientIsChoked", "peerIsInterested", "bytes_to_client", "flagStr"]
     if let client = await model.transmission.client {
         do {
-            for torrent in try await client.torrents(fields: fields.map(JSONValue.string), hashes: ids.map(\.native)) {
+            for torrent in try await client.torrents(fields: (fields + ["peers"]).map(JSONValue.string), hashes: ids.map(\.native)) {
                 lines.append("daemon " + fields.map { "\($0)=\(torrent[$0]?.string ?? "-")" }.joined(separator: " "))
+                for peer in torrent["peers"]?.array ?? [] {
+                    lines.append("  eş " + peerFields.map { "\($0)=\(peer[$0]?.string ?? "-")" }.joined(separator: " "))
+                }
             }
         } catch {
             lines.append("daemon okunamadı: \(error)")
