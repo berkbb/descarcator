@@ -474,6 +474,87 @@ extension DiskWaitRuleTests {
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_800_000_000.123456)], ofItemAtPath: file.path)
         #expect(!stamp.matches(UploadSourceStamp.read(file.path)))
     }
+
+    /// Madde 410 ve 67: klasör yüklemesinin ağacı bir kez okunur. Yollar rclone'un sunucuya yazdığı yollardır (bağ olarak
+    /// `.rclonelink`, izlemede bağın gösterdiği dosyalar bağın yolunun altında, benzer adlarla rclone'un adları; ölçüldü,
+    /// `UploadTree`); izlemede kendi atasını gösteren bağa inilmez. Klasör izi dosya sayısı, toplam boyut ve en yeni
+    /// değişiklik zamanıdır: dışlanan `.DS_Store` onu değiştirmez, eklenen, büyüyen ya da yeniden yazılan dosya değiştirir.
+    @Test func z704AnUploadTreeReadsServerPathsAndAFolderStampSeesEveryChange() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("z704-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let source = base.appendingPathComponent("kaynak", isDirectory: true)
+        let outside = base.appendingPathComponent("dis", isDirectory: true)
+        try FileManager.default.createDirectory(at: source.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outside.appendingPathComponent("dir/deep"), withIntermediateDirectories: true)
+        func z704Write(_ url: URL, _ text: String, at seconds: Double) throws {
+            try Data(text.utf8).write(to: url)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: seconds)], ofItemAtPath: url.path)
+        }
+        try z704Write(source.appendingPathComponent("plain.txt"), "p", at: 1_800_000_000)
+        try z704Write(source.appendingPathComponent("a：b.txt"), "ab", at: 1_800_000_100.25)
+        try z704Write(source.appendingPathComponent("sub/q？.txt"), "q", at: 1_800_000_050)
+        try z704Write(outside.appendingPathComponent("target.txt"), "t", at: 1_800_000_000)
+        try z704Write(outside.appendingPathComponent("dir/inner.txt"), "in", at: 1_800_000_000)
+        try z704Write(outside.appendingPathComponent("dir/deep/d.txt"), "d", at: 1_800_000_000)
+        try FileManager.default.createSymbolicLink(atPath: source.appendingPathComponent("lf.txt").path, withDestinationPath: "../dis/target.txt")
+        try FileManager.default.createSymbolicLink(atPath: source.appendingPathComponent("sub/ld").path, withDestinationPath: "../../dis/dir")
+        try FileManager.default.createSymbolicLink(atPath: source.appendingPathComponent("sub/self").path, withDestinationPath: "..")
+        try FileManager.default.createSymbolicLink(atPath: source.appendingPathComponent("broken").path, withDestinationPath: "yok")
+
+        let plain: Set = ["plain.txt", "a：b.txt", "sub/q？.txt"]
+        #expect(UploadTree.sentPaths(under: source.path, links: .skip, portableNames: false) == plain)
+        #expect(UploadTree.sentPaths(under: source.path, links: .links, portableNames: false)
+            == plain.union(["lf.txt.rclonelink", "sub/ld.rclonelink", "sub/self.rclonelink", "broken.rclonelink"]))
+        let followed: Set = ["lf.txt", "sub/ld/inner.txt", "sub/ld/deep/d.txt"]
+        #expect(UploadTree.sentPaths(under: source.path, links: .follow, portableNames: false) == plain.union(followed))
+        #expect(UploadTree.sentPaths(under: source.path, links: .follow, portableNames: true)
+            == followed.union(["plain.txt", "a:b.txt", "sub/q?.txt"]))
+        #expect(UploadTree.sentPaths(under: source.path, links: .skip, portableNames: false, limit: 2).count == 2)
+        #expect(UploadTree.read(source.appendingPathComponent("plain.txt").path, links: .skip, portableNames: false) == nil)
+        #expect(UploadTree.read(base.appendingPathComponent("yok").path, links: .skip, portableNames: false) == nil)
+
+        // Klasör izi: atlamada 3 dosya, 4 bayt, en yeni zaman `a：b.txt`'ninki; izlemede bağların dosyaları da.
+        let excluded = TransferExclusions.defaultPatterns
+        let stamp = try #require(UploadSourceStamp.readFolder(source.path, links: .skip, excluding: excluded))
+        #expect(stamp.files == 3 && stamp.size == 4 && abs(stamp.modified - 1_800_000_100.25) < 0.001)
+        let followStamp = try #require(UploadSourceStamp.readFolder(source.path, links: .follow, excluding: excluded))
+        #expect(followStamp.files == 6 && followStamp.size == 8)
+        #expect(UploadSourceStamp.readFolder(source.appendingPathComponent("plain.txt").path, links: .skip) == nil)
+        try Data("finder".utf8).write(to: source.appendingPathComponent(".DS_Store"))
+        try Data("finder".utf8).write(to: source.appendingPathComponent("sub/.DS_Store"))
+        #expect(stamp.matches(UploadSourceStamp.readFolder(source.path, links: .skip, excluding: excluded)))
+        #expect(!stamp.matches(UploadSourceStamp.readFolder(source.path, links: .skip, excluding: [])), "not excluded: two more files")
+
+        // Bağın gösterdiği dosya yeniden yazılır: yalnızca izleyen yüklemenin izi değişir.
+        try z704Write(outside.appendingPathComponent("dir/inner.txt"), "IN", at: 1_800_000_200)
+        #expect(stamp.matches(UploadSourceStamp.readFolder(source.path, links: .skip, excluding: excluded)))
+        #expect(!followStamp.matches(UploadSourceStamp.readFolder(source.path, links: .follow, excluding: excluded)))
+        // Eklenen dosya (boş da olsa), büyüyen dosya, aynı boyutta yeniden yazılan dosya.
+        let added = source.appendingPathComponent("sub/yeni.txt")
+        try z704Write(added, "", at: 1_700_000_000)
+        #expect(!stamp.matches(UploadSourceStamp.readFolder(source.path, links: .skip, excluding: excluded)))
+        try FileManager.default.removeItem(at: added)
+        #expect(stamp.matches(UploadSourceStamp.readFolder(source.path, links: .skip, excluding: excluded)))
+        try z704Write(source.appendingPathComponent("plain.txt"), "pp", at: 1_800_000_000)
+        #expect(!stamp.matches(UploadSourceStamp.readFolder(source.path, links: .skip, excluding: excluded)))
+        try z704Write(source.appendingPathComponent("plain.txt"), "p", at: 1_800_000_000)
+        #expect(stamp.matches(UploadSourceStamp.readFolder(source.path, links: .skip, excluding: excluded)))
+        try z704Write(source.appendingPathComponent("a：b.txt"), "AB", at: 1_800_000_300)
+        #expect(!stamp.matches(UploadSourceStamp.readFolder(source.path, links: .skip, excluding: excluded)))
+
+        // Kayıt dosyasında: `files` isteğe bağlıdır; eski iz onsuz okunur ve bir klasör iziyle eşleşmez.
+        var record = TransferRecord(id: TransferID(engine: .rclone, native: "z704"), name: "kaynak", status: .uploading, direction: .upload,
+                                    localPath: source.path)
+        record.uploadSource = stamp
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        #expect(try decoder.decode(TransferRecord.self, from: try encoder.encode(record)).uploadSource == stamp)
+        let old = try decoder.decode(TransferRecord.self, from: Data(#"{"id":{"engine":"rclone","native":"u"},"uploadSource":{"size":4,"modified":1800000100.25}}"#.utf8))
+        #expect(old.uploadSource == UploadSourceStamp(size: 4, modified: 1_800_000_100.25) && old.uploadSource?.files == nil)
+        #expect(old.uploadSource?.matches(UploadSourceStamp(size: 4, modified: 1_800_000_100.25)) == true && old.uploadSource?.matches(stamp) == false)
+    }
 }
 
 @Suite struct DiskWaitRecordTests {

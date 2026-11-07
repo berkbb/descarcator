@@ -223,7 +223,7 @@ extension AppModel {
                     // Pil beklemesinde (madde 445) disk gelse de aktarım bekler; güç gelince sonraki yenilemede sürer.
                     if batteryHold { continue }
                     // Yüklemenin kaynağı disk yokken değiştiyse (madde 67) yükleme sürmez, nedeni söylenir.
-                    if upload, let current = records[id], uploadSourceChanged(current) {
+                    if upload, let current = records[id], await uploadSourceChanged(current) {
                         failUploadWithChangedSource(id, wait: wait)
                         continue
                     }

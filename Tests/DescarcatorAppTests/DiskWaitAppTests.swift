@@ -228,6 +228,70 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
         #expect(model.appLog.entries.contains { $0.message.hasPrefix("An upload waiting for its source disk did not resume") })
     }
 
+    /// Madde 67, klasör yüklemesi (sınamanın klasörü disk gibi): iş başlarken gönderilen ağacın izi yazılır (dosya sayısı,
+    /// toplam boyut, en yeni değişiklik zamanı). Disk yokken yalnızca Finder'ın `.DS_Store`'u yazılan klasör sürer; dosyası
+    /// eklenen klasör ve izlenen bağının gösterdiği dosyası değişen klasör sürmez, nedeni söylenir. İzi olmayan eski kayıt sürer.
+    @Test func z704FolderUploadsWaitingForTheirDiskResumeOnlyWithTheSameTree() async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let disk = FileManager.default.temporaryDirectory.appendingPathComponent("z704-usb-\(UUID().uuidString.prefix(6))", isDirectory: true)
+        try FileManager.default.createDirectory(at: disk, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: disk) }
+        setup.probe.attach(disk.path, name: "z704 USB", uuid: "Z704-UUID", free: 1)
+        let outside = disk.appendingPathComponent("dis", isDirectory: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try Data(repeating: 3, count: 50).write(to: outside.appendingPathComponent("hedef.bin"))
+        func z704Folder(_ name: String, order: Double, links: SymlinkMode, stamped: Bool = true) async throws -> TransferRecord {
+            let folder = disk.appendingPathComponent(name, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder.appendingPathComponent("alt"), withIntermediateDirectories: true)
+            try Data(repeating: 7, count: 1000).write(to: folder.appendingPathComponent("a.bin"))
+            try Data(repeating: 9, count: 500).write(to: folder.appendingPathComponent("alt/b.bin"))
+            try FileManager.default.createSymbolicLink(atPath: folder.appendingPathComponent("bag.bin").path, withDestinationPath: "../dis/hedef.bin")
+            var spec = RcloneSpec.upload(folder, isDirectory: true, to: RemoteConnection(name: "sunucu", type: "alias"), folder: "")
+            spec.symlinks = links
+            var record = TransferRecord(id: TransferID(engine: .rclone, native: name), name: name, status: .uploading, direction: .upload,
+                                        source: folder.path, directory: disk.path, localPath: folder.path, totalBytes: 1500,
+                                        completedBytes: 300, rclone: spec, queueOrder: order)
+            record.sawIncomplete = true
+            model.records[record.id] = record
+            if stamped { await model.stampUploadFolder(record.id) }
+            return record
+        }
+        let finder = try await z704Folder("finder", order: 0, links: .skip)
+        let added = try await z704Folder("eklenen", order: 1, links: .skip)
+        let followed = try await z704Folder("izlenen", order: 2, links: .follow)
+        let old = try await z704Folder("eski", order: 3, links: .skip, stamped: false)
+        #expect(model.records[finder.id]?.uploadSource == UploadSourceStamp(size: 1500, modified: model.records[finder.id]?.uploadSource?.modified ?? 0, files: 2))
+        #expect(model.records[followed.id]?.uploadSource?.files == 3 && model.records[followed.id]?.uploadSource?.size == 1550)
+        #expect(model.records[old.id]?.uploadSource == nil)
+
+        await check(model, [])
+        #expect(model.transfers.allSatisfy { $0.status == .uploading })
+        setup.probe.eject(disk.path)
+        await check(model, [])
+        #expect(model.transfers.allSatisfy { $0.status == .waitingForDisk && $0.diskWait?.reason == .diskMissing })
+
+        // Disk yokken (sınamada klasör yerinde): Finder `.DS_Store` yazar, bir klasöre dosya eklenir, bağın gösterdiği dosya
+        // aynı boyutla yeniden yazılır (daha yeni zamanla), eski kayıttaki dosya da değişir.
+        try Data("finder".utf8).write(to: disk.appendingPathComponent("finder/.DS_Store"))
+        try Data().write(to: disk.appendingPathComponent("eklenen/alt/yeni.txt"))
+        try Data(repeating: 4, count: 50).write(to: outside.appendingPathComponent("hedef.bin"))
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: outside.appendingPathComponent("hedef.bin").path)
+        try Data(repeating: 1, count: 10).write(to: disk.appendingPathComponent("eski/a.bin"))
+        setup.probe.attach(disk.path, name: "z704 USB", uuid: "Z704-UUID", free: 1)
+        await check(model, [])
+        for id in [finder.id, old.id] {
+            #expect(model.records[id]?.status == .queued && model.records[id]?.diskWait == nil, "\(id.native)")
+        }
+        for id in [added.id, followed.id] {
+            let failed = try #require(model.transfer(id))
+            #expect(failed.status == .failed && failed.noteKey == .uploadSourceChanged && failed.diskWait == nil && AppModel.canResume(failed),
+                    "\(id.native) \(failed.status)")
+            #expect(model.records[id]?.uploadSource == nil)
+        }
+    }
+
     /// Madde 73: diski "USB 1" olarak geri gelen rclone indirmesi: aynı adla eski yerde takılı başka disk kullanılmaz; aynı
     /// UUID görülünce kayıt, iş tanımının yerel klasörü ve birim yeni yola taşınır ve indirme sıraya girer.
     @Test func aServerDownloadFollowsItsDiskToAnotherMountPath() async throws {

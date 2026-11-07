@@ -2062,6 +2062,8 @@ final class AppModel {
                         records[record.id]?.rclone?.symlinks = spec.symlinks
                         records[record.id]?.rclone?.skippedLinks = spec.skippedLinks
                     }
+                    // Madde 67: kaynağın diski giderse klasör yüklemesi ancak aynı ağaçla sürer; bu başlatmadaki izi.
+                    await stampUploadFolder(record.id)
                 }
                 // Madde 390: FAT ya da exFAT'e inen sunucu klasörünün içindeki adlar (ilk başlatmada karar verilir).
                 if record.direction == .download, spec.isDirectory, spec.sync == nil, spec.portableNames == nil {

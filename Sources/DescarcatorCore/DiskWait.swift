@@ -581,14 +581,34 @@ public enum DiskWaitRules {
 /// yükleme yalnızca dosya aynıysa (boyut ve değişiklik zamanı) sürer. Değişiklik zamanı saniye olarak saklanır: kayıt
 /// dosyasının ISO 8601 tarihleri saniyenin kesirini atardı. Inode karşılaştırılmaz (FAT ve exFAT'te yeniden takınca
 /// değişebilir).
+///
+/// Klasör yüklemesinin izi (`readFolder`): gönderilen dosyaların sayısı (`files`), toplam boyutu ve en yeni değişiklik
+/// zamanı; ağaç `UploadTree.read` ile bir kez, yüklemenin bağ seçeneği ve dışlama desenleriyle okunur (Finder'ın
+/// `.DS_Store`'u varsayılan desenlerle dışarıdadır). `files` isteğe bağlıdır: eski kayıtlar ve tek dosyalar onsuz okunur.
 public struct UploadSourceStamp: Codable, Equatable, Sendable {
     public var size: Int64
-    /// `st_mtime` (1970'ten bu yana saniye).
+    /// `st_mtime` (1970'ten bu yana saniye); klasörde en yeni dosyanınki.
     public var modified: Double
+    /// Klasör yüklemesinde gönderilen dosya sayısı; tek dosyada nil.
+    public var files: Int?
 
-    public init(size: Int64, modified: Double) {
+    public init(size: Int64, modified: Double, files: Int? = nil) {
         self.size = size
         self.modified = modified
+        self.files = files
+    }
+
+    /// Klasör yüklemesinin kaynağının izi (en çok `limit` dosya, `LocalFolderSnapshot` gibi); klasör değilse nil.
+    public static func readFolder(_ path: String, links: SymlinkMode, excluding patterns: [String] = [],
+                                  limit: Int = LocalFolderSnapshot.maxFiles) -> UploadSourceStamp? {
+        guard let entries = UploadTree.read(path, links: links, portableNames: false, excluding: patterns, limit: limit) else { return nil }
+        var size: Int64 = 0
+        var newest: Double = 0
+        for entry in entries {
+            size = size.saturatingAdding(entry.size)
+            newest = max(newest, entry.modified)
+        }
+        return UploadSourceStamp(size: size, modified: newest, files: entries.count)
     }
 
     /// Sıradan dosyanın izi (sembolik bağ izlenmez); okunamazsa, dosya değilse nil.
@@ -600,9 +620,10 @@ public struct UploadSourceStamp: Codable, Equatable, Sendable {
         return UploadSourceStamp(size: size, modified: modified.timeIntervalSince1970)
     }
 
-    /// Aynı dosya mı: boyut aynı, değişiklik zamanı 1 ms içinde (JSON'dan dönen sayının yuvarlanması değişiklik sayılmaz).
+    /// Aynı dosya (ya da klasör) mı: boyut ve dosya sayısı aynı, değişiklik zamanı 1 ms içinde (JSON'dan dönen sayının
+    /// yuvarlanması değişiklik sayılmaz).
     public func matches(_ other: UploadSourceStamp?) -> Bool {
         guard let other else { return false }
-        return size == other.size && abs(modified - other.modified) < 0.001
+        return size == other.size && files == other.files && abs(modified - other.modified) < 0.001
     }
 }
