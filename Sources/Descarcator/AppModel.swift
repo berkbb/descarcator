@@ -381,6 +381,9 @@ final class AppModel {
     /// Madde 501: süren yükleme ve iki yönlü eşitleme çalışmalarının biriken `core/transferred` öğeleri (yalnızca bellekte;
     /// çalışma bitince sunucuda geri alma kaydı bunlardan yazılır).
     @ObservationIgnored var syncTransferLogs: [TransferID: SyncTransferLog] = [:]
+    /// Madde 501: yükleme ve iki yönlü çalışmanın ilk başlatılmasından önce sunucu klasöründeki klasörler (yalnızca bellekte;
+    /// değer nil: okunamadı, kanıt yok). Sunucuda geri alma yalnızca bu listede olmayan klasörleri bütün olarak taşır.
+    @ObservationIgnored var syncServerFoldersBefore: [TransferID: Set<String>?] = [:]
     /// Geri Koy'dan sonraki yeniden ekleme (testler bekler).
     @ObservationIgnored var putBackReaddTask: Task<Void, Never>?
     /// Madde 501: geçmişin tuzlu adres özeti (ilk kullanımda okunur ya da oluşturulur; okunamazsa nil kalır).
@@ -2112,6 +2115,14 @@ final class AppModel {
                         continue
                     }
                 }
+                if let run = spec.sync {
+                    // Madde 410: öldürülen çalışmanın bayat bisync kilidi (yalnızca çiftin kendi kilit dosyası).
+                    if run.mode == .twoWay { await removeKilledRunLock(run, client: client, starting: record.id) }
+                    // Madde 501: sunucuda geri alma için çalışmadan önceki klasörler (sürdürmede ilk liste kalır).
+                    if run.mode != .download, syncServerFoldersBefore.index(forKey: record.id) == nil {
+                        syncServerFoldersBefore.updateValue(try? await client.serverFolders(of: run), forKey: record.id)
+                    }
+                }
                 // Madde 502: benzer adlı çiftte kurallar rclone'un adlarıyla yazılır.
                 let job = try await spec.start(with: client, exclusions: settings.activeTransferExclusions,
                                                protectedRules: check?.excludeRules(standardNames: spec.sync?.portableNames == true) ?? [])
@@ -2133,6 +2144,7 @@ final class AppModel {
             } catch {
                 records[record.id]?.status = .failed
                 records[record.id]?.errorMessage = settings.engineError(error)
+                syncServerFoldersBefore[record.id] = nil
             }
             recordsDirty = true
         }

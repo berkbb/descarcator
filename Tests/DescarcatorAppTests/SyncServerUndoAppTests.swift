@@ -81,13 +81,17 @@ extension AppModelTests {
         try Self.write("yerel daha yeni", to: local.appendingPathComponent("var/eski.txt"))
         try Self.write("ikinci", to: local.appendingPathComponent("var/yeni2.txt"))
         try Self.write("sunucu eski", to: site.appendingPathComponent("var/eski.txt"), modified: hourAgo)
+        // 2026-11-07: çalışmadan önce boş olan sunucu klasörü (çalışma içine yükler) yerinde kalır.
+        try FileManager.default.createDirectory(at: site.appendingPathComponent("bos"), withIntermediateDirectories: true)
+        try Self.write("bosa", to: local.appendingPathComponent("bos/c.txt"))
         let pair = SyncPair(localPath: local.path, remote: "z702", remotePath: "site", mode: .upload, confirmed: true)
         model.syncPairs = [pair]
 
         let run = try #require(await Self.runSync(model, pair.id))
         #expect(run.status == .completed, "\(run.errorMessage ?? "")")
         let undo = try #require(model.syncPair(pair.id)?.lastRunServerUndo)
-        #expect(undo.uploaded.map { Set($0.keys) } == ["yeni/derin/a.txt", "var/eski.txt", "var/yeni2.txt"])
+        #expect(undo.uploaded.map { Set($0.keys) } == ["yeni/derin/a.txt", "var/eski.txt", "var/yeni2.txt", "bos/c.txt"])
+        #expect(undo.newFolders == ["yeni", "yeni/derin"], "only the folders the run created are proven")
         let before = Self.files(site).count
 
         let now = Date()
@@ -98,7 +102,7 @@ extension AppModelTests {
         model.alert = nil
         confirm()
 
-        let done = fixture.settings.t(.syncUndoServerDoneFolders, 3, 1, 0, 1, 0)
+        let done = fixture.settings.t(.syncUndoServerDoneFolders, 4, 1, 0, 1, 0)
         #expect(await waitUntil(model, timeout: 60) { model.shownToasts.contains(done) }, "\(model.shownToasts)")
         let aside = site.appendingPathComponent(FolderSync.backupFolderName + "/" + FolderSync.stamp(now), isDirectory: true)
         #expect(!FileManager.default.fileExists(atPath: site.appendingPathComponent("yeni").path), "the created folder is set aside")
@@ -108,6 +112,9 @@ extension AppModelTests {
         #expect(Self.text(aside.appendingPathComponent("var/yeni2.txt")) == "ikinci")
         #expect(((try? FileManager.default.contentsOfDirectory(atPath: site.appendingPathComponent("var").path)) ?? []) == ["eski.txt"],
                 "the folder that was there before stays")
+        #expect(((try? FileManager.default.contentsOfDirectory(atPath: site.appendingPathComponent("bos").path)) ?? ["?"]).isEmpty,
+                "the folder that was empty before the run stays, empty")
+        #expect(Self.text(aside.appendingPathComponent("bos/c.txt")) == "bosa")
         #expect(Self.files(site).count == before, "nothing on the server is deleted")
     }
 }

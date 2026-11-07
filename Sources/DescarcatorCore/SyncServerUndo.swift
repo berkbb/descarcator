@@ -22,15 +22,36 @@ import Foundation
 /// koyup boş kalan klasörü taşımakla aynıdır. Dosyalardan sonra taşınamaz: hedef klasör varken (kenara konan dosyalar
 /// oradadır) rclone kaynak klasörü yerinde bırakır (ölçüldü, v1.75.2, `alias`). Taşınamayan ve boş kalan klasör yerinde
 /// kalır ve sayılır; hiçbir klasör silinmez.
+///
+/// Kanıt (2026-11-07): klasör ancak çalışmadan önce sunucuda olmadığı biliniyorsa taşınır (`newFolders`). Çalışma başlarken
+/// sunucu klasöründeki klasörler bir kez listelenir (`RcloneClient.serverFolders`); bisync'in listeleri yalnızca dosyaları
+/// tutar (ölçüldü, v1.75.2: önceden boş olan klasör de yüklemelerin klasörleri de `.path2.lst`'te yoktur), kanıt olamaz.
+/// Kanıtı olmayan (eski kayıt, okunamayan ya da sınırı aşan liste) klasör yerinde kalır ve boş kalırsa sayılır.
 public struct SyncServerUndo: Codable, Equatable, Sendable {
     /// Çalışmanın sunucudaki yedek klasörünün adı (`FolderSync.stamp`; `<uzak klasör>/.descarcator-sync-backups/` altında).
     public var backup: String
     /// Çalışmanın sunucuya yazdığı dosyalar (uzak klasöre göre) ve boyutları; hepsi bilinmiyorsa nil.
     public var uploaded: [String: Int64]?
+    /// Yüklemelerin üst klasörlerinden çalışmadan önce sunucuda olmayanlar (uzak klasöre göre); kanıt yoksa nil (eski kayıtlar).
+    public var newFolders: [String]?
 
-    public init(backup: String, uploaded: [String: Int64]? = nil) {
+    public init(backup: String, uploaded: [String: Int64]? = nil, newFolders: [String]? = nil) {
         self.backup = backup
         self.uploaded = uploaded
+        self.newFolders = newFolders
+    }
+
+    /// Yolun uzak klasörün içindeki üst klasörleri ("a/b/c.txt" → "a", "a/b").
+    static func ancestors(_ path: String) -> [String] {
+        let parts = path.split(separator: "/").map(String.init).dropLast()
+        return parts.indices.map { parts[parts.startIndex...$0].joined(separator: "/") }
+    }
+
+    /// Yüklenen dosyaların, çalışmadan önceki klasör listesinde (`existing`) olmayan üst klasörleri; `SyncRunUndo.maxItems`
+    /// aşılırsa nil (kanıt yok).
+    public static func newFolders(uploaded: some Collection<String>, existing: Set<String>) -> [String]? {
+        let folders = Set(uploaded.filter(isMovable).flatMap(ancestors)).subtracting(existing)
+        return folders.count <= SyncRunUndo.maxItems ? folders.sorted() : nil
     }
 
     /// `core/transferred` öğelerinden yüklenen dosyalar: `dstFs`'i sunucu klasörü olan hatasız "transferring" öğeleri,
@@ -97,13 +118,18 @@ public struct SyncServerUndo: Codable, Equatable, Sendable {
     /// Çalışmanın oluşturmuş olabileceği klasörler (uzak klasöre göre, en sığdan): kenara konacak dosyaların üst klasörleri;
     /// geri yüklenecek bir dosyanın üst klasörü çalışmadan önce vardı, alınmaz.
     public static func createdFolders(_ plan: Plan) -> [String] {
-        func ancestors(_ path: String) -> [String] {
-            let parts = path.split(separator: "/").map(String.init).dropLast()
-            return parts.indices.map { parts[parts.startIndex...$0].joined(separator: "/") }
-        }
         let existed = Set(plan.restore.filter(isMovable).flatMap(ancestors))
         let folders = Set(plan.setAside.filter(isMovable).flatMap(ancestors)).subtracting(existed)
         return folders.sorted { ($0.split(separator: "/").count, $0) < ($1.split(separator: "/").count, $1) }
+    }
+
+    /// `createdFolders`'tan çalışmanın oluşturduğu kanıtlananlar (`newFolders`) taşınabilir; kanıt yoksa hepsi `unproven`
+    /// olur (yerinde kalır, boş kalırsa sayılır). Kanıt varken listede olmayan klasör çalışmadan önce vardı: kalır, sayılmaz.
+    public func provenFolders(_ plan: Plan) -> (created: [String], unproven: [String]) {
+        let candidates = Self.createdFolders(plan)
+        guard let newFolders else { return ([], candidates) }
+        let proven = Set(newFolders)
+        return (candidates.filter(proven.contains), [])
     }
 
     /// Yeni, tarihli kenara koyma klasörü (`<uzak klasör>/.descarcator-sync-backups/<şimdi>`): Yedeklere Göz At'ta görünür.
@@ -174,7 +200,9 @@ extension SyncServerUndo {
             outcome.kept = plan.setAside.count + plan.restore.count
             return outcome
         }
-        let (moved, unsure) = await setAsideCreatedFolders(plan, remotePath: remotePath, folder: folder, mover: mover, outcome: &outcome)
+        var (moved, unsure) = await setAsideCreatedFolders(plan, remotePath: remotePath, folder: folder, mover: mover, outcome: &outcome)
+        // Kanıtı olmayan klasörler taşınmaz: dosyaları kenara konduktan sonra boş kalırlarsa yerinde kalır ve sayılır.
+        unsure += provenFolders(plan).unproven
         for path in plan.setAside where Self.isMovable(path) && !moved.contains(where: { path.hasPrefix($0 + "/") }) {
             do {
                 // Artık bulunmayan ya da çalışmadan sonra değişen dosya kalır.
@@ -211,7 +239,8 @@ extension SyncServerUndo {
         }
         // Taşınamayan klasörler: dosyaları kenara konduktan sonra boş kalanlar yerinde kalır ve sayılır.
         var counted: [String] = []
-        for created in unsure where !counted.contains(where: { created.hasPrefix($0 + "/") }) {
+        for created in unsure.sorted(by: { ($0.split(separator: "/").count, $0) < ($1.split(separator: "/").count, $1) })
+            where !counted.contains(where: { created.hasPrefix($0 + "/") }) {
             let current = RemotePath.join(remotePath, created)
             guard (try? await mover.size(at: current)) == -2, (try? await mover.files(under: current))?.isEmpty == true else { continue }
             counted.append(created)
@@ -227,7 +256,7 @@ extension SyncServerUndo {
         let planned = Set(plan.setAside)
         var moved: [String] = []
         var unsure: [String] = []
-        for created in Self.createdFolders(plan) where !moved.contains(where: { created.hasPrefix($0 + "/") }) {
+        for created in provenFolders(plan).created where !moved.contains(where: { created.hasPrefix($0 + "/") }) {
             let current = RemotePath.join(remotePath, created)
             let target = RemotePath.join(folder, created)
             do {
@@ -300,5 +329,26 @@ public struct RcloneServerMover: SyncServerMover {
     /// `RcloneClient.move` klasörde: `sync/move`, `createEmptySrcDirs` ve `deleteEmptySrcDirs` ile (hedef önce boş bulunmalı).
     public func moveFolder(from source: String, to destination: String) async throws {
         try await client.move(remote, from: source, to: destination, isDirectory: true)
+    }
+}
+
+extension RcloneClient {
+    /// Madde 501: çalışma başlamadan sunucu klasöründeki klasörler (uzak klasöre göre; `.descarcator-sync-backups` süzgeçle
+    /// dışarıda, içine inilmez): tek bir özyinelemeli `operations/list` (`dirsOnly`; ölçüldü, v1.75.2 `alias`: 300 klasör
+    /// 50 ms). Klasör yoksa boş küme; `SyncRunUndo.maxItems`'tan çok klasör varsa nil (kanıt yok).
+    public func serverFolders(of run: SyncRun) async throws -> Set<String>? {
+        let (_, status) = try await runJobStatus("operations/list", [
+            "fs": .string(run.remoteFs), "remote": .string(""),
+            "opt": ["recurse": true, "dirsOnly": true, "noModTime": true, "noMimeType": true],
+            "_filter": ["FilterRule": [.string("- /" + FolderSync.backupFolderName + "/**")]],
+        ], poll: .milliseconds(200))
+        guard status.success else {
+            if (status.error ?? "").contains("directory not found") { return [] }
+            throw RPCError.engine(status.error ?? "")
+        }
+        let list = status.output?["list"]?.array ?? []
+        guard list.count <= SyncRunUndo.maxItems else { return nil }
+        return Set(list.compactMap { $0["Path"]?.string.map(RemotePath.normalized) }
+            .filter { !$0.isEmpty && $0 != FolderSync.backupFolderName && !$0.hasPrefix(FolderSync.backupFolderName + "/") })
     }
 }

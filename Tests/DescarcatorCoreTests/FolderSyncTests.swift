@@ -512,4 +512,42 @@ import Testing
         // Eşitlenen bir dosyanın kendi adı çok uzunsa bu durum değildir.
         #expect(FolderSync.failure(error: "Failed to copy: open /x/notes.txt: file name too long", output: "") == nil)
     }
+
+    /// Madde 410: bisync'in kilit dosyası adı (rclone v1.75.2'de ölçülen adlar, 2026-11-07) ve yalnızca çalışma klasörünün
+    /// içindeki düzenli `.lck`'nın, şu anki rclone'un değilse kaldırılması. Bağ, klasör ve başka dosyalar kalır.
+    @Test func z803BisyncLockNameAndOnlyTheStaleRegularLockIsRemoved() throws {
+        #expect(FolderSync.lockFileName(("local{Qmlrs}", "/var/T/z803.7MV8/links/z803abcd"), ("local{Qmlrs}", "/var/T/z803.7MV8/S/srv"))
+                == "local__var_T_z803.7MV8_links_z803abcd..local__var_T_z803.7MV8_S_srv.lck")
+        #expect(FolderSync.sessionPart(name: "local{Qmlrs}", root: "/var/T/a b?c*d{ef}") == "local__var_T_a_b_c_d{ef}")
+        #expect(FolderSync.sessionPart(name: "local", root: "/a/b/") == "a_b")
+        #expect(FolderSync.sessionPart(name: "nas", root: "x y") == "nas_x_y")
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("z803-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let workdir = root.appendingPathComponent("bisync", isDirectory: true)
+        try FileManager.default.createDirectory(at: workdir, withIntermediateDirectories: true)
+        let lock = workdir.appendingPathComponent("a..b.lck")
+        func z803Lock(pid: Int32) throws {
+            try Data(#"{"Session":"\#(workdir.path)/a..b","PID":"\#(pid)","TimeRenewed":"x","TimeExpires":"y"}"#.utf8).write(to: lock)
+        }
+        #expect(FolderSync.removeStaleLock(lock, workdir: workdir, livePID: 10) == .absent)
+        try z803Lock(pid: 10)
+        #expect(FolderSync.removeStaleLock(lock, workdir: workdir, livePID: 10) == .kept, "the running rclone's own lock stays")
+        #expect(FolderSync.removeStaleLock(lock, workdir: root, livePID: 11) == .kept, "only inside the work folder")
+        let other = workdir.appendingPathComponent("a..b.path1.lst")
+        try Data("liste".utf8).write(to: other)
+        #expect(FolderSync.removeStaleLock(other, workdir: workdir, livePID: 11) == .kept, "only a .lck")
+        #expect(FolderSync.removeStaleLock(lock, workdir: workdir, livePID: 11) == .removed)
+        #expect(!FileManager.default.fileExists(atPath: lock.path) && FileManager.default.fileExists(atPath: other.path))
+
+        // Bağ ya da klasör olan kilit kalır (bağın gösterdiği dosya da).
+        let target = root.appendingPathComponent("hedef.txt")
+        try Data("z803".utf8).write(to: target)
+        try FileManager.default.createSymbolicLink(at: lock, withDestinationURL: target)
+        #expect(FolderSync.removeStaleLock(lock, workdir: workdir, livePID: nil) == .kept)
+        try FileManager.default.removeItem(at: lock)
+        try FileManager.default.createDirectory(at: lock, withIntermediateDirectories: false)
+        #expect(FolderSync.removeStaleLock(lock, workdir: workdir, livePID: nil) == .kept)
+        #expect(FileManager.default.fileExists(atPath: target.path) && FileManager.default.fileExists(atPath: lock.path))
+    }
 }

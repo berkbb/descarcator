@@ -151,6 +151,8 @@ extension AppModel {
                 // Korunan yerler (madde 90–91) karşılaştırmada da dışarıda kalır (okuma hatası yerine).
                 let check = await self.protectedContents(of: RcloneSpec(srcFs: draft.localPath, srcRemote: nil, dstFs: run.remoteFs,
                                                                          dstRemote: nil, isDirectory: true, sync: run), direction: .upload)
+                // Madde 410: öldürülen çalışmanın bayat kilidi onaylanan çalışmayı durdurmasın (deneme kilide bakmaz, ölçüldü).
+                if run.mode == .twoWay { await self.removeKilledRunLock(run, client: client) }
                 result = .done(try await client.previewSync(run, exclusions: self.settings.activeTransferExclusions,
                                                             protectedRules: check?.excludeRules(standardNames: run.portableNames == true) ?? []))
                 self.touchSession(draft.remote)
@@ -358,6 +360,7 @@ extension AppModel {
             // Madde 501: sunucuda geri alma kaydı (saklama kuralından önce: yedek klasörü hâlâ yerindedir).
             let serverUndo = await serverRunUndo(id, run: run, job: job, stats: stats, summary: summary, localBackups: localFiles,
                                                  client: client)
+            syncServerFoldersBefore[id] = nil
             pruneLocalSyncBackups(run.pairID)
             await pruneServerSyncBackups(run, client: client)
             records[id]?.status = .completed
@@ -393,6 +396,7 @@ extension AppModel {
             records[id]?.status = .failed
             records[id]?.errorMessage = message
             syncUndoCaptures[id] = nil
+            syncServerFoldersBefore[id] = nil
             updatePair(run.pairID) { pair in
                 pair.lastError = message
                 // rclone bu durumlarda yeni bir taban çizgisi ister; işaret dosyası eksikse kullanıcı klasörleri yeniden karşılaştırmalı.
@@ -474,7 +478,10 @@ extension AppModel {
         }
         let backedUp = summary.remoteBackupsListed == false || summary.backedUp > localBackups
         guard uploaded?.isEmpty == false || backedUp else { return nil }
-        return SyncServerUndo(backup: stamp, uploaded: uploaded)
+        // Çalışmadan önce sunucuda olmayan klasörler (kanıt): yalnızca bunlar bütün olarak kenara konabilir.
+        let before = syncServerFoldersBefore[id] ?? nil
+        let created = uploaded.flatMap { files in before.flatMap { SyncServerUndo.newFolders(uploaded: files.keys, existing: $0) } }
+        return SyncServerUndo(backup: stamp, uploaded: uploaded, newFolders: created)
     }
 
     /// Yedek klasöründeki dosyalar (`readdir`; FileManager "._" ile başlayan dosyaları saymazdı, madde 85).
@@ -633,13 +640,45 @@ extension AppModel {
             guard let run = records[id]?.rclone?.sync, syncPair(run.pairID) != nil else { continue }
             records[id]?.rclone?.sync?.killed = true
             if run.mode != .upload { records[id]?.rclone?.sync?.excludesServerPartials = true }
-            updatePair(run.pairID) { $0.excludesServerPartials = true }
+            updatePair(run.pairID) { pair in
+                pair.excludesServerPartials = true
+                // bisync'in kilidi kalır: sonraki karşılaştırma ya da çalışmadan önce kaldırılır.
+                if run.mode == .twoWay { pair.killedRunLock = true }
+            }
             recordsDirty = true
             if let pair = syncPair(run.pairID) { names.append(syncRunName(pair)) }
         }
         guard let first = names.first else { return }
         appLog.warning(.transfer, "Folder sync: rclone was killed during \(names.count) run(s); rclone's unfinished .partial files on the server are left out of later downloads and two-way runs of those pairs")
         showToast(settings.t(.toastServerPartialsExcluded, OpenSafety.visibleName(first)), systemImage: "exclamationmark.triangle")
+    }
+
+    /// Madde 410: rclone'u öldürülen iki yönlü çalışmanın bisync kilidi `maxLock` (2 dk) dolana kadar sonraki çalışmayı
+    /// "prior lock file found" ile durdurur (ölçüldü, v1.75.2 `alias`; deneme kilide bakmaz). Çift işaretliyse ve çiftin başka
+    /// süren rclone işi yoksa yalnızca çalışmanın oturum adından çıkan tam kilit yolu, düzenli dosyaysa ve şu anki rclone'un
+    /// değilse kaldırılır; sonra işaret düşer. Başka hiçbir dosyaya dokunulmaz.
+    /// - Parameter starting: Başlatılan kayıt (kendisi etkin sayılır, sayılmaz).
+    func removeKilledRunLock(_ run: SyncRun, client: RcloneClient, starting: TransferID? = nil) async {
+        guard run.mode == .twoWay, syncPair(run.pairID)?.killedRunLock == true else { return }
+        let busy = records.values.contains { record in
+            record.id != starting && record.rclone?.sync?.pairID == run.pairID && record.status.isActive
+        }
+        guard !busy, let lock = try? await client.bisyncLockFile(of: run) else { return }
+        // fsinfo beklenirken çiftin bir işi başlamış olabilir.
+        guard !records.values.contains(where: { $0.id != starting && $0.rclone?.sync?.pairID == run.pairID && $0.status.isActive }) else { return }
+        let livePID = await rclone.pid
+        let workdir = URL(fileURLWithPath: run.workdir, isDirectory: true)
+        let result = await Task.detached(priority: .utility) { FolderSync.removeStaleLock(lock, workdir: workdir, livePID: livePID) }.value
+        switch result {
+        case .removed:
+            appLog.info(.transfer, "Folder sync: the stale bisync lock of a killed two-way run was removed", detail: "pair: \(run.pairID.uuidString)")
+        case .absent:
+            break
+        case .kept:
+            appLog.warning(.transfer, "Folder sync: the bisync lock of a killed two-way run was left in place (not a plain file or held by the running rclone)",
+                           detail: "pair: \(run.pairID.uuidString)")
+        }
+        updatePair(run.pairID) { $0.killedRunLock = nil }
     }
 
     // MARK: rclone'un yarım dosyaları (madde 370)

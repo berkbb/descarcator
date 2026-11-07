@@ -139,8 +139,11 @@ import Testing
     @Test func z702CreatedFoldersAreSetAsideWholeOnlyWhenTheyHoldOnlyTheRunsUploads() async throws {
         let backup = "site/" + FolderSync.backupFolderName + "/2026-11-07 10.00.00.000"
         let aside = "site/" + FolderSync.backupFolderName + "/2026-11-07 11.00.00.000"
-        let undo = SyncServerUndo(backup: "2026-11-07 10.00.00.000",
-                                  uploaded: ["yeni/a.txt": 3, "yeni/alt/b.txt": 3, "karisik/c.txt": 3, "eski/d.txt": 3, "eski/e.txt": 3])
+        let uploads: [String: Int64] = ["yeni/a.txt": 3, "yeni/alt/b.txt": 3, "karisik/c.txt": 3, "eski/d.txt": 3, "eski/e.txt": 3]
+        // Çalışmadan önce sunucuda yalnızca "eski" vardı (kanıt).
+        let undo = SyncServerUndo(backup: "2026-11-07 10.00.00.000", uploaded: uploads,
+                                  newFolders: SyncServerUndo.newFolders(uploaded: uploads.keys, existing: ["eski"]))
+        #expect(undo.newFolders == ["karisik", "yeni", "yeni/alt"])
         let plan = undo.plan(backupFiles: ["eski/e.txt"])
         #expect(SyncServerUndo.createdFolders(plan) == ["karisik", "yeni", "yeni/alt"], "eski held a file before the run")
         let start: [String: String] = [
@@ -167,5 +170,43 @@ import Testing
         let emptyLeft = await stuck.isFolder("site/yeni/bos")
         let stuckFiles = await stuck.files
         #expect(emptyLeft && stuckFiles.count == start.count)
+    }
+
+    /// Madde 501 (2026-11-07): çalışmadan önce boş olan sunucu klasörü, yüklemelerin kenara konmasından sonra yerinde kalır.
+    /// Kanıt varken (çalışmadan önceki klasör listesinde vardı) sayılmaz; kanıt yoksa (eski kayıt) hiçbir klasör taşınmaz,
+    /// boş kalan klasör sayılır. Hiçbir şey silinmez.
+    @Test func z803AFolderThatWasEmptyBeforeTheRunStays() async throws {
+        let aside = "site/" + FolderSync.backupFolderName + "/2026-11-07 12.00.00.000"
+        let uploads: [String: Int64] = ["bos/a.txt": 3, "yeni/b.txt": 3]
+        let start: [String: String] = ["site/bos/a.txt": "aaa", "site/yeni/b.txt": "bbb"]
+        let proven = SyncServerUndo(backup: "2026-11-07 11.00.00.000", uploaded: uploads,
+                                    newFolders: SyncServerUndo.newFolders(uploaded: uploads.keys, existing: ["bos", "baska"]))
+        #expect(proven.newFolders == ["yeni"])
+        let plan = proven.plan(backupFiles: [])
+        // Gerçek sunucuda klasör, dosyaları taşınınca da kalır (sahte sunucuda `folders`).
+        let server = Z501uServer(start, folders: ["site/bos"])
+        let outcome = await proven.undo(plan, remotePath: "site", setAside: aside, mover: server)
+        #expect(outcome == SyncServerUndo.Outcome(setAside: 2, restored: 0, kept: 0, failed: 0, foldersSetAside: 1, foldersKept: 0), "\(outcome)")
+        let files = await server.files
+        #expect(files[aside + "/bos/a.txt"] == "aaa" && files[aside + "/yeni/b.txt"] == "bbb")
+        let emptyStays = await server.isFolder("site/bos")
+        let createdGone = await server.isFolder("site/yeni")
+        #expect(emptyStays && !createdGone, "the folder that was there before the run stays")
+
+        // Kanıt yok (eski kayıt): klasör taşınmaz, dosyalar tek tek kenara konur, boş kalan iki klasör sayılır.
+        let old = SyncServerUndo(backup: "2026-11-07 11.00.00.000", uploaded: uploads)
+        let unproven = Z501uServer(start, folders: ["site/bos", "site/yeni"])
+        let left = await old.undo(old.plan(backupFiles: []), remotePath: "site", setAside: aside, mover: unproven)
+        #expect(left == SyncServerUndo.Outcome(setAside: 2, restored: 0, kept: 0, failed: 0, foldersSetAside: 0, foldersKept: 2), "\(left)")
+        let bosStays = await unproven.isFolder("site/bos")
+        let yeniStays = await unproven.isFolder("site/yeni")
+        #expect(bosStays && yeniStays)
+        let oldFiles = await unproven.files
+        #expect(oldFiles.count == start.count, "nothing is deleted")
+
+        // Eski kayıt çözülür; yeni alan yazılır ve okunur.
+        let decoded = try JSONDecoder().decode(SyncServerUndo.self, from: Data(#"{"backup":"2026-11-07 11.00.00.000"}"#.utf8))
+        #expect(decoded.newFolders == nil)
+        #expect(try JSONDecoder().decode(SyncServerUndo.self, from: JSONEncoder().encode(proven)) == proven)
     }
 }

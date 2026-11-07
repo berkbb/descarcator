@@ -185,6 +185,10 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
     /// Geri Al): çalışmanın sunucudaki yedek klasörü ve yüklediği dosyalar. `lastRunUndo` ile aynı anlarda silinir, sunucu
     /// klasörü değişince de; eski kayıtlarda nil.
     public var lastRunServerUndo: SyncServerUndo?
+    /// Madde 410: çiftin iki yönlü çalışması sürerken rclone öldürüldü; bisync'in kilidi (`maxLock` dolana kadar 2 dk) kalmış
+    /// olabilir. Sonraki karşılaştırma ya da çalışmadan önce, çiftin süren bir rclone işi yoksa yalnızca çiftin kendi kilit
+    /// dosyası kaldırılır (`FolderSync.removeStaleLock`) ve işaret düşer. Eski kayıtlarda nil.
+    public var killedRunLock: Bool?
 
     public init(id: UUID = UUID(), localPath: String, remote: String, remotePath: String, mode: SyncMode, intervalMinutes: Int? = nil,
                 maxDeletePercent: Int = FolderSync.defaultMaxDeletePercent, hasBaseline: Bool = false, confirmed: Bool = false,
@@ -211,7 +215,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         case id, localPath, remote, remotePath, mode, intervalMinutes, maxDeletePercent, hasBaseline, confirmed, createdAt, lastRun
         case lastSummary, lastError, volume, runWhenDiskConnected, interruptedRuns, iCloudOnly, lastRunUndo, lastSuccess, lastReminded
         case diskMountedAt, minSizeBytes, maxSizeBytes, symlinks, portableNames, conflictPolicy, includeKinds, includeExtensions
-        case retentionRule, excludesServerPartials, lastRunServerUndo
+        case retentionRule, excludesServerPartials, lastRunServerUndo, killedRunLock
     }
 
     public init(from decoder: Decoder) throws {
@@ -252,6 +256,7 @@ public struct SyncPair: Codable, Equatable, Identifiable, Sendable {
         retentionRule = (try? container.decodeIfPresent(RetentionRule.self, forKey: .retentionRule)) ?? nil
         excludesServerPartials = (try? container.decodeIfPresent(Bool.self, forKey: .excludesServerPartials)) ?? false
         lastRunServerUndo = (try? container.decodeIfPresent(SyncServerUndo.self, forKey: .lastRunServerUndo)) ?? nil
+        killedRunLock = (try? container.decodeIfPresent(Bool.self, forKey: .killedRunLock)).flatMap { $0 ? true : nil }
     }
 
     /// Madde 113: dahil kuralının rclone desenleri (`SyncIncludeRules`); boşsa her dosya eşitlenir.
@@ -495,12 +500,11 @@ public struct SyncRun: Codable, Equatable, Sendable {
         let portable = portableNames == true
         let local = portable ? PortableEncoding.localFs(localPath, links: links) : links.localFs(localPath)
         let backup = portable ? PortableEncoding.localFs(localBackup) : localBackup
-        let path1 = linkPath ?? localPath
         let policy = conflictPolicy ?? .keepBoth
         switch mode {
         case .twoWay:
             var parameters: [String: JSONValue] = [
-                "path1": .string(portable ? PortableEncoding.localFs(path1) : path1), "path2": .string(remoteFs), "workdir": .string(workdir),
+                "path1": .string(bisyncPath1), "path2": .string(remoteFs), "workdir": .string(workdir),
                 "backupDir1": .string(backup), "backupDir2": .string(remoteBackup),
                 "checkAccess": true, "checkFilename": .string(FolderSync.markerName),
                 "maxDelete": .number(Double(maxDeletePercent)),
@@ -522,6 +526,12 @@ public struct SyncRun: Codable, Equatable, Sendable {
                 "createEmptySrcDirs": true, "_config": .object(config), "_filter": filter,
             ])
         }
+    }
+
+    /// İki yönlü çalışmanın bisync'e verilen `path1`'i: kısa bağ (yoksa yerel klasör), kodlamalı adlarla bağlantı dizesi.
+    public var bisyncPath1: String {
+        let path1 = linkPath ?? localPath
+        return portableNames == true ? PortableEncoding.localFs(path1) : path1
     }
 
     /// Çalışmayı arka planda başlatır. - Returns: İş kimliği.
@@ -704,6 +714,49 @@ public enum FolderSync {
         return (length(name.replacingOccurrences(of: "\\{[^}]*\\}", with: "", options: .regularExpression)), length(name))
     }
 
+    /// Madde 410: bir tarafın bisync oturum adındaki bugünkü biçimi (rclone v1.75.2 `bilib.SessionName`; ölçüldü 2026-11-07,
+    /// `alias` ve sınamanın klasörleri: kilit `<workdir>/<taraf1>..<taraf2>.lck`). `local` yalnızca kökünü, öbürleri "ad:kök"ü
+    /// verir; baştaki ve sondaki "/" ve "\" kırpılır, boşluklar, "\", "/", ":", "?" ve "*" "_" olur ("a b?c*d" → "a_b_c_d"),
+    /// sonra metindeki ilk "{" ile ilk "}" arası atılır (`local{Qmlrs}` → `local`; kökteki sonraki "{ef}" kalır).
+    public static func sessionPart(name: String, root: String) -> String {
+        let path = (name == "local" ? root : name + ":" + root).trimmingCharacters(in: CharacterSet(charactersIn: "/\\"))
+        // Go'nun `\s`'i yalnızca ASCII boşluklarıdır (`[\t\n\f\r ]`).
+        let canonical = path.replacingOccurrences(of: "[\t\n\u{0C}\r \\\\/:?*]", with: "_", options: .regularExpression)
+        guard let open = canonical.firstIndex(of: "{"), let close = canonical.firstIndex(of: "}"), close > open else { return canonical }
+        return String(canonical[..<open]) + String(canonical[canonical.index(after: close)...])
+    }
+
+    /// Madde 410: bisync'in kilit dosyasının adı (iki tarafın `operations/fsinfo` `Name` ve `Root`'undan).
+    public static func lockFileName(_ side1: (name: String, root: String), _ side2: (name: String, root: String)) -> String {
+        sessionPart(name: side1.name, root: side1.root) + ".." + sessionPart(name: side2.name, root: side2.root) + ".lck"
+    }
+
+    /// Madde 410: öldürülen rclone'un bayat kilidi kaldırıldı mı.
+    public enum StaleLockRemoval: Equatable, Sendable {
+        case removed
+        /// Dosya yok: kaldırılacak bir şey kalmadı.
+        case absent
+        /// Dokunulmadı: düzenli dosya değil, çalışma klasöründe değil ya da kilidi şu anki rclone tutuyor.
+        case kept
+    }
+
+    /// Madde 410: yalnızca çalışma klasörünün hemen içindeki tam `.lck` yolu, yalnızca düzenli bir dosyaysa (`lstat`; bağ ya da
+    /// klasör değil) ve kilidin `PID`'i şu anki rclone'un değilse (v1.75.2'nin kilidi JSON'dur: `Session`, `PID`, `TimeRenewed`,
+    /// `TimeExpires`; ölçüldü) kaldırılır. Başka hiçbir dosyaya dokunulmaz.
+    public static func removeStaleLock(_ lock: URL, workdir: URL, livePID: Int32?) -> StaleLockRemoval {
+        let path = lock.standardizedFileURL.path
+        guard lock.pathExtension == "lck", (path as NSString).deletingLastPathComponent == workdir.standardizedFileURL.path else { return .kept }
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return errno == ENOENT ? .absent : .kept }
+        guard info.st_mode & S_IFMT == S_IFREG, info.st_size <= 64 * 1024 else { return .kept }
+        if let livePID, let data = FileManager.default.contents(atPath: path),
+           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           (object["PID"] as? String).flatMap(Int32.init) == livePID || (object["PID"] as? Int).map(Int32.init) == livePID {
+            return .kept
+        }
+        return unlink(path) == 0 ? .removed : (errno == ENOENT ? .absent : .kept)
+    }
+
     /// Madde 512: iki tarafın oturum adı uzunluklarından bisync'in en uzun çalışma dosyası adı: bugünkü ad ".." ve en uzun ekle
     /// ya da eski biçimli ad ve listesinin ekiyle (hangisi uzunsa). `maxSessionNameLength`'i aşarsa karşılaştırma durur.
     public static func sessionFileLength(_ part1: (current: Int, legacy: Int), _ part2: (current: Int, legacy: Int)) -> Int {
@@ -786,6 +839,18 @@ extension RcloneClient {
             parts.append(FolderSync.sessionPartLength(name: info["Name"]?.string ?? "", root: info["Root"]?.string ?? path))
         }
         return FolderSync.sessionFileLength(parts[0], parts[1])
+    }
+
+    /// Madde 410: iki yönlü çalışmanın bisync kilit dosyası: `workdir` içinde, iki tarafın rclone'un çözdüğü hâlinden
+    /// (`operations/fsinfo`; bir `alias` gösterdiği klasöre çözülür, uygulamanın yerel tarafı `local{…}`'dir).
+    public func bisyncLockFile(of run: SyncRun) async throws -> URL {
+        var sides: [(name: String, root: String)] = []
+        for path in [run.bisyncPath1, run.remoteFs] {
+            let info = try await call("operations/fsinfo", ["fs": .string(path)], timeout: 60)
+            guard let name = info["Name"]?.string, let root = info["Root"]?.string else { throw RPCError.engine("fsinfo") }
+            sides.append((name, root))
+        }
+        return URL(fileURLWithPath: run.workdir, isDirectory: true).appendingPathComponent(FolderSync.lockFileName(sides[0], sides[1]))
     }
 
     /// Çalışmanın sunucudaki yedek klasöründeki dosyalar (120 sn'ye kadar). Klasör yoksa 0 (rclone "directory not found");
