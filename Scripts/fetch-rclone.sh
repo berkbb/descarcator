@@ -55,14 +55,13 @@ expected_sha() {
 }
 
 if [ "$VERSION" != "v1.75.2" ]; then
-  log "SHA256SUMS indiriliyor"
-  curl -fsSL --proto '=https' -o "$WORK/SHA256SUMS" "$BASE/SHA256SUMS" || fail "SHA256SUMS indirilemedi"
+  download_release_file "$REPO" "$VERSION" "$BASE/SHA256SUMS" "$WORK/SHA256SUMS"
 fi
 
 for arch in arm64 amd64; do
   mkdir -p "$WORK/download-$arch" "$WORK/unpacked-$arch"
   zip_name="rclone-$VERSION-osx-$arch.zip"
-  download_verified "$BASE/$zip_name" "$WORK/download-$arch/$zip_name" "$(expected_sha "$arch")"
+  download_release_verified "$REPO" "$VERSION" "$BASE/$zip_name" "$WORK/download-$arch/$zip_name" "$(expected_sha "$arch")"
   /usr/bin/ditto -x -k "$WORK/download-$arch/$zip_name" "$WORK/unpacked-$arch" || fail "$zip_name açılamadı"
   binary="$WORK/unpacked-$arch/rclone-$VERSION-osx-$arch/rclone"
   [ -f "$binary" ] || fail "$zip_name içinde rclone yok"

@@ -73,7 +73,7 @@ if [ -n "$TARBALL" ]; then
   cp "$TARBALL" "$WORK/download/$PACKAGE"
   [ "$(sha256_of "$WORK/download/$PACKAGE")" = "$EXPECTED_SHA256" ] || fail "SHA-256 uyuşmuyor: $TARBALL"
 else
-  download_verified "$URL" "$WORK/download/$PACKAGE" "$EXPECTED_SHA256"
+  download_release_verified "$REPO" "$VERSION" "$URL" "$WORK/download/$PACKAGE" "$EXPECTED_SHA256"
 fi
 tar -xJf "$WORK/download/$PACKAGE" -C "$WORK/src" --strip-components 1 || fail "Paket açılamadı"
 
