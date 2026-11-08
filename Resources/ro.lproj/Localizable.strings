@@ -672,6 +672,12 @@
 "defaultAppPartlyFailed" = "Descarcator nu a putut deveni aplicația implicită pentru %@. Celelalte se deschid acum cu Descarcator.";
 "settingsReset" = "Resetează toate configurările";
 "settingsResetConfirm" = "Resetați toate configurările la valorile implicite? Transferurile și conexiunile nu sunt șterse.";
+"settingsFinderIcons" = "Pictograme Finder";
+"finderIconsRefresh" = "Reîmprospătează pictogramele Finder";
+"finderIconsConfirm" = "Repornești Finder și Dock? Ferestrele Finder deschise se vor închide.";
+"finderIconsDone" = "Descarcator a fost reînregistrat; Finder și Dock au fost repornite.";
+"finderIconsFooter" = "Reînregistrează Descarcator în Launch Services și repornește Finder și Dock, astfel încât fișierele .torrent, .metalink și .meta4 a căror aplicație implicită este Descarcator să afișeze pictogramele sale de document.";
+"finderIconsCacheNote" = "Dacă pictogramele vechi rămân, memoria cache de pictograme a sistemului trebuie golită în Terminal cu parola de administrator:";
 "settingsDownloadFolder" = "Dosar de descărcare";
 "settingsMaxActive" = "Descărcări simultane maxime";
 "settingsConnectionsPerServer" = "Conexiuni per server";

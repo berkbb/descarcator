@@ -672,6 +672,12 @@
 "defaultAppPartlyFailed" = "Descarcator şunlar için varsayılan uygulama yapılamadı: %@. Diğerleri artık Descarcator ile açılır.";
 "settingsReset" = "Tüm Ayarları Sıfırla";
 "settingsResetConfirm" = "Tüm ayarlar varsayılana dönsün mü? Aktarımlar ve bağlantılar silinmez.";
+"settingsFinderIcons" = "Finder simgeleri";
+"finderIconsRefresh" = "Finder Simgelerini Yenile";
+"finderIconsConfirm" = "Finder ve Dock yeniden başlatılsın mı? Açık Finder pencereleri kapanır.";
+"finderIconsDone" = "Descarcator yeniden kaydedildi; Finder ve Dock yeniden başlatıldı.";
+"finderIconsFooter" = "Descarcator'ı Launch Services'a yeniden kaydeder ve Finder ile Dock'u yeniden başlatır; böylece varsayılan uygulaması Descarcator olan .torrent, .metalink ve .meta4 dosyaları onun belge simgelerini gösterir.";
+"finderIconsCacheNote" = "Eski simgeler kalırsa sistem simge önbelleğinin Terminal'de yönetici parolasıyla temizlenmesi gerekir:";
 "settingsDownloadFolder" = "İndirme klasörü";
 "settingsMaxActive" = "Aynı anda en çok indirme";
 "settingsConnectionsPerServer" = "Sunucu başına bağlantı";

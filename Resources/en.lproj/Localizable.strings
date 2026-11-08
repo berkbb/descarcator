@@ -672,6 +672,12 @@
 "defaultAppPartlyFailed" = "Descarcator could not become the default app for %@. The others now open with Descarcator.";
 "settingsReset" = "Reset All Settings";
 "settingsResetConfirm" = "Reset all settings to their defaults? Transfers and connections are not deleted.";
+"settingsFinderIcons" = "Finder icons";
+"finderIconsRefresh" = "Refresh Finder Icons";
+"finderIconsConfirm" = "Relaunch Finder and Dock? Open Finder windows will close.";
+"finderIconsDone" = "Descarcator was re-registered; Finder and Dock were relaunched.";
+"finderIconsFooter" = "Re-registers Descarcator with Launch Services and relaunches Finder and Dock, so .torrent, .metalink and .meta4 files whose default app is Descarcator show its document icons.";
+"finderIconsCacheNote" = "If old icons remain, the system icon cache must be cleared in Terminal with an administrator password:";
 "settingsDownloadFolder" = "Download folder";
 "settingsMaxActive" = "Maximum simultaneous downloads";
 "settingsConnectionsPerServer" = "Connections per server";

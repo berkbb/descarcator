@@ -191,6 +191,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Uygulama çökerse ya da sonlandırılırsa motorlar yetim kalmasın (bkz. ChildProcessGuard).
         ChildProcessGuard.installCrashHandlers()
+        // Yeni derlemenin ilk açılışında Launch Services kaydı tazelenir: Finder yeni belge simgelerini ve tür iddialarını
+        // yükseltmeden sonra elle lsregister gerekmeden görür.
+        FinderIconRefresh.registerIfBuildChanged()
         AppSettings.shared.applyAppearance()
         let model = AppModel.shared
         model.onActivityChange = { [dock, weak model] in

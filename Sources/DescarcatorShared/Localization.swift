@@ -232,15 +232,16 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsMenuBarSpeed, settingsPreventSleep, settingsPreventSleepNote, settingsPowerSection
     case settingsKeepDisplayAwake, settingsKeepDisplayAwakeNote, settingsPauseOnCriticalBattery
     case settingsPauseOnCriticalBatteryNote, settingsConfirmQuit, settingsDefaultApp, settingsDefaultAppButton
-    case settingsDefaultAppNote, defaultAppPartlyFailed, settingsReset, settingsResetConfirm, settingsDownloadFolder
-    case settingsMaxActive, settingsConnectionsPerServer, settingsConnectionsNote, settingsSpeedLimits
-    case settingsDownloadLimit, settingsUploadLimit, settingsUnlimited, settingsSpeedLimitNote, settingsSeedRatio
-    case settingsSeedRatioValue, settingsNetwork, settingsPeerPort, settingsPeerPortThisSession, settingsRandomPort
-    case settingsRandomPortNote, settingsPortCheck, settingsPortCheckNote, settingsPortCheckButton, settingsPortOpen
-    case settingsPortClosed, settingsFirewallBlocksApp, settingsFirewallBlocksAll, settingsFirewallUnknown
-    case settingsFirewallCopyCommand, settingsFirewallCopyHelp, toastFirewallCommandCopied, settingsPortCheckFailed
-    case settingsPortForwarding, settingsDHT, settingsPEX, settingsLPD, settingsEncryption, settingsUTP
-    case settingsUTPNote, settingsPeerLimitGlobal, settingsPeerLimitPerTorrent, settingsBlocklist
+    case settingsDefaultAppNote, defaultAppPartlyFailed, settingsReset, settingsResetConfirm, settingsFinderIcons
+    case finderIconsRefresh, finderIconsConfirm, finderIconsDone, finderIconsFooter, finderIconsCacheNote
+    case settingsDownloadFolder, settingsMaxActive, settingsConnectionsPerServer, settingsConnectionsNote
+    case settingsSpeedLimits, settingsDownloadLimit, settingsUploadLimit, settingsUnlimited, settingsSpeedLimitNote
+    case settingsSeedRatio, settingsSeedRatioValue, settingsNetwork, settingsPeerPort, settingsPeerPortThisSession
+    case settingsRandomPort, settingsRandomPortNote, settingsPortCheck, settingsPortCheckNote, settingsPortCheckButton
+    case settingsPortOpen, settingsPortClosed, settingsFirewallBlocksApp, settingsFirewallBlocksAll
+    case settingsFirewallUnknown, settingsFirewallCopyCommand, settingsFirewallCopyHelp, toastFirewallCommandCopied
+    case settingsPortCheckFailed, settingsPortForwarding, settingsDHT, settingsPEX, settingsLPD, settingsEncryption
+    case settingsUTP, settingsUTPNote, settingsPeerLimitGlobal, settingsPeerLimitPerTorrent, settingsBlocklist
     case settingsBlocklistEnabled, settingsBlocklistURL, settingsBlocklistInvalid, settingsBlocklistWeekly
     case settingsBlocklistUpdate, settingsBlocklistRules, settingsBlocklistNever, settingsBlocklistFailed
     case settingsBlocklistNote, encryptionAllowed, encryptionPreferred, encryptionRequired, settingsTorrentNote

@@ -33,6 +33,8 @@ struct GeneralSettings: View {
     @Environment(AppSettings.self) private var settings
     @State private var confirmReset = false
     @State private var initialLanguage: AppLanguage?
+    @State private var confirmFinderRefresh = false
+    @State private var finderRefreshed = false
 
     var body: some View {
         @Bindable var settings = settings
@@ -132,6 +134,28 @@ struct GeneralSettings: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            // Finder belge simgeleri: Launch Services kaydını yeniler, Finder ve Dock'u yeniden başlatır (Arhivar 1.6.1 ile aynı).
+            Section {
+                LabeledContent(settings.t(.settingsFinderIcons)) {
+                    Button(settings.t(.finderIconsRefresh)) { confirmFinderRefresh = true }
+                        .accessibilityIdentifier("descarcator.settings.finderIcons")
+                }
+                if finderRefreshed {
+                    Label(settings.t(.finderIconsDone), systemImage: "checkmark.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text(settings.t(.finderIconsFooter))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(settings.t(.finderIconsCacheNote))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                // Kök gerektiren önbellek temizliği uygulamaya gömülmez; komut seçilebilir metin olarak gösterilir.
+                Text(FinderIconRefresh.cacheClearCommand)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+            }
             // Chrome ve Edge eklentisi (madde 8).
             BrowserExtensionSection(model: model, settings: settings)
             // Ayarları başka bir Mac'e taşıma (madde 84).
@@ -160,6 +184,13 @@ struct GeneralSettings: View {
         .onChange(of: settings.pauseOnCriticalBattery) { model.updateBatteryHold() }
         .confirmationDialog(settings.t(.settingsResetConfirm), isPresented: $confirmReset) {
             Button(settings.t(.settingsReset), role: .destructive) { model.resetAllSettings() }
+            Button(settings.t(.buttonCancel), role: .cancel) {}
+        }
+        .confirmationDialog(settings.t(.finderIconsConfirm), isPresented: $confirmFinderRefresh, titleVisibility: .visible) {
+            Button(settings.t(.finderIconsRefresh)) {
+                FinderIconRefresh.refresh()
+                finderRefreshed = true
+            }
             Button(settings.t(.buttonCancel), role: .cancel) {}
         }
     }
