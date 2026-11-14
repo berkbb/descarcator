@@ -120,6 +120,40 @@ import Testing
         #expect(!RecentRemovalKey.accepts(keyCode: delete, modifiers: [], isKeyWindow: false, hasSheet: false, editingText: false))
         #expect(!RecentRemovalKey.accepts(keyCode: 0, modifiers: [], isKeyWindow: true, hasSheet: false, editingText: false))
     }
+
+    @Test func browserHorizontalArrowKeysNavigateDirectoriesOnlyAndRespectRename() throws {
+        let (model, _, _, cleanUp) = try makeModel()
+        defer { cleanUp() }
+
+        let session = model.mainBrowser
+        let folder = RemoteEntry(path: "Belgeler/Alt", name: "Alt", size: nil, modified: nil, isDirectory: true)
+        let file = RemoteEntry(path: "Belgeler/not.txt", name: "not.txt", size: 12, modified: nil, isDirectory: false)
+        session.browser = RemoteBrowserState(remote: RemoteConnection(name: "yerel", type: "local"),
+                                             path: "Belgeler", entries: [folder, file])
+
+        // Sıradan dosya → ile açılmaz (indirme başlatmaz).
+        session.selection = [file.id]
+        #expect(!model.enterSelectedBrowserFolder(in: session, editingText: false))
+        #expect(session.browser?.path == "Belgeler")
+
+        // Klasör seçiliyken metin düzenleniyorsa veya ad değiştiriliyorsa ok tuşları metne gider.
+        session.selection = [folder.id]
+        #expect(!model.enterSelectedBrowserFolder(in: session, editingText: true))
+        session.renamingEntry = folder.id
+        #expect(!model.enterSelectedBrowserFolder(in: session, editingText: false))
+        #expect(!model.navigateToParentBrowserFolder(in: session, editingText: false))
+        session.renamingEntry = nil
+
+        #expect(model.enterSelectedBrowserFolder(in: session, editingText: false))
+        #expect(session.browser?.path == "Belgeler/Alt")
+
+        #expect(!model.navigateToParentBrowserFolder(in: session, editingText: true))
+        #expect(model.navigateToParentBrowserFolder(in: session, editingText: false))
+        #expect(session.browser?.path == "Belgeler")
+        #expect(model.navigateToParentBrowserFolder(in: session, editingText: false))
+        #expect(session.browser?.path == "")
+        #expect(!model.navigateToParentBrowserFolder(in: session, editingText: false))
+    }
 }
 
 /// Bırakarak yükleme (madde 128, 131): gerçek rclone ve yerel bir sunucuyla.

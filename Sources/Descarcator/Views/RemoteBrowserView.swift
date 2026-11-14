@@ -162,6 +162,15 @@ struct RemoteBrowserView: View {
                     // Boşluk: Finder'daki gibi Hızlı Bakış (yeniden basınca kapanır).
                     // Görünüm › Hızlı Bakış menüsü Boşluk'u önce alır (madde 66); menü devre dışıyken tuş buraya gelir.
                     .onKeyPress(.space) { model.toggleBrowserQuickLook(in: session) ? .handled : .ignored }
+                    // ← / →: üst klasöre çık / tek seçili klasöre gir (yalnızca ad değiştirilmiyorsa ve metin düzenlenmiyorsa).
+                    .onKeyPress(.leftArrow, phases: .down) { press in
+                        guard press.modifiers.intersection([.command, .option, .control]).isEmpty else { return .ignored }
+                        return model.navigateToParentBrowserFolder(in: session) ? .handled : .ignored
+                    }
+                    .onKeyPress(.rightArrow, phases: .down) { press in
+                        guard press.modifiers.intersection([.command, .option, .control]).isEmpty else { return .ignored }
+                        return model.enterSelectedBrowserFolder(in: session) ? .handled : .ignored
+                    }
                     .onAppear { dragOut.install(model: model, session: session) }
                     .onDisappear { dragOut.uninstall() }
 

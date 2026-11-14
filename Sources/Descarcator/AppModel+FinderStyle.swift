@@ -138,4 +138,22 @@ extension AppModel {
             Task { await openAfterDownload(path) }
         }
     }
+
+    /// →: uzak tarayıcıda tek seçili klasöre girer (dosyaları indirmez).
+    @discardableResult
+    func enterSelectedBrowserFolder(in session: BrowserSession, editingText: Bool = AppModel.isEditingText) -> Bool {
+        guard !editingText, session.renamingEntry == nil, session.selection.count == 1,
+              let entry = session.selectedEntries.first, entry.isDirectory else { return false }
+        navigate(to: entry.path, in: session)
+        return true
+    }
+
+    /// ←: uzak tarayıcıda bir üst klasöre döner.
+    @discardableResult
+    func navigateToParentBrowserFolder(in session: BrowserSession, editingText: Bool = AppModel.isEditingText) -> Bool {
+        guard !editingText, session.renamingEntry == nil,
+              let path = session.browser?.path, !path.isEmpty else { return false }
+        navigate(to: RemotePath.parent(path), in: session)
+        return true
+    }
 }
