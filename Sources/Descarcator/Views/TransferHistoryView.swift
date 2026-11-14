@@ -232,6 +232,7 @@ struct TransferHistoryView: View {
             }
         }
         .accessibilityIdentifier("descarcator.history.table")
+        .onDeleteCommand { if !selection.isEmpty { remove(Array(selection)) } }
     }
 
     private func iconButton(_ key: LKey, systemImage: String, id: String, action: @escaping () -> Void) -> some View {

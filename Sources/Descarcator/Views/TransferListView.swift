@@ -280,6 +280,7 @@ struct TransferListView: View {
                 }
                 // ⌘C (madde 122): seçili biten indirmeler Finder'a yapıştırılacak dosyalar olarak kopyalanır.
                 .onCopyCommand { model.copyableDownloads(model.selection).map { NSItemProvider(object: $0 as NSURL) } }
+                .onDeleteCommand { model.requestRemoveFromList(model.selection) }
                 // Boşluk: Görünüm › Hızlı Bakış menüsü tuşu önce alır; menü henüz güncellenmediyse tuş buraya gelir.
                 .onKeyPress(.space) {
                     guard model.canToggleQuickLook else { return .ignored }
