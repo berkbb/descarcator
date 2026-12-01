@@ -27,7 +27,7 @@
 | `N_LINKS` | `LinkClassifier` | `Sources/DescarcatorCore/LinkClassifier.swift` | Input routing |
 | `N_MOUNTS` | `RcloneMount`, `MountTable`, `MountRecovery`, `FinderVolume` | `Sources/DescarcatorCore/Mounts.swift`, `Sources/Descarcator/AppModel+Mounts.swift` | Finder volumes (`rclone nfsmount`), stale-mount recovery, pending uploads |
 | `N_SANDBOX` | `EngineSandbox`, `SandboxLaunch`, `SandboxSetup`, `RcloneConfigPaths`, `AppModel.reconcileSandboxGrants` | `Sources/DescarcatorCore/EngineSandbox.swift`, `Sources/Descarcator/AppModel+Sandbox.swift` | Engine sandbox profiles (item 1), folder grants, restart when idle, fallback |
-| `N_APP_UPDATE` | `AppUpdateChecker`, `UpdateSignature`, `UpdateChecksums`, `AppModel.checkForAppUpdate`, `AppModel.downloadAndVerifyAppUpdate` | `Sources/DescarcatorCore/AppUpdate.swift`, `Sources/Descarcator/AppModel+AppUpdate.swift` | App update: idle → checking → available / upToDate / noReleases / failed; download: idle → downloading → verified (Ed25519 required) / failed |
+| `N_APP_UPDATE` | `AppUpdateChecker`, `UpdateSignature`, `UpdateChecksums`, `AppModel.checkForAppUpdate`, `AppModel.downloadAndVerifyAppUpdate` | `Sources/DescarcatorCore/AppUpdate.swift`, `Sources/Descarcator/AppModel+AppUpdate.swift` | App update: idle → checking → available / upToDate / noReleases / failed; download: idle → downloading → verified (version-bound Ed25519 `.dmg.relsig` required) / failed |
 | `N_WORKSPACE` | `ConnectionHistory`, `AppModel.restoreWorkspace`, `LoginItemControl` | `Sources/DescarcatorCore/ConnectionHistory.swift`, `Sources/Descarcator/AppModel+Mounts.swift` | Last connection at launch, history, start at login |
 
 ## 2. Engine State Machine
