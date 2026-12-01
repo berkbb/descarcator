@@ -1,5 +1,6 @@
 #!/bin/bash
-# Descarcator'ı dağıtıma hazır paketler: evrensel .app (üç motor dahil), .dmg, motor kaynak paketi ve SHA256SUMS.txt.
+# Descarcator'ı dağıtıma hazır paketler: evrensel .app (üç motor dahil), .dmg, .dmg.sig (Ed25519), motor kaynak paketi ve
+# SHA256SUMS.txt.
 # .dmg ile motor kaynak paketi birlikte dağıtılmalıdır (GPL kaynak koşulu).
 #
 # Kullanım: package.sh [--skip-tests]
@@ -11,7 +12,7 @@ RUN_TESTS=1
 for arg in "$@"; do
   case "$arg" in
     --skip-tests) RUN_TESTS=0 ;;
-    -h|--help) sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Bilinmeyen seçenek: $arg" >&2; exit 2 ;;
   esac
 done
@@ -51,7 +52,7 @@ fi
 
 echo "▸ Dağıtım dosyaları hazırlanıyor…"
 mkdir -p "$DIST"
-rm -f "$DIST/$NAME.dmg" "$DIST/$NAME-engine-sources.tar.gz" "$DIST/SHA256SUMS.txt"
+rm -f "$DIST/$NAME.dmg" "$DIST/$NAME.dmg.sig" "$DIST/$NAME-engine-sources.tar.gz" "$DIST/SHA256SUMS.txt"
 
 STAGING="$(mktemp -d "${TMPDIR:-/tmp}/descarcator-dmg.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT
@@ -88,6 +89,25 @@ for attempt in 1 2 3; do
 done
 rm -f "$DMG_LOG"
 
+# Uygulama içi güncelleme yalnızca Ed25519 imzalı .dmg'yi kabul eder (Verificator'daki imzalama). Verificator'dan farkı:
+# anahtar eksikse ya da uyuşmuyorsa paket hazırlanmaz, çünkü imzasız bir sürümü uygulama reddeder.
+DMG_PATH="$DIST/$NAME.dmg"
+SIGNING_TOOL=(xcrun swift "$ROOT/Scripts/update_signing.swift")
+APP_PUBLIC_KEY="$(/usr/libexec/PlistBuddy -c 'Print :DescarcatorUpdatePublicEDKey' "$ROOT/Support/Info.plist" 2>/dev/null || true)"
+if [ -z "$APP_PUBLIC_KEY" ]; then
+  echo "✘ Support/Info.plist içinde DescarcatorUpdatePublicEDKey yok; .dmg imzalanamadı." >&2
+  exit 1
+fi
+KEYCHAIN_PUBLIC_KEY="$("${SIGNING_TOOL[@]}" public-key 2>/dev/null || true)"
+if [ "$APP_PUBLIC_KEY" != "$KEYCHAIN_PUBLIC_KEY" ]; then
+  echo "✘ Anahtar zincirindeki imzalama anahtarı Info.plist'teki DescarcatorUpdatePublicEDKey ile uyuşmuyor; .sig üretilemedi." >&2
+  exit 1
+fi
+echo "▸ DMG imzalanıyor (Ed25519)…"
+"${SIGNING_TOOL[@]}" sign "$DMG_PATH" > "$DMG_PATH.sig"
+"${SIGNING_TOOL[@]}" verify "$DMG_PATH" "$(cat "$DMG_PATH.sig")" "$APP_PUBLIC_KEY"
+echo "✓ İmza doğrulandı ($DMG_PATH.sig)"
+
 echo "▸ Motor kaynak paketi hazırlanıyor…"
 "$ROOT/Scripts/package-engine-sources.sh" "$DIST"
 
@@ -95,6 +115,6 @@ echo "▸ SHA-256 özetleri oluşturuluyor…"
 (cd "$DIST" && shasum -a 256 "$NAME.dmg" "$NAME-engine-sources.tar.gz" > SHA256SUMS.txt)
 
 echo "✓ Paketler hazır:"
-for file in "$DIST/$NAME.dmg" "$DIST/$NAME-engine-sources.tar.gz" "$DIST/SHA256SUMS.txt"; do
+for file in "$DIST/$NAME.dmg" "$DIST/$NAME.dmg.sig" "$DIST/$NAME-engine-sources.tar.gz" "$DIST/SHA256SUMS.txt"; do
   printf '   %s\t%s\n' "$(du -h "$file" | cut -f1)" "$file"
 done
