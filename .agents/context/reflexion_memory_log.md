@@ -1333,3 +1333,13 @@
 - **Guardrail:** when a fix depends on a file-system call, measure that call on every target driver before trusting it (a flag one driver supports can be `ENOTSUP` on its sibling), and when a live test must show that a download finished before the app looked, stop the refresh loop and wait on the disk instead of hoping the timing holds.
 
 ---
+
+---
+
+## Episode 227: Porting a Sibling's Feature Means Reading the Sibling's Code, Not Its Description, and Checking It Against This App's Redlines
+- **Context:** the in-app application update was ported from Verificator on 2026-12-01 (`AppUpdate.swift`, `AppModel+AppUpdate.swift`, `Views/AppUpdateSection.swift`, `package.sh` signing, `release.sh`, `Yayimla.command`).
+- **What worked:** reading Verificator's working tree and Copiator's next to the task description before writing anything. The description named behaviour that Verificator does not have (a file-name check, refusal before the download when the key is missing, a failing `package.sh`, `release.sh` checks for a clean `main`, a new tag and CHANGELOG notes); the file-name check and the release checks exist in Copiator, the failing `package.sh` in neither. The stricter behaviour was built and every difference is listed in `domain_wiki.md` › Application updates.
+- **What failed first:** a straight port broke two local rules that the sibling does not have: its app log summaries carry the repository name and the downloaded file's path (redline 5 here), and its last step deletes a same-named file in Downloads before moving the verified image there (redline 7 here). `AppLogTests.malformedLinesAreSkipped` also used `update` as its example of an unknown log category, so adding that category made the test fail until its fixture named another one.
+- **Change:** summaries without addresses, names or paths; the verified image gets a free name (`UniqueName.available`); the result alert goes through a seam (`showAppUpdateAlert`) so no test opens a modal window, and `fetchLatestAppRelease` / `downloadVerifiedAppUpdate` keep the model tests off the network.
+- **Not verified:** `package.sh`, `release.sh` and `Yayimla.command` were never run (no signing, tag, push or release), and no request went to GitHub; see the wiki's "Not verified hands-on" line.
+- **Guardrail:** when a feature is ported "the same as" a sibling, diff the request against the sibling's actual code first and report every gap; then walk this app's redlines (overwrite, log content, quarantine, network contact, permanent deletion) over each ported line, because the sibling's tests do not know them.

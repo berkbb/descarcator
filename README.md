@@ -53,6 +53,7 @@ Three engines ship inside the app as universal (Apple Silicon + Intel) binaries 
 - **Quitting:** hold ⌘Q for about a second to quit, as in Chrome (Settings › General); the windows, the menu bar icon and the Dock icon disappear at once while the engines save their state and stop in the background.
 - **Menu bar and Dock:** live speeds next to the menu bar icon, total speeds and active transfers in the menu bar (the app keeps seeding without a window), live download and upload speeds and a bright progress bar on the Dock icon (macOS shows the drawing only while the badge permission is on in System Settings › Notifications), notifications when transfers finish or fail.
 - **Sleep and power:** while data is moving the Mac does not idle-sleep (as `caffeinate -i`, verified in the system's assertion list and shown by a cup in the status bar and the menu bar window), optionally with the display kept awake too (`caffeinate -d`); it is released 30 seconds after the last transfer stops, and warnings tell you when the Mac runs on battery, the battery gets low or Low Power Mode is on. Seeding never keeps the Mac awake.
+- **Application updates:** **Check for Updates…** in the Descarcator menu and Settings › General › Application Updates ask GitHub for the latest release; **Download & Verify (Ed25519)** downloads the `.dmg` to Downloads only after its Ed25519 signature matches the key built into the app (and `SHA256SUMS.txt`, when present, matches too). Descarcator never installs anything by itself, and it checks at launch only if you turn that on (off by default).
 - **Languages:** Turkish (default), English, Romanian. **Appearance:** Automatic, Light, Dark.
 
 ## Installation
@@ -60,7 +61,7 @@ Three engines ship inside the app as universal (Apple Silicon + Intel) binaries 
 **Requires:** macOS 26 (Tahoe) or later. Built as a universal app; tested on Apple Silicon only (the Intel slices are built but have not been run on an Intel Mac).
 
 1. Build the `.dmg` (see Development) or download `Descarcator-<version>.dmg` from the Releases page once it is published.
-2. Optionally verify the download: `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`.
+2. Optionally verify the download: `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`. Each release also carries `Descarcator-<version>.dmg.sig`, the Ed25519 signature the in-app updater requires.
 3. Open the `.dmg` and drag **Descarcator** into **Applications**.
 4. **First launch:** Descarcator is ad-hoc signed, so macOS warns the first time.
    - Go to **System Settings › Privacy & Security** and click **Open Anyway**.
@@ -122,7 +123,7 @@ Run that line first (or add it to `~/.zshrc`); `rclone config`, `rclone ls` and 
 
 ## Development
 
-Double-click **`Paketle.command`** in Finder (runs the tests, builds a universal `build/Descarcator.app` with all three engines, `dist/Descarcator-<version>.dmg`, `dist/Descarcator-<version>-engine-sources.tar.gz` and `dist/SHA256SUMS.txt`).
+Double-click **`Paketle.command`** in Finder (runs the tests, builds a universal `build/Descarcator.app` with all three engines, `dist/Descarcator-<version>.dmg`, its Ed25519 signature `dist/Descarcator-<version>.dmg.sig`, `dist/Descarcator-<version>-engine-sources.tar.gz` and `dist/SHA256SUMS.txt`). Double-click **`Yayimla.command`** to publish a release: it shows a dry run first, asks, then tags the version and uploads those four files to GitHub Releases with the `gh` CLI.
 
 From the terminal:
 
@@ -134,10 +135,14 @@ From the terminal:
 swift Scripts/make_document_icons.swift Resources/DocumentIcons --preview preview.png  # redraw the Finder document icons
 ./Scripts/verify_bundle.sh          # bundle audit
 ./Scripts/package-engine-sources.sh # GPL source archive: verified aria2 and Transmission source packages + build scripts
-./Scripts/package.sh                # tests + .app + .dmg + engine source archive + SHA256SUMS.txt
+./Scripts/package.sh                # tests + .app + .dmg + .dmg.sig (Ed25519) + engine source archive + SHA256SUMS.txt
+./Scripts/release.sh --dry-run      # release checks and packaging without tagging or uploading (see --help)
+xcrun swift Scripts/update_signing.swift public-key  # public key of the update signing key in the login Keychain
 ./Scripts/set-version.sh 1.0.1      # change the version (single source: Support/Info.plist)
 swift test                          # unit, live engine, app model and UI render tests
 ```
+
+Packaging signs the `.dmg` with the Ed25519 update key stored in the login Keychain (`com.babadogantech.descarcator.update-signing`) and stops when that key is missing or differs from `DescarcatorUpdatePublicEDKey` in `Support/Info.plist`; a backup of the private key belongs in the git-ignored `.secrets/` folder only. Releasing needs a clean `main` equal to `origin/main`, a new tag and a `## [<version>]` section in `CHANGELOG.md`.
 
 The universal rclone binary (≈180 MB) exceeds GitHub's file size limit, so it is not committed; `build_app.sh` fetches and verifies it when missing. Requires Xcode 26 or later and CMake (for Transmission); `build_app.sh` also uses Xcode's `appintentsmetadataprocessor` and `appintentsnltrainingprocessor` for the Shortcuts metadata, so the Command Line Tools alone are not enough. See [DEVELOPMENT.md](DEVELOPMENT.md) for the architecture, [roadmap.md](.agents/context/roadmap.md) for planned features and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
