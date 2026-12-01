@@ -1,5 +1,6 @@
 #!/bin/bash
-# Descarcator'ı dağıtıma hazır paketler: evrensel .app (üç motor dahil), .dmg, .dmg.sig (Ed25519) ve SHA256SUMS.txt.
+# Descarcator'ı dağıtıma hazır paketler: evrensel .app (üç motor dahil), .dmg, .dmg.sig ve .dmg.relsig (Ed25519) ve
+# SHA256SUMS.txt.
 # Motorların karşılık gelen kaynağı THIRD_PARTY_NOTICES.md'de ve <motor>-SOURCE.txt kayıtlarında gösterilir (Copiator'daki
 # gibi); kaynak paketi isteğe bağlı olarak Scripts/package-engine-sources.sh ile üretilir.
 #
@@ -12,7 +13,7 @@ RUN_TESTS=1
 for arg in "$@"; do
   case "$arg" in
     --skip-tests) RUN_TESTS=0 ;;
-    -h|--help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Bilinmeyen seçenek: $arg" >&2; exit 2 ;;
   esac
 done
@@ -52,7 +53,7 @@ fi
 
 echo "▸ Dağıtım dosyaları hazırlanıyor…"
 mkdir -p "$DIST"
-rm -f "$DIST/$NAME.dmg" "$DIST/$NAME.dmg.sig" "$DIST/SHA256SUMS.txt"
+rm -f "$DIST/$NAME.dmg" "$DIST/$NAME.dmg.sig" "$DIST/$NAME.dmg.relsig" "$DIST/SHA256SUMS.txt"
 
 STAGING="$(mktemp -d "${TMPDIR:-/tmp}/descarcator-dmg.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT
@@ -107,11 +108,18 @@ echo "▸ DMG imzalanıyor (Ed25519)…"
 "${SIGNING_TOOL[@]}" sign "$DMG_PATH" > "$DMG_PATH.sig"
 "${SIGNING_TOOL[@]}" verify "$DMG_PATH" "$(cat "$DMG_PATH.sig")" "$APP_PUBLIC_KEY"
 echo "✓ İmza doğrulandı ($DMG_PATH.sig)"
+# Sürüme bağlı imza (.dmg.relsig): sürüm numarasını ve .dmg'nin SHA-256 özetini kapsar, böylece eski bir sürümün imzalı
+# .dmg'si yeni sürüm diye sunulamaz. Bu sürümden sonraki uygulamalar yalnızca bunu kabul eder; yukarıdaki .dmg.sig
+# (yalnızca .dmg'nin baytları) kurulu eski sürümler içindir ve aynen üretilmeye devam eder. set -e: ikisinden biri
+# üretilemez ya da doğrulanamazsa paket hazırlanmaz.
+"${SIGNING_TOOL[@]}" sign-release "$VERSION" "$DMG_PATH" > "$DMG_PATH.relsig"
+"${SIGNING_TOOL[@]}" verify-release "$VERSION" "$DMG_PATH" "$(cat "$DMG_PATH.relsig")" "$APP_PUBLIC_KEY"
+echo "✓ Sürüme bağlı imza doğrulandı ($DMG_PATH.relsig)"
 
 echo "▸ SHA-256 özetleri oluşturuluyor…"
 (cd "$DIST" && shasum -a 256 "$NAME.dmg" > SHA256SUMS.txt)
 
 echo "✓ Paketler hazır:"
-for file in "$DIST/$NAME.dmg" "$DIST/$NAME.dmg.sig" "$DIST/SHA256SUMS.txt"; do
+for file in "$DIST/$NAME.dmg" "$DIST/$NAME.dmg.sig" "$DIST/$NAME.dmg.relsig" "$DIST/SHA256SUMS.txt"; do
   printf '   %s\t%s\n' "$(du -h "$file" | cut -f1)" "$file"
 done

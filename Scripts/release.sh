@@ -60,16 +60,29 @@ awk -v heading="## [$VERSION]" '
   found { print }
 ' CHANGELOG.md > "$NOTES"
 [ -s "$NOTES" ] || fail "CHANGELOG.md içinde '## [$VERSION]' bölümü bulunamadı"
-cat >> "$NOTES" <<'NOTES_EOF'
+notes_footer() {
+  cat <<'NOTES_EOF'
 
 ---
-**Installation:** open the `.dmg` and drag Descarcator into the Applications folder. The app is ad-hoc signed; if macOS blocks it on first launch, allow it in System Settings › Privacy & Security › **Open Anyway**. You can verify the files with `SHA256SUMS.txt`; the `.dmg.sig` file is the Ed25519 signature the in-app updater checks.
+**Installation:** open the `.dmg` and drag Descarcator into the Applications folder. The app is ad-hoc signed; if macOS blocks it on first launch, allow it in System Settings › Privacy & Security › **Open Anyway**. You can verify the files with `SHA256SUMS.txt`; the `.dmg.relsig` file is the version-bound Ed25519 signature the in-app updater checks (`.dmg.sig` is the signature that versions up to 1.0.1 check).
 NOTES_EOF
+}
+notes_footer >> "$NOTES"
+# GitHub 125 000 karakterden uzun sürüm metnini reddeder (kardeş uygulamaların iki yayımı etiket gönderildikten sonra bu
+# yüzden başarısız oldu): metin 120 000 baytı aşıyorsa değişiklik listesinin yerine CHANGELOG.md'ye bağlantı veren kısa
+# bir metin konur, kurulum notu kalır. Etiketten önce denetlenir.
+if [ "$(wc -c < "$NOTES")" -gt 120000 ]; then
+  echo "▸ Sürüm notları GitHub sınırına göre çok uzun; CHANGELOG.md'ye bağlantı veren kısa metin kullanılıyor."
+  {
+    printf 'The full list of changes in this release is too long for a GitHub release description. It is in the `## [%s]` section of [CHANGELOG.md](https://github.com/%s/blob/%s/CHANGELOG.md).\n' "$VERSION" "$REPO" "$TAG"
+    notes_footer
+  } > "$NOTES"
+fi
 
 # --- Paketleme ---------------------------------------------------------------
 # package.sh kendi EXIT tuzağını kendi kabuğunda kurar; buradaki tuzak (sürüm notları) ondan etkilenmez.
 "$ROOT/Scripts/package.sh" "${PACKAGE_ARGS[@]+"${PACKAGE_ARGS[@]}"}"
-ASSETS=("dist/$NAME.dmg" "dist/$NAME.dmg.sig" "dist/SHA256SUMS.txt")
+ASSETS=("dist/$NAME.dmg" "dist/$NAME.dmg.sig" "dist/$NAME.dmg.relsig" "dist/SHA256SUMS.txt")
 for asset in "${ASSETS[@]}"; do [ -f "$asset" ] || fail "$asset oluşmadı"; done
 grep -q "  $NAME.dmg\$" dist/SHA256SUMS.txt || fail "SHA256SUMS.txt $NAME.dmg dosyasını içermiyor"
 
