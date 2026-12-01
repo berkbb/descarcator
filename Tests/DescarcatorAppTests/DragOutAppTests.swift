@@ -26,8 +26,13 @@ extension AppModelTests {
         #expect(model.engineStates[.rclone]?.isRunning == true)
         // Yavaş bir FTP sunucusu (`rclone serve ftp --bwlimit`): ilerleme satırı söz tamamlanmadan görülür. Aynı Mac'teki bir
         // `alias` bağlantısından kopya hız sınırına uymaz ve anında biter (2,4 MB 400 KB/sn sınırla 0,65 sn'de, ilerleme 0).
+        // Dosya rclone'un hız sınırlayıcısının birikiminden (4 MiB, `accounting` `maxBurstSize`) büyük olmalı (2026-12-01):
+        // sınırlayıcı sunucu boştayken 400 KiB/sn ile 4 MiB'a kadar biriktirir ve o kadarını bekletmeden verir. 2,4 MB'lık
+        // dosya, sunucu açıldıktan 6 sn sonra istenince (sunucunun dinlediğini soran `lsof` yavaşken) 0,01 sn'de iniyor ve
+        // ilerleme hiç görülmüyordu (rclone v1.75.2 ile ölçüldü: 14 sn boşta kalan sunucudan 2,4 MB 0,01 sn, 6,6 MB 5,9 sn).
+        // 6,6 MB'ın birikimi aşan 2,4 MB'ı her durumda en az 5,8 sn sürer.
         let (served, remoteName) = try await Self.hosting(fixture, serverOptions: ["--bwlimit", "400k"])
-        let payload = Self.pseudoRandom(count: 2_400_000, seed: 457)
+        let payload = Self.pseudoRandom(count: 6_600_000, seed: 457)
         try payload.write(to: served.appendingPathComponent("public_html/rapor.bin"))
         try FileManager.default.createDirectory(at: served.appendingPathComponent("public_html/klasor"), withIntermediateDirectories: true)
         #expect(await Self.browse(model, remoteName, path: "public_html") { model.mainBrowser.browser?.entries.count == 2 })

@@ -207,11 +207,16 @@ final class Fixture {
 
     /// 127.0.0.1:`port` ile kurulmuş TCP bağlantıları (`lsof`). `pid` verilirse yalnızca o sürecin uçları sayılır;
     /// verilmezse sunucu dinliyorsa 0 (dinlemiyorsa nil) döner.
+    /// `-b -w` (2026-12-01): `lsof` açılışta bağlı bütün birimlere `stat` ile bakar; yanıt vermeyen bir birim (rclone'u ölmüş
+    /// bir NFS bağlaması) varken her çağrı yaklaşık 20 sn sürüyordu (`-b` ile 0,02 sn; ölçüldü). `disconnectClosesOnlyThatRemotesConnections`
+    /// böylece "diger" bağlantısını son kullanımından 60 sn'den çok sonra sayıyordu: rclone v1.75.2 boştaki FTP bağlantısını
+    /// kendisi kapatmıştı (`--ftp-idle-timeout`, varsayılan 1 dk; rcd günlüğünde "closing 1 unused connections"), bağlantıyı
+    /// kesme değil. `-b` çekirdekte bekleyebilen çağrıları (`stat`, `lstat`, `readlink`) atlar; TCP uçları için gerekmezler.
     nonisolated func ftpConnections(to port: UInt16, from pid: Int32?) -> Int? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
-        process.arguments = pid.map { ["-nP", "-a", "-p", String($0), "-iTCP@127.0.0.1:\(port)", "-sTCP:ESTABLISHED"] }
-            ?? ["-nP", "-iTCP@127.0.0.1:\(port)", "-sTCP:LISTEN"]
+        process.arguments = pid.map { ["-nP", "-b", "-w", "-a", "-p", String($0), "-iTCP@127.0.0.1:\(port)", "-sTCP:ESTABLISHED"] }
+            ?? ["-nP", "-b", "-w", "-iTCP@127.0.0.1:\(port)", "-sTCP:LISTEN"]
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
