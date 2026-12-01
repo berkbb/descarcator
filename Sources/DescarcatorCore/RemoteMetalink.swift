@@ -34,10 +34,39 @@ public enum RemoteMetalink {
         return ext == "meta4" || ext == "metalink"
     }
 
+    /// Belgeyi paketteki aria2 ile indirmek için gerekenler (`fetch(…engine:)`).
+    public struct EngineFetch: Sendable {
+        /// aria2c (paketteki ya da Ayarlar'da seçilen).
+        public var executable: URL
+        /// Belgenin indiği özel klasörlerin açıldığı klasör (aria2'nin kendi durum klasöründe; 0700).
+        public var folder: URL
+        /// aria2'nin kum havuzu ayarı (nil: kullanıcı aria2'nin kum havuzunu kapattı).
+        public var sandbox: SandboxSetup?
+
+        public init(executable: URL, folder: URL, sandbox: SandboxSetup?) {
+            self.executable = executable
+            self.folder = folder
+            self.sandbox = sandbox
+        }
+    }
+
+    /// Yükleme, App Transport Security düz http'yi engellediği için hiç yapılmadı (`NSURLErrorAppTransportSecurityRequiresSecureConnection`).
+    /// Uygulamanın Info.plist'i yalnızca yerel ağa izin verir (`NSAllowsLocalNetworking`): alan adlı bir `http://` adresini
+    /// URLSession indirmez.
+    static func isBlockedByTransportSecurity(_ error: Error) -> Bool {
+        let error = error as NSError
+        return error.domain == NSURLErrorDomain && error.code == NSURLErrorAppTransportSecurityRequiresSecureConnection
+    }
+
     /// Belgeyi indirir. - Parameter maxBytes: Yerel Metalink dosyalarıyla aynı sınır (`AppModel.maxMetadataFileBytes`).
+    /// - Parameter engine: Verilirse, App Transport Security'nin engellediği düz http belgesini paketteki aria2 indirir
+    ///   (madde 470'ten önce bu belgeleri aria2 indiriyordu); App Transport Security'ye istisna eklenmez.
+    /// - Parameter load: Belgeyi isteyen çağrı (testler App Transport Security'nin hatasını verir).
     /// - Throws: `MetalinkAddError` (`httpStatus`, `tooLarge`, `unreachable`).
     public static func fetch(_ link: String, name: String, proxy: EngineProxy?, maxBytes: Int,
-                             timeout: TimeInterval = timeout) async throws -> Data {
+                             timeout: TimeInterval = timeout, engine: EngineFetch? = nil,
+                             load: @Sendable (URLRequest, URLSession) async throws -> (URLSession.AsyncBytes, URLResponse)
+                                 = { try await $1.bytes(for: $0) }) async throws -> Data {
         guard let url = URL(string: link) else { throw MetalinkAddError.unreachable(name: name, message: link) }
         let delegate = ServerFileName.ProxyCredentials(proxy)
         let session = URLSession(configuration: ServerFileName.configuration(proxy: proxy, timeout: timeout), delegate: delegate,
@@ -46,7 +75,7 @@ public enum RemoteMetalink {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.setValue("aria2/1.37.0", forHTTPHeaderField: "User-Agent")
         do {
-            let (bytes, response) = try await session.bytes(for: request)
+            let (bytes, response) = try await load(request, session)
             guard let http = response as? HTTPURLResponse else { throw MetalinkAddError.unreachable(name: name, message: link) }
             guard (200..<300).contains(http.statusCode) else { throw MetalinkAddError.httpStatus(name: name, status: http.statusCode) }
             guard http.expectedContentLength <= Int64(maxBytes) else { throw MetalinkAddError.tooLarge(name: name, limit: maxBytes) }
@@ -58,6 +87,102 @@ public enum RemoteMetalink {
             return data
         } catch let error as MetalinkAddError {
             throw error
+        } catch {
+            if let engine, isBlockedByTransportSecurity(error) {
+                return try await fetch(link, name: name, proxy: proxy, maxBytes: maxBytes, timeout: timeout, with: engine)
+            }
+            throw MetalinkAddError.unreachable(name: name, message: error.localizedDescription)
+        }
+    }
+
+    /// Belgeyi aria2'nin tek seferlik bir süreciyle özel bir klasöre indirir ve okur. Süreç RPC açmaz, oturum yazmaz, belgeyi
+    /// açmaz (`follow-metalink=false`: yalnızca dosya olarak iner; adları uygulama denetler, madde 441) ve aria2'nin kum
+    /// havuzu ayarıyla, yalnızca bu klasöre yazarak çalışır. Adres ve vekil sunucu parolası komut satırına değil 0600
+    /// dosyalara yazılır; klasör sonunda silinir. Boyut hız sınırıyla ve dosya izlenerek, süre uygulamada sınırlanır.
+    static func fetch(_ link: String, name: String, proxy: EngineProxy?, maxBytes: Int, timeout: TimeInterval,
+                      with engine: EngineFetch) async throws -> Data {
+        guard !link.contains(where: \.isNewline) else { throw MetalinkAddError.unreachable(name: name, message: link) }
+        let id = UUID().uuidString
+        let folder = engine.folder.appendingPathComponent(id, isDirectory: true)
+        let document = folder.appendingPathComponent("document")
+        let configuration = folder.appendingPathComponent("aria2.conf")
+        let input = folder.appendingPathComponent("input.txt")
+        var profile: URL?
+        defer {
+            try? FileManager.default.removeItem(at: folder)
+            if let profile { try? FileManager.default.removeItem(at: profile) }
+        }
+        let process: EngineProcess
+        do {
+            try PrivateFiles.directory(engine.folder)
+            try PrivateFiles.directory(folder)
+            // Tek seferlik süreç indirme klasörlerine yazamaz: yalnızca kendi klasörüne.
+            var setup = engine.sandbox
+            setup?.writableFolders = []
+            let launch = try setup.map {
+                try SandboxLaunch.prepare(name: "aria2-metalink-" + id, executable: engine.executable, writableFolders: [folder],
+                                          temporaryDirectory: folder.appendingPathComponent("tmp", isDirectory: true), setup: $0)
+            }
+            profile = launch?.profile
+            var options: [(String, String)] = [
+                ("input-file", input.path),
+                ("dir", folder.path),
+                ("follow-metalink", "false"),
+                ("follow-torrent", "false"),
+                ("continue", "false"),
+                ("allow-overwrite", "false"),
+                ("auto-file-renaming", "false"),
+                ("file-allocation", "none"),
+                ("check-certificate", "true"),
+                ("enable-dht", "false"),
+                ("enable-dht6", "false"),
+                ("split", "1"),
+                ("max-connection-per-server", "1"),
+                ("max-tries", "1"),
+                ("timeout", String(max(1, Int(timeout)))),
+                ("connect-timeout", String(max(1, Int(timeout)))),
+                // Sınırdan büyük belge, dosya izlenirken en çok bir yoklama aralığı kadar taşar.
+                ("max-overall-download-limit", String(max(1, maxBytes))),
+                ("disk-cache", "0"),
+                ("stop-with-process", String(ProcessInfo.processInfo.processIdentifier)),
+                ("quiet", "true"),
+                ("summary-interval", "0"),
+                ("console-log-level", "error"),
+            ]
+            options += proxy?.aria2Options(includeCredentials: true) ?? []
+            for (key, value) in options where value.contains(where: \.isNewline) { throw EngineError.invalidPath(key) }
+            try PrivateFiles.write(Data((options.map { "\($0.0)=\($0.1)" }.joined(separator: "\n") + "\n").utf8), to: configuration)
+            try PrivateFiles.write(Data((link + "\n  out=\(document.lastPathComponent)\n").utf8), to: input)
+            let secrets = [proxy?.httpCredential?.password, proxy?.httpsCredential?.password].compactMap { $0 }
+            process = EngineProcess(executableURL: engine.executable, arguments: ["--conf-path=\(configuration.path)"],
+                                    environment: EngineProcess.baseEnvironment(), workingDirectory: folder, sandbox: launch,
+                                    scrubber: LogScrubber(secrets: secrets))
+            try process.start()
+        } catch {
+            throw MetalinkAddError.unreachable(name: name, message: String(describing: error))
+        }
+        func size() -> Int {
+            ((try? FileManager.default.attributesOfItem(atPath: document.path))?[.size] as? NSNumber)?.intValue ?? 0
+        }
+        let deadline = Date().addingTimeInterval(timeout)
+        while process.isRunning {
+            let tooLarge = size() > maxBytes
+            if tooLarge || Task.isCancelled || Date() > deadline {
+                await process.terminate(gracePeriod: 1)
+                if tooLarge { throw MetalinkAddError.tooLarge(name: name, limit: maxBytes) }
+                throw MetalinkAddError.unreachable(name: name, message: URLError(Task.isCancelled ? .cancelled : .timedOut).localizedDescription)
+            }
+            // İptal edilmiş görevde `Task.sleep` hemen döner: bekleme ayrı bir görevde yapılır (döngü boşa dönmesin).
+            await Task.detached { try? await Task.sleep(for: .milliseconds(50)) }.value
+        }
+        // Biten indirmenin denetim dosyası (.aria2) kalmaz; kaldıysa ya da dosya yoksa aria2'nin (arındırılmış) son satırı.
+        guard FileManager.default.fileExists(atPath: document.path), !FileManager.default.fileExists(atPath: document.path + ".aria2") else {
+            let diagnostic = process.sandboxFailure ?? process.diagnostic(lines: 1)
+            throw MetalinkAddError.unreachable(name: name, message: diagnostic.isEmpty ? link : diagnostic)
+        }
+        guard size() <= maxBytes else { throw MetalinkAddError.tooLarge(name: name, limit: maxBytes) }
+        do {
+            return try Data(contentsOf: document)
         } catch {
             throw MetalinkAddError.unreachable(name: name, message: error.localizedDescription)
         }

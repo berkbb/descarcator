@@ -265,4 +265,23 @@ import Testing
         #expect(Date().timeIntervalSince(started) >= 0.9, "önce SIGTERM, süre dolunca SIGKILL")
         await #expect(throws: TorrentCreatorError.cancelled) { try await task.value }
     }
+
+    /// Aracın son satırı (ör. sandbox-exec profili uygulayamadı) kaybolmaz: çıktıyı tek okuyucu okur. Önceden boruyu hem
+    /// `readabilityHandler` hem `readToEnd()` okuyordu; süreç bittikten sonra gelen satırı `readabilityHandler` alınca metinde
+    /// yer almıyor, hata iletisiz kalıyor ve kum havuzu sorunu olarak tanınmıyordu. Satır burada süreç bittikten sonra
+    /// yazılır (boruyu açık tutan alt süreç), böylece iki okuyucunun yarışı her turda yaşanır.
+    @Test func theLastLineOfAToolIsNeverLostBetweenTwoReaders() async throws {
+        let shell = URL(fileURLWithPath: "/bin/sh")
+        let script = "(sleep 0.2; echo 'sandbox-exec: sahte profil hatası' >&2) & exit 71"
+        for round in 0..<10 {
+            do {
+                _ = try await TorrentCreator.run(shell, arguments: ["-c", script]) { _, _ in }
+                Issue.record("the tool failed, so run must throw (round \(round))")
+            } catch EngineError.sandboxFailed(let message) {
+                #expect(message == "sandbox-exec: sahte profil hatası", "round \(round)")
+            } catch {
+                Issue.record("round \(round): \(error)")
+            }
+        }
+    }
 }

@@ -264,6 +264,34 @@ public enum LoopbackPort {
         let port = UInt16(bigEndian: address.sin_port)
         return port > 0 ? port : nil
     }
+
+    /// Süreç 127.0.0.1'in bu kapısını kendisi dinliyor mu (`proc_pidinfo`: aynı kullanıcının süreçleri, yönetici izni
+    /// gerekmez). Kapı numarası tek başına kanıt değildir: `free()` kapıyı bırakır ve motor onu sonra açar; arada kapıyı
+    /// başka bir yerel süreç alıp motor gibi yanıt verebilir. RPC parolası ancak bu doğrulandıktan sonra gönderilir.
+    /// Yalnızca tam olarak 127.0.0.1'e bağlı, dinleyen bir IPv4 TCP soketi sayılır: bütün adreslere (0.0.0.0) ya da
+    /// yalnızca ::1'e bağlı bir dinleyicide 127.0.0.1'e gelen bağlantıyı başka bir süreç alabilir.
+    public static func isListening(_ port: UInt16, pid: Int32) -> Bool {
+        guard pid > 0, port > 0 else { return false }
+        let bytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
+        guard bytes > 0 else { return false }
+        let stride = MemoryLayout<proc_fdinfo>.stride
+        var fds = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(bytes) / stride + 16)
+        let got = fds.withUnsafeMutableBytes { proc_pidinfo(pid, PROC_PIDLISTFDS, 0, $0.baseAddress, Int32($0.count)) }
+        guard got > 0 else { return false }
+        let loopback = inet_addr("127.0.0.1")
+        for fd in fds.prefix(Int(got) / stride) where fd.proc_fdtype == UInt32(PROX_FDTYPE_SOCKET) {
+            var info = socket_fdinfo()
+            let size = Int32(MemoryLayout<socket_fdinfo>.size)
+            guard proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDSOCKETINFO, &info, size) == size,
+                  info.psi.soi_kind == Int32(SOCKINFO_TCP), info.psi.soi_family == AF_INET else { continue }
+            let tcp = info.psi.soi_proto.pri_tcp
+            guard tcp.tcpsi_state == TSI_S_LISTEN, tcp.tcpsi_ini.insi_vflag & UInt8(INI_IPV4) != 0,
+                  UInt16(bigEndian: UInt16(truncatingIfNeeded: tcp.tcpsi_ini.insi_lport)) == port,
+                  tcp.tcpsi_ini.insi_laddr.ina_46.i46a_addr4.s_addr == loopback else { continue }
+            return true
+        }
+        return false
+    }
 }
 
 /// Torrent eş kapısı (madde 17). "Her açılışta rastgele kapı" uygulamada seçilir ve Transmission'a `peer-port` olarak

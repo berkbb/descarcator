@@ -274,6 +274,9 @@ final class AppModel {
     // MARK: Motorlar
     var engineStates: [EngineKind: EngineState] = [.aria2: .stopped, .transmission: .stopped, .rclone: .stopped]
     var engineInfos: [EngineKind: EngineInfo] = [:]
+    /// Başlatması henüz bitmemiş (durumu "başlatılıyor") motorun çıkış bildirimi ve son çıktısı: `startEngine` motoru
+    /// çalışıyor saymadan önce buna bakar.
+    @ObservationIgnored var exitedWhileStarting: [EngineKind: String] = [:]
     /// Transmission'ın şu an kullandığı eş kapısı (rastgele kapıda açılışta seçilen; madde 17).
     var activePeerPort: Int?
     /// Eş kapısı sınamasının son sonucu (yalnızca kullanıcı isteyince; Transmission'ın dış hizmetine sorulur).
@@ -1155,6 +1158,7 @@ final class AppModel {
         // durdurduktan sonra yeni bir motor açıp yetim bırakırdı.
         guard !isTerminating else { return }
         engineStates[kind] = .starting
+        exitedWhileStarting[kind] = nil
         let started = ContinuousClock.now
         // Madde 119: arka plan önceliği yalnızca başlatmada verilir (çalışan motor değişmez).
         let background = settings.engineBackgroundPriority
@@ -1224,6 +1228,12 @@ final class AppModel {
             engineStates[kind] = .running(version: running)
             sandboxFailures[kind] = nil
             await registerLogSecrets(kind)
+            // Motor RPC yanıt verdikten sonra, başlatmanın kalan adımları sürerken kapandıysa çalışıyor gösterilmez:
+            // saklanan çıkış, çalışan motorun beklenmedik çıkışıyla aynı yoldan işlenir.
+            if let diagnostic = exitedWhileStarting.removeValue(forKey: kind) {
+                engineExited(kind, diagnostic: diagnostic)
+                return
+            }
             appLog.info(.engine, "\(kind.rawValue) \(running) started in \(AppLog.milliseconds(since: started)) ms")
             // Madde 62: önceki durdurmada `stats.json`'a yazılmamış olabilecek sayılar karara bağlanır.
             if kind == .transmission { await settleTransmissionStatisticsAfterStart() }
@@ -1274,6 +1284,8 @@ final class AppModel {
 
     /// Motor beklenmedik biçimde kapandı.
     func engineExited(_ kind: EngineKind, diagnostic: String) {
+        // Başlatma henüz bitmedi: bildirim atılmaz, `startEngine` bitirirken işler (yoksa motor sonsuza dek çalışıyor görünürdü).
+        if !isTerminating, engineStates[kind] == .starting { exitedWhileStarting[kind] = diagnostic }
         guard !isTerminating, engineStates[kind]?.isRunning == true else { return }
         // Motorun son çıktısı (zaten arındırılmış) ayrıntıdadır.
         appLog.error(.engine, "\(kind.rawValue) exited unexpectedly", detail: diagnostic)
@@ -2239,8 +2251,14 @@ final class AppModel {
             } else if RemoteMetalink.isMetalinkURL(link.text) {
                 remoteMetalinks.insert(index)
                 do {
+                    // App Transport Security'nin engellediği düz http belgesini paketteki aria2 indirir (madde 470'ten önceki gibi).
+                    let engine = engineInfos[.aria2].map {
+                        RemoteMetalink.EngineFetch(executable: $0.url,
+                                                   folder: aria2.stateDirectory.appendingPathComponent("metalink-fetch", isDirectory: true),
+                                                   sandbox: sandboxSetup(for: .aria2))
+                    }
                     metalinks[index] = try await RemoteMetalink.fetch(link.text, name: Self.metalinkDisplayName(link), proxy: engineProxy,
-                                                                      maxBytes: Self.maxMetadataFileBytes)
+                                                                      maxBytes: Self.maxMetadataFileBytes, engine: engine)
                 } catch {
                     fetchErrors[index] = error
                 }

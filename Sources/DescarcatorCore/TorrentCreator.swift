@@ -249,7 +249,8 @@ public enum TorrentCreator {
         let collected = CreatorOutput()
         pipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
-            guard !data.isEmpty else { return }
+            // Boş veri: borunun sonu. Çıktının tek okuyucusu budur; sonuç metni bu işaretten sonra kurulur.
+            guard !data.isEmpty else { return collected.finish() }
             if let progress = progress(in: collected.append(data)) { onProgress(progress.done, progress.total) }
         }
         do { try process.run() } catch { throw EngineError.launchFailed(error.localizedDescription) }
@@ -277,7 +278,10 @@ public enum TorrentCreator {
         } onCancel: {
             process.terminate()
         }
-        let text = collected.text + String(decoding: (try? pipe.fileHandleForReading.readToEnd()) ?? Data(), as: UTF8.self)
+        // Boruyu ikinci bir okuyucu (`readToEnd()`) okumaz: son satırı `readabilityHandler` alırsa metinde yer almazdı ve
+        // hata (ör. "sandbox-exec:") iletisiz kalırdı.
+        await collected.waitUntilFinished(timeout: 2)
+        let text = collected.text
         if Task.isCancelled { throw TorrentCreatorError.cancelled }
         guard process.terminationStatus == 0 else {
             if text.contains("sandbox-exec:") { throw EngineError.sandboxFailed(OneShot.lastLines(text)) }
@@ -291,6 +295,7 @@ public enum TorrentCreator {
 final class CreatorOutput: @unchecked Sendable {
     private let lock = NSLock()
     private var data = Data()
+    private var done = false
 
     /// Ekler ve şimdiye kadarki metnin son kısmını döndürür.
     func append(_ chunk: Data) -> String {
@@ -302,6 +307,16 @@ final class CreatorOutput: @unchecked Sendable {
     }
 
     var text: String { lock.withLock { String(decoding: data, as: UTF8.self) } }
+
+    /// Borunun sonuna gelindi.
+    func finish() { lock.withLock { done = true } }
+
+    /// Borunun sonu okunana kadar bekler (en çok `timeout` saniye: boruyu açık tutan bir alt süreç sonsuza dek bekletmesin).
+    func waitUntilFinished(timeout: TimeInterval) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        // İptal edilmiş görevde `Task.sleep` hemen döner: bekleme ayrı bir görevde yapılır.
+        while !lock.withLock({ done }), Date() < deadline { await Task.detached { try? await Task.sleep(for: .milliseconds(10)) }.value }
+    }
 }
 
 /// Kaynağın dosyalarının boyutu ve değişiklik zamanı: oluşturmadan önce alınır, göndermeden önce yeniden alınır. Değişen

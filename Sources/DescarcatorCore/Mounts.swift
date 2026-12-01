@@ -557,11 +557,13 @@ public actor RcloneMount {
             )
             try process.start()
             let client = RcloneClient(port: port, user: user, password: password, transport: transport)
-            let watcher = Self.holdBlockedUploads(client: client, process: process, filter: filter, writeBack: writeBack)
+            let watcher = Self.holdBlockedUploads(client: client, process: process, port: port, filter: filter, writeBack: writeBack)
             let deadline = Date().addingTimeInterval(timeout)
             var ready = false
             while Date() < deadline {
-                if MountTable.entry(at: mountPath) != nil, (try? await client.version()) != nil {
+                // Denetim parolası yalnızca kapıyı bu sürecin kendisi dinliyorsa gönderilir (`LoopbackPort.isListening`).
+                if MountTable.entry(at: mountPath) != nil, process.isRunning, LoopbackPort.isListening(port, pid: process.pid),
+                   (try? await client.version()) != nil {
                     ready = true
                     break
                 }
@@ -643,12 +645,16 @@ public actor RcloneMount {
         return await client.holdBlockedUploads(queue, allDotNames: filter.blocksAllDotNames, writeBack: writeBack)
     }
 
-    private static func holdBlockedUploads(client: RcloneClient, process: EngineProcess, filter: MountUploadFilterState,
+    private static func holdBlockedUploads(client: RcloneClient, process: EngineProcess, port: UInt16, filter: MountUploadFilterState,
                                            writeBack: Double) -> Task<Void, Never> {
         Task.detached {
+            // Kapıyı bu sürecin dinlediği bir kez doğrulanır (süreç yaşadıkça dinleyen soket onundur); doğrulanmadan
+            // denetim parolasını taşıyan hiçbir istek gönderilmez.
+            var listening = false
             while !Task.isCancelled, process.isRunning {
+                if !listening { listening = LoopbackPort.isListening(port, pid: process.pid) }
                 // Denetim kanalı ya da VFS henüz hazır değilse hata döner: bir sonraki yoklamada yeniden denenir.
-                if let queue = try? await client.vfsQueue() {
+                if listening, let queue = try? await client.vfsQueue() {
                     _ = await client.holdBlockedUploads(queue, allDotNames: filter.blocksAllDotNames, writeBack: writeBack)
                 }
                 try? await Task.sleep(for: filterInterval)
