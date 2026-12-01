@@ -64,19 +64,14 @@ cat >> "$NOTES" <<'NOTES_EOF'
 
 ---
 **Installation:** open the `.dmg` and drag Descarcator into the Applications folder. The app is ad-hoc signed; if macOS blocks it on first launch, allow it in System Settings › Privacy & Security › **Open Anyway**. You can verify the files with `SHA256SUMS.txt`; the `.dmg.sig` file is the Ed25519 signature the in-app updater checks.
-
-**Engine sources:** the `-engine-sources.tar.gz` archive holds the complete corresponding source of the bundled aria2 and Transmission and the provenance of rclone (GPL).
 NOTES_EOF
 
 # --- Paketleme ---------------------------------------------------------------
 # package.sh kendi EXIT tuzağını kendi kabuğunda kurar; buradaki tuzak (sürüm notları) ondan etkilenmez.
 "$ROOT/Scripts/package.sh" "${PACKAGE_ARGS[@]+"${PACKAGE_ARGS[@]}"}"
-# Motor kaynak paketi .dmg ile birlikte dağıtılır (GPL kaynak koşulu).
-ASSETS=("dist/$NAME.dmg" "dist/$NAME.dmg.sig" "dist/SHA256SUMS.txt" "dist/$NAME-engine-sources.tar.gz")
+ASSETS=("dist/$NAME.dmg" "dist/$NAME.dmg.sig" "dist/SHA256SUMS.txt")
 for asset in "${ASSETS[@]}"; do [ -f "$asset" ] || fail "$asset oluşmadı"; done
-for listed in "$NAME.dmg" "$NAME-engine-sources.tar.gz"; do
-  grep -q "  $listed\$" dist/SHA256SUMS.txt || fail "SHA256SUMS.txt $listed dosyasını içermiyor"
-done
+grep -q "  $NAME.dmg\$" dist/SHA256SUMS.txt || fail "SHA256SUMS.txt $NAME.dmg dosyasını içermiyor"
 
 # --- Etiket ve GitHub sürümü -------------------------------------------------
 echo "▸ Etiket: $TAG"

@@ -1,7 +1,7 @@
 #!/bin/bash
-# Descarcator'ı dağıtıma hazır paketler: evrensel .app (üç motor dahil), .dmg, .dmg.sig (Ed25519), motor kaynak paketi ve
-# SHA256SUMS.txt.
-# .dmg ile motor kaynak paketi birlikte dağıtılmalıdır (GPL kaynak koşulu).
+# Descarcator'ı dağıtıma hazır paketler: evrensel .app (üç motor dahil), .dmg, .dmg.sig (Ed25519) ve SHA256SUMS.txt.
+# Motorların karşılık gelen kaynağı THIRD_PARTY_NOTICES.md'de ve <motor>-SOURCE.txt kayıtlarında gösterilir (Copiator'daki
+# gibi); kaynak paketi isteğe bağlı olarak Scripts/package-engine-sources.sh ile üretilir.
 #
 # Kullanım: package.sh [--skip-tests]
 #   --skip-tests   Testleri çalıştırmadan paketle
@@ -52,7 +52,7 @@ fi
 
 echo "▸ Dağıtım dosyaları hazırlanıyor…"
 mkdir -p "$DIST"
-rm -f "$DIST/$NAME.dmg" "$DIST/$NAME.dmg.sig" "$DIST/$NAME-engine-sources.tar.gz" "$DIST/SHA256SUMS.txt"
+rm -f "$DIST/$NAME.dmg" "$DIST/$NAME.dmg.sig" "$DIST/SHA256SUMS.txt"
 
 STAGING="$(mktemp -d "${TMPDIR:-/tmp}/descarcator-dmg.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT
@@ -108,13 +108,10 @@ echo "▸ DMG imzalanıyor (Ed25519)…"
 "${SIGNING_TOOL[@]}" verify "$DMG_PATH" "$(cat "$DMG_PATH.sig")" "$APP_PUBLIC_KEY"
 echo "✓ İmza doğrulandı ($DMG_PATH.sig)"
 
-echo "▸ Motor kaynak paketi hazırlanıyor…"
-"$ROOT/Scripts/package-engine-sources.sh" "$DIST"
-
 echo "▸ SHA-256 özetleri oluşturuluyor…"
-(cd "$DIST" && shasum -a 256 "$NAME.dmg" "$NAME-engine-sources.tar.gz" > SHA256SUMS.txt)
+(cd "$DIST" && shasum -a 256 "$NAME.dmg" > SHA256SUMS.txt)
 
 echo "✓ Paketler hazır:"
-for file in "$DIST/$NAME.dmg" "$DIST/$NAME.dmg.sig" "$DIST/$NAME-engine-sources.tar.gz" "$DIST/SHA256SUMS.txt"; do
+for file in "$DIST/$NAME.dmg" "$DIST/$NAME.dmg.sig" "$DIST/SHA256SUMS.txt"; do
   printf '   %s\t%s\n' "$(du -h "$file" | cut -f1)" "$file"
 done

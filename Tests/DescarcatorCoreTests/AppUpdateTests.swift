@@ -318,7 +318,7 @@ private final class MockUpdateURLProtocol: URLProtocol {
     // MARK: Paket ve betikler
 
     /// Info.plist'teki açık anahtar geçerli bir Ed25519 anahtarıdır ve depo anahtarıyla aynı dosyadadır; paketleme
-    /// betiği imzalar, doğrular ve anahtar yoksa durur; yayım betiği imzayı ve motor kaynak paketini de yükler.
+    /// betiği imzalar, doğrular ve anahtar yoksa durur; yayım betiği disk kalıbını, imzayı ve özet listesini yükler.
     @Test func theBundleCarriesThePublicKeyAndTheScriptsSignAndPublishTheSignature() throws {
         let data = try Data(contentsOf: packageRoot.appendingPathComponent("Support/Info.plist"))
         let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
@@ -335,9 +335,9 @@ private final class MockUpdateURLProtocol: URLProtocol {
         #expect(package.contains(#""${SIGNING_TOOL[@]}" sign "$DMG_PATH" > "$DMG_PATH.sig""#))
         #expect(package.contains(#""${SIGNING_TOOL[@]}" verify "$DMG_PATH" "$(cat "$DMG_PATH.sig")" "$APP_PUBLIC_KEY""#))
         #expect(package.contains(#"if [ -z "$APP_PUBLIC_KEY" ]; then"#) && package.contains(#"if [ "$APP_PUBLIC_KEY" != "$KEYCHAIN_PUBLIC_KEY" ]; then"#))
-        #expect(package.contains(#"shasum -a 256 "$NAME.dmg" "$NAME-engine-sources.tar.gz" > SHA256SUMS.txt"#))
+        #expect(package.contains(#"shasum -a 256 "$NAME.dmg" > SHA256SUMS.txt"#) && !package.contains("package-engine-sources.sh\" \"$DIST\""))
         let release = try String(contentsOf: packageRoot.appendingPathComponent("Scripts/release.sh"), encoding: .utf8)
-        #expect(release.contains(#"ASSETS=("dist/$NAME.dmg" "dist/$NAME.dmg.sig" "dist/SHA256SUMS.txt" "dist/$NAME-engine-sources.tar.gz")"#))
+        #expect(release.contains(#"ASSETS=("dist/$NAME.dmg" "dist/$NAME.dmg.sig" "dist/SHA256SUMS.txt")"#))
         #expect(!release.contains("git tag -d") && !release.contains("release delete") && !release.contains("--force"))
     }
 }
