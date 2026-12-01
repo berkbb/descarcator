@@ -123,7 +123,7 @@ Run that line first (or add it to `~/.zshrc`); `rclone config`, `rclone ls` and 
 
 ## Development
 
-Double-click **`Paketle.command`** in Finder (runs the tests, builds a universal `build/Descarcator.app` with all three engines, `dist/Descarcator-<version>.dmg`, its Ed25519 signature `dist/Descarcator-<version>.dmg.sig`, `dist/Descarcator-<version>-engine-sources.tar.gz` and `dist/SHA256SUMS.txt`). Double-click **`Yayimla.command`** to publish a release: it shows a dry run first, asks, then tags the version and uploads those four files to GitHub Releases with the `gh` CLI.
+Double-click **`Paketle.command`** in Finder (runs the tests, builds a universal `build/Descarcator.app` with all three engines, `dist/Descarcator-<version>.dmg`, its Ed25519 signature `dist/Descarcator-<version>.dmg.sig` and `dist/SHA256SUMS.txt`). Double-click **`Yayimla.command`** to publish a release: it shows a dry run first, asks, then tags the version and uploads those three files to GitHub Releases with the `gh` CLI.
 
 From the terminal:
 
@@ -134,8 +134,8 @@ From the terminal:
 ./Scripts/build_app.sh              # build/Descarcator.app (fetches missing engines first)
 swift Scripts/make_document_icons.swift Resources/DocumentIcons --preview preview.png  # redraw the Finder document icons
 ./Scripts/verify_bundle.sh          # bundle audit
-./Scripts/package-engine-sources.sh # GPL source archive: verified aria2 and Transmission source packages + build scripts
-./Scripts/package.sh                # tests + .app + .dmg + .dmg.sig (Ed25519) + engine source archive + SHA256SUMS.txt
+./Scripts/package-engine-sources.sh # optional GPL source archive: verified aria2 and Transmission source packages + build scripts
+./Scripts/package.sh                # tests + .app + .dmg + .dmg.sig (Ed25519) + SHA256SUMS.txt
 ./Scripts/release.sh --dry-run      # release checks and packaging without tagging or uploading (see --help)
 xcrun swift Scripts/update_signing.swift public-key  # public key of the update signing key in the login Keychain
 ./Scripts/set-version.sh 1.0.1      # change the version (single source: Support/Info.plist)

@@ -4,6 +4,9 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Changed
+- **Releases no longer attach the engine source archive.** As in Copiator, the corresponding source of the bundled aria2 and Transmission is named in `THIRD_PARTY_NOTICES.md` and in each `<engine>-SOURCE.txt` (upstream download URL and package SHA-256) together with the build scripts in the repository. `Scripts/package.sh` and `Scripts/release.sh` produce and upload the `.dmg`, its `.dmg.sig` and `SHA256SUMS.txt`; `Scripts/package-engine-sources.sh` still builds the archive on request.
+
 ## [1.0.1] — 2026-12-01
 
 ### Added

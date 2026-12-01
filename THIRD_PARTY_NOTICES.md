@@ -10,12 +10,12 @@ and controls it over a password-protected RPC channel bound to `127.0.0.1`. The 
 SHA-256, build flags and binary SHA-256 of every bundled engine are recorded in `Vendor/<engine>/SOURCE.txt` (inside
 the app as `<engine>-SOURCE.txt`). Users can replace any engine at any time (Settings › Engines).
 
-**Corresponding source.** Every Descarcator release is published together with
-`Descarcator-<version>-engine-sources.tar.gz`, from the same place as the `.dmg`. It contains the unmodified upstream
-source packages of aria2 and Transmission that the bundled binaries were built from, the scripts that built them,
-their `SOURCE.txt` build records and instructions to rebuild them. If you received Descarcator without this archive,
-ask the person or site you got it from, or download the source packages from the URLs in `<engine>-SOURCE.txt` and
-check them against the recorded SHA-256 digests.
+**Corresponding source.** The bundled aria2 and Transmission binaries are built from the unmodified upstream source
+packages named in `<engine>-SOURCE.txt` (download URL and package SHA-256) by `Scripts/build-aria2.sh` and
+`Scripts/build-transmission.sh` in the Descarcator repository; those scripts rebuild the identical binaries from them.
+Download the source packages from the recorded URLs and check them against the recorded SHA-256 digests.
+`Scripts/package-engine-sources.sh` gathers the verified source packages, the build scripts and the build records into
+one archive on request.
 
 ## aria2
 

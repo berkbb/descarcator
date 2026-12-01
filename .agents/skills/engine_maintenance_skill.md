@@ -23,6 +23,6 @@
 ## 2. Notes
 
 - Transmission: `THIRD_PARTY_LICENSES` in `build-transmission.sh` lists the license file of every library compiled into `transmission-daemon` (copied to `Vendor/transmission/licenses/third-party/`, appended to `transmission-License.txt` by `build_app.sh`, checked by `verify_bundle.sh`). On a version bump compare it with `third-party/` and the `target_link_libraries` of `libtransmission/CMakeLists.txt`, and update the library list in `THIRD_PARTY_NOTICES.md`.
-- `package.sh` runs `package-engine-sources.sh`, which reads `url` and `package_sha256` from `SOURCE.txt`; a rebuilt engine automatically changes the GPL source archive that ships next to the `.dmg`.
+- `package-engine-sources.sh` reads `url` and `package_sha256` from `SOURCE.txt` and builds the GPL source archive on request; `package.sh` no longer runs it and releases no longer attach it, so `SOURCE.txt` and `THIRD_PARTY_NOTICES.md` must stay exact after an engine is rebuilt.
 - `Vendor/rclone/rclone` (≈180 MB universal) is not committed (GitHub's 100 MB limit); `build_app.sh` fetches it when missing.
 - Rosetta may be absent: aria2's x86_64 slice is cross-configured with the arm64 configure cache; Transmission builds both slices in one CMake pass. The x86_64 slices cannot be run-tested on such a Mac; say so.
