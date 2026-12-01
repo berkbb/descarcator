@@ -161,6 +161,9 @@ final class AppSettings {
         static let sleepWhileSeeding = "sleepWhileSeeding"
         static let ejectStopsSeeding = "ejectStopsSeeding"
         static let queueHeld = "queueHeld"
+        /// Uygulama güncellemeleri (Verificator'dan uyarlandı).
+        static let checkUpdatesAtLaunch = "checkUpdatesAtLaunch"
+        static let updateConsentAsked = "updateConsentAsked"
         /// Madde 499: bir tercih değildir, `all`'da yoktur (`storedScheduledPause`).
         static let scheduledPause = "scheduledPause"
         static let all = [
@@ -182,6 +185,7 @@ final class AppSettings {
             extractArchivesWhenDone, folderRulesEnabled, folderRules, keepTransferHistory, keyboardShortcuts, retentionRule, serverRetentionConsent,
             retentionVersionFolders, syncBackupsOutOfTimeMachine, syncReminderDays, engineBackgroundPriority, ejectWhenDoneDisks, sleepWhileSeeding,
             ejectStopsSeeding, resumeInterruptedAtLaunch, revealAfterDownload, confirmDropUploads, sameNameDefault, trashUploadedAfterVerify,
+            checkUpdatesAtLaunch, updateConsentAsked,
         ]
     }
 
@@ -230,6 +234,10 @@ final class AppSettings {
     var holdToQuit: Bool { didSet { defaults.set(holdToQuit, forKey: Key.holdToQuit) } }
     /// Yeni indirmelerin varsayılan klasörü.
     var downloadDirectory: URL { didSet { defaults.set(downloadDirectory.path, forKey: Key.downloadDirectory) } }
+    /// Açılışta GitHub'daki son sürüm sorulur (varsayılan kapalı: kullanıcı açmadıkça uygulama kendiliğinden GitHub'a
+    /// bağlanmaz). `updateConsentAsked`: kullanıcı bu seçeneği kendisi değiştirdi (Verificator'daki gibi saklanır).
+    var checkUpdatesAtLaunch: Bool { didSet { defaults.set(checkUpdatesAtLaunch, forKey: Key.checkUpdatesAtLaunch) } }
+    var updateConsentAsked: Bool { didSet { defaults.set(updateConsentAsked, forKey: Key.updateConsentAsked) } }
     /// Kuyruk bekletiliyor (madde 105, Copiator `queueHeld`): sıradaki aktarımlar başlamaz, sürenler sürer. Kalıcıdır.
     var queueHeld: Bool { didSet { defaults.set(queueHeld, forKey: Key.queueHeld) } }
     /// Sonra Duraklat'ın zamanı ve hedefleri (madde 499): çıkışta kaybolmasın diye saklanır (`AppModel.scheduledPause`'un
@@ -625,6 +633,8 @@ final class AppSettings {
         blocklistEnabled = defaults.object(forKey: Key.blocklistEnabled) as? Bool ?? false
         blocklistURL = String((defaults.string(forKey: Key.blocklistURL) ?? "").prefix(Blocklist.maxLength))
         blocklistWeekly = defaults.object(forKey: Key.blocklistWeekly) as? Bool ?? true
+        checkUpdatesAtLaunch = defaults.object(forKey: Key.checkUpdatesAtLaunch) as? Bool ?? false
+        updateConsentAsked = defaults.object(forKey: Key.updateConsentAsked) as? Bool ?? false
         blocklistLastUpdate = defaults.object(forKey: Key.blocklistLastUpdate) as? Date
         incompleteDirectoryPath = defaults.string(forKey: Key.incompleteDirectoryPath).flatMap { $0.hasPrefix("/") ? $0 : nil }
         portForwarding = defaults.object(forKey: Key.portForwarding) as? Bool ?? true
@@ -737,6 +747,8 @@ final class AppSettings {
         blocklistURL = ""
         blocklistWeekly = true
         blocklistLastUpdate = nil
+        checkUpdatesAtLaunch = false
+        updateConsentAsked = false
         incompleteDirectoryPath = nil
         portForwarding = true
         dht = true

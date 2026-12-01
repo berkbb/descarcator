@@ -77,13 +77,14 @@ public enum LKey: String, CaseIterable, Sendable {
     case appName, appTagline, unknown, buttonCancel, buttonOK, buttonChoose, buttonClose, buttonShowInFinder
     case speedFormat, unitKBps, searchPrompt, subtitleActive
     // Menüler
-    case menuAbout, menuAddLinks, menuOpenTorrent, menuNewConnection, menuNewBrowserWindow, menuEditConnection
-    case menuDuplicateConnection, menuTransfer, menuResume, menuPause, menuResumeAll, menuPauseAll, menuRetry
-    case menuResumeNow, menuQueue, menuMoveTop, menuMoveUp, menuMoveDown, menuMoveBottom, menuReveal, menuCopySource
-    case menuRemove, menuShowInTrash, menuRemoveAndTrash, menuRemoveCompleted, menuClearAll, menuClearFilter
-    case menuClearHelp, menuClearFilterHelp, menuInspector, menuWebsite, menuEngineWebsite, menuVerify, menuReannounce
-    case menuMoveData, menuDownloadElsewhere, menuDuplicateTransfer, downloadElsewhereConflictTitle
-    case downloadElsewhereConflictMessage, downloadElsewhereMissingMessage, toastDownloadElsewhere, panelOpenTorrent
+    case menuAbout, menuCheckAppUpdates, menuAddLinks, menuOpenTorrent, menuNewConnection, menuNewBrowserWindow
+    case menuEditConnection, menuDuplicateConnection, menuTransfer, menuResume, menuPause, menuResumeAll, menuPauseAll
+    case menuRetry, menuResumeNow, menuQueue, menuMoveTop, menuMoveUp, menuMoveDown, menuMoveBottom, menuReveal
+    case menuCopySource, menuRemove, menuShowInTrash, menuRemoveAndTrash, menuRemoveCompleted, menuClearAll
+    case menuClearFilter, menuClearHelp, menuClearFilterHelp, menuInspector, menuWebsite, menuEngineWebsite
+    case menuVerify, menuReannounce, menuMoveData, menuDownloadElsewhere, menuDuplicateTransfer
+    case downloadElsewhereConflictTitle, downloadElsewhereConflictMessage, downloadElsewhereMissingMessage
+    case toastDownloadElsewhere, panelOpenTorrent
     // Araç çubuğu
     case toolbarAddLinks, toolbarOpenTorrent, toolbarNewConnection, toolbarResume, toolbarPause, toolbarRemove
     case toolbarInspector, statusBarDownload, statusBarUpload
@@ -422,7 +423,13 @@ public enum LKey: String, CaseIterable, Sendable {
     case appLogSelectHint, appLogNote, appLogColumnTime, appLogColumnType, appLogColumnCategory, appLogColumnProcess
     case appLogColumnMessage, appLogLevelInfo, appLogLevelWarning, appLogLevelError, appLogCategoryApp
     case appLogCategoryEngine, appLogCategoryTransfer, appLogCategoryTorrent, appLogCategoryRemote
-    case appLogCategoryVolume, appLogCategoryNetwork, appLogCategorySandbox
+    case appLogCategoryVolume, appLogCategoryNetwork, appLogCategorySandbox, appLogCategoryUpdate
+    // Uygulama güncellemeleri (Verificator'dan uyarlandı)
+    case appUpdateSection, appUpdateVersion, updateCheck, updateChecking, appUpdateAvailable, appUpdateUpToDate
+    case appUpdateDownload, appUpdateNoReleases, appUpdateAvailableTitle, appUpdateUpToDateTitle
+    case appUpdateNoReleasesTitle, appUpdateFailedTitle, updateAutoCheck, appUpdateDownloadAndVerify
+    case appUpdateOpenInBrowser, appUpdateDownloading, appUpdateVerifiedSuccess, appUpdateVerifiedSignatureOnly
+    case appUpdateMissingSignature, appUpdateVerifyFailed, appUpdateOpenInstaller
     // Çıkmak için ⌘Q'yu basılı tutun
     case quitHoldTitle, quitHoldActive, settingsHoldToQuit, settingsHoldToQuitNote
     // Uyku ve güç

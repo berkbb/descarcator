@@ -158,6 +158,8 @@ struct GeneralSettings: View {
             }
             // Chrome ve Edge eklentisi (madde 8).
             BrowserExtensionSection(model: model, settings: settings)
+            // Uygulama güncellemeleri (Verificator'dan uyarlandı).
+            AppUpdateSection(model: model, settings: settings)
             // Ayarları başka bir Mac'e taşıma (madde 84).
             SettingsTransferSection(model: model, settings: settings)
             Section {

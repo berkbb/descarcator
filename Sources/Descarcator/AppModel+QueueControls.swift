@@ -76,6 +76,7 @@ extension AppModel {
     /// sürdürmek gerekmez); motor ve uyku ayarları yeniden uygulanır. Zamanlanmış duraklatma bir ayar değildir, kalır.
     func resetAllSettings() {
         setQueueHeld(false)
+        updateDownloadState = .idle
         settings.resetAll()
         applyEngineSettings()
         sleepSettingsChanged()

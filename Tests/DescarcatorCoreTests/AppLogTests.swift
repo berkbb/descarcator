@@ -106,7 +106,7 @@ import Testing
         let handle = try FileHandle(forWritingTo: file)
         try handle.seekToEnd()
         try handle.write(contentsOf: Data(("garbage\nnot-a-date\tinfo\tapp\t1\tx\t\n2026-10-26T10:00:00.000+0300\tloud\tapp\t1\tx\t\n"
-                                          + "2026-10-26T10:00:00.000+0300\tinfo\tupdate\t1\tx\t\n").utf8))
+                                          + "2026-10-26T10:00:00.000+0300\tinfo\tno-such-category\t1\tx\t\n").utf8))
         try handle.close()
         #expect(AppLog(directory: directory).entries.map(\.message) == ["Good"])
     }

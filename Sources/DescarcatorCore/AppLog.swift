@@ -33,7 +33,7 @@ public final class AppLog: Sendable {
     }
 
     public enum Category: String, Sendable, CaseIterable {
-        case app, engine, transfer, torrent, remote, volume, network, sandbox
+        case app, engine, transfer, torrent, remote, volume, network, sandbox, update
     }
 
     public struct Entry: Identifiable, Sendable, Equatable {

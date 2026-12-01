@@ -237,6 +237,7 @@ extension AppLog.Category {
         case .volume: .appLogCategoryVolume
         case .network: .appLogCategoryNetwork
         case .sandbox: .appLogCategorySandbox
+        case .update: .appLogCategoryUpdate
         }
     }
 }

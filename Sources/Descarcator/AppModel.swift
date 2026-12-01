@@ -526,6 +526,19 @@ final class AppModel {
     /// Yüklenecek adın sunucudaki öğesini soran (madde 148; yanıtta nil: öğe yok) sahte sunucu; nil: rclone sorar
     /// (`operations/stat`). Testler rclone olmadan yanıt verir ya da hata atar.
     @ObservationIgnored var statUploadName: (@MainActor (RemoteConnection, String) async throws -> RemoteEntry?)?
+    // MARK: Uygulama güncellemeleri (Verificator'dan uyarlandı; `AppModel+AppUpdate.swift`)
+    var appUpdateState: AppUpdateState = .idle
+    var updateDownloadState: UpdateDownloadState = .idle
+    @ObservationIgnored var activeUpdateCheckTask: Task<AppUpdateState, Never>?
+    /// GitHub'daki son sürümü soran ve sürümü indirip doğrulayan çağrılar (testler ağa çıkmadan yanıt verir).
+    @ObservationIgnored var fetchLatestAppRelease: @MainActor () async throws -> AppRelease = {
+        try await AppUpdateChecker.latest(repository: AppInfo.repository)
+    }
+    @ObservationIgnored var downloadVerifiedAppUpdate: @MainActor (AppRelease) async throws -> VerifiedUpdateResult = {
+        try await AppUpdateChecker.downloadAndVerify(release: $0)
+    }
+    /// Güncelleme denetiminin sonucunu gösterir (testler pencere açmadan kaydeder).
+    @ObservationIgnored var showAppUpdateAlert: @MainActor (AlertItem) -> Void = AppModel.runAppUpdateAlert
     /// İndirilen dosyayı açar ("İndirince aç"; testler uygulama açmadan kaydeder).
     @ObservationIgnored var openDownloaded: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// Gatekeeper değerlendirmelerinin son okunan durumu (madde 446; `AppModel+Gatekeeper.swift`).
@@ -1118,6 +1131,8 @@ final class AppModel {
         try? FileManager.default.removeItem(at: dragOutDirectory)
         // Paylaşım için yapılan .torrent kopyaları (madde 27; uygulamanın kendi kopyaları).
         try? FileManager.default.removeItem(at: torrentShareDirectory)
+        // Uygulama güncellemesi yalnızca kullanıcı açtıysa sorulur; açılışı bekletmez ve sonucu Ayarlar'da görünür.
+        if settings.checkUpdatesAtLaunch { Task { await checkForAppUpdate(interactive: false) } }
         // Çıkarken bağlı olan birimler en sonda bağlanır (yavaş bir sunucu açılışın geri kalanını bekletmesin).
         await remountVolumes()
     }
