@@ -503,6 +503,77 @@ extension AppModelTests {
         #expect(!Self.names(fixture.downloads).contains("bekleyen.iso"))
     }
 
+    /// 2026-12-01, gerçek aria2 ile: App Transport Security alan adlı düz `http://` sunucusuna giden ad sorusunu (HEAD) hiç
+    /// göndermez; bağlantı sessizce varsayılan klasöre inerdi. 127.0.0.1 bu kuralın dışında kaldığı için hata burada
+    /// `load` ile verilir (`RemoteMetalinkEngineTests` gibi). Soruyu paketteki aria2 sorar (`dry-run`): bağlantı başına tek
+    /// istek, gövde inmez, geride dosya ya da kum havuzu profili kalmaz; kural sunucunun verdiği adla seçilir ve dosya
+    /// kuralın klasörüne bayt bayt iner. HEAD'i reddeden ya da adı vermeyen sunucuda ve başka hatalarda bugünkü gibi ad yoktur.
+    @Test func aPlainHTTPLinkBlockedByTransportSecurityStillFollowsItsFolderRule() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let movies = fixture.root.appendingPathComponent("Movies", isDirectory: true)
+        fixture.settings.folderRulesEnabled = true
+        model.addFolderRule(kind: .video, folder: movies)
+        await model.launch()
+        #expect(model.engineStates[.aria2]?.isRunning == true)
+
+        let film = Self.pseudoRandom(count: 500_000, seed: 1201)
+        let paper = Self.pseudoRandom(count: 100_000, seed: 1202)
+        let naming = try NamingHTTPServer(files: ["film a.mkv": film, "belge.pdf": paper], redirects: [:],
+                                          dispositions: ["7": "film a.mkv", "8": "belge.pdf"])
+        try await naming.start()
+        defer { naming.stop() }
+        let blocked: ServerFileName.Load = { _, _ in throw URLError(.appTransportSecurityRequiresSecureConnection) }
+        let (movie, document) = (naming.url("dl?id=7"), naming.url("dl?id=8"))
+        let engine = try #require(model.serverNameEngine)
+        #expect(engine.sandbox != nil, "ad sorusu aria2'nin kum havuzu ayarıyla çalışır")
+
+        // Önceki davranış (motor verilmezse bugün de): ad bilinmez, hiçbir istek gitmez.
+        #expect(await ServerFileName.names(for: [movie], proxy: nil, load: blocked).isEmpty)
+        #expect(naming.requestCount == 0)
+        // Kum havuzunda ve kum havuzu kapalıyken: bağlantı başına tek istek (HEAD), adlar aria2'nin vereceği adlar.
+        for (round, probe) in [engine, RemoteMetalink.EngineFetch(executable: engine.executable, folder: engine.folder, sandbox: nil)].enumerated() {
+            let names = await ServerFileName.names(for: [movie, document], proxy: nil, engine: probe, load: blocked)
+            #expect(names == [movie: "film a.mkv", document: "belge.pdf"], "\(names)")
+            #expect(naming.requestCount == 2 * (round + 1))
+            #expect(try FileManager.default.contentsOfDirectory(atPath: engine.folder.path).isEmpty)
+            let mode = (try FileManager.default.attributesOfItem(atPath: engine.folder.path)[.posixPermissions] as? NSNumber)?.intValue
+            #expect(mode == 0o700)
+        }
+        if let profiles = engine.sandbox?.profileDirectory {
+            let left = ((try? FileManager.default.contentsOfDirectory(atPath: profiles.path)) ?? []).filter { $0.contains("aria2-name") }
+            #expect(left.isEmpty, "\(left)")
+        }
+        // Başka bir hata motora devredilmez; olmayan dosyada ad yoktur.
+        #expect(await ServerFileName.names(for: [movie], proxy: nil, engine: engine,
+                                           load: { _, _ in throw URLError(.cannotConnectToHost) }).isEmpty)
+        #expect(naming.requestCount == 4)
+        #expect(await ServerFileName.names(for: [naming.url("dl?id=404")], proxy: nil, engine: engine, load: blocked).isEmpty)
+        // HEAD'i reddeden (405) ve adı HEAD'de vermeyen sunucu: ad yok, ikinci istek (GET) yok.
+        for refusesHead in [true, false] {
+            let silent = try NamingHTTPServer(files: ["film a.mkv": film], redirects: [:], dispositions: ["7": "film a.mkv"])
+            silent.refusesHead = refusesHead
+            silent.namesOnlyOnGet = !refusesHead
+            try await silent.start()
+            defer { silent.stop() }
+            #expect(await ServerFileName.names(for: [silent.url("dl?id=7")], proxy: nil, engine: engine, load: blocked).isEmpty)
+            #expect(silent.requestCount == 1, "HEAD 405: \(refusesHead)")
+        }
+
+        // Uygulamada: kural sunucunun verdiği adla seçilir; uymayan ad varsayılan klasöre iner.
+        model.serverNameLoad = blocked
+        let links = [try #require(LinkClassifier.classify(movie)), try #require(LinkClassifier.classify(document))]
+        #expect(await model.add(links, directory: fixture.downloads, followsRules: true).isEmpty)
+        #expect(await waitUntil(model, timeout: 60) {
+            model.transfers.filter { $0.source?.hasPrefix("http://127.0.0.1:\(naming.port)") == true && $0.status == .completed }.count == 2
+        })
+        #expect(try Data(contentsOf: movies.appendingPathComponent("film a.mkv")) == film)
+        #expect(try Data(contentsOf: fixture.downloads.appendingPathComponent("belge.pdf")) == paper)
+        #expect(Self.names(movies) == ["film a.mkv"] && !Self.names(fixture.downloads).contains("film a.mkv"))
+        #expect(model.appLog.entries.contains { $0.message == "Folder rule chose the download folder (aria2): video" })
+    }
+
     static func names(_ folder: URL) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
 
     /// Madde 71, gerçek transmission-daemon ve 127.0.0.1'deki bir gönderenle: .torrent dosyası (doğrudan eklemede) kuralın

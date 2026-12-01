@@ -537,6 +537,9 @@ final class AppModel {
     @ObservationIgnored var downloadVerifiedAppUpdate: @MainActor (AppRelease) async throws -> VerifiedUpdateResult = {
         try await AppUpdateChecker.downloadAndVerify(release: $0)
     }
+    /// Sunucunun verdiği adı soran HEAD'i gönderen çağrı (`ServerFileName.names`; testler App Transport Security'nin düz
+    /// http hatasını verir: 127.0.0.1 bu kuralın dışındadır).
+    @ObservationIgnored var serverNameLoad: ServerFileName.Load = { try await $1.data(for: $0) }
     /// Güncelleme denetiminin sonucunu gösterir (testler pencere açmadan kaydeder).
     @ObservationIgnored var showAppUpdateAlert: @MainActor (AlertItem) -> Void = AppModel.runAppUpdateAlert
     /// İndirilen dosyayı açar ("İndirince aç"; testler uygulama açmadan kaydeder).
@@ -2294,7 +2297,8 @@ final class AppModel {
             }.prefix(DownloadFolderRules.maxServerNameProbes)
             if !asked.isEmpty {
                 probedLinks = Set(asked.map { links[$0].text })
-                probedNames = await ServerFileName.names(for: Array(probedLinks), proxy: engineProxy)
+                probedNames = await ServerFileName.names(for: Array(probedLinks), proxy: engineProxy, engine: serverNameEngine,
+                                                         load: serverNameLoad)
                 for index in asked {
                     guard let name = probedNames[links[index].text], let rule = folderRule(forName: name) else { continue }
                     targets[index] = (rule.folderURL, rule)

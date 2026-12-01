@@ -1481,7 +1481,7 @@
 "appUpdateDownloading" = "Downloading release archive and verifying cryptographic signatures…";
 "appUpdateVerifiedSuccess" = "Verified SHA-256 & Ed25519 (%1$@): %2$@";
 "appUpdateVerifiedSignatureOnly" = "Verified Ed25519 signature (SHA-256 %1$@): %2$@";
-"appUpdateMissingSignature" = "This release has no Ed25519 signature (.sig); the update was refused.";
+"appUpdateMissingSignature" = "This release has no Ed25519 signature (.relsig); the update was refused.";
 "appUpdateVerifyFailed" = "Update verification failed: %1$@";
 "appUpdateOpenInstaller" = "Open Downloaded Archive";
 "quitHoldTitle" = "Hold ⌘Q to quit Descarcator";

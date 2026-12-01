@@ -1569,7 +1569,7 @@ GROUPS = [
 ("appUpdateDownloading", "Sürüm dosyası indiriliyor ve kriptografik imza denetleniyor…", "Downloading release archive and verifying cryptographic signatures…", "Se descarcă arhiva versiunii și se verifică semnăturile criptografice…"),
 ("appUpdateVerifiedSuccess", "SHA-256 ve Ed25519 doğrulandı (%1$@): %2$@", "Verified SHA-256 & Ed25519 (%1$@): %2$@", "Verificat SHA-256 și Ed25519 (%1$@): %2$@"),
 ("appUpdateVerifiedSignatureOnly", "Ed25519 imzası doğrulandı (SHA-256 %1$@): %2$@", "Verified Ed25519 signature (SHA-256 %1$@): %2$@", "Semnătură Ed25519 verificată (SHA-256 %1$@): %2$@"),
-("appUpdateMissingSignature", "Bu sürümde Ed25519 imzası (.sig) yok; güncelleme reddedildi.", "This release has no Ed25519 signature (.sig); the update was refused.", "Această versiune nu are semnătură Ed25519 (.sig); actualizarea a fost refuzată."),
+("appUpdateMissingSignature", "Bu sürümde Ed25519 imzası (.relsig) yok; güncelleme reddedildi.", "This release has no Ed25519 signature (.relsig); the update was refused.", "Această versiune nu are semnătură Ed25519 (.relsig); actualizarea a fost refuzată."),
 ("appUpdateVerifyFailed", "Güncelleme doğrulaması başarısız: %1$@", "Update verification failed: %1$@", "Verificarea actualizării a eșuat: %1$@"),
 ("appUpdateOpenInstaller", "Disk Kalıbını Aç", "Open Downloaded Archive", "Deschide Arhiva Descărcată"),
 ]),

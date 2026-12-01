@@ -42,7 +42,18 @@ extension AppModel {
     func serverFileNames(for links: [(String, URL)]) async -> [String: String] {
         let asked = links.filter { destinationFileSystem(of: $0.1).restrictsNames }.map(\.0)
         guard !asked.isEmpty else { return [:] }
-        return await ServerFileName.names(for: asked, proxy: engineProxy)
+        return await ServerFileName.names(for: asked, proxy: engineProxy, engine: serverNameEngine, load: serverNameLoad)
+    }
+
+    /// App Transport Security'nin engellediği düz http bağlantısının adını soran tek seferlik aria2 (madde 78 ve 201;
+    /// `ServerFileName.name(of:proxy:timeout:with:)`): paketteki ya da Ayarlar'da seçilen aria2c, aria2'nin kum havuzu
+    /// ayarıyla, kendi durum klasöründeki özel bir klasörde.
+    var serverNameEngine: RemoteMetalink.EngineFetch? {
+        engineInfos[.aria2].map {
+            RemoteMetalink.EngineFetch(executable: $0.url,
+                                       folder: aria2.stateDirectory.appendingPathComponent("name-probe", isDirectory: true),
+                                       sandbox: sandboxSetup(for: .aria2))
+        }
     }
 
     /// Diske uygun adla inen öğeler (eski ad, yeni ad): bir tanesi adıyla, birden çoğu sayıyla söylenir.

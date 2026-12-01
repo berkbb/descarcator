@@ -1481,7 +1481,7 @@
 "appUpdateDownloading" = "Sürüm dosyası indiriliyor ve kriptografik imza denetleniyor…";
 "appUpdateVerifiedSuccess" = "SHA-256 ve Ed25519 doğrulandı (%1$@): %2$@";
 "appUpdateVerifiedSignatureOnly" = "Ed25519 imzası doğrulandı (SHA-256 %1$@): %2$@";
-"appUpdateMissingSignature" = "Bu sürümde Ed25519 imzası (.sig) yok; güncelleme reddedildi.";
+"appUpdateMissingSignature" = "Bu sürümde Ed25519 imzası (.relsig) yok; güncelleme reddedildi.";
 "appUpdateVerifyFailed" = "Güncelleme doğrulaması başarısız: %1$@";
 "appUpdateOpenInstaller" = "Disk Kalıbını Aç";
 "quitHoldTitle" = "Descarcator'dan çıkmak için ⌘Q'yu basılı tutun";
