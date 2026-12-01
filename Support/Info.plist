@@ -6,38 +6,6 @@
 	<string>tr</string>
 	<key>CFBundleDisplayName</key>
 	<string>Descarcator</string>
-	<key>CFBundleExecutable</key>
-	<string>Descarcator</string>
-	<key>CFBundleIconFile</key>
-	<string>AppIcon</string>
-	<key>CFBundleIdentifier</key>
-	<string>com.babadogantech.descarcator</string>
-	<key>CFBundleInfoDictionaryVersion</key>
-	<string>6.0</string>
-	<key>CFBundleLocalizations</key>
-	<array>
-		<string>tr</string>
-		<string>en</string>
-		<string>ro</string>
-	</array>
-	<key>CFBundleName</key>
-	<string>Descarcator</string>
-	<key>CFBundlePackageType</key>
-	<string>APPL</string>
-	<key>CFBundleShortVersionString</key>
-	<string>1.0.0</string>
-	<key>CFBundleVersion</key>
-	<string>1</string>
-	<key>DescarcatorRepository</key>
-	<string>berkbb/descarcator-mac-universal</string>
-	<key>LSApplicationCategoryType</key>
-	<string>public.app-category.utilities</string>
-	<key>LSMinimumSystemVersion</key>
-	<string>26.0</string>
-	<key>NSHighResolutionCapable</key>
-	<true/>
-	<key>NSHumanReadableCopyright</key>
-	<string>Babadogan Tech and Edu. GPL-3.0-only. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood and others.</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -69,76 +37,88 @@
 			</array>
 		</dict>
 	</array>
-	<key>UTImportedTypeDeclarations</key>
+	<key>CFBundleExecutable</key>
+	<string>Descarcator</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.babadogantech.descarcator</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleLocalizations</key>
 	<array>
-		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>org.bittorrent.torrent</string>
-			<key>UTTypeDescription</key>
-			<string>BitTorrent Document</string>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-			</array>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>torrent</string>
-				</array>
-				<key>public.mime-type</key>
-				<array>
-					<string>application/x-bittorrent</string>
-				</array>
-			</dict>
-		</dict>
-		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>org.metalinker.metalink</string>
-			<key>UTTypeDescription</key>
-			<string>Metalink Document</string>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.xml</string>
-			</array>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>metalink</string>
-					<string>meta4</string>
-				</array>
-				<key>public.mime-type</key>
-				<array>
-					<string>application/metalink+xml</string>
-					<string>application/metalink4+xml</string>
-				</array>
-			</dict>
-		</dict>
+		<string>tr</string>
+		<string>en</string>
+		<string>ro</string>
 	</array>
+	<key>CFBundleName</key>
+	<string>Descarcator</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0.1</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
-			<key>CFBundleURLName</key>
-			<string>Magnet Link</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>Magnet Link</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>magnet</string>
 			</array>
 		</dict>
 		<dict>
-			<key>CFBundleURLName</key>
-			<string>Descarcator Link</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>Descarcator Link</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>descarcator</string>
 			</array>
 		</dict>
 	</array>
+	<key>CFBundleVersion</key>
+	<string>2</string>
+	<key>DescarcatorRepository</key>
+	<string>berkbb/descarcator-mac-universal</string>
+	<key>DescarcatorUpdatePublicEDKey</key>
+	<string>LGXQ6MVfporTJfPbCW1lRDzgpx3Oi/0VKr5p4LJaVFw=</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>26.0</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_sftp-ssh._tcp</string>
+		<string>_smb._tcp</string>
+		<string>_webdav._tcp</string>
+		<string>_webdavs._tcp</string>
+		<string>_ftp._tcp</string>
+	</array>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Descarcator writes downloads and syncs into the Desktop folders you choose. Its engines run in a sandbox and reach only the folders you choose.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Descarcator writes downloads and syncs into the Documents folders you choose. Its engines run in a sandbox and reach only the folders you choose.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Descarcator writes downloads and syncs into the Downloads folders you choose. Its engines run in a sandbox and reach only the folders you choose.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>Babadogan Tech and Edu. GPL-3.0-only. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood and others.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Descarcator finds SFTP, SMB, WebDAV and FTP servers on your local network when you ask it to, so you can connect to them with one click.</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Descarcator writes downloads and syncs into the folders you choose on network volumes. Its engines run in a sandbox and reach only the folders you choose.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Descarcator writes downloads and syncs into the folders you choose on external disks. Its engines run in a sandbox and reach only the folders you choose.</string>
 	<key>NSServices</key>
 	<array>
 		<dict>
@@ -196,30 +176,52 @@
 			</array>
 		</dict>
 	</array>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Descarcator finds SFTP, SMB, WebDAV and FTP servers on your local network when you ask it to, so you can connect to them with one click.</string>
-	<key>NSDesktopFolderUsageDescription</key>
-	<string>Descarcator writes downloads and syncs into the Desktop folders you choose. Its engines run in a sandbox and reach only the folders you choose.</string>
-	<key>NSDocumentsFolderUsageDescription</key>
-	<string>Descarcator writes downloads and syncs into the Documents folders you choose. Its engines run in a sandbox and reach only the folders you choose.</string>
-	<key>NSDownloadsFolderUsageDescription</key>
-	<string>Descarcator writes downloads and syncs into the Downloads folders you choose. Its engines run in a sandbox and reach only the folders you choose.</string>
-	<key>NSRemovableVolumesUsageDescription</key>
-	<string>Descarcator writes downloads and syncs into the folders you choose on external disks. Its engines run in a sandbox and reach only the folders you choose.</string>
-	<key>NSNetworkVolumesUsageDescription</key>
-	<string>Descarcator writes downloads and syncs into the folders you choose on network volumes. Its engines run in a sandbox and reach only the folders you choose.</string>
-	<key>NSBonjourServices</key>
+	<key>UTImportedTypeDeclarations</key>
 	<array>
-		<string>_sftp-ssh._tcp</string>
-		<string>_smb._tcp</string>
-		<string>_webdav._tcp</string>
-		<string>_webdavs._tcp</string>
-		<string>_ftp._tcp</string>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>BitTorrent Document</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.bittorrent.torrent</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>torrent</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/x-bittorrent</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.xml</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Metalink Document</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.metalinker.metalink</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>metalink</string>
+					<string>meta4</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/metalink+xml</string>
+					<string>application/metalink4+xml</string>
+				</array>
+			</dict>
+		</dict>
 	</array>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
 </dict>
 </plist>
