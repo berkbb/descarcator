@@ -2,7 +2,7 @@
 
 A native download manager for macOS 26+, built with SwiftUI and Liquid Glass. It combines one transfer queue for links, torrents and server transfers with a remote file browser.
 
-Three engines ship inside the app as universal (Apple Silicon + Intel) binaries that link only against macOS system libraries:
+Three engines ship inside the app as Apple Silicon (`arm64`) binaries that link only against macOS system libraries:
 
 | Engine | Version | Used for |
 | :--- | :--- | :--- |
@@ -58,7 +58,7 @@ Three engines ship inside the app as universal (Apple Silicon + Intel) binaries 
 
 ## Installation
 
-**Requires:** macOS 26 (Tahoe) or later. Built as a universal app; tested on Apple Silicon only (the Intel slices are built but have not been run on an Intel Mac).
+**Requires:** macOS 26 (Tahoe) or later on Apple Silicon (`arm64`).
 
 1. Build the `.dmg` (see Development) or download `Descarcator-<version>.dmg` from the Releases page once it is published.
 2. Optionally verify the download: `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`. Each release also carries `Descarcator-<version>.dmg.relsig`, the version-bound Ed25519 signature the in-app updater requires, and `Descarcator-<version>.dmg.sig`, the signature of the disk image alone that Descarcator 1.0.1 and earlier require.
@@ -123,14 +123,14 @@ Run that line first (or add it to `~/.zshrc`); `rclone config`, `rclone ls` and 
 
 ## Development
 
-Double-click **`Paketle.command`** in Finder (runs the tests, builds a universal `build/Descarcator.app` with all three engines, `dist/Descarcator-<version>.dmg`, its Ed25519 signatures `dist/Descarcator-<version>.dmg.sig` and `dist/Descarcator-<version>.dmg.relsig` and `dist/SHA256SUMS.txt`). Double-click **`Yayimla.command`** to publish a release: it shows a dry run first, asks, then tags the version and uploads those four files to GitHub Releases with the `gh` CLI.
+Double-click **`Paketle.command`** in Finder (runs the tests, builds an `arm64` `build/Descarcator.app` with all three engines, `dist/Descarcator-<version>.dmg`, its Ed25519 signatures `dist/Descarcator-<version>.dmg.sig` and `dist/Descarcator-<version>.dmg.relsig` and `dist/SHA256SUMS.txt`). Double-click **`Yayimla.command`** to publish a release: it shows a dry run first, asks, then tags the version and uploads those four files to GitHub Releases with the `gh` CLI.
 
 From the terminal:
 
 ```bash
-./Scripts/build-aria2.sh            # aria2 1.37.0 from the verified release tarball (universal, system libraries only)
+./Scripts/build-aria2.sh            # aria2 1.37.0 from the verified release tarball (arm64, system libraries only)
 ./Scripts/build-transmission.sh     # transmission-daemon 4.1.4 from the verified release tarball
-./Scripts/fetch-rclone.sh           # official rclone v1.75.2 binaries, verified and merged with lipo
+./Scripts/fetch-rclone.sh           # official rclone v1.75.2 arm64 binary, verified
 ./Scripts/build_app.sh              # build/Descarcator.app (fetches missing engines first)
 swift Scripts/make_document_icons.swift Resources/DocumentIcons --preview preview.png  # redraw the Finder document icons
 ./Scripts/verify_bundle.sh          # bundle audit
@@ -144,7 +144,7 @@ swift test                          # unit, live engine, app model and UI render
 
 Packaging signs the `.dmg` with the Ed25519 update key stored in the login Keychain (`com.babadogantech.descarcator.update-signing`) and stops when that key is missing or differs from `DescarcatorUpdatePublicEDKey` in `Support/Info.plist`; a backup of the private key belongs in the git-ignored `.secrets/` folder only. Releasing needs a clean `main` equal to `origin/main`, a new tag and a `## [<version>]` section in `CHANGELOG.md`.
 
-The universal rclone binary (≈180 MB) exceeds GitHub's file size limit, so it is not committed; `build_app.sh` fetches and verifies it when missing. Requires Xcode 26 or later and CMake (for Transmission); `build_app.sh` also uses Xcode's `appintentsmetadataprocessor` and `appintentsnltrainingprocessor` for the Shortcuts metadata, so the Command Line Tools alone are not enough. See [DEVELOPMENT.md](DEVELOPMENT.md) for the architecture, [roadmap.md](.agents/context/roadmap.md) for planned features and [CHANGELOG.md](CHANGELOG.md) for release notes.
+The `arm64` rclone binary (≈90 MB) is not committed in Git; `build_app.sh` fetches and verifies it when missing. Requires Xcode 26 or later and CMake (for Transmission); `build_app.sh` also uses Xcode's `appintentsmetadataprocessor` and `appintentsnltrainingprocessor` for the Shortcuts metadata, so the Command Line Tools alone are not enough. See [DEVELOPMENT.md](DEVELOPMENT.md) for the architecture, [roadmap.md](.agents/context/roadmap.md) for planned features and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 Coding agents start from [.agents/AGENTS.md](.agents/AGENTS.md); an optional code knowledge graph is built locally with [Graphify](https://github.com/Graphify-Labs/graphify) (see DEVELOPMENT.md › Agent tooling).
 

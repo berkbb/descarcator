@@ -1,5 +1,5 @@
 #!/bin/bash
-# Finder'da çift tıklayınca Descarcator'ı paketler (.app, .dmg; aria2, Transmission ve rclone dahil, evrensel).
+# Finder'da çift tıklayınca Descarcator'ı paketler (.app, .dmg; aria2, Transmission ve rclone dahil, arm64).
 cd "$(dirname "$0")" || exit 1
 ./Scripts/package.sh "$@"
 STATUS=$?

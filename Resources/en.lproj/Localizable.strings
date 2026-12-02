@@ -765,7 +765,7 @@
 "settingsEngineStatus" = "Status";
 "settingsEnginePath" = "Path";
 "settingsEngineSource" = "Source";
-"settingsEngineBundled" = "Bundled with the app (universal)";
+"settingsEngineBundled" = "Bundled with the app (arm64)";
 "settingsEngineCustom" = "Chosen file";
 "settingsEngineChoose" = "Choose Another File…";
 "settingsEngineChooseMessage" = "Choose the %@ executable";

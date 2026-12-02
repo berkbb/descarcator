@@ -1,6 +1,6 @@
 #!/bin/bash
-# rclone'un resmî macOS ikililerini (github.com/rclone/rclone sürümleri) indirir, SHA256SUMS ile doğrular, arm64 ve amd64
-# ikililerini "lipo" ile tek evrensel ikiliye birleştirip Vendor/rclone/ altına koyar. rclone Go ile yazılmıştır ve
+# rclone'un resmî macOS ikilisini (github.com/rclone/rclone sürümleri) indirir, SHA256SUMS ile doğrular ve
+# Vendor/rclone/ altına arm64 ikilisi olarak koyar. rclone Go ile yazılmıştır ve
 # yalnızca macOS sistem kütüphanelerine bağlıdır; Descarcator onu ayrı süreç olarak ("rclone rcd") çalıştırır.
 #
 # Kullanım: fetch-rclone.sh [--version v1.75.2] [--dest DIR] [--keep-work]
@@ -42,7 +42,6 @@ expected_sha() {
   if [ "$VERSION" = "v1.75.2" ]; then
     case "$arch" in
       arm64) echo "610ab7d48615135dfc60b763858b11a426a0d3d1160c1bb76fb0ae6011b02edd" ;;
-      amd64) echo "574e1f31cf1c464e5fb0325cb66fcbdeaf1efa1802bd9b17f13c256fd74b6561" ;;
     esac
     return
   fi
@@ -58,23 +57,20 @@ if [ "$VERSION" != "v1.75.2" ]; then
   download_release_file "$REPO" "$VERSION" "$BASE/SHA256SUMS" "$WORK/SHA256SUMS"
 fi
 
-for arch in arm64 amd64; do
+for arch in arm64; do
   mkdir -p "$WORK/download-$arch" "$WORK/unpacked-$arch"
   zip_name="rclone-$VERSION-osx-$arch.zip"
   download_release_verified "$REPO" "$VERSION" "$BASE/$zip_name" "$WORK/download-$arch/$zip_name" "$(expected_sha "$arch")"
   /usr/bin/ditto -x -k "$WORK/download-$arch/$zip_name" "$WORK/unpacked-$arch" || fail "$zip_name açılamadı"
   binary="$WORK/unpacked-$arch/rclone-$VERSION-osx-$arch/rclone"
   [ -f "$binary" ] || fail "$zip_name içinde rclone yok"
-  want="$([ "$arch" = amd64 ] && echo x86_64 || echo arm64)"
-  [ "$(lipo -archs "$binary")" = "$want" ] || fail "$zip_name: beklenmeyen mimari $(lipo -archs "$binary")"
+  [ "$(lipo -archs "$binary")" = "arm64" ] || fail "$zip_name: beklenmeyen mimari $(lipo -archs "$binary")"
 done
 
-log "lipo -create"
 mkdir -p "$WORK/out"
-lipo -create "$WORK/unpacked-arm64/rclone-$VERSION-osx-arm64/rclone" "$WORK/unpacked-amd64/rclone-$VERSION-osx-amd64/rclone" \
-  -output "$WORK/out/rclone"
+cp "$WORK/unpacked-arm64/rclone-$VERSION-osx-arm64/rclone" "$WORK/out/rclone"
 chmod 755 "$WORK/out/rclone"
-DEPS="$(check_universal_system_only "$WORK/out/rclone")"
+DEPS="$(check_arm64_system_only "$WORK/out/rclone")"
 log "Bağımlılıklar: $DEPS"
 codesign --force --sign - "$WORK/out/rclone"
 codesign --verify --strict "$WORK/out/rclone"
@@ -96,11 +92,10 @@ cp "$WORK/license/COPYING" "$DEST/COPYING"
   echo "url=$BASE"
   echo "source=https://github.com/$REPO/tree/$VERSION"
   echo "package_sha256_arm64=$(expected_sha arm64)"
-  echo "package_sha256_amd64=$(expected_sha amd64)"
   echo "license=MIT (COPYING)"
   echo "sha256=$(sha256_of "$DEST/rclone")"
   echo "archs=$(lipo -archs "$DEST/rclone")"
-  echo "assembly=official release binaries, merged with lipo -create, ad-hoc signed"
+  echo "assembly=official release binary (arm64), ad-hoc signed"
   echo "dependencies=$DEPS"
 } > "$DEST/SOURCE.txt"
 

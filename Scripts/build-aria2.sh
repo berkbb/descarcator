@@ -1,5 +1,5 @@
 #!/bin/bash
-# aria2'yi resmî kaynak paketinden (github.com/aria2/aria2) derleyip Vendor/aria2/ altına evrensel (arm64 + x86_64),
+# aria2'yi resmî kaynak paketinden (github.com/aria2/aria2) derleyip Vendor/aria2/ altına arm64,
 # yalnızca macOS sistem kütüphanelerine bağlı bir "aria2c" olarak koyar. Descarcator aria2'yi bağlamaz (link etmez);
 # ayrı bir süreç olarak çalıştırır ve yerel JSON-RPC ile yönetir.
 #
@@ -13,9 +13,6 @@
 # Özellikler: HTTP(S) ve FTP (TLS: macOS AppleTLS), Metalink (macOS libexpat), BitTorrent (özetler: CommonCrypto),
 # gzip (macOS zlib). Dış bağımlılık gerektiren SFTP (libssh2), c-ares, sqlite3 (Firefox çerezleri) ve gettext kapalıdır;
 # SFTP bağlantıları rclone ile yapılır.
-#
-# x86_64 çapraz derlenir (--host): macOS 27'de Rosetta olmayabilir, configure'ün deneme programları x86_64 olarak
-# çalıştırılamaz. Önce yerel (arm64) configure çalışır, sonuçları önbelleğe yazılır; x86_64 aynı önbelleği kullanır.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -97,17 +94,13 @@ build_arch() {
   [ "$(lipo -archs "$dir/src/aria2c")" = "$arch" ] || fail "[$arch] beklenmeyen mimari: $(lipo -archs "$dir/src/aria2c")"
 }
 
-build_arch arm64 --cache-file="$WORK/arm64.cache"
-grep -v -E '^(ac_cv_env_|ac_cv_host|ac_cv_build|ac_cv_target|ac_cv_prog_c|ac_cv_prog_cxx|ac_cv_c_compiler|ac_cv_cxx_compiler|ac_cv_objext|ac_cv_exeext)' \
-  "$WORK/arm64.cache" > "$WORK/x86_64.cache"
-build_arch x86_64 --host=x86_64-apple-darwin --build=aarch64-apple-darwin --cache-file="$WORK/x86_64.cache"
+build_arch arm64
 
-log "lipo -create"
 mkdir -p "$WORK/out"
-lipo -create "$WORK/build-arm64/src/aria2c" "$WORK/build-x86_64/src/aria2c" -output "$WORK/out/aria2c"
+cp "$WORK/build-arm64/src/aria2c" "$WORK/out/aria2c"
 strip -x "$WORK/out/aria2c"
 chmod 755 "$WORK/out/aria2c"
-DEPS="$(check_universal_system_only "$WORK/out/aria2c")"
+DEPS="$(check_arm64_system_only "$WORK/out/aria2c")"
 log "Bağımlılıklar: $DEPS"
 codesign --force --sign - "$WORK/out/aria2c"
 codesign --verify --strict "$WORK/out/aria2c"
@@ -134,7 +127,6 @@ cp "$WORK/src/NEWS" "$DEST/NEWS"
   echo "archs=$(lipo -archs "$DEST/aria2c")"
   echo "min_macos=$MIN_MACOS"
   echo "configure_flags=${CONFIGURE_FLAGS[*]}"
-  echo "configure_flags_x86_64_extra=--host=x86_64-apple-darwin --build=aarch64-apple-darwin"
   echo "features=$(grep -i '^Enabled Features:' <<<"$VERSION_TEXT" | sed 's/^Enabled Features: //')"
   echo "dependencies=$DEPS"
   echo "built_with=$(xcrun clang --version | head -1)"

@@ -31,8 +31,8 @@ DESCARCATOR_SNAPSHOT_DIR=/tmp/descarcator-snapshots swift test --filter ViewRend
 ```
 - Writes every screen in Turkish, English and Romanian (light and dark) as PNG files.
 
-### Step 4: Verify the Universal App Bundle (when packaging)
+### Step 4: Verify the arm64 App Bundle (when packaging)
 ```bash
 ./Scripts/build_app.sh && ./Scripts/verify_bundle.sh
 ```
-- Checks a universal app and engines, system-only linkage, engine versions, license and source files, per-language strings, the `magnet` scheme and the code signature.
+- Checks an `arm64` app and engines, system-only linkage, engine versions, license and source files, per-language strings, the `magnet` scheme and the code signature.

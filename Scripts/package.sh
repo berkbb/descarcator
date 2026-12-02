@@ -1,5 +1,5 @@
 #!/bin/bash
-# Descarcator'ı dağıtıma hazır paketler: evrensel .app (üç motor dahil), .dmg, .dmg.sig ve .dmg.relsig (Ed25519) ve
+# Descarcator'ı dağıtıma hazır paketler: arm64 .app (üç motor dahil), .dmg, .dmg.sig ve .dmg.relsig (Ed25519) ve
 # SHA256SUMS.txt.
 # Motorların karşılık gelen kaynağı THIRD_PARTY_NOTICES.md'de ve <motor>-SOURCE.txt kayıtlarında gösterilir (Copiator'daki
 # gibi); kaynak paketi isteğe bağlı olarak Scripts/package-engine-sources.sh ile üretilir.

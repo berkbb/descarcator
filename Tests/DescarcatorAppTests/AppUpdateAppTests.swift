@@ -15,7 +15,7 @@ struct AppUpdateAppTests {
     let directory: URL
     let settings: AppSettings
     let model: AppModel
-    static let base = "https://github.com/berkbb/descarcator-mac-universal/releases"
+    static let base = "https://github.com/berkbb/descarcator/releases"
 
     init() throws {
         _ = NSApplication.shared

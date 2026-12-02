@@ -5,7 +5,7 @@
 # Kurallar (bkz. .agents/AGENTS.md):
 #   - Kaynak paketler ve ikililer yalnızca resmî GitHub sürümlerinden indirilir ve SHA-256 ile doğrulanır.
 #   - Her indirilen paket kendi boş klasörüne açılır; betikler o klasörün içinden çalıştırılmaz.
-#   - Çıktı evrensel (arm64 + x86_64) olmalı ve yalnızca macOS sistem kütüphanelerine bağlanmalıdır
+#   - Çıktı arm64 olmalı ve yalnızca macOS sistem kütüphanelerine bağlanmalıdır
 #     (/usr/lib ve /System/Library/Frameworks). Homebrew ya da /usr/local kütüphanesi kabul edilmez.
 
 MIN_MACOS="${MIN_MACOS:-26.0}"
@@ -67,12 +67,12 @@ download_release_verified() {
   verify_sha256 "$4" "$5"
 }
 
-# Verilen ikilinin evrensel olduğunu ve yalnızca sistem kütüphanelerine bağlandığını denetler; bağımlılıkları yazar.
-check_universal_system_only() {
+# Verilen ikilinin yalnızca arm64 olduğunu ve yalnızca sistem kütüphanelerine bağlandığını denetler; bağımlılıkları yazar.
+check_arm64_system_only() {
   local binary="$1" archs deps
   archs="$(lipo -archs "$binary")"
-  [ "$archs" = "x86_64 arm64" ] || [ "$archs" = "arm64 x86_64" ] || fail "Evrensel ikili değil ($archs): $binary"
-  deps="$(otool -L -arch all "$binary" | awk '$0 !~ /:$/ && $1 ~ /^\// { print $1 }' | sort -u)"
+  [ "$archs" = "arm64" ] || fail "arm64 ikilisi değil ($archs): $binary"
+  deps="$(otool -L -arch arm64 "$binary" | awk '$0 !~ /:$/ && $1 ~ /^\// { print $1 }' | sort -u)"
   while IFS= read -r dep; do
     [ -z "$dep" ] && continue
     [[ "$dep" == /usr/lib/* || "$dep" == /System/Library/Frameworks/* ]] || fail "Sistem dışı bağımlılık ($binary): $dep"

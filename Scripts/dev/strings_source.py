@@ -811,7 +811,7 @@ GROUPS = [
 ("settingsEngineStatus", "Durum", "Status", "Stare"),
 ("settingsEnginePath", "Yol", "Path", "Cale"),
 ("settingsEngineSource", "Kaynak", "Source", "Sursă"),
-("settingsEngineBundled", "Uygulamayla gelen (evrensel)", "Bundled with the app (universal)", "Inclus în aplicație (universal)"),
+("settingsEngineBundled", "Uygulamayla gelen (arm64)", "Bundled with the app (arm64)", "Inclus în aplicație (arm64)"),
 ("settingsEngineCustom", "Seçilen dosya", "Chosen file", "Fișier ales"),
 ("settingsEngineChoose", "Başka Dosya Seç…", "Choose Another File…", "Alege alt fișier…"),
 ("settingsEngineChooseMessage", "%@ çalıştırılabilir dosyasını seçin", "Choose the %@ executable", "Alegeți executabilul %@"),

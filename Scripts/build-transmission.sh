@@ -1,6 +1,6 @@
 #!/bin/bash
 # Transmission'ın "transmission-daemon" ve "transmission-create" programlarını resmî kaynak paketinden
-# (github.com/transmission/transmission) derleyip Vendor/transmission/ altına evrensel (arm64 + x86_64), yalnızca macOS
+# (github.com/transmission/transmission) derleyip Vendor/transmission/ altına arm64, yalnızca macOS
 # sistem kütüphanelerine bağlı ikililer olarak koyar. transmission-create, uygulamanın "Torrent Oluştur" penceresi için
 # dosya ve klasörlerden .torrent üretir (madde 5); kendi kum havuzunda, ayrı bir süreç olarak çalışır. Descarcator Transmission'ı bağlamaz (link etmez); daemon'u ayrı süreç olarak çalıştırır ve yerel RPC ile
 # yönetir. (Homebrew'da bu program "transmission-cli" paketindedir.)
@@ -79,7 +79,7 @@ tar -xJf "$WORK/download/$PACKAGE" -C "$WORK/src" --strip-components 1 || fail "
 
 CMAKE_FLAGS=(
   -DCMAKE_BUILD_TYPE=Release
-  "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+  "-DCMAKE_OSX_ARCHITECTURES=arm64"
   "-DCMAKE_OSX_DEPLOYMENT_TARGET=$MIN_MACOS"
   "-DCMAKE_OSX_SYSROOT=$SDK"
   "-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local;/opt/local"
@@ -93,7 +93,7 @@ CMAKE_FLAGS=(
 )
 
 CLEAN_PATH="$(clean_path)"
-log "cmake (arm64 + x86_64)"
+log "cmake (arm64)"
 env -i PATH="$CLEAN_PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
   "$CMAKE" -S "$WORK/src" -B "$WORK/build" -G "Unix Makefiles" "${CMAKE_FLAGS[@]}" > "$WORK/cmake.log" 2>&1 \
   || { tail -40 "$WORK/cmake.log" >&2; fail "cmake başarısız (günlük: $WORK/cmake.log; --keep-work ile saklayın)"; }
@@ -107,7 +107,7 @@ BINARY="$WORK/build/daemon/transmission-daemon"
 mkdir -p "$WORK/out"
 cp "$BINARY" "$WORK/out/transmission-daemon"
 strip -x "$WORK/out/transmission-daemon"
-DEPS="$(check_universal_system_only "$WORK/out/transmission-daemon")"
+DEPS="$(check_arm64_system_only "$WORK/out/transmission-daemon")"
 log "Bağımlılıklar: $DEPS"
 codesign --force --sign - "$WORK/out/transmission-daemon"
 codesign --verify --strict "$WORK/out/transmission-daemon"
@@ -119,7 +119,7 @@ CREATE="$WORK/build/utils/transmission-create"
 [ -x "$CREATE" ] || fail "transmission-create üretilmedi"
 cp "$CREATE" "$WORK/out/transmission-create"
 strip -x "$WORK/out/transmission-create"
-CREATE_DEPS="$(check_universal_system_only "$WORK/out/transmission-create")"
+CREATE_DEPS="$(check_arm64_system_only "$WORK/out/transmission-create")"
 log "transmission-create bağımlılıkları: $CREATE_DEPS"
 codesign --force --sign - "$WORK/out/transmission-create"
 codesign --verify --strict "$WORK/out/transmission-create"

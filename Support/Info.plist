@@ -83,7 +83,7 @@
 	<key>CFBundleVersion</key>
 	<string>2</string>
 	<key>DescarcatorRepository</key>
-	<string>berkbb/descarcator-mac-universal</string>
+	<string>berkbb/descarcator</string>
 	<key>DescarcatorUpdatePublicEDKey</key>
 	<string>LGXQ6MVfporTJfPbCW1lRDzgpx3Oi/0VKr5p4LJaVFw=</string>
 	<key>LSApplicationCategoryType</key>

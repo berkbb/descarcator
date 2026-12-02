@@ -37,7 +37,7 @@ private final class MockUpdateURLProtocol: URLProtocol {
 /// Uygulama güncellemesi (Verificator'dan uyarlandı): sürüm yanıtının okunması, sürüm karşılaştırması, adres kısıtı ve
 /// indirmenin doğrulanması (Ed25519 imzası zorunlu, SHA256SUMS ek denetim). Hiçbir test ağa çıkmaz.
 @Suite(.serialized) struct AppUpdateTests {
-    static let repo = "berkbb/descarcator-mac-universal"
+    static let repo = "berkbb/descarcator"
     static let base = "https://github.com/\(repo)/releases/download/v9.9.0"
     let dmgURL = URL(string: "\(base)/Descarcator-9.9.0.dmg")!
     /// Sürüme bağlı imza (`.dmg.relsig`): uygulamanın istediği tek imza.

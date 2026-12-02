@@ -765,7 +765,7 @@
 "settingsEngineStatus" = "Stare";
 "settingsEnginePath" = "Cale";
 "settingsEngineSource" = "Sursă";
-"settingsEngineBundled" = "Inclus în aplicație (universal)";
+"settingsEngineBundled" = "Inclus în aplicație (arm64)";
 "settingsEngineCustom" = "Fișier ales";
 "settingsEngineChoose" = "Alege alt fișier…";
 "settingsEngineChooseMessage" = "Alegeți executabilul %@";

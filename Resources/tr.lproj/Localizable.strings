@@ -765,7 +765,7 @@
 "settingsEngineStatus" = "Durum";
 "settingsEnginePath" = "Yol";
 "settingsEngineSource" = "Kaynak";
-"settingsEngineBundled" = "Uygulamayla gelen (evrensel)";
+"settingsEngineBundled" = "Uygulamayla gelen (arm64)";
 "settingsEngineCustom" = "Seçilen dosya";
 "settingsEngineChoose" = "Başka Dosya Seç…";
 "settingsEngineChooseMessage" = "%@ çalıştırılabilir dosyasını seçin";

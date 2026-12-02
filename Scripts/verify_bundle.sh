@@ -1,5 +1,5 @@
 #!/bin/bash
-# Derlenmiş Descarcator.app paketinin içeriğini denetler: evrensel uygulama ve üç motor, motorların yalnızca macOS
+# Derlenmiş Descarcator.app paketinin içeriğini denetler: arm64 uygulama ve üç motor, motorların yalnızca macOS
 # sistem kütüphanelerine bağlı olması ve çalışması, lisans ve kaynak dosyaları, dil dosyaları, Chrome ve Edge eklentisi,
 # Finder Hızlı Bakış eklentisi, Safari eklentisi ve imza.
 #
@@ -12,22 +12,22 @@ FAILURES=0
 
 fail() { echo "✘ $1" >&2; FAILURES=$((FAILURES + 1)); }
 check_file() { [ -f "$1" ] || fail "Eksik: ${1#"$APP/"}"; }
-universal() {
+arm64_only() {
   local archs
   archs="$(lipo -archs "$1" 2>/dev/null)"
-  [[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || fail "Evrensel değil ($archs): ${1#"$APP/"}"
+  [ "$archs" = "arm64" ] || fail "Yalnızca arm64 değil ($archs): ${1#"$APP/"}"
 }
 
 [ -d "$APP" ] || { echo "✘ Paket bulunamadı: $APP" >&2; exit 1; }
 
 for binary in Descarcator aria2c transmission-daemon transmission-create rclone; do
-  if [ -x "$APP/Contents/MacOS/$binary" ]; then universal "$APP/Contents/MacOS/$binary"; else fail "Eksik ya da çalıştırılamaz: Contents/MacOS/$binary"; fi
+  if [ -x "$APP/Contents/MacOS/$binary" ]; then arm64_only "$APP/Contents/MacOS/$binary"; else fail "Eksik ya da çalıştırılamaz: Contents/MacOS/$binary"; fi
 done
 for binary in aria2c transmission-daemon transmission-create rclone; do
   [ -x "$APP/Contents/MacOS/$binary" ] || continue
   while IFS= read -r dep; do
     [[ "$dep" == /usr/lib/* || "$dep" == /System/Library/Frameworks/* ]] || fail "$binary sistem dışı bir kütüphaneye bağlı: $dep"
-  done < <(otool -L -arch all "$APP/Contents/MacOS/$binary" | awk '$0 !~ /:$/ && $1 ~ /^\// { print $1 }' | sort -u)
+  done < <(otool -L -arch arm64 "$APP/Contents/MacOS/$binary" | awk '$0 !~ /:$/ && $1 ~ /^\// { print $1 }' | sort -u)
 done
 # Çıktılar bir kez okunur (pipefail altında "| grep -q" SIGPIPE ile başarısız sayılabilir).
 ARIA2_VERSION="$(LC_ALL=C "$APP/Contents/MacOS/aria2c" --version 2>/dev/null | head -1)"
@@ -121,13 +121,11 @@ else
   LOCALIZED_KEYS=()
   # Çıktılar bir kez okunur ("| grep -q" pipefail altında SIGPIPE ile başarısız sayılabilir).
   SYMBOLS_ARM64="$(nm -arch arm64 "$APP/Contents/MacOS/Descarcator" 2>/dev/null)"
-  SYMBOLS_X86_64="$(nm -arch x86_64 "$APP/Contents/MacOS/Descarcator" 2>/dev/null)"
   ITEM98_INTENTS=(PauseTransferIntent ResumeTransferIntent SyncNowIntent MountConnectionIntent UnmountConnectionIntent SetAlternativeSpeedIntent)
   for intent in AddLinkIntent PauseAllIntent ResumeAllIntent UploadFilesIntent "${ITEM98_INTENTS[@]}"; do
     mangled="$(meta "actions.$intent.mangledTypeName")"
     [[ "$mangled" == 11Descarcator* ]] || { fail "Üst veride eylem yok ya da modülü yanlış: $intent"; continue; }
     grep -qF " _\$s${mangled}Mn" <<< "$SYMBOLS_ARM64" || fail "Üst verideki tür ikilide yok (arm64): $mangled"
-    grep -qF " _\$s${mangled}Mn" <<< "$SYMBOLS_X86_64" || fail "Üst verideki tür ikilide yok (x86_64): $mangled"
     LOCALIZED_KEYS+=("$(meta "actions.$intent.title.key")" "$(meta "actions.$intent.descriptionMetadata.descriptionText.key")")
     count="$(meta "actions.$intent.parameters")"
     for ((index = 0; index < ${count:-0}; index++)); do LOCALIZED_KEYS+=("$(meta "actions.$intent.parameters.$index.title.key")"); done
@@ -270,7 +268,7 @@ JXA
   echo "▸ Tarayıcı eklentisi: Manifest V3, sürüm $(manifest_value version), izinler $(plutil -extract permissions json -o - "$MANIFEST" 2>/dev/null)"
 fi
 
-# Finder Hızlı Bakış eklentisi (madde 123): evrensel, uygulamayla aynı kimlikle imzalı, yalnızca kum havuzu yetkileri,
+# Finder Hızlı Bakış eklentisi (madde 123): arm64, uygulamayla aynı kimlikle imzalı, yalnızca kum havuzu yetkileri,
 # Hızlı Bakış önizleme uzantı noktası, uygulamanın .torrent, .metalink ve .meta4 için bildirdiği türlerin tam listesi, aynı
 # sürüm, her dilin tablosu ve kendi adı; motor ya da RPC kodu (DescarcatorCore) içermez, yalnızca sistem kütüphanelerine bağlı.
 APPEX="$APP/Contents/PlugIns/DescarcatorQuickLook.appex"
@@ -282,7 +280,7 @@ plist_items() { sed -n 's/^ *//p' | grep -v '[{}]'; }
 if [ ! -d "$APPEX" ]; then
   fail "Eksik: Contents/PlugIns/DescarcatorQuickLook.appex (Hızlı Bakış eklentisi)"
 else
-  if [ -x "$APPEX_BINARY" ]; then universal "$APPEX_BINARY"; else fail "Eksik ya da çalıştırılamaz: Hızlı Bakış eklentisinin ikilisi"; fi
+  if [ -x "$APPEX_BINARY" ]; then arm64_only "$APPEX_BINARY"; else fail "Eksik ya da çalıştırılamaz: Hızlı Bakış eklentisinin ikilisi"; fi
   check_file "$APPEX_PLIST"
   [ "$(appex_value CFBundlePackageType)" = 'XPC!' ] || fail "Hızlı Bakış eklentisinin paket türü XPC! değil"
   [ "$(appex_value CFBundleExecutable)" = DescarcatorQuickLook ] || fail "Hızlı Bakış eklentisinin CFBundleExecutable değeri yanlış"
@@ -298,7 +296,7 @@ else
   if [ -z "$PRINCIPAL" ]; then
     fail "Hızlı Bakış eklentisinde NSExtensionPrincipalClass yok"
   elif [ -x "$APPEX_BINARY" ]; then
-    for arch in arm64 x86_64; do
+    for arch in arm64; do
       grep -qF "_OBJC_CLASS_\$_$PRINCIPAL" <<< "$(nm -arch "$arch" "$APPEX_BINARY" 2>/dev/null)" \
         || fail "Hızlı Bakış eklentisinin ana sınıfı ($PRINCIPAL) ikilide yok ($arch)"
     done
@@ -344,8 +342,8 @@ else
   if [ -x "$APPEX_BINARY" ]; then
     while IFS= read -r dep; do
       [[ "$dep" == /usr/lib/* || "$dep" == /System/Library/Frameworks/* ]] || fail "Hızlı Bakış eklentisi sistem dışı bir kütüphaneye bağlı: $dep"
-    done < <(otool -L -arch all "$APPEX_BINARY" | awk '$0 !~ /:$/ && $1 ~ /^\// { print $1 }' | sort -u)
-    for arch in arm64 x86_64; do
+    done < <(otool -L -arch arm64 "$APPEX_BINARY" | awk '$0 !~ /:$/ && $1 ~ /^\// { print $1 }' | sort -u)
+    for arch in arm64; do
       [ "$(grep -c '15DescarcatorCore' <<< "$(nm -arch "$arch" "$APPEX_BINARY" 2>/dev/null)")" = 0 ] \
         || fail "Hızlı Bakış eklentisi DescarcatorCore kodu (motorlar, RPC) içeriyor ($arch)"
     done
@@ -364,7 +362,7 @@ else
   echo "▸ Hızlı Bakış: $(lipo -archs "$APPEX_BINARY" 2>/dev/null) · $(tr '\n' ' ' <<< "$ACTUAL_LIST")· $(du -sk "$APPEX" | cut -f1) KB"
 fi
 
-# Safari web eklentisi (madde 8): evrensel, uygulamayla aynı kimlikle imzalı, yalnızca kum havuzu yetkisi, Safari web
+# Safari web eklentisi (madde 8): arm64, uygulamayla aynı kimlikle imzalı, yalnızca kum havuzu yetkisi, Safari web
 # eklentisi uzantı noktası ve ikilide bulunan ana sınıf, aynı sürüm; Contents/Resources yalnızca Chrome ve Edge eklentisinin
 # dosyalarıdır ve paketteki kopyasıyla bayt bayt aynıdır (aynı menü öğeleri, aynı adres, aynı izinler, yerel
 # mesajlaşma yok); motor ya da uygulama kodu içermez, yalnızca sistem kütüphanelerine bağlı.
@@ -376,7 +374,7 @@ bundle_signer() { codesign -dvv "$1" 2>&1 | grep -E '^(Signature|Authority|TeamI
 if [ ! -d "$SAFARI_APPEX" ]; then
   fail "Eksik: Contents/PlugIns/DescarcatorSafari.appex (Safari eklentisi)"
 else
-  if [ -x "$SAFARI_BINARY" ]; then universal "$SAFARI_BINARY"; else fail "Eksik ya da çalıştırılamaz: Safari eklentisinin ikilisi"; fi
+  if [ -x "$SAFARI_BINARY" ]; then arm64_only "$SAFARI_BINARY"; else fail "Eksik ya da çalıştırılamaz: Safari eklentisinin ikilisi"; fi
   check_file "$SAFARI_PLIST"
   [ "$(safari_value CFBundlePackageType)" = 'XPC!' ] || fail "Safari eklentisinin paket türü XPC! değil"
   [ "$(safari_value CFBundleExecutable)" = DescarcatorSafari ] || fail "Safari eklentisinin CFBundleExecutable değeri yanlış"
@@ -392,7 +390,7 @@ else
   if [ -z "$SAFARI_PRINCIPAL" ]; then
     fail "Safari eklentisinde NSExtensionPrincipalClass yok"
   elif [ -x "$SAFARI_BINARY" ]; then
-    for arch in arm64 x86_64; do
+    for arch in arm64; do
       grep -qF "_OBJC_CLASS_\$_$SAFARI_PRINCIPAL" <<< "$(nm -arch "$arch" "$SAFARI_BINARY" 2>/dev/null)" \
         || fail "Safari eklentisinin ana sınıfı ($SAFARI_PRINCIPAL) ikilide yok ($arch)"
     done
@@ -419,8 +417,8 @@ else
   if [ -x "$SAFARI_BINARY" ]; then
     while IFS= read -r dep; do
       [[ "$dep" == /usr/lib/* || "$dep" == /System/Library/Frameworks/* ]] || fail "Safari eklentisi sistem dışı bir kütüphaneye bağlı: $dep"
-    done < <(otool -L -arch all "$SAFARI_BINARY" | awk '$0 !~ /:$/ && $1 ~ /^\// { print $1 }' | sort -u)
-    for arch in arm64 x86_64; do
+    done < <(otool -L -arch arm64 "$SAFARI_BINARY" | awk '$0 !~ /:$/ && $1 ~ /^\// { print $1 }' | sort -u)
+    for arch in arm64; do
       [ "$(grep -cE '15DescarcatorCore|17DescarcatorShared' <<< "$(nm -arch "$arch" "$SAFARI_BINARY" 2>/dev/null)")" = 0 ] \
         || fail "Safari eklentisi uygulamanın kodunu (DescarcatorCore, DescarcatorShared) içeriyor ($arch)"
     done

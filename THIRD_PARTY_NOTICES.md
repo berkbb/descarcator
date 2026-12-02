@@ -24,7 +24,7 @@ one archive on request.
 - License: GNU General Public License, version 2 or later, with the copyright holder's OpenSSL linking exception.
   The full text ships with the app as `aria2-License.txt`.
 - Built from the unmodified upstream source by `Scripts/build-aria2.sh` (AppleTLS, macOS libexpat and zlib; no
-  OpenSSL, libssh2, c-ares, sqlite3 or gettext), as a universal binary linked only against macOS system libraries.
+  OpenSSL, libssh2, c-ares, sqlite3 or gettext), as an `arm64` binary linked only against macOS system libraries.
 
 ## Transmission (transmission-daemon, transmission-create)
 
@@ -54,13 +54,13 @@ one archive on request.
 - Copyright Nick Craig-Wood and the rclone contributors — https://rclone.org
 - Source code: https://github.com/rclone/rclone (tag `v1.75.2`)
 - License: MIT. The full text ships with the app as `rclone-License.txt`.
-- The official macOS release binaries (`rclone-v1.75.2-osx-arm64.zip`, `rclone-v1.75.2-osx-amd64.zip`, SHA-256
-  verified against `SHA256SUMS`) are merged into one universal binary with `lipo` by `Scripts/fetch-rclone.sh`.
+- The official macOS `arm64` release binary (`rclone-v1.75.2-osx-arm64.zip`, SHA-256 verified against `SHA256SUMS`) is
+  fetched and prepared by `Scripts/fetch-rclone.sh`.
 
 ## Arhivar (derived components)
 
 Some components of Descarcator are derived from Arhivar (GNU General Public License, version 3 only, `GPL-3.0-only`;
-Copyright (C) 2026 Babadogan Tech and Edu), https://github.com/berkbb/arhivar-mac-universal: the open-safety helpers
+Copyright (C) 2026 Babadogan Tech and Edu), https://github.com/berkbb/arhivar: the open-safety helpers
 (`OpenSafety`), the localization engine, the license viewer and the About window, the app log and its Console-like
 App Log window (`AppLog`, `AppLogStore`, `AppLogView`, ported from Arhivar's `LogStore` and log window), the check
 for hard links to personal data files (`PersonalDataLinks`, adapted from Arhivar's `SecretLinks`), the Quick Look

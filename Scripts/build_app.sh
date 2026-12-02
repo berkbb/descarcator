@@ -1,5 +1,5 @@
 #!/bin/bash
-# Descarcator.app paketini derler ve hazırlar (varsayılan: evrensel arm64 + x86_64). Üç motor (aria2c,
+# Descarcator.app paketini derler ve hazırlar (arm64). Üç motor (aria2c,
 # transmission-daemon, rclone) Contents/MacOS altına konur; eksik olanı önce derlenir ya da doğrulanarak indirilir. Finder
 # Hızlı Bakış eklentisi (DescarcatorQuickLook.appex) Contents/PlugIns altına, Chrome ve Edge eklentisi (madde 8)
 # Contents/Resources/BrowserExtension/Chromium altına, aynı dosyalarla Safari eklentisi (DescarcatorSafari.appex)
@@ -7,14 +7,14 @@
 #
 # Ortam değişkenleri:
 #   CONFIG        debug | release (varsayılan: release)
-#   ARCHS         Derlenecek mimariler (varsayılan: "arm64 x86_64"; yalnızca bu Mac için: ARCHS=native)
+#   ARCHS         Derlenecek mimariler (varsayılan: "arm64"; yalnızca bu Mac için: ARCHS=native)
 #   SIGN_IDENTITY İmza kimliği (varsayılan: "-", ad-hoc). Ör. "Developer ID Application: Ad (TAKIM)";
 #                 ad-hoc dışındaki kimliklerde noter onayı için sertleştirilmiş çalışma zamanı ve zaman damgası eklenir.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CONFIG="${CONFIG:-release}"
-ARCHS="${ARCHS:-arm64 x86_64}"
+ARCHS="${ARCHS:-arm64}"
 APP="$ROOT/build/Descarcator.app"
 SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 SIGN_ARGS=(--force --sign "$SIGN_IDENTITY")
@@ -118,7 +118,7 @@ fi
 CONFIG_DIR="$(tr '[:lower:]' '[:upper:]' <<< "${CONFIG:0:1}")${CONFIG:1}"
 OBJECTS_ROOT="$(dirname "$(dirname "$BIN_DIR")")/Intermediates.noindex/Descarcator.build/$CONFIG_DIR/Descarcator-p.build/Objects-normal"
 INTENTS_ARCH=""
-for arch in arm64 x86_64; do
+for arch in arm64; do
   if [ -f "$OBJECTS_ROOT/$arch/Descarcator.SwiftFileList" ]; then INTENTS_ARCH="$arch"; break; fi
 done
 if [ -z "$INTENTS_ARCH" ]; then

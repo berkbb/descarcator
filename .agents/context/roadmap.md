@@ -15,7 +15,7 @@ Dependency groups in priority order, decided with the user on 2026-10-24. Inside
 2. **Editing files on servers (High):** 47 (code shipped; hands-on check of S3 and B2 server versions left). Items 28, 7, 43, 42, 35, 38 and 39 shipped on 2026-10-25.
 3. **Finder mount (High):** 46 after 11. Items 44, 45, 41 and 52 shipped on 2026-10-25.
 4. **Security (High):** item 1 (engine sandbox profiles) shipped on 2026-10-25.
-5. **Distribution:** cancelled on 2026-10-27 as a group: the user has no Intel Mac, so item 10 (Intel verification) was dropped (see `user_rejected_spec.md`). Item 11 (Developer ID signing and notarization) stays open below on its own, after 12; it still unblocks 9, 46 and 8.
+5. **Distribution:** item 10 (legacy non-Apple-Silicon hardware verification) was cancelled on 2026-10-27 (see `user_rejected_spec.md`), and non-`arm64` support was retired on 2026-12-02. Item 11 (Developer ID signing and notarization) stays open below on its own, after 12; it still unblocks 9, 46 and 8.
 6. **Torrent inspector and adding (Medium):** items 4, 13, 23 and 5 shipped on 2026-10-26.
 7. **Torrent queue, seeding and network (Medium):** items 16, 18, 17, 15, 20 and 22 shipped on 2026-10-26.
 8. **Remote browser navigation and sync (Medium):** items 29, 30, 40, 31 and 34 shipped on 2026-10-26, and 37 (multiple browser windows, `domain_wiki.md` §6) on 2026-10-30. Its follow-ups 158 and 161 shipped on 2026-11-06 (159 and 160 on 2026-10-31).
