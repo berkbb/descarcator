@@ -4,6 +4,14 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-02
+
+### Changed
+
+- **Apple Silicon (`arm64`) only:** Dropped Intel (`x86_64`) universal builds; `Scripts/build_app.sh`, `Scripts/package.sh`, `Scripts/verify_bundle.sh`, and engine build/fetch scripts (`build-aria2.sh`, `build-transmission.sh`, `fetch-rclone.sh`) now build and verify `arm64` strictly.
+- **Bundled engines (`aria2`, `rclone`, `transmission-daemon` / `transmission-create`) updated to `arm64`-only:** Replaced universal engine binaries with `arm64`-only builds and updated `Vendor/*/SOURCE.txt`.
+- **Repository renamed to `berkbb/descarcator`:** Updated `DescarcatorRepository` in `Support/Info.plist`, `AppModel`, tests, and documentation from `berkbb/descarcator-mac-universal` to `berkbb/descarcator`.
+
 ## [1.0.1] — 2026-12-01
 
 ### Security
