@@ -1,8 +1,34 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import CryptoKit
+import Darwin
 import Foundation
+import os
 import Testing
 @testable import DescarcatorCore
+
+private let trackedDescarcatorWorkspaces = OSAllocatedUnfairLock(initialState: [URL]())
+private let installDescarcatorWorkspaceCleanup: Void = {
+    atexit {
+        for url in trackedDescarcatorWorkspaces.withLock({ $0 }) {
+            removeDescarcatorWorkspace(at: url)
+        }
+    }
+}()
+
+private func removeDescarcatorWorkspace(at root: URL) {
+    let fm = FileManager.default
+    guard fm.fileExists(atPath: root.path) else { return }
+    _ = chflags(root.path, 0)
+    _ = chmod(root.path, 0o700)
+    if let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey]) {
+        for case let item as URL in enumerator {
+            _ = chflags(item.path, 0)
+            let isDir = (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            _ = chmod(item.path, isDir ? 0o700 : 0o600)
+        }
+    }
+    try? fm.removeItem(at: root)
+}
 
 /// Paket kökü (Tests/DescarcatorCoreTests/… → kök).
 let packageRoot = URL(fileURLWithPath: #filePath)
@@ -23,12 +49,14 @@ final class Workspace: @unchecked Sendable {
     let root: URL
 
     init(_ name: String = "DescarcatorTest") throws {
+        _ = installDescarcatorWorkspaceCleanup
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("\(name)-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         root = DownloadTrash.resolved(base)
+        trackedDescarcatorWorkspaces.withLock { $0.append(root) }
     }
 
-    deinit { try? FileManager.default.removeItem(at: root) }
+    deinit { removeDescarcatorWorkspace(at: root) }
 
     func url(_ path: String) -> URL { root.appendingPathComponent(path) }
 
