@@ -12,3 +12,6 @@ graphify-out/
 # Ajan çalışma kopyaları (Claude Code worktree) depoya hiç girmez.
 .claude/worktrees/
 .claude/settings.local.json
+
+# İzlenen kod tabanının yerel inceleme kopyası (Scripts/sync_upstream.sh indirir ve siler; depoya hiç girmez).
+pelican-down-main/

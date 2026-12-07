@@ -45,3 +45,6 @@ rclone.conf
 # OS & editor metadata
 .DS_Store
 .git/
+
+# Tracked upstream study copy (downloaded and deleted by Scripts/sync_upstream.sh)
+pelican-down-main/
