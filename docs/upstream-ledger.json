@@ -3,5 +3,10 @@
     "branch" : "main",
     "lastReviewedCommit" : "43965b7cbd84017a6b4f7b642e60f32bff33d336",
     "lastReviewedDate" : "2026-12-06"
+  },
+  "prism" : {
+    "branch" : "main",
+    "lastReviewedCommit" : "fb99f7c25cb600bbb4c263b2f5479573954b4724",
+    "lastReviewedDate" : "2026-12-04"
   }
 }

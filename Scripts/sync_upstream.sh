@@ -1,35 +1,39 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
-# Yalnızca geliştirici içindir: izlenen kod tabanı pelican-down'ı (GitHub) takip eder; Descarcator.app'e hiç girmez.
-# Komutlar için --help. macOS /bin/bash 3.2 ile çalışır.
+# Yalnızca geliştirici içindir: izlenen kod tabanlarını (pelican-down ve prism-download-manager, GitHub) takip eder;
+# Descarcator.app'e hiç girmez. Komutlar için --help. macOS /bin/bash 3.2 ile çalışır.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-UP_KEY="pelicandown"
-UP_LABEL="Pelican Down"
-UP_DIR="$ROOT_DIR/pelican-down-main"
-UP_URL="https://github.com/myominnoo/pelican-down.git"
-UP_BRANCH="main"
-# Descarcator için değişiklikleri incelenmiş son upstream commit'inin izlenen kaydı (docs/upstream-references.md).
+ALL_KEYS="pelicandown prism"
+# Seçilen proje: select_repo doldurur.
+UP_KEY=""
+UP_LABEL=""
+UP_DIR=""
+UP_URL=""
+UP_BRANCH=""
+# Descarcator için değişiklikleri incelenmiş son upstream commit'lerinin izlenen kaydı (docs/upstream-references.md).
 LEDGER_FILE="$ROOT_DIR/docs/upstream-ledger.json"
 # Kısmi klon commit geçmişinin tamamını tutar ("incelenmedi" listesi tam olur); eski dosya içerikleri gerektiğinde gelir.
 CLONE_FILTER="blob:none"
 
 MODE=""
+TARGET_REPO="all"
 TARGET_REF=""
 MARK_COMMIT=""
 
 usage() {
   cat <<'EOF'
-Usage: ./Scripts/sync_upstream.sh <command>
+Usage: ./Scripts/sync_upstream.sh <command>      (repo: pelicandown | prism; "all" where allowed)
 
-  --check                 Fetch and list every upstream commit after the last reviewed commit recorded in
-                          docs/upstream-ledger.json, without changing any file. A missing local copy is
-                          downloaded first.
-  --pull [tag|sha]        Same list, then update the local copy to the upstream branch (or to a tag or commit).
-  --mark-reviewed <sha>   Record that the upstream is reviewed up to <sha> (use the "Full tip" printed by
-                          --check). The commit must follow the previous one and be on the upstream branch.
-  --clean                 Delete the local copy to free disk space; --check downloads it again.
+  --check [all|repo]           Fetch and list every upstream commit after the last reviewed commit recorded in
+                               docs/upstream-ledger.json, without changing any file. Missing local copies are
+                               downloaded first.
+  --pull [all|repo]            Same list, then update the local copies to the upstream branch.
+  --pull <repo> <tag|sha>      Same for one project at a tag or commit.
+  --mark-reviewed <repo> <sha> Record that the project is reviewed up to <sha> (use the "Full tip" printed by
+                               --check). The commit must follow the previous one and be on the upstream branch.
+  --clean [all|repo]           Delete the local copies to free disk space; --check downloads them again.
 EOF
 }
 
@@ -42,19 +46,32 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --check|--clean)
       MODE="${1#--}"
-      ;;
-    --pull)
-      MODE="pull"
-      if [[ $# -gt 1 && ! "$2" =~ ^- ]]; then
-        TARGET_REF="$2"
+      if [[ $# -gt 1 && "$2" =~ ^(all|pelicandown|prism)$ ]]; then
+        TARGET_REPO="$2"
         shift
       fi
       ;;
+    --pull)
+      MODE="pull"
+      if [[ $# -gt 1 && "$2" =~ ^(all|pelicandown|prism)$ ]]; then
+        TARGET_REPO="$2"
+        shift
+        if [[ $# -gt 1 && ! "$2" =~ ^- ]]; then
+          TARGET_REF="$2"
+          shift
+        fi
+      elif [[ $# -gt 1 && ! "$2" =~ ^- ]]; then
+        die "--pull $2: name the project first (--pull pelicandown $2 or --pull prism $2)."
+      fi
+      [[ -z "$TARGET_REF" || "$TARGET_REPO" != "all" ]] || die "--pull all <ref>: a tag or commit belongs to one project; name it."
+      ;;
     --mark-reviewed)
       MODE="mark"
-      [[ $# -gt 1 && ! "$2" =~ ^- ]] || die "--mark-reviewed needs a commit: --mark-reviewed <sha>."
-      MARK_COMMIT="$2"
-      shift
+      [[ $# -gt 2 && "$2" =~ ^(pelicandown|prism)$ && ! "$3" =~ ^- ]] \
+        || die "--mark-reviewed needs a project and a commit: --mark-reviewed prism <sha>."
+      TARGET_REPO="$2"
+      MARK_COMMIT="$3"
+      shift 2
       ;;
     -h|--help)
       usage
@@ -70,6 +87,29 @@ while [[ $# -gt 0 ]]; do
 done
 [[ -n "$MODE" ]] || { usage >&2; exit 2; }
 
+select_repo() {
+  UP_KEY="$1"
+  case "$1" in
+    pelicandown)
+      UP_LABEL="Pelican Down"
+      UP_DIR="$ROOT_DIR/pelican-down-main"
+      UP_URL="https://github.com/myominnoo/pelican-down.git"
+      UP_BRANCH="main"
+      ;;
+    prism)
+      UP_LABEL="Prism Download Manager"
+      UP_DIR="$ROOT_DIR/prism-download-manager-main"
+      UP_URL="https://github.com/FortoGraphy/prism-download-manager.git"
+      UP_BRANCH="main"
+      ;;
+    *)
+      die "unknown project: $1"
+      ;;
+  esac
+}
+
+selected_repos() { if [[ "$TARGET_REPO" == "all" ]]; then echo "$ALL_KEYS"; else echo "$TARGET_REPO"; fi; }
+
 # --- Kayıt --------------------------------------------------------------------------------------------------
 
 # Eksik ya da okunamayan kayıt "hiç incelenmedi" gibi görünür ve değişiklikleri gizlerdi; betiği durdurur.
@@ -77,30 +117,41 @@ require_ledger() {
   [[ -f "$LEDGER_FILE" ]] || die "$LEDGER_FILE is missing; restore it with git checkout -- docs/upstream-ledger.json."
   /usr/bin/plutil -convert xml1 -o /dev/null "$LEDGER_FILE" 2>/dev/null \
     || die "$LEDGER_FILE is not valid JSON (merge conflict?); fix it before running this script."
-  local field
-  for field in lastReviewedCommit lastReviewedDate; do
-    /usr/bin/plutil -extract "$UP_KEY.$field" raw -o /dev/null "$LEDGER_FILE" 2>/dev/null \
-      || die "$LEDGER_FILE has no $UP_KEY.$field."
+  local key field
+  for key in $ALL_KEYS; do
+    for field in branch lastReviewedCommit lastReviewedDate; do
+      /usr/bin/plutil -extract "$key.$field" raw -o /dev/null "$LEDGER_FILE" 2>/dev/null \
+        || die "$LEDGER_FILE has no $key.$field."
+    done
   done
 }
 
-ledger_get() {
-  /usr/bin/plutil -extract "$UP_KEY.$1" raw -o - "$LEDGER_FILE"
+ledger_field() {
+  /usr/bin/plutil -extract "$1.$2" raw -o - "$LEDGER_FILE"
 }
 
-# Kaydın tamamı yeniden yazılır: düzeni ve anahtar sırası güncellemeler arasında değişmez.
+ledger_get() {
+  ledger_field "$UP_KEY" "$1"
+}
+
+# Kaydın tamamı yeniden yazılır: düzeni ve anahtar sırası güncellemeler arasında değişmez. Seçili projenin yeni
+# değerleri verilir; ötekilerinki dosyadan okunur.
 ledger_write() {
   local commit="$1" date="$2"
-  local tmp="$LEDGER_FILE.tmp"
-  cat > "$tmp" <<JSON
-{
-  "$UP_KEY" : {
-    "branch" : "$UP_BRANCH",
-    "lastReviewedCommit" : "$commit",
-    "lastReviewedDate" : "$date"
-  }
-}
-JSON
+  local tmp="$LEDGER_FILE.tmp" key sep="" b c d
+  {
+    echo "{"
+    for key in $ALL_KEYS; do
+      b="$(ledger_field "$key" branch)"
+      c="$(ledger_field "$key" lastReviewedCommit)"
+      d="$(ledger_field "$key" lastReviewedDate)"
+      if [[ "$key" == "$UP_KEY" ]]; then b="$UP_BRANCH"; c="$commit"; d="$date"; fi
+      printf '%s  "%s" : {\n    "branch" : "%s",\n    "lastReviewedCommit" : "%s",\n    "lastReviewedDate" : "%s"\n  }' \
+        "$sep" "$key" "$b" "$c" "$d"
+      sep=$',\n'
+    done
+    printf '\n}\n'
+  } > "$tmp"
   mv "$tmp" "$LEDGER_FILE"
 }
 
@@ -111,10 +162,10 @@ prepare_repo() {
     echo "Cloning $UP_LABEL from $UP_URL ($UP_BRANCH, --filter=$CLONE_FILTER)..."
     git clone -q --filter="$CLONE_FILTER" --single-branch --branch "$UP_BRANCH" "$UP_URL" "$UP_DIR"
   elif [[ ! -d "$UP_DIR/.git" ]]; then
-    die "$UP_DIR exists but is not a git clone; delete it and run --check."
+    die "$UP_DIR exists but is not a git clone; delete it and run --check $UP_KEY."
   fi
   [[ "$(git -C "$UP_DIR" remote get-url origin 2>/dev/null || true)" == "$UP_URL" ]] \
-    || die "$UP_DIR does not point at $UP_URL; delete it and run --check."
+    || die "$UP_DIR does not point at $UP_URL; delete it and run --check $UP_KEY."
 }
 
 fetch_branch() {
@@ -128,7 +179,7 @@ review_base() {
   reviewed="$(ledger_get lastReviewedCommit)"
   [[ -n "$reviewed" ]] || die "$LEDGER_FILE has an empty $UP_KEY.lastReviewedCommit; restore it from git."
   git -C "$UP_DIR" cat-file -e "${reviewed}^{commit}" 2>/dev/null \
-    || die "the last reviewed commit ${reviewed:0:10} is not in $UP_DIR; run --clean and then --check."
+    || die "the last reviewed commit ${reviewed:0:10} is not in $UP_DIR; run --clean $UP_KEY and then --check $UP_KEY."
   echo "$reviewed"
 }
 
@@ -156,7 +207,7 @@ show_incoming() {
   git -C "$UP_DIR" diff --shortstat "$base" "$target"
   echo "-- Changed areas:"
   git -C "$UP_DIR" diff --name-only "$base" "$target" \
-    | awk -F/ '{ if (NF > 2 && $1 == "src") print $1 "/" $2; else print $1 }' \
+    | awk -F/ '{ if (NF > 2 && ($1 == "src" || $1 == "crates" || $1 == "app")) print $1 "/" $2; else print $1 }' \
     | sort | uniq -c | sort -rn | head -n 20 || true
   echo "-- All $count commits, oldest first (merges also show the merged title):"
   git -C "$UP_DIR" log --reverse --format='%h%x1f%cs%x1f%s%x1f%b%x1e' "$base..$target" \
@@ -177,10 +228,10 @@ show_incoming() {
 mark_reviewed() {
   local commit="$1"
   local sha date old
-  [[ -d "$UP_DIR/.git" ]] || die "$UP_DIR is not downloaded; run --check first and review its list."
+  [[ -d "$UP_DIR/.git" ]] || die "$UP_DIR is not downloaded; run --check $UP_KEY first and review its list."
   git -C "$UP_DIR" rev-parse --verify -q "refs/remotes/origin/$UP_BRANCH" >/dev/null \
-    || die "no fetched origin/$UP_BRANCH in $UP_DIR; run --check."
-  sha="$(git -C "$UP_DIR" rev-parse --verify -q "${commit}^{commit}")" || die "unknown commit: $commit"
+    || die "no fetched origin/$UP_BRANCH in $UP_DIR; run --check $UP_KEY."
+  sha="$(git -C "$UP_DIR" rev-parse --verify -q "${commit}^{commit}")" || die "unknown commit for $UP_KEY: $commit"
   git -C "$UP_DIR" merge-base --is-ancestor "$sha" "origin/$UP_BRANCH" || die "$commit is not on upstream $UP_BRANCH."
   old="$(ledger_get lastReviewedCommit)"
   if [[ -n "$old" ]]; then
@@ -196,7 +247,7 @@ pull_repo() {
   local ref="$1"
   local target target_name prev
   [[ -z "$(git -C "$UP_DIR" status --porcelain)" ]] \
-    || die "$UP_DIR has local changes (git -C $UP_DIR status); run --clean to start over."
+    || die "$UP_DIR has local changes (git -C $UP_DIR status); run --clean $UP_KEY to start over."
 
   echo "Fetching $UP_LABEL ($ref)..."
   fetch_branch
@@ -211,7 +262,7 @@ pull_repo() {
   prev="$(git -C "$UP_DIR" rev-parse --short HEAD)"
   if [[ "$ref" == "$UP_BRANCH" ]]; then
     git -C "$UP_DIR" merge-base --is-ancestor HEAD "$target" \
-      || die "$UP_DIR is not behind origin/$UP_BRANCH; run --clean and --pull."
+      || die "$UP_DIR is not behind origin/$UP_BRANCH; run --clean $UP_KEY and --pull $UP_KEY."
     git -C "$UP_DIR" checkout -q -B "$UP_BRANCH" "$target"
   else
     git -C "$UP_DIR" checkout -q --detach "$target"
@@ -232,18 +283,25 @@ require_ledger
 
 case "$MODE" in
   clean)
-    clean_repo
+    for key in $(selected_repos); do select_repo "$key"; clean_repo; done
     ;;
   mark)
+    select_repo "$TARGET_REPO"
     mark_reviewed "$MARK_COMMIT"
     ;;
   check)
-    prepare_repo
-    fetch_branch
-    show_incoming "origin/$UP_BRANCH" "origin/$UP_BRANCH"
+    for key in $(selected_repos); do
+      select_repo "$key"
+      prepare_repo
+      fetch_branch
+      show_incoming "origin/$UP_BRANCH" "origin/$UP_BRANCH"
+    done
     ;;
   pull)
-    prepare_repo
-    pull_repo "${TARGET_REF:-$UP_BRANCH}"
+    for key in $(selected_repos); do
+      select_repo "$key"
+      prepare_repo
+      pull_repo "${TARGET_REF:-$UP_BRANCH}"
+    done
     ;;
 esac

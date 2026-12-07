@@ -15,3 +15,4 @@ graphify-out/
 
 # İzlenen kod tabanının yerel inceleme kopyası (Scripts/sync_upstream.sh indirir ve siler; depoya hiç girmez).
 pelican-down-main/
+prism-download-manager-main/
