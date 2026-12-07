@@ -181,13 +181,15 @@ graphify update .        # after code changes (AST only)
 
 The output goes to the git-ignored `graphify-out/`; `.graphifyignore` keeps `Vendor/`, build outputs, `.claude/` (agent worktrees live in `.claude/worktrees/`, also git-ignored), secrets and user data out of it. The Claude Code skill and its pre-search reminder (`CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/settings.json`, `.claude/skills/graphify/`) are versioned. Graphify's git hooks and `graph.json` merge driver (`graphify hook install`) are not installed because they would write into the `.git` folder every worktree shares (roadmap item 430). The skill files are Apache-2.0 (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)); details and privacy rules are in `.agents/rules/graphify_knowledge_graph.md`.
 
-## Tracked reference code base
+## Tracked reference code bases
 
-Descarcator follows [Pelican Down](https://github.com/myominnoo/pelican-down) as a study reference.
-`Scripts/sync_upstream.sh --check` lists what is new upstream since the last review recorded in
-`docs/upstream-ledger.json`, without changing any file; `--pull [ref]` updates the git-ignored local copy
-(`pelican-down-main/`), `--mark-reviewed <sha>` records a finished review and `--clean` deletes the local copy. The
-upstream has no license: it is read for behaviour only and nothing is copied from it. Asking an agent to "check
+Descarcator follows [Pelican Down](https://github.com/myominnoo/pelican-down) and
+[Prism Download Manager](https://github.com/FortoGraphy/prism-download-manager) as study references.
+`Scripts/sync_upstream.sh --check [pelicandown|prism]` lists what is new upstream since the last review recorded in
+`docs/upstream-ledger.json`, without changing any file; `--pull [all|repo] [ref]` updates the git-ignored local copies
+(`pelican-down-main/`, `prism-download-manager-main/`), `--mark-reviewed <repo> <sha>` records a finished review and
+`--clean` deletes the local copies. Pelican Down has no license and Prism is MIT; both are read for behaviour only and
+nothing is copied from them. Asking an agent to "check
 upstream" runs `.agents/skills/upstream_sync_skill.md`; see
 [`docs/upstream-references.md`](docs/upstream-references.md).
 
