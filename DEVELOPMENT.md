@@ -181,6 +181,16 @@ graphify update .        # after code changes (AST only)
 
 The output goes to the git-ignored `graphify-out/`; `.graphifyignore` keeps `Vendor/`, build outputs, `.claude/` (agent worktrees live in `.claude/worktrees/`, also git-ignored), secrets and user data out of it. The Claude Code skill and its pre-search reminder (`CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/settings.json`, `.claude/skills/graphify/`) are versioned. Graphify's git hooks and `graph.json` merge driver (`graphify hook install`) are not installed because they would write into the `.git` folder every worktree shares (roadmap item 430). The skill files are Apache-2.0 (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)); details and privacy rules are in `.agents/rules/graphify_knowledge_graph.md`.
 
+## Tracked reference code base
+
+Descarcator follows [Pelican Down](https://github.com/myominnoo/pelican-down) as a study reference.
+`Scripts/sync_upstream.sh --check` lists what is new upstream since the last review recorded in
+`docs/upstream-ledger.json`, without changing any file; `--pull [ref]` updates the git-ignored local copy
+(`pelican-down-main/`), `--mark-reviewed <sha>` records a finished review and `--clean` deletes the local copy. The
+upstream has no license: it is read for behaviour only and nothing is copied from it. Asking an agent to "check
+upstream" runs `.agents/skills/upstream_sync_skill.md`; see
+[`docs/upstream-references.md`](docs/upstream-references.md).
+
 ## Stabilization Notes (1.0.0)
 
 - aria2 runs with `continue=false`: with it on, aria2 would append to an unrelated same-named file.
