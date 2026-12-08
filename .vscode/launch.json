@@ -1,0 +1,64 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:descarcator}",
+            "name": "Debug DescarcatorSafari",
+            "target": "DescarcatorSafari",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug DescarcatorSafari"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:descarcator}",
+            "name": "Release DescarcatorSafari",
+            "target": "DescarcatorSafari",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release DescarcatorSafari"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:descarcator}",
+            "name": "Debug DescarcatorQuickLook",
+            "target": "DescarcatorQuickLook",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug DescarcatorQuickLook"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:descarcator}",
+            "name": "Release DescarcatorQuickLook",
+            "target": "DescarcatorQuickLook",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release DescarcatorQuickLook"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:descarcator}",
+            "name": "Debug Descarcator",
+            "target": "Descarcator",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug Descarcator"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:descarcator}",
+            "name": "Release Descarcator",
+            "target": "Descarcator",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release Descarcator"
+        }
+    ]
+}
