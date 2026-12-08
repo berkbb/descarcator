@@ -183,13 +183,12 @@ The output goes to the git-ignored `graphify-out/`; `.graphifyignore` keeps `Ven
 
 ## Tracked reference code bases
 
-Descarcator follows [Pelican Down](https://github.com/myominnoo/pelican-down) and
-[Prism Download Manager](https://github.com/FortoGraphy/prism-download-manager) as study references.
-`Scripts/sync_upstream.sh --check [pelicandown|prism]` lists what is new upstream since the last review recorded in
-`docs/upstream-ledger.json`, without changing any file; `--pull [all|repo] [ref]` updates the git-ignored local copies
-(`pelican-down-main/`, `prism-download-manager-main/`), `--mark-reviewed <repo> <sha>` records a finished review and
-`--clean` deletes the local copies. Pelican Down has no license and Prism is MIT; both are read for behaviour only and
-nothing is copied from them. Asking an agent to "check
+Descarcator follows [Prism Download Manager](https://github.com/FortoGraphy/prism-download-manager) as a study
+reference. `Scripts/sync_upstream.sh --check [prism]` lists what is new upstream since the last review recorded in
+`docs/upstream-ledger.json`, without changing any file; `--pull [all|repo] [ref]` updates the git-ignored local copy
+(`prism-download-manager-main/`), `--mark-reviewed <repo> <sha>` records a finished review and
+`--clean` deletes the local copy. Prism is MIT; it is read for behaviour only and
+nothing is copied from it. Asking an agent to "check
 upstream" runs `.agents/skills/upstream_sync_skill.md`; see
 [`docs/upstream-references.md`](docs/upstream-references.md).
 
