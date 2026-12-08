@@ -12,7 +12,7 @@ it after each review; the ledger below is the record, so the folder does not nee
 
 | Project | Repository URL | Local Clone | Default Branch | Last Inspected Version | Focus Areas |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Prism Download Manager** | https://github.com/FortoGraphy/prism-download-manager.git | `prism-download-manager-main/` | `main` | `1.3.1` (`fb99f7c`, 2026-12-04), baseline only | Segmented downloads with up to 32 connections and crash-safe resume (`crates/prism-engine`, `crates/prism-core`), torrents (`crates/prism-torrent`), video and audio saving (`crates/prism-video`), browser extension and its native-messaging host (`extension/`, `crates/prism-native-host`), test server (`crates/prism-testserver`), `ARCHITECTURE.md`, `SECURITY.md` |
+| **Prism Download Manager** | https://github.com/FortoGraphy/prism-download-manager.git | `prism-download-manager-main/` | `main` | `1.3.2` (`c44230e`, reviewed 2026-12-08) | Segmented downloads with up to 32 connections and crash-safe resume (`crates/prism-engine`, `crates/prism-core`), torrents (`crates/prism-torrent`), video and audio saving (`crates/prism-video`), browser extension and its native-messaging host (`extension/`, `crates/prism-native-host`), test server (`crates/prism-testserver`), `ARCHITECTURE.md`, `SECURITY.md` |
 
 **License boundary.** Prism Download Manager is MIT (`LICENSE`, checked 2026-12-07). It is still read for behaviour
 and ideas only. No code, text, icons or other assets are copied or translated into Descarcator, and its name appears
@@ -43,6 +43,12 @@ _None._
   yet.
 - **2026-12-08** — Pelican Down removed from tracking at the developer's request. Nothing of it was studied or applied;
   its ledger entry, script entry and ignore rules are deleted.
+- **2026-12-08** — Prism Download Manager reviewed up to `c44230e` (release `1.3.2`), including a first comparison of
+  the baseline's features with Descarcator. Written again from behaviour, in Swift, with tests and `tr` / `en` / `ro`
+  strings (roadmap items 513–518): extra trackers for every torrent, numbered link patterns, recent folders, shut down
+  or quit when done, Resume Later, and a source page (Referer) for links. Not taken: custom headers and cookies
+  (roadmap item 519), video and audio saving (it needs engines downloaded at first use, which invariant 2 does not
+  allow today; left to the developer's decision), and the segmented engine itself (aria2 already does this).
 
 ## Developer Workflow
 
