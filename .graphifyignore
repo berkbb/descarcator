@@ -47,5 +47,4 @@ rclone.conf
 .git/
 
 # Tracked upstream study copy (downloaded and deleted by Scripts/sync_upstream.sh)
-pelican-down-main/
 prism-download-manager-main/

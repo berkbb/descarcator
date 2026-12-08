@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
-# Yalnızca geliştirici içindir: izlenen kod tabanlarını (pelican-down ve prism-download-manager, GitHub) takip eder;
+# Yalnızca geliştirici içindir: izlenen kod tabanını (prism-download-manager, GitHub) takip eder;
 # Descarcator.app'e hiç girmez. Komutlar için --help. macOS /bin/bash 3.2 ile çalışır.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ALL_KEYS="pelicandown prism"
+ALL_KEYS="prism"
 # Seçilen proje: select_repo doldurur.
 UP_KEY=""
 UP_LABEL=""
@@ -24,7 +24,7 @@ MARK_COMMIT=""
 
 usage() {
   cat <<'EOF'
-Usage: ./Scripts/sync_upstream.sh <command>      (repo: pelicandown | prism; "all" where allowed)
+Usage: ./Scripts/sync_upstream.sh <command>      (repo: prism; "all" where allowed)
 
   --check [all|repo]           Fetch and list every upstream commit after the last reviewed commit recorded in
                                docs/upstream-ledger.json, without changing any file. Missing local copies are
@@ -46,14 +46,14 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --check|--clean)
       MODE="${1#--}"
-      if [[ $# -gt 1 && "$2" =~ ^(all|pelicandown|prism)$ ]]; then
+      if [[ $# -gt 1 && "$2" =~ ^(all|prism)$ ]]; then
         TARGET_REPO="$2"
         shift
       fi
       ;;
     --pull)
       MODE="pull"
-      if [[ $# -gt 1 && "$2" =~ ^(all|pelicandown|prism)$ ]]; then
+      if [[ $# -gt 1 && "$2" =~ ^(all|prism)$ ]]; then
         TARGET_REPO="$2"
         shift
         if [[ $# -gt 1 && ! "$2" =~ ^- ]]; then
@@ -61,13 +61,13 @@ while [[ $# -gt 0 ]]; do
           shift
         fi
       elif [[ $# -gt 1 && ! "$2" =~ ^- ]]; then
-        die "--pull $2: name the project first (--pull pelicandown $2 or --pull prism $2)."
+        die "--pull $2: name the project first (--pull prism $2)."
       fi
       [[ -z "$TARGET_REF" || "$TARGET_REPO" != "all" ]] || die "--pull all <ref>: a tag or commit belongs to one project; name it."
       ;;
     --mark-reviewed)
       MODE="mark"
-      [[ $# -gt 2 && "$2" =~ ^(pelicandown|prism)$ && ! "$3" =~ ^- ]] \
+      [[ $# -gt 2 && "$2" =~ ^(prism)$ && ! "$3" =~ ^- ]] \
         || die "--mark-reviewed needs a project and a commit: --mark-reviewed prism <sha>."
       TARGET_REPO="$2"
       MARK_COMMIT="$3"
@@ -90,12 +90,6 @@ done
 select_repo() {
   UP_KEY="$1"
   case "$1" in
-    pelicandown)
-      UP_LABEL="Pelican Down"
-      UP_DIR="$ROOT_DIR/pelican-down-main"
-      UP_URL="https://github.com/myominnoo/pelican-down.git"
-      UP_BRANCH="main"
-      ;;
     prism)
       UP_LABEL="Prism Download Manager"
       UP_DIR="$ROOT_DIR/prism-download-manager-main"
