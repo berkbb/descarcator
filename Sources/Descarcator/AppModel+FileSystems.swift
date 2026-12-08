@@ -173,14 +173,15 @@ extension AppModel {
                 appLog.info(.engine, "aria2: the partial file of a download restarted under a portable name could not be moved to the Trash")
             }
             do {
-                let gid = try await client.addURIs([source], directory: directory, checksum: record.expectedChecksum, output: output)
+                let gid = try await client.addURIs([source], directory: directory, checksum: record.expectedChecksum, output: output,
+                                                   referer: record.referer)
                 // Kaldırılan indirme etkindi: yeniden eklenen sıranın sonunda değil başında bekler (zaten başladıysa aria2 reddeder).
                 _ = try? await client.changePosition(gid, to: 0)
                 given[directory.path, default: []].insert(output)
                 var restarted = TransferRecord(id: TransferID(engine: .aria2, native: gid), name: output, status: .queued, source: source,
                                                directory: directory.path, addedAt: record.addedAt, sawIncomplete: true,
                                                openWhenDone: record.openWhenDone, queueOrder: record.queueOrder, labels: record.labels,
-                                               expectedChecksum: record.expectedChecksum)
+                                               expectedChecksum: record.expectedChecksum, referer: record.referer)
                 restarted.portableRestart = true
                 restarted.volume = record.volume
                 restarted.timeline = record.timeline

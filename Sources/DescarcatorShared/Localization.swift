@@ -150,6 +150,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case createTorrentSeedBusy, createTorrentSeedNoParent
     // Bağlantı ekleme
     case addLinksTitle, addLinksSubtitle, addLinksDestination, addLinksAdd, addLinksUnsupported, addLinksDuplicates
+    case addLinksReferer, addLinksRefererPrompt, addLinksRefererHint, addLinksRefererInvalid, recentFoldersTitle
+    case recentFoldersClear, addLinksPattern, addLinksPatternTooMany, addLinksPatternExpand, addLinksPatternHelp
     case addLinksSkipDuplicates, addLinksMarkInList, addLinksMarkInListHelp, addLinksMarkDownloaded
     case addLinksMarkDownloadedHelp, addLinksChecksum, addLinksChecksumPrompt, addLinksChecksumHint
     case addLinksChecksumValid, addLinksChecksumInvalid, addLinksChecksumWeak, addLinksChecksumAmbiguous
@@ -245,8 +247,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsUTP, settingsUTPNote, settingsPeerLimitGlobal, settingsPeerLimitPerTorrent, settingsBlocklist
     case settingsBlocklistEnabled, settingsBlocklistURL, settingsBlocklistInvalid, settingsBlocklistWeekly
     case settingsBlocklistUpdate, settingsBlocklistRules, settingsBlocklistNever, settingsBlocklistFailed
-    case settingsBlocklistNote, encryptionAllowed, encryptionPreferred, encryptionRequired, settingsTorrentNote
-    case settingsSeeding, settingsIdleSeeding, settingsIdleSeedingMinutes, settingsRemoveFinishedSeeding
+    case settingsExtraTrackers, settingsExtraTrackersInvalid, settingsExtraTrackersNote, settingsBlocklistNote
+    case encryptionAllowed, encryptionPreferred, encryptionRequired, settingsTorrentNote, settingsSeeding
+    case settingsIdleSeeding, settingsIdleSeedingMinutes, settingsRemoveFinishedSeeding
     case settingsRemoveFinishedSeedingNote, settingsQueue, settingsSeedQueue, settingsSeedQueueSize
     case settingsStalledQueue, settingsStalledMinutes, settingsQueueNote, settingsRcloneConfig
     case settingsRcloneConfigDefault, settingsRcloneConfigNote, settingsConnectionList, settingsNoConnections
@@ -506,7 +509,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsWhenDoneSection, settingsEjectDisk, settingsEjectNoDisk, settingsEjectNote, settingsSleepWhileSeeding
     case settingsEjectStopsSeeding, unmountRefusedReason, toastDiskEjected, notifyEjectFailedTitle
     case notifyEjectFailedBody, menuSleepWhenDone, sleepArmedNotice, sleepCountdownNotice, sleepNowButton
-    case notifySleepTitle, notifySleepBody, toastSleepFailed
+    case notifySleepTitle, notifySleepBody, toastSleepFailed, menuShutDownWhenDone, menuQuitWhenDone
+    case shutDownArmedNotice, quitArmedNotice, shutDownCountdownNotice, quitCountdownNotice, shutDownNowButton
+    case quitNowButton, notifyShutDownTitle, notifyShutDownBody, notifyQuitTitle, notifyQuitBody, toastShutDownFailed
     // Eşitleme yedeklerine göz atma (madde 104)
     case syncBrowseBackups, syncBackupsTitle, syncBackupsBrowse, syncBackupsCompare, syncBackupsSearch
     case syncBackupsNote, syncBackupsCompareNote, syncBackupsEmpty, syncBackupsSearchNone, syncBackupsHit
@@ -518,7 +523,9 @@ public enum LKey: String, CaseIterable, Sendable {
     // Kuyruğu beklet, sonra duraklat, aktarım başına hız sınırı (madde 105, 106, 112)
     case menuHoldQueue, queueHeldNotice, queueReleaseButton, noteHeldInQueue, menuPauseLater, menuCancelScheduledPause
     case pauseLaterTitle, pauseLaterAll, pauseLaterSelected, pauseLaterAtTime, pauseLaterAfter, pauseLaterMinutes
-    case pauseLaterSchedule, pauseLaterNote, scheduledPauseAllNotice, scheduledPauseSelectedNotice
+    case pauseLaterSchedule, pauseLaterNote, menuResumeLater, menuCancelScheduledResume, resumeLaterTitle
+    case resumeLaterAll, resumeLaterNote, scheduledResumeAllNotice, scheduledResumeSelectedNotice
+    case notifyScheduledResumeTitle, notifyScheduledResumeBody, scheduledPauseAllNotice, scheduledPauseSelectedNotice
     case notifyScheduledPauseTitle, notifyScheduledPauseBody, menuItemSpeedLimit, itemLimitTitle, itemLimitToggle
     case itemLimitApply, itemLimitServerNote, detailSpeedLimit, itemLimitNone
     // Zaman çizelgesi, açılışta sürdürme ve yeniden doğrulama (madde 107–109)

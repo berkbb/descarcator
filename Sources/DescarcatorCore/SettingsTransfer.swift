@@ -16,15 +16,15 @@ public enum SettingsTransfer {
     /// Hiçbir zaman dışa aktarılmayan (ve dosyada bulunsa da alınmayan) ayarlar. Tanılama raporunun ayar bölümü de bu
     /// listeyi kullanır (madde 118).
     public static let neverExported: Set<String> = [
-        // Gizli bilgiler ve onları taşıyabilen değerler (engel listesi adresi bir belirteç içerebilir)
-        "rcloneConfigPath", "rcloneEncryptConfig", "blocklistURL", "proxyPassword",
+        // Gizli bilgiler ve onları taşıyabilen değerler (engel listesi ve izleyici adresleri bir belirteç içerebilir)
+        "rcloneConfigPath", "rcloneEncryptConfig", "blocklistURL", "extraTrackers", "proxyPassword",
         // Kum havuzu ve motor seçimleri
         "unsandboxedEngines", "customEnginePaths",
         // Güncellemeler
         "blocklistLastUpdate",
         // Bu Mac'e özgü seçimler
         "mountFolderPath", "mountCachePath", "mountedVolumes", "watchFolderPath", "incompleteDirectoryPath", "keyboardShortcuts",
-        "ejectWhenDoneDisks",
+        "ejectWhenDoneDisks", "recentDownloadFolders",
         // Sunucu bağlantıları
         "lastConnection", "lastConnectionPath", "lastConnectionShown", "connectionHistory", "remoteStartFolders",
         "serverRetentionConsent", "retentionVersionFolders",

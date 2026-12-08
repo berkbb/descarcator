@@ -94,7 +94,7 @@ done
 URL_SCHEMES="$(/usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes" "$APP/Contents/Info.plist" 2>/dev/null | sed -n 's/^ *//p' | grep -v '[{}=]' | sort | tr '\n' ' ')"
 [ "$URL_SCHEMES" = "descarcator magnet " ] || fail "Info.plist beklenmeyen adres şemaları bildiriyor: $URL_SCHEMES"
 # İzin sorularının gerekçeleri (madde 451): macOS Info.plist'teki metni, varsa dilin InfoPlist.strings'indekini gösterir.
-for key in NSLocalNetworkUsageDescription NSDesktopFolderUsageDescription NSDocumentsFolderUsageDescription \
+for key in NSLocalNetworkUsageDescription NSAppleEventsUsageDescription NSDesktopFolderUsageDescription NSDocumentsFolderUsageDescription \
            NSDownloadsFolderUsageDescription NSRemovableVolumesUsageDescription NSNetworkVolumesUsageDescription; do
   [ -n "$(/usr/libexec/PlistBuddy -c "Print :$key" "$APP/Contents/Info.plist" 2>/dev/null)" ] || fail "Info.plist $key bildirmiyor"
   for LPROJ in "$ROOT/Resources/"*.lproj; do

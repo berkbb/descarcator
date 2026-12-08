@@ -103,6 +103,8 @@
 		<string>_webdavs._tcp</string>
 		<string>_ftp._tcp</string>
 	</array>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Descarcator asks macOS to shut the Mac down when the transfers finish, only after you choose “Shut Down the Mac When Transfers Finish”.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>Descarcator writes downloads and syncs into the Desktop folders you choose. Its engines run in a sandbox and reach only the folders you choose.</string>
 	<key>NSDocumentsFolderUsageDescription</key>

@@ -209,6 +209,12 @@ struct AddTorrentSheet: View {
                     .accessibilityIdentifier("descarcator.addTorrent.folderRule")
             }
             Spacer()
+            RecentFoldersMenu(settings: settings, current: item.destination, identifier: "descarcator.addTorrent.recentFolders") { chosen in
+                model.updateCurrentPendingTorrent {
+                    $0.automaticFolder = nil
+                    $0.destination = chosen
+                }
+            }
             Button(settings.t(.buttonChoose)) {
                 if let chosen = TorrentPanels.chooseFolder(settings: settings, current: item.destination) {
                     model.updateCurrentPendingTorrent {
@@ -216,6 +222,7 @@ struct AddTorrentSheet: View {
                         $0.automaticFolder = nil
                         $0.destination = chosen
                     }
+                    settings.recentDownloadFolders.record(chosen)
                 }
             }
             .accessibilityIdentifier("descarcator.addTorrent.chooseFolder")

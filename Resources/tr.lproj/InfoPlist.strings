@@ -6,6 +6,7 @@
 "NSDocumentsFolderUsageDescription" = "Descarcator, indirmeleri ve eşitlemeleri Belgeler'de seçtiğiniz klasörlere yazar. Motorları kum havuzunda çalışır ve yalnızca seçtiğiniz klasörlere erişir.";
 "NSDownloadsFolderUsageDescription" = "Descarcator, indirmeleri ve eşitlemeleri İndirilenler'de seçtiğiniz klasörlere yazar. Motorları kum havuzunda çalışır ve yalnızca seçtiğiniz klasörlere erişir.";
 "NSRemovableVolumesUsageDescription" = "Descarcator, indirmeleri ve eşitlemeleri harici disklerde seçtiğiniz klasörlere yazar. Motorları kum havuzunda çalışır ve yalnızca seçtiğiniz klasörlere erişir.";
+"NSAppleEventsUsageDescription" = "Descarcator, yalnızca siz “Aktarımlar Bitince Mac'i Kapat”ı seçtiğinizde, aktarımlar bitince macOS'ten Mac'i kapatmasını ister.";
 "NSNetworkVolumesUsageDescription" = "Descarcator, indirmeleri ve eşitlemeleri ağ birimlerinde seçtiğiniz klasörlere yazar. Motorları kum havuzunda çalışır ve yalnızca seçtiğiniz klasörlere erişir.";
 "NSHumanReadableCopyright" = "Babadogan Tech and Edu. GPL-3.0-only. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood ve diğerleri.";
 "BitTorrent Document" = "BitTorrent Belgesi";

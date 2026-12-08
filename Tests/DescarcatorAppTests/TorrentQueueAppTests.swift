@@ -192,6 +192,27 @@ struct TorrentQueueAppTests {
         #expect(await waitUntil(model, timeout: 30) { model.transfer(id)?.status == .seeding })
     }
 
+    /// Madde 513: ek izleyiciler çalışan Transmission'a yazılır, saklanır ve boş listeyle silinir; yeniden açılan
+    /// ayarlar aynı listeyi verir. Adresler 127.0.0.1'dedir ve listede torrent yoktur: hiçbir duyuru yapılmaz.
+    @Test func extraTrackersReachTheRunningEngine() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        let client = try #require(await model.transmission.client)
+        #expect(try await client.defaultTrackers() == "")
+
+        let trackers = ["udp://127.0.0.1:9/announce", "http://127.0.0.1:9/announce"]
+        fixture.settings.extraTrackers = trackers
+        model.applyEngineSettings()
+        #expect(await Self.eventually(timeout: 20) { (try? await client.defaultTrackers()) == trackers.joined(separator: "\n\n") })
+        #expect(fixture.settings.transmissionSettings.extraTrackers == trackers)
+
+        fixture.settings.extraTrackers = []
+        model.applyEngineSettings()
+        #expect(await Self.eventually(timeout: 20) { (try? await client.defaultTrackers()) == "" })
+    }
+
     /// Madde 20 (ağa çıkmadan): liste kapalıyken hiç güncellenmez; http adresi uygulamada reddedilir ve daemon'a gitmez.
     /// Daemon'un indirme ve yükleme yolu (kum havuzundaki uygulama daemon'u, `blocklists/` kendi klasöründe) yalnızca bu test
     /// için doğrudan `session-set` ile verilen 127.0.0.1 http adresinden sınanır: Transmission https'te sertifikayı sistem

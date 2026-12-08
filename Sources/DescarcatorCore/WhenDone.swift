@@ -201,6 +201,40 @@ public enum MacSleep {
     }
 }
 
+// MARK: - Bitince Mac'i kapat ya da uygulamadan çık (madde 516)
+
+/// Tek seferlik "aktarımlar bitince" işlemi: Mac'i uyut (madde 101), Mac'i kapat ya da Descarcator'dan çık (madde 516).
+public enum WhenDoneAction: String, CaseIterable, Sendable {
+    case sleep
+    case shutDown
+    case quit
+}
+
+public enum MacShutDown {
+    /// loginwindow'a "kapat" Apple olayını (`kAEShutDown`) gönderir: yönetici izni gerektirmez, öbür uygulamalar
+    /// kaydedilmemiş belgeleri için kapanışı durdurabilir. macOS ilk kullanımda Otomasyon iznini sorabilir
+    /// (`NSAppleEventsUsageDescription`); izin verilmezse false döner. Ana iş parçacığının dışında çalışır.
+    public static func shutDownNow() async -> Bool {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let target = NSAppleEventDescriptor(bundleIdentifier: "com.apple.loginwindow")
+                let event = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: shutDownEventID,
+                                                   targetDescriptor: target, returnID: AEReturnID(kAutoGenerateReturnID),
+                                                   transactionID: AETransactionID(kAnyTransactionID))
+                do {
+                    _ = try event.sendEvent(options: [.noReply], timeout: 10)
+                    continuation.resume(returning: true)
+                } catch {
+                    continuation.resume(returning: false)
+                }
+            }
+        }
+    }
+
+    /// `kAEShutDown` ('shut').
+    static let shutDownEventID: AEEventID = 0x7368_7574
+}
+
 // MARK: - Arhivar'ın çıkarması (madde 493)
 
 /// Başka bir uygulamanın açık dosyaları (`proc_pidinfo`, aynı kullanıcının süreçleri; yönetici izni gerekmez). Arhivar

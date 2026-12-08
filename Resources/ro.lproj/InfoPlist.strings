@@ -6,6 +6,7 @@
 "NSDocumentsFolderUsageDescription" = "Descarcator scrie descărcările și sincronizările în dosarele din Documente pe care le alegeți. Motoarele sale rulează într-un sandbox și ajung doar la dosarele alese.";
 "NSDownloadsFolderUsageDescription" = "Descarcator scrie descărcările și sincronizările în dosarele din Descărcări pe care le alegeți. Motoarele sale rulează într-un sandbox și ajung doar la dosarele alese.";
 "NSRemovableVolumesUsageDescription" = "Descarcator scrie descărcările și sincronizările în dosarele alese de pe discurile externe. Motoarele sale rulează într-un sandbox și ajung doar la dosarele alese.";
+"NSAppleEventsUsageDescription" = "Descarcator îi cere sistemului macOS să oprească Mac-ul când se termină transferurile, doar după ce alegeți „Oprește Mac-ul când se termină transferurile”.";
 "NSNetworkVolumesUsageDescription" = "Descarcator scrie descărcările și sincronizările în dosarele alese de pe volumele de rețea. Motoarele sale rulează într-un sandbox și ajung doar la dosarele alese.";
 "NSHumanReadableCopyright" = "Babadogan Tech and Edu. GPL-3.0-only. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood și alții.";
 "BitTorrent Document" = "Document BitTorrent";

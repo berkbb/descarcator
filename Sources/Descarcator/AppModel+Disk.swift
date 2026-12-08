@@ -725,7 +725,8 @@ extension AppModel {
                     // Beklenen özet (madde 69) yeni klasörde de denetlenir.
                     gid = try await client.addURIs([source], directory: folder, paused: true, checksum: record.expectedChecksum,
                                                    output: portableAria2Output(for: source, in: folder,
-                                                                               serverName: await serverFileNames(for: [(source, folder)])[source]))
+                                                                               serverName: await serverFileNames(for: [(source, folder)])[source]),
+                                                   referer: record.referer)
                 } catch {
                     removedTransfers.remove(id)
                     throw error

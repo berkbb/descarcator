@@ -21,6 +21,10 @@ struct AddLinksSheet: View {
     @State private var isAdding = false
     @State private var label: String?
     @State private var checksum = ""
+    /// Kaynak sayfa (madde 518): isteğe bağlı `Referer` adresi; özet satırındaki düğmenin açtığı küçük pencerede yazılır
+    /// (sayfanın yüksekliği değişmez: küçük ekranlarda her satır metin alanından yer alır).
+    @State private var referer = ""
+    @State private var showsReferer = false
     /// Klasör varsayılan klasördür: indirme klasörü kuralları (madde 71) onun yerine geçebilir.
     @State private var followsRules = false
 
@@ -40,6 +44,8 @@ struct AddLinksSheet: View {
     static let diskNoteHeight: CGFloat = 46
     /// Yinelenen bağlantılar satırının (madde 456; en çok iki satır, düğme ve boşluğu) yüksekliği.
     static let duplicatesNoteHeight: CGFloat = 46
+    /// Numaralı kalıp satırının (madde 514; en çok iki satır, düğme ve boşluğu) yüksekliği.
+    static let patternNoteHeight: CGFloat = 46
     /// Metin değiştikten sonra yinelenenler bu kadar beklenip hesaplanır (yazarken her tuşta değil).
     static let duplicatesDelay: Duration = .milliseconds(250)
 
@@ -69,13 +75,16 @@ struct AddLinksSheet: View {
         let links = LinkClassifier.classify(text: draft.text)
         let supported = links.filter { $0.kind != .unsupported }
         let checksumOutcome = ChecksumInput.evaluate(checksum, links: supported)
+        let refererOutcome = LinkReferer.evaluate(referer)
         let plan = model.folderRulePlan(for: supported, directory: directory, followsRules: followsRules)
         let onFat = model.destinationFileSystem(of: plan.folder) == .fat
         let diskNote = model.diskEncryptionNote(for: plan.folder.path)
         let space = model.folderSpace(for: plan.folder.path)
         let duplicates = draft.currentDuplicates
+        let pattern = LinkPattern.summary(of: draft.text)
         let heights = heights(extraChrome: (onFat ? Self.fatNoteHeight : 0) + (diskNote != .none ? Self.diskNoteHeight : 0)
-                              + (duplicates.isEmpty ? 0 : Self.duplicatesNoteHeight) + (space == nil ? 0 : FolderSpaceNote.height))
+                              + (duplicates.isEmpty ? 0 : Self.duplicatesNoteHeight) + (pattern == nil ? 0 : Self.patternNoteHeight)
+                              + (space == nil ? 0 : FolderSpaceNote.height))
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "link.badge.plus")
@@ -159,6 +168,27 @@ struct AddLinksSheet: View {
                 .accessibilityIdentifier("descarcator.addLinks.duplicates")
             }
 
+            // Madde 514: numaralı kalıp yalnızca kullanıcı düğmeye basınca bağlantılara açılır (başka bir uygulamadan gelen
+            // tek bir bağlantı kendiliğinden çoğalmaz).
+            if let pattern {
+                let note = pattern.links.map { settings.t(.addLinksPattern, $0) } ?? settings.t(.addLinksPatternTooMany, LinkClassifier.maxLinks)
+                HStack(spacing: 8) {
+                    Label(note, systemImage: "number")
+                        .font(.caption)
+                        .foregroundStyle(pattern.links == nil ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                        .lineLimit(2)
+                        .help(settings.t(.addLinksPatternHelp))
+                    Spacer(minLength: 8)
+                    Button(settings.t(.addLinksPatternExpand)) {
+                        if let expanded = pattern.expandedText { request.draft.text = expanded }
+                    }
+                    .controlSize(.small)
+                    .disabled(isAdding || pattern.expandedText == nil)
+                    .accessibilityIdentifier("descarcator.addLinks.expandPattern")
+                }
+                .accessibilityIdentifier("descarcator.addLinks.pattern")
+            }
+
             HStack {
                 Text(settings.t(.addLinksDestination))
                     .foregroundStyle(.secondary)
@@ -171,11 +201,16 @@ struct AddLinksSheet: View {
                         .accessibilityIdentifier("descarcator.addLinks.folderRule")
                 }
                 Spacer()
+                RecentFoldersMenu(settings: settings, current: plan.folder, identifier: "descarcator.addLinks.recentFolders") { chosen in
+                    directory = chosen
+                    followsRules = false
+                }
                 Button(settings.t(.buttonChoose)) {
                     if let chosen = TorrentPanels.chooseFolder(settings: settings, current: plan.folder) {
                         // Seçilen klasör kurallardan önce gelir (madde 71).
                         directory = chosen
                         followsRules = false
+                        settings.recentDownloadFolders.record(chosen)
                     }
                 }
             }
@@ -206,7 +241,7 @@ struct AddLinksSheet: View {
                 DiskEncryptionNoteView(note: diskNote, settings: settings, identifier: "descarcator.addLinks.diskEncryption")
             }
 
-            checksumField(checksumOutcome)
+            checksumField(checksumOutcome, referer: refererOutcome)
 
             HStack {
                 LabelPicker(labels: model.allLabels, selection: Binding(get: { label }, set: { value in
@@ -232,7 +267,7 @@ struct AddLinksSheet: View {
                     let added = current.text
                     Task {
                         await model.add(supported, directory: directory, labels: label.map { [$0] } ?? [],
-                                        checksum: checksumOutcome.checksum, followsRules: followsRules)
+                                        checksum: checksumOutcome.checksum, followsRules: followsRules, referer: refererOutcome.referer)
                         isAdding = false
                         // Eklenirken başka bir uygulamadan gelen bağlantılar (madde 8) kaybolmasın: sayfa yalnızca onlarla açık
                         // kalır, kullanıcı onları da onaylar.
@@ -246,7 +281,7 @@ struct AddLinksSheet: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.glassProminent)
-                .disabled(supported.isEmpty || isAdding || checksumOutcome.blocksAdding)
+                .disabled(supported.isEmpty || isAdding || checksumOutcome.blocksAdding || refererOutcome.blocksAdding)
                 .accessibilityIdentifier("descarcator.addLinks.add")
             }
         }
@@ -279,7 +314,7 @@ struct AddLinksSheet: View {
     }
 
     /// Özet alanı ve altında durumu: boşken ne işe yaradığı, geçerliyken hangi özetle denetleneceği, geçersizken neden.
-    private func checksumField(_ outcome: ChecksumInput.Outcome) -> some View {
+    private func checksumField(_ outcome: ChecksumInput.Outcome, referer: LinkReferer.Outcome) -> some View {
         let message = Self.checksumMessage(outcome, settings: settings)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -293,6 +328,7 @@ struct AddLinksSheet: View {
                     .autocorrectionDisabled()
                     .accessibilityLabel(settings.t(.addLinksChecksum))
                     .accessibilityIdentifier("descarcator.addLinks.checksum")
+                refererButton(referer)
             }
             Label(message.text, systemImage: message.symbol)
                 .font(.caption)
@@ -302,6 +338,22 @@ struct AddLinksSheet: View {
                 .accessibilityIdentifier("descarcator.addLinks.checksumMessage")
         }
         .font(.callout)
+    }
+
+    /// Kaynak sayfa düğmesi (madde 518): verilmişse renkli, geçersizse kırmızı; alan ve açıklaması küçük pencerededir.
+    private func refererButton(_ outcome: LinkReferer.Outcome) -> some View {
+        let title = settings.t(.addLinksReferer)
+        return Button {
+            showsReferer = true
+        } label: {
+            Image(systemName: outcome == .empty ? "arrow.turn.down.right" : "arrow.turn.down.right.circle.fill")
+                .foregroundStyle(outcome == .invalid ? AnyShapeStyle(.red) : outcome == .empty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
+        }
+        .buttonStyle(.borderless)
+        .help(outcome == .invalid ? settings.t(.addLinksRefererInvalid) : outcome.referer.map(OpenSafety.visibleName) ?? title)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("descarcator.addLinks.refererButton")
+        .popover(isPresented: $showsReferer, arrowEdge: .bottom) { RefererPopover(text: $referer, settings: settings) }
     }
 
     static func checksumMessage(_ outcome: ChecksumInput.Outcome, settings: AppSettings) -> (text: String, symbol: String, isProblem: Bool) {
@@ -316,6 +368,36 @@ struct AddLinksSheet: View {
             case .needsOneLink: (settings.t(.addLinksChecksumNeedsOneLink), "exclamationmark.triangle", true)
             }
         }
+    }
+}
+
+/// Kaynak sayfa penceresi (madde 518): alan ve altında ne işe yaradığı ya da neden geçersiz olduğu.
+struct RefererPopover: View {
+    @Binding var text: String
+    let settings: AppSettings
+
+    static let width: CGFloat = 380
+
+    var body: some View {
+        let invalid = LinkReferer.evaluate(text) == .invalid
+        let message = settings.t(invalid ? .addLinksRefererInvalid : .addLinksRefererHint)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(settings.t(.addLinksReferer))
+                .font(.headline)
+            TextField(settings.t(.addLinksRefererPrompt), text: $text)
+                .textFieldStyle(.roundedBorder)
+                .font(.callout.monospaced())
+                .autocorrectionDisabled()
+                .accessibilityLabel(settings.t(.addLinksReferer))
+                .accessibilityIdentifier("descarcator.addLinks.referer")
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(invalid ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("descarcator.addLinks.refererMessage")
+        }
+        .padding(14)
+        .frame(width: Self.width)
     }
 }
 

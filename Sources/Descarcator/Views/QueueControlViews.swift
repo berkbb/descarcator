@@ -27,6 +27,15 @@ struct QueueControlBanner: View {
                 }
                 .accessibilityIdentifier("descarcator.queue.scheduledPauseBar")
             }
+            if let pending = model.scheduledResume {
+                let time = Self.timeText(pending.date, settings: settings)
+                let text = pending.targets == nil ? settings.t(.scheduledResumeAllNotice, time) : settings.t(.scheduledResumeSelectedNotice, time)
+                bar(text, systemImage: "clock.badge.checkmark", tint: .green, button: settings.t(.buttonCancel),
+                    identifier: "descarcator.queue.cancelScheduledResume") {
+                    model.cancelScheduledResume()
+                }
+                .accessibilityIdentifier("descarcator.queue.scheduledResumeBar")
+            }
         }
     }
 
@@ -76,10 +85,11 @@ struct PauseLaterSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(settings.t(.pauseLaterTitle))
+            let title = settings.t(request.resumes ? .resumeLaterTitle : .pauseLaterTitle)
+            Text(title)
                 .font(.headline)
-            Picker(settings.t(.pauseLaterTitle), selection: $onlySelected) {
-                Text(settings.t(.pauseLaterAll)).tag(false)
+            Picker(title, selection: $onlySelected) {
+                Text(settings.t(request.resumes ? .resumeLaterAll : .pauseLaterAll)).tag(false)
                 Text(settings.t(.pauseLaterSelected, request.selection.count)).tag(true)
                     .selectionDisabled(request.selection.isEmpty)
             }
@@ -113,7 +123,7 @@ struct PauseLaterSheet: View {
                         .lineLimit(1)
                 }
             }
-            Text(settings.t(.pauseLaterNote))
+            Text(settings.t(request.resumes ? .resumeLaterNote : .pauseLaterNote))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -123,10 +133,12 @@ struct PauseLaterSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button(settings.t(.pauseLaterSchedule)) {
                     let targets = onlySelected ? request.selection : nil
-                    if atTime {
-                        model.schedulePause(at: AppModel.nextOccurrence(ofTimeIn: time, after: model.clock()), targets: targets)
-                    } else {
-                        model.schedulePause(afterMinutes: minutes, targets: targets)
+                    let date = atTime ? AppModel.nextOccurrence(ofTimeIn: time, after: model.clock()) : nil
+                    switch (request.resumes, date) {
+                    case (false, let date?): model.schedulePause(at: date, targets: targets)
+                    case (false, nil): model.schedulePause(afterMinutes: minutes, targets: targets)
+                    case (true, let date?): model.scheduleResume(at: date, targets: targets)
+                    case (true, nil): model.scheduleResume(afterMinutes: minutes, targets: targets)
                     }
                     dismiss()
                 }

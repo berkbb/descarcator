@@ -109,6 +109,8 @@ final class AppSettings {
         static let blocklistURL = "blocklistURL"
         static let blocklistWeekly = "blocklistWeekly"
         static let blocklistLastUpdate = "blocklistLastUpdate"
+        static let extraTrackers = "extraTrackers"
+        static let recentDownloadFolders = "recentDownloadFolders"
         static let incompleteDirectoryPath = "incompleteDirectoryPath"
         static let browserShowsHiddenFiles = "browserShowsHiddenFiles"
         static let transferExclusionsEnabled = "transferExclusionsEnabled"
@@ -166,6 +168,8 @@ final class AppSettings {
         static let updateConsentAsked = "updateConsentAsked"
         /// Madde 499: bir tercih değildir, `all`'da yoktur (`storedScheduledPause`).
         static let scheduledPause = "scheduledPause"
+        /// Madde 517: `scheduledPause` gibi bir tercih değildir (`storedScheduledResume`).
+        static let scheduledResume = "scheduledResume"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, showDockSpeed, showMenuBarSpeed, preventSleep,
             keepDisplayAwake, pauseOnCriticalBattery, queueHeld, confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -176,7 +180,7 @@ final class AppSettings {
             lastConnectionShown, connectionHistory, lastBrowserWindows, unsandboxedEngines, startAddedTorrents, showAddTorrentWindow,
             idleSeedingEnabled, idleSeedingMinutes, removeFinishedSeeding, seedQueueEnabled, seedQueueSize, stalledQueueEnabled,
             stalledMinutes, peerPortRandomOnStart, utpEnabled, peerLimitGlobal, peerLimitPerTorrent, blocklistEnabled, blocklistURL,
-            blocklistWeekly, blocklistLastUpdate, incompleteDirectoryPath, browserShowsHiddenFiles,
+            blocklistWeekly, blocklistLastUpdate, extraTrackers, recentDownloadFolders, incompleteDirectoryPath, browserShowsHiddenFiles,
             transferExclusionsEnabled, transferExclusionPatterns, uploadSymlinks, altSpeedEnabled, altDownloadLimitKB, altUploadLimitKB,
             altSpeedScheduled, altSpeedDays, altSpeedStart, altSpeedEnd, useSystemProxy,
             aria2ConnectTimeout, aria2Timeout, aria2MaxTries, aria2RetryWait, rcloneConnectTimeout, rcloneTimeout, rcloneRetries,
@@ -244,21 +248,30 @@ final class AppSettings {
     /// kopyası). Bir tercih değildir: `Key.all`'da yoktur, Tüm Ayarları Sıfırla silmez, dışa aktarılmaz ve tanılama raporunda
     /// aktarım kimlikleri görünmez. Okunamayan değer yok sayılır.
     var storedScheduledPause: ScheduledPause? {
-        get {
-            guard let stored = defaults.dictionary(forKey: Key.scheduledPause), let seconds = stored["date"] as? Double,
-                  seconds.isFinite else { return nil }
-            let targets = (stored["targets"] as? [String]).map { Set($0.compactMap(TransferID.init(string:))) }
-            return ScheduledPause(date: Date(timeIntervalSince1970: seconds), targets: targets)
+        get { storedSchedule(Key.scheduledPause) }
+        set { storeSchedule(newValue, Key.scheduledPause) }
+    }
+    /// Sonra Sürdür'ün zamanı ve hedefleri (madde 517): `storedScheduledPause` ile aynı biçim ve aynı kurallar.
+    var storedScheduledResume: ScheduledPause? {
+        get { storedSchedule(Key.scheduledResume) }
+        set { storeSchedule(newValue, Key.scheduledResume) }
+    }
+
+    private func storedSchedule(_ key: String) -> ScheduledPause? {
+        guard let stored = defaults.dictionary(forKey: key), let seconds = stored["date"] as? Double,
+              seconds.isFinite else { return nil }
+        let targets = (stored["targets"] as? [String]).map { Set($0.compactMap(TransferID.init(string:))) }
+        return ScheduledPause(date: Date(timeIntervalSince1970: seconds), targets: targets)
+    }
+
+    private func storeSchedule(_ value: ScheduledPause?, _ key: String) {
+        guard let value else {
+            defaults.removeObject(forKey: key)
+            return
         }
-        set {
-            guard let newValue else {
-                defaults.removeObject(forKey: Key.scheduledPause)
-                return
-            }
-            var stored: [String: Any] = ["date": newValue.date.timeIntervalSince1970]
-            if let targets = newValue.targets { stored["targets"] = targets.map(\.description).sorted() }
-            defaults.set(stored, forKey: Key.scheduledPause)
-        }
+        var stored: [String: Any] = ["date": value.date.timeIntervalSince1970]
+        if let targets = value.targets { stored["targets"] = targets.map(\.description).sorted() }
+        defaults.set(stored, forKey: key)
     }
     /// Aynı anda en çok kaç indirme (her motorda ayrı uygulanır).
     var maxActiveDownloads: Int { didSet { defaults.set(maxActiveDownloads, forKey: Key.maxActiveDownloads) } }
@@ -413,6 +426,12 @@ final class AppSettings {
     var blocklistURL: String { didSet { defaults.set(blocklistURL, forKey: Key.blocklistURL) } }
     var blocklistWeekly: Bool { didSet { defaults.set(blocklistWeekly, forKey: Key.blocklistWeekly) } }
     var blocklistLastUpdate: Date? { didSet { defaults.set(blocklistLastUpdate, forKey: Key.blocklistLastUpdate) } }
+    /// Ek izleyiciler (madde 513): her açık torrente eklenen, doğrulanmış izleyici adresleri (`ExtraTrackers`).
+    var extraTrackers: [String] { didSet { defaults.set(extraTrackers, forKey: Key.extraTrackers) } }
+    /// Son kullanılan indirme klasörleri (madde 515): ekleme pencerelerinde seçilenler.
+    var recentDownloadFolders: RecentFolders {
+        didSet { defaults.set(recentDownloadFolders.paths, forKey: Key.recentDownloadFolders) }
+    }
     var portForwarding: Bool { didSet { defaults.set(portForwarding, forKey: Key.portForwarding) } }
     var dht: Bool { didSet { defaults.set(dht, forKey: Key.dht) } }
     var pex: Bool { didSet { defaults.set(pex, forKey: Key.pex) } }
@@ -636,6 +655,8 @@ final class AppSettings {
         checkUpdatesAtLaunch = defaults.object(forKey: Key.checkUpdatesAtLaunch) as? Bool ?? false
         updateConsentAsked = defaults.object(forKey: Key.updateConsentAsked) as? Bool ?? false
         blocklistLastUpdate = defaults.object(forKey: Key.blocklistLastUpdate) as? Date
+        extraTrackers = ExtraTrackers.parse((defaults.stringArray(forKey: Key.extraTrackers) ?? []).joined(separator: "\n")).addresses
+        recentDownloadFolders = RecentFolders(stored: defaults.stringArray(forKey: Key.recentDownloadFolders))
         incompleteDirectoryPath = defaults.string(forKey: Key.incompleteDirectoryPath).flatMap { $0.hasPrefix("/") ? $0 : nil }
         portForwarding = defaults.object(forKey: Key.portForwarding) as? Bool ?? true
         dht = defaults.object(forKey: Key.dht) as? Bool ?? true
@@ -747,6 +768,8 @@ final class AppSettings {
         blocklistURL = ""
         blocklistWeekly = true
         blocklistLastUpdate = nil
+        extraTrackers = []
+        recentDownloadFolders = RecentFolders()
         checkUpdatesAtLaunch = false
         updateConsentAsked = false
         incompleteDirectoryPath = nil
@@ -837,7 +860,8 @@ final class AppSettings {
             seedQueueSize: seedQueueEnabled ? seedQueueSize : nil, stalledMinutes: stalledQueueEnabled ? stalledMinutes : nil,
             utp: utpEnabled, peerLimitGlobal: peerLimitGlobal,
             peerLimitPerTorrent: peerLimitPerTorrent, blocklistURL: blocklistEnabled ? Blocklist.validatedURL(blocklistURL) : nil,
-            altSpeedEnabled: altSpeedEnabled, altDownloadLimit: alternativeLimits.download, altUploadLimit: alternativeLimits.upload
+            altSpeedEnabled: altSpeedEnabled, altDownloadLimit: alternativeLimits.download, altUploadLimit: alternativeLimits.upload,
+            extraTrackers: extraTrackers
         )
     }
 

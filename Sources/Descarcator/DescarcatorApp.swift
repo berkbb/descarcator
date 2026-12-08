@@ -532,6 +532,11 @@ struct AppCommands: Commands {
                 .keyboardShortcut(.holdQueue, settings)
             Button(settings.t(.menuPauseLater)) { model.pauseLaterRequest = PauseLaterRequest(selection: model.selection) }
                 .keyboardShortcut(.pauseLater, settings)
+            // Madde 517: duraklatılmış aktarımları sonra sürdür.
+            Button(settings.t(.menuResumeLater)) { model.pauseLaterRequest = PauseLaterRequest(selection: model.selection, resumes: true) }
+            if model.scheduledResume != nil {
+                Button(settings.t(.menuCancelScheduledResume)) { model.cancelScheduledResume() }
+            }
             if model.scheduledPause != nil {
                 Button(settings.t(.menuCancelScheduledPause)) { model.cancelScheduledPause() }
             }
@@ -545,6 +550,11 @@ struct AppCommands: Commands {
             // Tek seferlik: uyutunca ya da vazgeçilince kapanır (madde 101).
             Toggle(settings.t(.menuSleepWhenDone), isOn: Binding(get: { model.sleepWhenDone }, set: { model.sleepWhenDone = $0 }))
                 .keyboardShortcut(.sleepWhenDone, settings)
+            // Madde 516: aynı tek seferlik seçimin öbür iki işlemi (üçünden biri seçili olabilir).
+            ForEach([WhenDoneAction.shutDown, .quit], id: \.self) { action in
+                Toggle(settings.t(action.menuKey), isOn: Binding(get: { model.whenDoneAction == action },
+                                                                 set: { model.whenDoneAction = $0 ? action : nil }))
+            }
             Divider()
             Button(settings.t(.menuReveal)) { if let id = selected.first?.id { model.reveal(id) } }
                 .keyboardShortcut(.reveal, settings)

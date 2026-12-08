@@ -905,7 +905,11 @@ final class AppModel {
     var scheduledPause: ScheduledPause? {
         didSet { if scheduledPause != oldValue { settings.storedScheduledPause = scheduledPause } }
     }
-    /// "Sonra Duraklat…" penceresi.
+    /// Zamanlanmış sürdürme (madde 517); nil: yok. Zamanlanmış duraklatma gibi ayarlarla saklanır.
+    var scheduledResume: ScheduledPause? {
+        didSet { if scheduledResume != oldValue { settings.storedScheduledResume = scheduledResume } }
+    }
+    /// "Sonra Duraklat…" ve "Sonra Sürdür…" penceresi.
     var pauseLaterRequest: PauseLaterRequest?
     /// "Hız Sınırı…" penceresi (madde 112).
     var itemLimitRequest: ItemLimitRequest?
@@ -948,9 +952,21 @@ final class AppModel {
     /// Diski çıkarır; hata iletisi, başarıda nil. Uygulamada `NSWorkspace.unmountAndEjectDevice`; testler sahtesini verir
     /// (gerçek bir disk hiç çıkarılmaz).
     @ObservationIgnored var diskEjector: @Sendable (URL) async -> String? = { await AppModel.unmountAndEject($0) }
-    /// Tek seferlik "Aktarımlar bitince Mac'i uyut" seçimi (kaydedilmez; uyutunca ya da vazgeçilince kapanır).
-    var sleepWhenDone = false {
-        didSet { if sleepWhenDone != oldValue { sleepChoiceChanged() } }
+    /// Tek seferlik "aktarımlar bitince" seçimi (madde 101 ve 516: uyut, kapat ya da çık; kaydedilmez, işlem yapılınca ya
+    /// da vazgeçilince kapanır). Aşağıdaki geri sayım ve tetik üç işlemde de aynıdır.
+    var whenDoneAction: WhenDoneAction? {
+        didSet { if whenDoneAction != oldValue { sleepChoiceChanged() } }
+    }
+    /// "Aktarımlar bitince Mac'i uyut" seçili mi.
+    var sleepWhenDone: Bool {
+        get { whenDoneAction == .sleep }
+        set {
+            if newValue {
+                whenDoneAction = .sleep
+            } else if whenDoneAction == .sleep {
+                whenDoneAction = nil
+            }
+        }
     }
     /// Uyutmaya kalan saniye (aktarımlar bitince başlayan geri sayım sürerken).
     var sleepCountdown: Int?
@@ -960,6 +976,10 @@ final class AppModel {
     @ObservationIgnored var sleepTask: Task<Void, Never>?
     /// Mac'i uyutur (`pmset sleepnow`); testler sahtesini verir: bu Mac hiç uyutulmaz.
     @ObservationIgnored var macSleeper: @Sendable () async -> Bool = { await MacSleep.sleepNow() }
+    /// Mac'i kapatır (madde 516); testler sahtesini verir: bu Mac hiç kapatılmaz.
+    @ObservationIgnored var macShutDown: @Sendable () async -> Bool = { await MacShutDown.shutDownNow() }
+    /// Uygulamadan çıkar (madde 516; olağan çıkış yolu: motorlar düzgünce kapanır); testler sahtesini verir.
+    @ObservationIgnored var appQuitter: @MainActor () -> Void = { NSApp?.terminate(nil) }
     /// Uygulama önde mi (geri sayım bildirimi pencere önde değilken gönderilir); testler değiştirir.
     @ObservationIgnored var isAppActive: () -> Bool = { NSApp?.isActive == true }
     @ObservationIgnored var volumeObservers: [NSObjectProtocol] = []
@@ -1152,6 +1172,7 @@ final class AppModel {
         restoreBatteryHold()
         restoreQueueHold()
         restoreScheduledPause()
+        restoreScheduledResume()
     }
 
     /// Motorun başlamadığını anlatan ileti. Madde 132: kullanıcının seçtiği motor dosyası zamanında yanıt vermediyse ya da
@@ -1859,6 +1880,7 @@ final class AppModel {
             updateBatteryHold()
             updateQueueHold()
             checkScheduledPause()
+            checkScheduledResume()
         }
         onActivityChange?()
     }
@@ -2223,9 +2245,11 @@ final class AppModel {
     /// - Parameter checksum: Beklenen özet (madde 69); yalnızca tek bir http, https ya da ftp bağlantısına verilir.
     /// - Parameter followsRules: `directory` varsayılan klasördür; indirme klasörü kuralları (madde 71) her bağlantı için onun
     ///   yerine geçebilir (seçilen klasörde ve etiketin klasöründe false).
+    /// - Parameter referer: Kaynak sayfa (madde 518): eklenen her http, https ve ftp bağlantısının `Referer` başlığı.
     func add(_ links: [ClassifiedLink], directory: URL, labels: [String] = [], checksum: ExpectedChecksum? = nil,
-             followsRules: Bool = false) async -> [ClassifiedLink] {
-        await addCounting(links, directory: directory, labels: labels, checksum: checksum, followsRules: followsRules).failed
+             followsRules: Bool = false, referer: String? = nil) async -> [ClassifiedLink] {
+        await addCounting(links, directory: directory, labels: labels, checksum: checksum, followsRules: followsRules,
+                          referer: referer).failed
     }
 
     /// Bir eklemenin sonucu: eklenenler, zaten listede olanlar ve eklenemeyenler.
@@ -2237,8 +2261,9 @@ final class AppModel {
 
     /// `add` ile aynı; sonucu sayılarla verir (kestirmeler, madde 6).
     func addCounting(_ links: [ClassifiedLink], directory: URL, labels: [String] = [], checksum: ExpectedChecksum? = nil,
-                     followsRules: Bool = false) async -> AddSummary {
+                     followsRules: Bool = false, referer: String? = nil) async -> AddSummary {
         let labels = TransferLabels.normalized(labels)
+        let referer = referer.flatMap(LinkReferer.validated)
         // Özet indirme başına bir aria2 seçeneğidir: birden çok bağlantıda hiçbirine verilmez (sayfa bunu eklemeden önce söyler).
         let checksum = links.count == 1 && links.first?.kind == .web ? checksum : nil
         var failed: [ClassifiedLink] = []
@@ -2324,11 +2349,12 @@ final class AppModel {
             diskWaits[key] = wait
             return wait
         }
-        func addAria2(_ gid: String, name: String, source: String, checksum: ExpectedChecksum?, folder: URL, rule: DownloadFolderRule?) {
+        func addAria2(_ gid: String, name: String, source: String, checksum: ExpectedChecksum?, folder: URL, rule: DownloadFolderRule?,
+                      referer: String? = nil) {
             let id = TransferID(engine: .aria2, native: gid)
             insertRecord(TransferRecord(id: id, name: name, status: .queued, source: source, directory: folder.path,
                                         note: waits[waitKey(folder, .aria2)] == true ? .waitingForFolderAccess : nil, sawIncomplete: true,
-                                        labels: labels, expectedChecksum: checksum))
+                                        labels: labels, expectedChecksum: checksum, referer: referer))
             if let rule { logFolderRuleApplied(id, rule) }
             if let wait = diskWait(for: folder) { markWaiting(id, wait) }
         }
@@ -2367,13 +2393,15 @@ final class AppModel {
                     let serverName = serverNames[link.text]
                     let output = portableAria2Output(for: link.text, in: folder, excluding: givenNames[folder.path] ?? [],
                                                      serverName: serverName)
-                    let gid = try await client.addURIs([link.text], directory: folder, paused: holds, checksum: checksum, output: output)
+                    let gid = try await client.addURIs([link.text], directory: folder, paused: holds, checksum: checksum, output: output,
+                                                       referer: referer)
                     let original = (output == nil ? nil : serverName) ?? Aria2Mapper.nameFromURI(link.text) ?? link.text
                     if let output {
                         givenNames[folder.path, default: []].insert(output)
                         diskRenamed.append(.init(old: original, new: output))
                     }
-                    addAria2(gid, name: output ?? original, source: link.text, checksum: checksum, folder: folder, rule: rule)
+                    addAria2(gid, name: output ?? original, source: link.text, checksum: checksum, folder: folder, rule: rule,
+                             referer: referer)
                 case .metalinkFile:
                     let data = try metalinks[index] ?? Self.readSmallFile(URL(fileURLWithPath: link.text))
                     try await addMetalinkDocument(data, link: link, folder: folder, rule: rule, holds: holds)
@@ -2729,11 +2757,12 @@ final class AppModel {
         // FAT ve exFAT'te (madde 82) ilk eklemenin verdiği uygun ad korunur: `.aria2` dosyasıyla aynı adda sürer.
         let output = portableAria2Output(for: source, in: directory, current: transfer.localPath?.path ?? records[transfer.id]?.localPath,
                                          serverName: await serverFileNames(for: [(source, directory)])[source])
-        let gid = try await client.addURIs([source], directory: directory, checksum: checksum, output: output)
+        let referer = records[transfer.id]?.referer
+        let gid = try await client.addURIs([source], directory: directory, checksum: checksum, output: output, referer: referer)
         let old = records.removeValue(forKey: transfer.id) ?? TransferRecord(id: transfer.id, name: transfer.name, status: .queued)
         var record = TransferRecord(id: TransferID(engine: .aria2, native: gid), name: old.name, status: .queued, source: source,
                                     directory: directory.path, addedAt: old.addedAt, sawIncomplete: true, openWhenDone: old.openWhenDone,
-                                    queueOrder: old.queueOrder, labels: old.labels, expectedChecksum: checksum)
+                                    queueOrder: old.queueOrder, labels: old.labels, expectedChecksum: checksum, referer: referer)
         // Madde 454: Geri Al uymayan dosyayı geri koyar (yeniden indirilen dosya adı aldıysa "ad 2" olarak).
         if let trashed {
             showToast(settings.t(.toastChecksumRetryTrashed, OpenSafety.visibleName(trashed.name)), systemImage: "trash", putBack: trashed.items)

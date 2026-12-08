@@ -201,6 +201,11 @@ public actor TransmissionClient {
         return size
     }
 
+    /// Transmission'ın bildiği ek izleyiciler (`default-trackers`, madde 513).
+    public func defaultTrackers() async throws -> String? {
+        try await call("session-get", ["fields": ["default-trackers"]])["default-trackers"]?.string
+    }
+
     /// Yüklü engelleme kuralı sayısı (`blocklist-size`).
     public func blocklistSize() async throws -> Int? {
         try await call("session-get", ["fields": ["blocklist-size"]])["blocklist-size"]?.int
@@ -400,6 +405,9 @@ public enum TransmissionConfiguration {
         public var peerLimitPerTorrent: Int
         /// Eş engelleme listesinin adresi (yalnızca https, `Blocklist.validatedURL`); nil: engelleme kapalı (madde 20).
         public var blocklistURL: URL?
+        /// Ek izleyiciler (madde 513; `ExtraTrackers.parse` ile doğrulanmış adresler): her açık torrente kendi
+        /// izleyicilerinin yanında eklenir (`default-trackers`). Boş: yok.
+        public var extraTrackers: [String]
         /// Alternatif hız kipi (madde 14; `alt-speed-enabled`) ve sınırları (bayt/sn, `alt-speed-down/up` KB/sn). Kipi
         /// uygulama açıp kapatır; Transmission'ın kendi zamanlayıcısı (`alt-speed-time-enabled`) her zaman kapalıdır.
         public var altSpeedEnabled: Bool
@@ -417,7 +425,8 @@ public enum TransmissionConfiguration {
                     encryption: Encryption = .preferred, startAddedTorrents: Bool = true, idleSeedingLimit: Int? = nil,
                     seedQueueSize: Int? = nil, stalledMinutes: Int? = 30, utp: Bool = true,
                     peerLimitGlobal: Int = 200, peerLimitPerTorrent: Int = 50, blocklistURL: URL? = nil,
-                    altSpeedEnabled: Bool = false, altDownloadLimit: Int64 = 50_000, altUploadLimit: Int64 = 50_000) {
+                    altSpeedEnabled: Bool = false, altDownloadLimit: Int64 = 50_000, altUploadLimit: Int64 = 50_000,
+                    extraTrackers: [String] = []) {
             self.downloadQueueSize = downloadQueueSize
             self.downloadLimit = downloadLimit
             self.uploadLimit = uploadLimit
@@ -439,6 +448,7 @@ public enum TransmissionConfiguration {
             self.altSpeedEnabled = altSpeedEnabled
             self.altDownloadLimit = altDownloadLimit
             self.altUploadLimit = altUploadLimit
+            self.extraTrackers = ExtraTrackers.parse(extraTrackers.joined(separator: "\n")).addresses
         }
 
         static func clamp(_ value: Int?, _ range: ClosedRange<Int>, fallback: Int) -> Int {
@@ -500,6 +510,8 @@ public enum TransmissionConfiguration {
             // Kapalıyken adres değişmez (Transmission'ın son bildiği adres kalır; liste kullanılmaz).
             values["blocklist-enabled"] = .bool(blocklistURL != nil)
             if let blocklistURL { values["blocklist-url"] = .string(blocklistURL.absoluteString) }
+            // Boş metin listeyi siler (Transmission'ın son bildiği liste kalmaz).
+            values["default-trackers"] = .string(ExtraTrackers.sessionValue(extraTrackers))
             return values
         }
     }
@@ -578,6 +590,50 @@ public enum Blocklist {
         guard let lastUpdate else { return true }
         return now.timeIntervalSince(lastUpdate) >= updateInterval || lastUpdate > now
     }
+}
+
+/// Ek izleyiciler (madde 513): kullanıcının listesi her açık torrente kendi izleyicilerinin yanında eklenir. Bunu
+/// Transmission yapar (`default-trackers`); özel torrentler yalnızca kendi izleyicilerini kullanır. Yalnızca http, https ve
+/// udp adresleri kabul edilir; kullanıcı adı ya da parola taşıyan adres reddedilir.
+public enum ExtraTrackers {
+    public static let maxCount = 200
+    public static let maxAddressLength = 2_048
+    public static let maxTextLength = 200_000
+
+    public struct Parsed: Equatable, Sendable {
+        /// Geçerli adresler, yazıldıkları sırayla ve yinelenmeden.
+        public var addresses: [String]
+        /// Kullanılmayan satırlar (geçersiz adres ya da `maxCount` üstü), yazıldıkları gibi.
+        public var rejected: [String]
+    }
+
+    /// Her satırda bir adres; boş satırlar atlanır.
+    public static func parse(_ text: String) -> Parsed {
+        var seen = Set<String>()
+        var parsed = Parsed(addresses: [], rejected: [])
+        for line in text.prefix(maxTextLength).split(whereSeparator: \.isNewline) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { continue }
+            guard let address = validated(trimmed), parsed.addresses.count < maxCount || seen.contains(address) else {
+                parsed.rejected.append(trimmed)
+                continue
+            }
+            if seen.insert(address).inserted { parsed.addresses.append(address) }
+        }
+        return parsed
+    }
+
+    static func validated(_ text: String) -> String? {
+        guard text.count <= maxAddressLength,
+              !text.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.contains($0) || CharacterSet.controlCharacters.contains($0) }),
+              let components = URLComponents(string: text), let scheme = components.scheme?.lowercased(),
+              ["http", "https", "udp"].contains(scheme), let host = components.host, !host.isEmpty,
+              components.user == nil, components.password == nil else { return nil }
+        return text
+    }
+
+    /// Transmission'ın biçimi: aralarında boş satır olan adresler ayrı katmanlardır (hepsi birlikte kullanılır).
+    public static func sessionValue(_ addresses: [String]) -> String { addresses.joined(separator: "\n\n") }
 }
 
 /// transmission-daemon sürecini başlatır, yönetir ve kapatır.

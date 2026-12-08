@@ -121,6 +121,40 @@ import Testing
         #expect(TorrentOptions(peerLimit: 0).clamped.peerLimit == 1 && TorrentOptions(peerLimit: 5_000).values["peer-limit"]?.int == 1_000)
     }
 
+    // MARK: Madde 513
+
+    /// Ek izleyiciler: yalnızca http, https ve udp adresleri, kullanıcı adı ve parola olmadan; yinelenenler bir kez,
+    /// kullanılmayan satırlar adıyla. Transmission'a ayrı katmanlar olarak (aralarında boş satır) yazılır; boş liste siler.
+    @Test func extraTrackersKeepOnlyValidAddresses() {
+        let text = """
+          udp://tracker.example.org:1337/announce
+        https://tracker.example.net/announce
+
+        udp://tracker.example.org:1337/announce
+        ftp://tracker.example.org/announce
+        https://user:secret@tracker.example.net/announce
+        http://
+        not an address
+        HTTP://tracker.example.com:6969/announce
+        """
+        let parsed = ExtraTrackers.parse(text)
+        #expect(parsed.addresses == ["udp://tracker.example.org:1337/announce", "https://tracker.example.net/announce",
+                                     "HTTP://tracker.example.com:6969/announce"])
+        #expect(parsed.rejected == ["ftp://tracker.example.org/announce", "https://user:secret@tracker.example.net/announce",
+                                    "http://", "not an address"])
+        #expect(ExtraTrackers.parse("").addresses.isEmpty && ExtraTrackers.parse(" \n\n").rejected.isEmpty)
+
+        let many = (0..<(ExtraTrackers.maxCount + 5)).map { "udp://t\($0).example.org:6969/announce" }
+        let capped = ExtraTrackers.parse(many.joined(separator: "\n"))
+        #expect(capped.addresses.count == ExtraTrackers.maxCount && capped.rejected.count == 5)
+        #expect(ExtraTrackers.parse("udp://" + String(repeating: "a", count: ExtraTrackers.maxAddressLength) + ".example.org/").addresses.isEmpty)
+
+        let on = TransmissionConfiguration.Settings(extraTrackers: parsed.addresses + ["ftp://bad.example.org/"]).sessionValues
+        #expect(on["default-trackers"] == "udp://tracker.example.org:1337/announce\n\nhttps://tracker.example.net/announce\n\nHTTP://tracker.example.com:6969/announce")
+        #expect(TransmissionConfiguration.Settings().sessionValues["default-trackers"] == "")
+        #expect(SettingsTransfer.isNeverExported("extraTrackers"))
+    }
+
     // MARK: Madde 20
 
     /// Engelleme listesinin adresi yalnızca https olabilir: düz http, başka şemalar, sunucusuz adresler, kullanıcı adı ya da

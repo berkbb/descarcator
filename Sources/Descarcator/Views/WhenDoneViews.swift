@@ -39,7 +39,66 @@ struct WhenDoneSettingsSection: View {
     }
 }
 
-/// Listenin üstündeki "bitince uyut" bandı (madde 101): seçim açıkken "Aktarımlar bitince Mac uyutulacak", geri sayımda
+/// "Aktarımlar bitince" işlemlerinin metinleri ve simgeleri (madde 101 ve 516).
+extension WhenDoneAction {
+    var symbol: String {
+        switch self {
+        case .sleep: "moon.zzz.fill"
+        case .shutDown: "power"
+        case .quit: "xmark.circle.fill"
+        }
+    }
+
+    var menuKey: LKey {
+        switch self {
+        case .sleep: .menuSleepWhenDone
+        case .shutDown: .menuShutDownWhenDone
+        case .quit: .menuQuitWhenDone
+        }
+    }
+
+    var armedKey: LKey {
+        switch self {
+        case .sleep: .sleepArmedNotice
+        case .shutDown: .shutDownArmedNotice
+        case .quit: .quitArmedNotice
+        }
+    }
+
+    var countdownKey: LKey {
+        switch self {
+        case .sleep: .sleepCountdownNotice
+        case .shutDown: .shutDownCountdownNotice
+        case .quit: .quitCountdownNotice
+        }
+    }
+
+    var nowKey: LKey {
+        switch self {
+        case .sleep: .sleepNowButton
+        case .shutDown: .shutDownNowButton
+        case .quit: .quitNowButton
+        }
+    }
+
+    var notifyTitleKey: LKey {
+        switch self {
+        case .sleep: .notifySleepTitle
+        case .shutDown: .notifyShutDownTitle
+        case .quit: .notifyQuitTitle
+        }
+    }
+
+    var notifyBodyKey: LKey {
+        switch self {
+        case .sleep: .notifySleepBody
+        case .shutDown: .notifyShutDownBody
+        case .quit: .notifyQuitBody
+        }
+    }
+}
+
+/// Listenin üstündeki "bitince uyut, kapat ya da çık" bandı (madde 101 ve 516): seçim açıkken "Aktarımlar bitince Mac uyutulacak", geri sayımda
 /// kalan saniye ve Şimdi Uyut. Tek satır: yüksekliği genişliğe bağlı değildir (tam metin ipucunda), en dar içerik
 /// genişliğine sığar.
 struct SleepWhenDoneBanner: View {
@@ -47,27 +106,29 @@ struct SleepWhenDoneBanner: View {
     let settings: AppSettings
 
     var body: some View {
-        if let seconds = model.sleepCountdown {
-            bar(settings.t(.sleepCountdownNotice, seconds), showsSleepNow: true)
-        } else if model.sleepWhenDone {
-            bar(settings.t(.sleepArmedNotice), showsSleepNow: false)
+        if let action = model.whenDoneAction {
+            if let seconds = model.sleepCountdown {
+                bar(settings.t(action.countdownKey, seconds), action: action, showsSleepNow: true)
+            } else {
+                bar(settings.t(action.armedKey), action: action, showsSleepNow: false)
+            }
         }
     }
 
-    private func bar(_ text: String, showsSleepNow: Bool) -> some View {
+    private func bar(_ text: String, action: WhenDoneAction, showsSleepNow: Bool) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Label(text, systemImage: "moon.zzz.fill")
+                Label(text, systemImage: action.symbol)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(text)
                     .layoutPriority(-1)
                 Spacer(minLength: 4)
                 if showsSleepNow {
-                    Button(settings.t(.sleepNowButton)) { Task { await model.sleepNow() } }
+                    Button(settings.t(action.nowKey)) { Task { await model.sleepNow() } }
                         .accessibilityIdentifier("descarcator.sleep.now")
                 }
-                Button(settings.t(.buttonCancel)) { model.sleepWhenDone = false }
+                Button(settings.t(.buttonCancel)) { model.whenDoneAction = nil }
                     .accessibilityIdentifier("descarcator.sleep.cancel")
             }
             .font(.callout)

@@ -653,6 +653,54 @@ struct FirewallCauseRow: View {
     }
 }
 
+/// Ek izleyiciler (madde 513): her satırda bir adres; geçerli olanlar her açık torrente eklenir. Alanın yüksekliği
+/// sabittir; kullanılmayan satırlar adıyla gösterilir.
+struct ExtraTrackersSection: View {
+    let model: AppModel
+    @Bindable var settings: AppSettings
+    /// Düzen testleri: alan bu metinle açılır (geçersiz satırlar da gösterilir).
+    var previewText: String?
+    @State private var text = ""
+    @State private var rejected: [String] = []
+    @State private var loaded = false
+
+    var body: some View {
+        Section(settings.t(.settingsExtraTrackers)) {
+            TextEditor(text: $text)
+                .font(.body.monospaced())
+                .frame(height: 96)
+                .autocorrectionDisabled()
+                .accessibilityLabel(settings.t(.settingsExtraTrackers))
+                .accessibilityIdentifier("descarcator.settings.extraTrackers")
+                .onChange(of: text) { _, newText in
+                    guard loaded else { return }
+                    let parsed = ExtraTrackers.parse(newText)
+                    rejected = parsed.rejected
+                    if parsed.addresses != settings.extraTrackers {
+                        settings.extraTrackers = parsed.addresses
+                        model.applyEngineSettings()
+                    }
+                }
+            if !rejected.isEmpty {
+                Label(settings.t(.settingsExtraTrackersInvalid, rejected.map(OpenSafety.visibleName).joined(separator: ", ")),
+                      systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+                    .help(rejected.map(OpenSafety.visibleName).joined(separator: "\n"))
+            }
+            Text(settings.t(.settingsExtraTrackersNote))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .onAppear {
+            guard !loaded else { return }
+            text = previewText ?? settings.extraTrackers.joined(separator: "\n")
+            rejected = ExtraTrackers.parse(text).rejected
+            loaded = true
+        }
+    }
+}
+
 /// Eş engelleme listesi (madde 20): adres yalnızca https; liste Transmission tarafından indirilir, yalnızca açıkken.
 private struct BlocklistSection: View {
     let model: AppModel
@@ -821,6 +869,7 @@ struct TorrentSettings: View {
                 }
             }
             BlocklistSection(model: model, settings: settings)
+            ExtraTrackersSection(model: model, settings: settings)
             Section {
                 Text(settings.t(.settingsTorrentNote))
                     .font(.caption)

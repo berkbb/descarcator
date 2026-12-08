@@ -100,7 +100,7 @@ extension AppModel {
                           client: Aria2Client) async throws -> TransferID {
         guard let source = record.source else { throw RPCError.invalidResponse }
         let gid = try await client.addURIs([source], directory: folder, paused: true, checksum: record.expectedChecksum,
-                                           output: file?.lastPathComponent ?? output)
+                                           output: file?.lastPathComponent ?? output, referer: record.referer)
         var moved = record
         moved.id = TransferID(engine: .aria2, native: gid)
         moved.directory = folder.path

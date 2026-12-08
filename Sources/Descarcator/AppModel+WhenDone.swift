@@ -100,7 +100,7 @@ extension AppModel {
 
     /// Yenilemenin sonunda: seçilen diskler ve uyutma seçimi.
     func evaluateWhenDone() {
-        guard !isTerminating, sleepWhenDone || !settings.ejectWhenDoneDisks.isEmpty else { return }
+        guard !isTerminating, whenDoneAction != nil || !settings.ejectWhenDoneDisks.isEmpty else { return }
         let activities = whenDoneActivities()
         evaluateEjects(activities)
         evaluateSleep(activities)
@@ -242,15 +242,15 @@ extension AppModel {
     func sleepChoiceChanged() {
         cancelSleepCountdown()
         sleepTrigger = WhenDoneTrigger()
-        if sleepWhenDone {
-            appLog.info(.app, "Sleep when transfers finish chosen")
+        if let action = whenDoneAction {
+            appLog.info(.app, "When transfers finish: \(action.rawValue) chosen")
             // Seçildiği anda iş varsa tetik kurulur; hiçbir şey sürmüyorsa yeni iş başlayıp bitince uyutulur.
             evaluateSleep(whenDoneActivities())
         }
     }
 
     func evaluateSleep(_ activities: [WhenDone.Activity]) {
-        guard sleepWhenDone else { return }
+        guard whenDoneAction != nil else { return }
         let finished = sleepVerdict(activities) == .finished
         if sleepCountdown != nil {
             if !finished { stopSleepCountdownForNewWork() }
@@ -261,11 +261,12 @@ extension AppModel {
     }
 
     private func startSleepCountdown() {
+        guard let action = whenDoneAction else { return }
         let seconds = sleepCountdownSeconds
         sleepCountdown = seconds
-        appLog.info(.app, "Transfers finished; the Mac sleeps after a \(seconds) s countdown")
+        appLog.info(.app, "Transfers finished; \(action.rawValue) after a \(seconds) s countdown")
         if !(isMainWindowVisible && isAppActive()) {
-            notifyWhenDone(title: settings.t(.notifySleepTitle), body: settings.t(.notifySleepBody, seconds), always: true)
+            notifyWhenDone(title: settings.t(action.notifyTitleKey), body: settings.t(action.notifyBodyKey, seconds), always: true)
         }
         let tick = sleepTick
         sleepTask = Task { [weak self] in
@@ -299,23 +300,39 @@ extension AppModel {
         if sleepCountdown != nil { sleepCountdown = nil }
     }
 
-    /// Geri sayımı beklemeden uyutur ("Şimdi Uyut" ya da sayımın sonu); seçim kapanır. Arada yeni iş başladıysa uyutmaz.
-    /// - Returns: Mac uyutuldu.
+    /// Geri sayımı beklemeden seçilen işlemi yapar ("Şimdi Uyut", "Şimdi Kapat", "Şimdi Çık" ya da sayımın sonu); seçim
+    /// kapanır. Arada yeni iş başladıysa hiçbir şey yapmaz.
+    /// - Returns: işlem yapıldı (Mac uyutuldu ya da kapatılması istendi, uygulamadan çıkış başladı).
     @discardableResult
     func sleepNow() async -> Bool {
-        guard sleepWhenDone, !isTerminating else { return false }
+        guard let action = whenDoneAction, !isTerminating else { return false }
         guard sleepVerdict() == .finished else {
             stopSleepCountdownForNewWork()
             return false
         }
         cancelSleepCountdown()
-        sleepWhenDone = false
-        appLog.info(.app, "Putting the Mac to sleep because the transfers finished")
-        let slept = await macSleeper()
-        if !slept {
-            appLog.warning(.app, "pmset sleepnow failed")
-            showToast(settings.t(.toastSleepFailed), systemImage: "moon.zzz")
+        whenDoneAction = nil
+        switch action {
+        case .sleep:
+            appLog.info(.app, "Putting the Mac to sleep because the transfers finished")
+            let slept = await macSleeper()
+            if !slept {
+                appLog.warning(.app, "pmset sleepnow failed")
+                showToast(settings.t(.toastSleepFailed), systemImage: "moon.zzz")
+            }
+            return slept
+        case .shutDown:
+            appLog.info(.app, "Shutting the Mac down because the transfers finished")
+            let asked = await macShutDown()
+            if !asked {
+                appLog.warning(.app, "The shut down request was refused")
+                showToast(settings.t(.toastShutDownFailed), systemImage: "power")
+            }
+            return asked
+        case .quit:
+            appLog.info(.app, "Quitting because the transfers finished")
+            appQuitter()
+            return true
         }
-        return slept
     }
 }

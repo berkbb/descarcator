@@ -17,10 +17,16 @@ import Testing
         private let lock = NSLock()
         private var ejectedPaths: [String] = []
         private var sleepCount = 0
+        private var shutDownCount = 0
+        private var quitCount = 0
         var ejected: [String] { lock.withLock { ejectedPaths } }
         var slept: Int { lock.withLock { sleepCount } }
+        var shutDowns: Int { lock.withLock { shutDownCount } }
+        var quits: Int { lock.withLock { quitCount } }
         func eject(_ url: URL) { lock.withLock { ejectedPaths.append(url.path) } }
         func sleep() { lock.withLock { sleepCount += 1 } }
+        func shutDown() { lock.withLock { shutDownCount += 1 } }
+        func quit() { lock.withLock { quitCount += 1 } }
     }
 
     struct Setup {
@@ -32,7 +38,7 @@ import Testing
         let cleanUp: () -> Void
     }
 
-    private func makeModel(ejectError: String? = nil) throws -> Setup {
+    private func makeModel(ejectError: String? = nil, shutDownSucceeds: Bool = true) throws -> Setup {
         let store = try TestDefaults("DescarcatorWhenDone")
         let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
         let settings = AppSettings(defaults: store.defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
@@ -54,6 +60,12 @@ import Testing
             calls.sleep()
             return true
         }
+        // Madde 516: bu Mac hiçbir testte kapatılmaz ve test süreci sonlandırılmaz.
+        model.macShutDown = {
+            calls.shutDown()
+            return shutDownSucceeds
+        }
+        model.appQuitter = { calls.quit() }
         model.isAppActive = { false }
         let box = NotificationBox()
         model.notificationSink = { box.items.append($0) }
@@ -275,6 +287,63 @@ import Testing
         #expect(failures.first?.body.contains("USB Fake") == true)
     }
 
+    /// Madde 516: kapatma ve çıkış aynı geri sayımı kullanır; seçim işlemden sonra kapanır, bir işlem öbürünün yerine
+    /// geçer, yeni iş başlarsa hiçbiri yapılmaz, reddedilen kapatma söylenir. Uyutma hiç çağrılmaz.
+    @Test(arguments: [WhenDoneAction.shutDown, .quit])
+    func shutDownAndQuitRunAfterTheSameCountdown(action: WhenDoneAction) async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        model.sleepTick = .milliseconds(20)
+        model.sleepCountdownSeconds = 3
+        model.sleepWhenDone = true
+        model.whenDoneAction = action
+        #expect(!model.sleepWhenDone && model.whenDoneAction == action, "bir seçim öbürünün yerine geçer")
+        model.sleepWhenDone = false
+        #expect(model.whenDoneAction == action, "uyutmayı kapatmak başka bir seçimi silmez")
+
+        model.injectForPreview([transfer("a", .downloading, folder: "/Users/x/Downloads")])
+        model.evaluateWhenDone()
+        #expect(model.sleepCountdown == nil)
+        #expect(await !model.sleepNow(), "iş sürerken hiçbir şey yapılmaz")
+        model.injectForPreview([transfer("a", .completed, folder: "/Users/x/Downloads")])
+        model.evaluateWhenDone()
+        #expect(model.sleepCountdown == 3)
+        #expect(setup.notifications.items.contains { $0.title == setup.settings.t(action.notifyTitleKey) })
+        let deadline = Date().addingTimeInterval(20)
+        while setup.calls.shutDowns + setup.calls.quits == 0, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(setup.calls.shutDowns == (action == .shutDown ? 1 : 0) && setup.calls.quits == (action == .quit ? 1 : 0))
+        #expect(setup.calls.slept == 0)
+        #expect(model.whenDoneAction == nil && model.sleepCountdown == nil, "seçim işlemden sonra kapanır")
+        #expect(await !model.sleepNow(), "seçim yokken hiçbir şey yapılmaz")
+        #expect(setup.calls.shutDowns + setup.calls.quits == 1)
+    }
+
+    @Test func aRefusedShutDownIsReportedAndCancelStopsTheCountdown() async throws {
+        let setup = try makeModel(shutDownSucceeds: false)
+        defer { setup.cleanUp() }
+        let model = setup.model
+        model.sleepTick = .seconds(3600)
+        model.injectForPreview([transfer("a", .downloading, folder: "/Users/x/Downloads")])
+        model.whenDoneAction = .shutDown
+        model.injectForPreview([transfer("a", .completed, folder: "/Users/x/Downloads")])
+        model.evaluateWhenDone()
+        #expect(model.sleepCountdown == 60)
+        model.whenDoneAction = nil
+        #expect(model.sleepCountdown == nil, "Vazgeç geri sayımı durdurur")
+        #expect(await !model.sleepNow())
+        #expect(setup.calls.shutDowns == 0)
+
+        model.injectForPreview([transfer("b", .downloading, folder: "/Users/x/Downloads")])
+        model.whenDoneAction = .shutDown
+        model.injectForPreview([transfer("b", .completed, folder: "/Users/x/Downloads")])
+        model.evaluateWhenDone()
+        #expect(await !model.sleepNow(), "reddedilen kapatma false döner")
+        #expect(setup.calls.shutDowns == 1 && model.whenDoneAction == nil)
+        #expect(model.toast?.message == setup.settings.t(.toastShutDownFailed))
+        #expect(MacShutDown.shutDownEventID == 0x7368_7574, "'shut'")
+    }
+
     @Test func theSleepCountdownRunsAfterWorkFinishesAndTheChoiceTurnsItselfOff() async throws {
         let setup = try makeModel()
         defer { setup.cleanUp() }
@@ -382,20 +451,20 @@ extension WindowLayoutHarness {
     static func runWhenDoneLayouts(language: String) -> Int32 {
         withLogModel(language: language) { model, settings in
             model.sleepTick = .seconds(3600)
-            for countdown in [false, true] {
-                model.sleepWhenDone = true
+            for (action, countdown) in WhenDoneAction.allCases.flatMap({ action in [false, true].map { (action, $0) } }) {
+                model.whenDoneAction = action
                 model.sleepCountdown = countdown ? 60 : nil
                 let banner = { SleepWhenDoneBanner(model: model, settings: settings) }
                 let minimum = NSHostingController(rootView: banner()).sizeThatFits(in: CGSize(width: 1, height: 10_000))
                 guard minimum.width <= MainWindowLayout.narrowestContentWidth else {
-                    FileHandle.standardError.write(Data("\(language) sleep banner \(countdown) needs \(minimum.width)\n".utf8))
+                    FileHandle.standardError.write(Data("\(language) \(action.rawValue) banner \(countdown) needs \(minimum.width)\n".utf8))
                     return 50
                 }
                 var heights: [CGFloat] = []
                 for width in [MainWindowLayout.narrowestContentWidth, 600] {
                     heights.append(NSHostingController(rootView: banner()).sizeThatFits(in: CGSize(width: width, height: 10_000)).height)
                     let code = fitsWidth(AnyView(banner()), width: Int(width), minimumHeight: 10,
-                                         name: "\(language)-sleep-banner-\(countdown)-\(Int(width))")
+                                         name: "\(language)-\(action.rawValue)-banner-\(countdown)-\(Int(width))")
                     if code != 0 { return code }
                 }
                 guard let first = heights.first, heights.allSatisfy({ abs($0 - first) < 1 }), first > 10 else {

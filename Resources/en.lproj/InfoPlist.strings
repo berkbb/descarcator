@@ -6,6 +6,7 @@
 "NSDocumentsFolderUsageDescription" = "Descarcator writes downloads and syncs into the Documents folders you choose. Its engines run in a sandbox and reach only the folders you choose.";
 "NSDownloadsFolderUsageDescription" = "Descarcator writes downloads and syncs into the Downloads folders you choose. Its engines run in a sandbox and reach only the folders you choose.";
 "NSRemovableVolumesUsageDescription" = "Descarcator writes downloads and syncs into the folders you choose on external disks. Its engines run in a sandbox and reach only the folders you choose.";
+"NSAppleEventsUsageDescription" = "Descarcator asks macOS to shut the Mac down when the transfers finish, only after you choose “Shut Down the Mac When Transfers Finish”.";
 "NSNetworkVolumesUsageDescription" = "Descarcator writes downloads and syncs into the folders you choose on network volumes. Its engines run in a sandbox and reach only the folders you choose.";
 "NSHumanReadableCopyright" = "Babadogan Tech and Edu. GPL-3.0-only. aria2 © Tatsuhiro Tsujikawa; Transmission © Mnemosyne LLC; rclone © Nick Craig-Wood and others.";
 "BitTorrent Document" = "BitTorrent Document";

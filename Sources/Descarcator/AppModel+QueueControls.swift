@@ -9,10 +9,12 @@ struct ScheduledPause: Equatable {
     var targets: Set<TransferID>?
 }
 
-/// "Sonra Duraklat…" penceresi: açıldığında seçili olanlar.
+/// "Sonra Duraklat…" ve "Sonra Sürdür…" (madde 517) penceresi: açıldığında seçili olanlar.
 struct PauseLaterRequest: Identifiable {
     let id = UUID()
     let selection: Set<TransferID>
+    /// true: zamanı gelince sürdürür (madde 517).
+    var resumes = false
 }
 
 /// "Hız Sınırı…" penceresi (madde 112).
@@ -198,6 +200,66 @@ extension AppModel {
                 await action(true, ids)
             } else {
                 await self.pauseTransfers(ids)
+            }
+        }
+    }
+}
+
+// MARK: - Sonra sürdür (madde 517)
+
+/// Duraklatılmış tüm ya da seçili aktarımlar verilen saatte ya da N dakika sonra bir kez sürdürülür (gece indirme):
+/// kullanıcının Sürdür'ü gibidir, sıra ve aynı anda indirme sınırı yine geçerlidir. Sonra Duraklat ile aynı kalıptır:
+/// yenilemede `clock` ile denetlenir, Mac uykudayken geçen an uyanınca işler, ayarlarla saklanır ve sonraki açılışta geri
+/// gelir; uygulama kapalıyken zamanı geçtiyse bırakılır (açılışta hiçbir şey kendiliğinden başlamaz).
+extension AppModel {
+    /// - Parameter targets: nil, o anda duraklatılmış olan bütün aktarımlar.
+    func scheduleResume(at date: Date, targets: Set<TransferID>?) {
+        scheduledResume = ScheduledPause(date: date, targets: targets.flatMap { $0.isEmpty ? nil : $0 })
+        let seconds = Int(max(0, date.timeIntervalSince(clock())))
+        appLog.info(.app, "Resume scheduled in \(seconds) s for \(targets.map { "\($0.count) selected transfer(s)" } ?? "all paused transfers")")
+    }
+
+    func scheduleResume(afterMinutes minutes: Int, targets: Set<TransferID>?) {
+        let minutes = min(max(minutes, Self.pauseLaterMinuteRange.lowerBound), Self.pauseLaterMinuteRange.upperBound)
+        scheduleResume(at: clock().addingTimeInterval(TimeInterval(minutes) * 60), targets: targets)
+    }
+
+    func restoreScheduledResume() {
+        guard var pending = settings.storedScheduledResume else { return }
+        pending.targets = pending.targets.map { $0.intersection(records.keys) }
+        guard pending.date > clock(), pending.targets?.isEmpty != true else {
+            settings.storedScheduledResume = nil
+            appLog.info(.app, "Scheduled resume from the last session dropped: its time passed while the app was not running or its transfers are gone")
+            return
+        }
+        scheduledResume = pending
+        appLog.info(.app, "Scheduled resume restored from the last session: in \(Int(pending.date.timeIntervalSince(clock()))) s")
+    }
+
+    func cancelScheduledResume() {
+        guard scheduledResume != nil else { return }
+        scheduledResume = nil
+        appLog.info(.app, "Scheduled resume cancelled")
+    }
+
+    /// Her yenilemede: zamanı geldiyse duraklatılmış hedefleri bir kez sürdürür. Başarısız ve bitmiş aktarımlar (elle
+    /// Sürdür'ün yeniden denediği ya da yeniden gönderdiği) burada başlatılmaz: yalnızca duraklatılmış olanlar.
+    func checkScheduledResume() {
+        guard let pending = scheduledResume, clock() >= pending.date else { return }
+        scheduledResume = nil
+        let ids = Set(transfers.filter { (pending.targets?.contains($0.id) ?? true) && $0.status == .paused }.map(\.id))
+        appLog.info(.app, "Scheduled resume reached: resuming \(ids.count) transfer(s)")
+        showToast(settings.t(.notifyScheduledResumeTitle), systemImage: "play.circle")
+        notifyPower(title: settings.t(.notifyScheduledResumeTitle), body: settings.t(.notifyScheduledResumeBody, ids.count))
+        guard !ids.isEmpty else { return }
+        let previous = queueTask
+        queueTask = Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            if let action = self.queueEngineAction {
+                await action(false, ids)
+            } else {
+                await self.resumeTransfers(ids)
             }
         }
     }

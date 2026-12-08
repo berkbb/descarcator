@@ -52,11 +52,12 @@ public struct Aria2Client: Sendable {
     ///   `Content-Disposition`'dan alır.
     /// Bağlantının açtığı Metalink'in (yönlendirme, `Content-Type`, `Accept`, ftp) indirmeleri duraklatılmış oluşur
     /// (`pause-metadata=true`, madde 482): uygulama adlarını klasörde denetledikten sonra sürdürür.
+    /// - Parameter referer: Kaynak sayfa (madde 518; `LinkReferer` ile doğrulanmış): isteklerin `Referer` başlığı.
     public func addURIs(_ uris: [String], directory: URL, paused: Bool = false, checksum: ExpectedChecksum? = nil,
-                        output: String? = nil) async throws -> String {
+                        output: String? = nil, referer: String? = nil) async throws -> String {
         let result = try await call("aria2.addUri", [.array(uris.map(JSONValue.string)),
                                                      Self.options(directory, paused: paused, checksum: checksum, output: output,
-                                                                  pauseMetadata: true)])
+                                                                  pauseMetadata: true, referer: referer)])
         guard let gid = result.string else { throw RPCError.invalidResponse }
         return gid
     }
@@ -69,12 +70,13 @@ public struct Aria2Client: Sendable {
     }
 
     static func options(_ directory: URL, paused: Bool, checksum: ExpectedChecksum? = nil, output: String? = nil,
-                        pauseMetadata: Bool = false) -> JSONValue {
+                        pauseMetadata: Bool = false, referer: String? = nil) -> JSONValue {
         var options: [String: JSONValue] = ["dir": .string(directory.path)]
         if paused { options["pause"] = "true" }
         if pauseMetadata { options["pause-metadata"] = "true" }
         if let checksum { options["checksum"] = .string(checksum.aria2Value) }
         if let output { options["out"] = .string(output) }
+        if let referer = referer.flatMap(LinkReferer.validated) { options["referer"] = .string(referer) }
         return .object(options)
     }
 

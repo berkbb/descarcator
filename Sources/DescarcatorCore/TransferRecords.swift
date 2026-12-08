@@ -67,6 +67,9 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     /// Kullanıcının eklerken verdiği özet (madde 69; yalnızca aria2 bağlantıları). aria2'nin oturum dosyası da saklar;
     /// kayıttaki kopya yeniden denemeyi, başka klasöre indirmeyi ve oturumu kaybolan indirmeyi de denetletir.
     public var expectedChecksum: ExpectedChecksum?
+    /// Kullanıcının eklerken verdiği kaynak sayfa (madde 518; yalnızca aria2 bağlantıları, `Referer` başlığı). Özet gibi:
+    /// yeniden denemede ve başka klasöre indirmede yeniden verilir. nil: yok (eski kayıtlar da).
+    public var referer: String?
     /// "Arşivleri indirme bitince çıkar" (madde 70) bu indirme için bir kez kararlaştırıldı (çıkarıldı ya da atlandı):
     /// yeniden açılışta ve sonraki yenilemelerde bir daha çıkarılmaz.
     public var archiveHandled: Bool
@@ -114,9 +117,11 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
                 note: TransferNote? = nil, quarantined: Bool = false, notified: Bool = false, sawIncomplete: Bool = false,
                 rclone: RcloneSpec? = nil, openWhenDone: Bool = false, staysPausedAfterFolderAccess: Bool = false,
                 nameCheck: TorrentNameCheck? = nil, queueOrder: Double? = nil, finalDirectory: String? = nil,
-                syncSummary: SyncSummary? = nil, labels: [String] = [], expectedChecksum: ExpectedChecksum? = nil) {
+                syncSummary: SyncSummary? = nil, labels: [String] = [], expectedChecksum: ExpectedChecksum? = nil,
+                referer: String? = nil) {
         self.labels = TransferLabels.normalized(labels)
         self.expectedChecksum = expectedChecksum
+        self.referer = referer.flatMap(LinkReferer.validated)
         archiveHandled = false
         activeSeconds = 0
         pausedForBattery = false
@@ -155,7 +160,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         case errorMessage, note, quarantined, notified, sawIncomplete, rclone, openWhenDone, staysPausedAfterFolderAccess, nameCheck
         case queueOrder, finalDirectory, syncSummary, labels, verification, verificationAttempts, volume, diskWait, expectedChecksum
         case archiveHandled, activeSeconds, leftOut, pausedForBattery, topItemInode, trashedName, fromMetalink, pausedForQueueHold, speedLimitKB, timeline
-        case trashSourceAfterUpload, uploadSource, portableRestart
+        case trashSourceAfterUpload, uploadSource, portableRestart, referer
     }
 
     /// Eksik ya da bilinmeyen alanlar varsayılanlarla okunur (geriye dönük uyumluluk).
@@ -192,6 +197,8 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         diskWait = (try? container.decodeIfPresent(DiskWait.self, forKey: .diskWait)) ?? nil
         // Bilinmeyen tür ya da bozuk özet (daha yeni bir sürüm): yok sayılır.
         expectedChecksum = (try? container.decodeIfPresent(ExpectedChecksum.self, forKey: .expectedChecksum)) ?? nil
+        // Geçersiz ya da başka türden değer yok sayılır.
+        referer = ((try? container.decodeIfPresent(String.self, forKey: .referer)) ?? nil).flatMap(LinkReferer.validated)
         archiveHandled = (try? container.decodeIfPresent(Bool.self, forKey: .archiveHandled)) ?? false
         leftOut = (try? container.decodeIfPresent([String].self, forKey: .leftOut)).flatMap { $0.isEmpty ? nil : $0 }
         activeSeconds = (try? container.decodeIfPresent(Double.self, forKey: .activeSeconds)).flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 0

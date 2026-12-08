@@ -582,6 +582,9 @@ extension WindowLayoutHarness {
             // (paket çalışmasında düzen süreçleri makineyi paylaşır, iş az tutulur).
             let cases: [(name: String, links: [String], leftOut: Int, screens: [Int])] = [
                 ("received", long, 0, [560, 640, 760]), ("leftout", long, 12, [560]), ("thousand", thousand, 1_000, [560]),
+                // Madde 514: numaralı kalıp satırı (not satırıyla birlikte) en küçük ekrana sığar; sınırı aşan kalıp da.
+                ("pattern", long + ["https://downloads.example-mirror-with-a-very-long-host-name.org/releases/part[001-200].bin"], 12, [560]),
+                ("patternover", long + ["https://downloads.example-mirror-with-a-very-long-host-name.org/releases/part[1-5000].bin"], 0, [560]),
             ]
             @MainActor func request(_ item: (name: String, links: [String], leftOut: Int, screens: [Int])) -> AddLinksRequest {
                 let request = AddLinksRequest(text: item.links.joined(separator: "\n"), directory: folder, followsRules: true)
@@ -615,6 +618,12 @@ extension WindowLayoutHarness {
                     FileHandle.standardError.write(Data("\(language) \(item.name): layout took \(Int(Date().timeIntervalSince(started))) s\n".utf8))
                     return 8
                 }
+            }
+            // Madde 518: kaynak sayfa penceresi boşken ve geçersiz adresle kendi genişliğine sığar.
+            for (name, text) in [("empty", ""), ("invalid", "ftp://not-a-web-address.example.org/a-long-path/that-keeps-going/page.html")] {
+                let code = fitsWidth(AnyView(RefererPopover(text: .constant(text), settings: settings)), width: Int(RefererPopover.width),
+                                     minimumHeight: 60, name: "\(language)-referer-\(name)")
+                if code != 0 { return code }
             }
             return 0
         }

@@ -85,6 +85,12 @@ func translationsAreNotEnglishFallbacks(code: String) throws {
     let data = try Data(contentsOf: packageRoot.appendingPathComponent("Support/Info.plist"))
     let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
     let english = try table("en", "InfoPlist")
+    // Madde 516: Otomasyon izninin gerekçesi de üç dilde ve Info.plist ile aynı.
+    let appleEvents = try #require(plist["NSAppleEventsUsageDescription"] as? String)
+    #expect(appleEvents == english["NSAppleEventsUsageDescription"])
+    for language in ["tr", "ro"] {
+        #expect(try table(language, "InfoPlist")["NSAppleEventsUsageDescription"]?.isEmpty == false, "\(language)")
+    }
     for key in ["NSDesktopFolderUsageDescription", "NSDocumentsFolderUsageDescription", "NSDownloadsFolderUsageDescription",
                 "NSRemovableVolumesUsageDescription", "NSNetworkVolumesUsageDescription"] {
         let text = try #require(plist[key] as? String, "Info.plist: \(key)")

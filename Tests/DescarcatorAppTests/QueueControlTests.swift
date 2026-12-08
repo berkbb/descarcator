@@ -114,6 +114,58 @@ import Testing
         #expect(calendar.dateComponents([.day, .hour, .minute], from: next) == DateComponents(day: 7, hour: 8, minute: 30))
     }
 
+    /// Madde 517: sonra sürdür yalnızca o anda duraklatılmış olanları, bir kez sürdürür; iptal edilebilir, çıkıştan sonra
+    /// da sürer ve uygulama kapalıyken zamanı geçtiyse bırakılır (açılışta hiçbir şey kendiliğinden başlamaz). Zamanlanmış
+    /// duraklatmayla birlikte durabilir.
+    @Test func scheduledResumeStartsOnlyPausedTransfersOnce() async throws {
+        let (harness, calls, box) = try make()
+        defer { harness.cleanUp() }
+        let model = harness.model
+        var now = Date(timeIntervalSince1970: 1_800_000_000)
+        model.clock = { now }
+        let paused = Self.id(.aria2, "a1"), torrent = Self.id(.transmission, "t1"), failed = Self.id(.aria2, "a2")
+        let running = Self.id(.aria2, "a3"), done = Self.id(.transmission, "t2")
+        let list: [(TransferID, TransferStatus)] = [(paused, .paused), (torrent, .paused), (failed, .failed), (running, .downloading),
+                                                    (done, .completed)]
+        model.records[paused] = TransferRecord(id: paused, name: "a.bin", status: .paused)
+        model.saveRecords(force: true)
+
+        model.scheduleResume(afterMinutes: 10, targets: nil)
+        model.schedulePause(afterMinutes: 600, targets: nil)
+        now += 9 * 60
+        await show(harness, list)
+        #expect(calls.resumed.isEmpty && model.scheduledResume != nil)
+        now += 61
+        await show(harness, list)
+        #expect(calls.resumed == [[paused, torrent]], "başarısız, süren ve biten dışarıda")
+        #expect(model.scheduledResume == nil && model.scheduledPause != nil && calls.paused.isEmpty)
+        #expect(box.items.map(\.title) == [harness.settings.t(.notifyScheduledResumeTitle)])
+        #expect(box.items.first?.body == harness.settings.t(.notifyScheduledResumeBody, 2))
+        now += 600
+        await show(harness, list)
+        #expect(calls.resumed.count == 1, "bir kez")
+
+        model.scheduleResume(at: now + 60, targets: [torrent])
+        model.cancelScheduledResume()
+        now += 120
+        await show(harness, list)
+        #expect(calls.resumed.count == 1 && model.scheduledResume == nil && harness.settings.storedScheduledResume == nil)
+
+        func reopen() -> AppModel {
+            let reopened = AppModel(settings: AppSettings(defaults: harness.defaults, bundle: .main), supportDirectory: harness.support,
+                                    keychain: RcloneKeychain(keychain: harness.support.appendingPathComponent("unused.keychain")),
+                                    logDirectory: harness.support.appendingPathComponent("Logs", isDirectory: true), appLog: harness.log)
+            reopened.clock = { now }
+            reopened.loadRecords()
+            return reopened
+        }
+        model.scheduleResume(afterMinutes: 30, targets: [paused, torrent])
+        #expect(reopen().scheduledResume == ScheduledPause(date: now + 1800, targets: [paused]), "seçilenlerden kalan")
+        now += 31 * 60
+        #expect(reopen().scheduledResume == nil && harness.settings.storedScheduledResume == nil, "kapalıyken zamanı geçti")
+        #expect(calls.resumed.count == 1, "açılışta hiçbir şey sürdürülmez")
+    }
+
     /// Madde 499: sonra duraklat çıkıştan sonra da sürer (uygulama kapalıyken zamanı geçtiyse ya da seçilenlerden hiçbiri
     /// kalmadıysa bırakılır); Tüm Ayarları Sıfırla bekletmeyi bırakır ve bekletmenin duraklattıkları sürer, zamanlanmış
     /// duraklatma bir ayar olmadığından kalır.
@@ -224,6 +276,7 @@ extension WindowLayoutHarness {
             let selected = TransferID(engine: .aria2, native: "a1")
             settings.queueHeld = true
             model.scheduledPause = ScheduledPause(date: Date().addingTimeInterval(86_400 * 3), targets: [selected])
+            model.scheduledResume = ScheduledPause(date: Date().addingTimeInterval(86_400 * 4), targets: nil)
             let banner = { QueueControlBanner(model: model, settings: settings) }
             let minimum = NSHostingController(rootView: banner()).sizeThatFits(in: CGSize(width: 1, height: 10_000))
             guard minimum.width <= MainWindowLayout.narrowestContentWidth else {
@@ -249,6 +302,7 @@ extension WindowLayoutHarness {
                                     Transfer(id: upload, name: "klasor", status: .queued, direction: .upload)])
             let sheets: [(String, AnyView, Int)] = [
                 ("pauseLater", AnyView(PauseLaterSheet(request: PauseLaterRequest(selection: [selected]))), 360),
+                ("resumeLater", AnyView(PauseLaterSheet(request: PauseLaterRequest(selection: [selected], resumes: true))), 360),
                 ("itemLimit", AnyView(ItemLimitSheet(request: ItemLimitRequest(ids: [selected, upload]))), 340),
             ]
             for (name, sheet, width) in sheets {
