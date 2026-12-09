@@ -120,6 +120,8 @@
 "noteMissingInEngine" = "The engine no longer knows this download; you can retry it.";
 "noteRestartsCurrentFile" = "On resume, the unfinished file starts over.";
 "noteWaitingForFolderAccess" = "Waiting for access to its folder: when the engine's running transfers finish, the engine restarts with access to this folder and the transfer starts.";
+"noteFolderInAppData" = "Waiting: its folder is inside Descarcator's own data folder, and the engines are never allowed to write there. Use another folder for this transfer.";
+"noteWaitingForFileAccess" = "Waiting until rclone may read the key file or credentials folder of its connection: this needs your permission, then rclone restarts once its running transfers finish. Resume the transfer to be asked again.";
 "noteQueuedToSeed" = "Waiting in the seeding queue";
 "noteStalled" = "Stalled: no data for a while, not holding a queue slot";
 "notePausedWhileWaitingForDisk" = "Paused while waiting for its disk; resuming checks the disk again.";
@@ -632,6 +634,8 @@
 "sandboxProtectedFolderDeny" = "Don't Allow";
 "sandboxReportedFolderTitle" = "Allow rclone to Write to This Folder?";
 "sandboxReportedFolderMessage" = "“%@” is the local folder of a connection in the rclone configuration (such as alias, crypt or union). rclone and its Finder volumes write to this folder only if you allow it. Until then, uploads to that connection wait.";
+"sandboxReadItemTitle" = "Allow rclone to Read This Item?";
+"sandboxReadItemMessage" = "“%@” is named in the rclone configuration as a connection's key file or credentials folder, and it is in a place that holds personal data. rclone and its Finder volumes read it only if you allow it. Until then, that connection cannot sign in with it and its transfers wait.";
 "uploadProtectedTitle" = "Item in a Protected Folder Not Uploaded";
 "uploadProtectedMessage" = "“%1$@” is in a folder that holds personal data (%2$@). rclone's sandbox does not read these folders. Copy the item to another folder first, or turn off rclone's sandbox in Settings › Engines.";
 "uploadQuoteNameTitle" = "Item With ‛ in Its Name Not Uploaded";

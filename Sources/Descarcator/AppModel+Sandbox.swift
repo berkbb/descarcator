@@ -140,8 +140,41 @@ extension AppModel {
 
     /// rclone'un okuması gereken, kişisel veri klasörlerindeki öğeler: yapılandırmanın adını verdiği anahtar dosyaları ve
     /// kimlik bilgisi klasörleri, parola komutunun anahtar zinciri.
+    /// Madde 520 (d): yapılandırmayı rclone kendisi de yazabilir; adını verdiği öğe yalnızca kullanıcı izin verdiyse okunur
+    /// (`readGrant`), vermediyse bir kez sorulur (`askToRead`). Anahtar zinciri dosyalarını uygulama belirler: sorulmaz.
     var rcloneReadableItems: [URL] {
-        (rcloneConfigPaths?.readable ?? []).map { URL(fileURLWithPath: $0) } + (rclonePasswordCommand == nil ? [] : rcloneKeychainFiles)
+        var items: [URL] = []
+        for item in (rcloneConfigPaths?.readable ?? []).map({ URL(fileURLWithPath: $0) }) {
+            switch readGrant(item) {
+            case .granted: items.append(item)
+            case .needsAnswer: askToRead(item)
+            case .never: break
+            }
+        }
+        return items + (rclonePasswordCommand == nil ? [] : rcloneKeychainFiles)
+    }
+
+    /// Madde 520 (b): uygulamanın çalıştırdığı (ya da çalıştırabileceği) programlar: uygulama paketi, paketteki, Ayarlar'da
+    /// seçilen ve bulunan her motor, transmission-create. Hiçbir motorun kum havuzu bunlara ya da bunlara giden klasörlere
+    /// yazdırmaz: `EngineLocator.probe`, torrent oluşturma ve uygulamanın kendisi onları kum havuzu dışında çalıştırır.
+    var sandboxPrograms: [URL] {
+        var programs: [URL] = []
+        // Paket olarak çalışmıyorsa (geliştirme) yalnızca çalışan dosya: klasörünün tamamı kilitlenmez.
+        if Bundle.main.bundleURL.pathExtension == "app" { programs.append(Bundle.main.bundleURL) }
+        if let executable = Bundle.main.executableURL { programs.append(executable) }
+        for kind in EngineKind.allCases {
+            if let custom = settings.customEnginePath(kind), !custom.isEmpty { programs.append(URL(fileURLWithPath: custom)) }
+            if let info = engineInfos[kind] { programs.append(info.url) }
+            if let located = EngineLocator.locate(kind, customPath: nil) { programs.append(located.url) }
+        }
+        if let creator = torrentCreatorTool { programs.append(creator) }
+        return programs
+    }
+
+    /// Tek seferlik çalıştırmaların (sürüm okuma, yapılandırma şifreleme) kum havuzu bilgisi (madde 520 (b)); motorun kum
+    /// havuzu kapalıysa nil.
+    func oneShotSandbox(for kind: EngineKind) -> (home: URL, launcher: URL)? {
+        isSandboxed(kind) ? (sandboxHome, sandboxLauncher) : nil
     }
 
     /// Motorun kum havuzu bilgileri; kum havuzu kapalıysa nil.
@@ -150,7 +183,7 @@ extension AppModel {
         let items = privateItems(for: kind)
         return SandboxSetup(profileDirectory: sandboxDirectory, home: sandboxHome, privateFolders: items.folders, privateFiles: items.files,
                             writableFolders: requiredWritableFolders(for: kind), readableItems: kind == .rclone ? rcloneReadableItems : [],
-                            launcher: sandboxLauncher)
+                            launcher: sandboxLauncher, programs: sandboxPrograms)
     }
 
     /// Finder birimlerinin kum havuzu (rclone'un ayarını izler): önbellek ve bağlama noktası `RcloneMount`'ta eklenir.
@@ -161,7 +194,7 @@ extension AppModel {
         return SandboxSetup(profileDirectory: sandboxDirectory, home: sandboxHome, privateFolders: items.folders, privateFiles: items.files,
                             writableFolders: (rcloneConfigPaths?.writable ?? []).map { URL(fileURLWithPath: $0, isDirectory: true) }
                                 .filter { mayGrant($0, reported: true) },
-                            readableItems: rcloneReadableItems, launcher: sandboxLauncher)
+                            readableItems: rcloneReadableItems, launcher: sandboxLauncher, programs: sandboxPrograms)
     }
 
     /// rclone başlamadan: önceki açılıştan saklanan yollar (yoksa yeniden başlatma gerekebilir) ve anahtar zinciri.
@@ -317,6 +350,13 @@ extension AppModel {
     /// sorulur. Arka plandaki geçişler oturumda bir kez sorar.
     func askAgainAboutFolders(of record: TransferRecord) {
         for folder in sandboxFolders(for: record) { askedProtectedFolders.remove(EngineSandbox.resolved(folder).path) }
+        // Madde 520 (d): bağlantısının okunacak öğeleri de; saklanan İzin Verme unutulur ve yeniden sorulur.
+        for item in readItems(for: record) where readGrant(item) == .needsAnswer {
+            let path = EngineSandbox.resolved(item).path
+            askedReadItems.remove(path)
+            rememberReadAnswer(path, allowed: nil)
+            askToRead(item)
+        }
     }
 
     /// Kullanıcı izin verdi: klasör saklanır; boştaki motorlar onunla yeniden başlatılır, bekleyen aktarımlar sürer.
@@ -330,6 +370,154 @@ extension AppModel {
         }
         appLog.info(.engine, "The user allowed sandbox access to a folder", detail: path)
         Task { await reconcileSandboxGrants() }
+    }
+
+    // MARK: rclone'un okuma izinleri (madde 520 (d))
+
+    /// Kullanıcının, rclone yapılandırmasının adını verdiği okunacak öğeler (anahtar dosyaları, kimlik bilgisi klasörleri) için
+    /// yanıtları; gerçek yollar. Ayrı bir dosyadır (`approved-folders.json` bir dizidir, alan eklenemez): olmayan ya da eksik
+    /// alanlı dosya boş okunur, yani her öğe bir kez sorulur (var olan kurulumlarda da: yapılandırmayı önceden bir saldırgan
+    /// yazmış olabilir). Kum havuzu klasöründedir: motorlar okuyamaz ve yazamaz.
+    struct ReadAnswers: Codable, Equatable {
+        var allowed: [String] = []
+        var declined: [String] = []
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            allowed = try container.decodeIfPresent([String].self, forKey: .allowed) ?? []
+            declined = try container.decodeIfPresent([String].self, forKey: .declined) ?? []
+        }
+    }
+
+    var readAnswersFile: URL { sandboxDirectory.appendingPathComponent("read-answers.json") }
+
+    /// Yanıtlar (ilk istekte dosyadan okunur).
+    func readAnswers() -> ReadAnswers {
+        if let loadedReadAnswers { return loadedReadAnswers }
+        let loaded = (try? Data(contentsOf: readAnswersFile)).flatMap { try? JSONDecoder().decode(ReadAnswers.self, from: $0) } ?? ReadAnswers()
+        loadedReadAnswers = loaded
+        return loaded
+    }
+
+    /// Yapılandırmanın adını verdiği bu öğe rclone'a okutulabilir mi.
+    /// - Uygulamanın rclone'dan sakladığı yerler (destek klasörü: izin dosyaları, profiller, yapılandırma yedekleri, öbür
+    ///   motorların durumu; birimlerin önbelleği) hiç verilmez ve sorulmaz.
+    /// - Kişisel veri tutan bir yerde olmayan öğe için izin gerekmez (kum havuzu orayı zaten okutur; `EngineSandbox.make` de
+    ///   yalnızca yasaklı yerlerdeki öğelere istisna yazar).
+    /// - Kişisel veri tutan bir yerdeki öğe (`~/.ssh`, `~/.aws`…) yalnızca kullanıcı izin verdiyse verilir: Bağlantı
+    ///   sayfasında kendisi seçtiyse (`approveReadItems(chosenIn:)`) ya da soruya İzin Ver dediyse.
+    func readGrant(_ item: URL) -> FolderGrant {
+        // Gerçek yol her çağrıda çözülür (izin verilen öğenin yerine sonradan konan bir bağ eski yanıtla geçmesin).
+        let path = EngineSandbox.resolved(item).path
+        func inside(_ root: String) -> Bool { path == root || path.hasPrefix(root + "/") }
+        if inside(ownGrantRoots().support) { return .never }
+        let isPersonal = personalDataPlaces[path] ?? (EngineSandbox.protectedItem(containing: item, home: sandboxHome) != nil)
+        personalDataPlaces[path] = isPersonal
+        guard isPersonal else {
+            let hidden = privateItems(for: .rclone)
+            let closed = hidden.folders.contains { inside(EngineSandbox.resolved($0).path) }
+                || hidden.files.contains { path.hasPrefix(EngineSandbox.resolved($0).path) }
+            return closed ? .never : .granted
+        }
+        return readAnswers().allowed.contains(path) ? .granted : .needsAnswer
+    }
+
+    /// Öğe için kullanıcıya sorulur (varsayılan yanıt izin vermemektir). İzin Verme saklanır ve arka planda yeniden sorulmaz;
+    /// kapatılan (yanıtlanmayan) soru bu oturumda yeniden sorulmaz. Kullanıcının kendi Sürdür'ü yeniden sordurur
+    /// (`askAgainAboutFolders`).
+    func askToRead(_ item: URL) {
+        guard readGrant(item) == .needsAnswer else { return }
+        let path = EngineSandbox.resolved(item).path
+        guard !readAnswers().declined.contains(path), askedReadItems.insert(path).inserted else { return }
+        let title = settings.t(.sandboxReadItemTitle)
+        let message = settings.t(.sandboxReadItemMessage, OpenSafety.visibleName(path))
+        guard !alertQueue.contains(where: { $0.title == title && $0.message == message }) else { return }
+        appLog.info(.engine, "An item named by the rclone configuration lies in a personal-data place; the user is asked", detail: path)
+        alert = AlertItem(title: title, message: message,
+                          actionTitle: settings.t(.sandboxProtectedFolderAllow),
+                          action: { [weak self] in self?.answerReadItem(path, allowed: true) }, isDestructive: true,
+                          cancelTitle: settings.t(.sandboxProtectedFolderDeny),
+                          cancelAction: { [weak self] in self?.answerReadItem(path, allowed: false) })
+    }
+
+    /// Kullanıcının yanıtı saklanır; izin verdiyse boştaki rclone öğeyle yeniden başlatılır ve bekleyen aktarımlar sürer.
+    func answerReadItem(_ path: String, allowed: Bool) {
+        rememberReadAnswer(path, allowed: allowed)
+        appLog.info(.engine, allowed ? "The user allowed rclone to read an item named by its configuration"
+                    : "The user did not allow rclone to read an item named by its configuration", detail: path)
+        if allowed { Task { await reconcileSandboxGrants() } }
+    }
+
+    /// - Parameter allowed: nil: yanıt unutulur (yeniden sorulabilir).
+    func rememberReadAnswer(_ path: String, allowed: Bool?) {
+        var answers = readAnswers()
+        let before = answers
+        answers.allowed.removeAll { $0 == path }
+        answers.declined.removeAll { $0 == path }
+        if allowed == true { answers.allowed.append(path) }
+        if allowed == false { answers.declined.append(path) }
+        guard answers != before else { return }
+        loadedReadAnswers = answers
+        if let data = try? JSONEncoder().encode(answers), (try? PrivateFiles.directory(sandboxDirectory)) != nil {
+            try? PrivateFiles.write(data, to: readAnswersFile)
+        }
+    }
+
+    /// Kullanıcı Bağlantı sayfasında bir dosya alanını (SFTP anahtarı, hizmet hesabı dosyası) kendisi doldurdu ya da seçti:
+    /// soru sorulmadan izin sayılır. Düzenlemede yalnızca değiştirdiği değer sayılır: yapılandırmadan gelen, dokunulmamış
+    /// değer kullanıcının seçimi değildir (yapılandırmayı rclone da yazabilir) ve bir kez sorulur.
+    func approveReadItems(chosenIn draft: ConnectionDraft, original: [String: String]? = nil) {
+        let parameters = draft.parameters
+        for field in draft.profile.fields where field.isFile {
+            let name = draft.profile.parameter(for: field)
+            guard let value = parameters[name], value != original?[name],
+                  let path = RcloneConfigPaths.localPath(value, home: sandboxHome) else { continue }
+            let item = URL(fileURLWithPath: path)
+            if readGrant(item) == .needsAnswer { rememberReadAnswer(EngineSandbox.resolved(item).path, allowed: true) }
+        }
+    }
+
+    /// Bu rclone aktarımının bağlantılarının (kaynak ve hedef; üzerine kuruldukları bağlantılarla) okuması gereken öğeler.
+    func readItems(for record: TransferRecord) -> [URL] {
+        guard record.id.engine == .rclone, let spec = record.rclone, let paths = rcloneConfigPaths else { return [] }
+        let names = [spec.srcFs, spec.dstFs].compactMap { RcloneConfigPaths.remoteName(fs: $0) }
+        return names.flatMap { paths.readableBy[$0] ?? [] }.map { URL(fileURLWithPath: $0) }
+    }
+
+    /// Aktarımın bağlantısı, kullanıcının henüz izin vermediği (ya da izin verdiği ama çalışan kum havuzunun henüz
+    /// kapsamadığı) bir öğeyi okumak zorunda mı: rclone onu okuyamaz, bağlantı açılamazdı. Aktarım bekler (not:
+    /// `waitingForFileAccess`); izin gelince `reconcileSandboxGrants` boştaki rclone'u yeniden başlatır. Hiç verilmeyecek
+    /// öğe bekletmez (rclone kendi hatasını verir).
+    func waitsForReadAccess(_ record: TransferRecord, in active: EngineSandbox) -> Bool {
+        readItems(for: record).contains { item in
+            switch readGrant(item) {
+            case .needsAnswer: true
+            case .granted: !active.allowsReading(item)
+            case .never: false
+            }
+        }
+    }
+
+    /// Klasör izni bekleyen aktarımın satırında gösterilen not: neden beklediğini söyler (madde 520 (d), (f)).
+    /// - Klasörü uygulamanın destek klasöründeyse (`FolderGrant.never`) hiçbir zaman verilmeyecektir.
+    /// - Klasörleri yazılabiliyor ama bağlantısının bir öğesi okunamıyorsa okuma izni beklenir.
+    func accessNote(for record: TransferRecord) -> TransferNote {
+        let folders = sandboxFolders(for: record)
+        if folders.contains(where: { folderGrant($0) == .never }) { return .folderInAppData }
+        if let active = activeSandboxes[record.id.engine], folders.allSatisfy({ active.allowsWriting(into: $0) }),
+           waitsForReadAccess(record, in: active) {
+            return .waitingForFileAccess
+        }
+        return .waitingForFolderAccess
+    }
+
+    /// Klasör izni bekleyen kayıtların gösterilen notları (`rebuildTransfers`'ın girdisi).
+    func accessNotes() -> [TransferID: TransferNote] {
+        var notes: [TransferID: TransferNote] = [:]
+        for (id, record) in records where record.note == .waitingForFolderAccess { notes[id] = accessNote(for: record) }
+        return notes
     }
 
     /// Kum havuzu motorun şu an gereken klasörlerini kapsıyor mu; kapsamıyorsa ve motor boştaysa yeniden başlatır, sonra
@@ -493,7 +681,9 @@ extension AppModel {
     /// Bu aktarım klasör izni bekliyor mu (rclone sırası ve sürdürme için).
     func waitsForFolderAccess(_ record: TransferRecord) -> Bool {
         guard let active = activeSandboxes[record.id.engine] else { return false }
-        return sandboxFolders(for: record).contains { !active.allowsWriting(into: $0) }
+        if sandboxFolders(for: record).contains(where: { !active.allowsWriting(into: $0) }) { return true }
+        // Madde 520 (d): bağlantısının okuyacağı, henüz izin verilmemiş bir öğe de bekletir.
+        return waitsForReadAccess(record, in: active)
     }
 
     /// aria2 ve Transmission'ın başlatılırken aldığı varsayılan indirme klasörü (servis onu oluşturur ve kendi yazılabilir

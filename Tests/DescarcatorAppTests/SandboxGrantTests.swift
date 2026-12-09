@@ -193,6 +193,167 @@ import Testing
         #expect(!granted(model, .rclone).contains(real(profiles)))
     }
 
+    // MARK: rclone'un okuma izinleri (madde 520 (d))
+
+    private func write(_ url: URL, _ text: String = "x") throws -> URL {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+        return url
+    }
+
+    private func readable(_ model: AppModel) -> Set<String> { Set(model.rcloneReadableItems.map { real($0) }) }
+
+    /// rclone yapılandırmasının adını verdiği, kişisel veri tutan bir yerdeki öğe (anahtar dosyası, kimlik bilgisi klasörü)
+    /// kullanıcı izin verene kadar rclone'a da Finder birimlerine de okutulmaz. Her öğe bir kez sorulur; İzin Ver de İzin
+    /// Verme de saklanır ve yeniden açılışta sorulmaz. Kişisel veri tutmayan yerdeki öğe için soru gerekmez; uygulamanın
+    /// sakladığı yerler (profiller ve izin dosyaları, yapılandırma yedekleri) hiç verilmez ve sorulmaz.
+    @Test func anItemNamedOnlyByTheRcloneConfigurationIsReadOnlyAfterTheUserAllowsIt() throws {
+        let setup = try makeSetup()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let settings = setup.settings
+        let key = try write(setup.home.appendingPathComponent(".ssh/id_ed25519"))
+        let aws = setup.home.appendingPathComponent(".aws", isDirectory: true)
+        try FileManager.default.createDirectory(at: aws, withIntermediateDirectories: true)
+        let plain = try write(setup.root.appendingPathComponent("anahtarlar/sa.json"))
+        let answers = model.sandboxDirectory.appendingPathComponent("approved-folders.json")
+        let backup = setup.root.appendingPathComponent("support/rclone/config-backups/rclone.conf")
+        let paths = RcloneConfigPaths(readable: [key.path, aws.path, plain.path, answers.path, backup.path])
+        model.rcloneConfigPaths = paths
+
+        #expect(readable(model) == [real(plain)], "yalnızca kişisel veri tutmayan yerdeki öğe")
+        #expect(model.readGrant(answers) == .never && model.readGrant(backup) == .never && model.readGrant(plain) == .granted)
+        #expect(model.alertQueue.map(\.title) == [settings.t(.sandboxReadItemTitle), settings.t(.sandboxReadItemTitle)])
+        #expect(model.alertQueue.map(\.message) == [settings.t(.sandboxReadItemMessage, OpenSafety.visibleName(real(key))),
+                                                    settings.t(.sandboxReadItemMessage, OpenSafety.visibleName(real(aws)))])
+        #expect(model.alertQueue.allSatisfy { $0.isDestructive && $0.cancelTitle == settings.t(.sandboxProtectedFolderDeny)
+            && $0.actionTitle == settings.t(.sandboxProtectedFolderAllow) })
+        let mount = try #require(model.mountSandboxSetup())
+        #expect(mount.readableItems.map { real($0) } == [real(plain)], "Finder birimleri de almaz")
+        _ = readable(model)
+        #expect(model.alertQueue.count == 2, "yanıt beklenirken yeniden sorulmaz")
+
+        // Anahtar dosyasına izin verilir, kimlik bilgisi klasörü reddedilir.
+        let allow = try #require(model.alertQueue.first?.action)
+        allow()
+        model.alert = nil
+        let deny = try #require(model.alert?.cancelAction)
+        deny()
+        model.alert = nil
+        #expect(readable(model) == [real(plain), real(key)])
+        #expect(model.alertQueue.isEmpty, "reddedilen yeniden sorulmaz")
+        #expect(model.readGrant(aws) == .needsAnswer, "reddedilen kapalı kalır")
+
+        // İki yanıt da saklandı: yeniden açılışta hiçbir şey sorulmaz.
+        let reopened = Self.model(settings, root: setup.root)
+        reopened.rcloneConfigPaths = paths
+        #expect(readable(reopened) == [real(plain), real(key)] && reopened.alert == nil)
+        #expect(reopened.readAnswers().allowed == [real(key)] && reopened.readAnswers().declined == [real(aws)])
+        // Eksik alanlı (ya da olmayan) yanıt dosyası okunur: bilinmeyen öğe bir kez sorulur.
+        try Data(#"{"allowed": ["\#(real(key))"]}"#.utf8).write(to: reopened.readAnswersFile)
+        let partial = Self.model(settings, root: setup.root)
+        partial.rcloneConfigPaths = paths
+        #expect(readable(partial) == [real(plain), real(key)] && partial.alertQueue.count == 1)
+        // Saklanmış bir izin (dosyası değiştirilmiş olsa da) uygulamanın sakladığı yeri açmaz.
+        partial.loadedReadAnswers?.allowed.append(real(answers))
+        #expect(partial.readGrant(answers) == .never && !readable(partial).contains(real(answers)))
+    }
+
+    /// Bağlantısı izin verilmemiş bir anahtar dosyasını okumak zorunda olan aktarım bekler ve nedenini söyler
+    /// (`waitingForFileAccess`; klasör izni bekleyenle aynı yoldan). Reddedilen soru arka planda yeniden sorulmaz;
+    /// kullanıcının aktarımı kendisi sürdürmesi yeniden sordurur. İzinden sonra aktarım, rclone'un kum havuzu öğeyi
+    /// kapsayana (yeniden başlatılana) kadar bekler.
+    @Test func aTransferWaitsVisiblyUntilItsConnectionsKeyFileMayBeRead() throws {
+        let setup = try makeSetup()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let settings = setup.settings
+        let key = try write(setup.home.appendingPathComponent(".ssh/id_ed25519"))
+        // "kasa", "sunucu"nun üzerine kurulu bir crypt bağlantısıdır: onun anahtarını okur.
+        model.rcloneConfigPaths = RcloneConfigPaths(readable: [key.path], readableBy: ["sunucu": [key.path], "kasa": [key.path]])
+        func sandbox() throws -> EngineSandbox {
+            EngineSandbox.make(executable: URL(fileURLWithPath: "/usr/bin/true"), writableFolders: [], setup: try #require(model.sandboxSetup(for: .rclone)))
+        }
+        model.activeSandboxes[.rclone] = try sandbox()
+        let id = TransferID(engine: .rclone, native: "u1")
+        let other = TransferID(engine: .rclone, native: "u2")
+        func upload(_ id: TransferID, to name: String) -> TransferRecord {
+            TransferRecord(id: id, name: "a.bin", status: .queued, direction: .upload, note: .waitingForFolderAccess,
+                           rclone: RcloneSpec.upload(setup.root.appendingPathComponent("a.bin"), isDirectory: false,
+                                                     to: RemoteConnection(name: name, type: "crypt"), folder: ""))
+        }
+        model.insertRecord(upload(id, to: "kasa"))
+        model.insertRecord(upload(other, to: "baska"))
+        let record = try #require(model.records[id])
+        let unrelated = try #require(model.records[other])
+        #expect(model.waitsForFolderAccess(record) && !model.waitsForFolderAccess(unrelated))
+        model.rebuildTransfers()
+        #expect(model.transfers.first { $0.id == id }?.noteKey == .waitingForFileAccess)
+        #expect(settings.note(.waitingForFileAccess) == settings.t(.noteWaitingForFileAccess))
+
+        // İzin Verme: aktarım beklemeyi sürdürür, arka planda yeniden sorulmaz.
+        let deny = try #require(model.alert?.cancelAction)
+        deny()
+        model.alert = nil
+        _ = model.rcloneReadableItems
+        #expect(model.alertQueue.isEmpty && model.waitsForFolderAccess(record))
+        // Kullanıcının kendi Sürdür'ü yeniden sordurur.
+        model.askAgainAboutFolders(of: record)
+        #expect(model.alertQueue.count == 1 && model.alert?.title == settings.t(.sandboxReadItemTitle))
+        let allow = try #require(model.alert?.action)
+        allow()
+        model.alert = nil
+        #expect(model.readGrant(key) == .granted)
+        #expect(model.waitsForFolderAccess(record), "çalışan kum havuzu öğeyi henüz kapsamıyor")
+        let stale = try #require(model.activeSandboxes[.rclone])
+        #expect(model.missingGrants(.rclone, in: stale).contains("r:" + key.path))
+        let restarted = try sandbox()
+        model.activeSandboxes[.rclone] = restarted
+        #expect(!model.waitsForFolderAccess(record), "yeniden başlatılan rclone anahtarı okur")
+        #expect(!model.missingGrants(.rclone, in: restarted).contains { $0.hasPrefix("r:") })
+    }
+
+    /// Kullanıcının Bağlantı sayfasında kendisi verdiği (yazdığı ya da seçtiği) anahtar dosyası sorulmadan okunur.
+    /// Düzenlemede dokunulmamış değer yapılandırmadan gelir, kullanıcının seçimi sayılmaz: bir kez sorulur.
+    @Test func aKeyFileTheUserChoseInTheConnectionSheetIsNotAskedAbout() throws {
+        let setup = try makeSetup()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let key = try write(setup.home.appendingPathComponent(".ssh/id_ed25519"))
+        let second = try write(setup.home.appendingPathComponent(".ssh/id_rsa"))
+        model.approveReadItems(chosenIn: ConnectionDraft(name: "sunucu", profile: .sftp, values: [.host: "example.com", .keyFile: "~/.ssh/id_ed25519"]))
+        model.rcloneConfigPaths = RcloneConfigPaths(readable: [key.path])
+        #expect(readable(model) == [real(key)] && model.alert == nil)
+
+        let edited = ConnectionDraft(name: "ikinci", profile: .sftp, values: [.host: "example.com", .keyFile: second.path])
+        model.approveReadItems(chosenIn: edited, original: ["type": "sftp", "host": "example.com", "key_file": second.path])
+        model.rcloneConfigPaths = RcloneConfigPaths(readable: [key.path, second.path])
+        #expect(readable(model) == [real(key)] && model.alertQueue.count == 1, "dokunulmamış değer sorulur")
+        model.approveReadItems(chosenIn: edited, original: ["type": "sftp", "host": "example.com", "key_file": key.path])
+        #expect(readable(model) == [real(key), real(second)], "kullanıcının değiştirdiği değer izin sayılır")
+    }
+
+    /// Madde 520 (f): klasörü uygulamanın destek klasöründe olan aktarım hiç izin almayacaktır; satırı sessizce
+    /// "klasör izni bekleniyor" demez, nedenini söyler. Sıradan bir klasörü bekleyen aktarımın notu değişmez.
+    @Test func aTransferWhoseFolderIsInsideTheSupportFolderSaysWhyItWaits() throws {
+        let setup = try makeSetup()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let inside = TransferID(engine: .aria2, native: "a1")
+        let ordinary = TransferID(engine: .aria2, native: "a2")
+        model.insertRecord(TransferRecord(id: inside, name: "a", status: .paused, directory: model.sandboxDirectory.path,
+                                          note: .waitingForFolderAccess))
+        model.insertRecord(TransferRecord(id: ordinary, name: "b", status: .paused,
+                                          directory: setup.root.appendingPathComponent("Filme", isDirectory: true).path,
+                                          note: .waitingForFolderAccess))
+        model.rebuildTransfers()
+        #expect(model.transfers.first { $0.id == inside }?.noteKey == .folderInAppData)
+        #expect(model.transfers.first { $0.id == ordinary }?.noteKey == .waitingForFolderAccess)
+        #expect(model.records[inside]?.note == .waitingForFolderAccess, "kayıttaki not değişmez")
+        #expect(setup.settings.note(.folderInAppData) == setup.settings.t(.noteFolderInAppData))
+        #expect(model.alert == nil, "hiç verilmeyecek klasör sorulmaz")
+    }
+
     /// Sorulmadan verilmiş bir klasörün yerine sonradan korunan bir yere giden sembolik bağ konursa (motor, yazabildiği üst
     /// klasörde bunu yapabilir) eski yanıt geçmez: gerçek yol her seferinde çözülür, klasör verilmez ve sorulur.
     @Test func aFolderSwappedForALinkIntoAProtectedPlaceIsNotGrantedFromMemory() throws {

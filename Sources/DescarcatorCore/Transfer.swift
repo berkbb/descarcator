@@ -305,6 +305,14 @@ public enum TransferNote: String, Codable, Sendable {
     /// Motoru çöktü ya da başlayamadı (madde 525): veri taşıyor görünen aktarım duraklatılmış gösterilir; motor yeniden
     /// başlayınca kendi durumundan sürer. Yalnızca gösterilir, kayda yazılmaz.
     case engineNotRunning
+    /// Klasör izni bekleyen aktarımın klasörü uygulamanın kendi destek klasöründe (madde 520 (f)): motorlara hiç verilmez
+    /// ve sorulmaz, aktarım başka bir klasör seçilene kadar bekler. Yalnızca gösterilir; kayıttaki not
+    /// `waitingForFolderAccess` kalır.
+    case folderInAppData
+    /// rclone aktarımının bağlantısı, yapılandırmanın adını verdiği ve kullanıcının henüz izin vermediği (ya da rclone'un
+    /// kum havuzunun henüz kapsamadığı) bir anahtar dosyasını ya da kimlik bilgisi klasörünü okumak zorunda (madde 520 (d)).
+    /// Yalnızca gösterilir; kayıttaki not `waitingForFolderAccess` kalır.
+    case waitingForFileAccess
 
     /// Verisi (ya da bir kısmı) Çöp Sepeti'nde duran torrent (madde 448, 481).
     public var isTrashedData: Bool { self == .dataInTrash || self == .dataPartlyInTrash }

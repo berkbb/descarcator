@@ -180,11 +180,16 @@ public struct RcloneConfigVault: Sendable {
     public let executable: URL
     public let config: URL
     public let keychain: RcloneKeychain
+    /// Madde 520 (b): verilirse rclone burada da kum havuzunda çalışır (ağ yok; yalnızca yapılandırma dosyasına ve yanındaki
+    /// geçici adlara yazar, yalnızca parola komutunun anahtar zinciri dosyalarını okur, yalnızca `security`'yi çalıştırır).
+    /// nil: rclone'un kum havuzu kapalı.
+    public let sandbox: (home: URL, launcher: URL)?
 
-    public init(executable: URL, config: URL, keychain: RcloneKeychain) {
+    public init(executable: URL, config: URL, keychain: RcloneKeychain, sandbox: (home: URL, launcher: URL)? = nil) {
         self.executable = executable
         self.config = config
         self.keychain = keychain
+        self.sandbox = sandbox
     }
 
     /// Şifreler (dosya yoksa şifreli boş bir dosya oluşturur). Düz metin dosya önce yedeklenir.
@@ -213,9 +218,19 @@ public struct RcloneConfigVault: Sendable {
     }
 
     private func run(_ arguments: [String]) async throws {
+        var profile: EngineSandbox?
+        if let sandbox {
+            // Kum havuzundaki rclone yapılandırmanın klasörünü oluşturamaz (`RcloneService.start` ile aynı).
+            let folder = config.deletingLastPathComponent()
+            if !FileManager.default.fileExists(atPath: folder.path) {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            }
+            profile = EngineSandbox.oneShot(executable: executable, helpers: [RcloneKeychain.tool], writableFiles: [config],
+                                            home: sandbox.home, readableItems: await keychain.keychainFiles(home: sandbox.home))
+        }
         let output = try await OneShot.run(executable, arguments: arguments + [
             "--config", config.path, "--password-command", keychain.passwordCommandValue(for: config), "--log-level", "NOTICE",
-        ], timeout: 180)
+        ], timeout: 180, sandbox: profile, launcher: sandbox?.launcher ?? EngineSandbox.launcher)
         guard output.exitCode == 0 else { throw RcloneConfigError.encryptionFailed(OneShot.lastLines(output.text)) }
     }
 }

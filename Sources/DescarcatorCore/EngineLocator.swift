@@ -56,10 +56,16 @@ public enum EngineLocator {
     }
 
     /// Motoru bulur ve sürümünü okur (en çok 10 sn).
-    public static func probe(_ kind: EngineKind, customPath: String?, bundle: Bundle = .main) async throws -> EngineInfo {
+    /// - Parameter sandbox: Madde 520 (b): verilirse sürüm okuması da kum havuzunda yapılır (ağ ve yazma yok, kişisel
+    ///   veriler okunmaz, yalnızca motor çalışır); motorun kum havuzu kapalıysa nil. Kum havuzu çalıştırılamazsa sessizce
+    ///   kum havuzsuz denenmez: `EngineError.sandboxUnavailable` / `sandboxFailed`.
+    public static func probe(_ kind: EngineKind, customPath: String?, bundle: Bundle = .main,
+                             sandbox: (home: URL, launcher: URL)? = nil) async throws -> EngineInfo {
         guard let located = locate(kind, customPath: customPath, bundle: bundle) else { throw EngineError.notFound(kind) }
         let arguments = kind == .rclone ? ["version"] : ["--version"]
-        let output = try await OneShot.run(located.url, arguments: arguments, timeout: 10)
+        let output = try await OneShot.run(located.url, arguments: arguments, timeout: 10,
+                                           sandbox: sandbox.map { EngineSandbox.oneShot(executable: located.url, home: $0.home) },
+                                           launcher: sandbox?.launcher ?? EngineSandbox.launcher)
         guard let version = parseVersion(kind, output: output.text) else {
             throw EngineError.launchFailed(OneShot.lastLines(output.text))
         }
@@ -93,9 +99,28 @@ public enum OneShot {
 
     public static let maxOutputBytes = 1 << 20
 
-    /// - Parameter input: Standart girdiye yazılıp kapatılır (gizli bilgiler komut satırına değil buraya konur).
+    /// - Parameters:
+    ///   - input: Standart girdiye yazılıp kapatılır (gizli bilgiler komut satırına değil buraya konur).
+    ///   - sandbox: Madde 520 (b): verilirse program `sandbox-exec -p <profil>` altında çalışır (profil yalnızca yollar
+    ///     içerir). Başlatıcı yoksa `EngineError.sandboxUnavailable`, profil uygulanamazsa `sandboxFailed` (sandbox-exec'in
+    ///     kendi çıkış kodları 65 ve 71); kum havuzu olmadan yeniden denenmez.
     public static func run(_ executable: URL, arguments: [String], timeout: TimeInterval,
-                           environment: [String: String] = EngineProcess.baseEnvironment(), input: Data? = nil) async throws -> Output {
+                           environment: [String: String] = EngineProcess.baseEnvironment(), input: Data? = nil,
+                           sandbox: EngineSandbox? = nil, launcher: URL = EngineSandbox.launcher) async throws -> Output {
+        guard let sandbox else {
+            return try await launch(executable, arguments: arguments, timeout: timeout, environment: environment, input: input,
+                                    name: executable.lastPathComponent)
+        }
+        guard FileManager.default.isExecutableFile(atPath: launcher.path) else { throw EngineError.sandboxUnavailable }
+        let output = try await launch(launcher, arguments: ["-p", sandbox.profileText, executable.path] + arguments, timeout: timeout,
+                                      environment: environment, input: input, name: executable.lastPathComponent)
+        let failure = output.text.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("sandbox-exec:") }.joined(separator: "\n")
+        if output.exitCode == 65 || output.exitCode == 71, !failure.isEmpty { throw EngineError.sandboxFailed(failure) }
+        return output
+    }
+
+    private static func launch(_ executable: URL, arguments: [String], timeout: TimeInterval, environment: [String: String],
+                               input: Data?, name: String) async throws -> Output {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
@@ -120,7 +145,7 @@ public enum OneShot {
         } catch {
             throw EngineError.launchFailed(error.localizedDescription)
         }
-        ChildProcessGuard.register(process.processIdentifier, name: executable.lastPathComponent)
+        ChildProcessGuard.register(process.processIdentifier, name: name)
         defer { ChildProcessGuard.unregister(process.processIdentifier) }
         reader.start()
         if let inputPipe, let input {

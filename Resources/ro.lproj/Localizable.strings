@@ -120,6 +120,8 @@
 "noteMissingInEngine" = "Motorul nu mai recunoaște această descărcare; poate fi reîncercată.";
 "noteRestartsCurrentFile" = "La reluare, fișierul neterminat începe de la capăt.";
 "noteWaitingForFolderAccess" = "Se așteaptă accesul la dosarul său: după ce se termină transferurile în curs ale motorului, motorul repornește cu acces la acest dosar și transferul pornește.";
+"noteFolderInAppData" = "În așteptare: dosarul său se află în dosarul de date propriu al Descarcator, iar motoarele nu au niciodată voie să scrie acolo. Folosiți alt dosar pentru acest transfer.";
+"noteWaitingForFileAccess" = "Se așteaptă ca rclone să poată citi fișierul cheie sau dosarul cu date de autentificare al conexiunii sale: este nevoie de permisiunea dvs., apoi rclone repornește după ce se termină transferurile sale în curs. Reluați transferul pentru a fi întrebat din nou.";
 "noteQueuedToSeed" = "Așteaptă în coada de partajare";
 "noteStalled" = "Blocat: fără date de ceva timp, nu ocupă un loc în coadă";
 "notePausedWhileWaitingForDisk" = "Întrerupt în timp ce aștepta discul; la reluare, discul este verificat din nou.";
@@ -632,6 +634,8 @@
 "sandboxProtectedFolderDeny" = "Nu permite";
 "sandboxReportedFolderTitle" = "Permiteți ca rclone să scrie în acest dosar?";
 "sandboxReportedFolderMessage" = "„%@” este dosarul local al unei conexiuni din configurarea rclone (precum alias, crypt sau union). rclone și volumele sale din Finder scriu în acest dosar doar dacă permiteți. Până atunci, încărcările către acea conexiune așteaptă.";
+"sandboxReadItemTitle" = "Permiteți ca rclone să citească acest element?";
+"sandboxReadItemMessage" = "„%@” apare în configurarea rclone ca fișier cheie sau dosar cu date de autentificare al unei conexiuni și se află într-un loc cu date personale. rclone și volumele sale din Finder îl citesc doar dacă permiteți. Până atunci, acea conexiune nu se poate autentifica cu el, iar transferurile ei așteaptă.";
 "uploadProtectedTitle" = "Elementul dintr-un dosar protejat nu a fost încărcat";
 "uploadProtectedMessage" = "„%1$@” se află într-un dosar cu date personale (%2$@). Sandboxul rclone nu citește aceste dosare. Copiați mai întâi elementul în alt dosar sau dezactivați sandboxul rclone în Configurări › Motoare.";
 "uploadQuoteNameTitle" = "Elementul cu ‛ în nume nu a fost încărcat";

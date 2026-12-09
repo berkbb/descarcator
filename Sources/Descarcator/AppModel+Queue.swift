@@ -102,6 +102,9 @@ extension AppModel {
         guard !chosen.isEmpty else { return }
         batteryHoldResumedByUser(Set(chosen.map(\.id)))
         queueHoldResumedByUser(Set(chosen.map(\.id)))
+        // Madde 520: kullanıcının kendi Hemen Sürdür'ü de reddedilen izin sorusunu yeniden sordurur (sıradaki rclone aktarımı
+        // yalnızca böyle sürdürülebilir).
+        for transfer in chosen { if let record = records[transfer.id] { askAgainAboutFolders(of: record) } }
         let links = Set(chosen.filter { $0.engine == .aria2 }.map(\.id))
         if !links.isEmpty {
             let full = transfers.map(\.id)

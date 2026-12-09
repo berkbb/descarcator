@@ -77,6 +77,94 @@ import Testing
         #expect(hidden.output.contains("Operation not permitted"), "\(hidden.output)")
     }
 
+    // MARK: Uygulamanın çalıştırdığı programlar (madde 520 (b))
+
+    /// Verilen (yazılabilir) bir klasörün içinde duran program gerçek `sandbox-exec` altında değiştirilemez: üzerine
+    /// yazılamaz, yeniden adlandırmayla yerine başkası konamaz, ona giden klasörler yeniden adlandırılamaz (yoksa yerlerine
+    /// bir sembolik bağ konurdu: çekirdek çözülmüş yolu denetler). Yanındaki sıradan dosya yine oluşturulur.
+    @Test(.timeLimit(.minutes(1)))
+    func aProgramInsideAGrantedFolderCannotBeReplacedUnderTheRealSandbox() async throws {
+        let workspace = try Workspace("sandbox-programs")
+        let granted = try workspace.mkdir("granted")
+        let engine = try workspace.write("granted/tools/bin/engine", Data("asıl-motor\n".utf8))
+        try workspace.write("granted/other", Data("sahte-motor\n".utf8))
+        let bash = URL(fileURLWithPath: "/bin/bash")
+        var setup = testSandbox(workspace, writable: [granted])
+        setup.programs = [engine]
+        let launch = try SandboxLaunch.prepare(name: "bash-programs", executable: bash, helpers: [URL(fileURLWithPath: "/bin/mv")],
+                                               writableFolders: [try workspace.mkdir("state")],
+                                               temporaryDirectory: workspace.url("state/tmp"), setup: setup)
+        let script = """
+        cd '\(granted.path)' || exit 1
+        echo değişti >> tools/bin/engine || echo YAZMA-YASAK
+        /bin/mv other tools/bin/engine || echo YERINE-KOYMA-YASAK
+        /bin/mv tools/bin/engine moved || echo TASIMA-YASAK
+        /bin/mv tools tools2 || echo UST-KLASOR-YASAK
+        /bin/mv tools/bin tools/bin2 || echo KLASOR-YASAK
+        echo yan > tools/bin/beside && echo YANINDAKI-YAZILDI
+        echo yeni > new.txt && /bin/mv new.txt renamed.txt && echo SIRADAN-TASIMA
+        """
+        let result = try await Self.runOnce(bash, ["-c", script], profile: launch.profile, timeout: 20)
+        for marker in ["YAZMA-YASAK", "YERINE-KOYMA-YASAK", "TASIMA-YASAK", "UST-KLASOR-YASAK", "KLASOR-YASAK", "YANINDAKI-YAZILDI",
+                       "SIRADAN-TASIMA"] {
+            #expect(result.output.contains(marker), "\(marker): \(result.output)")
+        }
+        #expect(try String(contentsOf: engine, encoding: .utf8) == "asıl-motor\n")
+        #expect(FileManager.default.fileExists(atPath: workspace.url("granted/other").path))
+        #expect(!FileManager.default.fileExists(atPath: workspace.url("granted/tools2").path))
+        #expect(try String(contentsOf: workspace.url("granted/tools/bin/beside"), encoding: .utf8) == "yan\n")
+        #expect(FileManager.default.fileExists(atPath: workspace.url("granted/renamed.txt").path))
+    }
+
+    /// Tek seferlik çalıştırma (`OneShot.run`, sürüm okumanın ve yapılandırma şifrelemenin yolu) gerçekten kum havuzundadır:
+    /// yazamaz; başlatıcı yoksa kum havuzsuz denenmez.
+    @Test(.timeLimit(.minutes(1)))
+    func aOneShotRunIsSandboxedAndNeverFallsBack() async throws {
+        let workspace = try Workspace("sandbox-oneshot")
+        let target = workspace.url("yazılmamalı.txt")
+        let bash = URL(fileURLWithPath: "/bin/bash")
+        let sandbox = EngineSandbox.oneShot(executable: bash, home: workspace.url("home"))
+        let output = try await OneShot.run(bash, arguments: ["-c", "echo x > '\(target.path)' || echo YASAK; echo bitti"], timeout: 20,
+                                           sandbox: sandbox)
+        #expect(output.exitCode == 0 && output.text.contains("YASAK") && output.text.contains("bitti"), "\(output.text)")
+        #expect(!FileManager.default.fileExists(atPath: target.path))
+        await #expect(throws: EngineError.sandboxUnavailable) {
+            _ = try await OneShot.run(bash, arguments: ["-c", "echo x > '\(target.path)'"], timeout: 20, sandbox: sandbox,
+                                      launcher: workspace.url("no-sandbox-exec"))
+        }
+        #expect(!FileManager.default.fileExists(atPath: target.path))
+    }
+
+    /// Motorun sürümü kum havuzunda okunur (`EngineLocator.probe`).
+    @Test(.enabled(if: vendoredEngine(.aria2) != nil), .timeLimit(.minutes(1)))
+    func theVersionProbeWorksInsideItsSandbox() async throws {
+        let workspace = try Workspace("sandbox-probe")
+        let aria2 = try #require(vendoredEngine(.aria2))
+        let info = try await EngineLocator.probe(.aria2, customPath: aria2.path, sandbox: (workspace.url("home"), EngineSandbox.launcher))
+        #expect(info.version.first?.isNumber == true && info.url == aria2)
+        await #expect(throws: EngineError.sandboxUnavailable) {
+            _ = try await EngineLocator.probe(.aria2, customPath: aria2.path, sandbox: (workspace.url("home"), workspace.url("yok")))
+        }
+    }
+
+    /// `rclone config encryption` kum havuzunda çalışır: yapılandırmayı (yanındaki geçici adla) yazar, parolayı
+    /// `/usr/bin/security` ile yasaklı `Library/Keychains` klasöründeki anahtar zincirinden okur.
+    @Test(.enabled(if: vendoredEngine(.rclone) != nil), .timeLimit(.minutes(2)))
+    func theConfigVaultEncryptsAndDecryptsInsideItsSandbox() async throws {
+        let workspace = try Workspace("sandbox-vault")
+        let keychainFile = try TemporaryKeychain(in: try workspace.mkdir("home/Library/Keychains"))
+        defer { keychainFile.delete() }
+        let keychain = RcloneKeychain(keychain: keychainFile.url)
+        let config = try workspace.write("home/.config/rclone/rclone.conf", Data("[eski]\ntype = alias\nremote = /tmp\n".utf8))
+        let vault = RcloneConfigVault(executable: try #require(vendoredEngine(.rclone)), config: config, keychain: keychain,
+                                      sandbox: (workspace.url("home"), EngineSandbox.launcher))
+        try await vault.encrypt(backupDirectory: workspace.url("backups"))
+        #expect(RcloneConfigFile.state(of: config) == .encrypted)
+        try await vault.decrypt()
+        #expect(RcloneConfigFile.state(of: config) != .encrypted)
+        #expect(try String(contentsOf: config, encoding: .utf8).contains("[eski]"))
+    }
+
     // MARK: aria2
 
     @Test(.enabled(if: vendoredEngine(.aria2) != nil && vendoredEngine(.rclone) != nil), .timeLimit(.minutes(3)))

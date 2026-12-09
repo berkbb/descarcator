@@ -120,6 +120,8 @@
 "noteMissingInEngine" = "Motor bu indirmeyi artık tanımıyor; yeniden denenebilir.";
 "noteRestartsCurrentFile" = "Sürdürülünce yarım kalan dosya baştan aktarılır.";
 "noteWaitingForFolderAccess" = "Klasörüne yazma izni bekleniyor: motorun süren aktarımları bitince motor bu klasöre izinle yeniden başlatılır ve aktarım başlar.";
+"noteFolderInAppData" = "Bekliyor: klasörü Descarcator'ın kendi veri klasörünün içinde ve motorların oraya yazmasına hiçbir zaman izin verilmez. Bu aktarım için başka bir klasör kullanın.";
+"noteWaitingForFileAccess" = "rclone'un, bağlantısının anahtar dosyasını ya da kimlik bilgisi klasörünü okuması bekleniyor: bunun için sizin izniniz gerekir, sonra rclone süren aktarımları bitince yeniden başlatılır. Yeniden sorulması için aktarımı sürdürün.";
 "noteQueuedToSeed" = "Gönderim sırasında bekliyor";
 "noteStalled" = "Durgun: bir süredir veri gelip gitmiyor, sırada yer tutmuyor";
 "notePausedWhileWaitingForDisk" = "Diski beklerken duraklatıldı; sürdürünce disk yeniden denetlenir.";
@@ -632,6 +634,8 @@
 "sandboxProtectedFolderDeny" = "İzin Verme";
 "sandboxReportedFolderTitle" = "rclone bu klasöre yazabilsin mi?";
 "sandboxReportedFolderMessage" = "“%@”, rclone yapılandırmasındaki bir bağlantının (alias, crypt, union gibi) yerel klasörüdür. rclone ve Finder birimleri bu klasöre yalnızca siz izin verirseniz yazar. O zamana kadar bu bağlantıya yüklemeler bekler.";
+"sandboxReadItemTitle" = "rclone bu öğeyi okuyabilsin mi?";
+"sandboxReadItemMessage" = "“%@”, rclone yapılandırmasında bir bağlantının anahtar dosyası ya da kimlik bilgisi klasörü olarak geçiyor ve kişisel veri tutan bir yerde duruyor. rclone ve Finder birimleri onu yalnızca siz izin verirseniz okur. O zamana kadar bu bağlantı onunla oturum açamaz ve aktarımları bekler.";
 "uploadProtectedTitle" = "Korunan klasördeki öğe yüklenmedi";
 "uploadProtectedMessage" = "“%1$@” kişisel veri tutan bir klasörde (%2$@). rclone'un kum havuzu bu klasörleri okumaz. Öğeyi önce başka bir klasöre kopyalayın ya da Ayarlar › Motorlar'da rclone'un kum havuzunu kapatın.";
 "uploadQuoteNameTitle" = "Adında ‛ olan öğe yüklenmedi";

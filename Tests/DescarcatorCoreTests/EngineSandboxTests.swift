@@ -223,6 +223,80 @@ import Testing
         #expect(helper.allowsWriting(into: own) && !helper.allowsReading(profiles.appendingPathComponent("aria2.sb")))
     }
 
+    /// Madde 520 (b): uygulamanın çalıştırdığı programlar (motorun kendisi, öbür motorlar, uygulama paketi) ve onlara giden
+    /// klasörlerin kendileri, yazılabilir ya da yeniden izinli bir klasörün içinde de yazılamaz; yanlarındaki öğeler ve
+    /// klasörlerin içi yazılabilir kalır. Seçilen yol bir sembolik bağsa bağ da asıl dosya da kilitlenir.
+    @Test func programsTheAppRunsAndTheFoldersThatLeadToThemAreNeverWritable() throws {
+        let fixture = try Fixture()
+        let engine = try fixture.workspace.write("downloads/Araçlar/bin/motor", Data("#!/bin/sh\n".utf8))
+        let inApp = try fixture.workspace.write("downloads/Uygulama.app/Contents/MacOS/aria2c", Data("x".utf8))
+        let bundle = fixture.downloads.appendingPathComponent("Uygulama.app", isDirectory: true)
+        let inState = try fixture.workspace.write("home/Library/Application Support/Descarcator/aria2/bin/yardımcı", Data("x".utf8))
+        let target = try fixture.workspace.write("elsewhere/asıl/rclone", Data("x".utf8))
+        let link = fixture.downloads.appendingPathComponent("rclone-bağı")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        var setup = fixture.setup(writable: [fixture.downloads, fixture.elsewhere])
+        // Yazımı farklı (büyük/küçük harf) verilen yol da diskteki yazımıyla kilitlenir.
+        let shouted = URL(fileURLWithPath: engine.path.replacingOccurrences(of: "/bin/motor", with: "/BIN/MOTOR"))
+        setup.programs = [FileManager.default.fileExists(atPath: shouted.path) ? shouted : engine, bundle, inState, link]
+        let sandbox = EngineSandbox.make(executable: URL(fileURLWithPath: "/usr/bin/true"), writableFolders: [fixture.state], setup: setup)
+        func real(_ url: URL) -> String { EngineSandbox.resolved(url).path }
+
+        #expect(sandbox.lockedPrograms.contains(.literal("/usr/bin/true")), "başlatılan motorun kendisi")
+        #expect(sandbox.lockedPrograms.contains(.literal(real(engine))) && sandbox.lockedPrograms.contains(.subpath(real(bundle))))
+        #expect(sandbox.lockedPrograms.contains(.literal(real(target))), "bağın gösterdiği asıl dosya")
+        let tools = fixture.downloads.appendingPathComponent("Araçlar", isDirectory: true)
+        for ancestor in [fixture.downloads, tools, tools.appendingPathComponent("bin"), target.deletingLastPathComponent()] {
+            #expect(sandbox.lockedAncestors.contains(.literal(real(ancestor))), "\(ancestor.path)")
+            #expect(!sandbox.allowsWriting(ancestor), "klasörün kendisi yeniden adlandırılamaz: \(ancestor.path)")
+            #expect(sandbox.allowsWriting(into: ancestor), "içine yazılır: \(ancestor.path)")
+        }
+        #expect(sandbox.lockedAncestors.contains(.literal(real(fixture.downloads) + "/rclone-bağı")), "bağın kendisi")
+        #expect(!sandbox.lockedAncestors.contains { $0.path.hasPrefix(real(bundle) + "/") }, "paketin içi ayrıca yazılmaz")
+        for program in [engine, inApp, bundle.appendingPathComponent("Contents/Info.plist"), inState, target, link] {
+            #expect(!sandbox.allowsWriting(program), "\(program.path)")
+        }
+        #expect(sandbox.allowsReading(engine) && sandbox.allowsReading(inApp))
+        #expect(sandbox.allowsWriting(tools.appendingPathComponent("bin/yanındaki")))
+        #expect(sandbox.allowsWriting(fixture.downloads.appendingPathComponent("film.mkv")))
+        #expect(sandbox.allowsWriting(fixture.state.appendingPathComponent("bin/başka")), "durum klasörü yeniden izinli; program yine kilitli")
+
+        // Profilde kilit, yeniden izinden (4, 4b) sonra ve yalnızca yazma için.
+        let text = sandbox.profileText
+        let lock = try #require(text.range(of: ";; 4c."))
+        let reallowed = try #require(text.range(of: ";; 4."))
+        let closed = try #require(text.range(of: ";; 4b."))
+        let readable = try #require(text.range(of: ";; 5."))
+        #expect(reallowed.lowerBound < lock.lowerBound && closed.lowerBound < lock.lowerBound && lock.lowerBound < readable.lowerBound)
+        let section = String(text[lock.upperBound..<readable.lowerBound])
+        #expect(section.contains("(deny file-write*\n"))
+        for line in ["(literal \"\(real(engine))\")", "(subpath \"\(real(bundle))\")", "(literal \"\(real(tools))\")",
+                     "(literal \"\(real(fixture.downloads))\")"] {
+            #expect(section.contains(line), "\(line)")
+        }
+        #expect(!text.contains("(deny network*)"), "motorların ağı açıktır")
+    }
+
+    /// Madde 520 (b): tek seferlik çalıştırmaların (sürüm okuma, yapılandırma şifreleme) profili: ağ yok, yalnızca verilen
+    /// dosyaya ve ondan türeyen adlara yazılır, kişisel veriler (verilen öğe dışında) okunmaz, yalnızca program çalışır.
+    @Test func oneShotRunsGetNoNetworkAndOnlyTheirOwnFile() throws {
+        let fixture = try Fixture()
+        let config = fixture.home.appendingPathComponent(".config/rclone/rclone.conf")
+        let keychain = fixture.home.appendingPathComponent("Library/Keychains/login.keychain-db")
+        let probe = EngineSandbox.oneShot(executable: URL(fileURLWithPath: "/usr/bin/true"), home: fixture.home)
+        #expect(probe.profileText.contains("(deny network*)") && !probe.allowsNetwork)
+        #expect(probe.writable.isEmpty && !probe.allowsWriting(into: fixture.downloads) && !probe.allowsWriting(config))
+        #expect(!probe.allowsReading(fixture.home.appendingPathComponent(".ssh/id_test")))
+        #expect(probe.executables == ["/usr/bin/true"])
+
+        let vault = EngineSandbox.oneShot(executable: URL(fileURLWithPath: "/usr/bin/true"), helpers: [RcloneKeychain.tool],
+                                          writableFiles: [config], home: fixture.home, readableItems: [keychain])
+        #expect(vault.allowsWriting(config) && vault.allowsWriting(URL(fileURLWithPath: config.path + "123456")))
+        #expect(!vault.allowsWriting(config.deletingLastPathComponent().appendingPathComponent("başka.conf")))
+        #expect(vault.allowsReading(keychain) && !vault.allowsReading(fixture.home.appendingPathComponent(".ssh/id_test")))
+        #expect(vault.executables == ["/usr/bin/true", "/usr/bin/security"] && vault.profileText.contains("(deny network*)"))
+    }
+
     @Test func profileFileIsOwnerOnly() throws {
         let fixture = try Fixture()
         let setup = fixture.setup()
@@ -251,6 +325,8 @@ import Testing
             "sifreli": ["type": "crypt", "remote": "nas:enc", "password": "x"],
             "dav": ["type": "webdav", "url": "https://example.com/remote.php/dav/files/u/"],
             "oci": ["type": "oracleobjectstorage", "provider": "user_principal_auth"],
+            "kasa": ["type": "crypt", "remote": "sunucu:kasa", "password": "x"],
+            "ortak": ["type": "union", "upstreams": "kasa:a yedek=s3iam:kova:ro ortak:dongu"],
         ]
         let paths = RcloneConfigPaths.from(dump: dump, home: home)
         #expect(Set(paths.writable) == ["/Volumes/NAS/Arşiv", "/Users/kisi/a", "/Users/kisi/b"])
@@ -258,6 +334,16 @@ import Testing
         #expect(Set(paths.readable) == ["/Users/kisi/.ssh/id_ed25519", "/Users/kisi/.ssh/known_hosts", "/Users/kisi/.aws",
                                         "/Users/kisi/keys/sa.json", "/Users/kisi/.config/gcloud", "/Users/kisi/.oci"])
         #expect(try JSONDecoder().decode(RcloneConfigPaths.self, from: JSONEncoder().encode(paths)) == paths)
+        // Madde 520 (d): okunan öğeler bağlantısına göre; başka bir bağlantının üzerine kurulan onunkileri de okur.
+        let keys = ["/Users/kisi/.ssh/id_ed25519", "/Users/kisi/.ssh/known_hosts"]
+        #expect(paths.readableBy["sunucu"] == keys && paths.readableBy["kasa"] == keys)
+        #expect(paths.readableBy["s3iam"] == ["/Users/kisi/.aws"])
+        #expect(paths.readableBy["gcs"] == ["/Users/kisi/keys/sa.json", "/Users/kisi/.config/gcloud"])
+        #expect(Set(paths.readableBy["ortak"] ?? []) == Set(keys + ["/Users/kisi/.aws"]), "üyelerininkiler; döngü bir kez gezilir")
+        #expect(paths.readableBy["nas"] == nil && paths.readableBy["sifreli"] == nil && paths.readableBy["dav"] == nil)
+        // Önceki sürümün sakladığı dosya (yeni alan yok) okunur.
+        let old = try JSONDecoder().decode(RcloneConfigPaths.self, from: Data(#"{"targets": {"nas": ["/a"]}, "readable": ["/b"]}"#.utf8))
+        #expect(old == RcloneConfigPaths(targets: ["nas": ["/a"]], readable: ["/b"]))
     }
 
     /// Kök hiçbir yazımda hedef olmaz (madde 135'in bulanıklık testi buldu): "/" reddediliyordu ama denetim yol sadeleştirilmeden

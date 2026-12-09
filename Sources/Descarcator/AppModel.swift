@@ -768,6 +768,11 @@ final class AppModel {
     @ObservationIgnored var askedProtectedFolders: Set<String> = []
     /// Klasörün korunan bir yerde olup olmadığı (`EngineSandbox.isProtectedPlace`; yola göre, bir kez hesaplanır).
     @ObservationIgnored var protectedPlaces: [String: Bool] = [:]
+    /// Madde 520 (d): rclone yapılandırmasının adını verdiği okunacak öğeler için kullanıcının yanıtları (nil: dosyadan henüz
+    /// okunmadı), bu oturumda sorulanlar ve öğenin kişisel veri tutan bir yerde olup olmadığı (gerçek yola göre, bir kez).
+    @ObservationIgnored var loadedReadAnswers: ReadAnswers?
+    @ObservationIgnored var askedReadItems: Set<String> = []
+    @ObservationIgnored var personalDataPlaces: [String: Bool] = [:]
     /// Destek klasörünün ve uygulamanın motorlara kendi verdiği klasörlerin gerçek yolları (`ownGrantRoots`; nil: çözülmedi).
     @ObservationIgnored var resolvedOwnGrantRoots: (granted: [String], support: String)?
     /// Kum havuzu için yeniden başlatılan motorlar.
@@ -1280,7 +1285,7 @@ final class AppModel {
         appLog.info(.engine, "Starting \(kind.rawValue) (sandbox \(isSandboxed(kind) ? "on" : "off"), "
                     + "\(settings.customEnginePath(kind) == nil ? "bundled" : "custom") engine\(background ? ", background priority" : ""))")
         do {
-            let info = try await EngineLocator.probe(kind, customPath: settings.customEnginePath(kind))
+            let info = try await EngineLocator.probe(kind, customPath: settings.customEnginePath(kind), sandbox: oneShotSandbox(for: kind))
             engineInfos[kind] = info
             let onExit: @Sendable (String) -> Void = { [weak self] diagnostic in
                 Task { @MainActor in self?.engineExited(kind, diagnostic: diagnostic) }
@@ -1799,6 +1804,8 @@ final class AppModel {
         var queueHeld: Bool
         var pausedForQueueHold: Set<TransferID>
         var startNowRcloneTransfers: Set<TransferID>
+        /// Madde 520 (d), (f): klasör izni bekleyen kayıtların gösterilen notları (`accessNotes`).
+        var accessNotes: [TransferID: TransferNote]
     }
 
     /// Listeyi kayıtlardan ve canlı aktarımlardan kurar. Madde 530: yenileme bunu iki kez çağırır (`merge`'de ve disk
@@ -1809,9 +1816,9 @@ final class AppModel {
         let inputs = RebuildInputs(recordsRevision: recordsRevision, live: live, engineStates: engineStates,
                                    rcloneProgress: rcloneProgress, pausedBytesOnDisk: pausedBytesOnDisk,
                                    queueHeld: settings.queueHeld, pausedForQueueHold: pausedForQueueHold,
-                                   startNowRcloneTransfers: startNowRcloneTransfers)
+                                   startNowRcloneTransfers: startNowRcloneTransfers, accessNotes: accessNotes())
         if rebuildMemo?.inputs != inputs || rebuildMemo?.result != transfers {
-            buildTransfers(live: live)
+            buildTransfers(live: live, accessNotes: inputs.accessNotes)
             rebuildMemo = (inputs, transfers)
             rebuildCount += 1
         }
@@ -1821,7 +1828,7 @@ final class AppModel {
         }
     }
 
-    private func buildTransfers(live: [TransferID: Transfer]) {
+    private func buildTransfers(live: [TransferID: Transfer], accessNotes: [TransferID: TransferNote]) {
         var result: [Transfer] = []
         // Transmission çalışırken listesi bu çağrıda yoksa (okuma zaman aşımına uğradı ya da çağıran canlı veri vermedi)
         // torrentlerin önceki satırları kalır: kaldırılan torrentin kaydı zaten silinmiştir. Yoksa bütün torrentler bir
@@ -1889,6 +1896,12 @@ final class AppModel {
             result[index].completedBytes = record.completedBytes
             result[index].totalBytes = result[index].totalBytes ?? record.totalBytes
             if result[index].status == .waitingForDisk { result[index].noteKey = nil }
+        }
+        // Madde 520 (d), (f): klasör izni bekleyen satır neden beklediğini söyler (hiç verilmeyecek klasör, okuma izni).
+        if !accessNotes.isEmpty {
+            for index in result.indices where result[index].noteKey == .waitingForFolderAccess {
+                if let note = accessNotes[result[index].id] { result[index].noteKey = note }
+            }
         }
         // Kuyruk bekletiliyor (madde 105): bekletmenin duraklattıkları ve sıradaki rclone aktarımları bunu söyler.
         if settings.queueHeld {
@@ -4074,6 +4087,8 @@ final class AppModel {
     func addConnection(_ draft: ConnectionDraft) async throws {
         guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
         let name = draft.name.trimmingCharacters(in: .whitespaces)
+        // Madde 520 (d): kullanıcının bu sayfada verdiği anahtar dosyası sorulmadan okunur.
+        approveReadItems(chosenIn: draft)
         try await client.createRemote(name: name, type: draft.kind.backend, parameters: draft.parameters)
         settings.setStartFolder(draft.startFolder, for: name)
         await refreshRemotes()
@@ -4139,6 +4154,8 @@ final class AppModel {
         guard case .new = mode else {
             guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
             let name = draft.name.trimmingCharacters(in: .whitespaces)
+            // Madde 520 (d): yalnızca kullanıcının bu sayfada değiştirdiği dosya alanı sorulmadan okunur.
+            approveReadItems(chosenIn: draft, original: mode.section)
             switch mode {
             case .new:
                 break
@@ -4377,7 +4394,7 @@ final class AppModel {
     private func prepareRcloneConfig(executable: URL) async throws -> String? {
         let config = settings.rcloneConfigURL
         let command = keychain.passwordCommandValue(for: config)
-        let vault = RcloneConfigVault(executable: executable, config: config, keychain: keychain)
+        let vault = RcloneConfigVault(executable: executable, config: config, keychain: keychain, sandbox: oneShotSandbox(for: .rclone))
         defer { rcloneConfigState = RcloneConfigFile.state(of: config) }
         switch RcloneConfigFile.state(of: config) {
         case .encrypted:
@@ -4453,7 +4470,8 @@ final class AppModel {
             executable = info.url
         } else {
             do {
-                executable = try await EngineLocator.probe(.rclone, customPath: settings.customEnginePath(.rclone)).url
+                executable = try await EngineLocator.probe(.rclone, customPath: settings.customEnginePath(.rclone),
+                                                           sandbox: oneShotSandbox(for: .rclone)).url
             } catch {
                 return settings.engineError(error)
             }
@@ -4462,7 +4480,8 @@ final class AppModel {
             await interruptRcloneTransfers()
             await stopEngine(.rclone)
             var failure: String?
-            let vault = RcloneConfigVault(executable: executable, config: settings.rcloneConfigURL, keychain: keychain)
+            let vault = RcloneConfigVault(executable: executable, config: settings.rcloneConfigURL, keychain: keychain,
+                                          sandbox: oneShotSandbox(for: .rclone))
             do {
                 if enabled {
                     // Yedeğin yeri Ayarlar'da ve Yeni Bağlantı sayfasında gösterilir.

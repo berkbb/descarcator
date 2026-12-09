@@ -994,6 +994,8 @@ final class AppSettings {
         case .uploadSourceChanged: t(.noteUploadSourceChanged)
         case .fileNameTooLong: t(.noteFileNameTooLong)
         case .engineNotRunning: t(.noteEngineNotRunning)
+        case .folderInAppData: t(.noteFolderInAppData)
+        case .waitingForFileAccess: t(.noteWaitingForFileAccess)
         }
     }
 

@@ -102,12 +102,12 @@ public enum LKey: String, CaseIterable, Sendable {
     case statusPaused, statusCompleted, statusFailed, statusStopped, statusWaitingForDisk, diskWaitMissing
     case diskWaitSpace, diskWaitSpaceUnknown, diskWaitHelp, diskWaitSpaceGrowth, diskWaitSpaceRefusedHelp, progressOf
     case progressRemaining, progressPeers, progressRatio, noteInterrupted, noteEngineNotRunning, noteMissingInEngine
-    case noteRestartsCurrentFile, noteWaitingForFolderAccess, noteQueuedToSeed, noteStalled
-    case notePausedWhileWaitingForDisk, noteNoSpaceDespiteFreeSpace, noteBlockedByMacOS, blockedByMacOSHelp
-    case noteFolderNotCreated, noteFolderNotWritable, noteFileNameTooLong, chosenFolderNotWritableTitle
-    case chosenFolderReadOnlyVolume, chosenFolderLocked, chosenFolderNoPermission, chosenFolderChooseAnother
-    case chosenFolderUseAnyway, openPrivacySettings, noteChecksumMismatch, noteTooLargeForFat, noteDataInTrash
-    case noteDataPartlyInTrash, noteUploadSourceChanged
+    case noteRestartsCurrentFile, noteWaitingForFolderAccess, noteFolderInAppData, noteWaitingForFileAccess
+    case noteQueuedToSeed, noteStalled, notePausedWhileWaitingForDisk, noteNoSpaceDespiteFreeSpace, noteBlockedByMacOS
+    case blockedByMacOSHelp, noteFolderNotCreated, noteFolderNotWritable, noteFileNameTooLong
+    case chosenFolderNotWritableTitle, chosenFolderReadOnlyVolume, chosenFolderLocked, chosenFolderNoPermission
+    case chosenFolderChooseAnother, chosenFolderUseAnyway, openPrivacySettings, noteChecksumMismatch
+    case noteTooLargeForFat, noteDataInTrash, noteDataPartlyInTrash, noteUploadSourceChanged
     // Ayrıntılar
     case detailNoSelection, detailEngine, detailDirection, directionDownload, directionUpload, detailSize, detailDone
     case detailUploaded, detailRatio, detailSpeed, detailRemaining, detailPeers, detailConnections, detailSeeders
@@ -224,13 +224,13 @@ public enum LKey: String, CaseIterable, Sendable {
     case errorEngineMayBeBlocked, errorSandboxUnavailable, errorSandboxFailed, sandboxFailedTitle
     case sandboxFailedMessage, sandboxRunWithout, sandboxProtectedFolderTitle, sandboxProtectedFolderMessage
     case sandboxProtectedFolderAllow, sandboxProtectedFolderDeny, sandboxReportedFolderTitle
-    case sandboxReportedFolderMessage, uploadProtectedTitle, uploadProtectedMessage, uploadQuoteNameTitle
-    case uploadQuoteNameMessage, leftOutProtected, leftOutProtectedHelp, leftOutICloud, leftOutICloudHelp
-    case datalessTitle, datalessMessage, datalessDownloadOnlyMessage, datalessNoSpace, datalessDownloadFirst
-    case datalessLeaveOut, datalessRememberedForPair, datalessStillInICloud, toastICloudDownloading
-    case errorEngineUnreachable, errorUnauthorized, errorHTTP, errorInvalidResponse, errorRclonePasswordMissing
-    case errorKeychain, errorRclonePasswordCharacters, errorRcloneEncryption, errorInvalidPath, errorSaveFailed
-    case errorStoreCorrupt, errorReplacedFileSetAside
+    case sandboxReportedFolderMessage, sandboxReadItemTitle, sandboxReadItemMessage, uploadProtectedTitle
+    case uploadProtectedMessage, uploadQuoteNameTitle, uploadQuoteNameMessage, leftOutProtected, leftOutProtectedHelp
+    case leftOutICloud, leftOutICloudHelp, datalessTitle, datalessMessage, datalessDownloadOnlyMessage
+    case datalessNoSpace, datalessDownloadFirst, datalessLeaveOut, datalessRememberedForPair, datalessStillInICloud
+    case toastICloudDownloading, errorEngineUnreachable, errorUnauthorized, errorHTTP, errorInvalidResponse
+    case errorRclonePasswordMissing, errorKeychain, errorRclonePasswordCharacters, errorRcloneEncryption
+    case errorInvalidPath, errorSaveFailed, errorStoreCorrupt, errorReplacedFileSetAside
     // Ayarlar
     case settingsGeneral, settingsTransfers, settingsTorrents, settingsConnections, settingsEngines, settingsLanguage
     case languageSystem, restartWarningTitle, restartMenuBarNotice, settingsAppearance, appearanceSystem
