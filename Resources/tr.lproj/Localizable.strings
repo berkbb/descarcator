@@ -630,6 +630,8 @@
 "sandboxProtectedFolderMessage" = "“%@” korunan bir yerde: programların başladığı ya da ayarların ve kişisel verilerin tutulduğu bir klasörde (~/Library, ev klasörünün gizli öğeleri, uygulama klasörleri). Motorlar buraya yalnızca siz izin verirseniz yazar. O zamana kadar bu klasörü kullanan aktarımlar bekler.";
 "sandboxProtectedFolderAllow" = "İzin Ver";
 "sandboxProtectedFolderDeny" = "İzin Verme";
+"sandboxReportedFolderTitle" = "rclone bu klasöre yazabilsin mi?";
+"sandboxReportedFolderMessage" = "“%@”, rclone yapılandırmasındaki bir bağlantının (alias, crypt, union gibi) yerel klasörüdür. rclone ve Finder birimleri bu klasöre yalnızca siz izin verirseniz yazar. O zamana kadar bu bağlantıya yüklemeler bekler.";
 "uploadProtectedTitle" = "Korunan klasördeki öğe yüklenmedi";
 "uploadProtectedMessage" = "“%1$@” kişisel veri tutan bir klasörde (%2$@). rclone'un kum havuzu bu klasörleri okumaz. Öğeyi önce başka bir klasöre kopyalayın ya da Ayarlar › Motorlar'da rclone'un kum havuzunu kapatın.";
 "uploadQuoteNameTitle" = "Adında ‛ olan öğe yüklenmedi";

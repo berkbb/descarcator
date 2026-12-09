@@ -103,6 +103,10 @@ struct LinkPatternTests {
         #expect(LinkPattern.expand("https://h/[[1-2]") == .links(["https://h/[1", "https://h/[2"]))
         #expect(LinkPattern.expand("https://h/a[b]/[1-2]") == .links(["https://h/a[b]/1", "https://h/a[b]/2"]))
         #expect(LinkPattern.expand("https://h/[1-2][a-b]") == .links(["https://h/1a", "https://h/1b", "https://h/2a", "https://h/2b"]))
+        // Kapanmayan dış ayraç, ardından başka bir aralığın "]"i gelse de aralığı engellemez: iki aralık da açılır.
+        #expect(LinkPattern.expand("https://h/a[b/f[1-3]/g[4-5]") == .links([
+            "https://h/a[b/f1/g4", "https://h/a[b/f1/g5", "https://h/a[b/f2/g4", "https://h/a[b/f2/g5", "https://h/a[b/f3/g4", "https://h/a[b/f3/g5",
+        ]))
         let texts = ["https://h/[[1-2]", "https://h/a[b]/[1-2]", "https://h/[1-2][a-b]", "https://h/[1-2]]", "https://h/x[1-2]-[3-4]y",
                      "https://h/[1-[1-3]]\nhttps://h/p[1-3]", "https://h/[1-2]\n# [1-3]\nhttps://h/[[1-3]-5]"]
         for text in texts {

@@ -630,6 +630,8 @@
 "sandboxProtectedFolderMessage" = "„%@” se află într-un loc protejat, un dosar în care pornesc programe sau se păstrează configurări și date personale (~/Library, elementele ascunse din dosarul de pornire, dosarele aplicațiilor). Motoarele scriu acolo doar dacă permiteți. Până atunci, transferurile care folosesc acest dosar așteaptă.";
 "sandboxProtectedFolderAllow" = "Permite";
 "sandboxProtectedFolderDeny" = "Nu permite";
+"sandboxReportedFolderTitle" = "Permiteți ca rclone să scrie în acest dosar?";
+"sandboxReportedFolderMessage" = "„%@” este dosarul local al unei conexiuni din configurarea rclone (precum alias, crypt sau union). rclone și volumele sale din Finder scriu în acest dosar doar dacă permiteți. Până atunci, încărcările către acea conexiune așteaptă.";
 "uploadProtectedTitle" = "Elementul dintr-un dosar protejat nu a fost încărcat";
 "uploadProtectedMessage" = "„%1$@” se află într-un dosar cu date personale (%2$@). Sandboxul rclone nu citește aceste dosare. Copiați mai întâi elementul în alt dosar sau dezactivați sandboxul rclone în Configurări › Motoare.";
 "uploadQuoteNameTitle" = "Elementul cu ‛ în nume nu a fost încărcat";

@@ -32,6 +32,11 @@ extension AppModel {
             case .seeding: .seeding
             // Sonra Sürdür'ün (madde 517) başlatacağı duraklatılmış aktarım bekleyen iştir: Mac ondan önce uyutulmaz ya da
             // kapatılmaz, uygulamadan çıkılmaz (zamanlama yalnızca uygulama açıkken işler).
+            // Madde 525: motoru çöktüğü ya da başlayamadığı için duraklatılmış gösterilen aktarım bitmemiştir ve kullanıcı onu
+            // duraklatmamıştır: Mac ondan önce uyutulmaz ya da kapatılmaz, uygulamadan çıkılmaz (uyku engelini ise tutmaz).
+            // Gönderen torrent gönderim sayılır (kullanıcı gönderirken uyutmayı seçtiyse engellemez).
+            case .paused where transfer.noteKey == .engineNotRunning:
+                record?.status == .seeding ? WhenDone.Work.seeding : WhenDone.Work.transfer
             case .paused:
                 scheduledResume.map { $0.targets?.contains(id) ?? true } == true || resumingScheduled.contains(id) ? .transfer : .paused
             case .waitingForDisk: .diskWait

@@ -80,9 +80,47 @@ final class BrowserSession: Identifiable {
     /// Alt klasörlerde arama bu klasör ve sorgu için etkin mi.
     var isSearchingSubfolders: Bool { searchesSubfolders && !trimmedQuery.isEmpty && browser != nil }
 
+    /// Madde 530: gösterilen öğelerin girdilerinin hepsi. Liste yalnızca biri değişince yeniden süzülür; diziler aynı belleği
+    /// paylaştıkça (değişmedikçe) karşılaştırma öğeleri gezmez.
+    private struct DisplayedInputs: Equatable {
+        var path: String
+        var entries: [RemoteEntry]
+        var query: String
+        var searchesSubfolders: Bool
+        var search: RemoteSearchState
+        var showsHidden: Bool
+    }
+
+    /// Madde 530: son süzülen liste ve girdileri; son sıralanan liste, süzülen listesi ve sıralaması (seçim tıklaması ve tuş
+    /// vuruşu süzme ve sıralamayı yinelemez).
+    @ObservationIgnored private var displayedMemo: (inputs: DisplayedInputs, entries: [RemoteEntry])?
+    @ObservationIgnored private var sortedMemo: (source: [RemoteEntry], order: [KeyPathComparator<RemoteEntry>], entries: [RemoteEntry])?
+
     /// Tabloda gösterilen öğeler: geçerli klasörün (ya da alt klasörlerde aramanın) gizli olmayan, aramayla eşleşen öğeleri.
     var displayedEntries: [RemoteEntry] {
         guard let state = browser else { return [] }
+        let inputs = DisplayedInputs(path: state.path, entries: state.entries, query: query, searchesSubfolders: searchesSubfolders,
+                                     search: search, showsHidden: settings.browserShowsHiddenFiles)
+        if let memo = displayedMemo, memo.inputs == inputs { return memo.entries }
+        let entries = filteredEntries(state)
+        displayedMemo = (inputs, entries)
+        return entries
+    }
+
+    /// Tablonun satırları: gösterilen öğeler, klasörler önce, sonra tablonun sıralamasıyla (madde 530: gösterilen öğeler ya da
+    /// sıralama değişmedikçe yeniden sıralanmaz).
+    func sortedDisplayedEntries(using order: [KeyPathComparator<RemoteEntry>]) -> [RemoteEntry] {
+        let entries = displayedEntries
+        if let memo = sortedMemo, memo.order == order, memo.source == entries { return memo.entries }
+        // Klasörler önce; sonra seçilen sütuna göre.
+        let folders = entries.filter(\.isDirectory).sorted(using: order)
+        let files = entries.filter { !$0.isDirectory }.sorted(using: order)
+        let sorted = folders + files
+        sortedMemo = (entries, order, sorted)
+        return sorted
+    }
+
+    private func filteredEntries(_ state: RemoteBrowserState) -> [RemoteEntry] {
         let query = trimmedQuery
         if isSearchingSubfolders, case .done(let path, let searched, let results, _) = search, path == state.path, searched == query {
             // Sonuçlar gizli öğe ayarı değiştiyse yeniden süzülür (arama listeyi bir kez okudu).

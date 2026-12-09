@@ -36,7 +36,7 @@ struct RemoteBrowserView: View {
                     Divider()
                 }
                 ZStack {
-                    Table(sorted(session.displayedEntries), selection: $session.selection, sortOrder: $sortOrder) {
+                    Table(session.sortedDisplayedEntries(using: sortOrder), selection: $session.selection, sortOrder: $sortOrder) {
                         TableColumn(settings.t(.browserName), value: \.name, comparator: .localizedStandard) { entry in
                             Label {
                                 if session.renamingEntry == entry.id {
@@ -275,13 +275,6 @@ struct RemoteBrowserView: View {
                     .accessibilityIdentifier("descarcator.browser.clearSearch")
             }
         }
-    }
-
-    private func sorted(_ entries: [RemoteEntry]) -> [RemoteEntry] {
-        // Klasörler önce; sonra seçilen sütuna göre.
-        let folders = entries.filter(\.isDirectory).sorted(using: sortOrder)
-        let files = entries.filter { !$0.isDirectory }.sorted(using: sortOrder)
-        return folders + files
     }
 
     private func icon(for entry: RemoteEntry) -> NSImage {

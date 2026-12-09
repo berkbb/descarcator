@@ -529,7 +529,10 @@ extension AppModel {
         guard let spec = record.rclone, spec.sync == nil, spec.replaces != true, spec.onlyMissing != true,
               record.completedBytes == 0 else { return false }
         let events = record.timeline ?? []
-        return !events.contains { $0.kind == .started } || events.last?.kind == .failed
+        // Klasör aktarımının ilk denemesi hedef klasörü veri gelmeden de oluşturmuş olabilir: klasör yalnızca hiç başlamamışsa
+        // yeniden denetlenir (Yeniden Dene kendi klasörünü "ad 2" yapmaz).
+        let started = events.contains { $0.kind == .started }
+        return !started || (!spec.isDirectory && events.last?.kind == .failed)
     }
 
     /// İndirmenin yerel hedefi o arada alındıysa aktarım Finder'daki gibi boş bir adla kaydedilir (bitmemiş indirmelerin

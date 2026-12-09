@@ -33,6 +33,9 @@ extension AppModel {
         do {
             guard let torrent = try await client.torrents(fields: ["hashString", "files", "downloadDir"], hashes: [id.native]).first,
                   let current = torrent["downloadDir"]?.string.map({ URL(fileURLWithPath: $0, isDirectory: true) }) else { return false }
+            // Madde 523: Transmission önceki taşımayı beklemenin dışında bitirmişse kayıt önce hedefe alınır (aynı klasör
+            // yeniden seçildiyse de eski taşıma kayıtta kalmaz).
+            adoptFinishedMove(id, at: current, localPath: nil, engineFailed: transfer.status == .failed)
             guard current.standardizedFileURL.path != target.standardizedFileURL.path else { return false }
             let paths = TransmissionMapper.detail(from: torrent).files.map(\.path)
             // Madde 523: yarıda kalmış taşımanın hedefi yeniden seçildi; kendi taşınmış yarısı çakışma değildir (denetim taşımadadır).
@@ -87,6 +90,10 @@ extension AppModel {
         cancelStartConfirmations([id])
         // Madde 523: taşıma isteği gönderildiyse taşınan dosyalar ve eski klasör (hata olursa hedefe bakılır).
         var sent: (files: [TransferFile], from: URL)?
+        // Madde 523: yer beklemesi bitince torrent yalnızca taşımadan önce çalışıyorduysa başlatılır (bekleyen taşımada
+        // beklemenin kaydı geçerlidir).
+        let startsAfter = records[id]?.diskWait?.moveStartsAfter
+            ?? transfer(id).map { $0.status.isActive || $0.status == .seeding } ?? false
         do {
             // Hedef klasöre kum havuzu izni: motor meşgulse taşıma yapılmaz (boşalınca izin gelir, kullanıcı yeniden dener).
             // İzin için yeniden başlayan motorun istemcisi yenidir; istemci bundan sonra alınır.
@@ -102,7 +109,8 @@ extension AppModel {
             guard let top = TorrentNames.topLevel(of: paths) else { return false }
             // Madde 523: boş alan (başka birime taşımada) ve hedefte torrentin yarıda kalmış taşımadan kalan kendi verisi.
             let files = TransmissionMapper.detail(from: torrent).files
-            guard let start = await checkMoveStart(id, files: files, from: current, to: target, automatic: automatic) else { return false }
+            guard let start = await checkMoveStart(id, files: files, from: current, to: target, automatic: automatic,
+                                                   startsAfter: startsAfter) else { return false }
             var renamed: NameCheckOutcome.Renamed?
             // Seçimden sonra hedef değişmiş olabilir: yeniden denetlenir.
             // Madde 521: hedefte başka bir torrentin tuttuğu ad da kullanılıyordur (diskte henüz dosyası olmasa da).
@@ -161,7 +169,7 @@ extension AppModel {
         } catch {
             // Madde 523: yarıda kalan taşımada verinin bir bölümü hedeftedir; kayıt hedefi (`moveTarget`, `finalDirectory`)
             // tutmayı sürdürür ve ileti bunu söyler. Yer bittiyse torrent hedef diskte yer bekler.
-            let failure = await moveFailed(id, sent: sent, to: target, error: error)
+            let failure = await moveFailed(id, sent: sent, to: target, error: error, startsAfter: startsAfter)
             if failure == .partial {
                 alert = AlertItem(title: settings.t(.moveDataTitle),
                                   message: settings.t(.moveDataPartial, OpenSafety.visibleName(target.path)) + "\n" + settings.engineError(error))

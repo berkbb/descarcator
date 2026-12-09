@@ -42,7 +42,7 @@ public enum MoveRules {
     }
 
     public struct Survey: Equatable, Sendable {
-        /// Eski klasörde duran (taşınacak) verinin diskte kapladığı bayt.
+        /// Eski klasörde duran (taşınacak) verinin boyu (seyrek dosyada da bütün boyu).
         public var bytesAtSource: Int64
         /// Hedefte torrentin dosyalarından birinin yerinde bir öğe var.
         public var anyAtTarget: Bool
@@ -67,7 +67,9 @@ public enum MoveRules {
     public static func survey(_ files: [File]) -> Survey {
         var result = Survey(bytesAtSource: 0, anyAtTarget: false, foreign: nil)
         for file in files {
-            if case .file(_, let onDisk) = file.source { result.bytesAtSource = result.bytesAtSource.saturatingAdding(onDisk) }
+            // Hedefin seyrek dosya tutmayan dosya sistemi (exFAT, FAT32) dosyanın bütün boyunu ayırır: yer, diskte kaplanan
+            // bayta göre değil boya göre denetlenir.
+            if case .file(let size, let onDisk) = file.source { result.bytesAtSource = result.bytesAtSource.saturatingAdding(max(size, onDisk)) }
             guard file.target != .none else { continue }
             result.anyAtTarget = true
             if result.foreign == nil, !isOwnMovedFile(file) { result.foreign = file.path }

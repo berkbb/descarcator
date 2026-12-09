@@ -50,7 +50,8 @@ extension AppModel {
         // aria2 ve Transmission bağlı Finder birimlerinden (sunucudaki dosyalar) okuyamaz.
         if kind == .aria2 || kind == .transmission { folders.append(mountRoot) }
         // İzleme klasörünün işlenmiş dosyaları (madde 19) kullanıcının yollarını tutar: uygulamanındır.
-        var files = ["transfers.json", "running-processes.json", "statistics.json", "watch-folder.json"]
+        // Motoru beklerken kaldırılan aktarımların kimlikleri (madde 524; torrent özetleri) de.
+        var files = ["transfers.json", "running-processes.json", "statistics.json", "watch-folder.json", Self.pendingEngineRemovalsFile]
             .map { supportDirectory.appendingPathComponent($0) }
         // rclone yapılandırması (şifresizse oturum belirteçleri ve gizlenmiş parolalar) yalnızca rclone'undur.
         if kind == .aria2 || kind == .transmission { files.append(settings.rcloneConfigURL) }
@@ -62,18 +63,37 @@ extension AppModel {
     /// Motorun şu an yazabilmesi gereken klasörler (`grantCandidates`). Madde 520: korunan bir yerdeki klasör
     /// (`EngineSandbox.isProtectedPlace`) yalnızca kullanıcı izin verdiyse verilir; vermediyse bir kez sorulur
     /// (`askToGrant`) ve o klasörü kullanan aktarım bekler.
+    ///
+    /// rclone yapılandırmasının yerel hedefleri (`reportedGrantCandidates`) motorun bildirdiği klasörlerdir: korunan bir yerde
+    /// olsun olmasın her biri bir kez kullanıcıya sorulur (Finder birimleri de yalnızca izin verilen hedefi alır).
     func requiredWritableFolders(for kind: EngineKind) -> [URL] {
         var seen = Set<String>()
-        return grantCandidates(for: kind).filter { folder in
+        var granted = grantCandidates(for: kind).filter { folder in
             guard seen.insert(folder.standardizedFileURL.path).inserted else { return false }
             if mayGrant(folder) { return true }
             askToGrant(folder)
             return false
         }
+        for folder in reportedGrantCandidates(for: kind) {
+            if mayGrant(folder, reported: true) {
+                if seen.insert(folder.standardizedFileURL.path).inserted { granted.append(folder) }
+            } else {
+                askToGrant(folder, reported: true)
+            }
+        }
+        return granted
+    }
+
+    /// Motorun bildirdiği, kullanıcı onaylamadan verilmeyen klasörler: rclone yapılandırmasının yerel klasörlere giden
+    /// bağlantılarının hedefleri (`config/dump`; yapılandırma dosyasını rclone kendisi de yazabilir).
+    func reportedGrantCandidates(for kind: EngineKind) -> [URL] {
+        guard kind == .rclone else { return [] }
+        return (rcloneConfigPaths?.writable ?? []).map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 
     /// Motora verilecek klasörler: varsayılan indirme klasörü, aktarımlarının klasörleri, bekleyen yeni klasörler; rclone'da
-    /// ayrıca düzenleme, Hızlı Bakış ve sürükleme (madde 457) klasörleri ve yerel klasörlere giden bağlantıların hedefleri.
+    /// ayrıca düzenleme, Hızlı Bakış ve sürükleme (madde 457) klasörleri. Yerel klasörlere giden bağlantıların hedefleri
+    /// burada değildir (`reportedGrantCandidates`).
     /// Madde 520: aktarımların klasörleri kayıtlarındandır (uygulamanın ya da kullanıcının verdiği), motorun bildirdiğinden
     /// değil (`TransferRecord.update(from:)` kaydın klasörünü değiştirmez).
     func grantCandidates(for kind: EngineKind) -> [URL] {
@@ -83,20 +103,21 @@ extension AppModel {
         folders += folderRuleFolders.filter { !isOnMissingDisk($0) }
         // Yarım indirme klasörü (madde 22) yalnızca Transmission'ındır.
         if kind == .transmission, let incomplete = settings.incompleteDirectory { folders.append(incomplete) }
-        for record in records.values where record.id.engine == kind { folders += sandboxFolders(for: record) }
+        for record in records.values where record.id.engine == kind { folders += sandboxFolders(for: record, configTargets: false) }
         folders += (pendingFolderGrants[kind] ?? []).sorted().map { URL(fileURLWithPath: $0, isDirectory: true) }
         if kind == .rclone {
             folders += [editingDirectory, quickLookDirectory, dragOutDirectory]
             // Klasör eşitleme (madde 31): çiftlerin yerel klasörleri ve Mac'teki yedekler.
             folders.append(syncBackupsDirectory)
             folders += syncPairs.map(\.localURL)
-            folders += (rcloneConfigPaths?.writable ?? []).map { URL(fileURLWithPath: $0, isDirectory: true) }
         }
         return folders
     }
 
     /// Bu aktarımın motorunun yazması gereken klasörler (yok: bitmiş indirme ya da sunucuya yükleme).
-    func sandboxFolders(for record: TransferRecord) -> [URL] {
+    /// - Parameter configTargets: false: yerel bir klasöre giden bağlantının hedefleri sayılmaz (motorun bildirdiği
+    ///   klasörlerdir; izinleri `reportedGrantCandidates` üzerinden, kullanıcıya sorularak verilir).
+    func sandboxFolders(for record: TransferRecord, configTargets: Bool = true) -> [URL] {
         let directory = record.directory.map { URL(fileURLWithPath: $0, isDirectory: true) }
         switch record.id.engine {
         // Torrentler bittikten sonra da doğrulanabilir, eksik parçaları yeniden indirilebilir. Yarım indirme klasöründeki
@@ -112,7 +133,7 @@ extension AppModel {
             }
             if record.direction == .download { return directory.map { [$0] } ?? [] }
             // Yerel bir klasöre giden bağlantıya (alias, crypt…) yükleme o klasöre yazar.
-            guard let fs = record.rclone?.dstFs, let colon = fs.firstIndex(of: ":") else { return [] }
+            guard configTargets, let fs = record.rclone?.dstFs, let colon = fs.firstIndex(of: ":") else { return [] }
             return (rcloneConfigPaths?.targets[String(fs[..<colon])] ?? []).map { URL(fileURLWithPath: $0, isDirectory: true) }
         }
     }
@@ -136,10 +157,10 @@ extension AppModel {
     func mountSandboxSetup() -> SandboxSetup? {
         guard isSandboxed(.rclone) else { return nil }
         let items = privateItems(for: nil)
-        // Madde 520: yapılandırmanın korunan bir yerdeki yerel hedefi yalnızca kullanıcı izin verdiyse (rclone'unkiyle aynı soru).
+        // Madde 520: yapılandırmanın yerel hedefi yalnızca kullanıcı izin verdiyse (rclone'unkiyle aynı soru).
         return SandboxSetup(profileDirectory: sandboxDirectory, home: sandboxHome, privateFolders: items.folders, privateFiles: items.files,
                             writableFolders: (rcloneConfigPaths?.writable ?? []).map { URL(fileURLWithPath: $0, isDirectory: true) }
-                                .filter { mayGrant($0) },
+                                .filter { mayGrant($0, reported: true) },
                             readableItems: rcloneReadableItems, launcher: sandboxLauncher)
     }
 
@@ -213,24 +234,53 @@ extension AppModel {
 
     // MARK: Korunan yerlerdeki klasörler (madde 520)
 
-    /// Kullanıcının izin verdiği, korunan yerlerdeki klasörler (gerçek yollar). Kum havuzu klasöründedir: motorlar okuyamaz
-    /// ve yazamaz.
+    /// Kullanıcının izin verdiği klasörler (gerçek yollar): korunan yerlerdekiler ve rclone yapılandırmasının yerel
+    /// hedefleri. Kum havuzu klasöründedir: motorlar okuyamaz ve yazamaz.
     var approvedFoldersFile: URL { sandboxDirectory.appendingPathComponent("approved-folders.json") }
 
-    /// Bu klasör kum havuzuna verilebilir mi: korunan bir yerde değilse ya da kullanıcı onu (ya da bir üst klasörünü) izin
-    /// verdiyse. Uygulamanın kendi klasörleri (düzenleme, Hızlı Bakış, sürükleme, eşitleme yedekleri; `~/Library`'dedir)
-    /// sorulmaz. Önceki sürümlerin kayıtları da buradan geçer: korunan yerde olmayan klasörleri eskisi gibi verilir,
-    /// korunan yerdekiler bir kez sorulur.
-    func mayGrant(_ folder: URL) -> Bool {
-        // Her yenilemede sorulur: yerin korunup korunmadığı klasör başına bir kez hesaplanır (kişisel veri listesi uzundur).
-        let key = folder.standardizedFileURL.path
-        let isProtected = protectedPlaces[key] ?? EngineSandbox.isProtectedPlace(folder, home: sandboxHome)
-        protectedPlaces[key] = isProtected
-        guard isProtected else { return true }
+    /// Bir klasörün kum havuzuna verilmesi.
+    enum FolderGrant: Equatable {
+        case granted
+        /// Kullanıcı izin verirse verilir (sorulur).
+        case needsAnswer
+        /// Hiç verilmez ve sorulmaz: uygulamanın destek klasöründeki, motorlara ait olmayan yerler (profiller, kayıtlar,
+        /// öbür motorların durumu).
+        case never
+    }
+
+    /// Bu klasör kum havuzuna verilebilir mi.
+    /// - Uygulamanın motorlara kendi verdiği klasörler (düzenleme, Hızlı Bakış, sürükleme, eşitleme yedekleri; `~/Library`'dedir)
+    ///   sorulmadan verilir; destek klasörünün geri kalanı hiç verilmez (izin dosyası ve profiller oradadır).
+    /// - Kullanıcının izin verdiği klasör (ya da onun içindeki) verilir.
+    /// - Korunan bir yerdeki klasör (`EngineSandbox.isProtectedPlace`) ve motorun bildirdiği klasör (`reported`: rclone
+    ///   yapılandırmasının hedefi) kullanıcıya sorulur. Önceki sürümlerin kayıtları da buradan geçer: korunan yerde olmayan
+    ///   klasörleri eskisi gibi verilir, korunan yerdekiler bir kez sorulur.
+    func folderGrant(_ folder: URL, reported: Bool = false) -> FolderGrant {
+        // Gerçek yol her çağrıda çözülür: sorulmadan verilmiş bir klasörün yerine sonradan konan, korunan bir yere giden
+        // sembolik bağ (motor, yazabildiği üst klasörde bunu yapabilir) eski yanıtla geçmesin.
         let path = EngineSandbox.resolved(folder).path
         func inside(_ root: String) -> Bool { path == root || path.hasPrefix(root + "/") }
-        if inside(EngineSandbox.resolved(supportDirectory).path) { return true }
-        return approvedProtectedFolders().contains { inside($0) }
+        let roots = ownGrantRoots()
+        if roots.granted.contains(where: inside) { return .granted }
+        if inside(roots.support) { return .never }
+        if approvedProtectedFolders().contains(where: inside) { return .granted }
+        if reported { return .needsAnswer }
+        // Yerin korunup korunmadığı gerçek yol başına bir kez hesaplanır (kişisel veri listesi uzundur).
+        let isProtected = protectedPlaces[path] ?? EngineSandbox.isProtectedPlace(folder, home: sandboxHome)
+        protectedPlaces[path] = isProtected
+        return isProtected ? .needsAnswer : .granted
+    }
+
+    func mayGrant(_ folder: URL, reported: Bool = false) -> Bool { folderGrant(folder, reported: reported) == .granted }
+
+    /// Destek klasörünün ve uygulamanın motorlara kendi verdiği klasörlerin gerçek yolları (bir kez çözülür: motorlar bu
+    /// klasörlerin üst klasörüne yazamaz, yerlerine bağ koyamaz).
+    func ownGrantRoots() -> (granted: [String], support: String) {
+        if let resolvedOwnGrantRoots { return resolvedOwnGrantRoots }
+        let roots = (granted: [editingDirectory, quickLookDirectory, dragOutDirectory, syncBackupsDirectory].map { EngineSandbox.resolved($0).path },
+                     support: EngineSandbox.resolved(supportDirectory).path)
+        resolvedOwnGrantRoots = roots
+        return roots
     }
 
     /// İzin verilen klasörler (ilk istekte dosyadan okunur).
@@ -241,17 +291,32 @@ extension AppModel {
         return loaded
     }
 
-    /// Korunan yerdeki klasör için kullanıcıya sorulur (varsayılan yanıt izin vermemektir). Aynı klasör bu oturumda bir kez
-    /// sorulur: yanıt beklenirken ya da reddedildiyse her yenilemede yeniden sorulmaz.
-    func askToGrant(_ folder: URL) {
+    /// Klasör için kullanıcıya sorulur (varsayılan yanıt izin vermemektir): korunan bir yerdeki klasör ya da (`reported`)
+    /// rclone yapılandırmasının yerel hedefi. Aynı klasör bu oturumda bir kez sorulur: yanıt beklenirken ya da reddedildiyse
+    /// her yenilemede yeniden sorulmaz (kullanıcının kendi Sürdür'ü yeniden sordurur, `askAgainAboutFolders`). Hiç
+    /// verilmeyecek klasör (`FolderGrant.never`) sorulmaz.
+    func askToGrant(_ folder: URL, reported: Bool = false) {
+        guard folderGrant(folder, reported: reported) == .needsAnswer else { return }
         let path = EngineSandbox.resolved(folder).path
         guard askedProtectedFolders.insert(path).inserted else { return }
-        appLog.info(.engine, "A folder in a protected place needs sandbox access; the user is asked", detail: path)
-        alert = AlertItem(title: settings.t(.sandboxProtectedFolderTitle),
-                          message: settings.t(.sandboxProtectedFolderMessage, OpenSafety.visibleName(path)),
+        // Sorulan soru korunan yer sorusudur, klasör korunan bir yerdeyse (rclone hedefi de olsa).
+        let isProtected = protectedPlaces[path] ?? EngineSandbox.isProtectedPlace(folder, home: sandboxHome)
+        let title = settings.t(isProtected ? .sandboxProtectedFolderTitle : .sandboxReportedFolderTitle)
+        let message = settings.t(isProtected ? .sandboxProtectedFolderMessage : .sandboxReportedFolderMessage, OpenSafety.visibleName(path))
+        // Yanıtı beklenen aynı soru sırada duruyorsa ikincisi eklenmez (yeniden sorma).
+        guard !alertQueue.contains(where: { $0.title == title && $0.message == message }) else { return }
+        appLog.info(.engine, isProtected ? "A folder in a protected place needs sandbox access; the user is asked"
+                    : "A local folder named by the rclone configuration needs sandbox access; the user is asked", detail: path)
+        alert = AlertItem(title: title, message: message,
                           actionTitle: settings.t(.sandboxProtectedFolderAllow),
                           action: { [weak self] in self?.approveProtectedFolder(path) }, isDestructive: true,
                           cancelTitle: settings.t(.sandboxProtectedFolderDeny))
+    }
+
+    /// Kullanıcı bu aktarımı kendisi sürdürdü: klasörü için daha önce sorulup reddedilen (ya da kapatılan) soru yeniden
+    /// sorulur. Arka plandaki geçişler oturumda bir kez sorar.
+    func askAgainAboutFolders(of record: TransferRecord) {
+        for folder in sandboxFolders(for: record) { askedProtectedFolders.remove(EngineSandbox.resolved(folder).path) }
     }
 
     /// Kullanıcı izin verdi: klasör saklanır; boştaki motorlar onunla yeniden başlatılır, bekleyen aktarımlar sürer.
@@ -263,7 +328,7 @@ extension AppModel {
         if let data = try? JSONEncoder().encode(approved), (try? PrivateFiles.directory(sandboxDirectory)) != nil {
             try? PrivateFiles.write(data, to: approvedFoldersFile)
         }
-        appLog.info(.engine, "The user allowed sandbox access to a folder in a protected place", detail: path)
+        appLog.info(.engine, "The user allowed sandbox access to a folder", detail: path)
         Task { await reconcileSandboxGrants() }
     }
 
@@ -419,6 +484,16 @@ extension AppModel {
     func waitsForFolderAccess(_ record: TransferRecord) -> Bool {
         guard let active = activeSandboxes[record.id.engine] else { return false }
         return sandboxFolders(for: record).contains { !active.allowsWriting(into: $0) }
+    }
+
+    /// aria2 ve Transmission'ın başlatılırken aldığı varsayılan indirme klasörü (servis onu oluşturur ve kendi yazılabilir
+    /// klasörlerine ekler). Madde 520: kum havuzuna verilemeyen bir klasör (korunan bir yerde, kullanıcı izin vermedi) motora
+    /// verilmez ve oluşturulmaz; motor o zamana dek kendi durum klasöründeki boş bir klasörle başlar. Uygulama her aktarıma
+    /// klasörünü kendisi verir: bu klasöre hiçbir şey inmez. İzin gelince `reconcileSandboxGrants` motoru asıl klasörle
+    /// yeniden başlatır.
+    func engineDefaultFolder(for kind: EngineKind) -> URL {
+        guard isSandboxed(kind), !mayGrant(settings.downloadDirectory), let state = stateFolders[kind] else { return settings.downloadDirectory }
+        return state.appendingPathComponent("no-default-folder", isDirectory: true)
     }
 
     // MARK: Kum havuzu başlatılamadı

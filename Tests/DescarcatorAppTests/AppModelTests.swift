@@ -60,6 +60,9 @@ final class Fixture {
         if let existingKeychain { keychain = existingKeychain } else { keychain = try await TemporaryKeychain(in: root) }
         model = AppModel(settings: settings, supportDirectory: root.appendingPathComponent("support", isDirectory: true),
                          keychain: RcloneKeychain(keychain: keychain.url), appLog: appLog)
+        // Madde 520: rclone yapılandırmasının yerel hedefleri (testlerin `alias` bağlantıları) kullanıcıya sorulur; testin
+        // klasörü önceden izinlidir (kullanıcı "İzin Ver" demiş gibi; soru ve yanıt `SandboxGrantTests`'te sınanır).
+        model.loadedApprovedFolders = [EngineSandbox.resolved(root).path]
         // Test birimleri Finder'da görünmez (`-o nobrowse`): Finder onlara dokunmaz.
         model.mountsVisibleInFinder = false
         // Verisi bulunamayan torrent (madde 448) kullanıcının `~/.Trash`'ine değil geçici klasördekine bakar.

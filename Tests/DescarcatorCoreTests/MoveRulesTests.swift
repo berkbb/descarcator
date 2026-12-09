@@ -36,7 +36,8 @@ import Testing
             file("film/a.bin", source: .none, target: whole),
             file("film/b.bin", source: .file(size: 100, onDisk: 60), target: .none),
         ])
-        #expect(half == MoveRules.Survey(bytesAtSource: 60, anyAtTarget: true, foreign: nil))
+        // Seyrek dosya: yer bütün boya göre denetlenir (exFAT ve FAT32 deliği tutmaz).
+        #expect(half == MoveRules.Survey(bytesAtSource: 100, anyAtTarget: true, foreign: nil))
 
         // Hiçbir şey taşınmamış.
         let fresh = MoveRules.survey([file("film/a.bin", source: whole, target: .none), file("film/b.bin", source: whole, target: .none)])

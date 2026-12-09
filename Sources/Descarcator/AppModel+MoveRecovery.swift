@@ -21,8 +21,10 @@ extension AppModel {
     }
 
     /// Taşıma isteğinden önce (madde 523): yarıda kalmış bir taşımanın hedefi, hedefteki kendi verisi ve boş alan.
+    /// - Parameter startsAfter: Torrent taşımadan önce çalışıyordu: yer beklemesi bitince başlatılır (`DiskWait.moveStartsAfter`).
     /// - Returns: nil: taşınmaz (söylendi ya da torrent hedef diskte yer bekliyor).
-    func checkMoveStart(_ id: TransferID, files: [TransferFile], from current: URL, to target: URL, automatic: Bool) async -> MoveStart? {
+    func checkMoveStart(_ id: TransferID, files: [TransferFile], from current: URL, to target: URL, automatic: Bool,
+                        startsAfter: Bool = false) async -> MoveStart? {
         let targetPath = target.standardizedFileURL.path
         let recorded = records[id]?.moveTarget.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL }
         // Yarıda kalmış taşıma başka bir klasöre sürdürülmez: veri üç klasöre bölünürdü.
@@ -52,7 +54,7 @@ extension AppModel {
            let mount = DiskVolumes.mount(containing: targetPath, in: mounts), mount.isLocal, !mount.isLocalNFS,
            let capacity = diskProbe.capacity(ofVolumeAt: mount.path), !MoveRules.fits(bytes: survey.bytesAtSource, capacity: capacity) {
             refuseMoveForSpace(id, to: target, needed: survey.bytesAtSource, available: capacity.available,
-                               waits: automatic || records[id]?.diskWait != nil)
+                               waits: automatic || records[id]?.diskWait != nil, startsAfter: startsAfter)
             return nil
         }
         return MoveStart(resumes: resumes)
@@ -60,7 +62,7 @@ extension AppModel {
 
     /// Hedefe sığmayan taşıma: kullanıcının istediği taşıma iletiyle reddedilir; kendiliğinden taşıma ve bekleyen taşıma
     /// hedef diskte yer bekler.
-    private func refuseMoveForSpace(_ id: TransferID, to target: URL, needed: Int64, available: Int64, waits: Bool) {
+    private func refuseMoveForSpace(_ id: TransferID, to target: URL, needed: Int64, available: Int64, waits: Bool, startsAfter: Bool) {
         if diskMounts.isEmpty { refreshDiskMounts() }
         let state = diskState(forFolder: target.standardizedFileURL.path, recorded: nil)
         guard waits, let state else {
@@ -70,19 +72,24 @@ extension AppModel {
             return
         }
         records[id]?.moveTarget = target.standardizedFileURL.path
-        waitForMoveSpace(id, volume: state.volume, needed: needed, available: available, atFailure: nil)
+        waitForMoveSpace(id, volume: state.volume, needed: needed, available: available, atFailure: nil, startsAfter: startsAfter)
         saveRecords(force: true)
     }
 
     /// Torrent hedef diskte yer bekler (bekliyorsa bekleme güncellenir).
     /// - Parameter atFailure: Motor "yer yok" dediğindeki boş alan (madde 137: boş alan bundan sonra artınca sürer); nil:
     ///   taşıma başlamadan reddedildi, gereken alan açılınca sürer.
-    private func waitForMoveSpace(_ id: TransferID, volume: DiskVolume, needed: Int64?, available: Int64?, atFailure: Int64?) {
+    /// - Parameter startsAfter: Yeni taşıma beklemesinde torrent taşıma bitince başlatılır mı; süren taşıma beklemesininki kalır.
+    private func waitForMoveSpace(_ id: TransferID, volume: DiskVolume, needed: Int64?, available: Int64?, atFailure: Int64?,
+                                  startsAfter: Bool) {
         guard var wait = records[id]?.diskWait else {
-            markWaiting(id, DiskWait(reason: .notEnoughSpace, volume: volume, needed: needed, available: available, since: clock(),
-                                     freeAtFailure: atFailure))
+            var wait = DiskWait(reason: .notEnoughSpace, volume: volume, needed: needed, available: available, since: clock(),
+                                freeAtFailure: atFailure)
+            wait.moveStartsAfter = startsAfter
+            markWaiting(id, wait)
             return
         }
+        wait.moveStartsAfter = wait.moveStartsAfter ?? startsAfter
         wait.reason = .notEnoughSpace
         wait.volume = volume
         wait.needed = needed
@@ -124,7 +131,9 @@ extension AppModel {
 
     /// Taşıma hata verdi (madde 523): hedefe bakılır ve kayıt verinin nerede olabileceğini söylemeyi sürdürür.
     /// - Parameter sent: Taşıma isteği gönderildiyse taşınan dosyalar (hedefteki adlarıyla) ve eski klasör; nil: gönderilmedi.
-    func moveFailed(_ id: TransferID, sent: (files: [TransferFile], from: URL)?, to target: URL, error: Error) async -> MoveFailure {
+    /// - Parameter startsAfter: Torrent taşımadan önce çalışıyordu (bekleme bitince başlatılır).
+    func moveFailed(_ id: TransferID, sent: (files: [TransferFile], from: URL)?, to target: URL, error: Error,
+                    startsAfter: Bool = false) async -> MoveFailure {
         guard let sent else { return records[id]?.moveTarget == nil ? .nothingMoved : .pending }
         let survey = await Task.detached { MoveRules.survey(MoveRules.probe(sent.files, from: sent.from, to: target)) }.value
         var noSpace = false
@@ -136,12 +145,18 @@ extension AppModel {
             refreshDiskMounts()
             if let state = diskState(forFolder: target.standardizedFileURL.path, recorded: nil) {
                 let free = state.capacity?.available
-                waitForMoveSpace(id, volume: state.volume, needed: survey.bytesAtSource, available: free, atFailure: free)
+                waitForMoveSpace(id, volume: state.volume, needed: survey.bytesAtSource, available: free, atFailure: free,
+                                 startsAfter: startsAfter)
                 waits = true
             }
         } else if records[id]?.diskWait != nil {
             // Yerle ilgisi olmayan hata: hedefin diski takılı değilse torrent onu bekler, yoksa bekleme biter.
             if isOnMissingDisk(target) { waits = true } else { dropMoveWait(id) }
+        }
+        // Taşıma sürerken yenilemenin açtığı bekleme de (hedefin diski çıkarıldı) taşımanındır: sürünce taşıma yeniden denenir,
+        // torrent eski klasörde başlatılmaz.
+        if waits, records[id]?.diskWait != nil, records[id]?.diskWait?.moveStartsAfter == nil {
+            records[id]?.diskWait?.moveStartsAfter = startsAfter
         }
         if !survey.anyAtTarget, !waits { records[id]?.moveTarget = nil }
         recordsDirty = true
@@ -149,22 +164,75 @@ extension AppModel {
         return survey.anyAtTarget ? .partial : (waits ? .waits : .nothingMoved)
     }
 
-    /// Hata veren aktarımın disk durumu (madde 523): verisi taşınan ya da taşınması yarıda kalan torrentte hedefin diski.
+    /// Torrentin taşıması şu an sürüyor ya da torrent bir taşımanın beklemesinde: hata ve bekleme hedefin diskine göre
+    /// yargılanır, bekleme sürünce taşıma yeniden denenir. Kayıtta kalmış eski bir `moveTarget` (yarıda kalan taşımadan sonra
+    /// torrent eski klasöründe sürdürüldü) sonraki, taşımayla ilgisi olmayan hataları ve beklemeleri değiştirmez.
+    func isInMove(_ record: TransferRecord) -> Bool {
+        record.moveTarget != nil && (movingTransfers.contains(record.id) || record.diskWait?.moveStartsAfter != nil)
+    }
+
+    /// Hata veren aktarımın disk durumu (madde 523): verisi taşınan ya da taşımasını bekleyen torrentte hedefin diski.
     func moveDiskState(for record: TransferRecord) -> DiskWaitRules.VolumeState? {
-        guard let target = record.moveTarget else { return diskState(for: record) }
+        guard let target = record.moveTarget, isInMove(record) else { return diskState(for: record) }
         return diskState(forFolder: target, recorded: DiskVolumes.inferredVolume(for: target, mounts: diskMounts))
     }
 
-    /// Hedef diskte yer bekleyen torrentin verisi taşındı: bekleme biter ve torrent hedefte başlatılır (motor onu yerel
-    /// hatayla ya da bekleme için durdurmuştu; başlatma eski hatayı da siler). Beklemeyen torrente dokunulmaz.
+    /// Hedef diskte yer bekleyen torrentin verisi taşındı: bekleme biter; torrent yalnızca taşımadan önce çalışıyorduysa
+    /// hedefte başlatılır (motor onu yerel hatayla ya da bekleme için durdurmuştu; başlatma eski hatayı da siler).
+    /// Duraklatılmış ya da gönderimi bitmiş torrent başlatılmaz (Transmission elle başlatılan, oranı dolmuş torrentin oran
+    /// sınırını kaldırırdı). Beklemeyen torrente dokunulmaz.
     func finishMoveWait(_ id: TransferID) async {
-        guard let record = records[id], let wait = record.diskWait else { return }
+        guard let wait = records[id]?.diskWait else { return }
+        let client = await transmission.client
+        var engineFailed = false
+        if wait.moveStartsAfter != true, let client,
+           let torrent = try? await client.torrents(fields: ["hashString", "error"], hashes: [id.native]).first {
+            engineFailed = (torrent["error"]?.int ?? 0) != 0
+        }
+        guard endMoveWait(id, engineFailed: engineFailed) else { return }
+        try? await client?.start([id.native])
+    }
+
+    /// Taşıma beklemesini bitirir. - Parameter engineFailed: Transmission torrenti hatalı bildiriyor (eski taşıma hatası:
+    /// yalnızca başlatma siler). Başlatılmayan torrent o zaman hatalı kalır; hata yeni bir bekleme açmaz.
+    /// - Returns: Torrent başlatılmalı (taşımadan önce çalışıyordu).
+    private func endMoveWait(_ id: TransferID, engineFailed: Bool) -> Bool {
+        guard let record = records[id], let wait = record.diskWait else { return false }
+        let starts = wait.moveStartsAfter == true
         records[id]?.diskWait = nil
-        records[id]?.status = .queued
+        records[id]?.status = starts ? .queued : (engineFailed ? .failed : .paused)
         records[id]?.note = nil
         recordsDirty = true
         logDiskResumed(record, wait)
-        try? await transmission.client?.start([id.native])
+        return starts
+    }
+
+    /// Transmission uygulamanın başlattığı taşımayı uygulamanın beklemesi dışında bitirdi (bekleme süresi doldu ya da çıkışta
+    /// motor kopyalamayı bitirdi): motorun klasörü kayıttaki `moveTarget`'tır. Kayıt taşıma başarıyla bitmiş gibi hedefe
+    /// alınır, taşımanın beklemesi biter. Yalnızca uygulamanın yazdığı hedef benimsenir: motorun bildirdiği başka bir klasör
+    /// kayda yazılmaz (madde 520). Taşıma sürerken çağrılmaz (taşımanın kendi yolu kaydı günceller).
+    /// - Parameters: folder: Motorun klasörü (`downloadDir`); localPath: motorun bildirdiği üst öğe; engineFailed: motor
+    ///   torrenti hatalı bildiriyor.
+    /// - Returns: Kayıt hedefe alındı.
+    @discardableResult
+    func adoptFinishedMove(_ id: TransferID, at folder: URL, localPath: URL?, engineFailed: Bool) -> Bool {
+        guard id.engine == .transmission, let target = records[id]?.moveTarget,
+              folder.standardizedFileURL.path == URL(fileURLWithPath: target, isDirectory: true).standardizedFileURL.path else { return false }
+        records[id]?.directory = target
+        if let localPath { records[id]?.localPath = localPath.path }
+        // Taşınan öğe başka bir birimde yeni bir inode alır (madde 480).
+        records[id]?.topItemInode = nil
+        records[id]?.finalDirectory = nil
+        records[id]?.moveTarget = nil
+        recordsDirty = true
+        appLog.info(.torrent, "A move of torrent data finished after the app stopped waiting for it; the record follows the move",
+                    detail: "id: \(id.description)")
+        if records[id]?.diskWait != nil, endMoveWait(id, engineFailed: engineFailed) {
+            Task { try? await transmission.client?.start([id.native]) }
+        }
+        saveRecords(force: true)
+        recheckBackupExclusion()
+        return true
     }
 
     /// Hedef diskte yer (ya da hedefin diskini) bekleyen taşıma sürebilir: taşıma yeniden denenir. Bekleme taşıma bitince

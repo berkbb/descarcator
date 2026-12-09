@@ -118,8 +118,9 @@ public enum ServerFileName {
     /// - Parameter proxy: Uygulamanın aria2'ye verdiği vekil sunucu (nil: doğrudan bağlanılır, sistem ayarı kullanılmaz).
     /// - Parameter engine: Verilirse, App Transport Security'nin engellediği düz http bağlantısının adını paketteki aria2
     ///   sorar (`name(of:proxy:timeout:with:)`).
-    /// - Parameter referer: Kaynak sayfa (madde 518; `LinkReferer.validated`'ten geçmiş): HEAD'e `Referer` olarak yalnızca
-    ///   bağlantının kendi sunucusuna gider (başka sunucuya yönlendirmede düşer); günlüğe yazılmaz.
+    /// - Parameter referer: Kaynak sayfa (madde 518; `LinkReferer.validated`'ten geçmiş): HEAD'e `Referer` olarak gider;
+    ///   URLSession'ın isteğinde başka sunucuya yönlendirmede düşer. Düz http bağlantısını soran aria2 (`engine`) onu, gerçek
+    ///   indirmedeki aria2 gibi, yönlendirilen her isteğe gönderir. Günlüğe yazılmaz.
     /// - Parameter load: HEAD'i gönderen çağrı (testler App Transport Security'nin hatasını verir).
     public static func names(for links: [String], proxy: EngineProxy?, timeout: TimeInterval = timeout,
                              engine: RemoteMetalink.EngineFetch? = nil, referer: String? = nil,
@@ -316,7 +317,7 @@ public enum ServerFileName {
     }
 
     /// Parolalı vekil sunucunun kimlik bilgisi (407'de); başka hiçbir kimlik isteği yanıtlanmaz. Kaynak sayfa başlığı
-    /// (`Referer`) başka bir sunucuya yönlendirmede düşürülür.
+    /// (`Referer`) URLSession'ın isteğinde başka bir sunucuya yönlendirmede düşürülür (aria2'ye geçen istekte düşürülmez).
     final class ProxyCredentials: NSObject, URLSessionTaskDelegate, Sendable {
         let proxy: EngineProxy?
 

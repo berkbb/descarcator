@@ -77,6 +77,9 @@ public struct EngineSandbox: Sendable, Equatable {
     public var denied: [Rule]
     /// Yasaklı ya da korunan bir yerin içinde kalan, motora verilmiş yerler (yeniden izinli; yasaktan sonra gelir).
     public var reallowed: [Rule]
+    /// Yeniden izinli bir yerin İÇİNDE kalan yasaklı yerler (ör. rclone'un durum klasöründeki düz metin yapılandırma
+    /// yedekleri): yeniden izinden SONRA yine kapatılır, yoksa son eşleşen kural (yeniden izin) onları açardı.
+    public var closedAgain: [Rule]
     /// Yasaklı bir yerin içinde kalan, motorun okuması gereken öğeler (rclone yapılandırmasının adını verdiği SSH
     /// anahtarı, parola komutunun anahtar zinciri).
     public var readable: [Rule]
@@ -86,12 +89,13 @@ public struct EngineSandbox: Sendable, Equatable {
     public static var isAvailable: Bool { FileManager.default.isExecutableFile(atPath: launcher.path) }
 
     public init(executables: [String], writable: [Rule], protectedFromWriting: [Rule], denied: [Rule], reallowed: [Rule],
-                readable: [Rule], mountPoints: [String]) {
+                readable: [Rule], mountPoints: [String], closedAgain: [Rule] = []) {
         self.executables = executables
         self.writable = writable
         self.protectedFromWriting = protectedFromWriting
         self.denied = denied
         self.reallowed = reallowed
+        self.closedAgain = closedAgain
         self.readable = readable
         self.mountPoints = mountPoints
     }
@@ -180,14 +184,27 @@ public struct EngineSandbox: Sendable, Equatable {
                             mountPoints: [URL] = [], setup: SandboxSetup) -> EngineSandbox {
         let mounts = localNFSMounts()
         func real(_ url: URL) -> String { resolved(url, avoiding: mounts).path }
-        let denied = unique(personalData(home: setup.home, mounts: mounts)
-                            + setup.privateFolders.map { .subpath(real($0)) } + setup.privateFiles.map { .prefix(real($0)) })
+        let privateRules = setup.privateFolders.map { Rule.subpath(real($0)) } + setup.privateFiles.map { Rule.prefix(real($0)) }
+        let denied = unique(personalData(home: setup.home, mounts: mounts) + privateRules)
         let writable = unique((writableFolders + setup.writableFolders).map { Rule.subpath(real($0)) }
                               + writableFiles.map { Rule.prefix(real($0)) })
         let protected = protectedFromWriting(home: setup.home, mounts: mounts)
         // Yasaklı ya da korunan bir yerin İÇİNDEKİ verilen yerler yeniden izinlidir; verilen yer yasaklı yeri İÇERİYORSA
         // (ör. indirme klasörü ev klasörü) yasak sürer.
-        let reallowed = writable.filter { rule in (denied + protected).contains { $0.covers(rule) } }
+        // Uygulamanın verdiği (`setup.writableFolders`) ama uygulamanın bu motordan sakladığı bir yerin içinde kalan klasör
+        // yeniden izinli olmaz: yapılandırmadan ya da bir kayıttan gelen böyle bir klasör profilleri, kayıtları ve öbür
+        // motorların durumunu açardı. Motorun kendi klasörleri (`writableFolders`, `writableFiles`) bunun dışındadır.
+        let own = Set(writableFolders.map { Rule.subpath(real($0)) } + writableFiles.map { Rule.prefix(real($0)) })
+        let reallowed = writable.filter { rule in
+            guard (denied + protected).contains(where: { $0.covers(rule) }) else { return false }
+            return own.contains(rule) || !privateRules.contains { $0.covers(rule) }
+        }
+        // Yeniden izinli bir yerin içindeki yasaklı yerler (ör. `~/Library`'deki durum klasörünün içindeki yapılandırma
+        // yedekleri) yeniden kapatılır. İçinde yeniden izinli bir yer olan yasak (motorun, saklanan bir klasörün içindeki
+        // kendi klasörü) kapatılmaz: kapatılsaydı o yer de kapanırdı.
+        let closedAgain = denied.filter { rule in
+            reallowed.contains { $0.covers(rule) } && !reallowed.contains { rule.covers($0) }
+        }
         // İstisnalar yalnızca yasaklı yerlerin içindekiler için gerekir.
         let readable = unique(setup.readableItems.map { resolved($0, avoiding: mounts) }.compactMap { url -> Rule? in
             let rule: Rule = isDirectory(url) ? .subpath(url.path) : .literal(url.path)
@@ -196,7 +213,7 @@ public struct EngineSandbox: Sendable, Equatable {
         return EngineSandbox(
             executables: unique(([executable] + helpers).map(real)),
             writable: writable, protectedFromWriting: protected, denied: denied, reallowed: reallowed,
-            readable: readable, mountPoints: unique(mountPoints.map(real))
+            readable: readable, mountPoints: unique(mountPoints.map(real)), closedAgain: closedAgain
         )
     }
 
@@ -220,6 +237,8 @@ public struct EngineSandbox: Sendable, Equatable {
             rule("deny file-read* file-write*", denied),
             ";; 4. Folders this engine was given inside 2 or 3.",
             rule("allow file-read* file-write*", reallowed),
+            ";; 4b. Places of 3 that lie inside a folder of 4 stay closed.",
+            rule("deny file-read* file-write*", closedAgain),
             ";; 5. Single items inside 3 this engine must read.",
             rule("allow file-read*", readable),
             ";; 6. No other programs.",
@@ -268,6 +287,7 @@ public struct EngineSandbox: Sendable, Equatable {
         }
         if denied.contains(where: { $0.matches(path) }) { allowed = false }
         if reallowed.contains(where: { $0.matches(path) }) { allowed = true }
+        if closedAgain.contains(where: { $0.matches(path) }) { allowed = false }
         if !writing, readable.contains(where: { $0.matches(path) }) { allowed = true }
         return allowed
     }

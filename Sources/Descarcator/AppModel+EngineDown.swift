@@ -13,8 +13,9 @@ extension AppModel {
 
     /// Madde 525: motoru `failed` olan aria2 ya da Transmission kaydı veri taşıyor ya da gönderiyor görünüyorsa duraklatılmış
     /// ve "motoru çalışmıyor" notuyla gösterilir (rclone'un yarıda kalan satırları gibi): uyku engeli, 1 sn'lik yenileme,
-    /// veri taşıma süresi ve "bitince" eylemleri onu iş saymaz. Kayıt değişmez: motor yeniden başlayınca birleştirme kendi
-    /// durumunu yazar.
+    /// ve veri taşıma süresi onu iş saymaz. "Bitince" eylemleri (uyut, kapat, çık) onu bitmemiş iş sayar
+    /// (`whenDoneActivities`): çöken motor yüzünden Mac kapatılmaz. Kayıt değişmez: motor yeniden başlayınca birleştirme
+    /// kendi durumunu yazar.
     func shownWithoutEngine(_ record: TransferRecord) -> Transfer {
         var transfer = record.transfer
         guard record.id.engine != .rclone, case .failed = engineStates[record.id.engine],

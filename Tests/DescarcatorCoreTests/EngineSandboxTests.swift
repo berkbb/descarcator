@@ -185,6 +185,44 @@ import Testing
         #expect(sandbox.allowsReading(fixture.state.appendingPathComponent("aria2.session")))
     }
 
+    /// Madde 520: durum klasörü gerçekte `~/Library`'dedir (yeniden izinli); içindeki saklı klasör (yapılandırma yedekleri)
+    /// yine de okunmaz. Uygulamanın verdiği ama saklı bir klasöre eşit ya da onun içinde olan klasör erişim vermez; saklı
+    /// klasörleri İÇEREN verilen klasör onları açmaz. Kullanıcının onayladığı, `~/Library`'deki sıradan klasör çalışır.
+    @Test func privatePlacesStayClosedInsideAndAroundGrants() throws {
+        let fixture = try Fixture()
+        let support = fixture.state.deletingLastPathComponent()
+        let backups = try fixture.workspace.mkdir("home/Library/Application Support/Descarcator/aria2/config-backups")
+        let profiles = try fixture.workspace.mkdir("home/Library/Application Support/Descarcator/sandbox")
+        let approved = try fixture.workspace.mkdir("home/Library/Filme")
+        let inside = profiles.appendingPathComponent("alt", isDirectory: true)
+        let executable = URL(fileURLWithPath: "/usr/bin/true")
+        let narrow = EngineSandbox.make(executable: executable, writableFolders: [fixture.state],
+                                        setup: fixture.setup(writable: [profiles, inside, approved], privateFolders: [backups, profiles]))
+        #expect(narrow.allowsWriting(into: fixture.state) && narrow.allowsReading(fixture.state.appendingPathComponent("aria2.session")))
+        #expect(!narrow.allowsReading(backups.appendingPathComponent("rclone.conf")) && !narrow.allowsWriting(into: backups))
+        #expect(!narrow.allowsReading(profiles.appendingPathComponent("approved-folders.json")))
+        #expect(!narrow.allowsWriting(into: profiles) && !narrow.allowsWriting(into: inside))
+        #expect(narrow.allowsWriting(into: approved), "onaylanan klasör çalışır")
+        let text = narrow.profileText
+        let allow = try #require(text.range(of: "(allow file-read* file-write*"))
+        let closed = try #require(text.range(of: ";; 4b."))
+        let single = try #require(text.range(of: ";; 5."))
+        #expect(allow.lowerBound < closed.lowerBound && closed.lowerBound < single.lowerBound)
+        #expect(narrow.closedAgain == [.subpath(EngineSandbox.resolved(backups).path)])
+
+        // Saklı klasörleri içeren verilen klasör (destek klasörünün kendisi): gerisi yazılır, saklılar kapalı kalır.
+        let broad = EngineSandbox.make(executable: executable, writableFolders: [fixture.state],
+                                       setup: fixture.setup(writable: [support], privateFolders: [backups, profiles]))
+        #expect(broad.allowsWriting(into: support.appendingPathComponent("başka", isDirectory: true)))
+        #expect(!broad.allowsReading(profiles.appendingPathComponent("aria2.sb")) && !broad.allowsWriting(into: profiles))
+        #expect(!broad.allowsReading(backups.appendingPathComponent("rclone.conf")))
+
+        // Motorun, saklı bir klasörün içindeki KENDİ klasörü (tek seferlik aria2 süreçleri) çalışır.
+        let own = profiles.appendingPathComponent("kendi", isDirectory: true)
+        let helper = EngineSandbox.make(executable: executable, writableFolders: [own], setup: fixture.setup(privateFolders: [profiles]))
+        #expect(helper.allowsWriting(into: own) && !helper.allowsReading(profiles.appendingPathComponent("aria2.sb")))
+    }
+
     @Test func profileFileIsOwnerOnly() throws {
         let fixture = try Fixture()
         let setup = fixture.setup()

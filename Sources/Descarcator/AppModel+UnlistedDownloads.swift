@@ -140,20 +140,22 @@ extension AppModel {
         var live: [TransferID: Transfer] = [:]
         var read = Set<EngineKind>()
         if engineStates[.aria2]?.isRunning == true, let client = await aria2.client {
-            if var statuses = try? await client.statuses(timeout: 3) {
+            if let statuses = try? await client.statuses(timeout: 3) {
                 // Madde 82: son yenilemeden sonra FAT ya da exFAT klasörüne uygun olmayan adıyla biten indirme burada da uygun
                 // ada taşınır ve biter (2026-11-07); yeniden okunamazsa taşınanlar birleştirmeye eski yollarıyla girmez.
                 let doneBeforeRename = Set(records.filter { $0.value.status.isDone }.keys)
-                if await renameFinishedUnportableAria2Names(statuses, client: client, atQuit: true) {
+                // Madde 530: durumlar bir kez eşlenir; yalnızca yeniden okununca yeniden.
+                var mapped = Self.mappedAria2(statuses)
+                if await renameFinishedUnportableAria2Names(mapped, client: client, atQuit: true) {
                     if let again = try? await client.statuses(timeout: 3) {
-                        statuses = again
+                        mapped = Self.mappedAria2(again)
                     } else {
                         let renamed = Set(records.filter { $0.value.status.isDone && !doneBeforeRename.contains($0.key) }.keys)
-                        statuses.removeAll { Aria2Mapper.transfer(from: $0).map { renamed.contains($0.id) } == true }
+                        mapped.removeAll { renamed.contains($0.transfer.id) }
                     }
                 }
                 read.insert(.aria2)
-                for transfer in statuses.compactMap(Aria2Mapper.transfer) { live[transfer.id] = transfer }
+                for (_, transfer) in mapped { live[transfer.id] = transfer }
             } else {
                 appLog.warning(.engine, "Quit: aria2's statuses could not be read once more; downloads it finished since the last refresh are settled at the next launch")
             }

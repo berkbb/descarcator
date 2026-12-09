@@ -78,8 +78,8 @@ import Testing
         #expect(model.alert == nil, "korunan bir yer yok, hiçbir şey sorulmaz")
     }
 
-    /// Korunan bir yerdeki klasör (aktarımın ya da rclone yapılandırmasının yerel hedefi) kullanıcı izin verene kadar
-    /// verilmez; soru bir kez sorulur, varsayılan yanıt izin vermemektir. İzin saklanır, yeniden açılışta sorulmaz.
+    /// Korunan bir yerdeki klasör kullanıcı izin verene kadar verilmez; soru bir kez sorulur, varsayılan yanıt izin
+    /// vermemektir. İzin saklanır, yeniden açılışta sorulmaz.
     @Test func aProtectedFolderIsGrantedOnlyAfterTheUserAllowsIt() throws {
         let setup = try makeSetup()
         defer { setup.cleanUp() }
@@ -97,20 +97,9 @@ import Testing
         _ = model.requiredWritableFolders(for: .transmission)
         #expect(model.alertQueue.count == 1, "yanıt beklenirken yeniden sorulmaz")
 
-        // rclone yapılandırmasının korunan yerdeki hedefi de: sıradan hedef verilir, korunan yerdeki sorulur.
-        let target = setup.root.appendingPathComponent("Sunucu", isDirectory: true)
-        let ssh = setup.home.appendingPathComponent(".ssh", isDirectory: true)
-        model.rcloneConfigPaths = RcloneConfigPaths(targets: ["sunucu": [target.path, ssh.path]])
-        let rclone = granted(model, .rclone)
-        #expect(rclone.contains(real(target)) && !rclone.contains(real(ssh)))
-        let mountFolders = try #require(model.mountSandboxSetup()).writableFolders.map { real($0) }
-        #expect(mountFolders == [real(target)])
-        #expect(model.alertQueue.count == 2)
-
-        // Vazgeçilen (kapatılan) sorular: klasörler verilmez ve bu oturumda yeniden sorulmaz.
+        // Vazgeçilen (kapatılan) soru: klasör verilmez ve arka plandaki geçişlerde bu oturumda yeniden sorulmaz.
         model.alert = nil
-        model.alert = nil
-        #expect(!granted(model, .rclone).contains(real(ssh)) && !granted(model, .transmission).contains(real(agents)))
+        #expect(!granted(model, .transmission).contains(real(agents)))
         #expect(model.alertQueue.isEmpty)
 
         let allow = try #require(question.action)
@@ -119,6 +108,164 @@ import Testing
         let reopened = Self.model(settings, root: setup.root)
         reopened.insertRecord(TransferRecord(id: id, name: "t", status: .paused, directory: agents.path))
         #expect(granted(reopened, .transmission).contains(real(agents)) && reopened.alert == nil, "izin saklandı")
+    }
+
+    /// rclone yapılandırmasının yerel hedefleri (alias, crypt, union…) motorun bildirdiği klasörlerdir: korunan bir yerde olsun
+    /// olmasın her biri bir kez sorulur, yanıta kadar rclone'a da Finder birimlerine de verilmez. Hiçbir soru kaybolmaz;
+    /// izin saklanır.
+    @Test func everyLocalTargetOfTheRcloneConfigurationIsAskedOnce() throws {
+        let setup = try makeSetup()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let settings = setup.settings
+        let target = setup.root.appendingPathComponent("Sunucu", isDirectory: true)
+        let second = setup.root.appendingPathComponent("Yedek", isDirectory: true)
+        let ssh = setup.home.appendingPathComponent(".ssh", isDirectory: true)
+        model.rcloneConfigPaths = RcloneConfigPaths(targets: ["a": [target.path, ssh.path], "b": [second.path, target.path]])
+        // Hedefe yükleme: kaydın klasörü yoktur, yazacağı yer yapılandırmanın hedefidir.
+        let upload = TransferRecord(id: TransferID(engine: .rclone, native: "u1"), name: "a.bin", status: .paused, direction: .upload,
+                                    rclone: RcloneSpec.upload(setup.root.appendingPathComponent("a.bin"), isDirectory: false,
+                                                              to: RemoteConnection(name: "a", type: "alias"), folder: ""))
+        model.insertRecord(upload)
+        #expect(Set(model.sandboxFolders(for: upload).map { real($0) }) == [real(target), real(ssh)], "aktarım bu klasörleri bekler")
+
+        let before = granted(model, .rclone)
+        #expect(before.isDisjoint(with: [real(target), real(second), real(ssh)]), "\(before)")
+        #expect(before.contains(real(settings.downloadDirectory)))
+        let mountBefore = try #require(model.mountSandboxSetup())
+        #expect(mountBefore.writableFolders.isEmpty, "Finder birimleri de almaz")
+        // Üç soru da sırada; korunan yerdeki hedef korunan yer sorusuyla, öbürleri rclone'un hedefi sorusuyla.
+        let reportedTitle = settings.t(.sandboxReportedFolderTitle)
+        #expect(model.alertQueue.map(\.title) == [reportedTitle, settings.t(.sandboxProtectedFolderTitle), reportedTitle])
+        #expect(model.alertQueue.map(\.message) == [settings.t(.sandboxReportedFolderMessage, OpenSafety.visibleName(real(target))),
+                                                    settings.t(.sandboxProtectedFolderMessage, OpenSafety.visibleName(real(ssh))),
+                                                    settings.t(.sandboxReportedFolderMessage, OpenSafety.visibleName(real(second)))])
+        #expect(model.alertQueue.allSatisfy { $0.isDestructive && $0.cancelTitle == settings.t(.sandboxProtectedFolderDeny) })
+        _ = granted(model, .rclone)
+        #expect(model.alertQueue.count == 3, "yanıt beklenirken yeniden sorulmaz")
+
+        // İlki izin verilir, ikincisi reddedilir, üçüncüsü sırada kalır.
+        let allow = try #require(model.alertQueue.first?.action)
+        allow()
+        model.alert = nil
+        model.alert = nil
+        #expect(model.alertQueue.count == 1 && model.alert?.message.contains(OpenSafety.visibleName(real(second))) == true)
+        let after = granted(model, .rclone)
+        #expect(after.contains(real(target)) && !after.contains(real(second)) && !after.contains(real(ssh)))
+        let mountAfter = try #require(model.mountSandboxSetup())
+        #expect(mountAfter.writableFolders.map { real($0) } == [real(target)])
+        #expect(model.alertQueue.count == 1, "reddedilen bu oturumda yeniden sorulmaz")
+
+        let reopened = Self.model(settings, root: setup.root)
+        reopened.rcloneConfigPaths = RcloneConfigPaths(targets: ["a": [target.path]])
+        #expect(granted(reopened, .rclone).contains(real(target)) && reopened.alert == nil, "izin saklandı")
+    }
+
+    /// Uygulamanın destek klasöründeki yerler (profiller ve izin dosyası, kayıtlar, öbür motorların durumu) hiçbir yoldan
+    /// verilmez ve sorulmaz: aktarımın klasörü, yapılandırmanın hedefi ya da saklanmış bir izin olarak da. Uygulamanın
+    /// rclone'a kendi verdiği klasörler sorulmadan verilir.
+    @Test func placesInsideTheSupportFolderAreNeverGrantedOrAskedAbout() throws {
+        let setup = try makeSetup()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let support = setup.root.appendingPathComponent("support", isDirectory: true)
+        let profiles = model.sandboxDirectory
+        let state = support.appendingPathComponent("transmission", isDirectory: true)
+        model.insertRecord(TransferRecord(id: TransferID(engine: .aria2, native: "a1"), name: "a", status: .paused, directory: profiles.path))
+        model.rcloneConfigPaths = RcloneConfigPaths(targets: ["a": [support.path, profiles.path, state.path]])
+        #expect(model.folderGrant(support) == .never && model.folderGrant(profiles, reported: true) == .never)
+        #expect(!granted(model, .aria2).contains(real(profiles)))
+        let rclone = granted(model, .rclone)
+        #expect(rclone.isDisjoint(with: [real(support), real(profiles), real(state)]), "\(rclone)")
+        let mount = try #require(model.mountSandboxSetup())
+        #expect(mount.writableFolders.isEmpty)
+        #expect(model.alert == nil, "sorulmaz")
+        model.askToGrant(profiles)
+        model.askToGrant(state, reported: true)
+        #expect(model.alert == nil)
+
+        let own = [model.editingDirectory, model.quickLookDirectory, model.dragOutDirectory, model.syncBackupsDirectory]
+        #expect(own.allSatisfy { model.folderGrant($0) == .granted } && rclone.isSuperset(of: own.map { real($0) }))
+
+        // Saklanmış bir izin (dosyası değiştirilmiş olsa da) destek klasörünü açmaz.
+        model.loadedApprovedFolders = [real(support)]
+        #expect(model.folderGrant(profiles) == .never && model.folderGrant(state, reported: true) == .never)
+        #expect(!granted(model, .rclone).contains(real(profiles)))
+    }
+
+    /// Sorulmadan verilmiş bir klasörün yerine sonradan korunan bir yere giden sembolik bağ konursa (motor, yazabildiği üst
+    /// klasörde bunu yapabilir) eski yanıt geçmez: gerçek yol her seferinde çözülür, klasör verilmez ve sorulur.
+    @Test func aFolderSwappedForALinkIntoAProtectedPlaceIsNotGrantedFromMemory() throws {
+        let setup = try makeSetup()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let parent = setup.root.appendingPathComponent("Üst", isDirectory: true)
+        let folder = parent.appendingPathComponent("Filme", isDirectory: true)
+        let agents = setup.home.appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        model.insertRecord(TransferRecord(id: TransferID(engine: .aria2, native: "a1"), name: "a", status: .paused, directory: folder.path))
+        #expect(granted(model, .aria2).contains(real(folder)) && model.alert == nil)
+
+        try FileManager.default.removeItem(at: folder)
+        try FileManager.default.createSymbolicLink(at: folder, withDestinationURL: agents)
+        #expect(real(folder) == real(agents))
+        #expect(!granted(model, .aria2).contains(real(agents)), "korunan yere giden bağ verilmez")
+        #expect(model.alert?.message == setup.settings.t(.sandboxProtectedFolderMessage, OpenSafety.visibleName(real(agents))))
+    }
+
+    /// Varsayılan indirme klasörü de yanıta uyar: korunan bir yerdeyse ve kullanıcı izin vermediyse aria2 ve Transmission onu
+    /// almaz (servis onu oluşturur ve yazılabilir kılardı); motor kendi durum klasöründeki boş bir klasörle başlar. İzin
+    /// gelince ya da kum havuzu kapalıyken asıl klasör verilir.
+    @Test func theDefaultDownloadFolderIsNotHandedToAnEngineBeforeTheUserAllowsIt() throws {
+        let setup = try makeSetup()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let ordinary = setup.settings.downloadDirectory
+        #expect(model.engineDefaultFolder(for: .aria2).path == ordinary.path && model.engineDefaultFolder(for: .transmission).path == ordinary.path)
+
+        let protected = setup.home.appendingPathComponent("Library/LaunchAgents/İndirilenler", isDirectory: true)
+        setup.settings.downloadDirectory = protected
+        let states: [EngineKind: URL] = [.aria2: model.aria2.stateDirectory, .transmission: model.transmission.configDirectory]
+        for (kind, state) in states {
+            let used = model.engineDefaultFolder(for: kind)
+            #expect(used.path == state.appendingPathComponent("no-default-folder", isDirectory: true).path, "\(kind): \(used.path)")
+            #expect(!granted(model, kind).contains(real(protected)))
+        }
+        #expect(!FileManager.default.fileExists(atPath: protected.path), "korunan yerde hiçbir şey oluşturulmaz")
+        #expect(model.alertQueue.count == 1, "klasör bir kez sorulur")
+
+        setup.settings.setSandboxed(false, for: .aria2)
+        #expect(model.engineDefaultFolder(for: .aria2).path == protected.path, "kum havuzu kapalıyken klasör motorundur")
+        #expect(model.engineDefaultFolder(for: .transmission).path != protected.path)
+        let allow = try #require(model.alert?.action)
+        allow()
+        #expect(model.engineDefaultFolder(for: .transmission).path == protected.path, "izin verildi")
+    }
+
+    /// Reddedilen (ya da kapatılan) soru arka plandaki geçişlerde yeniden sorulmaz; kullanıcının aktarımı kendisi sürdürmesi
+    /// (`resumeTransfers(byUser: true)` → `askAgainAboutFolders`) yeniden sordurur. Yanıtı beklenen soru ikinci kez eklenmez.
+    @Test func resumingByHandAsksAgainAboutADeclinedFolder() throws {
+        let setup = try makeSetup()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let agents = setup.home.appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+        let record = TransferRecord(id: TransferID(engine: .transmission, native: "t1"), name: "t", status: .paused, directory: agents.path)
+        model.insertRecord(record)
+        _ = granted(model, .transmission)
+        #expect(model.alertQueue.count == 1)
+        model.alert = nil
+        _ = granted(model, .transmission)
+        #expect(model.alertQueue.isEmpty, "arka planda yeniden sorulmaz")
+
+        model.askAgainAboutFolders(of: record)
+        #expect(!granted(model, .transmission).contains(real(agents)))
+        #expect(model.alertQueue.count == 1, "kullanıcı sürdürünce yeniden sorulur")
+        model.askAgainAboutFolders(of: record)
+        _ = granted(model, .transmission)
+        #expect(model.alertQueue.count == 1, "yanıtı beklenen soru ikinci kez eklenmez")
+        let allow = try #require(model.alert?.action)
+        allow()
+        #expect(granted(model, .transmission).contains(real(agents)))
     }
 
     /// iCloud Drive (`~/Library/Mobile Documents`) indirme klasörü olarak seçilebilir kalır: sorulmadan verilir.

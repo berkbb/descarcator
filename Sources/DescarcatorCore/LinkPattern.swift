@@ -136,13 +136,14 @@ public enum LinkPattern {
         var seen = 0
         var cursor = start
         var index = start
-        // Kapanmamış dış ayraç sayısı ve son "]" yeri: kapanmamış bir "[" içinde duran ve ardından "]" gelen aralık ("[1-[1-3]]")
-        // kalıp sayılmaz; açılınca yeniden kalıp çıkardı ("[1-1]"). Tarama yine tek geçiştir.
-        var open = 0
-        let lastClose = bytes.lastIndex(of: UInt8(ascii: "]")) ?? -1
+        // Açık dış ayraçlar (aralık olmayan "["ler): onu gerçekten kapatan bir "]" (bir aralığın kendi "]"i değil) gelen dış
+        // ayracın içindeki aralık ("[1-[1-3]]") kalıp sayılmaz; açılınca yeniden kalıp çıkardı ("[1-1]"). Kapanmayan dış ayraç
+        // ("a[b/f[1-3]/g[4-5]") aralığı engellemez. Hangi dış ayracın kapandığı ilk geçişte bulunur; iki geçiş de doğrusaldır.
+        let closed = closedBrackets(in: bytes, from: start)
+        var open: [Int] = []
         while index < bytes.count {
             if bytes[index] == UInt8(ascii: "]") {
-                open = max(0, open - 1)
+                _ = open.popLast()
                 index += 1
                 continue
             }
@@ -151,11 +152,11 @@ public enum LinkPattern {
                 continue
             }
             guard let token = token(in: bytes, at: index) else {
-                open += 1
+                open.append(index)
                 index += 1
                 continue
             }
-            if open > 0, lastClose >= token.end {
+            if let outer = open.last, closed[outer] {
                 index = token.end
                 continue
             }
@@ -174,6 +175,26 @@ public enum LinkPattern {
         guard !pieces.isEmpty else { return nil }
         guard total * bytes.count <= maxExpandedBytes else { return .tooMany }
         return .ranges(prefix: literal(0..<start), pieces: pieces, tail: literal(cursor..<bytes.count), count: total)
+    }
+
+    /// `parse` ile aynı tarama: aralık olmayan her "[" için, onu kapatan ve bir aralığa ait olmayan bir "]" geliyor mu
+    /// (dizin "[" yeri). Aralıkların içinde "[" olmaz; her "]" en içteki açık "["i kapatır.
+    private static func closedBrackets(in bytes: [UInt8], from start: Int) -> [Bool] {
+        var closed = [Bool](repeating: false, count: bytes.count)
+        var open: [Int] = []
+        var index = start
+        while index < bytes.count {
+            if bytes[index] == UInt8(ascii: "]") {
+                if let outer = open.popLast() { closed[outer] = true }
+                index += 1
+            } else if bytes[index] == UInt8(ascii: "["), let token = token(in: bytes, at: index) {
+                index = token.end
+            } else {
+                if bytes[index] == UInt8(ascii: "[") { open.append(index) }
+                index += 1
+            }
+        }
+        return closed
     }
 
     /// `at` yerindeki "[" ile başlayan aralık: `[sayı-sayı]`, `[harf-harf]`, isteğe bağlı `:adım`. Yazım uymuyorsa nil;

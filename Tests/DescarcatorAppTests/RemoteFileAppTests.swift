@@ -1412,6 +1412,8 @@ extension AppModelTests {
         try Data("sunucudaki rapor".utf8).write(to: server.appendingPathComponent("rapor.pdf"))
         try Data("sunucudaki b".utf8).write(to: server.appendingPathComponent("b.txt"))
         try Data("klasördeki".utf8).write(to: server.appendingPathComponent("Docs/in.txt"))
+        // Madde 520: bağlantının hedefi testin klasörünün dışındadır (disk görüntüsü); kullanıcı izin vermiş gibi.
+        model.loadedApprovedFolders = model.approvedProtectedFolders() + [EngineSandbox.resolved(server).path]
         let client = try #require(await model.rclone.client)
         try await client.createRemote(name: "sunucu", type: "alias", parameters: ["remote": server.path])
         #expect(try await client.featureSet(RemoteConnection(name: "sunucu", type: "alias")).nameCase == .insensitive, "rclone birime bakmaz")

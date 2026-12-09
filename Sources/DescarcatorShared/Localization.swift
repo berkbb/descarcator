@@ -223,13 +223,14 @@ public enum LKey: String, CaseIterable, Sendable {
     case errorTitle, errorAddTitle, errorEngineNotFound, errorEngineLaunch, errorEngineNotResponding
     case errorEngineMayBeBlocked, errorSandboxUnavailable, errorSandboxFailed, sandboxFailedTitle
     case sandboxFailedMessage, sandboxRunWithout, sandboxProtectedFolderTitle, sandboxProtectedFolderMessage
-    case sandboxProtectedFolderAllow, sandboxProtectedFolderDeny, uploadProtectedTitle, uploadProtectedMessage
-    case uploadQuoteNameTitle, uploadQuoteNameMessage, leftOutProtected, leftOutProtectedHelp, leftOutICloud
-    case leftOutICloudHelp, datalessTitle, datalessMessage, datalessDownloadOnlyMessage, datalessNoSpace
-    case datalessDownloadFirst, datalessLeaveOut, datalessRememberedForPair, datalessStillInICloud
-    case toastICloudDownloading, errorEngineUnreachable, errorUnauthorized, errorHTTP, errorInvalidResponse
-    case errorRclonePasswordMissing, errorKeychain, errorRclonePasswordCharacters, errorRcloneEncryption
-    case errorInvalidPath, errorSaveFailed, errorStoreCorrupt, errorReplacedFileSetAside
+    case sandboxProtectedFolderAllow, sandboxProtectedFolderDeny, sandboxReportedFolderTitle
+    case sandboxReportedFolderMessage, uploadProtectedTitle, uploadProtectedMessage, uploadQuoteNameTitle
+    case uploadQuoteNameMessage, leftOutProtected, leftOutProtectedHelp, leftOutICloud, leftOutICloudHelp
+    case datalessTitle, datalessMessage, datalessDownloadOnlyMessage, datalessNoSpace, datalessDownloadFirst
+    case datalessLeaveOut, datalessRememberedForPair, datalessStillInICloud, toastICloudDownloading
+    case errorEngineUnreachable, errorUnauthorized, errorHTTP, errorInvalidResponse, errorRclonePasswordMissing
+    case errorKeychain, errorRclonePasswordCharacters, errorRcloneEncryption, errorInvalidPath, errorSaveFailed
+    case errorStoreCorrupt, errorReplacedFileSetAside
     // Ayarlar
     case settingsGeneral, settingsTransfers, settingsTorrents, settingsConnections, settingsEngines, settingsLanguage
     case languageSystem, restartWarningTitle, restartMenuBarNotice, settingsAppearance, appearanceSystem

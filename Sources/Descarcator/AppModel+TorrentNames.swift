@@ -105,9 +105,17 @@ extension AppModel {
             origin = link
             added = try await client.add(link: link, directory: staging, paused: !starts, labels: labels)
         }
-        // Zaten listede: Transmission hiçbir şeyi değiştirmez, torrent yeniden doğrulanmaz.
-        if added.isDuplicate { return .duplicate }
         let id = TransferID(engine: .transmission, native: added.hash)
+        // Zaten listede: Transmission hiçbir şeyi değiştirmez, torrent yeniden doğrulanmaz.
+        if added.isDuplicate {
+            // Madde 524: listeden kaldırılmış ama Transmission'ın bırakmadığı (çağrı başarısız oldu) torrent yeniden eklendi.
+            if isRemovedButKeptByEngine(id) {
+                let held = try? await client.torrents(fields: ["hashString", "downloadDir"], hashes: [added.hash]).first?["downloadDir"]?.string
+                readoptRemovedTorrent(id, name: added.name, source: origin, labels: labels, engineFolder: held,
+                                      chosen: incomplete ?? destination, final: incomplete == nil ? nil : destination)
+            }
+            return .duplicate
+        }
         // Yenileme bu torrenti kendisi denetlemeye kalkmasın (arada bekleme noktası yok).
         nameChecksInFlight.insert(id)
         defer { nameChecksInFlight.remove(id) }
@@ -136,6 +144,28 @@ extension AppModel {
             }
         }
         return .added(id, await performNameCheck(id, announces: announces))
+    }
+
+    /// Madde 524: kaydı kaldırılmış ama motorun bırakması onaylanmamış torrent (bekleyen bırakma ya da bu oturumda
+    /// kaldırılanlar arasında, kaydı yok).
+    func isRemovedButKeptByEngine(_ id: TransferID) -> Bool {
+        records[id] == nil && (pendingEngineRemovals.contains(id) || removedTransfers.contains(id))
+    }
+
+    /// Madde 524: böyle bir torrent yeniden eklenince (Transmission "zaten var" der, hiçbir şeyi değiştirmez) satırı geri
+    /// gelir ve bekleyen bırakma düşer (`insertRecord`); yoksa görünmeden sürer ve motor yeniden başlayınca kaldırılırdı.
+    /// Verilere ve motordaki torrente dokunulmaz; durumu sonraki yenileme yazar. Kaydın klasörü yalnızca motorun tuttuğu
+    /// klasör şimdi seçilen klasörse yazılır (motorun bildirdiği klasör tek başına kayda ve kum havuzu iznine geçmez, madde 520).
+    /// - Parameter final: Seçilen klasör yarım indirme klasörüyse (madde 22) bitince taşınacağı hedef.
+    func readoptRemovedTorrent(_ id: TransferID, name: String, source: String?, labels: [String], engineFolder: String?, chosen: URL,
+                               final: URL? = nil) {
+        guard isRemovedButKeptByEngine(id) else { return }
+        let sameFolder = engineFolder.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL.path } == chosen.standardizedFileURL.path
+        insertRecord(TransferRecord(id: id, name: name, status: .paused, source: source, directory: sameFolder ? chosen.path : nil,
+                                    finalDirectory: sameFolder ? final?.path : nil, labels: labels))
+        saveRecords(force: true)
+        appLog.info(.torrent, "A torrent removed from the list but still held by Transmission was added again; its row is back",
+                    detail: "id: \(id.description)")
     }
 
     /// Yenilemede: dosya listesi gelen (magnet) ve adları henüz denetlenmemiş torrentler.

@@ -62,7 +62,8 @@ public enum RemoteMetalink {
     /// - Parameter engine: Verilirse, App Transport Security'nin engellediği düz http belgesini paketteki aria2 indirir
     ///   (madde 470'ten önce bu belgeleri aria2 indiriyordu); App Transport Security'ye istisna eklenmez.
     /// - Parameter referer: Kaynak sayfa (madde 518; `LinkReferer.validated`'ten geçmiş): belge isteğine `Referer` olarak
-    ///   yalnızca bağlantının kendi sunucusuna gider (başka sunucuya yönlendirmede düşer); günlüğe yazılmaz.
+    ///   gider; URLSession'ın isteğinde başka sunucuya yönlendirmede düşer. Düz http belgesini indiren aria2 (`engine`) onu,
+    ///   gerçek indirmedeki aria2 gibi, yönlendirilen her isteğe gönderir. Günlüğe yazılmaz.
     /// - Parameter load: Belgeyi isteyen çağrı (testler App Transport Security'nin hatasını verir).
     /// - Throws: `MetalinkAddError` (`httpStatus`, `tooLarge`, `unreachable`).
     public static func fetch(_ link: String, name: String, proxy: EngineProxy?, maxBytes: Int,

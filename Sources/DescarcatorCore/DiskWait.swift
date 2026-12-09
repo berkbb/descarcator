@@ -192,10 +192,15 @@ public enum DiskVolumes {
     /// Yolu içeren bağlama (en uzun bağlama noktası).
     public static func mount(containing path: String, in mounts: [MountEntry]) -> MountEntry? {
         let key = kernelPath(path)
-        return mounts.filter { entry in
+        // Madde 530: her bağlama noktasının çekirdek yolu bir kez hesaplanır; eşit uzunlukta ilk bağlama kalır.
+        var best: (entry: MountEntry, length: Int)?
+        for entry in mounts {
             let point = kernelPath(entry.path)
-            return point == "/" || key == point || key.hasPrefix(point + "/")
-        }.max { kernelPath($0.path).count < kernelPath($1.path).count }
+            guard point == "/" || key == point || key.hasPrefix(point + "/") else { continue }
+            let length = point.count
+            if best.map({ length > $0.length }) ?? true { best = (entry, length) }
+        }
+        return best?.entry
     }
 
     /// Takılıp çıkarılabilen hedef disk mi: başlangıç diski (`/` ve `/System/Volumes/…`), Descarcator'ın kendi Finder
@@ -209,6 +214,11 @@ public enum DiskVolumes {
     /// Klasörün birimi. - Returns: nil: bağlama tablosu boş (okunamadı).
     public static func locate(_ folder: String, mounts: [MountEntry], probe: any DiskProbing) -> Location? {
         guard let mount = mount(containing: folder, in: mounts) else { return nil }
+        return locate(on: mount, probe: probe)
+    }
+
+    /// Bağlaması bilinen klasörün birimi (madde 530: `AppModel` klasörün bağlamasını bağlama tablosu başına bir kez arar).
+    public static func locate(on mount: MountEntry, probe: any DiskProbing) -> Location {
         guard isRemovableDestination(mount) else { return Location(mount: mount, volume: nil) }
         let identity = mount.isLocal ? probe.identity(ofVolumeAt: mount.path) : (uuid: nil, name: nil)
         let name = identity.name.flatMap { $0.isEmpty ? nil : $0 } ?? (mount.path as NSString).lastPathComponent
@@ -294,7 +304,13 @@ public enum DiskVolumes {
     /// Birim şu an kaydedildiği yerde, aynı UUID ile bağlı mı.
     public static func isMounted(_ volume: DiskVolume, mounts: [MountEntry], probe: any DiskProbing) -> Bool {
         let point = kernelPath(volume.mountPath)
-        guard let entry = mounts.first(where: { kernelPath($0.path) == point }) else { return false }
+        return isMounted(volume, entry: mounts.first(where: { kernelPath($0.path) == point }), probe: probe)
+    }
+
+    /// Birim, noktasındaki bağlamayla (`kernelPath`'i birimin noktasına eşit ilk bağlama; madde 530: çağıran tablodan bir
+    /// kez çıkarır) kaydedildiği yerde, aynı UUID ile bağlı mı.
+    public static func isMounted(_ volume: DiskVolume, entry: MountEntry?, probe: any DiskProbing) -> Bool {
+        guard let entry else { return false }
         guard let uuid = volume.uuid, entry.isLocal else { return true }
         // Aynı adla takılmış başka bir disk o diske yazılmasın: UUID'ler karşılaştırılır (bilinmiyorsa kabul edilir).
         guard let current = probe.identity(ofVolumeAt: entry.path).uuid else { return true }
@@ -399,6 +415,10 @@ public struct DiskWait: Codable, Equatable, Sendable {
     /// (`DiskWaitRules.freeToResume`); boş alan zaten yetmiyorsa ya da bekleme motorun hatasından gelmediyse nil. Yalnızca
     /// gösterilir: satır "… daha gerekiyor" der, ipucu diskin yazmayı reddettiğini söyler.
     public var freeToResume: Int64?
+    /// Madde 523: bekleme bir torrent taşımasınındır (`AppModel.moveTorrentData`; nil: taşıma beklemesi değil). Bekleme
+    /// hedefin diskine bakar ve sürünce taşıma yeniden denenir. true: taşıma bitince torrent başlatılır (taşımadan önce
+    /// çalışıyordu); false: duraklatılmış ya da gönderimi bitmiş torrent öyle kalır.
+    public var moveStartsAfter: Bool?
 
     public init(reason: Reason, volume: DiskVolume, needed: Int64? = nil, available: Int64? = nil, since: Date = Date(),
                 notified: Bool = false, freeAtFailure: Int64? = nil, freeToResume: Int64? = nil) {
@@ -418,7 +438,9 @@ public struct DiskWait: Codable, Equatable, Sendable {
         return target - available
     }
 
-    private enum CodingKeys: String, CodingKey { case reason, volume, needed, available, since, notified, freeAtFailure, freeToResume }
+    private enum CodingKeys: String, CodingKey {
+        case reason, volume, needed, available, since, notified, freeAtFailure, freeToResume, moveStartsAfter
+    }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -430,6 +452,7 @@ public struct DiskWait: Codable, Equatable, Sendable {
         notified = (try? container.decodeIfPresent(Bool.self, forKey: .notified)) ?? false
         freeAtFailure = (try? container.decodeIfPresent(Int64.self, forKey: .freeAtFailure)).flatMap { $0.map { max(0, $0) } }
         freeToResume = (try? container.decodeIfPresent(Int64.self, forKey: .freeToResume)).flatMap { $0.map { max(0, $0) } }
+        moveStartsAfter = (try? container.decodeIfPresent(Bool.self, forKey: .moveStartsAfter)) ?? nil
     }
 }
 

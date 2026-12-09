@@ -40,6 +40,10 @@ extension AppModel {
         // Madde 493: Ayarlar'daki "bitince çıkar" listesi (gözlenen değer) yalnızca tablo değişince yenilenir.
         if mounts != diskMounts { diskListRevision &+= 1 }
         diskMounts = mounts
+        // Madde 530: her noktanın çekirdek yolu tablo yenilenince bir kez hesaplanır (aynı noktada ilk bağlama kalır, bir
+        // taramanın `first` sonucu gibi); klasörlerin bağlamaları bu tabloda yeniden aranır.
+        diskMountPoints = Dictionary(mounts.map { (DiskVolumes.kernelPath($0.path), $0) }, uniquingKeysWith: { first, _ in first })
+        diskFolderMounts = [:]
         diskCapacities = [:]
         let now = clock()
         ejectingVolumes = ejectingVolumes.filter { now.timeIntervalSince($0.value) < Self.ejectGrace }
@@ -64,6 +68,14 @@ extension AppModel {
         return name
     }
 
+    /// Klasörü içeren bağlama (madde 530: bu bağlama tablosunda klasör başına bir kez aranır; `refreshDiskMounts` unutur).
+    func diskMount(containing folder: String) -> MountEntry? {
+        if let cached = diskFolderMounts[folder] { return cached }
+        let mount = DiskVolumes.mount(containing: folder, in: diskMounts)
+        diskFolderMounts[folder] = .some(mount)
+        return mount
+    }
+
     func isEjecting(_ mountPath: String) -> Bool { ejectingVolumes[DiskVolumes.kernelPath(mountPath)] != nil }
 
     static func isRemovable(_ volume: DiskVolume) -> Bool {
@@ -79,12 +91,12 @@ extension AppModel {
         if record.status == .completed, record.id.engine != .transmission { return nil }
         if record.direction == .upload {
             guard record.id.engine == .rclone, let source = record.localPath ?? record.directory, !source.isEmpty else { return nil }
-            if let mount = DiskVolumes.mount(containing: source, in: diskMounts), mount.isLocalNFS { return nil }
+            if let mount = diskMount(containing: source), mount.isLocalNFS { return nil }
             return source
         }
         guard let directory = record.directory, !directory.isEmpty else { return nil }
         // Descarcator'ın kendi Finder birimleri hiçbir zaman hedef disk değildir.
-        if let mount = DiskVolumes.mount(containing: directory, in: diskMounts), mount.isLocalNFS { return nil }
+        if let mount = diskMount(containing: directory), mount.isLocalNFS { return nil }
         return directory
     }
 
@@ -104,7 +116,8 @@ extension AppModel {
         guard Self.isRemovable(volume) else {
             return .init(volume: volume, isMounted: true, capacity: capacity(ofVolumeAt: volume.mountPath), isRemovable: false)
         }
-        let mounted = DiskVolumes.isMounted(volume, mounts: diskMounts, probe: diskProbe) && !isEjecting(volume.mountPath)
+        let entry = diskMountPoints[DiskVolumes.kernelPath(volume.mountPath)]
+        let mounted = DiskVolumes.isMounted(volume, entry: entry, probe: diskProbe) && !isEjecting(volume.mountPath)
         return .init(volume: volume, isMounted: mounted, capacity: mounted ? capacity(ofVolumeAt: volume.mountPath) : nil)
     }
 
@@ -112,7 +125,7 @@ extension AppModel {
     func diskState(forFolder folder: String, recorded: DiskVolume?) -> DiskWaitRules.VolumeState? {
         guard !diskMounts.isEmpty else { return nil }
         if let recorded { return diskState(of: recorded) }
-        guard let location = DiskVolumes.locate(folder, mounts: diskMounts, probe: diskProbe) else { return nil }
+        guard let location = diskMount(containing: folder).map({ DiskVolumes.locate(on: $0, probe: diskProbe) }) else { return nil }
         if let volume = location.volume {
             let mounted = !isEjecting(volume.mountPath)
             return .init(volume: volume, isMounted: mounted, capacity: mounted ? capacity(ofVolumeAt: location.mount.path) : nil)
@@ -219,7 +232,7 @@ extension AppModel {
                 let upload = record.direction == .upload
                 // Madde 523: taşınmayı bekleyen torrentte gereken alan beklemede kayıtlıdır (eski klasörde duran veri), kalan
                 // indirme değil.
-                let verdict = DiskWaitRules.resumeVerdict(wait: wait, total: record.moveTarget == nil ? record.totalBytes : nil,
+                let verdict = DiskWaitRules.resumeVerdict(wait: wait, total: isInMove(record) ? nil : record.totalBytes,
                                                           completed: record.completedBytes,
                                                           state: state, claimed: claimed[key] ?? 0, readsOnly: upload)
                 switch verdict {
@@ -232,8 +245,9 @@ extension AppModel {
                         continue
                     }
                     // Madde 523: hedef diskte yer bekleyen taşıma yeniden denenir; bekleme taşıma bitince biter (veri eski
-                    // klasörde doğrulanıp başlatılmaz: taşınmış yarısı orada yoktur).
-                    if id.engine == .transmission, let target = record.moveTarget {
+                    // klasörde doğrulanıp başlatılmaz: taşınmış yarısı orada yoktur). Yalnızca taşımanın beklemesi (ya da
+                    // süren taşıma): kayıtta kalmış eski hedef başka bir beklemeyi taşımaya çevirmez.
+                    if id.engine == .transmission, let target = record.moveTarget, isInMove(record) {
                         resumeMove(id, to: URL(fileURLWithPath: target, isDirectory: true))
                         continue
                     }
@@ -696,7 +710,7 @@ extension AppModel {
         return movable && records[transfer.id]?.nameCheck == nil && records[transfer.id]?.rclone?.sync == nil
             && !movingTransfers.contains(transfer.id)
             // Madde 523: verisi taşınmayı bekleyen torrent baştan indirilmez (verisi tamdır; yer açılınca taşınır).
-            && records[transfer.id]?.moveTarget == nil
+            && !(records[transfer.id].map { isInMove($0) } ?? false)
             // Bir Metalink bağlantısının dosyası (madde 470, 482) adresle yeniden eklenemez: aria2 belgeyi kendisi açardı.
             && !(transfer.engine == .aria2 && (RemoteMetalink.isMetalinkURL(records[transfer.id]?.source ?? "")
                                                || records[transfer.id]?.fromMetalink == true))
@@ -790,6 +804,8 @@ extension AppModel {
                 try await client.setLocation([id.native], to: folder)
                 records[id]?.directory = folder.path
                 records[id]?.finalDirectory = nil
+                // Madde 523: yarıda kalmış bir taşımanın hedefi artık bu torrentin değildir (oradaki yarıya dokunulmaz).
+                records[id]?.moveTarget = nil
                 records[id]?.volume = nil
                 records[id]?.diskWait = nil
                 records[id]?.status = .checking

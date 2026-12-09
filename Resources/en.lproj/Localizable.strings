@@ -630,6 +630,8 @@
 "sandboxProtectedFolderMessage" = "“%@” is in a protected place, a folder where programs start or settings and personal data are kept (~/Library, hidden items of the home folder, application folders). The engines write there only if you allow it. Until then, transfers that use this folder wait.";
 "sandboxProtectedFolderAllow" = "Allow";
 "sandboxProtectedFolderDeny" = "Don't Allow";
+"sandboxReportedFolderTitle" = "Allow rclone to Write to This Folder?";
+"sandboxReportedFolderMessage" = "“%@” is the local folder of a connection in the rclone configuration (such as alias, crypt or union). rclone and its Finder volumes write to this folder only if you allow it. Until then, uploads to that connection wait.";
 "uploadProtectedTitle" = "Item in a Protected Folder Not Uploaded";
 "uploadProtectedMessage" = "“%1$@” is in a folder that holds personal data (%2$@). rclone's sandbox does not read these folders. Copy the item to another folder first, or turn off rclone's sandbox in Settings › Engines.";
 "uploadQuoteNameTitle" = "Item With ‛ in Its Name Not Uploaded";

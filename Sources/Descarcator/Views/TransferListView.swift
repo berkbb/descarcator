@@ -236,9 +236,10 @@ struct TransferListView: View {
 
     var body: some View {
         @Bindable var model = model
+        // Madde 530: gösterilen aktarımlar gövde başına bir kez süzülüp sıralanır; boş hâl onlardan çıkar.
         let transfers = model.visibleTransfers
         Group {
-            if let empty = model.transferListEmptyState {
+            if let empty = model.transferListEmptyState(visible: transfers) {
                 TransferEmptyStateView(state: empty, model: model, settings: settings)
             } else {
                 let compact = settings.compactRows

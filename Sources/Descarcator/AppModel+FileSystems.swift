@@ -131,6 +131,15 @@ extension AppModel {
     /// Diskin adı reddettiği aria2 hataları: "could not create new file" (16) ve "file I/O error" (17).
     nonisolated static let portableRestartErrorCodes: Set<String> = ["16", "17"]
 
+    /// Madde 530: aria2 durumu ve eşlenmiş aktarımı (ham durum `following` ve `errorCode` için). Durumlar okunduktan sonra
+    /// bir kez eşlenir; ön geçişler ve birleştirme aynı listeyi kullanır, durumlar yeniden okununca yeniden eşlenir.
+    typealias MappedAria2Status = (status: JSONValue, transfer: Transfer)
+
+    /// Eşlenebilen durumlar (`Aria2Mapper.transfer` nil verenler, kaldırılmış indirmeler ve Metalink üst kayıtları, yok).
+    nonisolated static func mappedAria2(_ statuses: [JSONValue]) -> [MappedAria2Status] {
+        statuses.compactMap { status in Aria2Mapper.transfer(from: status).map { (status, $0) } }
+    }
+
     /// Madde 82, adı ancak eklendikten sonra bilinen indirme: aria2 `Content-Disposition` adını yanıt gelince kullanır. Adı
     /// yalnızca aralıksız GET'te veren sunucu, yanıt vermeyen ya da zaman aşımına uğrayan ad sorusu (`ServerFileName`)
     /// `out`'suz eklenir ve aria2 FAT ya da exFAT klasörüne `a:b?.txt` gibi uygun olmayan bir ad yazar (ya da disk adı
@@ -140,12 +149,12 @@ extension AppModel {
     /// ad sorusunun kuralıyla (`portableAria2Output`) bulunan uygun bir `out` adıyla yeniden eklenir. Kayıt başına bir kez
     /// (`portableRestart`): yeni kayıt bir daha yeniden başlatılmaz, eklenemeyen kayıt hatalı kalır.
     /// - Returns: aria2'de bir şey değişti (durumlar yeniden okunmalı).
-    func restartUnportableAria2Names(_ statuses: [JSONValue], client: Aria2Client) async -> Bool {
+    func restartUnportableAria2Names(_ statuses: [MappedAria2Status], client: Aria2Client) async -> Bool {
         guard !isTerminating else { return false }
         var changed = false
         var given: [String: Set<String>] = [:]
-        for status in statuses {
-            guard (status["following"]?.string ?? "").isEmpty, let transfer = Aria2Mapper.transfer(from: status) else { continue }
+        for (status, transfer) in statuses {
+            guard (status["following"]?.string ?? "").isEmpty else { continue }
             let id = transfer.id
             let failedOnName = transfer.status == .failed && Self.portableRestartErrorCodes.contains(status["errorCode"]?.string ?? "")
             guard transfer.direction == .download, transfer.files.count <= 1, transfer.status == .downloading || failedOnName,
@@ -226,11 +235,11 @@ extension AppModel {
     /// - Returns: aria2'de bir şey değişti (durumlar yeniden okunmalı).
     /// - Parameter atQuit: Çıkışın son aria2 okuması (`finishBeforeQuit`): son yenilemeden sonra biten indirme de uygun
     ///   adla biter (2026-11-07).
-    func renameFinishedUnportableAria2Names(_ statuses: [JSONValue], client: Aria2Client, atQuit: Bool = false) async -> Bool {
+    func renameFinishedUnportableAria2Names(_ statuses: [MappedAria2Status], client: Aria2Client, atQuit: Bool = false) async -> Bool {
         guard atQuit || !isTerminating else { return false }
         var renamed: [NameCheckOutcome.Renamed] = []
-        for status in statuses {
-            guard (status["following"]?.string ?? "").isEmpty, let transfer = Aria2Mapper.transfer(from: status) else { continue }
+        for (status, transfer) in statuses {
+            guard (status["following"]?.string ?? "").isEmpty else { continue }
             let id = transfer.id
             guard transfer.direction == .download, transfer.status == .completed, transfer.files.count <= 1,
                   let path = transfer.localPath, !PortableName.isPortable(path.lastPathComponent),

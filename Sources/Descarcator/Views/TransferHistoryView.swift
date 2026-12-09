@@ -49,6 +49,29 @@ struct TransferHistoryView: View {
     @State private var noticeIsWarning = true
     /// Seçili kayıtlardan öğeleri hâlâ Çöp Sepeti'nde olanlar (seçim değişince ve Geri Koy'dan sonra bakılır).
     @State private var restorable: Set<TransferHistoryEntry.ID> = []
+    /// Madde 530: son süzülen ve sıralanan liste (seçim tıklaması gövdeyi yeniden hesaplatır, listeyi değil).
+    @State private var visibleMemo = VisibleMemo()
+
+    /// Süzülmüş ve sıralanmış son liste ve girdilerinin hepsi: kayıtlar, arama, süzgeç ve sıralama. Biri değişince yeniden
+    /// hesaplanır; kayıtların dizisi değişmedikçe (aynı bellek) karşılaştırma kayıtları gezmez.
+    @MainActor final class VisibleMemo {
+        private var entries: [TransferHistoryEntry] = []
+        private var query = ""
+        private var filter: TransferHistoryFilter?
+        private var sortOrder: [KeyPathComparator<TransferHistoryEntry>] = []
+        private var visible: [TransferHistoryEntry] = []
+
+        func visible(_ entries: [TransferHistoryEntry], query: String, filter: TransferHistoryFilter,
+                     sortOrder: [KeyPathComparator<TransferHistoryEntry>]) -> [TransferHistoryEntry] {
+            if filter == self.filter, query == self.query, sortOrder == self.sortOrder, entries == self.entries { return visible }
+            visible = TransferHistoryView.visibleEntries(entries, query: query, filter: filter, sortOrder: sortOrder)
+            self.entries = entries
+            self.query = query
+            self.filter = filter
+            self.sortOrder = sortOrder
+            return visible
+        }
+    }
 
     /// - Parameters: Başlangıçtaki arama, süzgeç ve seçim (düzen testleri).
     init(model: AppModel, searchText: String = "", filter: TransferHistoryFilter = .all, selection: Set<TransferHistoryEntry.ID> = []) {
@@ -73,7 +96,7 @@ struct TransferHistoryView: View {
     var body: some View {
         @Bindable var settings = settings
         let entries = model.transferHistory
-        let visible = Self.visibleEntries(entries, query: searchText, filter: filter, sortOrder: sortOrder)
+        let visible = visibleMemo.visible(entries, query: searchText, filter: filter, sortOrder: sortOrder)
         let selected = entries.filter { selection.contains($0.id) }
         VStack(spacing: 0) {
             HStack(spacing: 8) {

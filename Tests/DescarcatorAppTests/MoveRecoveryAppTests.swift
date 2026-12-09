@@ -86,6 +86,7 @@ import Testing
         let wait = try #require(model.records[Self.id]?.diskWait)
         #expect(model.records[Self.id]?.status == .waitingForDisk)
         #expect(wait.reason == .notEnoughSpace && wait.volume.uuid == "USB-UUID-A" && wait.needed == 1000 && wait.available == 100)
+        #expect(wait.moveStartsAfter == false, "a move wait; the torrent was not said to be running")
         #expect(model.records[Self.id]?.moveTarget == setup.target.path)
         #expect(model.records[Self.id]?.finalDirectory == setup.target.path, "hedef kayıtta kalır")
 
@@ -177,12 +178,19 @@ import Testing
         var moving = record(setup)
         #expect(model.diskWaitForFailure(moving, problem: .noSpace, completed: 1000)?.volume.name == "Macintosh HD")
         moving.moveTarget = setup.target.path
+        // Kayıtta kalmış eski hedef taşıma sürmezken hatayı değiştirmez; süren taşımada hedefin diski.
+        #expect(model.diskWaitForFailure(moving, problem: .noSpace, completed: 1000)?.volume.name == "Macintosh HD")
+        model.movingTransfers.insert(Self.id)
         let wait = try #require(model.diskWaitForFailure(moving, problem: .noSpace, completed: 1000))
+        model.movingTransfers.remove(Self.id)
         #expect(wait.volume.uuid == "USB-UUID-A" && wait.reason == .notEnoughSpace)
 
         // Bekleme: gereken alan beklemede kayıtlıdır (tam torrentin "kalan indirmesi" 0'dır ve hemen sürdürürdü).
         moving.status = .waitingForDisk
-        moving.diskWait = DiskWait(reason: .notEnoughSpace, volume: wait.volume, needed: 400_000_000, available: 5_000, since: model.clock())
+        var moveWait = DiskWait(reason: .notEnoughSpace, volume: wait.volume, needed: 400_000_000, available: 5_000, since: model.clock())
+        moveWait.moveStartsAfter = false
+        moving.diskWait = moveWait
+        #expect(model.diskWaitForFailure(moving, problem: .noSpace, completed: 1000)?.volume.uuid == "USB-UUID-A", "taşımanın beklemesi")
         model.records[Self.id] = moving
         setup.probe.setFree(setup.disk.path, 300_000_000)
         model.refreshDiskMounts()
@@ -223,6 +231,101 @@ import Testing
         model.refreshDiskMounts()
         #expect(model.finalFolderOnItsDisk(Self.id, setup.target)?.path == again.appendingPathComponent("Filmler").path)
         #expect(model.records[Self.id]?.finalDirectory == again.appendingPathComponent("Filmler").path)
+    }
+
+    /// Transmission uygulamanın başlattığı taşımayı beklemenin dışında bitirdi (motorun klasörü kayıttaki hedef): kayıt hedefe
+    /// alınır, taşımanın beklemesi biter. Süren taşımada ve motorun başka bir klasöründe (madde 520) kayıt değişmez.
+    @Test func aMoveTheEngineFinishedOutsideTheWaitIsAdopted() throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        var moved = record(setup, status: .waitingForDisk, final: true)
+        moved.moveTarget = setup.target.path
+        func live(_ folder: URL, status: TransferStatus = .paused) -> [TransferID: Transfer] {
+            [Self.id: Transfer(id: Self.id, name: "film", status: status, totalBytes: 1000, completedBytes: 1000, directory: folder)]
+        }
+
+        // Taşıma sürüyor: kaydı taşımanın kendi yolu günceller.
+        model.records[Self.id] = moved
+        model.movingTransfers.insert(Self.id)
+        model.merge(live: live(setup.target), liveEngines: [.transmission])
+        model.movingTransfers.remove(Self.id)
+        #expect(model.records[Self.id]?.directory == setup.source.path && model.records[Self.id]?.moveTarget == setup.target.path)
+
+        // Motorun bildirdiği başka bir klasör kayda yazılmaz.
+        model.records[Self.id] = moved
+        model.merge(live: live(setup.disk.appendingPathComponent("Diziler", isDirectory: true)), liveEngines: [.transmission])
+        #expect(model.records[Self.id]?.directory == setup.source.path && model.records[Self.id]?.moveTarget == setup.target.path)
+
+        // Duraklatılmış torrentin taşıma beklemesi: kayıt hedefte, bekleme biter, torrent başlatılmaz.
+        var wait = DiskWait(reason: .notEnoughSpace, volume: DiskVolume(mountPath: setup.disk.path, name: "USB Fake", uuid: "USB-UUID-A"),
+                            needed: 400, available: 100, since: model.clock())
+        wait.moveStartsAfter = false
+        moved.diskWait = wait
+        model.records[Self.id] = moved
+        model.merge(live: live(setup.target), liveEngines: [.transmission])
+        let adopted = try #require(model.records[Self.id])
+        #expect(adopted.directory == setup.target.path)
+        #expect(adopted.moveTarget == nil && adopted.finalDirectory == nil)
+        #expect(adopted.diskWait == nil && adopted.status == .paused)
+
+        // Çalışan torrentin beklemesi: torrent başlatılır.
+        wait.moveStartsAfter = true
+        moved.diskWait = wait
+        model.records[Self.id] = moved
+        model.merge(live: live(setup.target), liveEngines: [.transmission])
+        #expect(model.records[Self.id]?.diskWait == nil && model.records[Self.id]?.status == .queued)
+    }
+
+    /// Taşıma beklemesi bitince torrent yalnızca taşımadan önce çalışıyorduysa başlatılır; duraklatılmış torrent duraklatılmış
+    /// kalır. Taşımanın işareti kayıtla saklanır; eski kayıtta yoktur.
+    @Test func aMoveWaitStartsOnlyATorrentThatWasRunning() async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        var wait = DiskWait(reason: .notEnoughSpace, volume: DiskVolume(mountPath: setup.disk.path, name: "USB Fake", uuid: "USB-UUID-A"),
+                            needed: 400, available: 100, since: model.clock())
+        wait.moveStartsAfter = false
+        var waiting = record(setup, status: .waitingForDisk)
+        waiting.moveTarget = setup.target.path
+        waiting.diskWait = wait
+        model.records[Self.id] = waiting
+        await model.finishMoveWait(Self.id)
+        #expect(model.records[Self.id]?.diskWait == nil && model.records[Self.id]?.status == .paused)
+
+        wait.moveStartsAfter = true
+        waiting.diskWait = wait
+        model.records[Self.id] = waiting
+        await model.finishMoveWait(Self.id)
+        #expect(model.records[Self.id]?.diskWait == nil && model.records[Self.id]?.status == .queued)
+
+        let saved = try JSONDecoder().decode(DiskWait.self, from: JSONEncoder().encode(wait))
+        #expect(saved.moveStartsAfter == true)
+        wait.moveStartsAfter = nil
+        let legacy = try JSONDecoder().decode(DiskWait.self, from: JSONEncoder().encode(wait))
+        #expect(legacy.moveStartsAfter == nil)
+    }
+
+    /// Yarıda kalmış taşımadan sonra torrent eski klasöründe sürdürüldü (`moveTarget` kayıtta kaldı): sonraki, taşımayla
+    /// ilgisi olmayan bekleme olağan yoldan biter ve Başka Klasöre İndir sunulur; taşıma yeniden denenmez.
+    @Test func aStaleMoveTargetDoesNotTurnAnotherWaitIntoAMove() async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let startup = try #require(model.diskWaitForFailure(record(setup), problem: .noSpace, completed: 1000)?.volume)
+        #expect(startup.name == "Macintosh HD")
+        var waiting = record(setup, status: .waitingForDisk)
+        waiting.moveTarget = setup.target.path
+        waiting.diskWait = DiskWait(reason: .notEnoughSpace, volume: startup, needed: 400, available: 0, since: model.clock())
+        model.records[Self.id] = waiting
+        #expect(!model.isInMove(waiting))
+        var shown = waiting.transfer
+        shown.status = .waitingForDisk
+        #expect(model.canDownloadElsewhere(shown))
+
+        await model.checkDisks(live: [:])
+        #expect(model.records[Self.id]?.diskWait == nil, "the wait ends the ordinary way")
+        #expect(model.movingTransfers.isEmpty)
     }
 
     /// Çıkış, süren taşımaları yüklemelerin penceresinden sonra ve arayüz gizlenmeden önce bekler; pencerede vazgeçilirse

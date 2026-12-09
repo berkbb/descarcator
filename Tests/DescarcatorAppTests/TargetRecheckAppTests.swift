@@ -21,6 +21,10 @@ import Testing
         #expect(!AppModel.rechecksTarget(Self.record(base, timeline: [.started])))
         #expect(!AppModel.rechecksTarget(Self.record(base, timeline: [.started, .paused])), "a resume is not rechecked")
         #expect(!AppModel.rechecksTarget(Self.record(base, completed: 10)), "owns a partial file")
+        // Klasör: ilk deneme hedef klasörü veri gelmeden oluşturmuş olabilir; Yeniden Dene kendi klasörünü "ad 2" yapmaz.
+        let folder = RcloneSpec(srcFs: "srv:docs", srcRemote: "proje", dstFs: "/tmp/indirilenler", dstRemote: "proje", isDirectory: true)
+        #expect(AppModel.rechecksTarget(Self.record(folder)), "a folder that never started")
+        #expect(!AppModel.rechecksTarget(Self.record(folder, timeline: [.started, .failed])), "a folder retried after a failure")
         var replace = base
         replace.replaces = true
         #expect(!AppModel.rechecksTarget(Self.record(replace)), "an explicit replace")

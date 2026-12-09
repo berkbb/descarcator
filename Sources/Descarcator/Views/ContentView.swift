@@ -11,6 +11,8 @@ struct ContentView: View {
 
     var body: some View {
         @Bindable var model = model
+        // Madde 530: boş hâl gövde başına bir kez hesaplanır (karşılama ekranı ve geçişin değeri aynı sonucu kullanır).
+        let welcome = model.transferListEmptyState == .welcome
         NavigationSplitView {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: MainWindowLayout.sidebar.min, ideal: MainWindowLayout.sidebar.ideal,
@@ -24,7 +26,7 @@ struct ContentView: View {
                     TransferListView()
                 case .filter:
                     // Karşılama ekranı yalnızca "Tümü"nde: başka bir süzgeç seçilince onun boş hâli gösterilir.
-                    if model.transferListEmptyState == .welcome {
+                    if welcome {
                         WelcomeView()
                             .transition(.opacity)
                     } else {
@@ -33,7 +35,7 @@ struct ContentView: View {
                     }
                 }
             }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: model.transferListEmptyState == .welcome)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: welcome)
             // Bildirimlere izin yokken ve bildirime bağlı bir ayar açıkken (madde 450).
             .safeAreaInset(edge: .top, spacing: 0) { NotificationPermissionBanner(model: model, settings: settings) }
             // Aktarımlar bitince Mac'i uyut (madde 101): seçim ve geri sayım.

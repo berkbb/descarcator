@@ -747,6 +747,8 @@ final class AppModel {
     @ObservationIgnored var askedProtectedFolders: Set<String> = []
     /// Klasörün korunan bir yerde olup olmadığı (`EngineSandbox.isProtectedPlace`; yola göre, bir kez hesaplanır).
     @ObservationIgnored var protectedPlaces: [String: Bool] = [:]
+    /// Destek klasörünün ve uygulamanın motorlara kendi verdiği klasörlerin gerçek yolları (`ownGrantRoots`; nil: çözülmedi).
+    @ObservationIgnored var resolvedOwnGrantRoots: (granted: [String], support: String)?
     /// Kum havuzu için yeniden başlatılan motorlar.
     @ObservationIgnored var sandboxRestarts: Set<EngineKind> = []
     /// rclone yapılandırmasının adını verdiği yerel yollar (`RcloneConfigPaths`).
@@ -955,6 +957,11 @@ final class AppModel {
     /// Bu yenilemenin bağlama tablosu ve okunan boş alanlar.
     @ObservationIgnored var diskMounts: [MountEntry] = []
     @ObservationIgnored var diskCapacities: [String: DiskCapacity?] = [:]
+    /// Madde 530: bu bağlama tablosunun noktaları (`kernelPath` → o noktadaki ilk bağlama) ve klasörlerin bağlamaları
+    /// (klasör → `DiskVolumes.mount(containing:)`). İkisi de yalnızca `diskMounts`'tan çıkar; `diskMounts`'u yazan tek yer
+    /// olan `refreshDiskMounts` onları her seferinde yeniden kurar.
+    @ObservationIgnored var diskMountPoints: [String: MountEntry] = [:]
+    @ObservationIgnored var diskFolderMounts: [String: MountEntry?] = [:]
     /// "Çıkarılmak üzere" bildirilen diskler (`willUnmount`) ve bildirim anı.
     @ObservationIgnored var ejectingVolumes: [String: Date] = [:]
     /// Birimin son sürdüğü an (aç kapa döngüsünde bildirim yinelenmez).
@@ -1269,7 +1276,7 @@ final class AppModel {
                 // Madde 524: aria2 çalışmazken kaldırılan ya da durdurulan indirmeler de oturumdan çıkarılır (aria2 onları
                 // açılışta yeniden başlatırdı); bırakma aşağıda `replayPendingEngineRemovals` ile onaylanır.
                 let pendingGIDs = Set(pendingEngineRemovals.filter { $0.engine == .aria2 }.map(\.native))
-                version = try await aria2.start(executable: info.url, downloadDirectory: settings.downloadDirectory,
+                version = try await aria2.start(executable: info.url, downloadDirectory: engineDefaultFolder(for: .aria2),
                                                 settings: aria2Settings, sandbox: sandboxSetup(for: .aria2), logging: logging,
                                                 failedGIDs: failed.union(pendingGIDs), backgroundPriority: background, onExit: onExit)
                 activeSandboxes[.aria2] = await aria2.sandbox
@@ -1280,7 +1287,7 @@ final class AppModel {
                 // havuzu, Yeniden Başlat) aynı kapı kalır.
                 var transmissionSettings = settings.transmissionSettings
                 if settings.peerPortRandomOnStart { transmissionSettings.peerPort = activePeerPort ?? PeerPort.random() }
-                version = try await transmission.start(executable: info.url, downloadDirectory: settings.downloadDirectory,
+                version = try await transmission.start(executable: info.url, downloadDirectory: engineDefaultFolder(for: .transmission),
                                                        settings: transmissionSettings, sandbox: sandboxSetup(for: .transmission),
                                                        environment: network.environment, logging: logging,
                                                        backgroundPriority: background, onExit: onExit)
@@ -1538,15 +1545,17 @@ final class AppModel {
                 if await checkMetalinkFollowers(statuses, client: client), let again = try? await client.statuses() { statuses = again }
                 // Madde 82: FAT ya da exFAT klasörüne adı yalnızca aralıksız GET'te gelen (ya da sorusu yanıtsız kalan) indirme,
                 // veri yazmadan uygun adla bir kez yeniden eklenir; birleştirme yeni GID'i görür.
-                if await restartUnportableAria2Names(statuses, client: client), let again = try? await client.statuses() {
-                    statuses = again
+                // Madde 530: durumlar bir kez eşlenir; yalnızca yeniden okununca yeniden.
+                var mapped = Self.mappedAria2(statuses)
+                if await restartUnportableAria2Names(mapped, client: client), let again = try? await client.statuses() {
+                    mapped = Self.mappedAria2(again)
                 }
                 // Daha hızlı biten böyle bir indirme bitince aynı klasörde uygun ada taşınır ve burada biter.
-                if await renameFinishedUnportableAria2Names(statuses, client: client), let again = try? await client.statuses() {
-                    statuses = again
+                if await renameFinishedUnportableAria2Names(mapped, client: client), let again = try? await client.statuses() {
+                    mapped = Self.mappedAria2(again)
                 }
                 liveEngines.insert(.aria2)
-                for transfer in statuses.compactMap(Aria2Mapper.transfer) { live[transfer.id] = transfer }
+                for (_, transfer) in mapped { live[transfer.id] = transfer }
             }
         }
         var transmissionClient: TransmissionClient?
@@ -1628,6 +1637,12 @@ final class AppModel {
             // Durdurulan aktarımı motor bıraktı ya da bırakıyor: bekleme sırasında okunmuş eski durumu kaydı geri
             // döndürmez (yeniden eklenirse `insertRecord` durumu yeniler).
             if records[id]?.status == .stopped || removedTransfers.contains(id) { continue }
+            // Madde 523: Transmission uygulamanın başlattığı taşımayı beklemenin dışında bitirdi: kayıt hedefe alınır; bitiş
+            // (karantina, bildirim) sonraki yenilemede motorun yeni durumuyla işlenir.
+            if records[id]?.moveTarget != nil, !movingTransfers.contains(id), let folder = transfer.directory,
+               adoptFinishedMove(id, at: folder, localPath: transfer.localPath, engineFailed: transfer.status == .failed) {
+                continue
+            }
             var record = records[id] ?? TransferRecord(
                 id: id, name: transfer.name, status: transfer.status, direction: transfer.direction, source: transfer.source,
                 addedAt: transfer.addedAt ?? now, sawIncomplete: id.engine == .aria2
@@ -2776,6 +2791,8 @@ final class AppModel {
         }
         refreshDiskMounts()
         for transfer in transfers where ids.contains(transfer.id) && Self.canResume(transfer) {
+            // Madde 520: kullanıcının kendi Sürdür'ü, klasörü için reddedilen (ya da kapatılan) izin sorusunu yeniden sordurur.
+            if byUser, let record = records[transfer.id] { askAgainAboutFolders(of: record) }
             // Başlamadan önce disk (madde 67): takılı değilse ya da yer yetmiyorsa aktarım bekler, motor hiç başlatılmaz.
             if let record = records[transfer.id], record.nameCheck == nil, let wait = diskWaitBeforeStart(record) {
                 markWaiting(transfer.id, wait)
@@ -3358,18 +3375,22 @@ final class AppModel {
 
     /// Aktarım listesinin yerine gösterilen boş hâl; nil: liste gösterilir. Karşılama ekranı yalnızca hiç aktarım yokken
     /// "Tümü"nde çıkar: önceden her süzgeçte çıktığı için süzgeçe tıklamak hiçbir şeyi değiştirmiyor gibiydi.
-    var transferListEmptyState: TransferListEmptyState? {
+    var transferListEmptyState: TransferListEmptyState? { transferListEmptyState(visible: visibleTransfers) }
+
+    /// Madde 530: liste, gösterdiği aktarımları (`visibleTransfers`) bir kez hesaplar ve boş hâli onlardan çıkarır; liste
+    /// yalnızca gerektiğinde istenir (sunucu ve karşılama ekranında hiç).
+    func transferListEmptyState(visible: @autoclosure () -> [Transfer]) -> TransferListEmptyState? {
         let query = searchText.trimmingCharacters(in: .whitespaces)
         switch sidebarSelection {
         case .remote:
             return nil
         case .label(let label):
-            guard visibleTransfers.isEmpty else { return nil }
+            guard visible().isEmpty else { return nil }
             if !query.isEmpty, transfers.contains(where: inSidebarScope) { return .labelSearch(query: query, label: label) }
             return .label(label)
         case .filter(let filter):
             if transfers.isEmpty, filter == .all { return .welcome }
-            guard visibleTransfers.isEmpty else { return nil }
+            guard visible().isEmpty else { return nil }
             if !query.isEmpty, transfers.contains(where: filter.matches) { return .search(query: query, filter: filter) }
             return .filter(filter)
         }

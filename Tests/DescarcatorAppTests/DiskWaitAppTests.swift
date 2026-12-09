@@ -616,4 +616,51 @@ final class FakeDiskProbe: DiskProbing, @unchecked Sendable {
         #expect(model.records[full.id]?.status == .downloading && model.records[full.id]?.note == nil)
         #expect(waits() == 2 && resumes() == 2)
     }
+
+    /// Madde 530: klasörlerin bağlamaları ve noktaların çekirdek yolları bağlama tablosu başına bir kez hesaplanır. Sonuç
+    /// önbelleksiz aramayla aynıdır ve tablo değişince `refreshDiskMounts` ile yenilenir: klasör içteki yeni diske geçer,
+    /// disk çıkınca aktarım bekler, gelince sürer. Aynı noktada iki bağlama varsa eskisi gibi ilki kalır.
+    @Test func z530DiskLookupsAreCachedPerMountTableAndFollowItsChanges() async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let inner = Self.disk + "/İç"
+        let folder = inner + "/İndirilenler"
+        let aria2 = record(.aria2, "a1", .downloading, folder: folder, order: 0)
+        model.records[aria2.id] = aria2
+        func reference() -> DiskVolume? { DiskVolumes.locate(folder, mounts: setup.probe.mounts(), probe: setup.probe)?.volume }
+
+        model.refreshDiskMounts()
+        let outer = try #require(model.diskState(for: aria2))
+        #expect(outer.volume == reference() && outer.volume.uuid == "USB-UUID-1" && outer.isMounted && outer.isRemovable)
+        // Tablo yenilenmeden sonuç değişmez (bugünkü gibi: tablo yenilemenin başında okunur); yenilenince içteki disk.
+        setup.probe.attach(inner, name: "Inner Fake", uuid: "INNER-UUID")
+        #expect(model.diskState(for: aria2)?.volume.uuid == "USB-UUID-1")
+        model.refreshDiskMounts()
+        let nested = try #require(model.diskState(for: aria2))
+        #expect(nested.volume == reference() && nested.volume.uuid == "INNER-UUID" && nested.isMounted)
+
+        // Yenilemenin akışı: disk ilk görülünce kayda yazılır, çıkınca aktarım bekler, (UUID'siyle) gelince sürer.
+        await check(model, [live(aria2, .downloading)])
+        #expect(model.records[aria2.id]?.volume?.uuid == "INNER-UUID" && model.records[aria2.id]?.status == .downloading)
+        setup.probe.eject(inner)
+        await check(model, [live(aria2, .downloading)])
+        #expect(model.records[aria2.id]?.status == .waitingForDisk)
+        #expect(model.records[aria2.id]?.diskWait?.volume.uuid == "INNER-UUID" && model.records[aria2.id]?.diskWait?.reason == .diskMissing)
+        // Aynı noktada başka bir disk o değildir.
+        setup.probe.attach(inner, name: "Inner Fake", uuid: "OTHER-UUID")
+        await check(model, [live(aria2, .paused)])
+        #expect(model.records[aria2.id]?.status == .waitingForDisk)
+        setup.probe.attach(inner, name: "Inner Fake", uuid: "INNER-UUID")
+        await check(model, [live(aria2, .paused)])
+        #expect(model.records[aria2.id]?.status == .queued && model.records[aria2.id]?.diskWait == nil)
+
+        let root = MountEntry(path: "/", source: "/dev/disk3s1s1", type: "apfs", owner: 0)
+        let first = MountEntry(path: "/Volumes/Dup", source: "/dev/disk7s1", type: "apfs", owner: 0)
+        let second = MountEntry(path: "/Volumes/Dup/", source: "/dev/disk8s1", type: "msdos", owner: 0)
+        #expect(DiskVolumes.mount(containing: "/Volumes/Dup/a", in: [root, first, second]) == first)
+        #expect(DiskVolumes.mount(containing: "/Volumes/Dup/a", in: [root, second, first]) == second)
+        #expect(DiskVolumes.mount(containing: "/Volumes/Dupe", in: [second, root]) == root)
+        #expect(DiskVolumes.mount(containing: "/Volumes/Dup", in: []) == nil)
+    }
 }

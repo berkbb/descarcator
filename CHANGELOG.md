@@ -21,6 +21,7 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 - **Logs hide a user name that stands alone in an address** (`https://<token>@host/…`): access tokens are often written there without a password; the message log, the log files and diagnostic exports now show `<redacted>@`; an `@` in the query or fragment of an address without a path does not hide the host
 - **Files that are not regular files are never read as `.torrent` or Metalink documents**, and the read is bounded: a link to a device or a named pipe can no longer block the app or fill its memory; a symbolic link to a regular file is followed as before
 - **`Scripts/build_app.sh` refuses an engine binary that does not match the checksum in its `SOURCE.txt`** (`Vendor/rclone` is not in the repository, so the release script's clean-tree check does not see it)
+- **An engine can no longer widen its own sandbox:** write access was given to whatever folder an engine reported for a transfer, also inside `~/Library/LaunchAgents` or `~/.ssh`, so an engine taken over by a server or a peer could ask its way out. Access now follows only the folder the app or the user set (chosen when adding, Move Data To…, Download to Another Folder…, folder rules); a folder inside a protected place (`~/Library`, hidden items of the home folder, Applications, `/opt`, `/usr/local`, credential folders) is granted only after a question whose default is No, and the answer is remembered. iCloud Drive stays choosable without a question; folders of transfers added by earlier versions keep their access (item 520, folder part)
 
 ### Fixed
 - **A torrent added while the list was being refreshed could lose its record:** the refresh had read Transmission's list before the add and then treated the new torrent as removed. A `.torrent` then never started and lost its destination, and a magnet kept downloading into the app's staging folder, which the next launch deletes. Transfers added during a refresh are now left alone by it
@@ -38,9 +39,24 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 - **Choosing another "when done" action during the countdown** restarts the countdown with the new action instead of silently disarming it
 - **A source page (Referer) is kept for Metalink downloads that are re-added under a free name**, and is cleared when the Add Links sheet stays open for links that arrived meanwhile
 - **A staging folder path from a damaged record is never deleted** unless it lies inside the app's staging folder
+- **Two torrents with the same top-level name in one folder** wrote into the same files, and removing one with its data moved the other's data to the Trash: Transmission creates files only when data arrives, so the second torrent saw a free name. A name held by another torrent now counts as taken when adding, in Move Data To… and in Download to Another Folder…; the later torrent gets a free name ("name 2") (item 521)
+- **Remove or Stop while an engine was not running did not last:** after Restart Engine or a relaunch the engine reloaded the item from its own session and ran it without a row. The removal is now remembered, taken out of aria2's session file and repeated when the engine starts; adding the same torrent or link again in between keeps the new one (item 524)
+- **Transfers of an engine that failed stayed "downloading":** the Mac was kept awake, and Sleep, Shut Down and Quit When Done never ran. Such rows are shown paused with the note that their engine is not running (item 525)
+- **The Remove question acts on the transfer as it is when the button is pressed**, not as it was when the question opened
+- **A server transfer checks its target again when it starts for the first time:** a name taken while the transfer waited (another program's file, a file another client uploaded) is no longer overwritten without a question; the transfer is saved under a free name and says so. Explicit Replace and a resumed partial file are not affected (item 522)
+- **Undo Last Run (Mac) could move a file to the Trash that the user created while the run was waiting:** only files rclone reports having copied to the Mac are offered, and when that list is not complete Undo offers no deletions at all (item 526)
+- **A sync pair whose run was paused (for example by quitting) looked "running" forever:** it is now shown as paused, Sync Now resumes that run, the overdue reminder keeps working and Remove explains why it waits (item 527)
+- **A server transfer paused and resumed while it was starting** could end up with two rclone jobs writing one file; the job of the interrupted start is now stopped
+- **Pause Later and Resume Later that were both overdue** (after sleep) could leave the earlier one in effect; the later one now always wins
+- **All-time statistics counted the bytes already on disk again** after Retry or Move Data To… of a partly downloaded link
+- **Sync backup retention could remove the backup of the run that had just finished** in the repeated hour at the end of daylight saving time; that backup and the ones Undo still needs are never removed
+- **The source page (Referer) is also sent by the app's own requests for the link** (remote Metalink documents, file-name probes), and is dropped when a redirect leaves the host
+- **Extra trackers typed just before quitting are kept**
+- **A range inside another bracket (`[1-[1-3]]`) is not a link pattern**, so an expanded text never offers Expand again
 
 ### Changed
 - **Performance with large workloads:** searching subfolders on a server filters and sorts off the main thread; server listings no longer build two date formatters per entry; the torrent Files tab counts the wanted files once per redraw instead of once per row; the selection is pruned with a set; the FAT32 size check reads the mount table once per refresh; adding a Metalink whose names are in use no longer takes quadratic time; the folder rule of a watched Metalink file is read once per file version instead of at every refresh; the Extra Trackers field writes the setting only after an edit, so Reset All Settings is not undone by the open field
+- **Tests:** `z606RemovingAKilledUnfinishedUpload…` no longer depends on whether the killed upload had already written its own partial file (it failed in full runs under load; item 531)
 
 ## [1.1.0] — 2026-12-02
 

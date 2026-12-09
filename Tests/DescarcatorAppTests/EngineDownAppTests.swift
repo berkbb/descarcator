@@ -102,9 +102,14 @@ import Testing
         }
         #expect(model.transfer(paused)?.status == .paused && model.transfer(paused)?.noteKey == nil)
         #expect(model.records[link]?.status == .downloading && model.records[seeding]?.status == .seeding)
-        // Uyku engeli, 1 sn'lik yenileme ve "bitince" eylemleri bunları iş saymaz; veri taşıma süresi artmaz.
+        // Uyku engeli ve 1 sn'lik yenileme bunları iş saymaz; veri taşıma süresi artmaz.
         #expect(!model.transfersMoveData && model.activeCount == 0)
-        #expect(model.whenDoneActivities().allSatisfy { $0.work == .paused })
+        // "Bitince" eylemleri (uyut, kapat, çık) ise onları bitmemiş sayar: çöken motor yüzünden Mac kapatılmaz. Gönderen
+        // torrent gönderimdir; kullanıcının duraklattığı indirme eskisi gibi engellemez.
+        #expect(model.whenDoneActivities().map(\.work).sorted { $0.rawValue < $1.rawValue } == [.paused, .seeding, .transfer, .transfer])
+        #expect(model.sleepVerdict() != .finished)
+        model.settings.sleepWhileSeeding = true
+        #expect(model.sleepVerdict() != .finished, "indirmeler bitmedi")
         let now = Date()
         model.creditActiveTime(now: now)
         model.creditActiveTime(now: now.addingTimeInterval(2))
@@ -179,6 +184,39 @@ import Testing
         let third = Setup.makeModel(setup.settings, setup.support)
         third.loadPendingEngineRemovals()
         #expect(third.pendingEngineRemovals.isEmpty)
+    }
+
+    /// Madde 524: listeden kaldırılmış ama Transmission'ın bırakmadığı torrent yeniden eklenince (Transmission "zaten var" der)
+    /// satırı geri gelir, bekleyen bırakma ve "bu oturumda kaldırıldı" işareti düşer; motorun tuttuğu klasör yalnızca şimdi
+    /// seçilen klasörse kayda geçer. Kaldırılmamış torrentte ve kaydı duran torrentte hiçbir şey değişmez.
+    @Test func aRemovedTorrentTheEngineStillHoldsComesBackWhenItIsAddedAgain() throws {
+        let setup = try Setup()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let pending = TransferID(engine: .transmission, native: String(repeating: "a", count: 40))
+        let removed = TransferID(engine: .transmission, native: String(repeating: "b", count: 40))
+        let unknown = TransferID(engine: .transmission, native: String(repeating: "c", count: 40))
+        model.pendingEngineRemovals.insert(pending)
+        model.removedTransfers = [pending, removed]
+        #expect(model.isRemovedButKeptByEngine(pending) && model.isRemovedButKeptByEngine(removed) && !model.isRemovedButKeptByEngine(unknown))
+
+        model.readoptRemovedTorrent(pending, name: "film", source: "magnet:?xt=urn:btih:\(pending.native)", labels: ["etiket"],
+                                    engineFolder: setup.downloads.path, chosen: setup.downloads)
+        let back = try #require(model.records[pending])
+        #expect(back.name == "film" && back.status == .paused && back.directory == setup.downloads.path && back.labels == ["etiket"])
+        #expect(!model.pendingEngineRemovals.contains(pending) && !model.removedTransfers.contains(pending))
+
+        // Motor torrenti başka bir klasörde tutuyor: kayıt klasörsüz doğar (motorun bildirdiği klasör izne geçmez, madde 520).
+        let other = setup.root.appendingPathComponent("baska", isDirectory: true)
+        model.readoptRemovedTorrent(removed, name: "dizi", source: nil, labels: [], engineFolder: other.path, chosen: setup.downloads)
+        #expect(model.records[removed]?.directory == nil && !model.removedTransfers.contains(removed))
+
+        // Kaldırılmamış torrent (sıradan "zaten var") ve kaydı duran torrent: dokunulmaz.
+        model.readoptRemovedTorrent(unknown, name: "yeni", source: nil, labels: [], engineFolder: nil, chosen: setup.downloads)
+        #expect(model.records[unknown] == nil)
+        model.removedTransfers.insert(pending)
+        model.readoptRemovedTorrent(pending, name: "başka ad", source: nil, labels: [], engineFolder: nil, chosen: setup.downloads)
+        #expect(model.records[pending]?.name == "film")
     }
 
     @Test func aRemovalTheEngineConfirmsLeavesNothingPending() async throws {
