@@ -52,7 +52,7 @@ import Testing
         let torrent = try finish("torrent.txt", engine: .transmission)
         _ = try finish("sunucu.txt", engine: .rclone)
         let opening = try finish("ac.txt", opens: true)
-        #expect(await waitUntil(model, timeout: 10) { revealed.count == 2 && opened.count == 1 })
+        #expect(await waitUntil(model) { revealed.count == 2 && opened.count == 1 })
         try await Task.sleep(for: .milliseconds(300))
         #expect(Set(revealed) == [link, torrent] && opened == [opening] && !revealed.contains(off))
     }
