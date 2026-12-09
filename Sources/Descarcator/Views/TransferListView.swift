@@ -13,9 +13,11 @@ struct SidebarView: View {
         @Bindable var model = model
         List(selection: Binding<SidebarItem?>(get: { model.sidebarSelection }, set: { model.sidebarSelection = $0 ?? .filter(.all) })) {
             Section(settings.t(.sidebarTransfers)) {
+                // Madde 530: yedi sayı listenin tek bir geçişinden (her süzgeç listeyi ayrıca gezerdi).
+                let counts = model.filterCounts
                 ForEach(model.sidebarFilters) { filter in
                     Label(settings.t(filter.titleKey), systemImage: filter.systemImage)
-                        .badge(model.count(for: filter))
+                        .badge(counts[filter] ?? 0)
                         .tag(SidebarItem.filter(filter))
                         .accessibilityIdentifier("descarcator.sidebar.filter.\(filter.rawValue)")
                 }
@@ -438,15 +440,17 @@ struct QueueMenu: View {
     let settings: AppSettings
 
     var body: some View {
+        // Madde 530: dört düğmenin durumu görünen listenin tek bir süzülmesinden.
+        let moves = model.possibleMoves(ids)
         Menu(settings.t(.menuQueue), systemImage: "list.number") {
             Button(settings.t(.menuMoveTop), systemImage: "arrow.up.to.line") { model.moveInQueue(ids, .top) }
-                .disabled(!model.canMove(ids, .top))
+                .disabled(!moves.contains(.top))
             Button(settings.t(.menuMoveUp), systemImage: "arrow.up") { model.moveInQueue(ids, .up) }
-                .disabled(!model.canMove(ids, .up))
+                .disabled(!moves.contains(.up))
             Button(settings.t(.menuMoveDown), systemImage: "arrow.down") { model.moveInQueue(ids, .down) }
-                .disabled(!model.canMove(ids, .down))
+                .disabled(!moves.contains(.down))
             Button(settings.t(.menuMoveBottom), systemImage: "arrow.down.to.line") { model.moveInQueue(ids, .bottom) }
-                .disabled(!model.canMove(ids, .bottom))
+                .disabled(!moves.contains(.bottom))
         }
     }
 }

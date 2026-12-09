@@ -37,6 +37,16 @@ extension AppModel {
         return QueueOrder.moving(ids.intersection(visible), in: visible, move) != visible
     }
 
+    /// Seçilenlerin yapabileceği taşımalar (`canMove`'un dört yanıtı birden). Madde 530: Sıra menüsü dördünü de sorar ve
+    /// her soru görünen listeyi yeniden süzerdi; liste bir kez süzülür, seçim boşsa (kesişim de boştur) hiç süzülmez.
+    func possibleMoves(_ ids: Set<TransferID>) -> Set<QueueMove> {
+        guard !ids.isEmpty else { return [] }
+        let visible = visibleTransfersInQueueOrder.map(\.id)
+        let chosen = ids.intersection(visible)
+        guard !chosen.isEmpty else { return [] }
+        return Set([QueueMove.top, .up, .down, .bottom].filter { QueueOrder.moving(chosen, in: visible, $0) != visible })
+    }
+
     /// Yeni görünen sırayı bütün listeye yazar (her kayda yeri), hemen gösterir ve motorların sırasını eşitler.
     private func applyVisibleOrder(_ newVisible: [TransferID], moved: Set<TransferID>) {
         let order = QueueOrder.merging(newVisible, into: transfers.map(\.id))

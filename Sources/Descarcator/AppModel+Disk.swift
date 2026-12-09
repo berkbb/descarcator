@@ -111,28 +111,32 @@ extension AppModel {
     }
 
     /// Kaydedilmiş bir birimin şu anki durumu.
-    func diskState(of volume: DiskVolume) -> DiskWaitRules.VolumeState? {
+    /// - Parameter readsCapacity: false: boş alan okunmaz (`capacity` nil); yalnızca birimin takılı olup olmadığı sorulurken.
+    func diskState(of volume: DiskVolume, readsCapacity: Bool = true) -> DiskWaitRules.VolumeState? {
         guard !diskMounts.isEmpty else { return nil }
         guard Self.isRemovable(volume) else {
-            return .init(volume: volume, isMounted: true, capacity: capacity(ofVolumeAt: volume.mountPath), isRemovable: false)
+            return .init(volume: volume, isMounted: true, capacity: readsCapacity ? capacity(ofVolumeAt: volume.mountPath) : nil,
+                         isRemovable: false)
         }
         let entry = diskMountPoints[DiskVolumes.kernelPath(volume.mountPath)]
         let mounted = DiskVolumes.isMounted(volume, entry: entry, probe: diskProbe) && !isEjecting(volume.mountPath)
-        return .init(volume: volume, isMounted: mounted, capacity: mounted ? capacity(ofVolumeAt: volume.mountPath) : nil)
+        return .init(volume: volume, isMounted: mounted, capacity: mounted && readsCapacity ? capacity(ofVolumeAt: volume.mountPath) : nil)
     }
 
     /// Klasörün birimi ve durumu; nil: bağlama tablosu okunamadı (hiçbir şey yapılmaz).
-    func diskState(forFolder folder: String, recorded: DiskVolume?) -> DiskWaitRules.VolumeState? {
+    /// - Parameter readsCapacity: false: boş alan okunmaz (`capacity` nil); yalnızca birimin takılı olup olmadığı sorulurken.
+    func diskState(forFolder folder: String, recorded: DiskVolume?, readsCapacity: Bool = true) -> DiskWaitRules.VolumeState? {
         guard !diskMounts.isEmpty else { return nil }
-        if let recorded { return diskState(of: recorded) }
+        if let recorded { return diskState(of: recorded, readsCapacity: readsCapacity) }
         guard let location = diskMount(containing: folder).map({ DiskVolumes.locate(on: $0, probe: diskProbe) }) else { return nil }
         if let volume = location.volume {
             let mounted = !isEjecting(volume.mountPath)
-            return .init(volume: volume, isMounted: mounted, capacity: mounted ? capacity(ofVolumeAt: location.mount.path) : nil)
+            return .init(volume: volume, isMounted: mounted,
+                         capacity: mounted && readsCapacity ? capacity(ofVolumeAt: location.mount.path) : nil)
         }
         let name = DiskVolumes.kernelPath(location.mount.path) == "/" ? startupDiskName : (location.mount.path as NSString).lastPathComponent
         return .init(volume: DiskVolume(mountPath: MountPaths.key(location.mount.path), name: name),
-                     isMounted: true, capacity: capacity(ofVolumeAt: location.mount.path), isRemovable: false)
+                     isMounted: true, capacity: readsCapacity ? capacity(ofVolumeAt: location.mount.path) : nil, isRemovable: false)
     }
 
     func diskState(for record: TransferRecord) -> DiskWaitRules.VolumeState? {
@@ -223,6 +227,7 @@ extension AppModel {
         struct FolderKey: Hashable {
             let folder: String
             let volume: DiskVolume?
+            let readsCapacity: Bool
         }
         var folderStates: [FolderKey: (recorded: DiskVolume?, state: DiskWaitRules.VolumeState?)] = [:]
         for (_, id) in ordered {
@@ -288,10 +293,15 @@ extension AppModel {
             }
             // Ad denetimi bekleyen torrent hazırlık klasöründedir (hedef diske henüz yazmaz; denetim diski kendisi bekler).
             guard record.nameCheck == nil else { continue }
-            let key = FolderKey(folder: folder, volume: record.volume)
+            let engineStatus = id.engine == .rclone ? record.status : live[id]?.status
+            // Madde 530: boş alan (birim başına ~6 ms, ana aktörde) yalnızca kararı ona bağlı aktarım için okunur: aşağıdaki
+            // karar (`problem: nil`, `failedNow: false`) boş alana yalnızca diske yazan durumlarda (`DiskWaitRules.writes`)
+            // bakar; duraklatılmış, biten ya da gönderilen aktarımda yalnızca diskin takılı olup olmadığı sorulur.
+            let readsCapacity = engineStatus.map(DiskWaitRules.writes) == true
+            let key = FolderKey(folder: folder, volume: record.volume, readsCapacity: readsCapacity)
             let known = folderStates[key] ?? {
                 let recorded = recordedVolume(record, folder: folder)
-                return (recorded, diskState(forFolder: folder, recorded: recorded))
+                return (recorded, diskState(forFolder: folder, recorded: recorded, readsCapacity: readsCapacity))
             }()
             folderStates[key] = known
             let recorded = known.recorded
@@ -301,14 +311,7 @@ extension AppModel {
                 records[id]?.volume = state.volume
                 recordsDirty = true
             }
-            let status: TransferStatus
-            if id.engine == .rclone {
-                status = record.status
-            } else if let transfer = live[id] {
-                status = transfer.status
-            } else {
-                continue
-            }
+            guard let status = engineStatus else { continue }
             let verdict = DiskWaitRules.verdict(status: status, total: record.totalBytes, completed: record.completedBytes,
                                                 problem: nil, failedNow: false, state: state, readsOnly: record.direction == .upload)
             guard case .wait(let reason, let needed, let available) = verdict else { continue }

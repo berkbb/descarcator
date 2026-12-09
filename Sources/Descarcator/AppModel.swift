@@ -379,9 +379,23 @@ final class AppModel {
 
     // MARK: Aktarımlar
     private(set) var transfers: [Transfer] = []
-    @ObservationIgnored var records: [TransferID: TransferRecord] = [:]
+    /// Madde 530: kayıtlara her yazış (yerinde değişiklikler de) `recordsRevision`'ı artırır; `rebuildTransfers` listeyi
+    /// yalnızca girdilerinden biri değiştiyse yeniden kurar.
+    @ObservationIgnored var records: [TransferID: TransferRecord] = [:] {
+        didSet { recordsRevision &+= 1 }
+    }
+    @ObservationIgnored private var recordsRevision: UInt64 = 0
+    /// `rebuildTransfers`'ın son kurduğu liste ve onu belirleyen girdiler (madde 530). Geçerlilik kuralı: girdilerin hepsi
+    /// (`RebuildInputs`) ve `transfers`'ın kendisi son kurulduğundaki gibiyse liste yeniden kurulmaz; herhangi biri
+    /// değiştiyse kurulur. Testler nil yaparak önbelleksiz kurmayı zorlar.
+    @ObservationIgnored var rebuildMemo: (inputs: RebuildInputs, result: [Transfer])?
+    /// Listenin gerçekten kurulduğu sayı (testler).
+    @ObservationIgnored private(set) var rebuildCount = 0
     @ObservationIgnored var recordsDirty = false
     @ObservationIgnored private var lastSave = Date.distantPast
+    /// Kayıt dosyasının yazıldığı sıra (madde 530): yenilemenin arka plandaki yazması ve zorla kaydetmeler aynı seri
+    /// kuyruktan geçer, yani dosyaya hep veriliş sırasıyla yazılır; zorla kaydetme süren yazmayı bekler.
+    @ObservationIgnored private let saveQueue = DispatchQueue(label: "com.babadogantech.descarcator.records-save", qos: .utility)
     /// Kullanıcının listeden kaldırdığı aktarımlar: motor bırakırken başlamış bir yenileme eski durumu birleştirip kaydı
     /// geri getirmez (aria2'de sonra "motorda yok" hatası olurdu). Aynı torrent yeniden eklenince çıkarılır.
     @ObservationIgnored var removedTransfers: Set<TransferID> = []
@@ -1600,7 +1614,7 @@ final class AppModel {
         await startQueuedRcloneTransfers()
         await updateSessions()
         await refreshVolumes()
-        saveRecords()
+        await saveRecordsInBackground()
         saveStatistics()
         saveHistory()
         // Yüklemesi biten ya da kaldırılan kestirme dosyaları (madde 490).
@@ -1658,7 +1672,8 @@ final class AppModel {
             if record.diskWait != nil {
                 record.updateWhileWaiting(from: transfer)
                 if record != previous { recordsDirty = true }
-                records[id] = record
+                // Madde 530: aynı değer yeniden yazılmaz (her yazış listeyi yeniden kurdurur; sonuç aynıdır).
+                if records[id] != record { records[id] = record }
                 continue
             }
             record.update(from: transfer)
@@ -1709,7 +1724,8 @@ final class AppModel {
                 notify(title: settings.t(.notifySeedingFinishedTitle), body: OpenSafety.visibleName(record.name), id: id, sound: true)
             }
             if record != previous { recordsDirty = true }
-            records[id] = record
+            // Madde 530: aynı değer yeniden yazılmaz (her yazış listeyi yeniden kurdurur; sonuç aynıdır).
+            if records[id] != record { records[id] = record }
         }
         // Durdurulan aktarımların kaydı yalnızca uygulamadadır: motorda bulunmamaları beklenir.
         for (id, record) in records where live[id] == nil && liveEngines.contains(id.engine) && record.status != .stopped
@@ -1758,7 +1774,41 @@ final class AppModel {
         transfers[index].noteKey = nil
     }
 
+    /// `rebuildTransfers`'ın okuduğu her şey (madde 530): kayıtlar (`recordsRevision`), canlı aktarımlar, motor durumları
+    /// (`shownWithoutEngine` ve torrentlerin önceki satırları), rclone ilerlemesi, diskteki baytı gösterilen duraklatılmışlar
+    /// ve kuyruk bekletmesinin notları. Listeyi etkileyen yeni bir girdi buraya da eklenmelidir.
+    struct RebuildInputs: Equatable {
+        var recordsRevision: UInt64
+        var live: [TransferID: Transfer]
+        var engineStates: [EngineKind: EngineState]
+        var rcloneProgress: [TransferID: RcloneProgress]
+        var pausedBytesOnDisk: Set<TransferID>
+        var queueHeld: Bool
+        var pausedForQueueHold: Set<TransferID>
+        var startNowRcloneTransfers: Set<TransferID>
+    }
+
+    /// Listeyi kayıtlardan ve canlı aktarımlardan kurar. Madde 530: yenileme bunu iki kez çağırır (`merge`'de ve disk
+    /// denetimlerinden sonra; aradaki adımlar kayıtları ve canlı aktarımları değiştirebilir) ve boşta her yenileme aynı listeyi
+    /// yeniden kurardı. Girdiler ve liste son kurulduğundaki gibiyse sonuç aynı olacağından kurulmaz: aynı girdilerle
+    /// kendi çıktısından kurulan liste yine o listedir (torrentlerin önceki satırlarına yazılanlar kayıttandır).
     func rebuildTransfers(live: [TransferID: Transfer] = [:]) {
+        let inputs = RebuildInputs(recordsRevision: recordsRevision, live: live, engineStates: engineStates,
+                                   rcloneProgress: rcloneProgress, pausedBytesOnDisk: pausedBytesOnDisk,
+                                   queueHeld: settings.queueHeld, pausedForQueueHold: pausedForQueueHold,
+                                   startNowRcloneTransfers: startNowRcloneTransfers)
+        if rebuildMemo?.inputs != inputs || rebuildMemo?.result != transfers {
+            buildTransfers(live: live)
+            rebuildMemo = (inputs, transfers)
+            rebuildCount += 1
+        }
+        if !selection.isEmpty {
+            let shown = Set(transfers.map(\.id))
+            if !selection.isSubset(of: shown) { selection.formIntersection(shown) }
+        }
+    }
+
+    private func buildTransfers(live: [TransferID: Transfer]) {
         var result: [Transfer] = []
         // Transmission çalışırken listesi bu çağrıda yoksa (okuma zaman aşımına uğradı ya da çağıran canlı veri vermedi)
         // torrentlerin önceki satırları kalır: kaldırılan torrentin kaydı zaten silinmiştir. Yoksa bütün torrentler bir
@@ -1847,10 +1897,6 @@ final class AppModel {
         if result != transfers { transfers = result }
         totalDownloadSpeed = transfers.map(\.downloadSpeed).saturatingSum()
         totalUploadSpeed = transfers.map(\.uploadSpeed).saturatingSum()
-        if !selection.isEmpty {
-            let shown = Set(transfers.map(\.id))
-            if !selection.isSubset(of: shown) { selection.formIntersection(shown) }
-        }
     }
 
     /// Bitişte: karantina (yalnızca bu oturumda ya da önceden bitmemiş görülen indirmeler), bildirim.
@@ -1948,21 +1994,63 @@ final class AppModel {
         // İlerleme her saniye değişir; dosya en çok 5 saniyede bir yazılır (durum değişimleri de bu aralıkta kalır).
         guard force || Date().timeIntervalSince(lastSave) >= 5 else { return }
         do {
-            // Pil beklemesinin duraklattıkları kayıtlarla saklanır (madde 476); tek kaynak `pausedForBattery`'dir.
-            let held = pausedForBattery
-            let queueHeld = pausedForQueueHold
-            // Sürüklenen dosyaların geçici aktarımları (madde 457) kaydedilmez: söz uygulamayla biter.
-            try store.save(records.values.filter { !filePromiseTransfers.contains($0.id) }.map { record in
-                var record = record
-                record.pausedForBattery = held.contains(record.id)
-                record.pausedForQueueHold = queueHeld.contains(record.id)
-                return record
-            }.sorted { ($0.addedAt, $0.id) < ($1.addedAt, $1.id) })
+            let saved = Self.inSaveOrder(recordsToSave())
+            // Aynı seri kuyrukta, bekleyerek: yenilemenin süren arka plan yazması önce biter (dosyaya sırayla yazılır).
+            try saveQueue.sync { [store] in try store.save(saved) }
             recordsDirty = false
             lastSave = Date()
         } catch {
             showToast(settings.t(.errorSaveFailed), systemImage: "exclamationmark.triangle")
         }
+    }
+
+    /// Yenilemenin kaydetmesi (madde 530): `saveRecords()` ile aynı koşullar (değiştiyse, en çok 5 saniyede bir), aynı dosya,
+    /// aynı hata bildirimi; sıralama, kodlama ve yazma ana aktörün dışındadır (2.000 kayıtta işin neredeyse hepsi). Yenileme
+    /// yazmanın bitmesini bekler: döndüğünde dosya disktedir. Kayıtların o anki hâli beklemeden önce alınır; beklerken
+    /// değişenler `recordsDirty`'yi yeniden kurar ve sonraki aralıkta yazılır. Beklerken gelen zorla kaydetme aynı kuyrukta
+    /// bu yazmayı bekler, yani eski hâl yenisinin üzerine yazılamaz. Yazılamazsa eskisi gibi: kayıtlar "değişti" kalır,
+    /// sonraki yenilemede yeniden denenir ve söylenir.
+    func saveRecordsInBackground() async {
+        guard recordsDirty, Date().timeIntervalSince(lastSave) >= 5 else { return }
+        let snapshot = recordsToSave()
+        let previousSave = lastSave
+        recordsDirty = false
+        lastSave = Date()
+        let failed = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            saveQueue.async { [store] in
+                continuation.resume(returning: (try? store.save(Self.inSaveOrder(snapshot))) == nil)
+            }
+        }
+        guard failed else { return }
+        recordsDirty = true
+        lastSave = previousSave
+        showToast(settings.t(.errorSaveFailed), systemImage: "exclamationmark.triangle")
+    }
+
+    /// Testler: son yazmanın zamanı unutulur (5 saniyelik aralık beklenmez).
+    func forgetLastSaveForTests() { lastSave = .distantPast }
+
+    /// Dosyaya yazılacak kayıtlar (sırasız).
+    private func recordsToSave() -> [TransferRecord] {
+        // Pil beklemesinin duraklattıkları kayıtlarla saklanır (madde 476); tek kaynak `pausedForBattery`'dir.
+        let held = pausedForBattery
+        let queueHeld = pausedForQueueHold
+        // Sürüklenen dosyaların geçici aktarımları (madde 457) kaydedilmez: söz uygulamayla biter.
+        return records.values.filter { !filePromiseTransfers.contains($0.id) }.map { record in
+            var record = record
+            record.pausedForBattery = held.contains(record.id)
+            record.pausedForQueueHold = queueHeld.contains(record.id)
+            return record
+        }
+    }
+
+    /// Dosyadaki sıra: eklenme zamanı, sonra kimlik. Madde 530: yalnızca anahtarlar sıralanır (büyük kayıtların yer
+    /// değiştirmesi ve karşılaştırma başına iki anahtar okuması sıralamanın yarısıydı); kimlikler tekil olduğundan sıra
+    /// kayıtların kendisini sıralamakla aynıdır.
+    nonisolated static func inSaveOrder(_ records: [TransferRecord]) -> [TransferRecord] {
+        records.indices.map { (addedAt: records[$0].addedAt, id: records[$0].id, index: $0) }
+            .sorted { ($0.addedAt, $0.id) < ($1.addedAt, $1.id) }
+            .map { records[$0.index] }
     }
 
     /// Veri taşıyan aktarımlar uyku engelini tutar (sırada bekleyen ve gönderilen torrentler tutmaz), Dock güncellenir.
@@ -3336,6 +3424,15 @@ final class AppModel {
     // MARK: - Sayılar
 
     func count(for filter: TransferFilter) -> Int { transfers.lazy.filter(filter.matches).count }
+
+    /// Her süzgecin `count(for:)` sayısı, listenin tek bir geçişinde (madde 530: kenar çubuğu yedisini birden gösterir).
+    var filterCounts: [TransferFilter: Int] {
+        var counts: [TransferFilter: Int] = [:]
+        for transfer in transfers {
+            for filter in TransferFilter.allCases where filter.matches(transfer) { counts[filter, default: 0] += 1 }
+        }
+        return counts
+    }
 
     /// Kenar çubuğundaki süzgeçler: "Disk Bekleyenler" (madde 67) yalnızca böyle bir aktarım varken ya da seçiliyken.
     var sidebarFilters: [TransferFilter] {
