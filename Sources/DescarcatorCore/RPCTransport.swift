@@ -111,8 +111,42 @@ public enum JSONValue: Equatable, Sendable, Codable {
         return try encoder.encode(self)
     }
 
+    /// Önce hızlı yol (`scan`, JSONFastScan.swift): yalnızca JSONDecoder yolunun aynı değeri vereceği kesin olan belgeler.
+    /// Öbür her belge (hatalar dahil) bugünkü gibi JSONDecoder'dan geçer; tek fark: `FastJSONScanner.maxDepth`'ten derin
+    /// iç içe belge okunmaz, hata verir. JSONDecoder 512 kaba kadar iner ve `init(from:)` her kapta özyinelenir: eşzamanlılık
+    /// iş parçacıklarının küçük yığınında birkaç yüz kap süreci düşürüyordu (hata ayıklama derlemesinin test koşusunda görüldü: yaklaşık 500 kapta
+    /// SIGBUS). Motorların yanıtları on kabı geçmez.
     public static func decode(_ data: Data) throws -> JSONValue {
-        try JSONDecoder().decode(JSONValue.self, from: data)
+        if let value = scan(data) { return value }
+        guard !nestsDeeper(than: FastJSONScanner.maxDepth, data) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "The JSON document is nested too deeply."))
+        }
+        return try JSONDecoder().decode(JSONValue.self, from: data)
+    }
+
+    /// Belgede `limit`'ten çok iç içe kap var mı (metinlerin içindeki ayraçlar sayılmaz). Bozuk belgede sayı kaba olabilir:
+    /// sınırı aşan bozuk belge de hata verir, JSONDecoder da onu okumazdı.
+    static func nestsDeeper(than limit: Int, _ data: Data) -> Bool {
+        data.withUnsafeBytes { raw in
+            var depth = 0
+            var inString = false
+            var escaped = false
+            for byte in raw {
+                if inString {
+                    if escaped { escaped = false } else if byte == UInt8(ascii: "\\") { escaped = true } else if byte == UInt8(ascii: "\"") { inString = false }
+                    continue
+                }
+                switch byte {
+                case UInt8(ascii: "\""): inString = true
+                case UInt8(ascii: "["), UInt8(ascii: "{"):
+                    depth += 1
+                    if depth > limit { return true }
+                case UInt8(ascii: "]"), UInt8(ascii: "}"): depth -= 1
+                default: break
+                }
+            }
+            return false
+        }
     }
 }
 
