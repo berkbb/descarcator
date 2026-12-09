@@ -5,8 +5,9 @@ import Testing
 @testable import Descarcator
 @testable import DescarcatorCore
 
-/// Motor güncellemelerini denetle (uygulama menüsü): üç motorun sonucu tek uyarıda; rclone'un yeni sürümü uyarıdan kurulur.
-/// Ağa çıkmaz, pencere açmaz, motor gerekmez, hiçbir şeyi imzalamaz (kurulum adımı yerine yanıt veren bir kapanış çalışır).
+/// Motor güncellemelerini denetle (uygulama menüsü): her motorun kendi öğesi ve kendi uyarısı; yeni sürüm uyarıdan kurulur
+/// (rclone resmî ikilisiyle, aria2 ve Transmission kaynaktan derlenerek). Ağa çıkmaz, pencere açmaz, motor gerekmez,
+/// hiçbir şeyi derlemez ya da imzalamaz (kurulum adımları yerine yanıt veren kapanışlar çalışır).
 @Suite(.serialized)
 @MainActor
 struct EngineUpdateAppTests {
@@ -29,6 +30,7 @@ struct EngineUpdateAppTests {
         model.showAppUpdateAlert = { _ in }
         model.openURL = { _ in }
         model.installRcloneRelease = { _, _, _, _ in throw RcloneUpdateInstaller.InstallError.downloadFailed(0) }
+        model.buildEngineRelease = { _, _, _, _ in throw RcloneUpdateInstaller.InstallError.downloadFailed(0) }
         model.readBundledEngineVersion = { _ in "v1.75.2" }
     }
 
@@ -38,6 +40,13 @@ struct EngineUpdateAppTests {
         private var items: [String] = []
         func add(_ item: String) { lock.withLock { items.append(item) } }
         var all: [String] { lock.withLock { items } }
+    }
+
+    /// Koşul sağlanana dek bekler (en çok 10 saniye).
+    private func waitUntil(_ condition: () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(10)
+        while !condition(), Date() < deadline { try? await Task.sleep(for: .milliseconds(10)) }
+        return condition()
     }
 
     private var managedFile: URL { model.managedEngineDirectory.appendingPathComponent("rclone") }
@@ -59,68 +68,168 @@ struct EngineUpdateAppTests {
                       pageURL: URL(string: "https://github.com/\(EngineUpdateChecker.repository(for: kind))/releases/tag/\(version)")!)
     }
 
-    @Test func oneAlertNamesEveryEngineAndOpensOnlyTheNewerOnesPages() async {
+    @Test func eachEngineIsCheckedOnItsOwnAndItsAlertNamesOnlyThatEngine() async {
         defer { cleanUp() }
         var alerts: [AlertItem] = []
         var opened: [URL] = []
         model.showAppUpdateAlert = { alerts.append($0) }
         model.openURL = { opened.append($0) }
         model.engineStates = [.aria2: .running(version: "1.37.0"), .rclone: .running(version: "v1.75.2")]
+        let asked = Calls()
         model.fetchLatestEngineRelease = { kind in
+            asked.add(kind.rawValue)
             switch kind {
-            case .aria2: Self.release(.aria2, "1.37.0")
-            case .rclone: Self.release(.rclone, "1.76.0")
+            case .aria2: return Self.release(.aria2, "1.37.0")
+            case .rclone: return Self.release(.rclone, "1.76.0")
             case .transmission: throw URLError(.timedOut)
             }
         }
-        await model.checkForEngineUpdates()
-        #expect(!model.isCheckingEngineUpdates)
-        let alert = try? #require(alerts.first)
-        #expect(alerts.count == 1 && alert?.title == settings.t(.engineUpdateTitle))
-        let lines = (alert?.message ?? "").split(separator: "\n").map(String.init)
-        #expect(lines.count == 4)
-        #expect(lines.first == settings.t(.engineUpdateUpToDate, "aria2", "1.37.0"))
-        #expect(lines.contains(settings.t(.engineUpdateAvailable, "rclone", "1.76.0", "v1.75.2")))
-        #expect(lines.contains { $0.hasPrefix("Couldn't check Transmission") })
+        // Güncel motor: tek satır, düğme yok.
+        await model.checkForEngineUpdate(.aria2)
+        #expect(asked.all == ["aria2"], "yalnızca istenen motorun deposu sorulur")
+        #expect(model.engineUpdateChecks.isEmpty)
+        #expect(alerts.count == 1 && alerts[0].title == settings.t(.engineUpdateTitle))
+        #expect(alerts[0].message == settings.t(.engineUpdateUpToDate, "aria2", "1.37.0") && alerts[0].action == nil)
+
+        // Denetlenemeyen motor: nedeni yazılır.
+        await model.checkForEngineUpdate(.transmission)
+        #expect(alerts.count == 2 && alerts[1].message.hasPrefix("Couldn't check Transmission") && alerts[1].action == nil)
+
         // rclone'un yeni sürümü uygulamadan kurulur: ilk düğme kurar, ikincisi sürüm sayfasını açar.
-        #expect(lines.last == settings.t(.engineInstallNote))
-        #expect(alert?.actionTitle == settings.t(.engineInstallButton, "1.76.0") && alert?.action != nil)
-        #expect(alert?.secondaryTitle == settings.t(.engineUpdateOpenPages) && alert?.cancelTitle == settings.t(.buttonClose))
-        alert?.secondaryAction?()
-        #expect(opened == [Self.release(.rclone, "1.76.0").pageURL], "yalnızca yeni sürümü olan motorun sayfası açılır")
+        await model.checkForEngineUpdate(.rclone)
+        #expect(asked.all == ["aria2", "transmission", "rclone"] && alerts.count == 3)
+        let alert = alerts[2]
+        #expect(alert.message == settings.t(.engineUpdateAvailable, "rclone", "1.76.0", "v1.75.2") + "\n\n" + settings.t(.engineInstallNote))
+        #expect(alert.actionTitle == settings.t(.engineInstallButton, "rclone", "1.76.0") && alert.action != nil)
+        #expect(alert.secondaryTitle == settings.t(.engineUpdateOpenPages) && alert.cancelTitle == settings.t(.buttonClose))
+        alert.secondaryAction?()
+        #expect(opened == [Self.release(.rclone, "1.76.0").pageURL])
+
+        // Çalışmayan motorun yüklü sürümü bilinmez: yalnızca depodaki son sürüm söylenir, kurma önerilmez.
+        model.fetchLatestEngineRelease = { Self.release($0, "4.1.5") }
+        await model.checkForEngineUpdate(.transmission)
+        #expect(alerts.last?.message == settings.t(.engineUpdateLatest, "Transmission", "4.1.5") && alerts.last?.action == nil)
     }
 
-    @Test func onlyRcloneWithoutAChosenFileIsOfferedForInstallation() {
+    @Test func aNewerAria2OrTransmissionIsOfferedAsASourceBuildUnlessAFileIsChosen() {
         defer { cleanUp() }
         var opened: [URL] = []
         model.openURL = { opened.append($0) }
-        // aria2 ve Transmission uygulamanın sürümüyle gelir: yalnızca sürüm sayfaları.
-        let others = model.engineUpdateAlert(for: [.aria2: .available(Self.release(.aria2, "1.38.0"), installed: "1.37.0"),
-                                                    .transmission: .available(Self.release(.transmission, "4.1.5"), installed: "4.1.4"),
-                                                    .rclone: .upToDate(installed: "v1.76.0")])
-        #expect(others.actionTitle == settings.t(.engineUpdateOpenPages) && others.secondaryTitle == nil && others.secondaryAction == nil)
-        #expect(others.message.hasSuffix("\n\n" + settings.t(.engineUpdateNote)))
-        others.action?()
-        #expect(opened.count == 2)
+        // aria2 ve Transmission bu Mac'te kaynaktan derlenir: not bunu, gereken araçları ve süreyi söyler.
+        let aria2 = model.engineUpdateAlert(.aria2, outcome: .available(Self.release(.aria2, "1.38.0"), installed: "1.37.0"))
+        #expect(aria2.actionTitle == settings.t(.engineInstallButton, "aria2", "1.38.0") && aria2.action != nil)
+        #expect(aria2.secondaryTitle == settings.t(.engineUpdateOpenPages))
+        #expect(aria2.message == settings.t(.engineUpdateAvailable, "aria2", "1.38.0", "1.37.0") + "\n\n" + settings.t(.engineBuildNote, "aria2"))
+        #expect(aria2.message.contains("Command Line Tools") && !aria2.message.contains("cmake"))
+        let transmission = model.engineUpdateAlert(.transmission, outcome: .available(Self.release(.transmission, "4.1.5"), installed: "4.1.4"))
+        #expect(transmission.actionTitle == settings.t(.engineInstallButton, "Transmission", "4.1.5"))
+        #expect(transmission.message.hasSuffix("\n\n" + settings.t(.engineBuildNote, "Transmission") + "\n" + settings.t(.engineBuildNoteCMake)))
+        transmission.secondaryAction?()
+        #expect(opened == [Self.release(.transmission, "4.1.5").pageURL])
 
-        // Üçü de yeni: rclone kurulur, iki not da yazılır.
-        let all: [EngineKind: AppModel.EngineUpdateOutcome] = [
-            .aria2: .available(Self.release(.aria2, "1.38.0"), installed: "1.37.0"),
-            .transmission: .failed("x"), .rclone: .available(Self.release(.rclone, "1.76.0"), installed: "v1.75.2")]
-        let both = model.engineUpdateAlert(for: all)
-        #expect(both.actionTitle == settings.t(.engineInstallButton, "1.76.0"))
-        #expect(both.message.hasSuffix("\n\n" + settings.t(.engineInstallNote) + "\n" + settings.t(.engineUpdateNote)))
+        // Seçilen bir dosyayı uygulama güncellemez: kurma düğmesi yoktur, yalnızca sürüm sayfası.
+        for kind in EngineKind.allCases {
+            settings.setCustomEnginePath("/opt/dummy/engine", for: kind)
+            let custom = model.engineUpdateAlert(kind, outcome: .available(Self.release(kind, "9.0.0"), installed: "1.0.0"))
+            #expect(custom.actionTitle == settings.t(.engineUpdateOpenPages) && custom.secondaryTitle == nil, "\(kind)")
+            #expect(custom.message.hasSuffix("\n\n" + settings.t(.engineUpdateCustomNote, kind.displayName)), "\(kind)")
+            settings.setCustomEnginePath(nil, for: kind)
+        }
 
-        // Seçilen bir dosyayı uygulama güncellemez: kurma düğmesi yoktur.
-        settings.setCustomEnginePath("/opt/dummy/rclone", for: .rclone)
-        let custom = model.engineUpdateAlert(for: all)
-        #expect(custom.actionTitle == settings.t(.engineUpdateOpenPages) && custom.secondaryTitle == nil)
-        #expect(custom.message.contains(settings.t(.engineUpdateCustomNote)) && !custom.message.contains(settings.t(.engineInstallNote)))
-        settings.setCustomEnginePath(nil, for: .rclone)
+        // Süren bir kurulum varken ikincisi önerilmez (hangi motorunki olursa olsun).
+        model.engineInstallState = .installing(.aria2, version: "1.38.0")
+        let busy = model.engineUpdateAlert(.rclone, outcome: .available(Self.release(.rclone, "1.76.0"), installed: "v1.75.2"))
+        #expect(model.isInstallingEngineUpdate && busy.actionTitle == settings.t(.engineUpdateOpenPages) && busy.secondaryTitle == nil)
+    }
 
-        // Süren bir kurulum varken ikincisi önerilmez.
-        model.engineInstallState = .installing(version: "1.76.0")
-        #expect(model.isInstallingEngineUpdate && model.engineUpdateAlert(for: all).actionTitle == settings.t(.engineUpdateOpenPages))
+    @Test func aSourceBuildInstallsIntoTheBundleAndReportsTheVersion() async throws {
+        defer { cleanUp() }
+        var alerts: [AlertItem] = []
+        model.showAppUpdateAlert = { alerts.append($0) }
+        let bundle = directory.appendingPathComponent("Fake.app", isDirectory: true)
+        model.engineUpdateBundle = bundle
+        model.bundledEngineVersions[.transmission] = "4.1.4"
+        let calls = Calls()
+        model.buildEngineRelease = { kind, version, bundle, sandbox in
+            calls.add("\(kind.rawValue) \(version) \(bundle?.lastPathComponent ?? "-") sandbox:\(sandbox != nil)")
+            return EngineSourceInstaller.Installed(kind: kind, version: version, programs: [])
+        }
+        // Uyarıdaki düğme kurulumu kendi görevinde başlatır.
+        model.engineUpdateAlert(.transmission, outcome: .available(Self.release(.transmission, "4.1.5"), installed: "4.1.4")).action?()
+        await model.engineInstallTask?.value
+        #expect(calls.all == ["transmission 4.1.5 Fake.app sandbox:true"], "Transmission'ın kum havuzu açık: derleme de kum havuzunda")
+        #expect(model.engineInstallState == .idle && model.bundledEngineVersions[.transmission] == nil)
+        // Transmission çalışmıyor: yeni sürüm bir sonraki başlatılışta. Paket yeniden imzalandığı için yeniden başlatma önerilir.
+        #expect(alerts.count == 1 && alerts.first?.title == settings.t(.engineUpdateTitle))
+        #expect(alerts.first?.message == settings.t(.engineInstallDoneLater, "Transmission", "4.1.5") + "\n" + settings.t(.engineInstallRestartNote))
+        #expect(settings.managedEngine(.transmission) == nil, "kaynaktan derlenen motorun destek klasöründe kopyası olmaz")
+
+        // Seçilen bir motor dosyası varken ve rclone için derleme hiç başlamaz.
+        settings.setCustomEnginePath("/opt/dummy/aria2c", for: .aria2)
+        await model.buildEngineUpdate(Self.release(.aria2, "1.38.0"))
+        settings.setCustomEnginePath(nil, for: .aria2)
+        await model.buildEngineUpdate(Self.release(.rclone, "1.76.0"))
+        #expect(calls.all.count == 1 && alerts.count == 1)
+    }
+
+    @Test func aFailedSourceBuildNamesTheMissingToolOrTheReason() async {
+        defer { cleanUp() }
+        var alerts: [AlertItem] = []
+        model.showAppUpdateAlert = { alerts.append($0) }
+        model.buildEngineRelease = { _, _, _, _ in throw EngineSourceInstaller.BuildError.missingTool(.cmake) }
+        let release = Self.release(.transmission, "4.1.5")
+        await model.buildEngineUpdate(release)
+        #expect(alerts.count == 1 && alerts.first?.title == settings.t(.engineInstallFailedTitle, "Transmission"))
+        #expect(alerts.first?.message == settings.t(.engineInstallErrorCMake) && alerts.first?.message.contains("brew install cmake") == true)
+        #expect(model.engineInstallState == .idle)
+
+        typealias BuildError = EngineSourceInstaller.BuildError
+        typealias InstallError = RcloneUpdateInstaller.InstallError
+        let tools = settings.t(.engineInstallErrorTools, "Transmission")
+        #expect(tools.contains("xcode-select --install"))
+        let reasons: [(Error, String)] = [
+            (BuildError.missingTool(.developerTools), tools),
+            (BuildError.bundleRefused(.notAdHoc), settings.t(.engineInstallErrorBundle)),
+            (BuildError.bundleRefused(.readOnlyVolume), settings.t(.engineInstallErrorBundle)),
+            (BuildError.scriptsMissing, settings.t(.engineInstallErrorBundle)),
+            (BuildError.buildFailed("make: *** [all] Error 2"), settings.t(.engineInstallErrorBuild, "Transmission")),
+            (EngineError.notResponding(""), settings.t(.engineInstallErrorBuild, "Transmission")),
+            (InstallError.digestMissing, settings.t(.engineInstallErrorDigest)),
+            (InstallError.notArm64Program, settings.t(.engineInstallErrorArchive, "Transmission")),
+            (InstallError.versionMismatch(found: "4.1.4"), settings.t(.engineInstallErrorVersion, "4.1.5", "4.1.4")),
+            (InstallError.signingFailed("x"), settings.t(.engineInstallErrorSigning, "Transmission")),
+        ]
+        for (error, text) in reasons { #expect(model.engineInstallFailureText(error, release: release) == text, "\(error)") }
+    }
+
+    @Test func aRunningSourceBuildIsCancelledFromSettingsAndAtQuit() async {
+        defer { cleanUp() }
+        var alerts: [AlertItem] = []
+        model.showAppUpdateAlert = { alerts.append($0) }
+        let calls = Calls()
+        // Derleme, görev iptal edilene dek sürer (gerçek adım süreci durdurup `CancellationError` atar).
+        model.buildEngineRelease = { kind, version, _, _ in
+            calls.add("start")
+            while !Task.isCancelled { await Task.detached { try? await Task.sleep(for: .milliseconds(10)) }.value }
+            calls.add("stopped")
+            throw CancellationError()
+        }
+        model.startEngineInstall(Self.release(.aria2, "1.38.0"))
+        #expect(await waitUntil { calls.all == ["start"] })
+        #expect(model.engineInstallState == .installing(.aria2, version: "1.38.0"))
+        // Süren kurulum varken ikincisi başlamaz.
+        model.startEngineInstall(Self.release(.transmission, "4.1.5"))
+        model.cancelEngineInstall()
+        await model.engineInstallTask?.value
+        #expect(calls.all == ["start", "stopped"] && model.engineInstallState == .idle)
+        #expect(alerts.isEmpty, "iptal bir hata değildir: uyarı gösterilmez")
+
+        // Uygulama kapanırken de durdurulur.
+        model.startEngineInstall(Self.release(.aria2, "1.38.0"))
+        #expect(await waitUntil { calls.all.count == 3 })
+        await model.prepareForTermination()
+        await model.engineInstallTask?.value
+        #expect(calls.all.last == "stopped")
     }
 
     @Test func anInstallIntoTheAppBundleDropsTheManagedCopyAndReportsTheVersion() async throws {
@@ -145,7 +254,7 @@ struct EngineUpdateAppTests {
         #expect(model.bundledEngineVersions[.rclone] == nil, "paketteki sürüm yeniden okunur")
         // rclone çalışmıyor: yeni sürüm bir sonraki başlatılışta. Paket yeniden imzalandığı için yeniden başlatma önerilir.
         #expect(alerts.count == 1 && alerts.first?.title == settings.t(.engineUpdateTitle))
-        #expect(alerts.first?.message == settings.t(.engineInstallDoneLater, "v1.76.0") + "\n" + settings.t(.engineInstallRestartNote)
+        #expect(alerts.first?.message == settings.t(.engineInstallDoneLater, "rclone", "v1.76.0") + "\n" + settings.t(.engineInstallRestartNote)
                 && alerts.first?.action == nil)
     }
 
@@ -159,7 +268,7 @@ struct EngineUpdateAppTests {
         }
         await model.installRcloneUpdate(Self.release(.rclone, "1.76.0"))
         #expect(settings.managedEngine(.rclone) == ManagedEngine(version: "v1.76.0", sha256: "cd") && model.usesManagedEngine(.rclone))
-        #expect(alerts.first?.message == settings.t(.engineInstallDoneLater, "v1.76.0") + "\n" + settings.t(.engineInstallFallbackNote))
+        #expect(alerts.first?.message == settings.t(.engineInstallDoneLater, "rclone", "v1.76.0") + "\n" + settings.t(.engineInstallFallbackNote))
         // Kayıt bir tercih değildir: ayar listesinde yoktur, dışa aktarılmaz, sıfırlama silmez.
         #expect(!AppSettings.storedKeys.contains("managedEngines") && SettingsTransfer.neverExported.contains("managedEngines"))
         settings.resetAll()
@@ -179,7 +288,7 @@ struct EngineUpdateAppTests {
         model.installRcloneRelease = { _, _, _, _ in throw RcloneUpdateInstaller.InstallError.digestMismatch }
         let release = Self.release(.rclone, "1.76.0")
         await model.installRcloneUpdate(release)
-        #expect(alerts.count == 1 && alerts.first?.title == settings.t(.engineInstallFailedTitle))
+        #expect(alerts.count == 1 && alerts.first?.title == settings.t(.engineInstallFailedTitle, "rclone"))
         #expect(alerts.first?.message == settings.t(.engineInstallErrorDigest))
         #expect(settings.managedEngine(.rclone) == nil && model.engineInstallState == .idle)
 
@@ -187,10 +296,11 @@ struct EngineUpdateAppTests {
         let reasons: [(InstallError, String)] = [
             (.digestMissing, settings.t(.engineInstallErrorDigest)), (.downloadFailed(504), settings.t(.engineInstallErrorDownload)),
             (.tooLarge, settings.t(.engineInstallErrorDownload)), (.invalidVersion, settings.t(.engineInstallErrorDownload)),
-            (.archiveUnreadable, settings.t(.engineInstallErrorArchive)), (.notArm64Program, settings.t(.engineInstallErrorArchive)),
+            (.archiveUnreadable, settings.t(.engineInstallErrorArchive, "rclone")), (.notArm64Program, settings.t(.engineInstallErrorArchive, "rclone")),
             (.versionMismatch(found: "v1.75.0"), settings.t(.engineInstallErrorVersion, "v1.76.0", "v1.75.0")),
             (.versionMismatch(found: ""), settings.t(.engineInstallErrorVersion, "v1.76.0", "–")),
-            (.signingFailed("x"), settings.t(.engineInstallErrorSigning)), (.installFailed("disk"), settings.t(.engineInstallErrorOther, "disk")),
+            (.signingFailed("x"), settings.t(.engineInstallErrorSigning, "rclone")),
+            (.installFailed("disk"), settings.t(.engineInstallErrorOther, "rclone", "disk")),
         ]
         for (error, text) in reasons { #expect(model.engineInstallFailureText(error, release: release) == text, "\(error)") }
 
@@ -235,29 +345,5 @@ struct EngineUpdateAppTests {
         model.bundledEngineVersions[.rclone] = "v1.76.0"
         #expect(await model.enginePathToRun(.rclone) == nil)
         #expect(settings.managedEngine(.rclone) == nil && !FileManager.default.fileExists(atPath: managedFile.path))
-    }
-
-    @Test func upToDateEnginesAndAnUnknownVersionOfferNothingToOpen() async {
-        defer { cleanUp() }
-        var alerts: [AlertItem] = []
-        model.showAppUpdateAlert = { alerts.append($0) }
-        // Transmission çalışmıyor: yüklü sürümü bilinmez, yalnızca depodaki son sürüm söylenir.
-        model.engineStates = [.aria2: .running(version: "1.37.0"), .rclone: .running(version: "v1.75.2")]
-        model.fetchLatestEngineRelease = { kind in
-            switch kind {
-            case .aria2: Self.release(.aria2, "1.37.0")
-            case .rclone: Self.release(.rclone, "1.75.2")
-            case .transmission: Self.release(.transmission, "4.1.4")
-            }
-        }
-        await model.checkForEngineUpdates()
-        let alert = alerts.first
-        #expect(alerts.count == 1 && alert?.action == nil && alert?.actionTitle == nil)
-        #expect(alert?.message == [settings.t(.engineUpdateUpToDate, "aria2", "1.37.0"),
-                                   settings.t(.engineUpdateLatest, "Transmission", "4.1.4"),
-                                   settings.t(.engineUpdateUpToDate, "rclone", "v1.75.2")].joined(separator: "\n"))
-
-        let allFailed = model.engineUpdateAlert(for: [.aria2: .failed("x"), .transmission: .failed("y"), .rclone: .failed("z")])
-        #expect(allFailed.action == nil && allFailed.message.split(separator: "\n").count == 3)
     }
 }

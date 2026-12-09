@@ -5,12 +5,13 @@
 # dosya ve klasörlerden .torrent üretir (madde 5); kendi kum havuzunda, ayrı bir süreç olarak çalışır. Descarcator Transmission'ı bağlamaz (link etmez); daemon'u ayrı süreç olarak çalıştırır ve yerel RPC ile
 # yönetir. (Homebrew'da bu program "transmission-cli" paketindedir.)
 #
-# Kullanım: build-transmission.sh [--version 4.1.4] [--sha256 ÖZET] [--tarball DOSYA] [--dest DIR] [--keep-work]
+# Kullanım: build-transmission.sh [--version 4.1.4] [--sha256 ÖZET] [--tarball DOSYA] [--dest DIR] [--cmake DOSYA] [--keep-work]
 #   --version SÜRÜM  Derlenecek sürüm (varsayılan: 4.1.4)
 #   --sha256 ÖZET    Kaynak paketin beklenen SHA-256'sı (varsayılan sürüm için betikte sabittir; başka sürümde verilmezse
 #                    GitHub'ın sürüm dosyası özeti kullanılır)
 #   --tarball DOSYA  İndirmek yerine, doğrulanmış bir transmission-X.tar.xz paketinden derle
 #   --dest DIR       Çıktı klasörü (varsayılan: Vendor/transmission)
+#   --cmake DOSYA    Kullanılacak cmake programı (varsayılan: PATH'teki cmake)
 #   --keep-work      Derleme klasörünü silme
 #
 # Kripto: macOS CommonCrypto (ccrypto). İzleyiciler ve web tohumları: macOS libcurl. libevent, libdeflate, libnatpmp,
@@ -19,9 +20,12 @@
 # (edit, remote ve show yapılandırılır ama derlenmez).
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Betik depoda (Scripts/) ve uygulama paketinde (Contents/Resources/EngineBuild/: uygulama içi motor güncellemesi)
+# aynıdır: ortak işlevler kendi klasöründen okunur. Pakette her zaman --dest verilir.
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/.." && pwd)"
 # shellcheck source=engine-common.sh
-source "$ROOT/Scripts/engine-common.sh"
+source "$HERE/engine-common.sh"
 
 REPO="transmission/transmission"
 VERSION="4.1.4"
@@ -30,6 +34,7 @@ EXPECTED_SHA256=""
 DEST="$ROOT/Vendor/transmission"
 KEEP_WORK=0
 TARBALL=""
+CMAKE=""
 THIRD_PARTY_LICENSES=(
   dht/LICENCE fast_float/LICENSE-MIT fmt/LICENSE libb64/LICENSE.md libdeflate/COPYING libevent/LICENSE
   libnatpmp/LICENSE libpsl/COPYING libutp/LICENSE madler-crcany/LICENSE miniupnp/LICENSE rapidjson/license.txt
@@ -42,14 +47,16 @@ while [ $# -gt 0 ]; do
     --sha256) EXPECTED_SHA256="$2"; shift 2 ;;
     --tarball) TARBALL="$2"; shift 2 ;;
     --dest) DEST="$2"; shift 2 ;;
+    --cmake) CMAKE="$2"; shift 2 ;;
     --keep-work) KEEP_WORK=1; shift ;;
-    -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Bilinmeyen seçenek: $1" >&2; exit 2 ;;
   esac
 done
 
-CMAKE="$(command -v cmake || true)"
+[ -n "$CMAKE" ] || CMAKE="$(command -v cmake || true)"
 [ -n "$CMAKE" ] || fail "cmake bulunamadı (brew install cmake)"
+[ -x "$CMAKE" ] || fail "cmake çalıştırılamıyor: $CMAKE"
 PACKAGE="transmission-$VERSION.tar.xz"
 URL="https://github.com/$REPO/releases/download/$VERSION/$PACKAGE"
 if [ -z "$EXPECTED_SHA256" ]; then

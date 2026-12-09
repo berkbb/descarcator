@@ -15,9 +15,12 @@
 # SFTP bağlantıları rclone ile yapılır.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Betik depoda (Scripts/) ve uygulama paketinde (Contents/Resources/EngineBuild/: uygulama içi motor güncellemesi)
+# aynıdır: ortak işlevler kendi klasöründen okunur. Pakette her zaman --dest verilir.
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/.." && pwd)"
 # shellcheck source=engine-common.sh
-source "$ROOT/Scripts/engine-common.sh"
+source "$HERE/engine-common.sh"
 
 REPO_URL="https://github.com/aria2/aria2"
 VERSION="1.37.0"
@@ -70,6 +73,8 @@ tar -xJf "$WORK/download/$PACKAGE" -C "$WORK/src" --strip-components 1 || fail "
 CLEAN_PATH="$(clean_path)"
 
 build_arch() {
+  # Ek configure seçeneği verilmeyebilir: macOS'un bash 3.2'si boş diziyi "set -u" altında tanımsız sayar; aşağıdaki
+  # açılım boş dizide hiçbir şey üretmez.
   local arch="$1" host_flags=("${@:2}")
   local dir="$WORK/build-$arch"
   cp -R "$WORK/src" "$dir"
@@ -84,7 +89,7 @@ build_arch() {
       LDFLAGS="-mmacosx-version-min=$MIN_MACOS -isysroot $SDK" \
       ZLIB_CFLAGS=" " ZLIB_LIBS="-lz" EXPAT_CFLAGS=" " EXPAT_LIBS="-lexpat" \
       PKG_CONFIG=/usr/bin/false \
-      ./configure "${CONFIGURE_FLAGS[@]}" "${host_flags[@]}" > "$WORK/configure-$arch.log" 2>&1 \
+      ./configure "${CONFIGURE_FLAGS[@]}" ${host_flags[@]+"${host_flags[@]}"} > "$WORK/configure-$arch.log" 2>&1 \
       || { tail -40 "$WORK/configure-$arch.log" >&2; exit 1; }
     log "[$arch] make"
     env -i PATH="$CLEAN_PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \

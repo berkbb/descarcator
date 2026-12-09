@@ -571,14 +571,22 @@ final class AppModel {
     @ObservationIgnored var downloadVerifiedAppUpdate: @MainActor (AppRelease) async throws -> VerifiedUpdateResult = {
         try await AppUpdateChecker.downloadAndVerify(release: $0)
     }
-    /// Motor güncellemeleri denetleniyor (`AppModel+EngineUpdate.swift`; menü öğesi bu sürede kapalıdır).
-    var isCheckingEngineUpdates = false
+    /// Güncellemesi denetlenen motorlar (`AppModel+EngineUpdate.swift`; motorun menü öğesi bu sürede kapalıdır).
+    var engineUpdateChecks: Set<EngineKind> = []
     /// Bir motorun kaynak deposundaki son sürümü soran çağrı (testler ağa çıkmadan yanıt verir).
     @ObservationIgnored var fetchLatestEngineRelease: @Sendable (EngineKind) async throws -> EngineRelease = {
         try await EngineUpdateChecker.latest($0)
     }
-    /// rclone güncellemesinin kurulumu (menü öğesi bu sürede kapalıdır; Ayarlar › Motorlar gösterir).
+    /// Bir motor güncellemesinin kurulumu (menü öğeleri bu sürede kapalıdır; Ayarlar › Motorlar gösterir).
     var engineInstallState: EngineInstallState = .idle
+    /// Süren kurulumun görevi (derleme iptal edilebilir; uygulama kapanırken durdurulur).
+    @ObservationIgnored var engineInstallTask: Task<Void, Never>?
+    /// aria2'yi ya da Transmission'ı kaynaktan derleyip uygulama paketine kuran çağrı: motor, sürüm, uygulama paketi
+    /// (yoksa nil) ve kum havuzu bilgisi (testler ağa çıkmadan, derlemeden ve imzalamadan yanıt verir).
+    @ObservationIgnored var buildEngineRelease: @Sendable (EngineKind, String, URL?, (home: URL, launcher: URL)?) async throws
+        -> EngineSourceInstaller.Installed = { kind, version, bundle, sandbox in
+        try await EngineSourceInstaller.install(kind, version: version, bundle: bundle, steps: .live(sandbox: sandbox))
+    }
     /// rclone'u indirip doğrulayan ve kuran çağrı: sürüm, yönetilen motor klasörü, uygulama paketi (yoksa nil) ve tek
     /// seferlik çalıştırmaların kum havuzu bilgisi (testler ağa çıkmadan ve imzalamadan yanıt verir).
     @ObservationIgnored var installRcloneRelease: @Sendable (String, URL, URL?, (home: URL, launcher: URL)?) async throws
@@ -1495,6 +1503,8 @@ final class AppModel {
         stopObservingVolumes()
         // Süren torrent oluşturma durdurulur (transmission-create sonlandırılır, yarım dosya kalmaz).
         createTorrentTask?.cancel()
+        // Süren motor derlemesi durdurulur (betik ve alt süreçleri sonlandırılır; paket değişmemiştir).
+        engineInstallTask?.cancel()
         configWatcher?.stop()
         stopWatchFolder()
         // Yarım kalan oturum açma durdurulur ve bağlantı yapılandırmadan silinir.

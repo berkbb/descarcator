@@ -1346,10 +1346,17 @@ struct EngineSettings: View {
                         }
                         LabeledContent(settings.t(.settingsEngineSource), value: sourceText(kind, info: info))
                     }
-                    if kind == .rclone, case .installing(let version) = model.engineInstallState {
+                    if case .installing(kind, let version) = model.engineInstallState {
                         HStack {
                             ProgressView().controlSize(.small)
-                            Text(settings.t(.engineInstalling, version)).foregroundStyle(.secondary)
+                            // rclone hazır ikilisiyle kurulur; aria2 ve Transmission dakikalarca derlenir ve durdurulabilir.
+                            if kind == .rclone {
+                                Text(settings.t(.engineInstalling, kind.displayName, version)).foregroundStyle(.secondary)
+                            } else {
+                                Text(settings.t(.engineBuilding, kind.displayName, version)).foregroundStyle(.secondary)
+                                Spacer()
+                                Button(settings.t(.buttonCancel)) { model.cancelEngineInstall() }
+                            }
                         }
                     }
                     if case .failed(let message) = model.engineStates[kind] {

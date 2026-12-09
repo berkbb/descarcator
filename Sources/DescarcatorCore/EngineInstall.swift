@@ -50,7 +50,7 @@ public enum ManagedEngines {
 /// (`Scripts/fetch-rclone.sh` ile aynı denetimler) ve kurar: kardeş uygulamalardaki gibi (Copiator `update-rsync.sh`,
 /// Arhivar `update-7zip.sh`) uygulama paketinin içine, paket ad-hoc yeniden imzalanarak (`EngineBundleInstaller`); paket
 /// kullanılamıyorsa (yazılamıyor, ad-hoc imzalı değil, taşınmış) yönetilen motor klasörüne (`ManagedEngines`). aria2 ve
-/// Transmission için karşılığı yoktur: resmî arm64 ikilileri yayımlanmaz, uygulamanın sürümüyle gelirler.
+/// Transmission'ın resmî arm64 ikilileri yayımlanmaz: onlar kaynaktan derlenir (`EngineSourceInstaller`).
 ///
 /// Bütün adresleri uygulama sürüm numarasından kurar; GitHub'ın yanıtından yalnızca dosyanın özeti ve (github.com'un
 /// indirme ucu yanıt vermezse) aynı deponun API dosya adresi alınır.
@@ -165,7 +165,7 @@ public enum RcloneUpdateInstaller {
     }
 
     /// GitHub'ın sürüm yanıtındaki bir dosya: özeti (`digest: "sha256:…"`) ve API adresi (yalnızca bu deponunsa).
-    static func asset(named name: String, in release: Data) -> (digest: String?, apiURL: URL?)? {
+    static func asset(named name: String, in release: Data, repository: String = repository) -> (digest: String?, apiURL: URL?)? {
         guard let object = try? JSONSerialization.jsonObject(with: release) as? [String: Any],
               let assets = object["assets"] as? [[String: Any]],
               let asset = assets.first(where: { $0["name"] as? String == name }) else { return nil }
@@ -288,7 +288,7 @@ public enum RcloneUpdateInstaller {
 
     /// github.com'un `releases/download` ucu yanıt vermezse (08.11.2026: Frankfurt ucu 504 verirken API çalışıyordu) aynı
     /// dosya GitHub API'nin dosya adresinden istenir; özet hangi adresten inerse insin aynı biçimde denetlenir.
-    private static func withFallback<T>(_ request: URLRequest, fallback: URL?,
+    static func withFallback<T>(_ request: URLRequest, fallback: URL?,
                                         _ load: (URLRequest) async throws -> (T, Int)) async throws -> T {
         var failure = InstallError.downloadFailed(0)
         do {
@@ -354,18 +354,24 @@ public enum EngineBundleInstaller {
 
     /// Paket yerinde güncellenebilir mi; nil: evet.
     public static func refusal(bundle: URL, engine name: String, codesign: Codesign) async -> Refusal? {
+        await refusal(bundle: bundle, engines: [name], codesign: codesign)
+    }
+
+    /// Birlikte değişen programlar için (Transmission: daemon ve transmission-create).
+    public static func refusal(bundle: URL, engines names: [String], codesign: Codesign) async -> Refusal? {
         let fm = FileManager.default
         let contents = bundle.appendingPathComponent("Contents", isDirectory: true)
         let macOS = contents.appendingPathComponent("MacOS", isDirectory: true)
+        let engines = names.map { engineURL($0, in: bundle) }
         var isDirectory: ObjCBool = false
         guard bundle.pathExtension == "app", fm.fileExists(atPath: macOS.path, isDirectory: &isDirectory), isDirectory.boolValue,
-              fm.fileExists(atPath: engineURL(name, in: bundle).path) else { return .notAnApp }
+              !engines.isEmpty, engines.allSatisfy({ fm.fileExists(atPath: $0.path) }) else { return .notAnApp }
         // Gatekeeper'ın geçici kopyası (App Translocation): asıl uygulama başka yerdedir, kopya kalıcı değildir.
         if bundle.resolvingSymlinksInPath().path.contains("/AppTranslocation/") { return .translocated }
         var volume = statfs()
         if statfs(bundle.path, &volume) == 0, volume.f_flags & UInt32(MNT_RDONLY) != 0 { return .readOnlyVolume }
         // codesign motoru, ana programı ve imza kayıtlarını yeniden yazar.
-        let mustWrite = [bundle, contents, macOS, engineURL(name, in: bundle), contents.appendingPathComponent("_CodeSignature", isDirectory: true)]
+        let mustWrite = [bundle, contents, macOS, contents.appendingPathComponent("_CodeSignature", isDirectory: true)] + engines
             + [Bundle(url: bundle)?.executableURL].compactMap { $0 }
         guard mustWrite.allSatisfy({ access($0.path, W_OK) == 0 }) else { return .notWritable }
         // Yalnızca ad-hoc imzalı paket: bir kimlikle imzalanmış uygulamayı ad-hoc imzalamak kimliğini silerdi.
@@ -418,41 +424,71 @@ public enum EngineBundleInstaller {
     @discardableResult
     public static func replace(engine name: String, with program: URL, in bundle: URL, backupDirectory: URL,
                                sourceNote: (name: String, text: String)? = nil, codesign: Codesign) async throws -> URL {
+        try await replace(programs: [(name, program)], in: bundle, backupDirectory: backupDirectory, sourceNote: sourceNote,
+                          codesign: codesign)[0]
+    }
+
+    /// Birlikte değişen programları (Transmission: daemon ve transmission-create) tek seferde değiştirir: hepsi yerine
+    /// konur, her biri imzalanır, paket bir kez imzalanır ve bir kez doğrulanır. Herhangi bir adım tutmazsa önceki
+    /// programların hepsi (ve not) geri konur, paket yeniden imzalanır: paket hiçbir zaman yarı güncellenmiş kalmaz.
+    /// - Returns: Paketteki programların yolları (`programs` sırasıyla).
+    @discardableResult
+    public static func replace(programs: [(name: String, file: URL)], in bundle: URL, backupDirectory: URL,
+                               sourceNote: (name: String, text: String)? = nil, codesign: Codesign) async throws -> [URL] {
         typealias InstallError = RcloneUpdateInstaller.InstallError
         let fm = FileManager.default
-        let target = engineURL(name, in: bundle)
-        let backup = backupDirectory.appendingPathComponent(name + ".previous")
+        let targets = programs.map { engineURL($0.name, in: bundle) }
+        let backups = programs.map { backupDirectory.appendingPathComponent($0.name + ".previous") }
         let noteURL = sourceNote.map { bundle.appendingPathComponent("Contents/Resources", isDirectory: true).appendingPathComponent($0.name) }
         let previousNote = noteURL.flatMap { try? Data(contentsOf: $0) }
         let before = await entitlements(of: bundle, codesign: codesign)
+        defer { backups.forEach { try? fm.removeItem(at: $0) } }
+        // 1. Yedekler: bu adım tutmazsa pakete dokunulmamıştır.
         do {
-            try? fm.removeItem(at: backup)
-            try fm.copyItem(at: target, to: backup)
-            try put(program, over: target)
-            if let noteURL, let sourceNote, previousNote != nil { try Data(sourceNote.text.utf8).write(to: noteURL, options: .atomic) }
-        } catch let error as InstallError {
-            throw error
+            for (target, backup) in zip(targets, backups) {
+                try? fm.removeItem(at: backup)
+                try fm.copyItem(at: target, to: backup)
+            }
         } catch {
             throw InstallError.installFailed(error.localizedDescription)
         }
+        // 2. Yeni programlar ve not. İlk dosya yerine konduktan sonraki her hata geri almaya gider.
+        var changed = false
         var failure: String?
-        if let output = try? await codesign(["--force", "--sign", "-", target.path]) {
-            if output.exitCode != 0 { failure = OneShot.lastLines(output.text) }
-        } else {
-            failure = "codesign could not be run"
+        var failedWhileSigning = false
+        do {
+            for (program, target) in zip(programs, targets) {
+                try put(program.file, over: target)
+                changed = true
+            }
+            if let noteURL, let sourceNote, previousNote != nil { try Data(sourceNote.text.utf8).write(to: noteURL, options: .atomic) }
+        } catch InstallError.installFailed(let reason) {
+            failure = reason
+        } catch {
+            failure = error.localizedDescription
         }
-        if failure == nil { failure = await signBundle(bundle, codesign: codesign) }
-        if failure == nil { failure = await verify(bundle, entitlements: before, codesign: codesign) }
-        guard let failure else {
-            try? fm.removeItem(at: backup)
-            return target
+        // 3. İmzalar: önce her program, sonra bir kez paket; ardından bir kez doğrulama.
+        if failure == nil {
+            failedWhileSigning = true
+            for target in targets where failure == nil {
+                if let output = try? await codesign(["--force", "--sign", "-", target.path]) {
+                    if output.exitCode != 0 { failure = OneShot.lastLines(output.text) }
+                } else {
+                    failure = "codesign could not be run"
+                }
+            }
+            if failure == nil { failure = await signBundle(bundle, codesign: codesign) }
+            if failure == nil { failure = await verify(bundle, entitlements: before, codesign: codesign) }
         }
-        // Geri al: önceki motor kendi imzasıyla geri konur (baytları aynıdır), paket yeniden imzalanır.
-        var restored = (try? put(backup, over: target)) != nil
+        guard let failure else { return targets }
+        guard changed else { throw InstallError.installFailed(failure) }
+        // Geri al: önceki programlar kendi imzalarıyla geri konur (baytları aynıdır), paket yeniden imzalanır.
+        var restored = true
+        for (target, backup) in zip(targets, backups) { restored = (try? put(backup, over: target)) != nil && restored }
         if let noteURL, let previousNote { restored = (try? previousNote.write(to: noteURL, options: .atomic)) != nil && restored }
         if restored { restored = await signBundle(bundle, codesign: codesign) == nil }
         if restored { restored = await verify(bundle, entitlements: before, codesign: codesign) == nil }
-        try? fm.removeItem(at: backup)
-        throw InstallError.signingFailed(restored ? failure : failure + "; the previous engine could not be restored cleanly")
+        let text = restored ? failure : failure + "; the previous engine could not be restored cleanly"
+        throw failedWhileSigning ? InstallError.signingFailed(text) : InstallError.installFailed(text)
     }
 }

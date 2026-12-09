@@ -44,6 +44,13 @@ for file in AppIcon.icns Descarcator-License.txt Third-Party-Notices.txt aria2-L
   aria2-SOURCE.txt transmission-SOURCE.txt rclone-SOURCE.txt; do
   check_file "$APP/Contents/Resources/$file"
 done
+# Uygulama içi motor güncellemesinin derleme betikleri: depodakilerle aynı ve çalıştırılabilir.
+for script in engine-common.sh build-aria2.sh build-transmission.sh; do
+  BUNDLED_SCRIPT="$APP/Contents/Resources/EngineBuild/$script"
+  check_file "$BUNDLED_SCRIPT"
+  cmp -s "$ROOT/Scripts/$script" "$BUNDLED_SCRIPT" || fail "Paketteki EngineBuild/$script depodakiyle aynı değil"
+  [ -x "$BUNDLED_SCRIPT" ] || fail "Paketteki EngineBuild/$script çalıştırılabilir değil"
+done
 for LPROJ in "$ROOT/Resources/"*.lproj; do
   for FILE in "$LPROJ"/*.strings; do
     check_file "$APP/Contents/Resources/$(basename "$LPROJ")/$(basename "$FILE")"

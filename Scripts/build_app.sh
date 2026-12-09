@@ -100,6 +100,13 @@ check_engine_sha "$ROOT/Vendor/transmission/transmission-create" "$ROOT/Vendor/t
 cp "$ROOT/Vendor/transmission/transmission-create" "$APP/Contents/MacOS/transmission-create"
 codesign "${SIGN_ARGS[@]}" "$APP/Contents/MacOS/transmission-create"
 add_engine rclone rclone
+# Uygulama içi motor güncellemesi: aria2 ve Transmission kullanıcının Mac'inde bu betiklerle resmî kaynak paketinden
+# derlenir (EngineSourceInstaller). Betikler paketin imzalı kaynaklarıdır; depodakilerle aynı dosyalardır.
+mkdir -p "$APP/Contents/Resources/EngineBuild"
+for script in engine-common.sh build-aria2.sh build-transmission.sh; do
+  cp "$ROOT/Scripts/$script" "$APP/Contents/Resources/EngineBuild/$script"
+  chmod 755 "$APP/Contents/Resources/EngineBuild/$script"
+done
 cp "$ROOT/Vendor/aria2/COPYING" "$APP/Contents/Resources/aria2-License.txt"
 cp "$ROOT/Vendor/rclone/COPYING" "$APP/Contents/Resources/rclone-License.txt"
 # Transmission'ın COPYING dosyası lisans seçimini anlatır; GPL metinleri, izinli lisanslar ve daemon'a derlenen üçüncü

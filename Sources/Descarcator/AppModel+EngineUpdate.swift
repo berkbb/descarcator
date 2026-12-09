@@ -14,46 +14,32 @@ extension AppModel {
         case failed(String)
     }
 
-    /// Üç motorun kaynak depolarındaki son kararlı sürümü sorar ve sonucu tek bir uyarıda gösterir. Yalnızca kullanıcı
-    /// isteyince çalışır (menü öğesi); açılışta kendiliğinden ağa çıkmaz. Denetim hiçbir şey indirmez ya da kurmaz:
-    /// rclone'un yeni sürümü uyarıdaki düğmeyle kurulur (`installRcloneUpdate`), aria2 ve Transmission uygulamanın
-    /// sürümüyle gelir. Süren bir denetim varken yenisi başlamaz.
-    func checkForEngineUpdates() async {
-        guard !isCheckingEngineUpdates else { return }
-        isCheckingEngineUpdates = true
-        defer { isCheckingEngineUpdates = false }
-        let fetch = fetchLatestEngineRelease
-        var outcomes: [EngineKind: EngineUpdateOutcome] = [:]
-        await withTaskGroup(of: (EngineKind, Result<EngineRelease, Error>).self) { group in
-            for kind in EngineKind.allCases {
-                group.addTask {
-                    do { return (kind, .success(try await fetch(kind))) } catch { return (kind, .failure(error)) }
-                }
+    /// Bir motorun kaynak deposundaki son kararlı sürümü sorar ve sonucu bir uyarıda gösterir. Yalnızca kullanıcı
+    /// isteyince çalışır (uygulama menüsünde her motorun kendi öğesi); açılışta kendiliğinden ağa çıkmaz. Denetim hiçbir
+    /// şey indirmez ya da kurmaz: yeni sürüm uyarıdaki düğmeyle kurulur (`startEngineInstall`). Aynı motorun süren bir
+    /// denetimi varken yenisi başlamaz.
+    func checkForEngineUpdate(_ kind: EngineKind) async {
+        guard !engineUpdateChecks.contains(kind) else { return }
+        engineUpdateChecks.insert(kind)
+        defer { engineUpdateChecks.remove(kind) }
+        let outcome: EngineUpdateOutcome
+        let summary: String
+        do {
+            let release = try await fetchLatestEngineRelease(kind)
+            if let installed = installedEngineVersion(kind) {
+                let newer = EngineUpdateChecker.isNewer(release, than: installed)
+                outcome = newer ? .available(release, installed: installed) : .upToDate(installed: installed)
+                summary = newer ? "\(release.version) available (installed \(installed))" : "up to date (\(installed))"
+            } else {
+                outcome = .latestOnly(release)
+                summary = "latest \(release.version) (installed version unknown)"
             }
-            for await (kind, result) in group {
-                switch result {
-                case .success(let release):
-                    if let installed = installedEngineVersion(kind) {
-                        outcomes[kind] = EngineUpdateChecker.isNewer(release, than: installed)
-                            ? .available(release, installed: installed) : .upToDate(installed: installed)
-                    } else {
-                        outcomes[kind] = .latestOnly(release)
-                    }
-                case .failure(let error):
-                    outcomes[kind] = .failed(error.localizedDescription)
-                }
-            }
+        } catch {
+            outcome = .failed(error.localizedDescription)
+            summary = "not checked"
         }
-        let summary = EngineKind.allCases.map { kind -> String in
-            switch outcomes[kind] {
-            case .upToDate(let installed): "\(kind.rawValue) up to date (\(installed))"
-            case .available(let release, let installed): "\(kind.rawValue) \(release.version) available (installed \(installed))"
-            case .latestOnly(let release): "\(kind.rawValue) latest \(release.version) (installed version unknown)"
-            case .failed, nil: "\(kind.rawValue) not checked"
-            }
-        }
-        appLog.info(.update, "Engine update check: " + summary.joined(separator: "; "))
-        showAppUpdateAlert(engineUpdateAlert(for: outcomes))
+        appLog.info(.update, "Engine update check: \(kind.rawValue) \(summary)")
+        showAppUpdateAlert(engineUpdateAlert(kind, outcome: outcome))
     }
 
     /// Çalışan (ya da en son okunan) motor sürümü; bilinmiyorsa nil.
@@ -63,67 +49,119 @@ extension AppModel {
         return version.isEmpty ? nil : version
     }
 
-    /// Denetimin sonucu: her motor için bir satır; yeni sürüm varsa motorların nasıl yenilendiği ve sürüm sayfaları.
-    func engineUpdateAlert(for outcomes: [EngineKind: EngineUpdateOutcome]) -> AlertItem {
-        var lines: [String] = []
-        var pages: [URL] = []
-        for kind in EngineKind.allCases {
-            switch outcomes[kind] {
-            case .upToDate(let installed):
-                lines.append(settings.t(.engineUpdateUpToDate, kind.displayName, installed))
-            case .available(let release, let installed):
-                lines.append(settings.t(.engineUpdateAvailable, kind.displayName, release.version, installed))
-                pages.append(release.pageURL)
-            case .latestOnly(let release):
-                lines.append(settings.t(.engineUpdateLatest, kind.displayName, release.version))
-            case .failed(let message):
-                lines.append(settings.t(.engineUpdateFailed, kind.displayName, message))
-            case nil:
-                break
-            }
-        }
-        // rclone'un yeni sürümü uygulamanın içinden kurulur; seçilen bir dosyayı uygulama güncellemez.
-        var installable: EngineRelease?
-        var notes: [String] = []
-        if case .available(let release, _) = outcomes[.rclone] {
-            if settings.customEnginePath(.rclone) != nil {
-                notes.append(settings.t(.engineUpdateCustomNote))
+    /// Denetimin sonucu: motorun satırı; yeni sürüm varsa nasıl kurulacağı, kurma düğmesi ve sürüm sayfası.
+    func engineUpdateAlert(_ kind: EngineKind, outcome: EngineUpdateOutcome) -> AlertItem {
+        let title = settings.t(.engineUpdateTitle)
+        switch outcome {
+        case .upToDate(let installed):
+            return AlertItem(title: title, message: settings.t(.engineUpdateUpToDate, kind.displayName, installed))
+        case .latestOnly(let release):
+            return AlertItem(title: title, message: settings.t(.engineUpdateLatest, kind.displayName, release.version))
+        case .failed(let message):
+            return AlertItem(title: title, message: settings.t(.engineUpdateFailed, kind.displayName, message))
+        case .available(let release, let installed):
+            // Seçilen bir dosyayı uygulama güncellemez. rclone resmî ikilisiyle, aria2 ve Transmission kaynaktan
+            // derlenerek kurulur.
+            let custom = settings.customEnginePath(kind) != nil
+            var notes: [String]
+            if custom {
+                notes = [settings.t(.engineUpdateCustomNote, kind.displayName)]
+            } else if kind == .rclone {
+                notes = [settings.t(.engineInstallNote)]
             } else {
-                installable = release
-                notes.append(settings.t(.engineInstallNote))
+                notes = [settings.t(.engineBuildNote, kind.displayName)]
+                if kind == .transmission { notes.append(settings.t(.engineBuildNoteCMake)) }
             }
+            let line = settings.t(.engineUpdateAvailable, kind.displayName, release.version, installed)
+            var item = AlertItem(title: title, message: line + "\n\n" + notes.joined(separator: "\n"))
+            let openPage: () -> Void = { [weak self] in self?.openURL(release.pageURL) }
+            item.cancelTitle = settings.t(.buttonClose)
+            if !custom, !isInstallingEngineUpdate {
+                item.actionTitle = settings.t(.engineInstallButton, kind.displayName, release.version)
+                item.action = { [weak self] in self?.startEngineInstall(release) }
+                item.secondaryTitle = settings.t(.engineUpdateOpenPages)
+                item.secondaryAction = openPage
+            } else {
+                item.actionTitle = settings.t(.engineUpdateOpenPages)
+                item.action = openPage
+            }
+            return item
         }
-        if [EngineKind.aria2, .transmission].contains(where: { if case .available = outcomes[$0] { true } else { false } }) {
-            notes.append(settings.t(.engineUpdateNote))
-        }
-        if !notes.isEmpty { lines.append("\n" + notes.joined(separator: "\n")) }
-        var item = AlertItem(title: settings.t(.engineUpdateTitle), message: lines.joined(separator: "\n"))
-        guard !pages.isEmpty else { return item }
-        let openPages: () -> Void = { [weak self] in pages.forEach { self?.openURL($0) } }
-        item.cancelTitle = settings.t(.buttonClose)
-        if let installable, !isInstallingEngineUpdate {
-            item.actionTitle = settings.t(.engineInstallButton, installable.version)
-            item.action = { [weak self] in Task { await self?.installRcloneUpdate(installable) } }
-            item.secondaryTitle = settings.t(.engineUpdateOpenPages)
-            item.secondaryAction = openPages
-        } else {
-            item.actionTitle = settings.t(.engineUpdateOpenPages)
-            item.action = openPages
-        }
-        return item
     }
 }
 
-// MARK: - rclone'u uygulamanın içinden güncelleme (kardeş uygulamalardaki gibi uygulama paketinin içine)
+// MARK: - Motoru uygulamanın içinden güncelleme (kardeş uygulamalardaki gibi uygulama paketinin içine)
 
 extension AppModel {
     enum EngineInstallState: Equatable {
         case idle
-        /// Kurulan sürüm ("1.76.0").
-        case installing(version: String)
+        /// Kurulan motor ve sürümü ("1.76.0").
+        case installing(EngineKind, version: String)
     }
 
     var isInstallingEngineUpdate: Bool { engineInstallState != .idle }
+
+    /// Kurulumu kendi görevinde başlatır: görev iptal edilebilir (`cancelEngineInstall`) ve uygulama kapanırken
+    /// durdurulur (`prepareForTermination`).
+    func startEngineInstall(_ release: EngineRelease) {
+        guard !isInstallingEngineUpdate else { return }
+        engineInstallTask = Task { [weak self] in await self?.installEngineUpdate(release) }
+    }
+
+    func installEngineUpdate(_ release: EngineRelease) async {
+        if release.kind == .rclone { await installRcloneUpdate(release) } else { await buildEngineUpdate(release) }
+    }
+
+    /// Süren kurulumu durdurur (Ayarlar › Motorlar'daki Vazgeç): derleme süreci ve alt süreçleri sonlandırılır, paket
+    /// değişmez.
+    func cancelEngineInstall() {
+        engineInstallTask?.cancel()
+    }
+
+    /// aria2'nin ya da Transmission'ın bu sürümünü resmî kaynak paketinden bu Mac'te derleyip uygulama paketine kurar
+    /// (`EngineSourceInstaller`). Dakikalarca sürer; bu sürede uygulama kullanılmaya devam eder. Seçilen bir motor dosyası
+    /// varken çalışmaz. Paket güncellenemiyorsa ya da araçlar eksikse hiçbir şey indirilmez.
+    func buildEngineUpdate(_ release: EngineRelease) async {
+        let kind = release.kind
+        guard EngineSourceInstaller.isBuiltFromSource(kind), settings.customEnginePath(kind) == nil, !isInstallingEngineUpdate else { return }
+        engineInstallState = .installing(kind, version: release.version)
+        defer { engineInstallState = .idle }
+        appLog.info(.update, "Building \(kind.rawValue) \(release.version) from source inside the app"
+                    + (oneShotSandbox(for: kind) == nil ? " (the engine's sandbox is off: the build is not sandboxed)" : ""))
+        showToast(settings.t(.engineBuilding, kind.displayName, release.version), systemImage: "hammer")
+        let build = buildEngineRelease
+        let installed: EngineSourceInstaller.Installed
+        do {
+            installed = try await build(kind, release.version, engineUpdateBundle, oneShotSandbox(for: kind))
+        } catch {
+            if error is CancellationError || Task.isCancelled {
+                appLog.info(.update, "The build of \(kind.rawValue) \(release.version) was cancelled; nothing was installed")
+                showToast(settings.t(.engineBuildCancelled, kind.displayName), systemImage: "xmark.circle")
+                return
+            }
+            appLog.error(.update, "\(kind.rawValue) \(release.version) was not installed", detail: "\(error)")
+            showAppUpdateAlert(AlertItem(title: settings.t(.engineInstallFailedTitle, kind.displayName),
+                                         message: engineInstallFailureText(error, release: release)))
+            return
+        }
+        bundledEngineVersions[kind] = nil
+        appLog.info(.update, "\(kind.rawValue) \(installed.version) was built from source and installed into the app bundle; "
+                    + "the bundle was signed again")
+        await finishEngineInstall(kind, version: installed.version, note: .engineInstallRestartNote)
+    }
+
+    /// Kurulumdan sonra: boştaki motor hemen yenisiyle başlar, veri taşıyan motor kesilmez (yeni sürüm bir sonraki
+    /// başlatılışında kullanılır); sonuç bir uyarıda gösterilir.
+    /// - Parameter version: Motorun bildirdiği biçimde ("v1.76.0", "4.1.5").
+    private func finishEngineInstall(_ kind: EngineKind, version: String, note: LKey) async {
+        var inUse = false
+        if engineStates[kind]?.isRunning == true, !sandboxRestarts.contains(kind), await engineIsIdle(kind) {
+            await restartForSandbox(kind, reason: "\(kind.rawValue) was updated from inside the app")
+            inUse = engineInfos[kind]?.version == version
+        }
+        let line = settings.t(inUse ? .engineInstallDone : .engineInstallDoneLater, kind.displayName, version)
+        showAppUpdateAlert(AlertItem(title: settings.t(.engineUpdateTitle), message: line + "\n" + settings.t(note)))
+    }
 
     /// Paket güncellenemediğinde (yazılamıyor, ad-hoc imzalı değil) motorun kurulduğu klasör.
     var managedEngineDirectory: URL { supportDirectory.appendingPathComponent(ManagedEngines.folderName, isDirectory: true) }
@@ -198,51 +236,54 @@ extension AppModel {
     /// kesilmez, yeni sürüm rclone'un bir sonraki başlatılışında kullanılır. Seçilen bir motor dosyası varken çalışmaz.
     func installRcloneUpdate(_ release: EngineRelease) async {
         guard release.kind == .rclone, settings.customEnginePath(.rclone) == nil, !isInstallingEngineUpdate else { return }
-        engineInstallState = .installing(version: release.version)
+        engineInstallState = .installing(.rclone, version: release.version)
         defer { engineInstallState = .idle }
         appLog.info(.update, "Installing rclone \(release.version) from inside the app")
-        showToast(settings.t(.engineInstalling, release.version), systemImage: "arrow.down.circle")
+        showToast(settings.t(.engineInstalling, EngineKind.rclone.displayName, release.version), systemImage: "arrow.down.circle")
         let install = installRcloneRelease
         let installed: RcloneUpdateInstaller.Installed
         do {
             installed = try await install(release.version, managedEngineDirectory, engineUpdateBundle, oneShotSandbox(for: .rclone))
         } catch {
             appLog.error(.update, "rclone \(release.version) was not installed", detail: "\(error)")
-            showAppUpdateAlert(AlertItem(title: settings.t(.engineInstallFailedTitle), message: engineInstallFailureText(error, release: release)))
+            showAppUpdateAlert(AlertItem(title: settings.t(.engineInstallFailedTitle, EngineKind.rclone.displayName),
+                                         message: engineInstallFailureText(error, release: release)))
             return
         }
-        var lines: [String] = []
+        let note: LKey
         switch installed.place {
         case .bundle:
-            // Paketteki motor artık yenisi: önceki bir yönetilen kopya gereksizdir.
+            // Paketteki motor artık yenisi: önceki bir yönetilen kopya gereksizdir. Çalışan programın diskteki imzası
+            // artık başka (`codesign --verify <pid>` tutmaz): izin soruları ve Apple olayları yeniden başlatılana dek
+            // eski kimlikle değerlendirilebilir.
             removeManagedEngine(.rclone)
             bundledEngineVersions[.rclone] = nil
             appLog.info(.update, "rclone \(installed.version) was installed into the app bundle; the bundle was signed again")
+            note = .engineInstallRestartNote
         case .managed(let refusal):
             settings.setManagedEngine(ManagedEngine(version: installed.version, sha256: installed.sha256), for: .rclone)
             appLog.info(.update, "rclone \(installed.version) was installed in the app's support folder "
                         + "(the app bundle could not be updated: \(refusal.rawValue))")
+            note = .engineInstallFallbackNote
         }
-        // Boştaki rclone hemen yenisiyle başlar; veri taşıyan rclone kesilmez.
-        var inUse = false
-        if engineStates[.rclone]?.isRunning == true, !sandboxRestarts.contains(.rclone), await engineIsIdle(.rclone) {
-            await restartForSandbox(.rclone, reason: "rclone was updated from inside the app")
-            inUse = engineInfos[.rclone]?.version == installed.version
-        }
-        lines.append(settings.t(inUse ? .engineInstallDone : .engineInstallDoneLater, installed.version))
-        switch installed.place {
-        // Çalışan programın diskteki imzası artık başka (`codesign --verify <pid>` tutmaz): izin soruları ve Apple
-        // olayları yeniden başlatılana dek eski kimlikle değerlendirilebilir.
-        case .bundle: lines.append(settings.t(.engineInstallRestartNote))
-        case .managed: lines.append(settings.t(.engineInstallFallbackNote))
-        }
-        showAppUpdateAlert(AlertItem(title: settings.t(.engineUpdateTitle), message: lines.joined(separator: "\n")))
+        await finishEngineInstall(.rclone, version: installed.version, note: note)
     }
 
     /// Kurulumun neden yapılmadığı (ayrıntısı günlüktedir).
     func engineInstallFailureText(_ error: Error, release: EngineRelease) -> String {
+        let name = release.kind.displayName
+        if let error = error as? EngineSourceInstaller.BuildError {
+            switch error {
+            case .missingTool(.developerTools): return settings.t(.engineInstallErrorTools, name)
+            case .missingTool(.cmake): return settings.t(.engineInstallErrorCMake)
+            case .bundleRefused, .scriptsMissing: return settings.t(.engineInstallErrorBundle)
+            case .buildFailed, .unsupportedEngine: return settings.t(.engineInstallErrorBuild, name)
+            }
+        }
+        // Derleme süresinde bitmedi ya da kum havuzunda başlatılamadı.
+        if release.kind != .rclone, error is EngineError { return settings.t(.engineInstallErrorBuild, name) }
         guard let error = error as? RcloneUpdateInstaller.InstallError else {
-            return settings.t(.engineInstallErrorOther, error.localizedDescription)
+            return settings.t(.engineInstallErrorOther, name, error.localizedDescription)
         }
         switch error {
         case .digestMissing, .digestMismatch:
@@ -250,13 +291,15 @@ extension AppModel {
         case .invalidVersion, .downloadFailed, .tooLarge:
             return settings.t(.engineInstallErrorDownload)
         case .archiveUnreadable, .notArm64Program:
-            return settings.t(.engineInstallErrorArchive)
+            return settings.t(.engineInstallErrorArchive, name)
         case .versionMismatch(let found):
-            return settings.t(.engineInstallErrorVersion, "v" + release.version, found.isEmpty ? "–" : found)
+            // rclone sürümünü "v" ile bildirir.
+            let expected = (release.kind == .rclone ? "v" : "") + release.version
+            return settings.t(.engineInstallErrorVersion, expected, found.isEmpty ? "–" : found)
         case .signingFailed:
-            return settings.t(.engineInstallErrorSigning)
+            return settings.t(.engineInstallErrorSigning, name)
         case .installFailed(let reason):
-            return settings.t(.engineInstallErrorOther, reason)
+            return settings.t(.engineInstallErrorOther, name, reason)
         }
     }
 }

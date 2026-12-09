@@ -440,11 +440,12 @@ public enum LKey: String, CaseIterable, Sendable {
     case appUpdateMissingSignature, appUpdateVerifyFailed, appUpdateOpenInstaller
     // Motor güncellemelerini denetleme (uygulama menüsü)
     case engineUpdateTitle, engineUpdateUpToDate, engineUpdateAvailable, engineUpdateLatest, engineUpdateFailed
-    case engineUpdateNote, engineUpdateCustomNote, engineInstallButton, engineInstallNote, engineInstalling
-    case engineInstallDone, engineInstallDoneLater, engineInstallRestartNote, engineInstallFallbackNote
-    case engineInstallFailedTitle, engineInstallErrorDigest, engineInstallErrorDownload, engineInstallErrorArchive
-    case engineInstallErrorVersion, engineInstallErrorSigning, engineInstallErrorOther, settingsEngineManaged
-    case engineUpdateOpenPages
+    case engineUpdateCustomNote, engineInstallButton, engineInstallNote, engineInstalling, engineInstallDone
+    case engineInstallDoneLater, engineInstallRestartNote, engineInstallFallbackNote, engineInstallFailedTitle
+    case engineInstallErrorDigest, engineInstallErrorDownload, engineInstallErrorArchive, engineInstallErrorVersion
+    case engineInstallErrorSigning, engineInstallErrorOther, engineBuildNote, engineBuildNoteCMake, engineBuilding
+    case engineBuildCancelled, engineInstallErrorTools, engineInstallErrorCMake, engineInstallErrorBundle
+    case engineInstallErrorBuild, settingsEngineManaged, engineUpdateOpenPages
     // Çıkmak için ⌘Q'yu basılı tutun
     case quitHoldTitle, quitHoldActive, settingsHoldToQuit, settingsHoldToQuitNote
     // Uyku ve güç
