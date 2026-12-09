@@ -86,7 +86,7 @@ final class Z530Aria2Transport: RPCTransport, @unchecked Sendable {
         ]
 
         // Bir kez eşlenen liste, birleştirmenin eskiden eşlediğinin aynısıdır; her aktarım kendi ham durumuyla eşlidir.
-        let mapped = AppModel.mappedAria2(statuses)
+        let mapped = model.mappedAria2(statuses)
         #expect(mapped.map(\.transfer) == statuses.compactMap(Aria2Mapper.transfer))
         #expect(mapped.map(\.transfer.id.native) == [finished, follower, nameFailure, otherFailure])
         #expect(mapped.allSatisfy { $0.status["gid"]?.string == $0.transfer.id.native })

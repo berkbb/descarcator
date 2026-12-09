@@ -473,10 +473,14 @@ extension AppModel {
     }
 
     /// Biten indirmenin öğesi (`TransferItems.state`), diskinin şu anki yerinde (madde 330); diski takılı değilse yerinde yok.
+    /// Madde 520 (e): açma, Hızlı Bakış, sürükleme ve arşiv çıkarma buradan geçer: aria2 indirmesinin öğesi ancak üst klasörü
+    /// gerçek yoluyla kaydın klasörünün içindeyse gösterilir (klasöre konan bir bağlantı dışarıyı gösteremez).
     func itemState(of transfer: Transfer, mounts: [MountEntry]? = nil) -> TransferItemState {
         guard TransferItems.isFinishedDownload(transfer) else { return .notEligible }
-        guard let located = onCurrentDisk(transfer, mounts: mounts) else { return .missing }
-        return TransferItems.state(of: located)
+        guard let located = onCurrentDisk(onActionFolder(transfer), mounts: mounts) else { return .missing }
+        let state = TransferItems.state(of: located)
+        if case .available(let url) = state, !staysInsideActionFolder(url, of: transfer, located: located) { return .notEligible }
+        return state
     }
 
     /// Biten indirmenin diski (UUID'li, çıkarılabilir) hiçbir yerde takılı değilse o disk (madde 400: kısa bildirim diskin

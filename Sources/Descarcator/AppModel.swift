@@ -758,6 +758,8 @@ final class AppModel {
     /// kum havuzu başına sabittir; yollar her yenilemede yeniden çözülür, yalnızca kuralların yanıtı saklanır. Başka bir
     /// kum havuzu (motor yeniden başladı) yanıtları siler.
     @ObservationIgnored var sandboxWriteVerdicts: [EngineKind: (sandbox: EngineSandbox, allowed: [String: Bool])] = [:]
+    /// Madde 520 (e): bildirdiği yol klasörünün dışında olduğu için yolsuz eşlenen aktarımlar (App Log'a bir kez yazılır).
+    @ObservationIgnored var refusedReportedPaths: Set<TransferID> = []
     /// Bu oturumda istenen, kum havuzunun henüz kapsamadığı indirme klasörleri.
     @ObservationIgnored var pendingFolderGrants: [EngineKind: Set<String>] = [:]
     /// Son denenen eksik izinler (kapsanamayan bir yol motoru durmadan yeniden başlatmasın).
@@ -1579,13 +1581,13 @@ final class AppModel {
                 // Madde 82: FAT ya da exFAT klasörüne adı yalnızca aralıksız GET'te gelen (ya da sorusu yanıtsız kalan) indirme,
                 // veri yazmadan uygun adla bir kez yeniden eklenir; birleştirme yeni GID'i görür.
                 // Madde 530: durumlar bir kez eşlenir; yalnızca yeniden okununca yeniden.
-                var mapped = Self.mappedAria2(statuses)
+                var mapped = mappedAria2(statuses)
                 if await restartUnportableAria2Names(mapped, client: client), let again = try? await client.statuses() {
-                    mapped = Self.mappedAria2(again)
+                    mapped = mappedAria2(again)
                 }
                 // Daha hızlı biten böyle bir indirme bitince aynı klasörde uygun ada taşınır ve burada biter.
                 if await renameFinishedUnportableAria2Names(mapped, client: client), let again = try? await client.statuses() {
-                    mapped = Self.mappedAria2(again)
+                    mapped = mappedAria2(again)
                 }
                 liveEngines.insert(.aria2)
                 for (_, transfer) in mapped { live[transfer.id] = transfer }
@@ -1951,8 +1953,17 @@ final class AppModel {
             let store = runBeforeStates
             // Madde 501: eşitlenen klasöre geri yüklenen sunucu yedeği geri yükleme anının tarihini alır (madde 494).
             let marksRestored = restoredIntoSyncFolder.remove(id) != nil
+            // Madde 520 (e): aria2 ya da rclone indirmesinin öğesi, üst klasörü gerçek yoluyla kaydın klasörünün içinde değilse
+            // (klasöre konan bir bağlantı) bu indirmenin değildir: işaretlenmez, açılmaz, gösterilmez, Çöp Sepeti'ne taşınması
+            // sunulmaz.
+            let folder = record.id.engine != .transmission
+                ? record.directory.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) } : nil
             quarantineTasks[id] = Task.detached(priority: .utility) { [weak self] in
                 await previous?.value
+                guard folder.map({ ReportedPath.staysInsideResolved(path, folder: $0) }) ?? true else {
+                    await MainActor.run { _ = self?.quarantineTasks.removeValue(forKey: id) }
+                    return
+                }
                 if marksRestored { SyncBackupRestore.markRestored(path) }
                 if let received {
                     let after = LocalFolderSnapshot.take(received.root)
@@ -3243,7 +3254,9 @@ final class AppModel {
         guard listed.direction == .download else { return ([], false) }
         // Madde 330: disk "USB 1" olarak bağlandıysa öğe oradadır; diski takılı değilse eski yolda aynı adla takılı başka bir
         // diskin öğesi hiçbir zaman Çöp Sepeti'ne taşınmaz (taşınamadı sayılır).
-        guard let transfer = onCurrentDisk(listed) else { return nil }
+        // Madde 520 (e): aria2 indirmesinde öğe kaydın klasörünün (uygulamanın verdiği) içinde olmalıdır, aria2'nin bildirdiği
+        // klasörün değil; `DownloadTrash.check` iki yanı da gerçek yoluna çözer (klasöre konan bağlantı dışarıyı gösteremez).
+        guard let transfer = onCurrentDisk(onActionFolder(listed)) else { return nil }
         guard let path = transfer.localPath ?? records[transfer.id]?.localPath.map({ URL(fileURLWithPath: $0) }),
               let directory = transfer.directory ?? records[transfer.id]?.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) })
         else { return ([], false) }
@@ -3414,11 +3427,14 @@ final class AppModel {
     /// takılı değilse eski yolda aynı adla takılı başka bir diske bakılmaz, kısa bildirim söyler (madde 330).
     func reveal(_ id: TransferID) {
         guard let listed = transfer(id) else { return }
-        guard let transfer = onCurrentDisk(listed) else {
+        // Madde 520 (e): aria2 indirmesinde açılan klasör kaydınkidir (aria2'nin bildirdiği `dir` bir uygulama paketi bile
+        // olabilirdi); öğe ancak üst klasörü gerçek yoluyla o klasörün içindeyse seçilir.
+        guard let transfer = onCurrentDisk(onActionFolder(listed)) else {
             reportMissingItems([listed])
             return
         }
-        if let path = transfer.localPath, FileManager.default.fileExists(atPath: path.path) {
+        if let path = transfer.localPath, FileManager.default.fileExists(atPath: path.path),
+           staysInsideActionFolder(path, of: listed, located: transfer) {
             revealInFinder(path)
         } else if let directory = transfer.directory {
             openFolder(directory)

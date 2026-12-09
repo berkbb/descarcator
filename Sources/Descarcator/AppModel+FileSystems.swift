@@ -104,7 +104,8 @@ extension AppModel {
             guard !transfer.status.isDone, transfer.status != .failed,
                   let record = records[id], record.status != .stopped, record.status != .failed, record.diskWait == nil,
                   !removedTransfers.contains(id),
-                  let directory = transfer.directory ?? record.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) }),
+                  // Madde 520 (e): Çöp Sepeti'ne taşıma kaydın klasörüne (uygulamanın verdiği) dayanır, aria2'nin bildirdiğine değil.
+                  let directory = record.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) }) ?? transfer.directory,
                   let limit = fileSystem(of: directory.path).maxFileSize else { continue }
             let lengths = transfer.files.isEmpty ? [transfer.totalBytes ?? 0] : transfer.files.filter(\.isWanted).map(\.length)
             guard lengths.contains(where: { $0 > limit }) else { continue }
@@ -144,8 +145,14 @@ extension AppModel {
     typealias MappedAria2Status = (status: JSONValue, transfer: Transfer)
 
     /// Eşlenebilen durumlar (`Aria2Mapper.transfer` nil verenler, kaldırılmış indirmeler ve Metalink üst kayıtları, yok).
-    nonisolated static func mappedAria2(_ statuses: [JSONValue]) -> [MappedAria2Status] {
-        statuses.compactMap { status in Aria2Mapper.transfer(from: status).map { (status, $0) } }
+    /// Madde 520 (e): aria2'nin her yanıtı buradan geçer (yenileme, ön geçişler, çıkışın son okuması); bildirdiği yol
+    /// uygulamanın o indirme için seçtiği klasörün dışındaysa aktarım yolsuz eşlenir (`confineReportedPath`).
+    func mappedAria2(_ statuses: [JSONValue]) -> [MappedAria2Status] {
+        statuses.compactMap { status -> MappedAria2Status? in
+            guard var transfer = Aria2Mapper.transfer(from: status) else { return nil }
+            confineReportedPath(&transfer, following: status["following"]?.string)
+            return (status, transfer)
+        }
     }
 
     /// Madde 82, adı ancak eklendikten sonra bilinen indirme: aria2 `Content-Disposition` adını yanıt gelince kullanır. Adı
@@ -255,7 +262,8 @@ extension AppModel {
                   record.status != .stopped, !removedTransfers.contains(id),
                   let source = record.source ?? transfer.source, LinkClassifier.classify(source)?.kind == .web,
                   !RemoteMetalink.isMetalinkURL(source),
-                  let directory = transfer.directory ?? record.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) })
+                  // Madde 520 (e): ad değiştirme kaydın klasöründe (uygulamanın verdiği), aria2'nin bildirdiğinde değil.
+                  let directory = record.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) }) ?? transfer.directory
             else { continue }
             let rawName = path.lastPathComponent
             guard let moved = renameFinishedAria2File(path, in: directory, totalBytes: transfer.totalBytes) else { continue }

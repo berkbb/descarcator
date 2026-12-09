@@ -145,10 +145,10 @@ extension AppModel {
                 // ada taşınır ve biter (2026-11-07); yeniden okunamazsa taşınanlar birleştirmeye eski yollarıyla girmez.
                 let doneBeforeRename = Set(records.filter { $0.value.status.isDone }.keys)
                 // Madde 530: durumlar bir kez eşlenir; yalnızca yeniden okununca yeniden.
-                var mapped = Self.mappedAria2(statuses)
+                var mapped = mappedAria2(statuses)
                 if await renameFinishedUnportableAria2Names(mapped, client: client, atQuit: true) {
                     if let again = try? await client.statuses(timeout: 3) {
-                        mapped = Self.mappedAria2(again)
+                        mapped = mappedAria2(again)
                     } else {
                         let renamed = Set(records.filter { $0.value.status.isDone && !doneBeforeRename.contains($0.key) }.keys)
                         mapped.removeAll { renamed.contains($0.transfer.id) }

@@ -153,7 +153,8 @@ extension AppModel {
             }
             adopted += 1
         }
-        if let folder = followers.first?["dir"]?.string, !folder.isEmpty {
+        // Madde 520 (e): belgenin kopyası eşlenen kayıtların klasöründe (uygulamanın verdiği) aranır, aria2'nin `dir`'inde değil.
+        if let folder = matches.lazy.compactMap({ $0.old.directory }).first(where: { !$0.isEmpty }) {
             trashRepeatedMetalinkDocument(parent, in: URL(fileURLWithPath: folder, isDirectory: true))
         }
         recordsDirty = true

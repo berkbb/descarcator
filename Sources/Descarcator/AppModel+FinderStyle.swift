@@ -100,7 +100,10 @@ extension AppModel {
     func copyableDownloads(_ ids: Set<TransferID>) -> [URL] {
         transfers.compactMap { listed -> URL? in
             guard ids.contains(listed.id), listed.direction == .download, listed.status == .completed || listed.status == .seeding,
-                  let path = onCurrentDisk(listed)?.localPath, FileManager.default.fileExists(atPath: path.path) else { return nil }
+                  let located = onCurrentDisk(onActionFolder(listed)), let path = located.localPath,
+                  FileManager.default.fileExists(atPath: path.path),
+                  // Madde 520 (e): ⌘↓ açar; aria2 indirmesinin öğesi üst klasörü gerçek yoluyla kaydın klasörünün içinde olmalı.
+                  staysInsideActionFolder(path, of: listed, located: located) else { return nil }
             return path
         }
     }

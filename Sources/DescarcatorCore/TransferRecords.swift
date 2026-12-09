@@ -228,6 +228,12 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         // kendiliğinden başlamaz), bekleme durumu olmayan kaydın nedeni atılır.
         if status == .waitingForDisk, diskWait == nil { status = .paused }
         if status != .waitingForDisk { diskWait = nil }
+        // Madde 520 (e): eski bir sürümün motordan alıp yazdığı, kaydın klasörünün dışını gösteren aria2 ya da rclone indirme
+        // yolu okunmaz: o yolla hiçbir eylem (Çöp Sepeti, açma, çıkarma) yapılmaz.
+        if let path = localPath, !keepsLocalPath(path) {
+            localPath = nil
+            topItemInode = nil
+        }
     }
 
     /// Zaman çizelgesine bir olay ekler (madde 107; `TransferEvent.append`'in kuralları).
@@ -263,6 +269,15 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         return transfer
     }
 
+    /// Madde 520 (e): kayıt bu yolu tutabilir mi. aria2 ve rclone indirmelerinin yolu kaydın klasörünün (uygulamanın ya da
+    /// kullanıcının verdiği) içinde olmalıdır (`ReportedPath.isInside`; dosya sistemine sorulmaz). Torrentlerin adını
+    /// `TransmissionMapper.staysInsideFolder` denetler; yüklemelerin yolu kullanıcının seçtiği kaynaktır, sınırlanmaz.
+    /// Klasörü olmayan eski kayıtlar burada denetlenmez (uygulama onları `AppModel.reportedPathFolders` ile sınırlar).
+    public func keepsLocalPath(_ path: String) -> Bool {
+        guard id.engine != .transmission, direction == .download, let directory, !directory.isEmpty else { return true }
+        return ReportedPath.isInside(path, folder: directory)
+    }
+
     /// Disk beklenirken motorun bildirdiği (duraklatılmış, durdurulmuş ya da disk hatalı) aktarım: durum, not ve hata
     /// değişmez, yalnızca ad, boyut ve etiketler işlenir. Hatalı aria2 indirmesinin tamamlanan baytı 0 görünür (doğrulandı:
     /// disk zorla çıkarılınca `completedLength` "0"): kayıttaki ilerleme korunur.
@@ -290,13 +305,17 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         // bildirdiği klasör (aria2 `dir`, Transmission `downloadDir`) kayda yazılmaz: kum havuzunun yazma izni kayıttan doğar
         // ve ele geçirilmiş bir motor böylece kendi kum havuzunu genişletirdi. Gösterilen klasör motorunkidir (canlı aktarım).
         if nameCheck == nil {
-            if let path = transfer.localPath?.path {
+            if let path = transfer.localPath?.path, keepsLocalPath(path) {
                 // Bitişte kaydedilen inode o yoldaki öğenindir (madde 480).
                 if path != localPath { topItemInode = nil }
                 localPath = path
             } else if transfer.id.engine == .transmission, transfer.directory != nil, localPath != nil,
                       !TransmissionMapper.staysInsideFolder(transfer.name) {
                 // Eski bir sürümün yazdığı, klasörün dışını gösteren yol kayıtta kalmaz (bitiş işleri kayda da bakar).
+                localPath = nil
+                topItemInode = nil
+            } else if let current = localPath, !keepsLocalPath(current) {
+                // Madde 520 (e): aria2'nin klasörün dışını gösteren yolu (eski bir sürümün yazdığı) da kayıtta kalmaz.
                 localPath = nil
                 topItemInode = nil
             }
