@@ -14,11 +14,12 @@ extension AppModel {
         case failed(String)
     }
 
-    /// Bir motorun kaynak deposundaki son kararlı sürümü sorar ve sonucu bir uyarıda gösterir. Yalnızca kullanıcı
-    /// isteyince çalışır (uygulama menüsünde her motorun kendi öğesi); açılışta kendiliğinden ağa çıkmaz. Denetim hiçbir
-    /// şey indirmez ya da kurmaz: yeni sürüm uyarıdaki düğmeyle kurulur (`startEngineInstall`). Aynı motorun süren bir
-    /// denetimi varken yenisi başlamaz.
-    func checkForEngineUpdate(_ kind: EngineKind) async {
+    /// Bir motorun kaynak deposundaki son kararlı sürümü sorar. `interactive`: sonuç bir uyarıyla da gösterilir (uygulama
+    /// menüsünde her motorun kendi öğesi); açılıştaki denetim (yalnızca kullanıcı izin verdiyse, `checkForUpdatesAtLaunch`)
+    /// ve Ayarlar › Motorlar'daki düğme yalnızca durumu günceller (`engineUpdateOutcomes`). Denetim hiçbir şey indirmez
+    /// ya da kurmaz: yeni sürüm uyarıdaki ya da Ayarlar'daki düğmeyle kurulur (`startEngineInstall`). Aynı motorun süren
+    /// bir denetimi varken yenisi başlamaz.
+    func checkForEngineUpdate(_ kind: EngineKind, interactive: Bool = true) async {
         guard !engineUpdateChecks.contains(kind) else { return }
         engineUpdateChecks.insert(kind)
         defer { engineUpdateChecks.remove(kind) }
@@ -39,7 +40,18 @@ extension AppModel {
             summary = "not checked"
         }
         appLog.info(.update, "Engine update check: \(kind.rawValue) \(summary)")
-        showAppUpdateAlert(engineUpdateAlert(kind, outcome: outcome))
+        engineUpdateOutcomes[kind] = outcome
+        if interactive { showAppUpdateAlert(engineUpdateAlert(kind, outcome: outcome)) }
+    }
+
+    /// Yeni sürümün nasıl kurulacağını anlatan satırlar (uyarı ve Ayarlar › Motorlar): seçilen bir dosyayı uygulama
+    /// güncellemez; rclone resmî ikilisiyle, aria2 ve Transmission kaynaktan derlenerek kurulur.
+    func engineUpdateNotes(_ kind: EngineKind) -> [String] {
+        if settings.customEnginePath(kind) != nil { return [settings.t(.engineUpdateCustomNote, kind.displayName)] }
+        if kind == .rclone { return [settings.t(.engineInstallNote)] }
+        var notes = [settings.t(.engineBuildNote, kind.displayName)]
+        if kind == .transmission { notes.append(settings.t(.engineBuildNoteCMake)) }
+        return notes
     }
 
     /// Çalışan (ya da en son okunan) motor sürümü; bilinmiyorsa nil.
@@ -60,18 +72,8 @@ extension AppModel {
         case .failed(let message):
             return AlertItem(title: title, message: settings.t(.engineUpdateFailed, kind.displayName, message))
         case .available(let release, let installed):
-            // Seçilen bir dosyayı uygulama güncellemez. rclone resmî ikilisiyle, aria2 ve Transmission kaynaktan
-            // derlenerek kurulur.
             let custom = settings.customEnginePath(kind) != nil
-            var notes: [String]
-            if custom {
-                notes = [settings.t(.engineUpdateCustomNote, kind.displayName)]
-            } else if kind == .rclone {
-                notes = [settings.t(.engineInstallNote)]
-            } else {
-                notes = [settings.t(.engineBuildNote, kind.displayName)]
-                if kind == .transmission { notes.append(settings.t(.engineBuildNoteCMake)) }
-            }
+            let notes = engineUpdateNotes(kind)
             let line = settings.t(.engineUpdateAvailable, kind.displayName, release.version, installed)
             var item = AlertItem(title: title, message: line + "\n\n" + notes.joined(separator: "\n"))
             let openPage: () -> Void = { [weak self] in self?.openURL(release.pageURL) }
@@ -154,6 +156,8 @@ extension AppModel {
     /// başlatılışında kullanılır); sonuç bir uyarıda gösterilir.
     /// - Parameter version: Motorun bildirdiği biçimde ("v1.76.0", "4.1.5").
     private func finishEngineInstall(_ kind: EngineKind, version: String, note: LKey) async {
+        // Kurulan sürümün "yeni sürüm var" satırı artık geçersizdir.
+        engineUpdateOutcomes[kind] = nil
         var inUse = false
         if engineStates[kind]?.isRunning == true, !sandboxRestarts.contains(kind), await engineIsIdle(kind) {
             await restartForSandbox(kind, reason: "\(kind.rawValue) was updated from inside the app")

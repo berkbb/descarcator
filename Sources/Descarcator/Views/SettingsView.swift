@@ -1365,6 +1365,12 @@ struct EngineSettings: View {
                             .foregroundStyle(.red)
                             .textSelection(.enabled)
                     }
+                    engineUpdateStatus(kind)
+                    // İki düğme dar pencerede ya da uzun çevirilerde tek satıra sığmazsa alt alta dizilir.
+                    ViewThatFits(in: .horizontal) {
+                        HStack { engineUpdateActions(kind) }
+                        VStack(alignment: .leading) { engineUpdateActions(kind) }
+                    }
                     HStack {
                         Button(settings.t(.engineRestart)) { model.restartEngine(kind) }
                         Button(settings.t(.settingsEngineChoose)) { chooseCustom(kind) }
@@ -1415,6 +1421,46 @@ struct EngineSettings: View {
             return settings.t(.settingsEngineManaged, info.version)
         }
         return settings.t(.settingsEngineCustom)
+    }
+
+    /// Motorun son güncelleme denetiminin sonucu (açılıştaki sessiz denetim, menü öğesi ya da aşağıdaki düğme).
+    @ViewBuilder private func engineUpdateStatus(_ kind: EngineKind) -> some View {
+        if model.engineUpdateChecks.contains(kind) {
+            Label { Text(settings.t(.updateChecking)) } icon: { ProgressView().controlSize(.small) }
+        } else if let outcome = model.engineUpdateOutcomes[kind] {
+            switch outcome {
+            case .upToDate(let installed):
+                Label(settings.t(.engineUpdateUpToDate, kind.displayName, installed), systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            case .available(let release, let installed):
+                Label(settings.t(.engineUpdateAvailable, kind.displayName, release.version, installed),
+                      systemImage: "arrow.down.circle.fill")
+                    .foregroundStyle(.tint)
+                Text(model.engineUpdateNotes(kind).joined(separator: "\n"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            case .latestOnly(let release):
+                Label(settings.t(.engineUpdateLatest, kind.displayName, release.version), systemImage: "info.circle")
+                    .foregroundStyle(.secondary)
+            case .failed(let message):
+                Label(settings.t(.engineUpdateFailed, kind.displayName, message), systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+
+    /// Denetleme düğmesi ve, yeni sürüm bulunduysa, kurma düğmesi (seçilen bir dosyayı uygulama güncellemez).
+    @ViewBuilder private func engineUpdateActions(_ kind: EngineKind) -> some View {
+        Button(settings.t(.updateCheck)) {
+            Task { await model.checkForEngineUpdate(kind, interactive: false) }
+        }
+        .disabled(model.engineUpdateChecks.contains(kind) || model.isInstallingEngineUpdate)
+        .accessibilityIdentifier("descarcator.settings.engine.update.check.\(kind.rawValue)")
+        if case .available(let release, _) = model.engineUpdateOutcomes[kind], settings.customEnginePath(kind) == nil {
+            Button(settings.t(.engineInstallButton, kind.displayName, release.version)) { model.startEngineInstall(release) }
+                .buttonStyle(.borderedProminent)
+                .disabled(model.isInstallingEngineUpdate)
+        }
     }
 
     private func statusText(_ kind: EngineKind) -> String {

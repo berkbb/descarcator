@@ -112,8 +112,40 @@ extension AppModel {
         switch alert.runModal() {
         case .alertFirstButtonReturn: action()
         case .alertSecondButtonReturn where item.secondaryTitle != nil: item.secondaryAction?()
-        default: break
+        default: item.cancelAction?()
         }
+    }
+
+    // MARK: Açılıştaki denetim ve izni (Arhivar, Copiator ve Curatare'deki mantık)
+
+    /// Açılıştaki sessiz denetim: önce üç motor, sonra uygulama. Yalnızca kullanıcı izin verdiyse çalışır; uyarı
+    /// göstermez, sonuçlar Ayarlar › Motorlar ve Ayarlar › Genel › Uygulama Güncellemeleri'nde görünür.
+    func checkForUpdatesAtLaunch() async {
+        for kind in EngineKind.allCases { await checkForEngineUpdate(kind, interactive: false) }
+        await checkForAppUpdate(interactive: false)
+    }
+
+    /// İlk açılışta, GitHub'a bağlanmadan önce bir kez izin ister. Ana pencere açılışı bitince çağırır; soru yalnızca
+    /// kullanıcı seçeneği hiç değiştirmediyse ve açılış başka bir sayfa açmadıysa (`updateConsentPending`) gösterilir.
+    func presentUpdateConsentIfPending() {
+        guard updateConsentPending, !settings.updateConsentAsked else { return }
+        updateConsentPending = false
+        let engines = EngineKind.allCases.map(\.displayName).joined(separator: ", ")
+        var item = AlertItem(title: settings.t(.consentTitle),
+                             message: settings.t(.consentMessage, engines, settings.t(.settingsGeneral)))
+        item.actionTitle = settings.t(.consentAllow)
+        item.action = { [weak self] in self?.respondToUpdateConsent(true) }
+        item.cancelTitle = settings.t(.consentDeny)
+        item.cancelAction = { [weak self] in self?.respondToUpdateConsent(false) }
+        showAppUpdateAlert(item)
+    }
+
+    /// İzin sorusunun yanıtı: bir daha sorulmaz; izin verildiyse ilk denetim hemen yapılır.
+    func respondToUpdateConsent(_ allow: Bool) {
+        settings.checkUpdatesAtLaunch = allow
+        settings.updateConsentAsked = true
+        guard allow else { return }
+        Task { await checkForUpdatesAtLaunch() }
     }
 
     func openAppDownload() {

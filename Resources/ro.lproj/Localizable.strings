@@ -1522,6 +1522,10 @@
 "appUpdateVerifyFailed" = "Verificarea actualizării a eșuat: %1$@";
 "appUpdateOpenInstaller" = "Deschide Arhiva Descărcată";
 "engineUpdateTitle" = "Actualizări Motoare";
+"consentTitle" = "Căutați actualizări?";
+"consentMessage" = "La pornire, Descarcator poate cere de la GitHub doar listele publice de versiuni (Descarcator, %1$@). Nu se trimit date personale. Puteți schimba aceasta din Configurări › %2$@.";
+"consentAllow" = "Verifică";
+"consentDeny" = "Nu verifica";
 "engineUpdateUpToDate" = "%1$@ este actualizat (%2$@)";
 "engineUpdateAvailable" = "%1$@: versiune nouă %2$@ (instalată: %3$@)";
 "engineUpdateLatest" = "%1$@: ultima versiune %2$@ (versiunea instalată este necunoscută)";

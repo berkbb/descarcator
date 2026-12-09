@@ -1522,6 +1522,10 @@
 "appUpdateVerifyFailed" = "Güncelleme doğrulaması başarısız: %1$@";
 "appUpdateOpenInstaller" = "Disk Kalıbını Aç";
 "engineUpdateTitle" = "Motor Güncellemeleri";
+"consentTitle" = "Güncellemeler denetlensin mi?";
+"consentMessage" = "Descarcator açılışta GitHub'dan yalnızca herkese açık sürüm listelerini (Descarcator, %1$@) isteyebilir. Hiçbir kişisel veri gönderilmez. Bunu Ayarlar › %2$@ bölümünden değiştirebilirsiniz.";
+"consentAllow" = "Denetle";
+"consentDeny" = "Denetleme";
 "engineUpdateUpToDate" = "%1$@ güncel (%2$@)";
 "engineUpdateAvailable" = "%1$@: yeni sürüm %2$@ (yüklü: %3$@)";
 "engineUpdateLatest" = "%1$@: son sürüm %2$@ (yüklü sürüm bilinmiyor)";

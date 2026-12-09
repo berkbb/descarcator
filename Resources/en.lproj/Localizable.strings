@@ -1522,6 +1522,10 @@
 "appUpdateVerifyFailed" = "Update verification failed: %1$@";
 "appUpdateOpenInstaller" = "Open Downloaded Archive";
 "engineUpdateTitle" = "Engine Updates";
+"consentTitle" = "Check for updates?";
+"consentMessage" = "At launch, Descarcator can request only the public release lists (Descarcator, %1$@) from GitHub. No personal data is sent. You can change this in Settings › %2$@.";
+"consentAllow" = "Check";
+"consentDeny" = "Don't Check";
 "engineUpdateUpToDate" = "%1$@ is up to date (%2$@)";
 "engineUpdateAvailable" = "%1$@: new version %2$@ (installed: %3$@)";
 "engineUpdateLatest" = "%1$@: latest version %2$@ (installed version unknown)";

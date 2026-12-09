@@ -240,6 +240,7 @@ struct EngineUpdateAppTests {
         let bundle = directory.appendingPathComponent("Fake.app", isDirectory: true)
         model.engineUpdateBundle = bundle
         model.bundledEngineVersions[.rclone] = "v1.75.2"
+        model.engineUpdateOutcomes[.rclone] = .available(Self.release(.rclone, "1.76.0"), installed: "v1.75.2")
         let calls = Calls()
         let engine = bundle.appendingPathComponent("Contents/MacOS/rclone")
         model.installRcloneRelease = { version, folder, bundle, sandbox in
@@ -252,6 +253,7 @@ struct EngineUpdateAppTests {
         #expect(settings.managedEngine(.rclone) == nil && !FileManager.default.fileExists(atPath: managedFile.path),
                 "paketteki motor artık yenisi: yönetilen kopya ve kaydı kaldırılır")
         #expect(model.bundledEngineVersions[.rclone] == nil, "paketteki sürüm yeniden okunur")
+        #expect(model.engineUpdateOutcomes[.rclone] == nil, "kurulan sürümün \"yeni sürüm var\" satırı Ayarlar'dan kalkar")
         // rclone çalışmıyor: yeni sürüm bir sonraki başlatılışta. Paket yeniden imzalandığı için yeniden başlatma önerilir.
         #expect(alerts.count == 1 && alerts.first?.title == settings.t(.engineUpdateTitle))
         #expect(alerts.first?.message == settings.t(.engineInstallDoneLater, "rclone", "v1.76.0") + "\n" + settings.t(.engineInstallRestartNote)
@@ -345,5 +347,104 @@ struct EngineUpdateAppTests {
         model.bundledEngineVersions[.rclone] = "v1.76.0"
         #expect(await model.enginePathToRun(.rclone) == nil)
         #expect(settings.managedEngine(.rclone) == nil && !FileManager.default.fileExists(atPath: managedFile.path))
+    }
+
+    // MARK: Açılıştaki sessiz denetim ve izni (Arhivar, Copiator ve Curatare'deki mantık)
+
+    @Test func theLaunchCheckAsksTheThreeEnginesAndTheAppSilentlyAndKeepsEachResultForSettings() async {
+        defer { cleanUp() }
+        var alerts: [AlertItem] = []
+        model.showAppUpdateAlert = { alerts.append($0) }
+        model.engineStates = [.aria2: .running(version: "1.37.0"), .transmission: .running(version: "4.1.4 (abc)"),
+                              .rclone: .running(version: "v1.75.2")]
+        let asked = Calls()
+        model.fetchLatestEngineRelease = { kind in
+            asked.add(kind.rawValue)
+            switch kind {
+            case .aria2: return Self.release(.aria2, "1.37.0")
+            case .transmission: return Self.release(.transmission, "4.1.5")
+            case .rclone: throw URLError(.timedOut)
+            }
+        }
+        model.fetchLatestAppRelease = {
+            asked.add("app")
+            throw URLError(.notConnectedToInternet)
+        }
+        await model.checkForUpdatesAtLaunch()
+        #expect(asked.all == EngineKind.allCases.map(\.rawValue) + ["app"], "önce üç motor, sonra uygulama")
+        #expect(alerts.isEmpty, "açılıştaki denetim uyarı göstermez")
+        #expect(model.engineUpdateChecks.isEmpty)
+        #expect(model.engineUpdateOutcomes[.aria2] == .upToDate(installed: "1.37.0"))
+        #expect(model.engineUpdateOutcomes[.transmission] == .available(Self.release(.transmission, "4.1.5"), installed: "4.1.4 (abc)"))
+        if case .failed = model.engineUpdateOutcomes[.rclone] {} else { Issue.record("denetlenemeyen motorun nedeni saklanır") }
+        if case .failed = model.appUpdateState {} else { Issue.record("uygulamanın denetimi de yapılır") }
+
+        // Ayarlar › Motorlar'daki düğme de sessizdir; menü öğesi aynı sonucu bir uyarıyla da gösterir.
+        model.fetchLatestEngineRelease = { kind in Self.release(kind, "1.76.0") }
+        await model.checkForEngineUpdate(.rclone, interactive: false)
+        #expect(alerts.isEmpty)
+        #expect(model.engineUpdateOutcomes[.rclone] == .available(Self.release(.rclone, "1.76.0"), installed: "v1.75.2"))
+        await model.checkForEngineUpdate(.rclone)
+        #expect(alerts.count == 1 && alerts[0].actionTitle == settings.t(.engineInstallButton, "rclone", "1.76.0"))
+        // Kurulum notları uyarıda ve Ayarlar'da aynıdır.
+        #expect(model.engineUpdateNotes(.rclone) == [settings.t(.engineInstallNote)])
+        #expect(model.engineUpdateNotes(.transmission) == [settings.t(.engineBuildNote, "Transmission"), settings.t(.engineBuildNoteCMake)])
+    }
+
+    @Test func theUpdateConsentIsAskedOnceAndOnlyAnAllowedCheckReachesTheNetwork() async {
+        defer { cleanUp() }
+        var alerts: [AlertItem] = []
+        model.showAppUpdateAlert = { alerts.append($0) }
+        let asked = Calls()
+        model.fetchLatestEngineRelease = { kind in
+            asked.add(kind.rawValue)
+            throw URLError(.timedOut)
+        }
+        model.fetchLatestAppRelease = {
+            asked.add("app")
+            throw URLError(.timedOut)
+        }
+        #expect(!settings.checkUpdatesAtLaunch && !settings.updateConsentAsked)
+        // Açılış bir soru bekletmiyorsa hiçbir şey sorulmaz.
+        model.presentUpdateConsentIfPending()
+        #expect(alerts.isEmpty)
+
+        model.updateConsentPending = true
+        model.presentUpdateConsentIfPending()
+        model.presentUpdateConsentIfPending()
+        #expect(alerts.count == 1 && alerts.first?.title == settings.t(.consentTitle), "soru bir kez gösterilir")
+        let engines = EngineKind.allCases.map(\.displayName).joined(separator: ", ")
+        #expect(alerts.first?.message == settings.t(.consentMessage, engines, settings.t(.settingsGeneral)))
+        #expect(alerts.first?.message.contains("(Descarcator, \(engines))") == true && alerts.first?.message.contains("Settings › General") == true)
+        #expect(alerts.first?.actionTitle == "Check" && alerts.first?.cancelTitle == "Don't Check")
+        #expect(asked.all.isEmpty, "yanıt verilmeden GitHub'a bağlanılmaz")
+
+        // Hayır: bir daha sorulmaz, hiçbir şey denetlenmez.
+        alerts.first?.cancelAction?()
+        #expect(!settings.checkUpdatesAtLaunch && settings.updateConsentAsked)
+        model.updateConsentPending = true
+        model.presentUpdateConsentIfPending()
+        #expect(alerts.count == 1)
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(asked.all.isEmpty)
+
+        // Evet: seçenek açılır ve ilk denetim hemen yapılır (üç motor ve uygulama).
+        alerts.first?.action?()
+        #expect(settings.checkUpdatesAtLaunch && settings.updateConsentAsked)
+        #expect(await waitUntil { asked.all.count == EngineKind.allCases.count + 1 })
+        #expect(alerts.count == 1, "ilk denetim de sessizdir")
+
+        // Açılış: izin verildiyse denetler, hiç sorulmadıysa soruyu bekletir (kaynak sırası).
+        let sources = packageRoot.appendingPathComponent("Sources/Descarcator", isDirectory: true)
+        let launch = try? String(contentsOf: sources.appendingPathComponent("AppModel.swift"), encoding: .utf8)
+        #expect(launch?.contains("""
+                if settings.checkUpdatesAtLaunch {
+                    Task { await checkForUpdatesAtLaunch() }
+                } else if !settings.updateConsentAsked {
+                    updateConsentPending = opens.isEmpty && !receivedLinks && !receivedUploads
+                }
+        """) == true)
+        let app = try? String(contentsOf: sources.appendingPathComponent("DescarcatorApp.swift"), encoding: .utf8)
+        #expect(app?.contains("await model.launch()\n                    // Güncelleme izni (ilk açılışta bir kez; kardeş uygulamalardaki gibi).\n                    model.presentUpdateConsentIfPending()") == true)
     }
 }

@@ -1612,6 +1612,10 @@ GROUPS = [
 ]),
 ("Motor güncellemelerini denetleme (uygulama menüsü)", [
 ("engineUpdateTitle", "Motor Güncellemeleri", "Engine Updates", "Actualizări Motoare"),
+("consentTitle", "Güncellemeler denetlensin mi?", "Check for updates?", "Căutați actualizări?"),
+("consentMessage", "Descarcator açılışta GitHub'dan yalnızca herkese açık sürüm listelerini (Descarcator, %1$@) isteyebilir. Hiçbir kişisel veri gönderilmez. Bunu Ayarlar › %2$@ bölümünden değiştirebilirsiniz.", "At launch, Descarcator can request only the public release lists (Descarcator, %1$@) from GitHub. No personal data is sent. You can change this in Settings › %2$@.", "La pornire, Descarcator poate cere de la GitHub doar listele publice de versiuni (Descarcator, %1$@). Nu se trimit date personale. Puteți schimba aceasta din Configurări › %2$@."),
+("consentAllow", "Denetle", "Check", "Verifică"),
+("consentDeny", "Denetleme", "Don't Check", "Nu verifica"),
 ("engineUpdateUpToDate", "%1$@ güncel (%2$@)", "%1$@ is up to date (%2$@)", "%1$@ este actualizat (%2$@)"),
 ("engineUpdateAvailable", "%1$@: yeni sürüm %2$@ (yüklü: %3$@)", "%1$@: new version %2$@ (installed: %3$@)", "%1$@: versiune nouă %2$@ (instalată: %3$@)"),
 ("engineUpdateLatest", "%1$@: son sürüm %2$@ (yüklü sürüm bilinmiyor)", "%1$@: latest version %2$@ (installed version unknown)", "%1$@: ultima versiune %2$@ (versiunea instalată este necunoscută)"),

@@ -41,7 +41,11 @@ struct DescarcatorApp: App {
                 .environment(model)
                 .environment(settings)
                 .frame(minWidth: MainWindowLayout.minWidth, minHeight: MainWindowLayout.minHeight)
-                .task { await model.launch() }
+                .task {
+                    await model.launch()
+                    // Güncelleme izni (ilk açılışta bir kez; kardeş uygulamalardaki gibi).
+                    model.presentUpdateConsentIfPending()
+                }
         }
         .defaultSize(width: 1120, height: 700)
         .commands { AppCommands(model: model, settings: settings) }

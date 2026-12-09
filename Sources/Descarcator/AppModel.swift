@@ -573,6 +573,11 @@ final class AppModel {
     }
     /// Güncellemesi denetlenen motorlar (`AppModel+EngineUpdate.swift`; motorun menü öğesi bu sürede kapalıdır).
     var engineUpdateChecks: Set<EngineKind> = []
+    /// Her motorun son denetiminin sonucu (açılıştaki sessiz denetim, menü öğesi ya da Ayarlar › Motorlar'daki düğme);
+    /// Ayarlar › Motorlar gösterir. Denetlenmemiş ya da güncellemesi yeni kurulmuş motorun kaydı yoktur.
+    var engineUpdateOutcomes: [EngineKind: EngineUpdateOutcome] = [:]
+    /// Güncelleme izni bu açılışta sorulacak (kardeş uygulamalardaki ilk açılış sorusu; `presentUpdateConsentIfPending`).
+    @ObservationIgnored var updateConsentPending = false
     /// Bir motorun kaynak deposundaki son sürümü soran çağrı (testler ağa çıkmadan yanıt verir).
     @ObservationIgnored var fetchLatestEngineRelease: @Sendable (EngineKind) async throws -> EngineRelease = {
         try await EngineUpdateChecker.latest($0)
@@ -1271,8 +1276,14 @@ final class AppModel {
         try? FileManager.default.removeItem(at: dragOutDirectory)
         // Paylaşım için yapılan .torrent kopyaları (madde 27; uygulamanın kendi kopyaları).
         try? FileManager.default.removeItem(at: torrentShareDirectory)
-        // Uygulama güncellemesi yalnızca kullanıcı açtıysa sorulur; açılışı bekletmez ve sonucu Ayarlar'da görünür.
-        if settings.checkUpdatesAtLaunch { Task { await checkForAppUpdate(interactive: false) } }
+        // Güncellemeler (kardeş uygulamalardaki gibi): kullanıcı izin verdiyse üç motor ve uygulama sessizce denetlenir;
+        // açılışı bekletmez, sonuçlar Ayarlar'da görünür. İzin hiç sorulmadıysa bu açılışta bir kez sorulur (bir dosya ya
+        // da bağlantıyla açılan uygulamada sayfayla çakışmasın diye bir sonraki açılışa kalır).
+        if settings.checkUpdatesAtLaunch {
+            Task { await checkForUpdatesAtLaunch() }
+        } else if !settings.updateConsentAsked {
+            updateConsentPending = opens.isEmpty && !receivedLinks && !receivedUploads
+        }
         // Çıkarken bağlı olan birimler en sonda bağlanır (yavaş bir sunucu açılışın geri kalanını bekletmesin).
         await remountVolumes()
     }

@@ -439,13 +439,14 @@ public enum LKey: String, CaseIterable, Sendable {
     case appUpdateOpenInBrowser, appUpdateDownloading, appUpdateVerifiedSuccess, appUpdateVerifiedSignatureOnly
     case appUpdateMissingSignature, appUpdateVerifyFailed, appUpdateOpenInstaller
     // Motor güncellemelerini denetleme (uygulama menüsü)
-    case engineUpdateTitle, engineUpdateUpToDate, engineUpdateAvailable, engineUpdateLatest, engineUpdateFailed
-    case engineUpdateCustomNote, engineInstallButton, engineInstallNote, engineInstalling, engineInstallDone
-    case engineInstallDoneLater, engineInstallRestartNote, engineInstallFallbackNote, engineInstallFailedTitle
-    case engineInstallErrorDigest, engineInstallErrorDownload, engineInstallErrorArchive, engineInstallErrorVersion
-    case engineInstallErrorSigning, engineInstallErrorOther, engineBuildNote, engineBuildNoteCMake, engineBuilding
-    case engineBuildCancelled, engineInstallErrorTools, engineInstallErrorCMake, engineInstallErrorBundle
-    case engineInstallErrorBuild, settingsEngineManaged, engineUpdateOpenPages
+    case engineUpdateTitle, consentTitle, consentMessage, consentAllow, consentDeny, engineUpdateUpToDate
+    case engineUpdateAvailable, engineUpdateLatest, engineUpdateFailed, engineUpdateCustomNote, engineInstallButton
+    case engineInstallNote, engineInstalling, engineInstallDone, engineInstallDoneLater, engineInstallRestartNote
+    case engineInstallFallbackNote, engineInstallFailedTitle, engineInstallErrorDigest, engineInstallErrorDownload
+    case engineInstallErrorArchive, engineInstallErrorVersion, engineInstallErrorSigning, engineInstallErrorOther
+    case engineBuildNote, engineBuildNoteCMake, engineBuilding, engineBuildCancelled, engineInstallErrorTools
+    case engineInstallErrorCMake, engineInstallErrorBundle, engineInstallErrorBuild, settingsEngineManaged
+    case engineUpdateOpenPages
     // Çıkmak için ⌘Q'yu basılı tutun
     case quitHoldTitle, quitHoldActive, settingsHoldToQuit, settingsHoldToQuitNote
     // Uyku ve güç
