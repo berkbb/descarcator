@@ -137,7 +137,7 @@ import Testing
             executable: try #require(vendoredEngine(.transmission)), downloadDirectory: downloads, settings: settings,
             sandbox: testSandbox(workspace), onExit: { _ in }
         )
-        #expect(version == "4.1.4")
+        #expect(version == "4.1.5")
         let client = try #require(await service.client)
 
         let added = try await client.add(metainfo: torrent, directory: downloads)
@@ -246,7 +246,7 @@ import Testing
         let service = RcloneService(stateDirectory: workspace.url("state"))
         let version = try await service.start(executable: try #require(vendoredEngine(.rclone)), configFile: config,
                                               sandbox: testSandbox(workspace, writable: [remoteRoot, downloads]), onExit: { _ in })
-        #expect(version == "v1.75.2")
+        #expect(version == "v1.76.0")
         let client = try #require(await service.client)
 
         try await client.createRemote(name: "test", type: "alias", parameters: ["remote": remoteRoot.path])

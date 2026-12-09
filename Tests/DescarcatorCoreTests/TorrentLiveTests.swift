@@ -490,7 +490,7 @@ import Testing
         // Eş gönderendir: adres ve kapısı, istemci adı ve elindeki oran gerçek bağlantıdan.
         let peer = try #require(peers.first)
         #expect(peer.address == "127.0.0.1" && peer.port == seeder.peerPort)
-        #expect(peer.clientName.hasPrefix("Transmission 4.1.4"))
+        #expect(peer.clientName.hasPrefix("Transmission 4.1.5"))
         #expect(peer.progress == 1)
         #expect(half.trackers.isEmpty)
 

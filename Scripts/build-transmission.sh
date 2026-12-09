@@ -5,8 +5,8 @@
 # dosya ve klasörlerden .torrent üretir (madde 5); kendi kum havuzunda, ayrı bir süreç olarak çalışır. Descarcator Transmission'ı bağlamaz (link etmez); daemon'u ayrı süreç olarak çalıştırır ve yerel RPC ile
 # yönetir. (Homebrew'da bu program "transmission-cli" paketindedir.)
 #
-# Kullanım: build-transmission.sh [--version 4.1.4] [--sha256 ÖZET] [--tarball DOSYA] [--dest DIR] [--cmake DOSYA] [--keep-work]
-#   --version SÜRÜM  Derlenecek sürüm (varsayılan: 4.1.4)
+# Kullanım: build-transmission.sh [--version 4.1.5] [--sha256 ÖZET] [--tarball DOSYA] [--dest DIR] [--cmake DOSYA] [--keep-work]
+#   --version SÜRÜM  Derlenecek sürüm (varsayılan: 4.1.5)
 #   --sha256 ÖZET    Kaynak paketin beklenen SHA-256'sı (varsayılan sürüm için betikte sabittir; başka sürümde verilmezse
 #                    GitHub'ın sürüm dosyası özeti kullanılır)
 #   --tarball DOSYA  İndirmek yerine, doğrulanmış bir transmission-X.tar.xz paketinden derle
@@ -28,8 +28,8 @@ ROOT="$(cd "$HERE/.." && pwd)"
 source "$HERE/engine-common.sh"
 
 REPO="transmission/transmission"
-VERSION="4.1.4"
-DEFAULT_SHA256="86e7aa020cdf64826447034bc85f4d3b7c848d8c0891d9dc9b9fddfb2c805d22"
+VERSION="4.1.5"
+DEFAULT_SHA256="187b86e72850fad36d0cc29ec8a7e7983668c497c674c09247be881efe386105"
 EXPECTED_SHA256=""
 DEST="$ROOT/Vendor/transmission"
 KEEP_WORK=0
@@ -60,7 +60,7 @@ done
 PACKAGE="transmission-$VERSION.tar.xz"
 URL="https://github.com/$REPO/releases/download/$VERSION/$PACKAGE"
 if [ -z "$EXPECTED_SHA256" ]; then
-  if [ "$VERSION" = "4.1.4" ]; then
+  if [ "$VERSION" = "4.1.5" ]; then
     EXPECTED_SHA256="$DEFAULT_SHA256"
   else
     EXPECTED_SHA256="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/tags/$VERSION" \

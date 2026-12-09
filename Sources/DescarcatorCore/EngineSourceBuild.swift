@@ -134,7 +134,7 @@ public enum EngineSourceInstaller {
     static func pinnedDigest(_ kind: EngineKind, version: String) -> String? {
         switch (kind, version) {
         case (.aria2, "1.37.0"): "60a420ad7085eb616cb6e2bdf0a7206d68ff3d37fb5a956dc44242eb2f79b66b"
-        case (.transmission, "4.1.4"): "86e7aa020cdf64826447034bc85f4d3b7c848d8c0891d9dc9b9fddfb2c805d22"
+        case (.transmission, "4.1.5"): "187b86e72850fad36d0cc29ec8a7e7983668c497c674c09247be881efe386105"
         default: nil
         }
     }

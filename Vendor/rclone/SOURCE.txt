@@ -1,10 +1,10 @@
 name=rclone
-version=v1.75.2
-url=https://github.com/rclone/rclone/releases/download/v1.75.2
-source=https://github.com/rclone/rclone/tree/v1.75.2
-package_sha256_arm64=610ab7d48615135dfc60b763858b11a426a0d3d1160c1bb76fb0ae6011b02edd
+version=v1.76.0
+url=https://github.com/rclone/rclone/releases/download/v1.76.0
+source=https://github.com/rclone/rclone/tree/v1.76.0
+package_sha256_arm64=e72dc90b70f4947a7b72b61bde4a4fbba5777b2874fb448951ffdde67ebd0ab7
 license=MIT (COPYING)
-sha256=89c94aee66cc4da35c3c466fd73b90d0d06097ada5717cfec95d6ede90dfbfa9
+sha256=15450ecf96d1c47cce6f8bf020ac78ca37ff63a05a2be8072d96984e9f2073f0
 archs=arm64
 assembly=official release binary (arm64), ad-hoc signed
 dependencies=/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation /System/Library/Frameworks/Security.framework/Versions/A/Security /usr/lib/libSystem.B.dylib /usr/lib/libresolv.9.dylib

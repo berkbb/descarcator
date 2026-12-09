@@ -29,7 +29,7 @@ one archive on request.
 ## Transmission (transmission-daemon, transmission-create)
 
 - Copyright Mnemosyne LLC and the Transmission contributors
-- Source code: https://github.com/transmission/transmission (release tarball `transmission-4.1.4.tar.xz`, SHA-256
+- Source code: https://github.com/transmission/transmission (release tarball `transmission-4.1.5.tar.xz`, SHA-256
   verified against the digest GitHub publishes for the release asset)
 - License: GNU General Public License, version 2 or version 3 (or any later version endorsed by Mnemosyne LLC), with
   permission to link against OpenSSL. Some of its source files carry more permissive licenses.
@@ -52,9 +52,9 @@ one archive on request.
 ## rclone
 
 - Copyright Nick Craig-Wood and the rclone contributors — https://rclone.org
-- Source code: https://github.com/rclone/rclone (tag `v1.75.2`)
+- Source code: https://github.com/rclone/rclone (tag `v1.76.0`)
 - License: MIT. The full text ships with the app as `rclone-License.txt`.
-- The official macOS `arm64` release binary (`rclone-v1.75.2-osx-arm64.zip`, SHA-256 verified against `SHA256SUMS`) is
+- The official macOS `arm64` release binary (`rclone-v1.76.0-osx-arm64.zip`, SHA-256 verified against `SHA256SUMS`) is
   fetched and prepared by `Scripts/fetch-rclone.sh`.
 
 ## Arhivar (derived components)

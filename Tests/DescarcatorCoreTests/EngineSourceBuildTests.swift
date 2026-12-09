@@ -11,7 +11,7 @@ import Testing
     typealias InstallError = RcloneUpdateInstaller.InstallError
     typealias BuildError = EngineSourceInstaller.BuildError
 
-    static let version = "4.1.5"
+    static let version = "4.1.6"
     static let programs = ["transmission-daemon", "transmission-create"]
 
     // MARK: Yardımcılar
@@ -64,8 +64,8 @@ import Testing
             for name in names {
                 try Helpers.write(try program ?? Helpers.thinProgram(from: "/usr/bin/true"), to: destination.appendingPathComponent(name))
             }
-            try Data("name=transmission\nversion=4.1.5\n".utf8).write(to: destination.appendingPathComponent("SOURCE.txt"))
-            return OneShot.Output(exitCode: 0, text: "STATUS=built\nVERSION=4.1.5\n")
+            try Data("name=transmission\nversion=4.1.6\n".utf8).write(to: destination.appendingPathComponent("SOURCE.txt"))
+            return OneShot.Output(exitCode: 0, text: "STATUS=built\nVERSION=4.1.6\n")
         }
     }
 
@@ -105,7 +105,7 @@ import Testing
         init(scripts: Bool = true) throws {
             work = try Helpers.Workspace()
             app = try EngineSourceBuildTests.fakeApp(in: try work.folder("app"), scripts: scripts)
-            tarball = try work.folder("release").appendingPathComponent("transmission-4.1.5.tar.xz")
+            tarball = try work.folder("release").appendingPathComponent("transmission-4.1.6.tar.xz")
             try Data("kaynak paketi".utf8).write(to: tarball)
             workRoot = try work.folder("build")
         }
@@ -143,8 +143,8 @@ import Testing
         // aria2'nin etiketi "release-" ile başlar; Transmission'ınki sürümün kendisidir.
         #expect(Installer.tarballURL(.aria2, version: "1.38.0")?.absoluteString
                 == "https://github.com/aria2/aria2/releases/download/release-1.38.0/aria2-1.38.0.tar.xz")
-        #expect(Installer.tarballURL(.transmission, version: "4.1.5")?.absoluteString
-                == "https://github.com/transmission/transmission/releases/download/4.1.5/transmission-4.1.5.tar.xz")
+        #expect(Installer.tarballURL(.transmission, version: "4.1.6")?.absoluteString
+                == "https://github.com/transmission/transmission/releases/download/4.1.6/transmission-4.1.6.tar.xz")
         #expect(Installer.releaseURL(.aria2, version: "1.38.0")?.absoluteString
                 == "https://api.github.com/repos/aria2/aria2/releases/tags/release-1.38.0")
         #expect(Installer.scriptName(for: .aria2) == "build-aria2.sh" && Installer.scriptName(for: .transmission) == "build-transmission.sh")
@@ -154,17 +154,17 @@ import Testing
         let tarball = URL(fileURLWithPath: "/w/aria2-1.38.0.tar.xz"), out = URL(fileURLWithPath: "/w/out")
         #expect(Installer.arguments(.aria2, version: "1.38.0", digest: "ab", tarball: tarball, destination: out, tools: tools)
                 == ["--version", "1.38.0", "--sha256", "ab", "--tarball", "/w/aria2-1.38.0.tar.xz", "--dest", "/w/out"])
-        #expect(Installer.arguments(.transmission, version: "4.1.5", digest: "ab", tarball: tarball, destination: out, tools: tools).suffix(2)
+        #expect(Installer.arguments(.transmission, version: "4.1.6", digest: "ab", tarball: tarball, destination: out, tools: tools).suffix(2)
                 == ["--cmake", "/opt/homebrew/bin/cmake"])
 
         // Sabit özetler derleme betiklerindekilerle aynıdır; betikler uygulamanın verdiği seçenekleri tanır.
         let aria2 = try String(contentsOf: packageRoot.appendingPathComponent("Scripts/build-aria2.sh"), encoding: .utf8)
         let transmission = try String(contentsOf: packageRoot.appendingPathComponent("Scripts/build-transmission.sh"), encoding: .utf8)
         let pinnedAria2 = try #require(Installer.pinnedDigest(.aria2, version: "1.37.0"))
-        let pinnedTransmission = try #require(Installer.pinnedDigest(.transmission, version: "4.1.4"))
+        let pinnedTransmission = try #require(Installer.pinnedDigest(.transmission, version: "4.1.5"))
         #expect(aria2.contains("VERSION=\"1.37.0\"") && aria2.contains("DEFAULT_SHA256=\"\(pinnedAria2)\""))
-        #expect(transmission.contains("VERSION=\"4.1.4\"") && transmission.contains("DEFAULT_SHA256=\"\(pinnedTransmission)\""))
-        #expect(Installer.pinnedDigest(.aria2, version: "1.38.0") == nil && Installer.pinnedDigest(.transmission, version: "4.1.5") == nil)
+        #expect(transmission.contains("VERSION=\"4.1.5\"") && transmission.contains("DEFAULT_SHA256=\"\(pinnedTransmission)\""))
+        #expect(Installer.pinnedDigest(.aria2, version: "1.38.0") == nil && Installer.pinnedDigest(.transmission, version: "4.1.6") == nil)
         for option in ["--version)", "--sha256)", "--tarball)", "--dest)"] { #expect(aria2.contains(option) && transmission.contains(option)) }
         #expect(transmission.contains("--cmake)"))
         // Pakette betikler yan yanadır (Contents/Resources/EngineBuild): ortak işlevler betiğin kendi klasöründen okunur.
@@ -178,9 +178,9 @@ import Testing
         #expect(verifyBundle.contains(names) && verifyBundle.contains("cmp -s \"$ROOT/Scripts/$script\" \"$BUNDLED_SCRIPT\""))
 
         #expect(Installer.version(of: "aria2c", output: "aria2 version 1.37.0\nCopyright (C) 2006, 2019 Tatsuhiro Tsujikawa\n") == "1.37.0")
-        #expect(Installer.version(of: "transmission-daemon", output: "transmission-daemon 4.1.5 (a6d907d9ea)\n") == "4.1.5")
-        #expect(Installer.version(of: "transmission-create", output: "transmission-create 4.1.5 (a6d907d9ea)\n") == "4.1.5")
-        #expect(Installer.version(of: "transmission-create", output: "transmission-daemon 4.1.5 (a6d907d9ea)\n") == nil)
+        #expect(Installer.version(of: "transmission-daemon", output: "transmission-daemon 4.1.6 (a6d907d9ea)\n") == "4.1.6")
+        #expect(Installer.version(of: "transmission-create", output: "transmission-create 4.1.6 (a6d907d9ea)\n") == "4.1.6")
+        #expect(Installer.version(of: "transmission-create", output: "transmission-daemon 4.1.6 (a6d907d9ea)\n") == nil)
     }
 
     @Test func cmakeIsLookedUpOnlyInTheKnownPlaces() throws {
@@ -203,15 +203,15 @@ import Testing
         let calls = Helpers.Calls()
         let signs = Helpers.Calls()
         let installed = try await fixture.install(steps: try Self.steps(tarball: fixture.tarball, calls: calls), codesign: Self.counting(signs))
-        #expect(installed == EngineSourceInstaller.Installed(kind: .transmission, version: "4.1.5", programs: fixture.engines))
+        #expect(installed == EngineSourceInstaller.Installed(kind: .transmission, version: "4.1.6", programs: fixture.engines))
 
         // Sıra: araçlar ağdan önce; özet GitHub'ın yanıtından; betik sabit argümanlarla ve uygulamanın bulduğu cmake ile.
         let digest = try UpdateChecksums.sha256(of: fixture.tarball)
         #expect(calls.all == [
             "tools transmission",
-            "data https://api.github.com/repos/transmission/transmission/releases/tags/4.1.5",
-            "download https://github.com/transmission/transmission/releases/download/4.1.5/transmission-4.1.5.tar.xz",
-            "build build-transmission.sh --version 4.1.5 --sha256 \(digest) --tarball <work>/transmission-4.1.5.tar.xz --dest <work>/out "
+            "data https://api.github.com/repos/transmission/transmission/releases/tags/4.1.6",
+            "download https://github.com/transmission/transmission/releases/download/4.1.6/transmission-4.1.6.tar.xz",
+            "build build-transmission.sh --version 4.1.6 --sha256 \(digest) --tarball <work>/transmission-4.1.6.tar.xz --dest <work>/out "
                 + "--cmake /opt/test/bin/cmake",
         ])
         // İki program da yenisi; her biri imzalandı, paket bir kez imzalandı ve bir kez doğrulandı.
@@ -222,7 +222,7 @@ import Testing
         #expect(try Helpers.describe(fixture.app).contains(Helpers.entitlement), "paketin yetkisi korunur")
         // Kaynak notu betiğin yazdığıdır; nasıl kurulduğu eklenir.
         let note = try String(contentsOf: fixture.note, encoding: .utf8)
-        #expect(note.hasPrefix("name=transmission\nversion=4.1.5\n") && note.contains("installed_by=in-app engine update"))
+        #expect(note.hasPrefix("name=transmission\nversion=4.1.6\n") && note.contains("installed_by=in-app engine update"))
         #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.engines[0].deletingLastPathComponent().path).sorted()
                 == ["Fake", "aria2c", "transmission-create", "transmission-daemon"], "pakette yedek ya da geçici dosya kalmaz")
         #expect(fixture.leftovers.isEmpty, "çalışma klasörü silinir")
@@ -241,8 +241,8 @@ import Testing
             }
         }
         #expect(try await failure(.rclone) as? BuildError == .unsupportedEngine)
-        #expect(try await failure(version: "4.1.5; rm -rf /") as? InstallError == .invalidVersion)
-        #expect(try await failure(version: "4.1.5-beta.1") as? InstallError == .invalidVersion)
+        #expect(try await failure(version: "4.1.6; rm -rf /") as? InstallError == .invalidVersion)
+        #expect(try await failure(version: "4.1.6-beta.1") as? InstallError == .invalidVersion)
         // Paket yok (geliştirme çalıştırması) ya da uygulama değil: kaynaktan derlenen motorun başka kurulum yeri yoktur.
         #expect(try await failure(bundle: .some(nil)) as? BuildError == .bundleRefused(.notAnApp))
         #expect(try await failure(bundle: fixture.work.root) as? BuildError == .bundleRefused(.notAnApp))
