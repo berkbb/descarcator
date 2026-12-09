@@ -148,4 +148,54 @@ struct Z601TransmissionStatisticsSettleTests {
         #expect(harness.model.appStatistics.transmissionUnwritten.downloadedBytes == 1_000)
         #expect(harness.shownDownloaded == 1_000)
     }
+
+    /// Madde 529 (aria2 ve rclone sayacı, motor yok): yarım indirmenin diskteki baytı ikinci kez sayılmaz. Önceki açılışta
+    /// eklenen indirme ve bu açılışta eklenip Yeniden Dene ile yeni kimlik alan indirme (aria2 `.aria2` dosyasıyla sürer,
+    /// ilk bildirdiği bayt diskte zaten olandır) ilk görülüşlerindeki değerden sayılır; bu açılışta eklenen indirme baştan.
+    @Test func z601PartialDownloadsCountOnlyTheBytesOfThisRun() throws {
+        let harness = try Z601Harness()
+        defer { harness.cleanUp() }
+        let model = harness.model
+        let megabyte: Int64 = 1_000_000
+        func show(_ list: [(TransferID, TransferStatus, Int64)]) {
+            model.injectForPreview(list.map { id, status, bytes in
+                Transfer(id: id, name: "\(id.native).bin", status: status, totalBytes: 1_000 * megabyte, completedBytes: bytes)
+            })
+            model.countTransferBytes()
+        }
+        func downloaded() -> Int64 { model.sessionStatistics[.aria2]?.downloaded ?? 0 }
+
+        // Önceki açılışta eklenen, 600 MB'ta kalmış indirme: yeniden açılışta aria2 600 MB bildirir.
+        let earlier = TransferID(engine: .aria2, native: "5290000000000001")
+        model.records[earlier] = TransferRecord(id: earlier, name: "eski.bin", status: .downloading, completedBytes: 600 * megabyte,
+                                                addedAt: model.launchedAt.addingTimeInterval(-3600))
+        show([(earlier, .downloading, 600 * megabyte)])
+        #expect(downloaded() == 0)
+        show([(earlier, .downloading, 650 * megabyte)])
+        #expect(downloaded() == 50 * megabyte)
+
+        // Bu açılışta eklenen indirme baştan sayılır (ilk görülüşünde zaten 5 MB inmişti).
+        let fresh = TransferID(engine: .aria2, native: "5290000000000002")
+        model.records[fresh] = TransferRecord(id: fresh, name: "yeni.bin", status: .downloading, addedAt: model.launchedAt)
+        show([(earlier, .downloading, 650 * megabyte), (fresh, .downloading, 5 * megabyte)])
+        #expect(downloaded() == 55 * megabyte)
+        show([(earlier, .downloading, 650 * megabyte), (fresh, .downloading, 600 * megabyte)])
+        #expect(downloaded() == 650 * megabyte)
+        // Hata: aria2 hatalı indirmenin baytını 0 bildirir.
+        show([(earlier, .downloading, 650 * megabyte), (fresh, .failed, 0)])
+        #expect(downloaded() == 650 * megabyte)
+
+        // Yeniden Dene (`retryAria2`'nin adımları): yeni GID, eklenme anı korunur; aria2 yarım dosyadan sürer.
+        let retried = TransferID(engine: .aria2, native: "5290000000000003")
+        let removed = model.records.removeValue(forKey: fresh)
+        let old = try #require(removed)
+        model.rekeyHistory(from: fresh, to: retried)
+        model.insertRecord(TransferRecord(id: retried, name: old.name, status: .queued, completedBytes: old.completedBytes,
+                                          addedAt: old.addedAt, sawIncomplete: true))
+        show([(earlier, .downloading, 650 * megabyte), (retried, .downloading, 601 * megabyte)])
+        #expect(downloaded() == 650 * megabyte, "diskteki 600 MB ikinci kez sayılmaz (ilk görülüş taban çizgisidir)")
+        show([(earlier, .downloading, 650 * megabyte), (retried, .downloading, 700 * megabyte)])
+        #expect(downloaded() == 749 * megabyte)
+        #expect(model.appStatistics.total(.aria2).downloaded == 749 * megabyte)
+    }
 }

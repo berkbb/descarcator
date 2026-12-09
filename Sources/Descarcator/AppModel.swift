@@ -359,6 +359,11 @@ final class AppModel {
     @ObservationIgnored var transmissionStatsSource: (() async throws -> TransmissionSessionStats)?
     /// Açılış anı: bundan sonra eklenen aktarımlar ilk görülüşlerinde baştan sayılır.
     @ObservationIgnored var launchedAt = Date()
+    /// Madde 529: başka bir aktarımın yerine yeni kimlikle eklenenler (Yeniden Dene, Başka Klasöre İndir, veriyi taşıma,
+    /// Metalink'in yeniden başlaması): motor çoğunlukla yarım dosyayla sürer, ilk bildirdiği bayt diskte zaten olandır. Bu
+    /// açılışta eklenmiş olsalar da baştan değil, ilk görülüşlerindeki değerden sayılırlar (yoksa o bayt ikinci kez
+    /// sayılırdı); baştan başlayanların en çok ilk yenilemeye kadar inen baytı sayılmaz.
+    @ObservationIgnored var bytesCarriedOver: Set<TransferID> = []
 
     // MARK: Aktarım geçmişi (madde 72)
     /// Biten, hata veren, durdurulan ve kaldırılan aktarımlar (`history.json`; Pencere › Aktarım Geçmişi).
@@ -380,6 +385,11 @@ final class AppModel {
     /// Kullanıcının listeden kaldırdığı aktarımlar: motor bırakırken başlamış bir yenileme eski durumu birleştirip kaydı
     /// geri getirmez (aria2'de sonra "motorda yok" hatası olurdu). Aynı torrent yeniden eklenince çıkarılır.
     @ObservationIgnored var removedTransfers: Set<TransferID> = []
+    /// Madde 524: motoru çalışmazken (ya da çağrısı başarısızken) kaldırılan ya da durdurulan aktarımlar; motor her
+    /// başlayınca yeniden bırakılır, motor onaylayınca çıkar. `pending-engine-removals.json`'da saklanır.
+    @ObservationIgnored var pendingEngineRemovals: Set<TransferID> = []
+    /// Testler motorların yerine bunu verir: aktarımı motordan bırakır (hata: motor onaylamadı).
+    @ObservationIgnored var engineRemoval: ((TransferID) async throws -> Void)?
     /// Madde 501: verisi Çöp Sepeti'ne taşınarak kaldırılan aktarımların kayıtları (en çok `removedForPutBackLimit`): Geri
     /// Koy verilerini kendi yerlerine koyarsa aktarım listeye duraklatılmış geri eklenir. Geçmiş kaydı duranların küçük bir
     /// kopyası `put-back-records.json`'dadır (`PutBackReaddStore`): yeniden açılıştan sonra da geri eklenir.
@@ -543,6 +553,16 @@ final class AppModel {
     /// Sunucunun verdiği adı soran HEAD'i gönderen çağrı (`ServerFileName.names`; testler App Transport Security'nin düz
     /// http hatasını verir: 127.0.0.1 bu kuralın dışındadır).
     @ObservationIgnored var serverNameLoad: ServerFileName.Load = { try await $1.data(for: $0) }
+    /// Ayarlar'da yazılmış ama henüz ayara geçmemiş ek izleyici metni (madde 529): alan yazma durunca bir saniye sonra
+    /// uygulanır; bu sürede çıkılırsa `flushPendingExtraTrackers` çıkış yolunda ayara yazar. Yarım yazılmış adresler
+    /// Transmission'a hiçbir zaman gönderilmez: motor yalnızca alan uygulanınca (ya da bir sonraki açılışta) okur.
+    @ObservationIgnored var pendingExtraTrackerText: String?
+    func flushPendingExtraTrackers() {
+        guard let text = pendingExtraTrackerText else { return }
+        pendingExtraTrackerText = nil
+        let addresses = ExtraTrackers.parse(text).addresses
+        if addresses != settings.extraTrackers { settings.extraTrackers = addresses }
+    }
     /// Güncelleme denetiminin sonucunu gösterir (testler pencere açmadan kaydeder).
     @ObservationIgnored var showAppUpdateAlert: @MainActor (AlertItem) -> Void = AppModel.runAppUpdateAlert
     /// İndirilen dosyayı açar ("İndirince aç"; testler uygulama açmadan kaydeder).
@@ -721,6 +741,12 @@ final class AppModel {
     @ObservationIgnored var pendingFolderGrants: [EngineKind: Set<String>] = [:]
     /// Son denenen eksik izinler (kapsanamayan bir yol motoru durmadan yeniden başlatmasın).
     @ObservationIgnored var sandboxGrantAttempts: [EngineKind: String] = [:]
+    /// Madde 520: kullanıcının izin verdiği, korunan yerlerdeki klasörler (nil: dosyadan henüz okunmadı) ve bu oturumda
+    /// sorulanlar (yanıt bekleyen ya da reddedilen; yeniden sorulmaz).
+    @ObservationIgnored var loadedApprovedFolders: [String]?
+    @ObservationIgnored var askedProtectedFolders: Set<String> = []
+    /// Klasörün korunan bir yerde olup olmadığı (`EngineSandbox.isProtectedPlace`; yola göre, bir kez hesaplanır).
+    @ObservationIgnored var protectedPlaces: [String: Bool] = [:]
     /// Kum havuzu için yeniden başlatılan motorlar.
     @ObservationIgnored var sandboxRestarts: Set<EngineKind> = []
     /// rclone yapılandırmasının adını verdiği yerel yollar (`RcloneConfigPaths`).
@@ -802,6 +828,8 @@ final class AppModel {
     @ObservationIgnored var startLookObserver: ((TransferID, Bool) -> Void)?
     /// Verisi taşınan torrentler ("Verileri Taşı…", madde 15): taşıma bitene kadar yeniden taşınamaz.
     var movingTransfers: Set<TransferID> = []
+    /// Madde 523: hedef klasörünün yerinde başka bir disk takılı olduğu söylenen torrentler (bir kez söylenir).
+    @ObservationIgnored var toldOtherFinalDisk: Set<TransferID> = []
     /// Madde 111: verisi taşınıp duraklatılmış yeniden eklenen bağlantı indirmeleri: aria2 kendi baytını bildirene kadar
     /// (sürülünce) kayıttaki diskteki bayt gösterilir.
     @ObservationIgnored var pausedBytesOnDisk: Set<TransferID> = []
@@ -1078,6 +1106,8 @@ final class AppModel {
         ChildProcessGuard.configure(stateFile: processFile)
 
         loadRecords()
+        // Madde 524: motoru çalışmazken kaldırılan ya da durdurulan aktarımlar motorlar başlayınca bırakılır.
+        loadPendingEngineRemovals()
         // Madde 111: duraklatılmış aria2 indirmelerinin yarım dosyası arka planda yeniden ölçülür (aria2 sürülene kadar 0 der).
         remeasurePausedAria2Bytes()
         // Aktarım geçmişi (madde 72).
@@ -1236,12 +1266,15 @@ final class AppModel {
                 // Madde 75: hatalı kayıtların indirmeleri aria2'nin oturumundan çıkarılır (aria2 onları açılışta yeniden
                 // başlatırdı); Yeniden Dene kayıttan yeniden ekler.
                 let failed = Set(records.values.filter { $0.id.engine == .aria2 && $0.status == .failed }.map(\.id.native))
+                // Madde 524: aria2 çalışmazken kaldırılan ya da durdurulan indirmeler de oturumdan çıkarılır (aria2 onları
+                // açılışta yeniden başlatırdı); bırakma aşağıda `replayPendingEngineRemovals` ile onaylanır.
+                let pendingGIDs = Set(pendingEngineRemovals.filter { $0.engine == .aria2 }.map(\.native))
                 version = try await aria2.start(executable: info.url, downloadDirectory: settings.downloadDirectory,
                                                 settings: aria2Settings, sandbox: sandboxSetup(for: .aria2), logging: logging,
-                                                failedGIDs: failed, backgroundPriority: background, onExit: onExit)
+                                                failedGIDs: failed.union(pendingGIDs), backgroundPriority: background, onExit: onExit)
                 activeSandboxes[.aria2] = await aria2.sandbox
                 let leftOut = await aria2.sessionEntriesLeftOut
-                if leftOut > 0 { appLog.info(.engine, "aria2: \(leftOut) failed download(s) left out of its session") }
+                if leftOut > 0 { appLog.info(.engine, "aria2: \(leftOut) failed or removed download(s) left out of its session") }
             case .transmission:
                 // Her açılışta rastgele kapı (madde 17): uygulama boş bir kapı seçer; motor bu oturumda yeniden başlasa da (kum
                 // havuzu, Yeniden Başlat) aynı kapı kalır.
@@ -1276,6 +1309,9 @@ final class AppModel {
                 await stopEngine(kind)
                 return
             }
+            // Madde 524: motor çalışmazken kaldırılan ya da durdurulan aktarımlar, motor çalışıyor gösterilmeden (yenileme
+            // onları listeye geri getirmeden) bırakılır.
+            await replayPendingEngineRemovals(kind)
             let running = version.isEmpty ? info.version : version
             engineStates[kind] = .running(version: running)
             sandboxFailures[kind] = nil
@@ -1365,6 +1401,12 @@ final class AppModel {
             appLog.info(.app, "Quitting: \(activeCount) active transfer(s), \(mountedVolumeCount) mounted volume(s)")
         }
         isTerminating = true
+        flushPendingExtraTrackers()
+        // Madde 523: süren taşımalar çıkış penceresinde beklendi (`QuitMovesPanel`) ya da kullanıcı "Şimdi Çık" dedi;
+        // yarıda kalan taşımanın hedefi kayıttadır (`TransferRecord.moveTarget`).
+        if !movingTransfers.isEmpty {
+            appLog.warning(.app, "Quit: \(movingTransfers.count) move(s) of data still in flight stop midway")
+        }
         cancelAllStartConfirmations()
         refreshTask?.cancel()
         stopObservingClockChanges()
@@ -1738,7 +1780,8 @@ final class AppModel {
                 transfer.etaSeconds = progress.eta
                 result.append(transfer)
             } else if id.engine != .transmission || engineStates[.transmission]?.isRunning != true {
-                result.append(record.transfer)
+                // Madde 525: çöken ya da başlayamayan motorun satırı veri taşıyor görünmez.
+                result.append(shownWithoutEngine(record))
             } else if let shown = shownTorrents[id] {
                 result.append(shown)
             }
@@ -2029,6 +2072,14 @@ final class AppModel {
         if let spec = records[id]?.rclone { lingeringJobs[job] = remoteNames(of: spec) }
     }
 
+    /// Başlatma çağrısı dönünce yeni işin kimliği kayda yazılır mı: yalnızca başlatıcının yazdığı durum (`downloading`,
+    /// `uploading`) sürüyorsa. Madde 529: çağrı beklenirken duraklatılıp yeniden sürdürülen aktarım `queued`'dur (etkin
+    /// sayılır); iş kimliği sıradaki kayda yazılsaydı sonraki yenileme onu yeniden başlatır, iki iş aynı yarım dosyaya
+    /// yazardı. Böyle bir iş de durdurulur; aktarım iş bitince sıradan başlar.
+    static func keepsStartedRcloneJob(_ status: TransferStatus?) -> Bool {
+        status == .downloading || status == .uploading
+    }
+
     private func startQueuedRcloneTransfers() async {
         // Kum havuzu için yeniden başlatılırken iş başlatılmaz (durdurulan rcd işi keserdi).
         guard engineStates[.rclone]?.isRunning == true, !sandboxRestarts.contains(.rclone), let client = await rclone.client else { return }
@@ -2072,6 +2123,15 @@ final class AppModel {
             if startNowRcloneTransfers.remove(record.id) == nil { slots -= 1 }
             startingRcloneTransfers.insert(record.id)
             defer { startingRcloneTransfers.remove(record.id) }
+            // Madde 522: aynı ad sorusu sıraya girerken soruldu (yüklemede tarayıcının listesiyle); ilk başlatmada hedef yeniden
+            // denetlenir: o arada başka bir istemcinin ya da uygulamanın koyduğu öğenin üzerine yazılmaz.
+            if Self.rechecksTarget(record) {
+                if record.direction == .download {
+                    recheckDownloadTarget(record.id, spec: &spec)
+                } else if await !recheckUploadTarget(record.id, spec: &spec, client: client) {
+                    continue
+                }
+            }
             // Madde 370: eşitlemenin yerel klasöründe kalmış rclone yarım dosyaları her başlatmada yeniden bulunur ve
             // eşitlemenin dışında tutulur (sunucuya kopyalanmaz).
             if let run = spec.sync, var pair = syncPair(run.pairID) {
@@ -2092,14 +2152,18 @@ final class AppModel {
                 // Madde 500: açılışta ya da Sürdür ile yeniden başlayan çalışmanın klasör hâli bellekte yoktur (yalnızca
                 // sıraya girerken alınır); sunucudan gelecek dosyalar bitince karantinaya alınsın diye başlamadan alınır.
                 // Madde 505: önce diske yazılan önceki hâl okunur (çıkıştan önce gelen dosyalar hemen karantinaya alınır).
-                if run.mode != .upload {
+                // Madde 526: ilk başlatmada (kayıt bitmemiş hâlde hiç görülmedi) hâl yeniden alınır: sırada, diskini ya da
+                // iznini beklerken kullanıcının klasöre koyduğu dosyalar çalışmanın getirdiği sayılmaz (karantina, geri alma).
+                if run.mode != .upload, !record.sawIncomplete {
+                    await recordBeforeState(record.id, root: pair.localURL)
+                } else if run.mode != .upload {
                     let restored = await restoreBeforeState(record.id, sync: true, origin: run.remoteFs)
                     if !restored { await recordBeforeState(record.id, root: pair.localURL) }
                 }
             }
             // Madde 505: sunucu klasör indirmesinin hedefinin hâli ilk başlatmada alınır (henüz bir şey gelmemişken);
             // yeniden başlayan indirme diskteki hâli okur. Hâli olmayan eski kayıt bitince bugünkü gibi bütün klasörü işaretler.
-            if Self.isFolderDownload(record), let target = record.localPath {
+            if Self.isFolderDownload(record), let target = records[record.id]?.localPath {
                 let restored = await restoreBeforeState(record.id, sync: false, origin: record.source)
                 if !restored, record.completedBytes == 0 {
                     await recordBeforeState(record.id, root: URL(fileURLWithPath: target, isDirectory: true))
@@ -2219,7 +2283,7 @@ final class AppModel {
                     try? await client.stopJob(job)
                     continue
                 }
-                guard records[record.id]?.status.isActive == true else {
+                guard Self.keepsStartedRcloneJob(records[record.id]?.status) else {
                     // Başlatma beklenirken duraklatıldı (ör. "Duraklat ve Bağlantıyı Kes"): duraklatma iş kimliğini henüz
                     // bilmiyordu, iş durdurulmasa görünmeden sürerdi. Durdurma kaydı hemen yazılır: bu arada sürdürülen
                     // aktarım eski iş bitmeden yeniden başlamaz (aynı yarım dosya, bkz. reflexion 12).
@@ -2326,7 +2390,7 @@ final class AppModel {
                                                    sandbox: sandboxSetup(for: .aria2))
                     }
                     metalinks[index] = try await RemoteMetalink.fetch(link.text, name: Self.metalinkDisplayName(link), proxy: engineProxy,
-                                                                      maxBytes: Self.maxMetadataFileBytes, engine: engine)
+                                                                      maxBytes: Self.maxMetadataFileBytes, engine: engine, referer: referer)
                 } catch {
                     fetchErrors[index] = error
                 }
@@ -2348,7 +2412,7 @@ final class AppModel {
             if !asked.isEmpty {
                 probedLinks = Set(asked.map { links[$0].text })
                 probedNames = await ServerFileName.names(for: Array(probedLinks), proxy: engineProxy, engine: serverNameEngine,
-                                                         load: serverNameLoad)
+                                                         referer: referer, load: serverNameLoad)
                 for index in asked {
                     guard let name = probedNames[links[index].text], let rule = folderRule(forName: name) else { continue }
                     targets[index] = (rule.folderURL, rule)
@@ -2403,7 +2467,7 @@ final class AppModel {
         // FAT ve exFAT'e inecek bağlantıların sunucudaki adları (madde 201; HEAD, eklemeden önce, aynı anda birkaçı).
         let serverNames = await serverFileNames(for: links.indices.filter {
             links[$0].kind == .web && !remoteMetalinks.contains($0) && !probedLinks.contains(links[$0].text)
-        }.map { (links[$0].text, targets[$0]?.folder ?? directory) }).merging(probedNames) { first, _ in first }
+        }.map { (links[$0].text, targets[$0]?.folder ?? directory) }, referer: referer).merging(probedNames) { first, _ in first }
         for (index, link) in links.enumerated() {
             let folder = targets[index]?.folder ?? directory
             let rule = targets[index]?.rule
@@ -2516,11 +2580,16 @@ final class AppModel {
 
     func insertRecord(_ record: TransferRecord) {
         removedTransfers.remove(record.id)
+        // Madde 524: aynı torrent yeniden eklendi; bekleyen bırakma yeni aktarımı kaldırmaz.
+        if pendingEngineRemovals.remove(record.id) != nil { savePendingEngineRemovals() }
         if refreshInFlight { insertedDuringRefresh.insert(record.id) }
         if var existing = records[record.id] {
             existing.status = record.status
             existing.note = record.note
             existing.staysPausedAfterFolderAccess = record.staysPausedAfterFolderAccess
+            // Madde 520: klasör uygulamanındır. Yenileme aktarımı bu kayıttan önce gördüyse kayıt klasörsüz doğmuştu
+            // (motorun bildirdiği klasör kayda yazılmaz).
+            if let directory = record.directory { existing.directory = directory }
             if record.nameCheck != nil {
                 // Yenileme torrenti bu kayıttan önce gördüyse kayıt hazırlık klasörünü göstermesin.
                 existing.nameCheck = record.nameCheck
@@ -2792,13 +2861,14 @@ final class AppModel {
         guard let source, let link = LinkClassifier.classify(source), link.kind == .web else {
             throw RPCError.invalidResponse
         }
-        let directory = transfer.directory ?? settings.downloadDirectory
+        // Madde 520: kaydın (uygulamanın verdiği) klasörü; motorun bildirdiği klasör yeniden eklemeyle izne dönüşmez.
+        let directory = records[transfer.id]?.directory.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? settings.downloadDirectory
         let trashed = try trashChecksumMismatchRecording(transfer, directory: directory)
         try? await client.remove(transfer.id.native)
         let checksum = records[transfer.id]?.expectedChecksum
         // FAT ve exFAT'te (madde 82) ilk eklemenin verdiği uygun ad korunur: `.aria2` dosyasıyla aynı adda sürer.
         let output = portableAria2Output(for: source, in: directory, current: transfer.localPath?.path ?? records[transfer.id]?.localPath,
-                                         serverName: await serverFileNames(for: [(source, directory)])[source])
+                                         serverName: await serverFileNames(for: [(source, directory)], referer: records[transfer.id]?.referer)[source])
         let referer = records[transfer.id]?.referer
         // Yarım dosyası ve `.aria2` dosyası klasörde duran indirme aynı adla sürer: aria2 adı yeniden seçseydi (ör. "ad.1.zip"
         // olarak inmişti, sonra "ad.zip" silindi) sıfırdan başlar, yarım dosya sahipsiz kalırdı.
@@ -2917,11 +2987,20 @@ final class AppModel {
         let size = chosen.filter { $0.direction == .download }.map(\.completedBytes).saturatingSum()
         let message = size > 0 ? settings.t(.removeTrashMessage) + "\n\n" + settings.t(.removeTrashSize, settings.bytes(size))
             : settings.t(.removeTrashMessage)
+        let ids = Set(chosen.map(\.id))
         alert = AlertItem(
             title: settings.t(.removeTrashTitle, chosen.count), message: message,
-            actionTitle: settings.t(.removeTrashButton), action: { [weak self] in self?.remove(chosen, trashData: true) },
+            actionTitle: settings.t(.removeTrashButton), action: { [weak self] in self?.removeAsConfirmed(ids, trashData: true) },
             isDestructive: true
         )
+    }
+
+    /// Madde 529: uyarının düğmesi aktarımların basıldığı andaki hâline uygulanır (durum, yerel yol, veri), uyarı açılırkenki
+    /// kopyasına değil; o arada listeden kalkan aktarım atlanır, hiçbiri kalmadıysa bir şey yapılmaz.
+    private func removeAsConfirmed(_ ids: Set<TransferID>, trashData: Bool) {
+        let current = transfers.filter { ids.contains($0.id) }
+        guard !current.isEmpty else { return }
+        remove(current, trashData: trashData)
     }
 
     /// Satırdaki ✕: biten (bitti, hatalı, durduruldu) aktarımlar hemen listeden kalkar. Bitmemiş olanlar (etkin,
@@ -2935,13 +3014,14 @@ final class AppModel {
             return
         }
         let downloads = chosen.contains { $0.direction == .download }
+        let ids = Set(chosen.map(\.id))
         alert = AlertItem(
             title: chosen.count == 1 ? settings.t(.removeAskTitleOne, OpenSafety.visibleName(chosen[0].name))
                 : settings.t(.removeAskTitleMany, chosen.count),
             message: settings.t(.removeAskMessage),
-            actionTitle: settings.t(.removeAskButton), action: { [weak self] in self?.remove(chosen, trashData: false) },
+            actionTitle: settings.t(.removeAskButton), action: { [weak self] in self?.removeAsConfirmed(ids, trashData: false) },
             secondaryTitle: downloads ? settings.t(.removeAskTrashButton) : nil,
-            secondaryAction: downloads ? { [weak self] in self?.remove(chosen, trashData: true) } : nil,
+            secondaryAction: downloads ? { [weak self] in self?.removeAsConfirmed(ids, trashData: true) } : nil,
             secondaryIsDestructive: true
         )
     }
@@ -2994,11 +3074,12 @@ final class AppModel {
     private func detachFromEngine(_ transfer: Transfer) async {
         switch transfer.engine {
         case .aria2:
-            try? await aria2.client?.remove(transfer.id.native)
+            // Madde 524: aria2 çalışmıyorsa ya da yanıt vermediyse bırakma, aria2 yeniden başlayınca yapılır.
+            if await !removeFromEngine(transfer.id) { notePendingEngineRemoval(transfer.id) }
             // Madde 498: son kaydıyla birlikte, onu bekleten duraklatılmış Metalink bağlantısı da aria2'den kalkar.
             await releaseHeldMetalinkLink(of: transfer.id)
         case .transmission:
-            try? await transmission.client?.remove([transfer.id.native])
+            if await !removeFromEngine(transfer.id) { notePendingEngineRemoval(transfer.id) }
             // Ad denetimi bekleyen torrentin hazırlık klasörü yalnızca uygulamanın verisidir.
             if let staging = records[transfer.id]?.nameCheck?.staging {
                 removeStagingFolder(staging)

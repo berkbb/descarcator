@@ -156,7 +156,92 @@ import Testing
         #expect(model.scheduledResume?.targets == [held] && model.scheduledPause?.targets == [running, held])
     }
 
+    private static func rcloneFolder(_ id: TransferID, _ status: TransferStatus) -> TransferRecord {
+        TransferRecord(id: id, name: "klasor", status: status,
+                       rclone: RcloneSpec(srcFs: "sunucu:", srcRemote: "klasor", dstFs: FileManager.default.temporaryDirectory.path,
+                                          dstRemote: "klasor", isDirectory: true))
+    }
+
+    /// Madde 529: zamanı ikisi de geçmiş Sonra Duraklat ve Sonra Sürdür'de, motorları duraklatmadan önce okumuş bir yenileme
+    /// sürerken (duraklatmanın kendi yenilemesi atlanır, liste aktarımı hâlâ sürüyor gösterir) de sonraki sürdürme kazanır.
+    /// Gerçek Duraklat ve Sürdür yolları, motorsuz bir rclone kaydıyla (iş kimliği yok, motor çağrısı yok).
+    @Test func overdueResumeAfterPauseWinsWhateverRefreshIsInFlight() async throws {
+        let (harness, _, _) = try make()
+        defer { harness.cleanUp() }
+        let model = harness.model
+        model.queueEngineAction = nil
+        var now = Date(timeIntervalSince1970: 1_800_000_000)
+        model.clock = { now }
+        let id = Self.id(.rclone, "52900000-0000-4000-8000-000000000001")
+        model.records[id] = Self.rcloneFolder(id, .downloading)
+        model.rebuildTransfers()
+        model.schedulePause(at: now + 60, targets: nil)
+        model.scheduleResume(at: now + 120, targets: nil)
+        now += 300
+
+        model.refreshInFlight = true
+        model.updateActivity()
+        for _ in 0..<1_000 {
+            if model.records[id]?.status == .paused { break }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(model.records[id]?.status == .paused, "önce duraklatma")
+        #expect(model.transfer(id)?.status == .downloading, "süren yenileme yüzünden liste eski hâli gösteriyor")
+        // Süren yenileme biter.
+        model.refreshInFlight = false
+        await model.queueTask?.value
+        #expect(model.records[id]?.status == .queued && model.transfer(id)?.status == .queued, "sonraki sürdürme kazanır")
+        #expect(model.scheduledPause == nil && model.scheduledResume == nil && model.resumingScheduled.isEmpty)
+    }
+
+    /// Madde 529: rclone'un başlatma çağrısı (bir yenilemenin içinde) beklenirken duraklatılıp yeniden sürdürülen aktarım
+    /// sıraya döner ve etkin sayılır. Çağrı dönünce işin kimliği ona yazılmaz (eski koşul `isActive` yazardı; sıradaki
+    /// yenileme aynı aktarıma ikinci bir iş başlatırdı), iş durdurulur.
+    @Test func anRcloneTransferPausedAndResumedWhileItsStartIsInFlightDoesNotKeepTheJob() async throws {
+        let (harness, _, _) = try make()
+        defer { harness.cleanUp() }
+        let model = harness.model
+        model.queueEngineAction = nil
+        let id = Self.id(.rclone, "52900000-0000-4000-8000-000000000002")
+        model.records[id] = Self.rcloneFolder(id, .queued)
+        model.rebuildTransfers()
+        // `startQueuedRcloneTransfers`'ın çağrıdan önceki adımı; yenileme sürüyor.
+        model.refreshInFlight = true
+        model.records[id]?.status = .downloading
+        #expect(AppModel.keepsStartedRcloneJob(model.records[id]?.status) && AppModel.keepsStartedRcloneJob(.uploading))
+        await model.pauseTransfers([id])
+        #expect(model.records[id]?.status == .paused)
+        // Arada liste yeniden kurulur (ör. başka bir aktarım eklendi), kullanıcı sürdürür.
+        model.rebuildTransfers()
+        await model.resumeTransfers([id])
+        model.refreshInFlight = false
+        let status = model.records[id]?.status
+        #expect(status == .queued && status?.isActive == true)
+        #expect(!AppModel.keepsStartedRcloneJob(status), "dönen iş durdurulur, kimliği sıradaki kayda yazılmaz")
+        #expect(!AppModel.keepsStartedRcloneJob(.paused) && !AppModel.keepsStartedRcloneJob(.waitingForDisk) && !AppModel.keepsStartedRcloneJob(nil))
+    }
+
     /// Yenileme motorları okuduktan sonra eklenen kayıt o yenilemede "motorda yok" sayılmaz.
+    /// Madde 521: bir klasörde başka torrentlerin tuttuğu adlar: hedef ve bitince taşınacağı klasör sayılır, adı henüz
+    /// denetlenmemiş torrentler, öbür motorlar ve torrentin kendisi sayılmaz.
+    @Test func torrentNamesInUseCoverTheDownloadAndFinalFolders() throws {
+        let (harness, _, _) = try make()
+        defer { harness.cleanUp() }
+        let model = harness.model
+        let own = Self.id(.transmission, "t1")
+        model.insertRecord(TransferRecord(id: own, name: "Film.mkv", status: .downloading, directory: "/tmp/d521/a"))
+        model.insertRecord(TransferRecord(id: Self.id(.transmission, "t2"), name: "Dizi", status: .paused, directory: "/tmp/d521/yarim",
+                                          finalDirectory: "/tmp/d521/a"))
+        model.insertRecord(TransferRecord(id: Self.id(.transmission, "t3"), name: "Bekleyen", status: .paused, directory: "/tmp/d521/a",
+                                          nameCheck: TorrentNameCheck(choice: .keepBoth, starts: false, staging: "/tmp/d521/s")))
+        model.insertRecord(TransferRecord(id: Self.id(.aria2, "g1"), name: "baglanti.zip", status: .downloading, directory: "/tmp/d521/a"))
+        model.insertRecord(TransferRecord(id: Self.id(.transmission, "t4"), name: "Baska", status: .downloading, directory: "/tmp/d521/b"))
+        let folder = URL(fileURLWithPath: "/tmp/d521/a/", isDirectory: true)
+        #expect(model.torrentNamesInUse(in: [folder]) == [TorrentNames.reservedKey("film.mkv"), TorrentNames.reservedKey("dizi")])
+        #expect(model.torrentNamesInUse(in: [folder], except: own) == [TorrentNames.reservedKey("dizi")])
+        #expect(model.torrentNamesInUse(in: [URL(fileURLWithPath: "/tmp/d521/c")]).isEmpty)
+    }
+
     @Test func aRecordInsertedDuringARefreshIsNotTakenForRemoved() throws {
         let (harness, _, _) = try make()
         defer { harness.cleanUp() }

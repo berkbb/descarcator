@@ -152,6 +152,18 @@ public struct EngineSandbox: Sendable, Equatable {
         ]
     }
 
+    /// Madde 520: bu klasöre verilen yazma izni korunan ya da yasaklı bir yeri (`protectedFromWriting`, kişisel veriler)
+    /// yeniden açar mı; öyleyse izin yalnızca kullanıcı onaylarsa verilir. iCloud Drive (`~/Library/Mobile Documents`)
+    /// sayılmaz: kullanıcının belgeleridir, oradan program başlamaz; indirme klasörü olarak seçilebilir kalır. Korunan
+    /// yerleri İÇEREN klasör (ör. ev klasörü) sayılmaz: `make` onların yasağını sürdürür.
+    public static func isProtectedPlace(_ folder: URL, home: URL) -> Bool {
+        let mounts = localNFSMounts()
+        let rule = Rule.subpath(resolved(folder, avoiding: mounts).path)
+        let iCloud = Rule.subpath(resolved(home.appendingPathComponent("Library/Mobile Documents", isDirectory: true), avoiding: mounts).path)
+        if iCloud.covers(rule) { return false }
+        return (protectedFromWriting(home: home, mounts: mounts) + personalData(home: home, mounts: mounts)).contains { $0.covers(rule) }
+    }
+
     /// Kişisel veri kuralları (klasörler ve dosyalar).
     static func personalData(home: URL, mounts: [String]) -> [Rule] {
         personalDataFolders(home: home).map { Rule.subpath(resolved(URL(fileURLWithPath: $0), avoiding: mounts).path) }

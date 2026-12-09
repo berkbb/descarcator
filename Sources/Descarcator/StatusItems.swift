@@ -112,7 +112,8 @@ struct MenuBarContent: View {
             Menu {
                 ForEach(model.syncPairs) { pair in
                     Button(OpenSafety.visibleName(model.syncRunName(pair))) { model.syncNow(pair.id) }
-                        .disabled(model.activeSyncRun(pair.id) != nil)
+                        // Madde 527: duraklatılmış çalışmayı Şimdi Eşitle sürdürür.
+                        .disabled(model.activeSyncRun(pair.id) != nil && model.pausedSyncRun(pair.id) == nil)
                 }
             } label: {
                 Label(settings.t(.syncNow), systemImage: "arrow.triangle.2.circlepath")

@@ -110,6 +110,27 @@ import Testing
         #expect(!sandbox.reallowed.contains(.subpath(EngineSandbox.resolved(fixture.home).path)))
     }
 
+    /// Madde 520: korunan yerler (~/Library, ev klasörünün gizli öğeleri, uygulama klasörleri, kişisel veriler) yalnızca
+    /// kullanıcı onaylarsa verilir; iCloud Drive, sıradan klasörler ve korunan yerleri içeren ev klasörü sorulmaz. Verilen
+    /// iCloud Drive klasörü yazılabilir kalır.
+    @Test func protectedPlacesNeedTheUsersAnswerButICloudDriveDoesNot() throws {
+        let fixture = try Fixture()
+        let home = fixture.home
+        for path in ["Library/LaunchAgents", "Library/Preferences/x", ".ssh", ".config/fish", "Applications/Araç"] {
+            #expect(EngineSandbox.isProtectedPlace(home.appendingPathComponent(path, isDirectory: true), home: home), "\(path)")
+        }
+        #expect(EngineSandbox.isProtectedPlace(URL(fileURLWithPath: "/Applications/Yok.app/Contents", isDirectory: true), home: home))
+        let iCloud = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs/Filme", isDirectory: true)
+        for folder in [iCloud, fixture.downloads, home, home.appendingPathComponent("Downloads/Diziler", isDirectory: true)] {
+            #expect(!EngineSandbox.isProtectedPlace(folder, home: home), "\(folder.path)")
+        }
+        try FileManager.default.createDirectory(at: iCloud, withIntermediateDirectories: true)
+        let sandbox = EngineSandbox.make(executable: URL(fileURLWithPath: "/usr/bin/true"), writableFolders: [fixture.state],
+                                         setup: fixture.setup(writable: [iCloud]))
+        #expect(sandbox.allowsWriting(into: iCloud))
+        #expect(!sandbox.allowsWriting(into: home.appendingPathComponent("Library/LaunchAgents", isDirectory: true)))
+    }
+
     @Test func perEngineAllowances() throws {
         let fixture = try Fixture()
         let setup = fixture.setup()

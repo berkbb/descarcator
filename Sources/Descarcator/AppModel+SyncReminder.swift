@@ -8,13 +8,16 @@ import Foundation
 /// varsayılan 7) menü çubuğu penceresinde bir satır görünür ve bir bildirim (Şimdi Eşitle düğmesiyle) gelir. Bildirim aynı
 /// çift için günde en çok bir kezdir (`SyncPair.lastReminded`) ve yalnızca klasörü erişilebilen çiftler içindir: diski
 /// takılı olmayan çiftin hatırlatması disk takıldığı görülünce gelir. Çalışması süren (sırada, diski bekleyen) çift
-/// hatırlatılmaz; hiçbir şey kendiliğinden çalışmaz.
+/// hatırlatılmaz; duraklatılmış çalışmanınki hatırlatılır (madde 527). Hiçbir şey kendiliğinden çalışmaz.
 extension AppModel {
     /// Yenilemede: menü çubuğu satırının çiftleri yazılır, hatırlatılacak çiftler varsa tek bir bildirim gönderilir.
     func remindOverdueSyncPairs() {
         let now = clock()
         let days = settings.syncReminderDays
-        let overdue = syncPairs.filter { SyncReminder.isOverdue($0, days: days, now: now) && activeSyncRun($0.id) == nil }
+        // Madde 527: duraklatılmış çalışmanın çifti hatırlatılır (Şimdi Eşitle o çalışmayı sürdürür).
+        let overdue = syncPairs.filter {
+            SyncReminder.isOverdue($0, days: days, now: now) && (activeSyncRun($0.id) == nil || pausedSyncRun($0.id) != nil)
+        }
         let ids = overdue.map(\.id)
         if overdueSyncPairs != ids { overdueSyncPairs = ids }
         // Şimdi Eşitle'nin çalışabileceği an: rclone çalışıyor, çıkılmıyor.

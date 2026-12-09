@@ -182,9 +182,30 @@ extension AppModel {
     /// sonuç, ikisi kendi saatinde işlemiş gibidir.
     func checkSchedules() {
         if let pause = scheduledPause, let resume = scheduledResume, resume.date < pause.date, clock() >= pause.date {
-            checkScheduledPause(including: checkScheduledResume())
+            let resumed = checkScheduledResume()
+            if !resumed.isEmpty { settleAfterFirstSchedule() }
+            checkScheduledPause(including: resumed)
+        } else if let pause = scheduledPause, let resume = scheduledResume, clock() >= resume.date, clock() >= pause.date {
+            let paused = checkScheduledPause()
+            if !paused.isEmpty { settleAfterFirstSchedule() }
+            checkScheduledResume(including: paused)
         } else {
             checkScheduledResume(including: checkScheduledPause())
+        }
+    }
+
+    /// Madde 529: ikisinin de zamanı geçtiyse ikincisi birincinin bıraktığı hâl üzerinde işler. Aynı sırada, birincinin
+    /// motor çağrısından sonra süren yenilemenin (kaç saniye sürerse sürsün) bitmesi beklenir ve bir yenileme daha yapılır:
+    /// birincinin kendi yenilemesi süren bir yenileme yüzünden atlanırsa liste eski hâli gösterir, ikincisi (Duraklat ve
+    /// Sürdür'ün kendi denetimleriyle) o aktarımları atlar ve önceki zamanlama kazanırdı. Testlerin sahte motoru yenilenmez.
+    private func settleAfterFirstSchedule() {
+        guard queueEngineAction == nil else { return }
+        let previous = queueTask
+        queueTask = Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            while self.refreshInFlight { try? await Task.sleep(for: .milliseconds(20)) }
+            await self.refresh()
         }
     }
 

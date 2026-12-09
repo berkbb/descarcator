@@ -47,6 +47,23 @@ struct TorrentNameTests {
         #expect(TorrentNames.freeName(for: ".gizli", isFile: true, in: folder) == ".gizli 2")
     }
 
+    /// Madde 521: başka bir torrentin tuttuğu ad diskte henüz yokken de kullanılıyordur (harf büyüklüğü ve Unicode biçimi
+    /// ayrımsız); boş ad o adları da atlar.
+    @Test func aNameHeldByAnotherTorrentIsTakenBeforeAnythingIsOnDisk() throws {
+        let workspace = try Workspace("torrent-reserved-names")
+        let reserved: Set<String> = [TorrentNames.reservedKey("Film.mkv"), TorrentNames.reservedKey("film 2.mkv"),
+                                     TorrentNames.reservedKey("Dizi"), TorrentNames.reservedKey("Çöl")]
+        #expect(TorrentNames.conflict(paths: ["film.mkv"], in: workspace.root) == nil)
+        let held = try #require(TorrentNames.conflict(paths: ["film.mkv"], in: workspace.root, reserved: reserved))
+        #expect(held.name == "film.mkv" && held.isFile && held.existingFiles == 0 && held.totalFiles == 1)
+        #expect(TorrentNames.conflict(paths: ["dizi/a.mkv", "dizi/b.mkv"], in: workspace.root, reserved: reserved)?.existingFiles == 0)
+        #expect(TorrentNames.conflict(paths: ["C\u{0327}o\u{0308}l/a.bin"], in: workspace.root, reserved: reserved) != nil, "ayrışık Unicode")
+        #expect(TorrentNames.conflict(paths: ["baska.mkv"], in: workspace.root, reserved: reserved) == nil)
+        #expect(TorrentNames.freeName(for: "film.mkv", isFile: true, in: [workspace.root], reserved: reserved) == "film 3.mkv")
+        #expect(TorrentNames.freeName(for: "Dizi", isFile: false, in: [workspace.root], reserved: reserved) == "Dizi 2")
+        #expect(TorrentNames.freeName(for: "baska.mkv", isFile: true, in: [workspace.root], reserved: reserved) == "baska.mkv")
+    }
+
     @Test func replacedItemsAreTheTopLevelItemAndItsPartialFile() throws {
         let workspace = try Workspace("torrent-replace")
         let folder = workspace.root
@@ -91,7 +108,8 @@ struct TorrentNameTests {
         #expect(!record.sawIncomplete, "hedefteki veri henüz bu torrentin değil (karantinaya alınmaz)")
         record.nameCheck = nil
         record.update(from: live)
-        #expect(record.directory == "/destek/adding/x" && record.sawIncomplete)
+        // Madde 520: klasör uygulamanındır (kum havuzu izni ondan doğar); motorun bildirdiği klasör kayda yazılmaz.
+        #expect(record.directory == "/hedef" && record.localPath == "/destek/adding/x/a" && record.sawIncomplete)
     }
 
     @Test func renameAndLocationCallsNeverMoveData() async throws {

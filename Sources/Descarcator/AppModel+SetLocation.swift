@@ -35,10 +35,17 @@ extension AppModel {
                   let current = torrent["downloadDir"]?.string.map({ URL(fileURLWithPath: $0, isDirectory: true) }) else { return false }
             guard current.standardizedFileURL.path != target.standardizedFileURL.path else { return false }
             let paths = TransmissionMapper.detail(from: torrent).files.map(\.path)
-            guard let conflict = TorrentNames.conflict(paths: paths, in: target) else {
+            // Madde 523: yarıda kalmış taşımanın hedefi yeniden seçildi; kendi taşınmış yarısı çakışma değildir (denetim taşımadadır).
+            if let pending = records[id]?.moveTarget,
+               URL(fileURLWithPath: pending, isDirectory: true).standardizedFileURL.path == target.standardizedFileURL.path {
                 return await moveTorrentData(id, to: target, choice: .keepBoth)
             }
-            let keptBoth = TorrentNames.freeName(for: conflict.name, isFile: conflict.isFile, in: [target, current])
+            guard let conflict = TorrentNames.conflict(paths: paths, in: target) else {
+                // Adı hedefte yalnızca başka bir torrent tutuyorsa (madde 521) sorulacak bir öğe yoktur: boş adla taşınır.
+                return await moveTorrentData(id, to: target, choice: .keepBoth)
+            }
+            let keptBoth = TorrentNames.freeName(for: conflict.name, isFile: conflict.isFile, in: [target, current],
+                                                 reserved: torrentNamesInUse(in: [target], except: id))
             let name = OpenSafety.visibleName(conflict.name)
             alert = AlertItem(
                 title: settings.t(.moveDataConflictTitle, name),
@@ -78,6 +85,8 @@ extension AppModel {
         guard choice == .keepBoth || choice == .replace, movingTransfers.insert(id).inserted else { return false }
         defer { movingTransfers.remove(id) }
         cancelStartConfirmations([id])
+        // Madde 523: taşıma isteği gönderildiyse taşınan dosyalar ve eski klasör (hata olursa hedefe bakılır).
+        var sent: (files: [TransferFile], from: URL)?
         do {
             // Hedef klasöre kum havuzu izni: motor meşgulse taşıma yapılmaz (boşalınca izin gelir, kullanıcı yeniden dener).
             // İzin için yeniden başlayan motorun istemcisi yenidir; istemci bundan sonra alınır.
@@ -91,11 +100,17 @@ extension AppModel {
             let current = URL(fileURLWithPath: currentPath, isDirectory: true)
             let paths = TransmissionMapper.detail(from: torrent).files.map(\.path)
             guard let top = TorrentNames.topLevel(of: paths) else { return false }
+            // Madde 523: boş alan (başka birime taşımada) ve hedefte torrentin yarıda kalmış taşımadan kalan kendi verisi.
+            let files = TransmissionMapper.detail(from: torrent).files
+            guard let start = await checkMoveStart(id, files: files, from: current, to: target, automatic: automatic) else { return false }
             var renamed: NameCheckOutcome.Renamed?
             // Seçimden sonra hedef değişmiş olabilir: yeniden denetlenir.
-            if TorrentNames.conflict(paths: paths, in: target) != nil {
+            // Madde 521: hedefte başka bir torrentin tuttuğu ad da kullanılıyordur (diskte henüz dosyası olmasa da).
+            let reserved = torrentNamesInUse(in: [target], except: id)
+            let onDisk = TorrentNames.conflict(paths: paths, in: target) != nil
+            if !start.resumes, onDisk || TorrentNames.conflict(paths: paths, in: target, reserved: reserved) != nil {
                 switch choice {
-                case .replace:
+                case .replace where onDisk:
                     for item in TorrentNames.itemsToReplace(name: top.name, isFile: top.isFile, in: target) {
                         do { try moveToTrash(item) } catch {
                             alert = AlertItem(title: settings.t(.moveDataTitle),
@@ -113,11 +128,13 @@ extension AppModel {
                                           message: settings.t(.moveDataNotOwned, OpenSafety.visibleName(top.name)))
                         return false
                     }
-                    let free = TorrentNames.freeName(for: top.name, isFile: top.isFile, in: [target, current])
+                    let free = TorrentNames.freeName(for: top.name, isFile: top.isFile, in: [target, current], reserved: reserved)
                     let name = try await client.renamePath(id.native, path: top.name, to: free)
                     renamed = .init(old: top.name, new: name)
                 }
             }
+            sent = (MoveRules.renamed(files, top: top.name, to: renamed?.new ?? top.name), current)
+            noteMoveStarted(id, to: target)
             try await client.setLocation([id.native], to: target, move: true)
             guard try await waitForMove(id, to: target, client: client) else { return false }
             records[id]?.directory = target.path
@@ -126,6 +143,8 @@ extension AppModel {
             records[id]?.topItemInode = nil
             // Kullanıcının taşıdığı ya da hedefine varan torrent artık yarım klasörden taşınmayı beklemez.
             records[id]?.finalDirectory = nil
+            records[id]?.moveTarget = nil
+            await finishMoveWait(id)
             if let renamed { records[id]?.name = renamed.new }
             recordsDirty = true
             saveRecords(force: true)
@@ -140,7 +159,16 @@ extension AppModel {
             await refresh()
             return true
         } catch {
-            if automatic {
+            // Madde 523: yarıda kalan taşımada verinin bir bölümü hedeftedir; kayıt hedefi (`moveTarget`, `finalDirectory`)
+            // tutmayı sürdürür ve ileti bunu söyler. Yer bittiyse torrent hedef diskte yer bekler.
+            let failure = await moveFailed(id, sent: sent, to: target, error: error)
+            if failure == .partial {
+                alert = AlertItem(title: settings.t(.moveDataTitle),
+                                  message: settings.t(.moveDataPartial, OpenSafety.visibleName(target.path)) + "\n" + settings.engineError(error))
+            } else if failure != .nothingMoved {
+                // Bekleyen taşımanın yeniden denemesi sessizdir (satır beklemeyi gösterir).
+                if !automatic { alert = AlertItem(title: settings.t(.moveDataTitle), message: settings.engineError(error)) }
+            } else if automatic, records[id]?.finalDirectory != nil {
                 // Yeniden denenmez: veri yarım klasörde kalır ve torrent orada biter (karantina, bildirim).
                 records[id]?.finalDirectory = nil
                 recordsDirty = true
@@ -162,11 +190,13 @@ extension AppModel {
         let deadline = Date().addingTimeInterval(Self.moveDataTimeout)
         while Date() < deadline {
             if let torrent = try? await client.torrents(fields: ["hashString", "downloadDir", "error", "errorString"], hashes: [id.native]).first {
-                if torrent["error"]?.int == 3, let message = torrent["errorString"]?.string, !message.isEmpty {
-                    throw RPCError.engine(message)
-                }
+                // Madde 523: önce hedefe bakılır; yarıda kalmış bir taşımanın eski yerel hatası, sürdürülüp biten taşımayı
+                // başarısız göstermez (Transmission hatayı torrent başlatılınca siler).
                 if torrent["downloadDir"]?.string.map({ URL(fileURLWithPath: $0).standardizedFileURL.path }) == target.standardizedFileURL.path {
                     return true
+                }
+                if torrent["error"]?.int == 3, let message = torrent["errorString"]?.string, !message.isEmpty {
+                    throw RPCError.engine(message)
                 }
             }
             try await Task.sleep(for: .milliseconds(250))

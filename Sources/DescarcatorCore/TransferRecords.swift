@@ -42,7 +42,17 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     /// Listedeki yeri (madde 18; küçük önce). nil: eklenme zamanına göre (taşınmamış aktarımlar ve eski kayıtlar).
     public var queueOrder: Double?
     /// Torrent yarım indirme klasöründe iniyor; bitince bu klasöre taşınacak (madde 22). nil: torrent hedefinde.
-    public var finalDirectory: String?
+    public var finalDirectory: String? {
+        // Madde 523: kaydedilen disk o klasörün diskidir; klasör değişince yeniden öğrenilir.
+        didSet { if finalDirectory != oldValue { finalVolume = nil } }
+    }
+    /// `finalDirectory`'nin bulunduğu çıkarılabilen disk (madde 523; klasör ilk görüldüğünde yazılır, UUID'siyle): bitince
+    /// aynı adla takılı başka bir diske taşınmaz. nil: başlangıç diski, henüz görülmedi ya da eski kayıt.
+    public var finalVolume: DiskVolume?
+    /// Torrentin verisinin taşınmakta olduğu ya da taşınması yarıda kalan klasör (madde 523; istek gönderilmeden önce
+    /// yazılır, taşıma bitince silinir): verinin bir bölümü burada olabilir. Yer beklemesi bu klasörün diskine bakar ve
+    /// aynı klasöre yeniden taşıma torrentin kendi taşınmış yarısını tanır. nil: taşıma yok (eski kayıtlar da).
+    public var moveTarget: String?
     /// Klasör eşitlemesi çalışmasının özeti (madde 31; bitince).
     public var syncSummary: SyncSummary?
     /// Klasör yüklemesinin ya da eşitlemesinin son başlatılışında dışarıda bırakılan, kum havuzunun korduğu öğeler (madde
@@ -160,7 +170,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         case errorMessage, note, quarantined, notified, sawIncomplete, rclone, openWhenDone, staysPausedAfterFolderAccess, nameCheck
         case queueOrder, finalDirectory, syncSummary, labels, verification, verificationAttempts, volume, diskWait, expectedChecksum
         case archiveHandled, activeSeconds, leftOut, pausedForBattery, topItemInode, trashedName, fromMetalink, pausedForQueueHold, speedLimitKB, timeline
-        case trashSourceAfterUpload, uploadSource, portableRestart, referer
+        case trashSourceAfterUpload, uploadSource, portableRestart, referer, finalVolume, moveTarget
     }
 
     /// Eksik ya da bilinmeyen alanlar varsayılanlarla okunur (geriye dönük uyumluluk).
@@ -188,6 +198,8 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         nameCheck = try? container.decodeIfPresent(TorrentNameCheck.self, forKey: .nameCheck)
         queueOrder = (try? container.decodeIfPresent(Double.self, forKey: .queueOrder)).flatMap { $0.isFinite ? $0 : nil }
         finalDirectory = (try? container.decodeIfPresent(String.self, forKey: .finalDirectory)).flatMap { $0.isEmpty ? nil : $0 }
+        finalVolume = finalDirectory == nil ? nil : ((try? container.decodeIfPresent(DiskVolume.self, forKey: .finalVolume)) ?? nil)
+        moveTarget = (try? container.decodeIfPresent(String.self, forKey: .moveTarget)).flatMap { $0.isEmpty ? nil : $0 }
         syncSummary = try? container.decodeIfPresent(SyncSummary.self, forKey: .syncSummary)
         labels = TransferLabels.normalized((try? container.decodeIfPresent([String].self, forKey: .labels)) ?? [])
         // Uygulama kapanırken süren doğrulama yarıda kalmıştır: yapılmamış sayılır (bilinmeyen değerler de).
@@ -274,8 +286,10 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         name = transfer.name
         if transfer.status != .completed || status != .completed { status = transfer.status }
         // Ad denetimi bekleyen torrent motorda hazırlık klasöründedir: kayıt hedef klasörü tutar.
+        // Madde 520: kaydın klasörü (`directory`) uygulamanındır: eklerken seçilen ya da uygulamanın taşıdığı klasör. Motorun
+        // bildirdiği klasör (aria2 `dir`, Transmission `downloadDir`) kayda yazılmaz: kum havuzunun yazma izni kayıttan doğar
+        // ve ele geçirilmiş bir motor böylece kendi kum havuzunu genişletirdi. Gösterilen klasör motorunkidir (canlı aktarım).
         if nameCheck == nil {
-            if let directory = transfer.directory?.path { self.directory = directory }
             if let path = transfer.localPath?.path {
                 // Bitişte kaydedilen inode o yoldaki öğenindir (madde 480).
                 if path != localPath { topItemInode = nil }

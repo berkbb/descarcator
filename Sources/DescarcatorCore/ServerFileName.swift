@@ -118,9 +118,11 @@ public enum ServerFileName {
     /// - Parameter proxy: Uygulamanın aria2'ye verdiği vekil sunucu (nil: doğrudan bağlanılır, sistem ayarı kullanılmaz).
     /// - Parameter engine: Verilirse, App Transport Security'nin engellediği düz http bağlantısının adını paketteki aria2
     ///   sorar (`name(of:proxy:timeout:with:)`).
+    /// - Parameter referer: Kaynak sayfa (madde 518; `LinkReferer.validated`'ten geçmiş): HEAD'e `Referer` olarak yalnızca
+    ///   bağlantının kendi sunucusuna gider (başka sunucuya yönlendirmede düşer); günlüğe yazılmaz.
     /// - Parameter load: HEAD'i gönderen çağrı (testler App Transport Security'nin hatasını verir).
     public static func names(for links: [String], proxy: EngineProxy?, timeout: TimeInterval = timeout,
-                             engine: RemoteMetalink.EngineFetch? = nil,
+                             engine: RemoteMetalink.EngineFetch? = nil, referer: String? = nil,
                              load: @escaping Load = { try await $1.data(for: $0) }) async -> [String: String] {
         let links = Array(Set(links.filter { URL(string: $0).flatMap(\.scheme).map { ["http", "https"].contains($0.lowercased()) } ?? false }))
         guard !links.isEmpty else { return [:] }
@@ -132,7 +134,7 @@ public enum ServerFileName {
             var pending = links.makeIterator()
             func next() -> Bool {
                 guard let link = pending.next() else { return false }
-                group.addTask { (link, await name(of: link, session: session, proxy: proxy, timeout: timeout, engine: engine, load: load)) }
+                group.addTask { (link, await name(of: link, session: session, proxy: proxy, timeout: timeout, engine: engine, referer: referer, load: load)) }
                 return true
             }
             for _ in 0..<concurrency {
@@ -149,18 +151,19 @@ public enum ServerFileName {
     public typealias Load = @Sendable (URLRequest, URLSession) async throws -> (Data, URLResponse)
 
     static func name(of link: String, session: URLSession, proxy: EngineProxy?, timeout: TimeInterval,
-                     engine: RemoteMetalink.EngineFetch?, load: Load) async -> String? {
+                     engine: RemoteMetalink.EngineFetch?, referer: String? = nil, load: Load) async -> String? {
         guard let url = URL(string: link) else { return nil }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.httpMethod = "HEAD"
         request.setValue("aria2/1.37.0", forHTTPHeaderField: "User-Agent")
+        if let referer { request.setValue(referer, forHTTPHeaderField: "Referer") }
         let response: URLResponse
         do {
             response = try await load(request, session).1
         } catch {
             // İstek hiç gönderilmedi: aynı tek HEAD'i paketteki aria2 gönderir.
             guard let engine, RemoteMetalink.isBlockedByTransportSecurity(error) else { return nil }
-            return await name(of: link, proxy: proxy, timeout: timeout, with: engine)
+            return await name(of: link, proxy: proxy, timeout: timeout, referer: referer, with: engine)
         }
         guard let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode), let header = http.value(forHTTPHeaderField: "Content-Disposition") else {
@@ -176,7 +179,8 @@ public enum ServerFileName {
     /// data"), yönlendirmeleri izler ve hiçbir dosya oluşturmaz. Ad, aria2'nin kendi günlük satırından okunur (`log=-`:
     /// yalnızca borulara, hiçbir dosyaya değil; çıktı bellekte kalır, deftere ve günlük dosyasına gitmez): gerçek indirmede
     /// kullanacağı adın aynısıdır. HEAD'i reddeden (405), adı vermeyen ya da yanıt vermeyen sunucuda nil.
-    static func name(of link: String, proxy: EngineProxy?, timeout: TimeInterval, with engine: RemoteMetalink.EngineFetch) async -> String? {
+    static func name(of link: String, proxy: EngineProxy?, timeout: TimeInterval, referer: String? = nil,
+                     with engine: RemoteMetalink.EngineFetch) async -> String? {
         guard !link.contains(where: \.isNewline) else { return nil }
         let id = UUID().uuidString
         let folder = engine.folder.appendingPathComponent(id, isDirectory: true)
@@ -226,6 +230,7 @@ public enum ServerFileName {
                 ("log", "-"),
                 ("log-level", "info"),
             ]
+            if let referer { options.append(("referer", referer)) }
             options += proxy?.aria2Options(includeCredentials: true) ?? []
             for (key, value) in options where value.contains(where: \.isNewline) { throw EngineError.invalidPath(key) }
             try PrivateFiles.write(Data((options.map { "\($0.0)=\($0.1)" }.joined(separator: "\n") + "\n").utf8), to: configuration)
@@ -310,11 +315,19 @@ public enum ServerFileName {
         return dictionary
     }
 
-    /// Parolalı vekil sunucunun kimlik bilgisi (407'de); başka hiçbir kimlik isteği yanıtlanmaz.
+    /// Parolalı vekil sunucunun kimlik bilgisi (407'de); başka hiçbir kimlik isteği yanıtlanmaz. Kaynak sayfa başlığı
+    /// (`Referer`) başka bir sunucuya yönlendirmede düşürülür.
     final class ProxyCredentials: NSObject, URLSessionTaskDelegate, Sendable {
         let proxy: EngineProxy?
 
         init(_ proxy: EngineProxy?) { self.proxy = proxy }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? {
+            var next = request
+            if next.url?.host?.lowercased() != task.originalRequest?.url?.host?.lowercased() { next.setValue(nil, forHTTPHeaderField: "Referer") }
+            return next
+        }
 
         func urlSession(_ session: URLSession, task: URLSessionTask,
                         didReceive challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {

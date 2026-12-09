@@ -679,6 +679,7 @@ struct ExtraTrackersSection: View {
     private func apply() {
         guard loaded, edited else { return }
         edited = false
+        model.pendingExtraTrackerText = nil
         let addresses = ExtraTrackers.parse(text).addresses
         guard addresses != settings.extraTrackers else { return }
         settings.extraTrackers = addresses
@@ -697,6 +698,8 @@ struct ExtraTrackersSection: View {
                     guard loaded else { return }
                     rejected = ExtraTrackers.parse(newText).rejected
                     if previewText == nil, ExtraTrackers.parse(newText).addresses != settings.extraTrackers { edited = true }
+                    // Bekleyen düzenleme çıkışta ayara yazılır (alan eski listeye döndüyse de son metin tutulur).
+                    if previewText == nil, edited { model.pendingExtraTrackerText = newText }
                 }
                 // Yazarken her karakter geçerli bir adrestir ("udp://tracker.o", "udp://tracker.op", …): liste motora yazma
                 // durunca bir kez gider. Yoksa Transmission herkese açık torrentleri yarım yazılmış adların çözüldüğü yabancı

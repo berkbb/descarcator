@@ -518,6 +518,87 @@ extension AppModel {
         reportStarted(added: added, skipped: skipped, trashFailures: 0, upload: true, renamed: renamed, session: session)
     }
 
+    // MARK: Başlarken hedefin yeniden denetimi (madde 522)
+
+    /// Madde 522: sunucu aktarımının hedefi iş başlamadan yeniden denetlenir. Aynı ad sorusu aktarım sıraya girerken
+    /// soruldu (yüklemede tarayıcının o anki listesiyle); sırada, duraklatılmış ya da hatalı beklerken hedefe başka bir
+    /// istemcinin ya da uygulamanın koyduğu öğe sorusuz ve sürümü saklanmadan değişirdi. Yalnızca üzerine yazması
+    /// beklenmeyen (ikisini de tut ya da sorulmadı), hiç başlamamış ya da son denemesi hiç veri taşımadan hata vermiş
+    /// aktarımlarda: yerine koyma ve sürdürme kendi akışlarındadır, yarım dosyası olan aktarımın her sürdürülüşünde bakılmaz.
+    nonisolated static func rechecksTarget(_ record: TransferRecord) -> Bool {
+        guard let spec = record.rclone, spec.sync == nil, spec.replaces != true, spec.onlyMissing != true,
+              record.completedBytes == 0 else { return false }
+        let events = record.timeline ?? []
+        return !events.contains { $0.kind == .started } || events.last?.kind == .failed
+    }
+
+    /// İndirmenin yerel hedefi o arada alındıysa aktarım Finder'daki gibi boş bir adla kaydedilir (bitmemiş indirmelerin
+    /// adları da alınmış sayılır); sunucuya hiçbir şey sorulmaz.
+    func recheckDownloadTarget(_ id: TransferID, spec: inout RcloneSpec) {
+        let target = spec.dstRemote.map { URL(fileURLWithPath: spec.dstFs, isDirectory: true).appendingPathComponent($0) }
+            ?? URL(fileURLWithPath: spec.dstFs)
+        guard Self.localItemExists(target) else { return }
+        let directory = target.deletingLastPathComponent()
+        let free = UniqueName.available(for: target.lastPathComponent, in: directory,
+                                        excluding: unfinishedDownloadNames(in: directory, except: id))
+        if spec.dstRemote != nil { spec.dstRemote = free.lastPathComponent } else { spec.dstFs = free.path }
+        if records[id]?.name == target.lastPathComponent { records[id]?.name = free.lastPathComponent }
+        records[id]?.rclone?.dstFs = spec.dstFs
+        records[id]?.rclone?.dstRemote = spec.dstRemote
+        records[id]?.localPath = free.path
+        recordsDirty = true
+        announceTargetTaken(old: target.lastPathComponent, new: free.lastPathComponent)
+    }
+
+    /// Yüklemenin hedefi sunucuda bir `operations/stat` ile sorulur (ilk başlatmada tek çağrı). Ad alınmışsa klasör bir kez
+    /// listelenir ve yükleme boş bir adla yapılır (bitmemiş yüklemelerin adları da alınmış sayılır, büyük küçük harf
+    /// ayrımsız). Soru başarısız olursa yükleme bugünkü gibi başlar (yalnızca yazılabilen klasörler listelenemez); ad
+    /// alınmış ama klasör listelenemiyorsa yükleme başlamaz ve nedenini söyler (Yeniden Dene yeniden denetler).
+    /// - Returns: Yükleme başlayabilir.
+    func recheckUploadTarget(_ id: TransferID, spec: inout RcloneSpec, client: RcloneClient) async -> Bool {
+        guard let colon = spec.dstFs.firstIndex(of: ":"), colon > spec.dstFs.startIndex else { return true }
+        let remote = RemoteConnection(name: String(spec.dstFs[..<colon]), type: "")
+        let base = RemotePath.normalized(String(spec.dstFs[spec.dstFs.index(after: colon)...]))
+        let folder = spec.dstRemote == nil ? RemotePath.parent(base) : base
+        let name = spec.dstRemote ?? RemotePath.lastComponent(base)
+        guard !name.isEmpty else { return true }
+        do {
+            guard try await client.stat(remote, path: RemotePath.join(folder, name)) != nil else { return true }
+        } catch {
+            let (kind, detail) = AppLog.describe(error)
+            appLog.warning(.transfer, "Could not check an upload's target before it started (\(kind)); it starts as before", detail: detail)
+            return true
+        }
+        let names: [String]
+        do {
+            names = try await client.list(remote, path: folder).map(\.name)
+        } catch {
+            records[id]?.status = .failed
+            records[id]?.errorMessage = settings.t(.errorTargetTaken, OpenSafety.visibleName(name))
+            recordsDirty = true
+            appLog.info(.transfer, "An upload's target name was taken after it was added and its folder could not be listed; it did not start")
+            return false
+        }
+        // rclone'un yerel arka ucu macOS'te `operations/stat`'ta harf ayrımsız arar (madde 150): adları ayıran bir yerde
+        // "Rapor.pdf" sorulunca "rapor.pdf"yi verir. Ad ancak bağlantının kuralıyla gerçekten alınmışsa değiştirilir.
+        let ignoresCase = await uploadNamesIgnoreCase(on: remote, folder: folder, probing: [])
+        let key = UniqueName.caseFolded(name)
+        guard names.contains(where: { ignoresCase ? UniqueName.caseFolded($0) == key : $0 == name }) else { return true }
+        let free = UniqueName.free(name, taken: Set(names).union(pendingUploadNames(on: remote, folder: folder)), ignoringCase: true)
+        if spec.dstRemote != nil { spec.dstRemote = free } else { spec.dstFs = remote.fs + RemotePath.join(folder, free) }
+        records[id]?.name = free
+        records[id]?.rclone?.dstFs = spec.dstFs
+        records[id]?.rclone?.dstRemote = spec.dstRemote
+        recordsDirty = true
+        announceTargetTaken(old: name, new: free)
+        return true
+    }
+
+    private func announceTargetTaken(old: String, new: String) {
+        appLog.info(.transfer, "A transfer's target name was taken after it was added; it is saved under a free name")
+        showToast(settings.t(.toastTargetTakenRenamed, OpenSafety.visibleName(old), OpenSafety.visibleName(new)), systemImage: "doc.on.doc")
+    }
+
     /// - Parameter renamed: Adını başka bir yükleme kullandığı için yeni adla yüklenen öğeler (madde 86): kullanıcı sayfada
     ///   sorulmadığı bu adı bildirimden öğrenir (satır da yeni adı gösterir).
     /// - Parameter session: İşlemi yapan tarayıcı: balon orada gösterilir (madde 159).

@@ -126,6 +126,8 @@ extension AppModel {
     /// aria2'de yeniden eklenen aktarımın (Yeniden Dene, Başka Klasöre İndir) yeni kimliği: kaydı onunla sürer.
     func rekeyHistory(from old: TransferID, to new: TransferID) {
         guard old != new else { return }
+        // Madde 529: istatistik de eskisinin yerine sürer (diskteki yarım dosya bu açılışta ikinci kez sayılmaz).
+        bytesCarriedOver.insert(new)
         let key = old.description
         for index in transferHistory.indices where transferHistory[index].transferID == key && transferHistory[index].removedAt == nil {
             transferHistory[index].transferID = new.description

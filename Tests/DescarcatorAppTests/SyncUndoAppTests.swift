@@ -19,7 +19,8 @@ extension AppModelTests {
         let start = Date()
         try Self.write("sunucudan", to: local.appendingPathComponent("yeni.txt"), modified: Date(timeIntervalSinceNow: -86_400))
         try Self.write("sunucudan", to: local.appendingPathComponent("alt/derin.txt"))
-        let undo = try #require(SyncRunUndo.capture(before: before, after: LocalFolderSnapshot.take(local), start: start, end: Date()))
+        let undo = try #require(SyncRunUndo.capture(before: before, after: LocalFolderSnapshot.take(local), start: start, end: Date(),
+                                                    received: ["yeni.txt", "alt/derin.txt"]))
 
         var pair = SyncPair(localPath: local.path, remote: "srv", remotePath: "www", mode: .download, confirmed: true, lastRun: start)
         let upload = SyncPair(localPath: local.path, remote: "srv", remotePath: "yukle", mode: .upload, confirmed: true, lastRun: start)

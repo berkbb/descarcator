@@ -85,8 +85,30 @@ struct LinkPatternTests {
         let wide = String(repeating: "https://h/[1-31]\(filler)\n", count: 32)
         let summary = try #require(LinkPattern.summary(of: wide))
         #expect(summary.links == nil && LinkPattern.expandedText(of: wide) == nil)
-        // Rakamlar yalnızca ASCII'dir; iç içe ayraçta içteki aralık açılır.
+        // Rakamlar yalnızca ASCII'dir; kapanmamış dış ayracın içindeki aralık kalıp değildir (madde 529).
         #expect(LinkPattern.expand("https://h/[1-3:٢]") == nil)
-        #expect(LinkPattern.expand("https://h/[1-[1-2]]") == .links(["https://h/[1-1]", "https://h/[1-2]"]))
+        #expect(LinkPattern.expand("https://h/[1-[1-2]]") == nil)
+        // Çok sayıda iç içe ayraç da tek geçişte düz bağlantıdır.
+        let nested = "https://h/" + String(repeating: "[1-", count: 8_000) + "[1-2]" + String(repeating: "]", count: 8_000)
+        #expect(LinkPattern.summary(of: nested) == nil && LinkPattern.expand(nested) == nil)
+    }
+
+    /// Madde 529: açılmış metin hiçbir zaman yeniden kalıp taşımaz (Genişlet düğmesi geri gelmez); iç içe kalıp düz bağlantıdır.
+    @Test func expandedTextNeverHoldsAPatternAgain() {
+        let nestedPlain = ["https://h/[1-[1-3]]", "https://h/[[1-3]-5]", "https://h/[1-[1-3]0]", "https://h/[[a-c]-e]", "https://h/[1-[1-3]:2]"]
+        for line in nestedPlain {
+            #expect(LinkPattern.expand(line) == nil && LinkPattern.summary(of: line) == nil && LinkPattern.expandedText(of: line) == nil, "\(line)")
+        }
+        // Kapanmayan ya da kapanmış ayraç aralığı engellemez; bitişik aralıklar açılır.
+        #expect(LinkPattern.expand("https://h/[[1-2]") == .links(["https://h/[1", "https://h/[2"]))
+        #expect(LinkPattern.expand("https://h/a[b]/[1-2]") == .links(["https://h/a[b]/1", "https://h/a[b]/2"]))
+        #expect(LinkPattern.expand("https://h/[1-2][a-b]") == .links(["https://h/1a", "https://h/1b", "https://h/2a", "https://h/2b"]))
+        let texts = ["https://h/[[1-2]", "https://h/a[b]/[1-2]", "https://h/[1-2][a-b]", "https://h/[1-2]]", "https://h/x[1-2]-[3-4]y",
+                     "https://h/[1-[1-3]]\nhttps://h/p[1-3]", "https://h/[1-2]\n# [1-3]\nhttps://h/[[1-3]-5]"]
+        for text in texts {
+            let expanded = LinkPattern.expandedText(of: text)
+            #expect(expanded != nil, "\(text)")
+            #expect(expanded.flatMap { LinkPattern.summary(of: $0) } == nil, "\(text)")
+        }
     }
 }

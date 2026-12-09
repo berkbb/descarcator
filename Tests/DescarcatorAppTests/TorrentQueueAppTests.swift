@@ -213,6 +213,27 @@ struct TorrentQueueAppTests {
         #expect(await Self.eventually(timeout: 20) { (try? await client.defaultTrackers()) == "" })
     }
 
+    /// Madde 529: Ayarlar'da yazılıp bir saniye dolmadan çıkılırsa bekleyen ek izleyici metni çıkış yolunda ayara yazılır
+    /// (geçerli adresler; geçersiz satırlar elenir) ve bir daha yazılmaz; bekleyen metin yoksa ayar değişmez.
+    @Test func aPendingExtraTrackerEditIsStoredWhenTheAppQuits() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let stored = ["udp://127.0.0.1:9/announce"]
+        fixture.settings.extraTrackers = stored
+        model.flushPendingExtraTrackers()
+        #expect(fixture.settings.extraTrackers == stored)
+
+        model.pendingExtraTrackerText = "udp://127.0.0.1:9/announce\nhttp://127.0.0.1:9/announce\nbozuk satır"
+        model.flushPendingExtraTrackers()
+        #expect(fixture.settings.extraTrackers == ["udp://127.0.0.1:9/announce", "http://127.0.0.1:9/announce"])
+        #expect(model.pendingExtraTrackerText == nil)
+
+        fixture.settings.extraTrackers = stored
+        model.flushPendingExtraTrackers()
+        #expect(fixture.settings.extraTrackers == stored)
+    }
+
     /// Madde 20 (ağa çıkmadan): liste kapalıyken hiç güncellenmez; http adresi uygulamada reddedilir ve daemon'a gitmez.
     /// Daemon'un indirme ve yükleme yolu (kum havuzundaki uygulama daemon'u, `blocklists/` kendi klasöründe) yalnızca bu test
     /// için doğrudan `session-set` ile verilen 127.0.0.1 http adresinden sınanır: Transmission https'te sertifikayı sistem

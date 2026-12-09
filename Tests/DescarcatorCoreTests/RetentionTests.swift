@@ -28,6 +28,24 @@ import Testing
         #expect(Retention.removals(names + [valid[3]], format: .syncBackup, rule: RetentionRule(keepLast: 3), calendar: utc) == [valid[3]])
     }
 
+    /// Madde 529: yaz saati sonunda tekrarlanan saatte (New York, 1 Kasım 2026 01:00-02:00) biten çalışmanın yedeği (01.10) ilk
+    /// geçişteki yedekten (01.50) eski sıralanır; korunan ad hiçbir kuralda seçilmez, ad biçimi ve diğer seçimler değişmez.
+    @Test func protectedStampsAreNeverRemovedInTheRepeatedHourOfDaylightSavingEnd() {
+        let newYork = Retention.calendar(timeZone: TimeZone(identifier: "America/New_York")!)
+        let old = "2026-10-31 12.00.00.000"
+        let firstPass = "2026-11-01 01.50.00.000"
+        let finishing = "2026-11-01 01.10.00.000"
+        let names = [old, firstPass, finishing]
+        #expect(Retention.removals(names, format: .syncBackup, rule: RetentionRule(keepLast: 1), calendar: newYork) == [old, finishing])
+        #expect(Retention.removals(names, format: .syncBackup, rule: RetentionRule(keepLast: 1), calendar: newYork, protecting: [finishing]) == [old])
+        #expect(Retention.removals(names, format: .syncBackup, rule: RetentionRule(keepLast: 1), calendar: newYork,
+                                   protecting: [finishing, old]).isEmpty)
+        // Olmayan ya da biçime uymayan korunan adlar bir şeyi değiştirmez; kural kapalıyken hiçbir şey seçilmez.
+        #expect(Retention.removals(names, format: .syncBackup, rule: RetentionRule(keepLast: 1), calendar: newYork,
+                                   protecting: ["2026-11-02 01.00.00.000", "x"]) == [old, finishing])
+        #expect(Retention.removals(names, format: .syncBackup, rule: .off, calendar: newYork, protecting: [finishing]).isEmpty)
+    }
+
     @Test func onePerDayWeekAndMonthKeepTheNewestOfEachPeriod() {
         // 2026-10-31 cumartesi: 29–31 Ekim ISO haftası 44, 20 Ekim 43, 5 Ekim 41.
         let times = ["2026-10-31T10:00:00", "2026-10-31T09:00:00", "2026-10-30T23:00:00", "2026-10-30T08:00:00",

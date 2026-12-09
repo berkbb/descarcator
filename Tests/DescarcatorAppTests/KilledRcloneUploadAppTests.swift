@@ -129,6 +129,16 @@ extension AppModelTests {
         }
     }
 
+    /// `klasör` içinde `ad.<8 küçük onaltılık>.partial` biçimindeki üst düzey dosya adları (sıralı). Öldürülen yükleme rclone
+    /// öldürülmeden önce kendi yarım dosyasını yazmış olabilir (yük altında yazar); beklenen sayı bu listeden kurulur.
+    private func z606Partials(of name: String, in folder: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { entry in
+            guard entry.hasPrefix(name + "."), entry.hasSuffix(".partial") else { return false }
+            let middle = entry.dropFirst(name.count + 1).dropLast(".partial".count)
+            return middle.count == 8 && middle.allSatisfy { $0.isHexDigit && !$0.isUppercase }
+        }.sorted()
+    }
+
     /// Madde 410, klasör yüklemesi: rclone ölünce kayıt işaretlenir; bitince yüklenen klasör bir kez özyinelemeli listelenir
     /// ve yalnızca gönderilen bir dosyanın kendi klasöründeki yarım dosyaları sayılır. Kaldırma yalnızca onaydan sonra.
     @Test func z606KilledFolderUploadReportsOnlyPartialsOfSentFilesAndRemovesThemOnlyAfterConsent() async throws {
@@ -259,6 +269,11 @@ extension AppModelTests {
         let own = "big.bin.0badf00d.partial"
         let others = ["big.bin.DEADBEEF.partial", "other.bin.0badf00d.partial", "alt/big.bin.0badf00d.partial"]
         try z606Plant([own] + others, in: folder)
+        // Yavaş yükleme öldürülmeden önce kendi yarım dosyasını yazmış olabilir: beklenen küme klasörde gerçekte duranlardan
+        // kurulur (zamanlamaya bağlı değil); testin koyduğu ad her durumda içindedir, başkaları (büyük harfli ek, başka ad,
+        // alt klasör) hiçbir durumda değildir.
+        let expected = try z606Partials(of: "big.bin", in: folder)
+        #expect(expected.contains(own) && Set(expected).isDisjoint(with: others))
 
         while model.alert != nil { model.alert = nil }
         model.requestRemoveFromList([id])
@@ -267,14 +282,14 @@ extension AppModelTests {
         model.alert = nil
         remove.action?()
         #expect(await waitUntil(model, timeout: 30) { model.records[id] == nil })
-        let toast = fixture.settings.t(.toastServerPartialsLeft, "big.bin", 1)
+        let toast = fixture.settings.t(.toastServerPartialsLeft, "big.bin", expected.count)
         #expect(await waitUntil(model, timeout: 30) { model.shownToasts.contains(toast) }, "\(model.shownToasts)")
-        #expect(await waitUntil(model, timeout: 10) { model.alert?.title == fixture.settings.t(.deleteRemoteTitle, 1) })
+        #expect(await waitUntil(model, timeout: 10) { model.alert?.title == fixture.settings.t(.deleteRemoteTitle, expected.count) })
         let consent = try #require(model.alert)
-        #expect(consent.isDestructive && consent.message.contains(own))
+        #expect(consent.isDestructive && expected.allSatisfy { consent.message.contains($0) })
         for name in [own] + others { #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path), "nothing is deleted: \(name)") }
         consent.action?()
-        #expect(await waitUntil(model, timeout: 30) { !FileManager.default.fileExists(atPath: folder.appendingPathComponent(own).path) })
+        #expect(await waitUntil(model, timeout: 30) { expected.allSatisfy { !FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) } })
         for name in others { #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path), "\(name)") }
     }
 }

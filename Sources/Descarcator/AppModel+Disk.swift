@@ -153,7 +153,8 @@ extension AppModel {
     /// Bu yenilemede hata veren aktarım diski yüzünden mi durdu: disk takılı değil, ya da motor yer kalmadığını söyledi
     /// (ya da yazamadı ve yer gerçekten az). - Returns: bekleme; nil ise gerçek bir hatadır.
     func diskWaitForFailure(_ record: TransferRecord, problem: DiskProblem?, completed: Int64) -> DiskWait? {
-        guard let state = diskState(for: record) else { return nil }
+        // Madde 523: verisi taşınan (ya da taşınması yarıda kalan) torrentin hatası hedefin diskine göre yargılanır.
+        guard let state = moveDiskState(for: record) else { return nil }
         // Yüklemenin kaynağı (madde 67): yalnızca diskin yokluğu; "yer yok" sunucunun hatasıdır.
         let verdict = DiskWaitRules.verdict(status: .failed, total: record.totalBytes, completed: completed, problem: problem,
                                             failedNow: true, state: state, readsOnly: record.direction == .upload)
@@ -216,7 +217,10 @@ extension AppModel {
                 let state = diskState(of: wait.volume)
                 let key = DiskVolumes.kernelPath(wait.volume.mountPath)
                 let upload = record.direction == .upload
-                let verdict = DiskWaitRules.resumeVerdict(wait: wait, total: record.totalBytes, completed: record.completedBytes,
+                // Madde 523: taşınmayı bekleyen torrentte gereken alan beklemede kayıtlıdır (eski klasörde duran veri), kalan
+                // indirme değil.
+                let verdict = DiskWaitRules.resumeVerdict(wait: wait, total: record.moveTarget == nil ? record.totalBytes : nil,
+                                                          completed: record.completedBytes,
                                                           state: state, claimed: claimed[key] ?? 0, readsOnly: upload)
                 switch verdict {
                 case .proceed:
@@ -225,6 +229,12 @@ extension AppModel {
                     // Yüklemenin kaynağı disk yokken değiştiyse (madde 67) yükleme sürmez, nedeni söylenir.
                     if upload, let current = records[id], await uploadSourceChanged(current) {
                         failUploadWithChangedSource(id, wait: wait)
+                        continue
+                    }
+                    // Madde 523: hedef diskte yer bekleyen taşıma yeniden denenir; bekleme taşıma bitince biter (veri eski
+                    // klasörde doğrulanıp başlatılmaz: taşınmış yarısı orada yoktur).
+                    if id.engine == .transmission, let target = record.moveTarget {
+                        resumeMove(id, to: URL(fileURLWithPath: target, isDirectory: true))
                         continue
                     }
                     // Motor aktarımı eski klasörde tutuyor (madde 73): önce yeni klasöre alınır; olmazsa bekleme sürer.
@@ -381,6 +391,7 @@ extension AppModel {
         record.directory = moved(record.directory)
         record.localPath = moved(record.localPath)
         record.finalDirectory = moved(record.finalDirectory)
+        record.moveTarget = moved(record.moveTarget)
         if record.direction == .download, var spec = record.rclone, spec.sync == nil {
             spec.dstFs = moved(spec.dstFs) ?? spec.dstFs
             record.rclone = spec
@@ -684,6 +695,8 @@ extension AppModel {
         // Klasör eşitlemesinin çalışması (madde 99) çiftin klasörüne bağlıdır: başka klasöre taşınmaz, kaldırılır.
         return movable && records[transfer.id]?.nameCheck == nil && records[transfer.id]?.rclone?.sync == nil
             && !movingTransfers.contains(transfer.id)
+            // Madde 523: verisi taşınmayı bekleyen torrent baştan indirilmez (verisi tamdır; yer açılınca taşınır).
+            && records[transfer.id]?.moveTarget == nil
             // Bir Metalink bağlantısının dosyası (madde 470, 482) adresle yeniden eklenemez: aria2 belgeyi kendisi açardı.
             && !(transfer.engine == .aria2 && (RemoteMetalink.isMetalinkURL(records[transfer.id]?.source ?? "")
                                                || records[transfer.id]?.fromMetalink == true))
@@ -725,7 +738,7 @@ extension AppModel {
                     // Beklenen özet (madde 69) yeni klasörde de denetlenir.
                     gid = try await client.addURIs([source], directory: folder, paused: true, checksum: record.expectedChecksum,
                                                    output: portableAria2Output(for: source, in: folder,
-                                                                               serverName: await serverFileNames(for: [(source, folder)])[source]),
+                                                                               serverName: await serverFileNames(for: [(source, folder)], referer: record.referer)[source]),
                                                    referer: record.referer)
                 } catch {
                     removedTransfers.remove(id)
@@ -765,7 +778,7 @@ extension AppModel {
                 guard let client = await transmission.client,
                       let torrent = try await client.torrents(fields: ["hashString", "files"], hashes: [id.native]).first else { return false }
                 let paths = TransmissionMapper.detail(from: torrent).files.map(\.path)
-                if let conflict = TorrentNames.conflict(paths: paths, in: folder) {
+                if let conflict = TorrentNames.conflict(paths: paths, in: folder, reserved: torrentNamesInUse(in: [folder], except: id)) {
                     alert = AlertItem(title: settings.t(.downloadElsewhereConflictTitle),
                                       message: settings.t(.downloadElsewhereConflictMessage, OpenSafety.visibleName(conflict.name)))
                     return false

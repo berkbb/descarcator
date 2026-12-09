@@ -38,11 +38,11 @@ extension AppModel {
     /// sertifikalar denetlenerek). Yanıt vermeyen ya da adı vermeyen bağlantı sözlükte yoktur: aria2'nin GET'ten aldığı ad
     /// yeniden başlatmayla (`restartUnportableAria2Names`) ya da bitince yeniden adlandırmayla
     /// (`renameFinishedUnportableAria2Names`) uygun olur.
-    /// - Parameter links: (adres, klasör) çiftleri.
-    func serverFileNames(for links: [(String, URL)]) async -> [String: String] {
+    /// - Parameter links: (adres, klasör) çiftleri. - Parameter referer: Kaynak sayfa (madde 518), HEAD'e `Referer` olarak gider.
+    func serverFileNames(for links: [(String, URL)], referer: String? = nil) async -> [String: String] {
         let asked = links.filter { destinationFileSystem(of: $0.1).restrictsNames }.map(\.0)
         guard !asked.isEmpty else { return [:] }
-        return await ServerFileName.names(for: asked, proxy: engineProxy, engine: serverNameEngine, load: serverNameLoad)
+        return await ServerFileName.names(for: asked, proxy: engineProxy, engine: serverNameEngine, referer: referer, load: serverNameLoad)
     }
 
     /// App Transport Security'nin engellediği düz http bağlantısının adını soran tek seferlik aria2 (madde 78 ve 201;
@@ -155,7 +155,8 @@ extension AppModel {
                   record.note != .waitingForFolderAccess, !removedTransfers.contains(id),
                   let source = record.source ?? transfer.source, LinkClassifier.classify(source)?.kind == .web,
                   !RemoteMetalink.isMetalinkURL(source),
-                  let directory = transfer.directory ?? record.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) }),
+                  // Madde 520: yeniden eklenen indirme kaydın klasörüne (uygulamanın verdiği) gider, motorun bildirdiğine değil.
+                  let directory = record.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) }),
                   path.deletingLastPathComponent().standardizedFileURL.path == directory.standardizedFileURL.path,
                   max(transfer.completedBytes, record.completedBytes) <= Self.portableRestartLimit else { continue }
             let fileSystem = destinationFileSystem(of: directory)

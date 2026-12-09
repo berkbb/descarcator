@@ -61,10 +61,12 @@ public enum RemoteMetalink {
     /// Belgeyi indirir. - Parameter maxBytes: Yerel Metalink dosyalarıyla aynı sınır (`AppModel.maxMetadataFileBytes`).
     /// - Parameter engine: Verilirse, App Transport Security'nin engellediği düz http belgesini paketteki aria2 indirir
     ///   (madde 470'ten önce bu belgeleri aria2 indiriyordu); App Transport Security'ye istisna eklenmez.
+    /// - Parameter referer: Kaynak sayfa (madde 518; `LinkReferer.validated`'ten geçmiş): belge isteğine `Referer` olarak
+    ///   yalnızca bağlantının kendi sunucusuna gider (başka sunucuya yönlendirmede düşer); günlüğe yazılmaz.
     /// - Parameter load: Belgeyi isteyen çağrı (testler App Transport Security'nin hatasını verir).
     /// - Throws: `MetalinkAddError` (`httpStatus`, `tooLarge`, `unreachable`).
     public static func fetch(_ link: String, name: String, proxy: EngineProxy?, maxBytes: Int,
-                             timeout: TimeInterval = timeout, engine: EngineFetch? = nil,
+                             timeout: TimeInterval = timeout, engine: EngineFetch? = nil, referer: String? = nil,
                              load: @Sendable (URLRequest, URLSession) async throws -> (URLSession.AsyncBytes, URLResponse)
                                  = { try await $1.bytes(for: $0) }) async throws -> Data {
         guard let url = URL(string: link) else { throw MetalinkAddError.unreachable(name: name, message: link) }
@@ -74,6 +76,7 @@ public enum RemoteMetalink {
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.setValue("aria2/1.37.0", forHTTPHeaderField: "User-Agent")
+        if let referer { request.setValue(referer, forHTTPHeaderField: "Referer") }
         do {
             let (bytes, response) = try await load(request, session)
             guard let http = response as? HTTPURLResponse else { throw MetalinkAddError.unreachable(name: name, message: link) }
@@ -89,7 +92,7 @@ public enum RemoteMetalink {
             throw error
         } catch {
             if let engine, isBlockedByTransportSecurity(error) {
-                return try await fetch(link, name: name, proxy: proxy, maxBytes: maxBytes, timeout: timeout, with: engine)
+                return try await fetch(link, name: name, proxy: proxy, maxBytes: maxBytes, timeout: timeout, referer: referer, with: engine)
             }
             throw MetalinkAddError.unreachable(name: name, message: error.localizedDescription)
         }
@@ -100,7 +103,7 @@ public enum RemoteMetalink {
     /// havuzu ayarıyla, yalnızca bu klasöre yazarak çalışır. Adres ve vekil sunucu parolası komut satırına değil 0600
     /// dosyalara yazılır; klasör sonunda silinir. Boyut hız sınırıyla ve dosya izlenerek, süre uygulamada sınırlanır.
     static func fetch(_ link: String, name: String, proxy: EngineProxy?, maxBytes: Int, timeout: TimeInterval,
-                      with engine: EngineFetch) async throws -> Data {
+                      referer: String? = nil, with engine: EngineFetch) async throws -> Data {
         guard !link.contains(where: \.isNewline) else { throw MetalinkAddError.unreachable(name: name, message: link) }
         let id = UUID().uuidString
         let folder = engine.folder.appendingPathComponent(id, isDirectory: true)
@@ -149,6 +152,7 @@ public enum RemoteMetalink {
                 ("summary-interval", "0"),
                 ("console-log-level", "error"),
             ]
+            if let referer { options.append(("referer", referer)) }
             options += proxy?.aria2Options(includeCredentials: true) ?? []
             for (key, value) in options where value.contains(where: \.isNewline) { throw EngineError.invalidPath(key) }
             try PrivateFiles.write(Data((options.map { "\($0.0)=\($0.1)" }.joined(separator: "\n") + "\n").utf8), to: configuration)

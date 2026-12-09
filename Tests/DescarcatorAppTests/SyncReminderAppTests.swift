@@ -107,6 +107,65 @@ import Testing
         model.remindOverdueSyncPairs()
         #expect(model.overdueSyncPairs.isEmpty && model.overdueSyncText == nil && box.items.count == 4)
     }
+
+    /// Madde 527: çalışması duraklatılmış çift "duraklatıldı" görünür, hatırlatılır, kendiliğinden yeni çalışma almaz ve
+    /// kaldırılmaz (nedeni söylenir); Şimdi Eşitle o çalışmayı sürdürür, ikinci bir çalışma başlatmaz. Motor yok: rclone
+    /// "çalışıyor" görünür ama istemcisi yoktur, sıradaki çalışma başlamaz.
+    @Test func pausedRunKeepsItsPairUsableAndSyncNowResumesIt() async throws {
+        let store = try TestDefaults("DescarcatorPausedSyncRun")
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent(store.name, isDirectory: true)
+        defer {
+            store.remove()
+            try? FileManager.default.removeItem(at: support)
+        }
+        let settings = AppSettings(defaults: store.defaults, bundle: Bundle(url: packageRoot.appendingPathComponent("Resources")) ?? .main)
+        settings.language = .en
+        let model = AppModel(settings: settings, supportDirectory: support,
+                             keychain: RcloneKeychain(keychain: support.appendingPathComponent("unused.keychain")), appLog: AppLog(directory: nil))
+        let clock = Clock()
+        model.clock = { clock.now }
+        model.activateApp = {}
+        let box = NotificationBox()
+        model.notificationSink = { box.items.append($0) }
+        model.engineStates[.rclone] = .running(version: "v1.75.2")
+
+        let local = support.appendingPathComponent("Site", isDirectory: true)
+        try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+        var pair = SyncPair(localPath: local.path, remote: "sftp-acasa", remotePath: "site", mode: .upload, intervalMinutes: nil,
+                            hasBaseline: true, confirmed: true, createdAt: clock.now.addingTimeInterval(-90 * Self.day))
+        pair.lastSuccess = clock.now.addingTimeInterval(-8 * Self.day)
+        model.syncPairs = [pair]
+        let run = SyncRun.make(pair, backups: support.appendingPathComponent("Backups"), links: support.appendingPathComponent("Links"),
+                               workdir: support.appendingPathComponent("Work"))
+        let id = TransferID(engine: .rclone, native: UUID().uuidString)
+        model.insertRecord(TransferRecord(
+            id: id, name: model.syncRunName(pair), status: .paused, direction: .upload, source: pair.remoteFs, directory: pair.localPath,
+            rclone: RcloneSpec(srcFs: pair.localPath, srcRemote: nil, dstFs: pair.remoteFs, dstRemote: nil, isDirectory: true, sync: run)))
+        model.rebuildTransfers()
+
+        // Duraklatılmış görünür ve hatırlatılır.
+        #expect(model.pausedSyncRun(pair.id) == id && model.activeSyncRun(pair.id) == id)
+        #expect(model.syncStatusText(pair) == settings.t(.syncStatusPaused))
+        model.remindOverdueSyncPairs()
+        #expect(model.overdueSyncPairs == [pair.id])
+        #expect(box.items.count == 1 && box.items.first?.userInfo == [NotificationActions.syncPairsKey: pair.id.uuidString])
+
+        // Kendiliğinden yeni çalışma yok; çift kaldırılmaz, nedeni söylenir.
+        await model.enqueueSyncRun(pair.id)
+        #expect(model.records.count == 1)
+        model.requestRemoveSyncPair(pair.id)
+        #expect(model.alert?.message == settings.t(.syncErrorPausedRun) && model.alert?.action == nil)
+        model.alert = nil
+        #expect(model.syncPair(pair.id) != nil)
+
+        // Şimdi Eşitle duraklatılmış çalışmayı sürdürür (sıraya girer); ikinci basış yeni çalışma başlatmaz.
+        model.syncNow(pair.id)
+        #expect(await waitUntil(model, timeout: 10) { model.records[id]?.status == .queued })
+        #expect(model.pausedSyncRun(pair.id) == nil && model.syncStatusText(pair) == settings.t(.syncStatusRunning))
+        model.syncNow(pair.id)
+        #expect(model.shownToasts.last == settings.t(.syncErrorRunning))
+        #expect(model.records.count == 1 && model.activeSyncRun(pair.id) == id)
+    }
 }
 
 /// Yeni ayar satırları ve menü çubuğu satırı (madde 116, 119) tr/en/ro'da: Ayarlar › Genel'in hatırlatma seçicisi (açık ve

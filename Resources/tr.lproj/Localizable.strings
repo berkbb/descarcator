@@ -116,6 +116,7 @@
 "progressPeers" = "Eş: %ld";
 "progressRatio" = "Oran %@";
 "noteInterrupted" = "Uygulama kapanırken sürüyordu; sürdürülebilir.";
+"noteEngineNotRunning" = "Motoru çalışmıyor; motor yeniden başlatılınca aktarım sürer.";
 "noteMissingInEngine" = "Motor bu indirmeyi artık tanımıyor; yeniden denenebilir.";
 "noteRestartsCurrentFile" = "Sürdürülünce yarım kalan dosya baştan aktarılır.";
 "noteWaitingForFolderAccess" = "Klasörüne yazma izni bekleniyor: motorun süren aktarımları bitince motor bu klasöre izinle yeniden başlatılır ve aktarım başlar.";
@@ -418,6 +419,8 @@
 "uploadReplaceButton" = "Üzerine Yaz";
 "toastUploadAdded" = "Yüklemeye eklendi: %ld";
 "toastUploadRenamed" = "“%1$@” adını başka bir yükleme kullanıyor; bu öğe “%2$@” adıyla yükleniyor";
+"toastTargetTakenRenamed" = "“%1$@” adı bu aktarım eklendikten sonra hedefte alındı; üzerine yazılmasın diye aktarım “%2$@” adıyla kaydediliyor";
+"errorTargetTaken" = "“%@” adı bu yükleme eklendikten sonra sunucuda alındı ve klasör okunamadığı için yeni bir ad seçilemedi. Hiçbir şeyin üzerine yazılmadı; Yeniden Dene yeniden denetler.";
 "toastUploadTrashed" = "“%@” sunucuda doğrulandı ve Çöp Sepeti'ne taşındı";
 "toastUploadKept" = "“%@” yerinde kaldı: sunucudaki kopya özetle doğrulanamadı";
 "toastUploadKeptChanged" = "“%@” yerinde kaldı: yükleme başladıktan sonra içinde bir şey değişti ya da eklendi";
@@ -619,6 +622,10 @@
 "sandboxFailedTitle" = "%@ kum havuzunda başlatılamadı";
 "sandboxFailedMessage" = "Kum havuzu motoru kişisel dosyalarınızdan uzak tutar ve yalnızca kendi klasörlerine yazdırır. Motoru kum havuzu olmadan çalıştırabilirsiniz: o zaman dosyalarınıza Descarcator kadar erişebilir. Kum havuzunu Ayarlar › Motorlar'da yeniden açabilirsiniz.";
 "sandboxRunWithout" = "Kum Havuzu Olmadan Çalıştır";
+"sandboxProtectedFolderTitle" = "Korunan bir klasöre yazma izni verilsin mi?";
+"sandboxProtectedFolderMessage" = "“%@” korunan bir yerde: programların başladığı ya da ayarların ve kişisel verilerin tutulduğu bir klasörde (~/Library, ev klasörünün gizli öğeleri, uygulama klasörleri). Motorlar buraya yalnızca siz izin verirseniz yazar. O zamana kadar bu klasörü kullanan aktarımlar bekler.";
+"sandboxProtectedFolderAllow" = "İzin Ver";
+"sandboxProtectedFolderDeny" = "İzin Verme";
 "uploadProtectedTitle" = "Korunan klasördeki öğe yüklenmedi";
 "uploadProtectedMessage" = "“%1$@” kişisel veri tutan bir klasörde (%2$@). rclone'un kum havuzu bu klasörleri okumaz. Öğeyi önce başka bir klasöre kopyalayın ya da Ayarlar › Motorlar'da rclone'un kum havuzunu kapatın.";
 "uploadQuoteNameTitle" = "Adında ‛ olan öğe yüklenmedi";
@@ -1096,6 +1103,7 @@
 "syncRunNameTwoWay" = "%@ ⇄ %@";
 "syncStatusNeedsCompare" = "Karşılaştırılmayı bekliyor";
 "syncStatusRunning" = "Eşitleniyor…";
+"syncStatusPaused" = "Duraklatıldı: Şimdi Eşitle çalışmayı sürdürür";
 "syncStatusLast" = "Son eşitleme: %@";
 "syncStatusFailed" = "Son eşitleme başarısız: %@";
 "syncStatusNever" = "Henüz eşitlenmedi";
@@ -1148,6 +1156,7 @@
 "syncErrorLocked" = "Bu klasörlerin önceki bir eşitlemesi yarıda durdu ve kilidini bıraktı. Hiçbir şey kendiliğinden eşitlenmez: klasörleri karşılaştırın, planı denetleyip onaylayın.";
 "syncErrorDiskInterrupted" = "Disk, iki yönlü eşitleme sürerken çıkarıldı; rclone yeniden eşitlemeden önce yeni bir karşılaştırma istiyor. Hiçbir şey kendiliğinden eşitlenmez: klasörleri karşılaştırın, planı denetleyip onaylayın.";
 "syncErrorRunning" = "Bu eşitleme zaten sürüyor.";
+"syncErrorPausedRun" = "Bu eşitlemenin duraklatılmış bir çalışması var. Önce Şimdi Eşitle ile sürdürün ya da aktarım listesinden kaldırın.";
 "syncRemoveTitle" = "“%@” eşitlemesi kaldırılsın mı?";
 "syncRemoveMessage" = "Dosyalara dokunulmaz. Mac'teki yedekler Descarcator'ın yedek klasöründe, sunucudakiler “.descarcator-sync-backups” klasöründe kalır.";
 "syncRemoveButton" = "Eşitlemeyi Kaldır";

@@ -477,7 +477,10 @@ struct SyncPairRow: View {
     let settings: AppSettings
 
     var body: some View {
-        let running = model.activeSyncRun(pair.id) != nil
+        let busy = model.activeSyncRun(pair.id) != nil
+        // Madde 527: duraklatılmış çalışmanın çifti süren sayılmaz: Şimdi Eşitle onu sürdürür, Kaldır nedenini söyler.
+        let paused = model.pausedSyncRun(pair.id) != nil
+        let running = busy && !paused
         Button {
             model.beginEditSyncPair(pair.id)
         } label: {
@@ -488,6 +491,11 @@ struct SyncPairRow: View {
                 Spacer(minLength: 0)
                 if running {
                     ProgressView().controlSize(.mini)
+                } else if paused {
+                    Image(systemName: "pause.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(model.syncStatusText(pair))
                 } else if pair.lastError != nil {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.caption)
@@ -512,8 +520,9 @@ struct SyncPairRow: View {
         .contextMenu {
             Button(settings.t(.syncNow), systemImage: "arrow.triangle.2.circlepath") { model.syncNow(pair.id) }
                 .disabled(running || model.engineStates[.rclone]?.isRunning != true)
+            // Duraklatılmış çalışma varken yeni bir çalışma başlamaz: karşılaştırma onu sürdürmeyi ya da kaldırmayı bekler.
             Button(settings.t(.syncCompare), systemImage: "list.bullet.rectangle") { model.beginEditSyncPair(pair.id, compare: true) }
-                .disabled(running || model.engineStates[.rclone]?.isRunning != true)
+                .disabled(busy || model.engineStates[.rclone]?.isRunning != true)
             Button(settings.t(.syncEdit), systemImage: "pencil") { model.beginEditSyncPair(pair.id) }
             // Madde 111: aynı klasörler ve seçeneklerle yeni bir çift, sayfada değiştirilip kaydedilir.
             Button(settings.t(.syncDuplicate), systemImage: "plus.square.on.square") { model.beginDuplicateSyncPair(pair.id) }

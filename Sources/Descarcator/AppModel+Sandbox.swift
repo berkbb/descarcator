@@ -59,10 +59,24 @@ extension AppModel {
 
     var stagingDirectory: URL { supportDirectory.appendingPathComponent("staging", isDirectory: true) }
 
-    /// Motorun şu an yazabilmesi gereken klasörler: varsayılan indirme klasörü, aktarımlarının klasörleri, bekleyen yeni
-    /// klasörler; rclone'da ayrıca düzenleme, Hızlı Bakış ve sürükleme (madde 457) klasörleri ve yerel klasörlere giden
-    /// bağlantıların hedefleri.
+    /// Motorun şu an yazabilmesi gereken klasörler (`grantCandidates`). Madde 520: korunan bir yerdeki klasör
+    /// (`EngineSandbox.isProtectedPlace`) yalnızca kullanıcı izin verdiyse verilir; vermediyse bir kez sorulur
+    /// (`askToGrant`) ve o klasörü kullanan aktarım bekler.
     func requiredWritableFolders(for kind: EngineKind) -> [URL] {
+        var seen = Set<String>()
+        return grantCandidates(for: kind).filter { folder in
+            guard seen.insert(folder.standardizedFileURL.path).inserted else { return false }
+            if mayGrant(folder) { return true }
+            askToGrant(folder)
+            return false
+        }
+    }
+
+    /// Motora verilecek klasörler: varsayılan indirme klasörü, aktarımlarının klasörleri, bekleyen yeni klasörler; rclone'da
+    /// ayrıca düzenleme, Hızlı Bakış ve sürükleme (madde 457) klasörleri ve yerel klasörlere giden bağlantıların hedefleri.
+    /// Madde 520: aktarımların klasörleri kayıtlarındandır (uygulamanın ya da kullanıcının verdiği), motorun bildirdiğinden
+    /// değil (`TransferRecord.update(from:)` kaydın klasörünü değiştirmez).
+    func grantCandidates(for kind: EngineKind) -> [URL] {
         var folders = [settings.downloadDirectory]
         // İndirme klasörü kurallarının klasörleri (madde 71) varsayılan klasör gibi önceden verilir: kurala uyan bir indirme
         // motor meşgulken de klasör izni beklemesin. Diski takılı olmayanlar disk gelince istenir.
@@ -122,8 +136,10 @@ extension AppModel {
     func mountSandboxSetup() -> SandboxSetup? {
         guard isSandboxed(.rclone) else { return nil }
         let items = privateItems(for: nil)
+        // Madde 520: yapılandırmanın korunan bir yerdeki yerel hedefi yalnızca kullanıcı izin verdiyse (rclone'unkiyle aynı soru).
         return SandboxSetup(profileDirectory: sandboxDirectory, home: sandboxHome, privateFolders: items.folders, privateFiles: items.files,
-                            writableFolders: (rcloneConfigPaths?.writable ?? []).map { URL(fileURLWithPath: $0, isDirectory: true) },
+                            writableFolders: (rcloneConfigPaths?.writable ?? []).map { URL(fileURLWithPath: $0, isDirectory: true) }
+                                .filter { mayGrant($0) },
                             readableItems: rcloneReadableItems, launcher: sandboxLauncher)
     }
 
@@ -165,6 +181,12 @@ extension AppModel {
         // Diski takılı olmayan klasör hiç oluşturulmaz (madde 67): boş bağlama noktasında sahte bir klasör başlangıç diskini
         // doldururdu. Aktarım diski bekler; disk gelince izin yeniden istenir.
         if isOnMissingDisk(folder) { return true }
+        // Madde 520: korunan bir yerdeki klasör yalnızca kullanıcı izin verirse verilir (orada hiçbir şey oluşturulmaz);
+        // o zamana dek aktarım bekler, izin gelince `reconcileSandboxGrants` motoru yeniden başlatır.
+        guard mayGrant(folder) else {
+            askToGrant(folder)
+            return false
+        }
         // Seçilen klasör önce uygulama tarafından oluşturulur: kum havuzundaki motor üst klasörlerine yazamaz.
         if !FileManager.default.fileExists(atPath: folder.path) {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -188,6 +210,62 @@ extension AppModel {
 
     /// `prepareFolderAccess`'in motoru yoklama sayısı (100 ms arayla, en çok 5 sn): yalnızca veri taşıyan aktarım yokken.
     static let folderAccessIdleAttempts = 50
+
+    // MARK: Korunan yerlerdeki klasörler (madde 520)
+
+    /// Kullanıcının izin verdiği, korunan yerlerdeki klasörler (gerçek yollar). Kum havuzu klasöründedir: motorlar okuyamaz
+    /// ve yazamaz.
+    var approvedFoldersFile: URL { sandboxDirectory.appendingPathComponent("approved-folders.json") }
+
+    /// Bu klasör kum havuzuna verilebilir mi: korunan bir yerde değilse ya da kullanıcı onu (ya da bir üst klasörünü) izin
+    /// verdiyse. Uygulamanın kendi klasörleri (düzenleme, Hızlı Bakış, sürükleme, eşitleme yedekleri; `~/Library`'dedir)
+    /// sorulmaz. Önceki sürümlerin kayıtları da buradan geçer: korunan yerde olmayan klasörleri eskisi gibi verilir,
+    /// korunan yerdekiler bir kez sorulur.
+    func mayGrant(_ folder: URL) -> Bool {
+        // Her yenilemede sorulur: yerin korunup korunmadığı klasör başına bir kez hesaplanır (kişisel veri listesi uzundur).
+        let key = folder.standardizedFileURL.path
+        let isProtected = protectedPlaces[key] ?? EngineSandbox.isProtectedPlace(folder, home: sandboxHome)
+        protectedPlaces[key] = isProtected
+        guard isProtected else { return true }
+        let path = EngineSandbox.resolved(folder).path
+        func inside(_ root: String) -> Bool { path == root || path.hasPrefix(root + "/") }
+        if inside(EngineSandbox.resolved(supportDirectory).path) { return true }
+        return approvedProtectedFolders().contains { inside($0) }
+    }
+
+    /// İzin verilen klasörler (ilk istekte dosyadan okunur).
+    func approvedProtectedFolders() -> [String] {
+        if let loadedApprovedFolders { return loadedApprovedFolders }
+        let loaded = (try? Data(contentsOf: approvedFoldersFile)).flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
+        loadedApprovedFolders = loaded
+        return loaded
+    }
+
+    /// Korunan yerdeki klasör için kullanıcıya sorulur (varsayılan yanıt izin vermemektir). Aynı klasör bu oturumda bir kez
+    /// sorulur: yanıt beklenirken ya da reddedildiyse her yenilemede yeniden sorulmaz.
+    func askToGrant(_ folder: URL) {
+        let path = EngineSandbox.resolved(folder).path
+        guard askedProtectedFolders.insert(path).inserted else { return }
+        appLog.info(.engine, "A folder in a protected place needs sandbox access; the user is asked", detail: path)
+        alert = AlertItem(title: settings.t(.sandboxProtectedFolderTitle),
+                          message: settings.t(.sandboxProtectedFolderMessage, OpenSafety.visibleName(path)),
+                          actionTitle: settings.t(.sandboxProtectedFolderAllow),
+                          action: { [weak self] in self?.approveProtectedFolder(path) }, isDestructive: true,
+                          cancelTitle: settings.t(.sandboxProtectedFolderDeny))
+    }
+
+    /// Kullanıcı izin verdi: klasör saklanır; boştaki motorlar onunla yeniden başlatılır, bekleyen aktarımlar sürer.
+    func approveProtectedFolder(_ path: String) {
+        var approved = approvedProtectedFolders()
+        guard !approved.contains(path) else { return }
+        approved.append(path)
+        loadedApprovedFolders = approved
+        if let data = try? JSONEncoder().encode(approved), (try? PrivateFiles.directory(sandboxDirectory)) != nil {
+            try? PrivateFiles.write(data, to: approvedFoldersFile)
+        }
+        appLog.info(.engine, "The user allowed sandbox access to a folder in a protected place", detail: path)
+        Task { await reconcileSandboxGrants() }
+    }
 
     /// Kum havuzu motorun şu an gereken klasörlerini kapsıyor mu; kapsamıyorsa ve motor boştaysa yeniden başlatır, sonra
     /// bekleyen aktarımları başlatır. Her yenilemede çağrılır.

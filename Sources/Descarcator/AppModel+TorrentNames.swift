@@ -151,6 +151,23 @@ extension AppModel {
         }
     }
 
+    /// Madde 521: başka torrentlerin bu klasörlerde tuttuğu üst adlar (`TorrentNames.reservedKey` ile). Transmission
+    /// dosyaları ilk veri gelince oluşturur; aynı üst adlı ikinci bir torrent diske bakılarak denetlenseydi ikisi aynı
+    /// dosyalara yazar, birini verisiyle kaldırmak ötekinin verisini de Çöp Sepeti'ne taşırdı. Adı henüz denetlenmemiş
+    /// torrentler (hazırlık klasöründekiler) sayılmaz: onlar kendi denetimlerinde boş bir ad alır.
+    func torrentNamesInUse(in folders: [URL], except id: TransferID? = nil) -> Set<String> {
+        let wanted = Set(folders.map { $0.standardizedFileURL.path })
+        var names: Set<String> = []
+        for record in records.values where record.id.engine == .transmission && record.id != id && record.nameCheck == nil {
+            let used = [record.directory, record.finalDirectory].compactMap { $0 }
+                .map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL.path }
+            guard used.contains(where: wanted.contains) else { continue }
+            names.insert(TorrentNames.reservedKey(record.name))
+            if let path = record.localPath { names.insert(TorrentNames.reservedKey(URL(fileURLWithPath: path).lastPathComponent)) }
+        }
+        return names
+    }
+
     /// Adları hedefte denetler ve torrenti hedefe alır (çağıran `nameChecksInFlight`'ı tutar).
     @discardableResult
     func performNameCheck(_ id: TransferID, announces: Bool) async -> NameCheckOutcome {
@@ -207,12 +224,18 @@ extension AppModel {
             let finalDirectory = record.finalDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
             let folders = [directory] + (finalDirectory.map { [$0] } ?? [])
             let finalConflict = finalDirectory.flatMap { TorrentNames.conflict(paths: paths, in: $0) }
-            let conflict = finalConflict ?? TorrentNames.conflict(paths: paths, in: directory)
+            let diskConflict = finalConflict ?? TorrentNames.conflict(paths: paths, in: directory)
+            // Madde 521: ad diskte yok ama başka bir torrent tutuyor. Kullanılacak ya da yerine konacak veri yoktur; o
+            // seçimler iki torrenti aynı dosyalara yazdırırdı, bu yüzden "ikisini de tut" uygulanır ("atla" atlar).
+            let reserved = torrentNamesInUse(in: folders, except: id)
+            let heldByTorrent = diskConflict == nil && reserved.contains(TorrentNames.reservedKey(top.name))
+            let conflict = diskConflict ?? (heldByTorrent ? TorrentNames.conflict(paths: paths, in: directory, reserved: reserved) : nil)
+            let choice = heldByTorrent && check.choice != .skip ? .keepBoth : check.choice
             var placement = directory
             if conflict != nil {
-                switch check.choice {
+                switch choice {
                 case .keepBoth:
-                    let free = TorrentNames.freeName(for: top.name, isFile: top.isFile, in: folders)
+                    let free = TorrentNames.freeName(for: top.name, isFile: top.isFile, in: folders, reserved: reserved)
                     // Torrent hâlâ hazırlık klasöründe: Transmission yalnızca oradaki (uygulamanın) veriyi yeniden adlandırır.
                     let name = try await client.renamePath(id.native, path: top.name, to: free)
                     renamed = .init(old: top.name, new: name)
@@ -242,7 +265,7 @@ extension AppModel {
             // klasöründeyken (hedefe veri yazılmadan) uygun, boş bir adla yeniden adlandırılır. Var olan veriyi kullanmada ad
             // var olan öğenindir, değişmez.
             var innerRenamed: [NameCheckOutcome.Renamed] = []
-            if !(conflict != nil && check.choice == .useExisting),
+            if !(conflict != nil && choice == .useExisting),
                folders.contains(where: { destinationFileSystem(of: $0).restrictsNames }) {
                 let current = renamed?.new ?? top.name
                 // Madde 200: üst klasörün içindeki her dosya ve klasör de (en derinden başlayarak, aynı klasördeki adlarla
@@ -256,7 +279,7 @@ extension AppModel {
                 }
                 let safe = PortableName.sanitized(current)
                 if safe != current {
-                    let free = TorrentNames.freeName(for: safe, isFile: top.isFile, in: folders)
+                    let free = TorrentNames.freeName(for: safe, isFile: top.isFile, in: folders, reserved: reserved)
                     let name = try await client.renamePath(id.native, path: current, to: free)
                     renamed = .init(old: renamed?.old ?? top.name, new: name, forDisk: true)
                 }
@@ -268,7 +291,7 @@ extension AppModel {
                 // Yalnızca hazırlık kökünün içindeki klasör silinir: bozuk bir kayıttaki boş ya da yabancı yol silinmez.
                 removeStagingFolder(staging.path)
             }
-            if stagedData || (conflict != nil && check.choice == .useExisting) { try await client.verify([id.native]) }
+            if stagedData || (conflict != nil && choice == .useExisting) { try await client.verify([id.native]) }
             records[id]?.nameCheck = nil
             records[id]?.directory = placement.path
             // Doğrudan hedefe alındıysa yarım klasörden taşınacak bir şey yoktur.
@@ -288,7 +311,7 @@ extension AppModel {
                         } else {
                             try await transmission.client?.start([id.native])
                             // Madde 146: torrent gerçekten başladı mı, birkaç kez bakılır (kullanıcı durdurmadıysa yeniden başlatılır).
-                            confirmTorrentStart(id, verifiedData: stagedData || (conflict != nil && check.choice == .useExisting))
+                            confirmTorrentStart(id, verifiedData: stagedData || (conflict != nil && choice == .useExisting))
                         }
                     }
                 }

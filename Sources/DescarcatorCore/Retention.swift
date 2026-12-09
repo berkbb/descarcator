@@ -97,12 +97,14 @@ public enum Retention {
 
     /// Kurala göre kaldırılacak adlar (verilen sırayla). Biçime uymayan adlar hiç sayılmaz ve hiçbir zaman seçilmez; en
     /// yeni öğe her açık kuralda kalır. Aynı tarihli öğeler ada göre sıralanır (sonuç her zaman aynı).
+    /// `protecting`: bu adlar hiçbir zaman seçilmez (biten çalışmanın ve geri alma kayıtlarının yedekleri; yerel saatli
+    /// adlar saat geri alınınca ya da yaz saati bitince tekrarlanan saatte yeni yedeği eski gösterebilir).
     public static func removals(_ names: [String], format: NameFormat, rule: RetentionRule,
-                                calendar: Calendar = Retention.calendar()) -> [String] {
+                                calendar: Calendar = Retention.calendar(), protecting: Set<String> = []) -> [String] {
         guard rule.isActive else { return [] }
         let dated = Set(names).compactMap { name in date(of: name, format: format, timeZone: calendar.timeZone).map { (name, $0) } }
             .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 > $1.0 }
-        var kept = Set(dated.prefix(rule.keepLast).map { $0.0 })
+        var kept = Set(dated.prefix(rule.keepLast).map { $0.0 }).union(protecting)
         let buckets: [(Int, (Date) -> [Int])] = [
             (rule.keepDaily, { let c = calendar.dateComponents([.year, .month, .day], from: $0); return [c.year ?? 0, c.month ?? 0, c.day ?? 0] }),
             (rule.keepWeekly, { let c = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: $0); return [c.yearForWeekOfYear ?? 0, c.weekOfYear ?? 0] }),

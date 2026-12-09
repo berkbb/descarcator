@@ -993,6 +993,7 @@ final class AppSettings {
         case .heldInQueue: t(.noteHeldInQueue)
         case .uploadSourceChanged: t(.noteUploadSourceChanged)
         case .fileNameTooLong: t(.noteFileNameTooLong)
+        case .engineNotRunning: t(.noteEngineNotRunning)
         }
     }
 

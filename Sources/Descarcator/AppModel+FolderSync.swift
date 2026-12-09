@@ -231,9 +231,24 @@ extension AppModel {
         activeSyncRun(pairID) != nil || syncUndoHolds.contains(pairID)
     }
 
-    /// "Şimdi Eşitle": hazır çift hemen sıraya girer; karşılaştırılmamış çiftte önce karşılaştırma gösterilir.
+    /// Madde 527: çiftin tek bitmemiş çalışması duraklatılmış (kullanıcı duraklattı ya da uygulama çalışırken kapandı).
+    /// Çift "duraklatıldı" görünür, hatırlatması sürer; Şimdi Eşitle bu çalışmayı sürdürür, yenisini başlatmaz (bir çiftin
+    /// aynı anda tek çalışması olur). Hiçbir şey kendiliğinden sürdürülmez, değiştirilmez ya da kaldırılmaz.
+    func pausedSyncRun(_ pairID: UUID) -> TransferID? {
+        let unfinished = records.values.filter { $0.rclone?.sync?.pairID == pairID && !$0.status.isFinished }
+        guard unfinished.count == 1, let only = unfinished.first, only.status == .paused else { return nil }
+        return only.id
+    }
+
+    /// "Şimdi Eşitle": hazır çift hemen sıraya girer; karşılaştırılmamış çiftte önce karşılaştırma gösterilir. Çiftin
+    /// duraklatılmış çalışması varsa o sürdürülür (madde 527).
     func syncNow(_ id: UUID) {
         guard let pair = syncPair(id) else { return }
+        if let paused = pausedSyncRun(id), !syncUndoHolds.contains(id) {
+            appLog.info(.transfer, "Folder sync: Sync Now resumes the pair's paused run", detail: "pair: \(id.uuidString)")
+            resume([paused])
+            return
+        }
         guard !isSyncPairBusy(id) else {
             showToast(settings.t(.syncErrorRunning), systemImage: "arrow.triangle.2.circlepath")
             return
@@ -348,7 +363,9 @@ extension AppModel {
             markWaiting(id, wait)
             return
         }
-        quarantineSyncedFiles(id, run: run)
+        // Madde 526: geri almanın adayları yalnızca rclone'un bu çalışmada Mac'e yazdığını bildirdiği dosyalardır.
+        let received = status.success ? await receivedByRun(id, run: run, job: job, stats: stats, client: client) : []
+        quarantineSyncedFiles(id, run: run, received: received)
         guard let record = records[id] else { return }
         if status.success {
             let localFiles = await Task.detached(priority: .utility) { Self.fileCount(URL(fileURLWithPath: run.localBackup)) }.value
@@ -371,7 +388,7 @@ extension AppModel {
             let serverUndo = await serverRunUndo(id, run: run, job: job, stats: stats, summary: summary, localBackups: localFiles,
                                                  client: client)
             syncServerFoldersBefore[id] = nil
-            pruneLocalSyncBackups(run.pairID)
+            pruneLocalSyncBackups(run.pairID, finishing: run)
             await pruneServerSyncBackups(run, client: client)
             records[id]?.status = .completed
             records[id]?.note = nil
@@ -426,7 +443,9 @@ extension AppModel {
 
     /// Çalışmadan önce kaydedilen klasör hâliyle karşılaştırılır: yeni ya da değişen yerel dosyalar sunucudan gelmiştir.
     /// Görev `quarantineTasks`'ta tutulur: çıkışta biten çalışmanın (madde 180) karantinası çıkıştan önce beklenir.
-    private func quarantineSyncedFiles(_ id: TransferID, run: SyncRun) {
+    /// - Parameter received: Madde 526: rclone'un Mac'e yazdığını bildirdiği dosyalar (`receivedByRun`); geri alma yalnızca
+    ///   bunları sunar. Karantina bütün farka uygulanır (bildirilen liste eksik olabilir; gelen hiçbir dosya işaretsiz kalmaz).
+    private func quarantineSyncedFiles(_ id: TransferID, run: SyncRun, received: Set<String>) {
         guard let before = syncSnapshots.removeValue(forKey: id) else { return }
         let origin = run.remoteFs
         let start = records[id]?.addedAt
@@ -445,7 +464,8 @@ extension AppModel {
             let backup = URL(fileURLWithPath: run.localBackup, isDirectory: true)
             let backedUp = !DirectoryEntries.regularFiles(under: backup.path, limit: 1).isEmpty
             let undo = start.flatMap { SyncRunUndo.capture(before: before, after: after, start: $0, end: Date(),
-                                                           backup: backedUp ? backup.lastPathComponent : nil) }
+                                                           backup: backedUp ? backup.lastPathComponent : nil, received: received,
+                                                           standardNames: run.portableNames == true) }
             await MainActor.run {
                 _ = self?.quarantineTasks.removeValue(forKey: id)
                 if let undo { self?.keepSyncRunUndo(undo, for: id, pairID: run.pairID) }
@@ -466,15 +486,31 @@ extension AppModel {
         updatePair(pairID) { $0.lastRunUndo = undo }
     }
 
-    /// Madde 501: çalışma sürerken `core/transferred` öğeleri biriktirilir (rclone yalnızca son 100'ü tutar); sunucuya bir
-    /// şey yazmayan indirme çalışmasında okunmaz.
+    /// Madde 501: çalışma sürerken `core/transferred` öğeleri biriktirilir (rclone yalnızca son 100'ü tutar). Madde 526:
+    /// indirme çalışmasında da (Mac'e gelen dosyalar geri almanın adaylarıdır).
     func collectSyncTransfers(_ id: TransferID, run: SyncRun, job: Int, client: RcloneClient, timeout: TimeInterval = 15) async {
-        guard run.mode != .download,
-              let transferred = try? await client.call("core/transferred", ["group": .string("job/\(job)")], timeout: timeout)["transferred"]?.array
+        guard let transferred = try? await client.call("core/transferred", ["group": .string("job/\(job)")], timeout: timeout)["transferred"]?.array
         else { return }
         var log = syncTransferLogs[id].flatMap { $0.job == job ? $0 : nil } ?? SyncTransferLog(job: job)
         log.add(transferred)
         syncTransferLogs[id] = log
+    }
+
+    /// Madde 526: başarıyla biten indirme ya da iki yönlü çalışmanın Mac'e yazdığını rclone'un bildirdiği dosyalar (yerel
+    /// klasöre göre; `SyncRunUndo.received`). Klasörün önceki hâliyle farkı çalışma sırada, duraklatılmış ya da diskini
+    /// beklerken kullanıcının koyduğu dosyaları da içerir; geri alma yalnızca bu listedekileri sunar. Liste ancak çalışma
+    /// tek bir rclone işiyle sürdüyse (duraklatılıp sürdürülmedi, çıkışta kesilmedi, taban çizgisi yeniden denenmedi) ve
+    /// biriken öğeler işin aktarım sayısını karşılıyorsa kullanılır; yoksa boş: hiçbir dosya geri alınmaz (yalnızca yedeğin
+    /// geri yüklenmesi sunulur), kullanıcının bir dosyası hiçbir zaman Çöp Sepeti'ne gitmez.
+    private func receivedByRun(_ id: TransferID, run: SyncRun, job: Int?, stats: RcloneClient.Stats?, client: RcloneClient) async -> Set<String> {
+        guard run.mode != .upload, !run.retried, let job, let stats,
+              (records[id]?.timeline ?? []).filter({ $0.kind == .started }).count == 1,
+              let info = try? await client.call("operations/fsinfo", ["fs": .string(run.remoteFs)]),
+              let name = info["Name"]?.string, let root = info["Root"]?.string else { return [] }
+        await collectSyncTransfers(id, run: run, job: job, client: client)
+        guard let log = syncTransferLogs[id], log.job == job, !log.overflowed else { return [] }
+        return SyncRunUndo.received(transferred: log.items, expected: stats.transfers,
+                                    serverFs: SyncServerUndo.reportedFs(name: name, root: root)) ?? []
     }
 
     /// Madde 501: yükleme ve iki yönlü çalışmanın sunucuda geri alınması için kayıt: çalışmanın sunucudaki yedek klasörü ve
@@ -562,7 +598,9 @@ extension AppModel {
     func requestRemoveSyncPair(_ id: UUID) {
         guard let pair = syncPair(id) else { return }
         guard !isSyncPairBusy(id) else {
-            alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(.syncErrorRunning))
+            // Madde 527: duraklatılmış çalışmanın çifti kaldırılmadan önce çalışma sürdürülür ya da listeden kaldırılır.
+            let paused = pausedSyncRun(id) != nil && !syncUndoHolds.contains(id)
+            alert = AlertItem(title: settings.t(.errorTitle), message: settings.t(paused ? .syncErrorPausedRun : .syncErrorRunning))
             return
         }
         alert = AlertItem(title: settings.t(.syncRemoveTitle, syncRunName(pair)), message: settings.t(.syncRemoveMessage),
@@ -634,7 +672,7 @@ extension AppModel {
         records[id]?.rclone?.jobID = nil
         recordsDirty = true
         // Madde 505: kesilen taban çizgisinin getirdiği dosyalar da karantinaya alınır (önceki hâl de unutulur).
-        quarantineSyncedFiles(id, run: run)
+        quarantineSyncedFiles(id, run: run, received: [])
         syncUndoCaptures[id] = nil
         updatePair(run.pairID) { pair in
             pair.lastError = message
@@ -821,6 +859,8 @@ extension AppModel {
             if let wait = records[run]?.diskWait, records[run]?.status == .waitingForDisk {
                 return settings.t(.diskWaitMissing, OpenSafety.visibleName(wait.volume.name))
             }
+            // Madde 527: duraklatılmış çalışma "eşitleniyor" değildir.
+            if pausedSyncRun(pair.id) != nil { return settings.t(.syncStatusPaused) }
             return settings.t(.syncStatusRunning)
         }
         if let error = pair.lastError { return settings.t(.syncStatusFailed, error) }

@@ -45,7 +45,9 @@ extension AppModel {
             guard followers.allSatisfy({ $0["completedLength"]?.int64 ?? 0 == 0 }),
                   let parentRecord = records[parentID], let source = parentRecord.source, let parent = parents[parentGID],
                   Set(parent["followedBy"]?.array?.compactMap(\.string) ?? []) == Set(gids),
-                  let directory = followers.first?["dir"]?.string, !directory.isEmpty,
+                  // Madde 520: belgenin indirmeleri bağlantının kaydındaki (uygulamanın verdiği) klasöre eklenir; aria2'nin
+                  // bildirdiği `dir` kayda ve kum havuzu iznine geçmez.
+                  let directory = parentRecord.directory, !directory.isEmpty,
                   let saved = parent["files"]?.array?.first?["path"]?.string, !saved.isEmpty else { continue }
             let folder = URL(fileURLWithPath: directory, isDirectory: true)
             let name = Aria2Mapper.nameFromURI(source) ?? source

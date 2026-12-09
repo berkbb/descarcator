@@ -87,11 +87,17 @@ public enum TorrentNames {
 
     /// Hedefte torrentin üst öğesi ya da dosyalarından biri (".part" adıyla da) varsa çakışma. Çok dosyalı torrentin bütün
     /// dosyaları üst klasörün içindedir; dosyalar ancak o klasör varsa tek tek sayılır.
-    public static func conflict(paths: [String], in directory: URL, fileManager: FileManager = .default) -> TorrentNameConflict? {
+    /// - Parameter reserved: O klasörde başka torrentlerin tuttuğu üst adlar (`reservedKey` ile; madde 521). Transmission
+    ///   dosyaları ilk veri gelince oluşturur: adı tutan torrentin diskte henüz hiçbir şeyi olmayabilir, ad yine kullanılıyordur.
+    public static func conflict(paths: [String], in directory: URL, reserved: Set<String> = [],
+                                fileManager: FileManager = .default) -> TorrentNameConflict? {
         guard let top = topLevel(of: paths) else { return nil }
         let item = directory.appendingPathComponent(top.name)
         let topExists = exists(item, fileManager: fileManager)
-        guard topExists || (top.isFile && exists(URL(fileURLWithPath: item.path + ".part"), fileManager: fileManager)) else { return nil }
+        guard topExists || (top.isFile && exists(URL(fileURLWithPath: item.path + ".part"), fileManager: fileManager)) else {
+            guard reserved.contains(reservedKey(top.name)) else { return nil }
+            return TorrentNameConflict(name: top.name, isFile: top.isFile, existingFiles: 0, totalFiles: paths.count)
+        }
         let existing = paths.filter { path in
             let url = directory.appendingPathComponent(path)
             return exists(url, fileManager: fileManager) || exists(URL(fileURLWithPath: url.path + ".part"), fileManager: fileManager)
@@ -104,11 +110,15 @@ public enum TorrentNames {
         freeName(for: name, isFile: isFile, in: [directory], fileManager: fileManager)
     }
 
+    /// Adların karşılaştırma anahtarı: harf büyüklüğü ve Unicode biçimi ayrımsız (APFS ve HFS+ adları öyle karşılaştırır).
+    public static func reservedKey(_ name: String) -> String { UniqueName.caseFolded(name).precomposedStringWithCanonicalMapping }
+
     /// Bütün klasörlerde boş olan ilk ad (madde 15, 22): taşınacak ya da yarım klasörden hedefe geçecek torrentin yeni adı
     /// hem bulunduğu hem gideceği klasörde kullanılmamalıdır.
-    public static func freeName(for name: String, isFile: Bool, in directories: [URL], fileManager: FileManager = .default) -> String {
+    public static func freeName(for name: String, isFile: Bool, in directories: [URL], reserved: Set<String> = [],
+                                fileManager: FileManager = .default) -> String {
         func free(_ candidate: String) -> Bool {
-            directories.allSatisfy { directory in
+            !reserved.contains(reservedKey(candidate)) && directories.allSatisfy { directory in
                 let url = directory.appendingPathComponent(candidate)
                 return !exists(url, fileManager: fileManager)
                     && (!isFile || !exists(URL(fileURLWithPath: url.path + ".part"), fileManager: fileManager))

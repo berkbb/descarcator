@@ -116,6 +116,7 @@
 "progressPeers" = "Peers: %ld";
 "progressRatio" = "Ratio %@";
 "noteInterrupted" = "Interrupted when the app quit; it can be resumed.";
+"noteEngineNotRunning" = "Its engine is not running; the transfer continues when the engine is restarted.";
 "noteMissingInEngine" = "The engine no longer knows this download; you can retry it.";
 "noteRestartsCurrentFile" = "On resume, the unfinished file starts over.";
 "noteWaitingForFolderAccess" = "Waiting for access to its folder: when the engine's running transfers finish, the engine restarts with access to this folder and the transfer starts.";
@@ -418,6 +419,8 @@
 "uploadReplaceButton" = "Replace";
 "toastUploadAdded" = "Added to uploads: %ld";
 "toastUploadRenamed" = "Another upload uses the name “%1$@”; this item is uploaded as “%2$@”";
+"toastTargetTakenRenamed" = "The name “%1$@” was taken at the destination after this transfer was added; it is saved as “%2$@” so nothing is overwritten";
+"errorTargetTaken" = "The name “%@” was taken on the server after this upload was added, and the folder could not be read to choose a new name. Nothing was overwritten; Retry checks again.";
 "toastUploadTrashed" = "“%@” was verified on the server and moved to the Trash";
 "toastUploadKept" = "“%@” stays where it is: the copy on the server could not be verified by checksum";
 "toastUploadKeptChanged" = "“%@” stays where it is: something in it changed or was added after the upload started";
@@ -619,6 +622,10 @@
 "sandboxFailedTitle" = "%@ Could Not Start in Its Sandbox";
 "sandboxFailedMessage" = "The sandbox keeps the engine away from your personal files and lets it write only to its own folders. You can run it without the sandbox: it can then reach your files as much as Descarcator can. You can turn the sandbox back on in Settings › Engines.";
 "sandboxRunWithout" = "Run Without Sandbox";
+"sandboxProtectedFolderTitle" = "Allow Writing to a Protected Folder?";
+"sandboxProtectedFolderMessage" = "“%@” is in a protected place, a folder where programs start or settings and personal data are kept (~/Library, hidden items of the home folder, application folders). The engines write there only if you allow it. Until then, transfers that use this folder wait.";
+"sandboxProtectedFolderAllow" = "Allow";
+"sandboxProtectedFolderDeny" = "Don't Allow";
 "uploadProtectedTitle" = "Item in a Protected Folder Not Uploaded";
 "uploadProtectedMessage" = "“%1$@” is in a folder that holds personal data (%2$@). rclone's sandbox does not read these folders. Copy the item to another folder first, or turn off rclone's sandbox in Settings › Engines.";
 "uploadQuoteNameTitle" = "Item With ‛ in Its Name Not Uploaded";
@@ -1096,6 +1103,7 @@
 "syncRunNameTwoWay" = "%@ ⇄ %@";
 "syncStatusNeedsCompare" = "Waiting for a comparison";
 "syncStatusRunning" = "Syncing…";
+"syncStatusPaused" = "Paused: Sync Now resumes the run";
 "syncStatusLast" = "Last sync: %@";
 "syncStatusFailed" = "Last sync failed: %@";
 "syncStatusNever" = "Not synced yet";
@@ -1148,6 +1156,7 @@
 "syncErrorLocked" = "An earlier sync of these folders stopped in the middle and left its lock. Nothing is synced automatically: compare the folders, check the plan and confirm it.";
 "syncErrorDiskInterrupted" = "The disk was disconnected during the two-way sync, so rclone needs a new comparison before it syncs again. Nothing is synced automatically: compare the folders, check the plan and confirm it.";
 "syncErrorRunning" = "This sync is already running.";
+"syncErrorPausedRun" = "This sync has a paused run. Resume it with Sync Now or remove it from the transfer list first.";
 "syncRemoveTitle" = "Remove the sync “%@”?";
 "syncRemoveMessage" = "Files are not touched. Backups on the Mac stay in Descarcator's backup folder, those on the server in the “.descarcator-sync-backups” folder.";
 "syncRemoveButton" = "Remove Sync";

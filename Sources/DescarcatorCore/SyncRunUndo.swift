@@ -48,17 +48,45 @@ public struct SyncRunUndo: Codable, Equatable, Sendable {
     /// zaman; ör. iki yönlüde çakışan yerel dosyanın yeni adı) ve işaret dosyası sayılmaz. Hiçbir şey eklenmediyse ya da
     /// `maxItems` aşıldıysa nil. - Parameter backup: Dosya içeren yedeğin adı (madde 488): çalışma hiçbir şey eklemediyse
     /// de yedeğin geri yüklenmesi sunulur.
+    /// - Parameter received: Madde 526: rclone'un bu çalışmada Mac'e yazdığını bildirdiği dosyalar (`received(transferred:…)`;
+    ///   bilinmiyorsa boş). Yalnızca bunlar ve üst klasörleri aday olur: çalışma sırada, duraklatılmış ya da diskini
+    ///   beklerken kullanıcının klasöre koyduğu dosya farkta görünse de geri alınmaz.
+    /// - Parameter standardNames: Yerel taraf Windows'a uygun benzer adlarla yazıldı (madde 420): diskteki ad rclone'un
+    ///   bildirdiği adla `PortableEncoding.standardPath` üzerinden karşılaştırılır.
     public static func capture(before: LocalFolderSnapshot, after: LocalFolderSnapshot, start: Date, end: Date,
-                               backup: String? = nil) -> SyncRunUndo? {
+                               backup: String? = nil, received: Set<String>, standardNames: Bool = false) -> SyncRunUndo? {
         let known = Set(before.files.values.map { "\($0.inode):\($0.size):\($0.modified)" })
         let files = after.files.compactMap { path, stamp -> String? in
             guard before.files[path] == nil, !known.contains("\(stamp.inode):\(stamp.size):\(stamp.modified)"),
-                  (path as NSString).lastPathComponent != FolderSync.markerName else { return nil }
+                  (path as NSString).lastPathComponent != FolderSync.markerName,
+                  received.contains(standardNames ? PortableEncoding.standardPath(path) : path) else { return nil }
             return path
         }.sorted()
-        let folders = after.folders.subtracting(before.folders).sorted()
+        let parents = Set(files.flatMap(SyncServerUndo.ancestors))
+        let folders = after.folders.subtracting(before.folders).filter(parents.contains).sorted()
         guard !files.isEmpty || !folders.isEmpty || backup != nil, files.count + folders.count <= maxItems else { return nil }
         return SyncRunUndo(start: start, end: end, files: files, folders: folders, backup: backup)
+    }
+
+    /// Madde 526: `core/transferred` öğelerinden (`SyncTransferLog`) rclone'un Mac'e yazdığı dosyalar: `srcFs`'i sunucu
+    /// klasörü olan, `dstFs`'i sunucu klasörü ya da onun içindeki bir klasör (sunucu tarafı taşıması olmayan bağlantıda
+    /// sunucudaki yedeğe kopya) olmayan hatasız "transferring" öğeleri, güvenli göreli yollarla (`SyncServerUndo.uploads`'un
+    /// ölçülen biçimi). Hatasız "transferring" öğeleri `expected` (`core/stats` `transfers`) kadar değilse ya da yönü
+    /// bilinmeyen (`srcFs` ya da `dstFs`'siz) bir öğe varsa liste eksiktir: nil.
+    /// - Parameter serverFs: Sunucu klasörünün rclone'un yazdığı biçimi (`SyncServerUndo.reportedFs`).
+    public static func received(transferred: [JSONValue], expected: Int, serverFs: String) -> Set<String>? {
+        let inside = serverFs.hasSuffix(":") || serverFs.hasSuffix("/") ? serverFs : serverFs + "/"
+        var files = Set<String>()
+        var transfers = 0
+        for item in transferred where item["what"]?.string == "transferring" && (item["error"]?.string ?? "").isEmpty {
+            transfers += 1
+            guard let source = item["srcFs"]?.string, let destination = item["dstFs"]?.string else { return nil }
+            guard source == serverFs, destination != serverFs, !destination.hasPrefix(inside), let name = item["name"]?.string,
+                  isRelative(name) else { continue }
+            files.insert(name)
+        }
+        guard transfers >= expected else { return nil }
+        return files
     }
 
     /// Şimdi Çöp Sepeti'ne taşınacak öğeler (onaydan önce sayısı gösterilir).

@@ -101,7 +101,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case statusQueued, statusFetchingMetadata, statusChecking, statusDownloading, statusUploading, statusSeeding
     case statusPaused, statusCompleted, statusFailed, statusStopped, statusWaitingForDisk, diskWaitMissing
     case diskWaitSpace, diskWaitSpaceUnknown, diskWaitHelp, diskWaitSpaceGrowth, diskWaitSpaceRefusedHelp, progressOf
-    case progressRemaining, progressPeers, progressRatio, noteInterrupted, noteMissingInEngine
+    case progressRemaining, progressPeers, progressRatio, noteInterrupted, noteEngineNotRunning, noteMissingInEngine
     case noteRestartsCurrentFile, noteWaitingForFolderAccess, noteQueuedToSeed, noteStalled
     case notePausedWhileWaitingForDisk, noteNoSpaceDespiteFreeSpace, noteBlockedByMacOS, blockedByMacOSHelp
     case noteFolderNotCreated, noteFolderNotWritable, noteFileNameTooLong, chosenFolderNotWritableTitle
@@ -174,11 +174,12 @@ public enum LKey: String, CaseIterable, Sendable {
     case shareLinkSignedNote, shareLinkPublicNote, shareLinkExpiry, shareLinkHour, shareLinkDay, shareLinkWeek
     case shareLinkCreate, shareLinkCopy, shareLinkCopied, shareLinkExpires, shareLinkNoExpiry, deleteRemoteTitle
     case deleteRemoteMessage, deleteRemoteButton, uploadReplaceButton, toastUploadAdded, toastUploadRenamed
-    case toastUploadTrashed, toastUploadKept, toastUploadKeptChanged, toastUploadKeptMissing, toastUploadKeptLink
-    case toastUploadKeptSpecial, toastUploadKeptProtected, toastUploadKeptICloud, toastUploadKeptLocation
-    case toastUploadKeptUnrecorded, toastUploadRenamedMany, toastDiskRenamed, toastDiskRenamedMany
-    case toastTooLargeForFat, toastTooLargeForFatMany, addLinksFatNote, diskUnencryptedNote, diskUnencryptedNoteNotMac
-    case addTorrentTooLargeOne, addTorrentTooLargeSome, toastTooLargeDeselected, toastTooLargeStopped
+    case toastTargetTakenRenamed, errorTargetTaken, toastUploadTrashed, toastUploadKept, toastUploadKeptChanged
+    case toastUploadKeptMissing, toastUploadKeptLink, toastUploadKeptSpecial, toastUploadKeptProtected
+    case toastUploadKeptICloud, toastUploadKeptLocation, toastUploadKeptUnrecorded, toastUploadRenamedMany
+    case toastDiskRenamed, toastDiskRenamedMany, toastTooLargeForFat, toastTooLargeForFatMany, addLinksFatNote
+    case diskUnencryptedNote, diskUnencryptedNoteNotMac, addTorrentTooLargeOne, addTorrentTooLargeSome
+    case toastTooLargeDeselected, toastTooLargeStopped
     // Bağlantılar
     case connectionTitle, connectionSubtitle, connectionKind, connectionName, connectionNamePrompt
     case connectionStorageNote, connectionOAuthNote, connectionHelp, connectionSave, connectionEditTitle
@@ -220,13 +221,14 @@ public enum LKey: String, CaseIterable, Sendable {
     // Hatalar
     case errorTitle, errorAddTitle, errorEngineNotFound, errorEngineLaunch, errorEngineNotResponding
     case errorEngineMayBeBlocked, errorSandboxUnavailable, errorSandboxFailed, sandboxFailedTitle
-    case sandboxFailedMessage, sandboxRunWithout, uploadProtectedTitle, uploadProtectedMessage, uploadQuoteNameTitle
-    case uploadQuoteNameMessage, leftOutProtected, leftOutProtectedHelp, leftOutICloud, leftOutICloudHelp
-    case datalessTitle, datalessMessage, datalessDownloadOnlyMessage, datalessNoSpace, datalessDownloadFirst
-    case datalessLeaveOut, datalessRememberedForPair, datalessStillInICloud, toastICloudDownloading
-    case errorEngineUnreachable, errorUnauthorized, errorHTTP, errorInvalidResponse, errorRclonePasswordMissing
-    case errorKeychain, errorRclonePasswordCharacters, errorRcloneEncryption, errorInvalidPath, errorSaveFailed
-    case errorStoreCorrupt, errorReplacedFileSetAside
+    case sandboxFailedMessage, sandboxRunWithout, sandboxProtectedFolderTitle, sandboxProtectedFolderMessage
+    case sandboxProtectedFolderAllow, sandboxProtectedFolderDeny, uploadProtectedTitle, uploadProtectedMessage
+    case uploadQuoteNameTitle, uploadQuoteNameMessage, leftOutProtected, leftOutProtectedHelp, leftOutICloud
+    case leftOutICloudHelp, datalessTitle, datalessMessage, datalessDownloadOnlyMessage, datalessNoSpace
+    case datalessDownloadFirst, datalessLeaveOut, datalessRememberedForPair, datalessStillInICloud
+    case toastICloudDownloading, errorEngineUnreachable, errorUnauthorized, errorHTTP, errorInvalidResponse
+    case errorRclonePasswordMissing, errorKeychain, errorRclonePasswordCharacters, errorRcloneEncryption
+    case errorInvalidPath, errorSaveFailed, errorStoreCorrupt, errorReplacedFileSetAside
     // Ayarlar
     case settingsGeneral, settingsTransfers, settingsTorrents, settingsConnections, settingsEngines, settingsLanguage
     case languageSystem, restartWarningTitle, restartMenuBarNotice, settingsAppearance, appearanceSystem
@@ -336,29 +338,29 @@ public enum LKey: String, CaseIterable, Sendable {
     // Klasör eşitleme
     case sidebarSync, syncNew, syncNow, syncCompare, syncEdit, syncDuplicate, syncShowLocal, syncShowBackups
     case syncTrashBackups, syncUndoLastRun, syncUndoServerRun, syncRemove, syncRunNameUpload, syncRunNameDownload
-    case syncRunNameTwoWay, syncStatusNeedsCompare, syncStatusRunning, syncStatusLast, syncStatusFailed
-    case syncStatusNever, syncSubtitle, syncLocalFolder, syncNoLocalFolder, syncRemoteFolder, syncConnection, syncMode
-    case syncModeUpload, syncModeDownload, syncModeTwoWay, syncModeUploadNote, syncModeDownloadNote
-    case syncModeTwoWayNote, syncWebNote, syncInterval, syncIntervalManual, syncIntervalMinutes, syncIntervalHours
-    case syncIntervalDay, syncRunOnDiskConnect, syncRunOnDiskConnectHelp, syncICloudLeftOut, syncICloudAskAgain
-    case syncMaxDelete, syncCompareHint, syncBaselineNote, syncComparing, syncPlanEmpty, syncPlanCopyToRemote
-    case syncPlanCopyToLocal, syncPlanReplaceRemote, syncPlanReplaceLocal, syncPlanRemoveRemote, syncPlanRemoveLocal
-    case syncPlanConflict, syncPlanTruncated, syncSave, syncStartBaseline, syncErrorNoLocal, syncErrorFolderNotAllowed
-    case syncErrorNoConnection, syncErrorPathTooLong, syncErrorDiskMissing, syncErrorEngineBusy
-    case syncErrorTooManyDeletes, syncErrorMarkerMissing, syncErrorNeedsBaseline, syncErrorLocked
-    case syncErrorDiskInterrupted, syncErrorRunning, syncRemoveTitle, syncRemoveMessage, syncRemoveButton
-    case syncTrashTitle, syncTrashMessage, syncTrashButton, syncLeftoversNote, syncQuoteNameNote, syncLeftoversTrash
-    case syncLeftoversTrashTitle, syncLeftoversTrashMessage, syncNoBackups, syncUndoTitle, syncUndoMessageDownload
-    case syncUndoMessageTwoWay, syncUndoNothing, syncUndoDone, syncUndoPutBackTitle, syncUndoPutBackMessage
-    case syncUndoPutBackButton, syncUndoPutBackDone, syncUndoPutBackFailed, syncUndoServerTitle
-    case syncUndoServerMessageUpload, syncUndoServerMessageTwoWay, syncUndoServerMessageTwoWayUploads
-    case syncUndoServerButton, syncUndoServerNothing, syncUndoServerUnreadable, syncUndoServerDone
-    case syncUndoServerDoneFolders, syncUndoServerFailed, syncSummaryFormat, syncServerBackupsNotCounted, syncSymlinks
-    case syncMinSize, syncMaxSize, syncSizeNoLimit, syncErrorSizeRange, syncIncludeKinds, syncIncludeExtensions
-    case syncIncludeAll, syncIncludeHelp, syncExcludedNote, syncConflicts, syncConflictKeepBoth, syncConflictNewer
-    case syncConflictMac, syncConflictServer, notifySyncedTitle, notifySyncReminderTitle, notifySyncReminderOne
-    case notifySyncReminderNever, notifySyncReminderMany, menuBarSyncOverdueOne, menuBarSyncOverdueMany
-    case toastNoticeSyncPairGone
+    case syncRunNameTwoWay, syncStatusNeedsCompare, syncStatusRunning, syncStatusPaused, syncStatusLast
+    case syncStatusFailed, syncStatusNever, syncSubtitle, syncLocalFolder, syncNoLocalFolder, syncRemoteFolder
+    case syncConnection, syncMode, syncModeUpload, syncModeDownload, syncModeTwoWay, syncModeUploadNote
+    case syncModeDownloadNote, syncModeTwoWayNote, syncWebNote, syncInterval, syncIntervalManual, syncIntervalMinutes
+    case syncIntervalHours, syncIntervalDay, syncRunOnDiskConnect, syncRunOnDiskConnectHelp, syncICloudLeftOut
+    case syncICloudAskAgain, syncMaxDelete, syncCompareHint, syncBaselineNote, syncComparing, syncPlanEmpty
+    case syncPlanCopyToRemote, syncPlanCopyToLocal, syncPlanReplaceRemote, syncPlanReplaceLocal, syncPlanRemoveRemote
+    case syncPlanRemoveLocal, syncPlanConflict, syncPlanTruncated, syncSave, syncStartBaseline, syncErrorNoLocal
+    case syncErrorFolderNotAllowed, syncErrorNoConnection, syncErrorPathTooLong, syncErrorDiskMissing
+    case syncErrorEngineBusy, syncErrorTooManyDeletes, syncErrorMarkerMissing, syncErrorNeedsBaseline, syncErrorLocked
+    case syncErrorDiskInterrupted, syncErrorRunning, syncErrorPausedRun, syncRemoveTitle, syncRemoveMessage
+    case syncRemoveButton, syncTrashTitle, syncTrashMessage, syncTrashButton, syncLeftoversNote, syncQuoteNameNote
+    case syncLeftoversTrash, syncLeftoversTrashTitle, syncLeftoversTrashMessage, syncNoBackups, syncUndoTitle
+    case syncUndoMessageDownload, syncUndoMessageTwoWay, syncUndoNothing, syncUndoDone, syncUndoPutBackTitle
+    case syncUndoPutBackMessage, syncUndoPutBackButton, syncUndoPutBackDone, syncUndoPutBackFailed
+    case syncUndoServerTitle, syncUndoServerMessageUpload, syncUndoServerMessageTwoWay
+    case syncUndoServerMessageTwoWayUploads, syncUndoServerButton, syncUndoServerNothing, syncUndoServerUnreadable
+    case syncUndoServerDone, syncUndoServerDoneFolders, syncUndoServerFailed, syncSummaryFormat
+    case syncServerBackupsNotCounted, syncSymlinks, syncMinSize, syncMaxSize, syncSizeNoLimit, syncErrorSizeRange
+    case syncIncludeKinds, syncIncludeExtensions, syncIncludeAll, syncIncludeHelp, syncExcludedNote, syncConflicts
+    case syncConflictKeepBoth, syncConflictNewer, syncConflictMac, syncConflictServer, notifySyncedTitle
+    case notifySyncReminderTitle, notifySyncReminderOne, notifySyncReminderNever, notifySyncReminderMany
+    case menuBarSyncOverdueOne, menuBarSyncOverdueMany, toastNoticeSyncPairGone
     // Tarayıcı: geçmiş
     case menuGo, browserBack, browserForward
     // Alternatif hız (madde 14)

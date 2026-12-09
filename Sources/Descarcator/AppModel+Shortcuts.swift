@@ -175,9 +175,11 @@ enum ShortcutActions {
         guard let pair = model.syncPair(id) else { throw Failure(message: settings.t(.toastNoticeSyncPairGone)) }
         guard model.engineStates[.rclone]?.isRunning == true else { throw Failure(message: settings.t(.intentErrorNotRunning)) }
         let name = SyncPairEntity.name(of: pair)
-        if model.isSyncPairBusy(id) { return settings.t(.syncErrorRunning) }
+        // Madde 527: duraklatılmış çalışma sürdürülür (sıraya girer).
+        let resumes = model.pausedSyncRun(id) != nil && !model.syncUndoHolds.contains(id)
+        if model.isSyncPairBusy(id), !resumes { return settings.t(.syncErrorRunning) }
         model.syncNow(id)
-        return settings.t(pair.isReady ? .intentSyncQueued : .intentSyncCompare, name)
+        return settings.t(pair.isReady || resumes ? .intentSyncQueued : .intentSyncCompare, name)
     }
 
     /// Finder'da Bağla: `mountNow`'un yolu. Bağlanamazsa uyarı ana pencerede gösterilir.

@@ -360,6 +360,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                     return quits
                 },
+                hasMovesInFlight: { !model.movingTransfers.isEmpty },
+                runMovesPanel: {
+                    model.appLog.info(.app, "Quit waits for \(model.movingTransfers.count) move(s) of data in flight")
+                    let quits = await QuitMovesPanel.run(model: model, settings: settings)
+                    if !quits {
+                        model.appLog.info(.app, "Quit cancelled while data was being moved")
+                        self.terminating = false
+                        self.quitHold.quitDidNotHappen()
+                    }
+                    return quits
+                },
                 hideInterface: { QuitFlow.hideInterface(model: model) },
                 prepare: {
                     await model.prepareForTermination()

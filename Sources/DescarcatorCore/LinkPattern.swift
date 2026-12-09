@@ -136,9 +136,27 @@ public enum LinkPattern {
         var seen = 0
         var cursor = start
         var index = start
+        // Kapanmamış dış ayraç sayısı ve son "]" yeri: kapanmamış bir "[" içinde duran ve ardından "]" gelen aralık ("[1-[1-3]]")
+        // kalıp sayılmaz; açılınca yeniden kalıp çıkardı ("[1-1]"). Tarama yine tek geçiştir.
+        var open = 0
+        let lastClose = bytes.lastIndex(of: UInt8(ascii: "]")) ?? -1
         while index < bytes.count {
-            guard bytes[index] == UInt8(ascii: "["), let token = token(in: bytes, at: index) else {
+            if bytes[index] == UInt8(ascii: "]") {
+                open = max(0, open - 1)
                 index += 1
+                continue
+            }
+            guard bytes[index] == UInt8(ascii: "[") else {
+                index += 1
+                continue
+            }
+            guard let token = token(in: bytes, at: index) else {
+                open += 1
+                index += 1
+                continue
+            }
+            if open > 0, lastClose >= token.end {
+                index = token.end
                 continue
             }
             seen += 1

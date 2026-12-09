@@ -302,6 +302,9 @@ public enum TransferNote: String, Codable, Sendable {
     /// aria2 dosyayı oluşturamadı (hata 16 "Download aborted.") ve dosyanın adı 255 bayttan uzun (madde 498, 1.37.0'da
     /// ölçüldü: adresten de `out` ile de aynı hata): satır klasör notu yerine bunu söyler.
     case fileNameTooLong
+    /// Motoru çöktü ya da başlayamadı (madde 525): veri taşıyor görünen aktarım duraklatılmış gösterilir; motor yeniden
+    /// başlayınca kendi durumundan sürer. Yalnızca gösterilir, kayda yazılmaz.
+    case engineNotRunning
 
     /// Verisi (ya da bir kısmı) Çöp Sepeti'nde duran torrent (madde 448, 481).
     public var isTrashedData: Bool { self == .dataInTrash || self == .dataPartlyInTrash }

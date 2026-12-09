@@ -158,7 +158,8 @@ extension AppModel {
         var preview = RetentionPreview(backups: pruneLocalSyncBackups(pair.id, rule: rule, dryRun: true), versions: 0)
         guard pair.mode != .download, mayApplyRetention(on: pair.remote), let client = await rclone.client else { return preview }
         preview.backups += await prune(.syncBackups, in: pair.remotePath, inside: [FolderSync.backupFolderName],
-                                       on: connection(pair.remote), rule: rule, trashOnly: trashOnly, dryRun: true, client: client)
+                                       on: connection(pair.remote), rule: rule, trashOnly: trashOnly, dryRun: true,
+                                       protecting: Self.protectedBackupStamps(pair, finishing: nil), client: client)
         return preview
     }
 
@@ -179,8 +180,22 @@ extension AppModel {
     /// Başarılı çalışmadan sonra çiftin Mac'teki yedek klasörleri (`<destek>/SyncBackups/<çift>/<zaman>`): kurala göre
     /// fazlası Çöp Sepeti'ne. Yalnızca gerçek klasörler (bağlantılar değil) ve tam tarih biçimli adlar seçilir.
     /// - Parameter dryRun: Yalnızca sayar (madde 231). - Returns: Çöp Sepeti'ne taşınan (taşınacak) klasör sayısı.
+    /// Kaldırılmayacak yedek adları: biten çalışmanın (`finishing`) yedekleri ve geri alma kayıtlarının
+    /// (`lastRunUndo`, `lastRunServerUndo`) gösterdikleri. Adlar yerel saatle yazıldığı için yaz saati bitince ya da saat
+    /// geri alınınca tekrarlanan saatte yeni çalışmanın yedeği eski sıralanabilir; ad biçimi değişmez.
+    static func protectedBackupStamps(_ pair: SyncPair?, finishing run: SyncRun?) -> Set<String> {
+        var stamps = Set<String>()
+        if let run {
+            stamps.insert(URL(fileURLWithPath: run.localBackup).lastPathComponent)
+            stamps.insert(RemotePath.lastComponent(run.remoteBackup))
+        }
+        if let backup = pair?.lastRunUndo?.backup { stamps.insert(backup) }
+        if let backup = pair?.lastRunServerUndo?.backup { stamps.insert(backup) }
+        return stamps
+    }
+
     @discardableResult
-    func pruneLocalSyncBackups(_ pairID: UUID, rule: RetentionRule? = nil, dryRun: Bool = false) -> Int {
+    func pruneLocalSyncBackups(_ pairID: UUID, rule: RetentionRule? = nil, dryRun: Bool = false, finishing run: SyncRun? = nil) -> Int {
         // Madde 231: çiftin kendi kuralı varsa o.
         let rule = rule ?? syncPair(pairID).map(retentionRule(for:)) ?? settings.retentionRule
         guard rule.isActive else { return 0 }
@@ -191,7 +206,8 @@ extension AppModel {
         }
         guard isFolder(folder.path) else { return 0 }
         let names = (DirectoryEntries.names(atPath: folder.path) ?? []).filter { isFolder(folder.appendingPathComponent($0).path) }
-        let selected = Retention.removals(names, format: .syncBackup, rule: rule)
+        let selected = Retention.removals(names, format: .syncBackup, rule: rule,
+                                          protecting: Self.protectedBackupStamps(syncPair(pairID), finishing: run))
         if dryRun { return selected.count }
         var moved = 0
         var failed = 0
@@ -217,7 +233,8 @@ extension AppModel {
         guard run.mode != .download, let pair = syncPair(run.pairID), retentionRule(for: pair).isActive,
               mayApplyRetention(on: pair.remote) else { return }
         await prune(.syncBackups, in: pair.remotePath, inside: [FolderSync.backupFolderName], on: connection(pair.remote),
-                    rule: retentionRule(for: pair), trashOnly: pair.retentionRule != nil, client: client)
+                    rule: retentionRule(for: pair), trashOnly: pair.retentionRule != nil,
+                    protecting: Self.protectedBackupStamps(pair, finishing: run), client: client)
     }
 
     /// Yeni bir sürüm bırakan yerine koymadan sonra (yükleme, düzenleme, ad değiştirme, geri yükleme) dosyanın
@@ -263,17 +280,17 @@ extension AppModel {
     /// - Returns: Kaldırılan (kaldırılacak) öğe sayısı.
     @discardableResult
     func prune(_ scope: RetentionScope, in base: String, inside: [String], on remote: RemoteConnection, rule: RetentionRule? = nil,
-               trashOnly: Bool = false, dryRun: Bool = false, client: RcloneClient) async -> Int {
+               trashOnly: Bool = false, dryRun: Bool = false, protecting: Set<String> = [], client: RcloneClient) async -> Int {
         let rule = rule ?? settings.retentionRule
         guard rule.isActive else { return 0 }
         switch await client.retentionLocation(of: remote.name, workingDirectory: rclone.stateDirectory) {
         case .mac(let root)?:
-            return pruneOnMac(scope, root: root, base: base, inside: inside, rule: rule, dryRun: dryRun)
+            return pruneOnMac(scope, root: root, base: base, inside: inside, rule: rule, dryRun: dryRun, protecting: protecting)
         case .server?:
             // Dosyaları bu Mac'te duran türde kayıtlı bir onay olsa da sunucu yolu kullanılmaz.
             guard !trashOnly, hasServerRetentionConsent(remote.name), !RemoteLocality.localTypes.contains(remote.type) else { return 0 }
             return await pruneOnServer(scope, folder: RemotePath.join(base, inside.joined(separator: "/")), on: remote, rule: rule,
-                                       dryRun: dryRun, client: client)
+                                       dryRun: dryRun, protecting: protecting, client: client)
         case .unresolvedMac?, nil:
             if !dryRun { appLog.info(.transfer, "Retention: skipped a connection whose files are on this Mac but not in one local folder") }
             return 0
@@ -283,12 +300,12 @@ extension AppModel {
     /// Dosyaları bu Mac'te duran bağlantı (madde 232): öğeler Çöp Sepeti'ne, yalnızca gerçek yolları saklama klasörünün
     /// içindeyse (`LocalRetentionFolder`).
     private func pruneOnMac(_ scope: RetentionScope, root: String, base: String, inside: [String], rule: RetentionRule,
-                            dryRun: Bool) -> Int {
+                            dryRun: Bool, protecting: Set<String>) -> Int {
         guard let folder = LocalRetentionFolder(root: root, base: base, inside: inside) else { return 0 }
         let selected = switch scope {
         case .versions(let name): Retention.removals(folder.names(directories: false), format: .version(of: name), rule: rule)
         case .versionTree: Retention.versionRemovals(folder.regularFiles(), rule: rule)
-        case .syncBackups: Retention.removals(folder.names(directories: true), format: .syncBackup, rule: rule)
+        case .syncBackups: Retention.removals(folder.names(directories: true), format: .syncBackup, rule: rule, protecting: protecting)
         }
         if dryRun { return selected.count }
         var moved = 0
@@ -315,7 +332,7 @@ extension AppModel {
     /// Sunucudaki klasörün tam tarih biçimli öğelerinden kurala göre fazlasını kalıcı olarak kaldırır. Kök ve klasörün
     /// dışındaki yollar hiçbir zaman kaldırılmaz.
     private func pruneOnServer(_ scope: RetentionScope, folder: String, on remote: RemoteConnection, rule: RetentionRule,
-                               dryRun: Bool, client: RcloneClient) async -> Int {
+                               dryRun: Bool, protecting: Set<String>, client: RcloneClient) async -> Int {
         let folder = RemotePath.normalized(folder)
         guard !folder.isEmpty else { return 0 }
         let directories = scope == .syncBackups
@@ -336,7 +353,7 @@ extension AppModel {
             let selected = switch scope {
             case .versions(let name): Retention.removals(direct, format: .version(of: name), rule: rule)
             case .versionTree: Retention.versionRemovals(Array(byPath.keys), rule: rule)
-            case .syncBackups: Retention.removals(direct, format: .syncBackup, rule: rule)
+            case .syncBackups: Retention.removals(direct, format: .syncBackup, rule: rule, protecting: protecting)
             }
             if dryRun { return selected.count }
             for relative in selected {

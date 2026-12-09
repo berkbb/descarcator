@@ -35,7 +35,9 @@ extension AppModel {
     /// Yenilemede: aria2 ve rclone aktarımlarının artışı bu açılışa ve tüm zamanlara eklenir.
     func countTransferBytes() {
         let launchedAt = self.launchedAt
-        let added = byteCounter.count(transfers) { [records] id in records[id].map { $0.addedAt >= launchedAt } ?? false }
+        let added = byteCounter.count(transfers) { [records, bytesCarriedOver] id in
+            records[id].map { $0.addedAt >= launchedAt } == true && !bytesCarriedOver.contains(id)
+        }
         guard !added.isEmpty else { return }
         for (engine, value) in added { sessionStatistics[engine] = (sessionStatistics[engine] ?? ByteTotals()) + value }
         appStatistics.add(added)
