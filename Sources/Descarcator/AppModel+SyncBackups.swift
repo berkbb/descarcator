@@ -124,6 +124,8 @@ extension AppModel {
     /// listeyle (tarayıcının rclone listesi) okunur; yalnızca okunur. Klasör yoksa liste boştur.
     func serverSyncBackups(_ pairID: UUID) async throws -> SyncBackupBrowser.ServerBackups {
         guard let pair = syncPair(pairID) else { return SyncBackupBrowser.ServerBackups(entries: [], folder: "") }
+        // Kum havuzu için süren bir yeniden başlatma beklenir (motor birkaç saniyede yeniden açılır; yoksa "durdu" denirdi).
+        for _ in 0..<300 where sandboxRestarts.contains(.rclone) { try? await Task.sleep(for: .milliseconds(100)) }
         guard let client = await rclone.client else { throw RPCError.engine(settings.t(.engineStopped, "rclone")) }
         let remote = remotes.first { $0.name == pair.remote } ?? RemoteConnection(name: pair.remote, type: "")
         let folder = RemotePath.join(pair.remotePath, FolderSync.backupFolderName)

@@ -133,6 +133,8 @@ extension AppModel {
 
     /// Çalışmanın sunucudaki yedek klasöründeki dosyalar (bir `stat` ve bir özyinelemeli `operations/list`) ve plan.
     func serverUndoPlan(_ pair: SyncPair, _ undo: SyncServerUndo) async throws -> SyncServerUndo.Plan {
+        // Kum havuzu için süren bir yeniden başlatma beklenir (motor birkaç saniyede yeniden açılır; yoksa "durdu" denirdi).
+        for _ in 0..<300 where sandboxRestarts.contains(.rclone) { try? await Task.sleep(for: .milliseconds(100)) }
         guard let client = await rclone.client else { throw RPCError.engine(settings.t(.engineStopped, "rclone")) }
         guard let folder = undo.backupFolder(remotePath: pair.remotePath),
               try await client.stat(syncConnection(pair), path: folder)?.isDirectory == true else { return undo.plan(backupFiles: []) }
