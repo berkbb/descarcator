@@ -266,6 +266,10 @@
 "moveDataNotOwned" = "Torrentin bulunduğu klasördeki “%@” torrentin verisi değil; yeniden adlandırılıp taşınmadı.";
 "moveDataTimedOut" = "Taşıma bir saat içinde bitmedi.";
 "moveDataIncompleteFailed" = "Bitmiş torrent yarım indirme klasöründen “%@” klasörüne taşınamadı; verisi yarım indirme klasöründe kaldı.";
+"moveDataNoSpace" = "“%1$@” diskinde veriler için yeterli boş alan yok (gereken %2$@, boş %3$@). Hiçbir şey taşınmadı.";
+"moveDataPartial" = "“%@” klasörüne taşıma yarıda kaldı: verinin bir bölümü orada, kalanı hâlâ önceki klasörde. Sorun giderilince taşımayı bitirmek için “Verileri Başka Klasöre Taşı…” ile aynı klasörü seçin.";
+"moveDataPartialForeign" = "“%1$@” (“%2$@” klasöründe) bu torrentin oraya taşınmış verisi olarak tanınmadı. Hiçbir şey taşınmadı; o öğeye bakın (gerekmiyorsa başka bir yere alın) ve yeniden deneyin.";
+"moveDataOtherDisk" = "“%1$@”, “%2$@” klasörüne taşınmadı: orada şu an takılı olan disk, klasör seçilirken takılı olan disk değil. Veriler yarım indirme klasöründe kalır ve seçilen disk yeniden takılınca taşınır.";
 "moveLinkDataFailed" = "“%@” ve denetim dosyası taşınamadı; indirme duraklatılmış olarak yerinde kaldı.";
 "moveLinkDataConflictMessage" = "Hiçbir şey taşınmadı. Başka bir klasör seçin; indirme duraklatılmış olarak yerinde kalır.";
 "moveLinkDataWaitingForAccess" = "aria2'nin bu klasöre yazabilmesi için yeniden başlaması gerekiyor; bu yalnızca hiçbir indirme veri taşımazken yapılır. İndirmeler bitince ya da duraklatınca yeniden deneyin.";
@@ -965,6 +969,9 @@
 "quitUploadsMessage" = "Henüz sunucuya yüklenmemiş dosya: %ld. Descarcator yüklemeler bitince çıkar.";
 "quitUploadsNote" = "Şimdi çıkarsanız değişiklikler önbellekte kalır ve bağlantı yeniden bağlanınca yüklenir.";
 "quitUploadsQuitNow" = "Şimdi Çık";
+"quitMovesTitle" = "Verilerin taşınması bekleniyor";
+"quitMovesMessage" = "Verisi taşınan aktarım: %ld. Descarcator taşıma bitince çıkar.";
+"quitMovesNote" = "Şimdi çıkarsanız taşıma yarıda kalır: verinin bir bölümü yeni klasörde, kalanı eski klasörde olabilir.";
 "settingsVolumes" = "Birimler";
 "settingsMountFolder" = "Bağlama klasörü";
 "settingsUseDefault" = "Varsayılanı Kullan";

@@ -266,6 +266,10 @@
 "moveDataNotOwned" = "The item “%@” in the torrent's current folder is not the torrent's data; it was not renamed or moved.";
 "moveDataTimedOut" = "The move did not finish within an hour.";
 "moveDataIncompleteFailed" = "The finished torrent couldn't be moved from the folder for unfinished downloads to “%@”; its data stayed in the folder for unfinished downloads.";
+"moveDataNoSpace" = "“%1$@” does not have enough free space for the data (needs %2$@, %3$@ free). Nothing was moved.";
+"moveDataPartial" = "The move to “%@” stopped midway: part of the data is already there and the rest is still in the previous folder. Once the problem is fixed, choose “Move Data To…” and the same folder to finish the move.";
+"moveDataPartialForeign" = "“%1$@” in “%2$@” is not recognised as data this torrent moved there. Nothing was moved; check that item (move it elsewhere if it is not needed) and try again.";
+"moveDataOtherDisk" = "“%1$@” was not moved to “%2$@”: the disk connected there now is not the disk that was connected when the folder was chosen. The data stays in the folder for unfinished downloads and is moved when the chosen disk is connected again.";
 "moveLinkDataFailed" = "“%@” and its control file couldn't be moved; the download stays paused where it was.";
 "moveLinkDataConflictMessage" = "Nothing was moved. Choose another folder; the download stays paused where it is.";
 "moveLinkDataWaitingForAccess" = "aria2 needs to restart to write to this folder, which happens only while no download is moving data. Try again when the downloads finish or are paused.";
@@ -965,6 +969,9 @@
 "quitUploadsMessage" = "Files not yet uploaded to the server: %ld. Descarcator quits when they are uploaded.";
 "quitUploadsNote" = "If you quit now, the changes stay in the cache and are uploaded the next time the connection is mounted.";
 "quitUploadsQuitNow" = "Quit Now";
+"quitMovesTitle" = "Waiting for data that is being moved";
+"quitMovesMessage" = "Transfers whose data is being moved: %ld. Descarcator quits when the move is finished.";
+"quitMovesNote" = "If you quit now, the move stops midway: part of the data may be in the new folder and the rest in the old one.";
 "settingsVolumes" = "Volumes";
 "settingsMountFolder" = "Mount folder";
 "settingsUseDefault" = "Use Default";

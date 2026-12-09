@@ -135,9 +135,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case errorMetalinkRefused, errorMetalinkDownload, errorMetalinkTooLarge, errorMetalinkRetry
     case toastTorrentNameSkipped, torrentReplaceTrashFailed, moveDataTitle, moveDataConflictTitle
     case moveDataConflictMessage, moveDataReplaceTitle, moveDataReplaceMessage, moveDataTrashFailed
-    case moveDataWaitingForAccess, moveDataNotOwned, moveDataTimedOut, moveDataIncompleteFailed, moveLinkDataFailed
-    case moveLinkDataConflictMessage, moveLinkDataWaitingForAccess, settingsAddingTorrents, settingsStartAdded
-    case settingsShowAddWindow, settingsShowAddWindowNote, settingsIncompleteFolder, settingsIncompleteFolderNote
+    case moveDataWaitingForAccess, moveDataNotOwned, moveDataTimedOut, moveDataIncompleteFailed, moveDataNoSpace
+    case moveDataPartial, moveDataPartialForeign, moveDataOtherDisk, moveLinkDataFailed, moveLinkDataConflictMessage
+    case moveLinkDataWaitingForAccess, settingsAddingTorrents, settingsStartAdded, settingsShowAddWindow
+    case settingsShowAddWindowNote, settingsIncompleteFolder, settingsIncompleteFolderNote
     case settingsIncompleteFolderPath
     // Torrent oluşturma
     case menuCreateTorrent, createTorrentTitle, createTorrentSubtitle, createTorrentSource, createTorrentNoSource
@@ -304,13 +305,14 @@ public enum LKey: String, CaseIterable, Sendable {
     case unmountFailedTitle, volumeStoppedTitle, volumeStoppedMessage, volumeStopped, staleRecoveredTitle
     case staleRecoveredMessage, staleFailedMessage, connectionMounted, notifyMountedTitle, notifyUnmountedTitle
     case notifyEjectedPending, notifyUploadFailedTitle, notifyUploadFailedBody, quitUploadsTitle, quitUploadsMessage
-    case quitUploadsNote, quitUploadsQuitNow, settingsVolumes, settingsMountFolder, settingsUseDefault
-    case settingsMountFolderNote, settingsMountReadOnly, settingsRemountAtLaunch, settingsNotifyVolumes
-    case settingsMountCache, settingsMountCacheFolder, settingsMountCacheAge, settingsMountCacheAgeValue
-    case settingsMountCacheSize, settingsMountCacheSizeValue, settingsMountCacheNote, settingsMountSecurityNote
-    case settingsMountSkipDotFiles, settingsMountMetadataNote, settingsMountSkipDotFilesNote, settingsStartAtLogin
-    case settingsStartAtLoginNote, loginItemRequiresApproval, loginItemOpenSettings, loginItemFailed
-    case loginItemApprovalTitle, settingsReopenLastConnection, historyClear, historyRemove
+    case quitUploadsNote, quitUploadsQuitNow, quitMovesTitle, quitMovesMessage, quitMovesNote, settingsVolumes
+    case settingsMountFolder, settingsUseDefault, settingsMountFolderNote, settingsMountReadOnly
+    case settingsRemountAtLaunch, settingsNotifyVolumes, settingsMountCache, settingsMountCacheFolder
+    case settingsMountCacheAge, settingsMountCacheAgeValue, settingsMountCacheSize, settingsMountCacheSizeValue
+    case settingsMountCacheNote, settingsMountSecurityNote, settingsMountSkipDotFiles, settingsMountMetadataNote
+    case settingsMountSkipDotFilesNote, settingsStartAtLogin, settingsStartAtLoginNote, loginItemRequiresApproval
+    case loginItemOpenSettings, loginItemFailed, loginItemApprovalTitle, settingsReopenLastConnection, historyClear
+    case historyRemove
     // Menü çubuğu
     case menuBarIdle, menuBarMore, menuBarSeeding, menuBarOpen, menuBarQuit
     // Aktarım listesi

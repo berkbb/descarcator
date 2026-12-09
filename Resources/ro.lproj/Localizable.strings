@@ -266,6 +266,10 @@
 "moveDataNotOwned" = "Elementul „%@” din dosarul actual al torrentului nu conține datele torrentului; nu a fost redenumit sau mutat.";
 "moveDataTimedOut" = "Mutarea nu s-a încheiat într-o oră.";
 "moveDataIncompleteFailed" = "Torrentul terminat nu a putut fi mutat din dosarul pentru descărcări neterminate în „%@”; datele au rămas în dosarul pentru descărcări neterminate.";
+"moveDataNoSpace" = "Pe „%1$@” nu este suficient spațiu liber pentru date (necesar %2$@, liber %3$@). Nu s-a mutat nimic.";
+"moveDataPartial" = "Mutarea în „%@” s-a oprit la jumătate: o parte din date este deja acolo, iar restul este încă în dosarul anterior. După rezolvarea problemei, alegeți „Mută datele în…” și același dosar pentru a termina mutarea.";
+"moveDataPartialForeign" = "„%1$@” din „%2$@” nu este recunoscut ca date mutate acolo de acest torrent. Nu s-a mutat nimic; verificați acel element (mutați-l în altă parte dacă nu este necesar) și încercați din nou.";
+"moveDataOtherDisk" = "„%1$@” nu a fost mutat în „%2$@”: discul conectat acum acolo nu este discul care era conectat când a fost ales dosarul. Datele rămân în dosarul pentru descărcări neterminate și sunt mutate când discul ales este conectat din nou.";
 "moveLinkDataFailed" = "„%@” și fișierul său de control nu au putut fi mutate; descărcarea rămâne întreruptă unde era.";
 "moveLinkDataConflictMessage" = "Nu s-a mutat nimic. Alegeți alt dosar; descărcarea rămâne întreruptă unde este.";
 "moveLinkDataWaitingForAccess" = "aria2 trebuie să repornească pentru a putea scrie în acest dosar, ceea ce se întâmplă doar când nicio descărcare nu transferă date. Încercați din nou când descărcările se termină sau sunt întrerupte.";
@@ -965,6 +969,9 @@
 "quitUploadsMessage" = "Fișiere care nu au ajuns încă pe server: %ld. Descarcator se închide după încărcarea lor.";
 "quitUploadsNote" = "Dacă închideți acum, modificările rămân în cache și sunt încărcate la următoarea montare a conexiunii.";
 "quitUploadsQuitNow" = "Închide acum";
+"quitMovesTitle" = "Se așteaptă mutarea datelor";
+"quitMovesMessage" = "Transferuri ale căror date sunt mutate: %ld. Descarcator se închide când mutarea se termină.";
+"quitMovesNote" = "Dacă închideți acum, mutarea se oprește la jumătate: o parte din date poate fi în dosarul nou, iar restul în cel vechi.";
 "settingsVolumes" = "Volume";
 "settingsMountFolder" = "Dosar de montare";
 "settingsUseDefault" = "Folosește valoarea implicită";
