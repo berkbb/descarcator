@@ -333,7 +333,61 @@ final class Z530CapacityCountingProbe: DiskProbing, @unchecked Sendable {
             // Sonraki turda arka plan yazması yeniden çalışsın diye son yazmanın zamanı unutulur (yeni model).
             second.model.records = [:]
             try? FileManager.default.removeItem(at: second.recordsFile)
-            await second.model.forgetLastSaveForTests()
+            second.model.forgetLastSaveForTests()
+        }
+    }
+
+    /// Zorlanmayan yazmalar en çok `saveSpacing` saniyede bir olur; aralık modelin saatiyle ölçülür (gerçek zaman beklenmez,
+    /// yükten etkilenmez). Zorla kaydetme aralığı beklemez ve aralığı yeniden başlatır. İki yol da (ana aktörde ve arka planda).
+    @Test func z530UnforcedSavesKeepTheirSpacingByTheModelClock() async throws {
+        let setup = try makeSetup()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        var now = start
+        model.clock = { now }
+        let key = id(.aria2, "z530-spacing")
+        func savedName() -> String? {
+            guard case .loaded(let loaded) = TransferRecordStore(url: setup.recordsFile).load() else { return nil }
+            return loaded.first { $0.id == key }?.name
+        }
+        func change(_ name: String) {
+            model.records[key] = TransferRecord(id: key, name: name, status: .paused)
+            model.recordsDirty = true
+        }
+        let spacing = AppModel.saveSpacing
+        for background in [false, true] {
+            func save() async {
+                if background { await model.saveRecordsInBackground() } else { model.saveRecords() }
+            }
+            let tag = background ? "background" : "main"
+            change("\(tag)-1")
+            await save()
+            #expect(savedName() == "\(tag)-1", "ilk yazma beklemez")
+            // Aralık dolmadan: yazılmaz, kayıtlar "değişti" kalır.
+            change("\(tag)-2")
+            now += spacing - 0.001
+            await save()
+            #expect(savedName() == "\(tag)-1")
+            #expect(model.recordsDirty)
+            // Aralık dolunca yazılır.
+            now += 0.001
+            await save()
+            #expect(savedName() == "\(tag)-2")
+            #expect(!model.recordsDirty)
+            // Zorla kaydetme aralığı beklemez ve aralığı yeniden başlatır.
+            change("\(tag)-3")
+            now += 1
+            model.saveRecords(force: true)
+            #expect(savedName() == "\(tag)-3")
+            change("\(tag)-4")
+            now += spacing - 0.001
+            await save()
+            #expect(savedName() == "\(tag)-3")
+            now += spacing
+            await save()
+            #expect(savedName() == "\(tag)-4")
+            now += spacing
         }
     }
 

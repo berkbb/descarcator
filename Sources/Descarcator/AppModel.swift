@@ -392,7 +392,10 @@ final class AppModel {
     /// Listenin gerçekten kurulduğu sayı (testler).
     @ObservationIgnored private(set) var rebuildCount = 0
     @ObservationIgnored var recordsDirty = false
+    /// Son yazmanın anı, modelin saatiyle (`clock`): testler aralığı gerçek zaman beklemeden dener.
     @ObservationIgnored private var lastSave = Date.distantPast
+    /// Zorlanmayan iki yazma arasındaki en kısa süre (saniye).
+    nonisolated static let saveSpacing: TimeInterval = 5
     /// Kayıt dosyasının yazıldığı sıra (madde 530): yenilemenin arka plandaki yazması ve zorla kaydetmeler aynı seri
     /// kuyruktan geçer, yani dosyaya hep veriliş sırasıyla yazılır; zorla kaydetme süren yazmayı bekler.
     @ObservationIgnored private let saveQueue = DispatchQueue(label: "com.babadogantech.descarcator.records-save", qos: .utility)
@@ -1992,13 +1995,13 @@ final class AppModel {
     func saveRecords(force: Bool = false) {
         guard recordsDirty || force else { return }
         // İlerleme her saniye değişir; dosya en çok 5 saniyede bir yazılır (durum değişimleri de bu aralıkta kalır).
-        guard force || Date().timeIntervalSince(lastSave) >= 5 else { return }
+        guard force || clock().timeIntervalSince(lastSave) >= Self.saveSpacing else { return }
         do {
             let saved = Self.inSaveOrder(recordsToSave())
             // Aynı seri kuyrukta, bekleyerek: yenilemenin süren arka plan yazması önce biter (dosyaya sırayla yazılır).
             try saveQueue.sync { [store] in try store.save(saved) }
             recordsDirty = false
-            lastSave = Date()
+            lastSave = clock()
         } catch {
             showToast(settings.t(.errorSaveFailed), systemImage: "exclamationmark.triangle")
         }
@@ -2011,11 +2014,11 @@ final class AppModel {
     /// bu yazmayı bekler, yani eski hâl yenisinin üzerine yazılamaz. Yazılamazsa eskisi gibi: kayıtlar "değişti" kalır,
     /// sonraki yenilemede yeniden denenir ve söylenir.
     func saveRecordsInBackground() async {
-        guard recordsDirty, Date().timeIntervalSince(lastSave) >= 5 else { return }
+        guard recordsDirty, clock().timeIntervalSince(lastSave) >= Self.saveSpacing else { return }
         let snapshot = recordsToSave()
         let previousSave = lastSave
         recordsDirty = false
-        lastSave = Date()
+        lastSave = clock()
         let failed = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             saveQueue.async { [store] in
                 continuation.resume(returning: (try? store.save(Self.inSaveOrder(snapshot))) == nil)
