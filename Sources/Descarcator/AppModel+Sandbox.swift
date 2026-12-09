@@ -554,14 +554,18 @@ extension AppModel {
         // Madde 530: klasör her çağrıda gerçek yoluna çözülür; kuralların o yola yanıtı bu kum havuzu için bir kez hesaplanır
         // (her yanıt bütün kuralları gezer ve kurallar klasörlerle çoğalır: yenileme klasör sayısının karesiyle büyüyordu).
         var allowed = sandboxWriteVerdicts[kind].flatMap { $0.sandbox == sandbox ? $0.allowed : nil } ?? [:]
-        var missing = folders.filter { path in
+        let unwritable = folders.filter { path in
             let real = EngineSandbox.resolved(URL(fileURLWithPath: path, isDirectory: true)).path
             if let known = allowed[real] { return !known }
             let verdict = sandbox.allowsWriting(into: URL(fileURLWithPath: real, isDirectory: true))
             allowed[real] = verdict
             return !verdict
-        }.map { "w:" + $0 }
+        }
+        var missing = unwritable.map { "w:" + $0 }
         sandboxWriteVerdicts[kind] = (sandbox, allowed)
+        // Madde 520 (e): yazılabilen klasörlerin uygulamadaki yazımı (motor yolu kendisine verilen yazımla bildirir; gerçek yol
+        // `/private/var/…` iken verilen `/var/…` olabilir).
+        sandboxWritableSpellings[kind] = (sandbox, folders.subtracting(unwritable))
         if kind == .rclone { missing += rcloneReadableItems.filter { !sandbox.allowsReading($0) }.map { "r:" + $0.path } }
         return Array(Set(missing)).sorted()
     }

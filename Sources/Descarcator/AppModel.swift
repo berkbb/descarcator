@@ -758,6 +758,8 @@ final class AppModel {
     /// kum havuzu başına sabittir; yollar her yenilemede yeniden çözülür, yalnızca kuralların yanıtı saklanır. Başka bir
     /// kum havuzu (motor yeniden başladı) yanıtları siler.
     @ObservationIgnored var sandboxWriteVerdicts: [EngineKind: (sandbox: EngineSandbox, allowed: [String: Bool])] = [:]
+    /// Madde 520 (e): o kum havuzunun yazabildiği klasörler, uygulamanın motora verdiği yazımla (`missingGrants` doldurur).
+    @ObservationIgnored var sandboxWritableSpellings: [EngineKind: (sandbox: EngineSandbox, folders: Set<String>)] = [:]
     /// Madde 520 (e): bildirdiği yol klasörünün dışında olduğu için yolsuz eşlenen aktarımlar (App Log'a bir kez yazılır).
     @ObservationIgnored var refusedReportedPaths: Set<TransferID> = []
     /// Bu oturumda istenen, kum havuzunun henüz kapsamadığı indirme klasörleri.
@@ -1270,6 +1272,9 @@ final class AppModel {
     static func mayBeBlockedByGatekeeper(_ error: Error) -> Bool {
         switch error {
         case EngineError.notResponding, EngineError.launchFailed: !isSandboxProblem(error)
+        // Madde 520 (b): sürüm okuması kum havuzunda çalışır. Profil programı çalıştırmaya izin verdiği hâlde program
+        // çalıştırılamadıysa (`execvp`) engelleyen profil değildir: macOS'un engellediği dosya da böyle görünür.
+        case EngineError.sandboxFailed(let text): text.contains("execvp()")
         default: false
         }
     }

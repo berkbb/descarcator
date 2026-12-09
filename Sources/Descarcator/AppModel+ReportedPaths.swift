@@ -30,7 +30,9 @@ extension AppModel {
         guard let active = activeSandboxes[id.engine], let verdicts = sandboxWriteVerdicts[id.engine], verdicts.sandbox == active else {
             return nil
         }
-        let writable = verdicts.allowed.compactMap { $0.value ? $0.key : nil }
+        var writable = verdicts.allowed.compactMap { $0.value ? $0.key : nil }
+        // Motor yolu kendisine verilen yazımla bildirir (gerçek yol değil): klasörlerin uygulamadaki yazımı da sayılır.
+        if let spelled = sandboxWritableSpellings[id.engine], spelled.sandbox == active { writable += spelled.folders }
         return writable.isEmpty ? nil : writable
     }
 
