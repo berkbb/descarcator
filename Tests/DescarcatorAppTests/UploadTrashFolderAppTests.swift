@@ -35,24 +35,26 @@ import Testing
         tree.files = ["a.txt": .init(size: 1, modified: 1, inode: 1), "alt/b.bin": .init(size: 2, modified: 2, inode: 2)]
         tree.folders = ["alt"]
         let all = RcloneCheckResult(hashType: "md5", missingOnDestination: [".DS_Store"], matched: ["a.txt", "alt/b.bin"])
-        #expect(UploadFolderTrash.decision(before: tree, after: tree, check: all) == .trash)
+        let hashes = ["a.txt": "0cc175b9c0f1b6a831c399e269772661", "alt/b.bin": "92eb5ffee6ae2fec3ad71c777531578f"]
+        #expect(UploadFolderTrash.decision(before: tree, after: tree, check: all, serverHashes: hashes) == .trash)
         #expect(all.verification == .damagedFiles(1) && UploadFolderTrash.relevant(all).verification == .checksumMatched("md5"),
                 "the row says what the decision saw")
-        #expect(UploadFolderTrash.decision(before: nil, after: tree, check: all) == .keep(.notRecorded))
-        #expect(UploadFolderTrash.decision(before: tree, after: tree, check: RcloneCheckResult(hashType: nil, matched: ["a.txt", "alt/b.bin"]))
-            == .keep(.unverified), "yalnızca boyutlar yetmez")
-        #expect(UploadFolderTrash.decision(before: tree, after: tree, check: nil) == .keep(.unverified))
-        #expect(UploadFolderTrash.decision(before: tree, after: tree, check: RcloneCheckResult(hashType: "md5", matched: ["a.txt"]))
-            == .keep(.missing(1)))
+        #expect(UploadFolderTrash.decision(before: nil, after: tree, check: all, serverHashes: hashes) == .keep(.notRecorded))
+        #expect(UploadFolderTrash.decision(before: tree, after: tree, check: RcloneCheckResult(hashType: nil, matched: ["a.txt", "alt/b.bin"]),
+                                           serverHashes: hashes) == .keep(.unverified), "yalnızca boyutlar yetmez")
+        #expect(UploadFolderTrash.decision(before: tree, after: tree, check: nil, serverHashes: hashes) == .keep(.unverified))
+        #expect(UploadFolderTrash.decision(before: tree, after: tree, check: RcloneCheckResult(hashType: "md5", matched: ["a.txt"]),
+                                           serverHashes: hashes) == .keep(.missing(1)))
         var changed = tree
         changed.files["a.txt"] = .init(size: 1, modified: 5, inode: 1)
-        #expect(UploadFolderTrash.decision(before: tree, after: changed, check: all) == .keep(.changed))
+        #expect(UploadFolderTrash.decision(before: tree, after: changed, check: all, serverHashes: hashes) == .keep(.changed))
         var added = tree
         added.folders.insert("yeni")
-        #expect(UploadFolderTrash.decision(before: tree, after: added, check: all) == .keep(.changed))
+        #expect(UploadFolderTrash.decision(before: tree, after: added, check: all, serverHashes: hashes) == .keep(.changed))
         var linked = tree
         linked.problem = .symbolicLink("bag")
-        #expect(UploadFolderTrash.decision(before: tree, after: linked, check: all) == .keep(.problem(.symbolicLink("bag"))))
+        #expect(UploadFolderTrash.decision(before: tree, after: linked, check: all, serverHashes: hashes)
+            == .keep(.problem(.symbolicLink("bag"))))
     }
 }
 
@@ -179,5 +181,59 @@ struct UploadTrashFolderAppTests {
         for name in ["Degisen", "Eksik", "Bagli"] { #expect(!toasts.contains(settings.t(.toastUploadTrashed, name))) }
         #expect(model.appLog.entries.filter { $0.message.hasPrefix("An uploaded folder stays in place") }.count == 3)
         #expect(!model.appLog.entries.contains { $0.message.contains("Degisen") || $0.message.contains("Bagli") }, "no names in the log")
+    }
+
+    /// Madde 528: sunucu bir dosyanın özetini boş bildirir (testin `alias`'ı üzerinde parçalı bir `chunker` nesnesi, üst
+    /// verisinden md5'i silinmiş; Swift ya da S3 uyumlu sunuculardaki parçalı nesneler gibi). `operations/check` md5 ile
+    /// her dosyayı "aynı" bulur; klasör yine de yerinde kalır, satır yalnızca boyutların tuttuğunu söyler.
+    @Test func z528AFolderWithABlankServerHashStaysInPlace() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        let settings = fixture.settings
+        model.activateApp = {}
+        await model.launch()
+        let server = try await Self.z701Server(fixture)
+        let client = try #require(await model.rclone.client)
+        try await client.createRemote(name: "z528-chunk", type: "chunker",
+                                      parameters: ["remote": "z701-alias:", "chunk_size": "100Ki", "hash_type": "md5"])
+        await model.refreshRemotes()
+        let big = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 13 &+ 5) })
+        let folder = try Self.z701Folder(fixture, "Parcali", files: ["rapor.txt": Data("z528 rapor".utf8), "alt/büyük.bin": big])
+
+        // Ayar kapalıyken yüklenir: doğrulama, sunucudaki üst veri değiştirildikten sonra elle başlatılır.
+        #expect(await model.uploadFromOtherApp([folder], toRemote: "z528-chunk", folder: "Gelen") == .started(1))
+        let id = try #require(model.records.values.first { $0.localPath == folder.path }?.id)
+        #expect(await waitUntil(model, timeout: 60) { model.records[id]?.status == .completed })
+        await model.waitForVerifications()
+        let destination = try #require(model.records[id]?.rclone?.dstFs)
+
+        // Parçalı nesnenin üst verisi (`simplejson`): md5 silinince rclone bu dosyanın özetini boş bildirir.
+        let meta = server.appendingPathComponent("Gelen/Parcali/alt/büyük.bin")
+        var object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: meta)) as? [String: Any])
+        #expect(object["md5"] != nil && object["nchunks"] as? Int == 3, "\(object)")
+        object["md5"] = nil
+        try JSONSerialization.data(withJSONObject: object).write(to: meta)
+        let check = UploadFolderTrash.relevant(try await client.checkUploadedFolder(local: folder, destination: destination))
+        #expect(check.hashType == "md5" && check.matched.count == 2 && check.differ.isEmpty, "the check alone would accept it")
+        let hashes = try await client.uploadedHashes(destination: destination, type: "md5")
+        #expect(hashes.count == 2 && hashes["rapor.txt"]?.isEmpty == false && hashes.values.filter(\.isEmpty).count == 1, "\(hashes)")
+
+        model.recordUploadTree(folder, for: id)
+        var record = try #require(model.records[id])
+        record.trashSourceAfterUpload = true
+        record.verification = nil
+        model.startUploadTrashIfVerified(&record)
+        model.records[id] = record
+        await model.waitForVerifications()
+
+        #expect(FileManager.default.fileExists(atPath: folder.path), "the folder stays")
+        #expect(try Data(contentsOf: folder.appendingPathComponent("alt/büyük.bin")) == big)
+        #expect(Self.z701Trashed(fixture).isEmpty, "nothing is trashed: \(Self.z701Trashed(fixture))")
+        #expect(model.records[id]?.verification == .sizesMatched, "\(String(describing: model.records[id]?.verification))")
+        #expect(model.records[id]?.trashSourceAfterUpload == nil)
+        #expect(model.shownToasts.contains(settings.t(.toastUploadKept, "Parcali")), "\(model.shownToasts)")
+        #expect(!model.shownToasts.contains(settings.t(.toastUploadTrashed, "Parcali")))
+        #expect(model.appLog.entries.contains { $0.message == "An uploaded folder stays in place (not verified by checksum)" })
     }
 }

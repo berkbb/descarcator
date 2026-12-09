@@ -47,7 +47,8 @@ public enum TransferVerification: Codable, Equatable, Sendable {
 }
 
 /// rclone'un `operations/check` çıktısı (v1.75.2'den: "combined", "differ", "missingOnDst", "missingOnSrc", "error",
-/// "hashType" yalnızca ortak özet varken, "status", "success").
+/// "hashType", "status", "success"). Ortak özet yokken v1.75.2 "hashType": "none" yazar (madde 528'de `crypt` ve
+/// `chunker` bağlantılarıyla ölçüldü): bu özet sayılmaz, yalnızca boyutlar karşılaştırılmıştır.
 public struct RcloneCheckResult: Equatable, Sendable {
     public let hashType: String?
     public let differ: [String]
@@ -67,7 +68,7 @@ public struct RcloneCheckResult: Equatable, Sendable {
 
     public init(_ output: JSONValue) {
         let list = { (key: String) in (output[key]?.array ?? []).compactMap(\.string) }
-        hashType = output["hashType"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+        hashType = output["hashType"]?.string.flatMap { $0.isEmpty || $0.lowercased() == "none" ? nil : $0 }
         differ = list("differ")
         missingOnDestination = list("missingOnDst")
         errors = list("error")
@@ -103,6 +104,29 @@ extension RcloneClient {
         ])
         guard let output = status.output, output.object != nil else { throw RPCError.engine(status.error ?? "") }
         return RcloneCheckResult(output)
+    }
+
+    /// Madde 528: yüklenen klasörün sunucudaki dosyalarının `type` özetleri, tek bir özyinelemeli listeyle
+    /// (`operations/list` `recurse`, `filesOnly`, `showHash`, `hashTypes`; iş olarak, görev iptal edilince durur). Özeti
+    /// isteyince hesaplayan sunucularda denetimin yaptığı iş bir kez daha yapılır; çağıran ucuz retleri önce dener
+    /// (`UploadFolderTrash.refusal`). rclone v1.75.2'de ölçüldü (`rc --loopback`, md5'i silinmiş parçalı bir `chunker`
+    /// nesnesiyle): `operations/check` o dosyayı "aynı" sayar, liste boş özeti `Hashes`'e hiç yazmaz.
+    /// - Returns: Klasöre göre yol → özet; özeti olmayan dosya "".
+    public func uploadedHashes(destination: String, type: String) async throws -> [String: String] {
+        let (_, status) = try await runJobStatus("operations/list", [
+            "fs": .string(destination), "remote": .string(""),
+            "opt": ["recurse": true, "filesOnly": true, "showHash": true, "hashTypes": .array([.string(type)]),
+                    "noModTime": true, "noMimeType": true],
+        ], poll: .milliseconds(200))
+        guard status.success else { throw RPCError.engine(status.error ?? "") }
+        var hashes: [String: String] = [:]
+        for item in status.output?["list"]?.array ?? [] {
+            guard let path = item["Path"]?.string, item["IsDir"]?.bool != true else { continue }
+            // Swift aynı adın bileşik ve ayrışık yazılışını tek anahtar sayar: birinin özeti boşsa dosya özetsiz kalır.
+            let hash = item["Hashes"]?[type]?.string ?? ""
+            hashes[path] = hashes[path]?.isEmpty == true ? "" : hash
+        }
+        return hashes
     }
 
     /// İndirilen dosyayı kaynağıyla karşılaştırır: ortak bir özet varsa iki tarafın özeti (kopyanın adı farklı olabilir:

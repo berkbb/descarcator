@@ -10,7 +10,7 @@ import Foundation
 /// (`verifyFile`): boyut karşılaştırması yetmez, özet bildirmeyen sunucuda (FTP) dosya yerinde kalır ve bu söylenir.
 /// Dosya doğrulama sürerken değiştiyse (boyut, değişiklik zamanı, inode) taşınmaz. Klasörde (2026-11-07) yükleme
 /// başlarken ağaç izi alınır (`UploadTreeSnapshot`); `operations/check` izdeki her dosyayı sunucuda özetiyle aynı bulmalı,
-/// taşımadan hemen önce alınan iz ilkiyle aynı olmalı ve klasörde sembolik bağ, özel dosya, korunan ya da iCloud'da
+/// sunucu her dosyanın o türden boş olmayan özetini bildirmeli (madde 528, `RcloneClient.uploadedHashes`), taşımadan hemen önce alınan iz ilkiyle aynı olmalı ve klasörde sembolik bağ, özel dosya, korunan ya da iCloud'da
 /// bekleyen öğe olmamalıdır; ev klasörü, kökteki klasörler ve birim kökleri hiç taşınmaz (`UploadFolderTrash.decision`).
 /// Hiçbir şey silinmez: yalnızca Çöp Sepeti, tek öğe olarak (`trashRecording`: balonun Geri Al'ı ve Aktarım Geçmişi'nin
 /// Geri Koy'u; testler kendi klasörlerini verir).
@@ -120,12 +120,21 @@ extension AppModel {
     private func verifyFolderUploadAndTrash(_ id: TransferID, spec: RcloneSpec, source: URL) async {
         let before = await uploadTreeSnapshots.removeValue(forKey: id)?.value
         var check: RcloneCheckResult?
-        let result: TransferVerification
+        var serverHashes: [String: String]?
+        var result: TransferVerification
         do {
             guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
             let found = UploadFolderTrash.relevant(try await client.checkUploadedFolder(local: source, destination: spec.dstFs))
             check = found
             result = found.verification
+            // Madde 528: denetim boş sunucu özetini "aynı" sayar; klasör başka bir nedenle kalmıyorsa her dosyanın sunucuda
+            // özeti olduğu tek bir listeyle denetlenir. Özet eksikse satır tek dosyadaki gibi yalnızca boyutların
+            // tuttuğunu söyler; liste alınamazsa hatayı.
+            if let before, UploadFolderTrash.refusal(before: before, check: found) == nil, let type = found.hashType {
+                let hashes = try await client.uploadedHashes(destination: spec.dstFs, type: type)
+                serverHashes = hashes
+                if UploadFolderTrash.unhashedCount(before, serverHashes: hashes) > 0 { result = .sizesMatched }
+            }
         } catch is CancellationError {
             return
         } catch {
@@ -139,7 +148,7 @@ extension AppModel {
         records[id]?.trashSourceAfterUpload = nil
         records[id]?.verification = result
         let shown = OpenSafety.visibleName(source.lastPathComponent)
-        switch UploadFolderTrash.decision(before: before, after: after, check: check) {
+        switch UploadFolderTrash.decision(before: before, after: after, check: check, serverHashes: serverHashes) {
         case .trash:
             trashVerifiedUpload(source, id: id, shown: shown, kind: "folder")
         case .keep(let reason):

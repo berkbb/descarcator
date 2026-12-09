@@ -133,7 +133,8 @@ public struct UploadTreeSnapshot: Equatable, Sendable {
 
 /// Madde 114: yüklenen klasör Çöp Sepeti'ne taşınır mı. Yalnızca yükleme başlarken alınan iz sorunsuzsa, taşımadan hemen
 /// önce alınan izle aynıysa (hiçbir dosya değişmedi, eklenmedi, kalkmadı) ve `operations/check` ortak bir özetle
-/// (`hashType`; yalnızca boyutlar yetmez) izdeki her dosyayı sunucuda aynı bulduysa. Yalnızca `.DS_Store` sunucuda olmasa da
+/// (`hashType`; yalnızca boyutlar yetmez) izdeki her dosyayı sunucuda aynı bulduysa ve sunucu her dosya için o türden boş
+/// olmayan bir özet bildirdiyse (madde 528). Yalnızca `.DS_Store` sunucuda olmasa da
 /// olur: Finder'ın görünüm ayarıdır, yükleme süzgeci onu hep dışarıda bırakır (`TransferExclusions.defaultPatterns`).
 public enum UploadFolderTrash {
     public enum Reason: Equatable, Sendable {
@@ -165,18 +166,40 @@ public enum UploadFolderTrash {
                           matched: check.matched)
     }
 
-    public static func decision(before: UploadTreeSnapshot?, after: UploadTreeSnapshot, check: RcloneCheckResult?) -> Decision {
+    /// Madde 528: `operations/check` bir tarafı boş özeti boyutlar tutunca "aynı" sayar (Swift ya da S3 uyumlu
+    /// sunucularda parçalı nesneler, bazı WebDAV sunucuları): klasör ancak izdeki her dosyanın sunucuda denetimin türünden
+    /// boş olmayan bir özeti varsa taşınır (`serverHashes`: `RcloneClient.uploadedHashes`; nil: okunamadı ya da okunmadı).
+    public static func decision(before: UploadTreeSnapshot?, after: UploadTreeSnapshot, check: RcloneCheckResult?,
+                                serverHashes: [String: String]?) -> Decision {
         guard let before else { return .keep(.notRecorded) }
         if let problem = before.problem ?? after.problem { return .keep(.problem(problem)) }
         guard before == after else { return .keep(.changed) }
-        guard let check, check.hashType != nil, check.differ.allSatisfy(isRegenerable), check.errors.isEmpty else {
-            return .keep(.unverified)
-        }
-        // rclone adları bileşik biçimde verebilir; iki taraf da aynı biçime çevrilir.
-        let key = { (path: String) in path.precomposedStringWithCanonicalMapping }
-        let matched = Set(check.matched.map(key))
-        var missing = Set(before.files.keys.filter { !matched.contains(key($0)) }.map(key))
-        missing.formUnion(check.missingOnDestination.filter { !isRegenerable($0) }.map(key))
-        return missing.isEmpty ? .trash : .keep(.missing(missing.count))
+        if let reason = refusal(before: before, check: check) { return .keep(reason) }
+        guard let serverHashes, unhashedCount(before, serverHashes: serverHashes) == 0 else { return .keep(.unverified) }
+        return .trash
     }
+
+    /// Madde 528: sunucudaki özetler okunmadan verilebilen ret (ucuz denetimler önce; liste özetleri sunucuda yeniden
+    /// hesaplatabilir): iz yok ya da sorunlu, denetim ortak bir özetle doğrulamadı ya da sunucuda dosya eksik. nil: karar
+    /// sunucudaki özetlere kalır.
+    public static func refusal(before: UploadTreeSnapshot?, check: RcloneCheckResult?) -> Reason? {
+        guard let before else { return .notRecorded }
+        if let problem = before.problem { return .problem(problem) }
+        guard let check, check.hashType != nil, check.differ.allSatisfy(isRegenerable), check.errors.isEmpty else {
+            return .unverified
+        }
+        let matched = Set(check.matched.map(nameKey))
+        var missing = Set(before.files.keys.filter { !matched.contains(nameKey($0)) }.map(nameKey))
+        missing.formUnion(check.missingOnDestination.filter { !isRegenerable($0) }.map(nameKey))
+        return missing.isEmpty ? nil : .missing(missing.count)
+    }
+
+    /// Madde 528: izdeki dosyalardan sunucuda özeti boş olanların ya da listede hiç bulunmayanların sayısı.
+    public static func unhashedCount(_ snapshot: UploadTreeSnapshot, serverHashes: [String: String]) -> Int {
+        let hashed = Set(serverHashes.filter { !$0.value.isEmpty }.keys.map(nameKey))
+        return snapshot.files.keys.filter { !hashed.contains(nameKey($0)) }.count
+    }
+
+    /// rclone adları bileşik biçimde verebilir; iki taraf da aynı biçime çevrilir.
+    static func nameKey(_ path: String) -> String { path.precomposedStringWithCanonicalMapping }
 }
