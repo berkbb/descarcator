@@ -1047,6 +1047,11 @@ final class AppModel {
     @ObservationIgnored private(set) var isTerminating = false
     /// Süren bir yenileme var (aynı anda tek yenileme; çıkıştaki son aria2 okuması da bunu tutar, madde 59).
     @ObservationIgnored var refreshInFlight = false
+    /// Başlayan yenilemelerin sayısı: her yenileme kendi sırasını bilir (madde 529).
+    @ObservationIgnored var startedRefreshes = 0
+    /// Madde 529: sırası bu sayıyı geçmeyen yenilemelerin okudukları yazılmaz. Zamanlamanın beklemesi süreyi aşınca sonraki
+    /// işlem süren yenilemeyi beklemeden yürür; o yenileme geç dönerse işlemden önce okuduğu durumu yazmasın.
+    @ObservationIgnored var abandonedRefreshes = 0
     /// Yenileme motorları okuduktan sonra, birleştirmeden önce eklenen kayıtlar: o yenilemenin okuduğu listede yokturlar,
     /// "motorda yok" sayılmazlar (yoksa yeni eklenen torrentin kaydı, hazırlık klasörü ve hedefiyle birlikte silinirdi).
     @ObservationIgnored var insertedDuringRefresh: Set<TransferID> = []
@@ -1547,6 +1552,8 @@ final class AppModel {
     func refresh() async {
         guard !refreshInFlight else { return }
         refreshInFlight = true
+        startedRefreshes += 1
+        let serial = startedRefreshes
         insertedDuringRefresh = []
         defer { refreshInFlight = false }
         var live: [TransferID: Transfer] = [:]
@@ -1595,6 +1602,8 @@ final class AppModel {
         }
         await refreshDisplayData(live: &live, transmission: transmissionClient, rclone: rcloneClient)
 
+        // Madde 529: bekleyen zamanlama bu yenilemeyi bıraktı ve sonraki işlemini yaptı; okunan durum o işlemden eskidir.
+        guard !refreshIsAbandoned(serial) else { return }
         merge(live: live, liveEngines: liveEngines)
         // Verisi Çöp Sepeti'ne taşınan torrentler hata vermez, durur (madde 448).
         await checkTrashedTorrentData()
@@ -1604,6 +1613,7 @@ final class AppModel {
         await checkDisks(live: live)
         // Kaydı hatalı yazılan aria2 sonuçları aria2'den silinir (madde 75).
         await forgetFailedAria2Results(live: live)
+        guard !refreshIsAbandoned(serial) else { return }
         rebuildTransfers(live: live)
         countTransferBytes()
         checkPendingNames(live: live)
@@ -3165,14 +3175,16 @@ final class AppModel {
                 // Madde 505: bitmeden kaldırılan çalışmanın getirdikleri karantinaya alınır (Çöp Sepeti'ne de işaretli gider).
                 let pass = quarantineEndedRun(transfer.id)
                 if trashData { await pass?.value }
-                let items = trashData ? moveDownloadedDataToTrash(transfer) : []
-                if trashData, items == nil { trashProblems += 1 }
-                if let items, !items.isEmpty {
+                let outcome: (items: [TrashedItem], moved: Bool)? = trashData ? moveDownloadedDataToTrash(transfer) : (items: [], moved: false)
+                if trashData, outcome == nil { trashProblems += 1 }
+                let items = outcome?.items ?? []
+                if !items.isEmpty {
                     trashedNames.append(transfer.name)
                     trashedItems += items
                     if let kept { keepForPutBack(kept, items: items, torrent: torrent) }
                 }
-                recordRemovalInHistory(transfer.id, dataTrashed: trashData && items != nil, trashedItems: items ?? [])
+                // Madde 529: yalnızca Çöp Sepeti'ne gerçekten bir şey taşındıysa (eski yolda hiçbir şey yoksa işaret konmaz).
+                recordRemovalInHistory(transfer.id, dataTrashed: outcome?.moved == true, trashedItems: items)
                 records[transfer.id] = nil
                 selection.remove(transfer.id)
             }
@@ -3211,18 +3223,20 @@ final class AppModel {
     }
 
     /// İndirmenin kendi öğesini ve motorun yarım dosyalarını Çöp Sepeti'ne taşır (yalnızca indirme klasörünün içinde;
-    /// yüklemelerde bu Mac'teki kaynaklara hiç dokunulmaz). - Returns: Çöp Sepeti'ne düşen öğeler (madde 454, Geri Koy);
+    /// yüklemelerde bu Mac'teki kaynaklara hiç dokunulmaz). - Returns: Çöp Sepeti'ne düşen öğeler (madde 454, Geri Koy) ve
+    /// bir şey taşındı mı (madde 529: düştüğü yer bilinmeyen öğe listede yoktur, boş liste "taşınmadı" demek değildir);
     /// nil: taşınamadı.
-    private func moveDownloadedDataToTrash(_ listed: Transfer) -> [TrashedItem]? {
-        guard listed.direction == .download else { return [] }
+    private func moveDownloadedDataToTrash(_ listed: Transfer) -> (items: [TrashedItem], moved: Bool)? {
+        guard listed.direction == .download else { return ([], false) }
         // Madde 330: disk "USB 1" olarak bağlandıysa öğe oradadır; diski takılı değilse eski yolda aynı adla takılı başka bir
         // diskin öğesi hiçbir zaman Çöp Sepeti'ne taşınmaz (taşınamadı sayılır).
         guard let transfer = onCurrentDisk(listed) else { return nil }
         guard let path = transfer.localPath ?? records[transfer.id]?.localPath.map({ URL(fileURLWithPath: $0) }),
               let directory = transfer.directory ?? records[transfer.id]?.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) })
-        else { return [] }
+        else { return ([], false) }
         do {
-            return try DownloadTrash.moveToTrashRecording(path, engine: transfer.engine, inside: directory, trash: trashItem)
+            let result = try DownloadTrash.moveToTrashCounting(path, engine: transfer.engine, inside: directory, trash: trashItem)
+            return (result.items, result.moved > 0)
         } catch {
             return nil
         }
@@ -3318,14 +3332,16 @@ final class AppModel {
                 // Madde 505: durdurulan çalışma sürmez; getirdikleri karantinaya alınır, önceki hâli silinir.
                 let pass = quarantineEndedRun(transfer.id)
                 if trashData { await pass?.value }
-                let items = trashData ? moveDownloadedDataToTrash(transfer) : []
-                if trashData, items == nil { trashProblems += 1 }
-                if let items, !items.isEmpty {
+                let outcome: (items: [TrashedItem], moved: Bool)? = trashData ? moveDownloadedDataToTrash(transfer) : (items: [], moved: false)
+                if trashData, outcome == nil { trashProblems += 1 }
+                let items = outcome?.items ?? []
+                if !items.isEmpty {
                     trashedNames.append(transfer.name)
                     trashedItems += items
                 }
                 if let record = records[transfer.id] {
-                    recordHistory(record, result: .stopped, dataTrashed: trashData && items != nil, trashedItems: items ?? [])
+                    // Madde 529: yalnızca Çöp Sepeti'ne gerçekten bir şey taşındıysa.
+                    recordHistory(record, result: .stopped, dataTrashed: outcome?.moved == true, trashedItems: items)
                 }
             }
             saveRecords(force: true)

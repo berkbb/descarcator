@@ -89,20 +89,65 @@ public enum TorrentNames {
     /// dosyaları üst klasörün içindedir; dosyalar ancak o klasör varsa tek tek sayılır.
     /// - Parameter reserved: O klasörde başka torrentlerin tuttuğu üst adlar (`reservedKey` ile; madde 521). Transmission
     ///   dosyaları ilk veri gelince oluşturur: adı tutan torrentin diskte henüz hiçbir şeyi olmayabilir, ad yine kullanılıyordur.
-    public static func conflict(paths: [String], in directory: URL, reserved: Set<String> = [],
-                                fileManager: FileManager = .default) -> TorrentNameConflict? {
+    ///
+    /// Madde 529: her yol en çok bir kez, tek `lstat` ile yoklanır (`exists` aynı yanıtı iki çağrıyla verirdi) ve
+    /// bulunamayan bir klasörün içindeki hiçbir şey yoklanmaz (yolu çözülemeyen klasörün altında hiçbir ad var olamaz).
+    /// Yanıt eski hesapla aynıdır.
+    public static func conflict(paths: [String], in directory: URL, reserved: Set<String> = []) -> TorrentNameConflict? {
+        conflict(paths: paths, in: directory, reserved: reserved, probe: present)
+    }
+
+    /// `conflict`'in kendisi; testler yoklamaları sayar.
+    static func conflict(paths: [String], in directory: URL, reserved: Set<String>,
+                         probe: (String) -> Bool) -> TorrentNameConflict? {
         guard let top = topLevel(of: paths) else { return nil }
-        let item = directory.appendingPathComponent(top.name)
-        let topExists = exists(item, fileManager: fileManager)
-        guard topExists || (top.isFile && exists(URL(fileURLWithPath: item.path + ".part"), fileManager: fileManager)) else {
+        let base = directory.path.utf8.count
+        var known: [String: Bool] = [:]
+        let item = directory.appendingPathComponent(top.name).path
+        let topExists = reachable(item, below: base, known: &known, probe: probe)
+        guard topExists || (top.isFile && reachable(item + ".part", below: base, known: &known, probe: probe)) else {
             guard reserved.contains(reservedKey(top.name)) else { return nil }
             return TorrentNameConflict(name: top.name, isFile: top.isFile, existingFiles: 0, totalFiles: paths.count)
         }
-        let existing = paths.filter { path in
-            let url = directory.appendingPathComponent(path)
-            return exists(url, fileManager: fileManager) || exists(URL(fileURLWithPath: url.path + ".part"), fileManager: fileManager)
-        }.count
+        var existing = 0
+        for path in paths {
+            let file = directory.appendingPathComponent(path).path
+            if reachable(file, below: base, known: &known, probe: probe)
+                || reachable(file + ".part", below: base, known: &known, probe: probe) {
+                existing += 1
+            }
+        }
         return TorrentNameConflict(name: top.name, isFile: top.isFile, existingFiles: existing, totalFiles: paths.count)
+    }
+
+    /// Ad kullanılıyor mu, tek `lstat` ile: `exists` ile aynı yanıt (var olan öğe, hedefi olan ya da kırık sembolik bağlantı).
+    /// Yol FileManager'ın kullandığı dosya sistemi biçimine çevrilir (ağ disklerinde Unicode biçimi aynı kalsın).
+    static func present(_ path: String) -> Bool {
+        // NUL içeren yol C dizgesinde kısalır, başka bir öğeyi yoklardı; böyle bir ad diskte olamaz.
+        guard !path.utf8.contains(0) else { return false }
+        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+        // Sığmayan yol `lstat`'ta da çözülemezdi (ENAMETOOLONG).
+        guard (path as NSString).getFileSystemRepresentation(&buffer, maxLength: buffer.count) else { return false }
+        var info = stat()
+        return lstat(buffer, &info) == 0
+    }
+
+    /// Yol var mı, her yol en çok bir kez yoklanarak. Üst klasörü bulunamayan yol yoklanmaz: yolun çözülmesi önce o klasörü
+    /// klasör olarak çözer (`lstat`'tan daha sıkı), o çözülemiyorsa altındaki hiçbir ad bulunamaz. Hedef klasör ve üstleri
+    /// yoklanmaz (eski hesap da yoklamazdı); "var" sayılır, yani altlarındakiler yoklanır.
+    private static func reachable(_ path: String, below base: Int, known: inout [String: Bool], probe: (String) -> Bool) -> Bool {
+        if let value = known[path] { return value }
+        let value: Bool
+        if path.utf8.count <= base {
+            value = true
+        } else if let slash = path.utf8.lastIndex(of: UInt8(ascii: "/")), let parent = String(path.utf8[..<slash]),
+                  !reachable(parent, below: base, known: &known, probe: probe) {
+            value = false
+        } else {
+            value = probe(path)
+        }
+        known[path] = value
+        return value
     }
 
     /// Finder'daki gibi boş bir ad ("ad 2", dosyada "ad 2.uzantı"); dosyada ".part" adı da boş olmalıdır.

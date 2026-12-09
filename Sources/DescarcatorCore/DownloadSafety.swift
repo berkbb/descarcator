@@ -192,16 +192,26 @@ public enum DownloadTrash {
     @discardableResult
     public static func moveToTrashRecording(_ item: URL, engine: EngineKind, inside directory: URL,
                                             trash: (URL) throws -> URL?) throws -> [TrashedItem] {
+        try moveToTrashCounting(item, engine: engine, inside: directory, trash: trash).items
+    }
+
+    /// `moveToTrashRecording` gibi; Çöp Sepeti'ne taşınan öğelerin sayısını da verir (madde 529): düştüğü yer bilinmeyen
+    /// öğe listede yoktur ama taşınmıştır, bu yüzden boş liste "hiçbir şey taşınmadı" demek değildir.
+    public static func moveToTrashCounting(_ item: URL, engine: EngineKind, inside directory: URL,
+                                           trash: (URL) throws -> URL?) throws -> (items: [TrashedItem], moved: Int) {
         try check(item, inside: directory)
         var moved: [TrashedItem] = []
+        var count = 0
         for candidate in candidates(for: item, engine: engine) {
             var info = stat()
             guard lstat(candidate.path, &info) == 0 else { continue }
-            if let landed = try trash(candidate) {
+            let landed = try trash(candidate)
+            count += 1
+            if let landed {
                 moved.append(TrashedItem(original: candidate.path, trashed: landed.path, inode: TrashPutBack.inode(of: landed.path)))
             }
         }
-        return moved
+        return (moved, count)
     }
 
     static func resolved(_ url: URL) -> URL {

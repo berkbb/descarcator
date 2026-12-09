@@ -198,16 +198,33 @@ extension AppModel {
     /// motor çağrısından sonra süren yenilemenin (kaç saniye sürerse sürsün) bitmesi beklenir ve bir yenileme daha yapılır:
     /// birincinin kendi yenilemesi süren bir yenileme yüzünden atlanırsa liste eski hâli gösterir, ikincisi (Duraklat ve
     /// Sürdür'ün kendi denetimleriyle) o aktarımları atlar ve önceki zamanlama kazanırdı. Testlerin sahte motoru yenilenmez.
+    ///
+    /// Bekleme `settleWaitLimit` ile sınırlıdır (modelin saatiyle): hiç dönmeyen bir yenileme sonraki bütün kuyruk
+    /// bekletme ve zamanlama işlemlerini tutardı. Süre dolunca yenileme dönmüş gibi devam edilir; süren yenileme bırakılır
+    /// (`abandonedRefreshes`): geç dönerse okuduğu durumu yazmaz, sonraki işlemi geri almaz.
     private func settleAfterFirstSchedule() {
         guard queueEngineAction == nil else { return }
         let previous = queueTask
         queueTask = Task { [weak self] in
             await previous?.value
             guard let self else { return }
-            while self.refreshInFlight { try? await Task.sleep(for: .milliseconds(20)) }
+            let started = self.clock()
+            while self.refreshInFlight, self.clock().timeIntervalSince(started) < Self.settleWaitLimit {
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            if self.refreshInFlight {
+                self.abandonedRefreshes = self.startedRefreshes
+                self.appLog.warning(.app, "Scheduled actions: the refresh in flight did not return within \(Int(Self.settleWaitLimit)) s; going on without it and discarding its result")
+            }
             await self.refresh()
         }
     }
+
+    /// Madde 529: zamanlamanın süren yenilemeyi en çok bu kadar beklemesi (saniye, modelin saatiyle).
+    static let settleWaitLimit: TimeInterval = 30
+
+    /// Bu sıradaki yenilemenin okudukları bırakıldı mı (`abandonedRefreshes`).
+    func refreshIsAbandoned(_ serial: Int) -> Bool { serial <= abandonedRefreshes }
 
     /// Bir aktarım yeni kimlikle yeniden eklendi (başka klasöre indirme, veriyi taşıma, yeniden deneme): seçili aktarımlar
     /// için kurulmuş zamanlamalar onu izler.

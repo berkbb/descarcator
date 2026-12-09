@@ -234,6 +234,8 @@ done
 codesign "${SIGN_ARGS[@]}" --entitlements "$ROOT/Support/Safari.entitlements" "$SAFARI_APPEX"
 
 if [ "$SIGN_IDENTITY" = "-" ]; then echo "▸ Ad-hoc imzalanıyor…"; else echo "▸ İmzalanıyor: $SIGN_IDENTITY"; fi
-codesign "${SIGN_ARGS[@]}" "$APP"
+# Madde 529: tek yetki Apple olayları: "Bitince Mac'i Kapat" loginwindow'a kAEShutDown gönderir; sertleştirilmiş çalışma
+# zamanı (Developer ID) bu yetki olmadan Apple olayı göndermeyi engeller. Kum havuzu ya da başka bir istisna yoktur.
+codesign "${SIGN_ARGS[@]}" --entitlements "$ROOT/Support/Descarcator.entitlements" "$APP"
 echo "▸ Mimariler: $(lipo -archs "$APP/Contents/MacOS/Descarcator") · Hızlı Bakış: $(lipo -archs "$APPEX/Contents/MacOS/DescarcatorQuickLook"), $(du -sh "$APPEX" | cut -f1) · Safari: $(lipo -archs "$SAFARI_APPEX/Contents/MacOS/DescarcatorSafari"), $(du -sh "$SAFARI_APPEX" | cut -f1)"
 echo "✓ Hazır: $APP"
