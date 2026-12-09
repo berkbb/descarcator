@@ -21,7 +21,7 @@ This is the checklist for creating the five registrations. None of them exist ye
 
 - [ ] **Public homepage URL** for Descarcator. Every consent screen links to it.
 - [ ] **Public privacy policy URL.** Google, Microsoft and Dropbox ask for one.
-  - The repository is private, so neither page can live there. Use a separate public repository with GitHub Pages, or a page on the company website (for example `babadogan.net/descarcator`).
+  - The repository is public since version 1.2.0 (2026-12-09), so both pages can be served from it with GitHub Pages; a page on the company website (for example `babadogan.net/descarcator`) works as well.
   - The policy should say that:
     - Descarcator runs on the user's Mac;
     - files travel directly between the Mac and the storage provider;
