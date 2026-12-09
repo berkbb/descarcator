@@ -1394,3 +1394,13 @@
 - **Design points worth keeping:** check what needs no network first (bundle changeable, scripts present, tools present) so a missing tool costs nothing; ask `xcode-select -p` before any `/usr/bin` developer stub, because the stubs open macOS's install dialog; look for cmake in fixed places, since an app opened from Finder does not have the shell's `PATH`; let the app download and verify the tarball so the build itself needs no network; replace programs that belong together (daemon and `transmission-create`) with one signature and one verification, and roll all of them back together.
 - **Not verified:** the installed app, a Mac with only the Command Line Tools, a Mac without cmake, and whether macOS asks again for permissions after the re-sign (roadmap 9).
 - **Guardrail:** a script that "the release uses" is not thereby a script that runs: before shipping a script to users, run it exactly as the app will (same shell, clean environment, the bundle's copy), and treat a sandbox around a compiler as something to time, not only to pass.
+
+## Episode 234: The Sibling Apps' Update Logic and a Version Bump That Broke Its Own Tests
+
+- **Date:** 2026-12-09
+- **Task:** bump the bundled engines (Transmission 4.1.5, rclone v1.76.0) and make the update logic match Arhivar, Copiator and Curatare (first-launch consent, silent launch check of engines and app, results in Settings).
+- **What went wrong:** `EngineSourceBuildTests` used "4.1.5" as its example of a version that is *not* pinned in the build script. Pinning 4.1.5 turned that fixture into the pinned version, so nine expectations failed (the pinned digest was used instead of the fake release's). The tests now use 4.1.6 for "not pinned".
+- **Design points worth keeping:** the consent alert is presented by the main window's `.task` after `launch()`, not by `performLaunch`: `showAppUpdateAlert` is a modal `NSAlert` by default and more than two hundred tests launch the model. The user's question whether aria2 and Transmission could be downloaded ready-made "like the other apps" was answered from the siblings' code and the release files, not from memory: Copiator builds rsync from source because upstream publishes only source, and neither aria2 nor Transmission publishes a macOS build of its command-line engine.
+- **Not verified:** the consent alert, the Settings › Engines rows and the launch check in the running app (unit tests only).
+- **Guardrail:** a test fixture for "a version we do not pin" must not be the next real upstream version; pick one the bump cannot reach without the test being edited on purpose.
+

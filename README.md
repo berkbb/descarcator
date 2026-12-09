@@ -7,8 +7,8 @@ Three engines ship inside the app as Apple Silicon (`arm64`) binaries that link 
 | Engine | Version | Used for |
 | :--- | :--- | :--- |
 | [aria2](https://github.com/aria2/aria2) | 1.37.0 | HTTP, HTTPS, FTP and Metalink downloads |
-| [Transmission](https://github.com/transmission/transmission) (`transmission-daemon`, `transmission-create`) | 4.1.4 | Torrent files and magnet links; creating torrents |
-| [rclone](https://github.com/rclone/rclone) | v1.75.2 | SFTP, FTP, WebDAV, S3, SMB, HTTP and every remote in your rclone configuration |
+| [Transmission](https://github.com/transmission/transmission) (`transmission-daemon`, `transmission-create`) | 4.1.5 | Torrent files and magnet links; creating torrents |
+| [rclone](https://github.com/rclone/rclone) | v1.76.0 | SFTP, FTP, WebDAV, S3, SMB, HTTP and every remote in your rclone configuration |
 
 ## Features
 
@@ -53,8 +53,8 @@ Three engines ship inside the app as Apple Silicon (`arm64`) binaries that link 
 - **Quitting:** hold ⌘Q for about a second to quit, as in Chrome (Settings › General); the windows, the menu bar icon and the Dock icon disappear at once while the engines save their state and stop in the background.
 - **Menu bar and Dock:** live speeds next to the menu bar icon, total speeds and active transfers in the menu bar (the app keeps seeding without a window), live download and upload speeds and a bright progress bar on the Dock icon (macOS shows the drawing only while the badge permission is on in System Settings › Notifications), notifications when transfers finish or fail.
 - **Sleep and power:** while data is moving the Mac does not idle-sleep (as `caffeinate -i`, verified in the system's assertion list and shown by a cup in the status bar and the menu bar window), optionally with the display kept awake too (`caffeinate -d`); it is released 30 seconds after the last transfer stops, and warnings tell you when the Mac runs on battery, the battery gets low or Low Power Mode is on. Seeding never keeps the Mac awake. **Sleep When Done**, **Shut Down When Done** and **Quit When Done** act after the last transfer finishes, with a countdown that can be cancelled; **Pause Later** and **Resume Later** pause or resume the transfers at a chosen time.
-- **Application updates:** **Check for Updates…** in the Descarcator menu and Settings › General › Application Updates ask GitHub for the latest release; **Download & Verify (Ed25519)** downloads the `.dmg` to Downloads only after its Ed25519 signature, which covers the release version and the disk image, matches the key built into the app (and `SHA256SUMS.txt`, when present, matches too). Descarcator never installs anything by itself, and it checks at launch only if you turn that on (off by default).
-- **Engine updates:** the Descarcator menu has **Check for aria2 Updates…**, **Check for Transmission Updates…** and **Check for rclone Updates…**; each asks GitHub for the latest stable release of that engine and compares it with the one in use. A newer version can be installed from the alert, inside the app package, which is then signed again ad hoc (macOS may ask again for permissions it already gave). rclone: the official arm64 binary, verified against two SHA-256 sources. aria2 and Transmission: the official source package, verified against GitHub's SHA-256 digest and built on this Mac, which needs Xcode or the Command Line Tools (`xcode-select --install`) and, for Transmission, cmake (cmake.org or `brew install cmake`); the build takes a few minutes and can be cancelled in Settings › Engines.
+- **Application updates:** **Check for Updates…** in the Descarcator menu and Settings › General › Application Updates ask GitHub for the latest release; **Download & Verify (Ed25519)** downloads the `.dmg` to Downloads only after its Ed25519 signature, which covers the release version and the disk image, matches the key built into the app (and `SHA256SUMS.txt`, when present, matches too). Descarcator never installs anything by itself. On first launch it asks once whether it may check for updates at launch; only if you allow it (or turn the option on later in Settings › General) does it ask GitHub at launch, silently, for the latest release of the three engines and of Descarcator, and show the results in Settings.
+- **Engine updates:** the Descarcator menu has **Check for aria2 Updates…**, **Check for Transmission Updates…** and **Check for rclone Updates…**; each asks GitHub for the latest stable release of that engine and compares it with the one in use. Settings › Engines shows each engine's last result (also from the silent check at launch) with **Check for Updates Now** and, when a newer version exists, an install button. A newer version can be installed from the alert or from Settings, inside the app package, which is then signed again ad hoc (macOS may ask again for permissions it already gave). rclone: the official arm64 binary, verified against two SHA-256 sources. aria2 and Transmission: the official source package, verified against GitHub's SHA-256 digest and built on this Mac, which needs Xcode or the Command Line Tools (`xcode-select --install`) and, for Transmission, cmake (cmake.org or `brew install cmake`); the build takes a few minutes and can be cancelled in Settings › Engines.
 - **Languages:** Turkish (default), English, Romanian. **Appearance:** Automatic, Light, Dark.
 
 ## Installation
@@ -130,8 +130,8 @@ From the terminal:
 
 ```bash
 ./Scripts/build-aria2.sh            # aria2 1.37.0 from the verified release tarball (arm64, system libraries only)
-./Scripts/build-transmission.sh     # transmission-daemon 4.1.4 from the verified release tarball
-./Scripts/fetch-rclone.sh           # official rclone v1.75.2 arm64 binary, verified
+./Scripts/build-transmission.sh     # transmission-daemon 4.1.5 from the verified release tarball
+./Scripts/fetch-rclone.sh           # official rclone v1.76.0 arm64 binary, verified
 ./Scripts/build_app.sh              # build/Descarcator.app (fetches missing engines first)
 swift Scripts/make_document_icons.swift Resources/DocumentIcons --preview preview.png  # redraw the Finder document icons
 ./Scripts/verify_bundle.sh          # bundle audit

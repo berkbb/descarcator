@@ -11,9 +11,9 @@
 | Engine | Executable in `Contents/MacOS` | Role | Control channel |
 | :--- | :--- | :--- | :--- |
 | aria2 1.37.0 | `aria2c` | HTTP, HTTPS, FTP, Metalink | JSON-RPC `http://127.0.0.1:<port>/jsonrpc`, `token:<secret>` |
-| Transmission 4.1.4 | `transmission-daemon` | BitTorrent (torrent files, magnet links) | RPC `http://127.0.0.1:<port>/transmission/rpc`, Basic auth + `X-Transmission-Session-Id` |
-| Transmission 4.1.4 | `transmission-create` | Create Torrent (one run per torrent) | none: arguments are paths and options only; output is a `.torrent` in a private staging folder |
-| rclone v1.75.2 | `rclone` (`rclone rcd`) | SFTP, FTP, WebDAV, S3, SMB, HTTP and every remote in the rclone config | rc API `http://127.0.0.1:<port>/`, Basic auth |
+| Transmission 4.1.5 | `transmission-daemon` | BitTorrent (torrent files, magnet links) | RPC `http://127.0.0.1:<port>/transmission/rpc`, Basic auth + `X-Transmission-Session-Id` |
+| Transmission 4.1.5 | `transmission-create` | Create Torrent (one run per torrent) | none: arguments are paths and options only; output is a `.torrent` in a private staging folder |
+| rclone v1.76.0 | `rclone` (`rclone rcd`) | SFTP, FTP, WebDAV, S3, SMB, HTTP and every remote in the rclone config | rc API `http://127.0.0.1:<port>/`, Basic auth |
 
 License: **GPL-3.0-only**.
 
