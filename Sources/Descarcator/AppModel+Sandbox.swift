@@ -571,9 +571,6 @@ extension AppModel {
         }
         var missing = unwritable.map { "w:" + $0 }
         sandboxWriteVerdicts[kind] = (sandbox, allowed)
-        // Madde 520 (e): yazılabilen klasörlerin uygulamadaki yazımı (motor yolu kendisine verilen yazımla bildirir; gerçek yol
-        // `/private/var/…` iken verilen `/var/…` olabilir).
-        sandboxWritableSpellings[kind] = (sandbox, folders.subtracting(unwritable))
         if kind == .rclone { missing += rcloneReadableItems.filter { !sandbox.allowsReading($0) }.map { "r:" + $0.path } }
         return Array(Set(missing)).sorted()
     }

@@ -272,7 +272,7 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
     /// Madde 520 (e): kayıt bu yolu tutabilir mi. aria2 ve rclone indirmelerinin yolu kaydın klasörünün (uygulamanın ya da
     /// kullanıcının verdiği) içinde olmalıdır (`ReportedPath.isInside`; dosya sistemine sorulmaz). Torrentlerin adını
     /// `TransmissionMapper.staysInsideFolder` denetler; yüklemelerin yolu kullanıcının seçtiği kaynaktır, sınırlanmaz.
-    /// Klasörü olmayan eski kayıtlar burada denetlenmez (uygulama onları `AppModel.reportedPathFolders` ile sınırlar).
+    /// Klasörü olmayan eski kayıtlar burada denetlenmez (uygulama onları `AppModel.confineReportedPath` ile sınırlar).
     public func keepsLocalPath(_ path: String) -> Bool {
         guard id.engine != .transmission, direction == .download, let directory, !directory.isEmpty else { return true }
         return ReportedPath.isInside(path, folder: directory)

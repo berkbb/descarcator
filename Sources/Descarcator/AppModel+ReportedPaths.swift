@@ -17,33 +17,53 @@ import Foundation
 ///   (Çöp Sepeti, açma, çıkarma, Hızlı Bakış, sürükleme, "İndirince aç") eylem anında üst klasörü gerçek yoluna çözer ve
 ///   kaydın klasörünün içinde ister (`ReportedPath.staysInsideResolved`, `DownloadTrash.check`).
 extension AppModel {
-    /// Motorun bildirdiği yolun içinde kalması gereken klasörler: kaydın klasörü; kaydı henüz olmayan Metalink indirmesinde
-    /// bağlantının kaydınınki (`following`); klasörsüz eski kayıtta ve kaydı olmayan indirmede motorun şu anki kum
-    /// havuzunun yazabildiği klasörler (`sandboxWriteVerdicts`, gerçek yollar). nil: sınırlanmaz (yükleme, torrent; kum
-    /// havuzu bilgisi yok: kum havuzsuz motor zaten her yere yazabilir, bugünkü davranış kalır).
-    func reportedPathFolders(for id: TransferID, following parent: String? = nil) -> [String]? {
-        guard id.engine != .transmission else { return nil }
-        // Kayıt bir kez okunur (her yenilemede her aria2 satırı için çalışır).
-        let record = records[id]
-        guard (record?.direction ?? .download) == .download else { return nil }
-        if let folder = record?.directory, !folder.isEmpty { return [folder] }
-        if let parent, !parent.isEmpty, let folder = records[TransferID(engine: id.engine, native: parent)]?.directory, !folder.isEmpty {
-            return [folder]
+    /// Motorun bildirdiği yolun içinde kalması gereken klasör: kaydın klasörü; kaydı henüz olmayan Metalink indirmesinde
+    /// bağlantının kaydınınki (`following`). nil: kaydın klasörü yok (klasörsüz eski kayıt, kaydı olmayan indirme).
+    func recordFolder(of record: TransferRecord?, engine: EngineKind, following parent: String?) -> String? {
+        if let folder = record?.directory, !folder.isEmpty { return folder }
+        if let parent, !parent.isEmpty, let folder = records[TransferID(engine: engine, native: parent)]?.directory, !folder.isEmpty {
+            return folder
         }
-        guard let active = activeSandboxes[id.engine], let verdicts = sandboxWriteVerdicts[id.engine], verdicts.sandbox == active else {
-            return nil
-        }
-        var writable = verdicts.allowed.compactMap { $0.value ? $0.key : nil }
-        // Motor yolu kendisine verilen yazımla bildirir (gerçek yol değil): klasörlerin uygulamadaki yazımı da sayılır.
-        if let spelled = sandboxWritableSpellings[id.engine], spelled.sandbox == active { writable += spelled.folders }
-        return writable.isEmpty ? nil : writable
+        return nil
     }
 
-    /// Eşlenen aktarımın yolu sınırlanır: klasörlerinin dışındaysa yol bildirilmemiş sayılır (bir kez App Log'a yazılır,
-    /// yolsuz). Dosya sistemine sorulmaz.
+    /// Kaydın klasörü olmayan indirmede: motorun bildirdiği klasöre (`dir`) kum havuzu yazdırıyor mu. Klasör gerçek yoluna
+    /// çözülür (motor yolu kendisine verilen yazımla bildirir: `/var/…`; kum havuzu gerçek yolu bilir: `/private/var/…`)
+    /// ve yanıt o kum havuzu için bildirilen yazım başına bir kez hesaplanır (dosya sistemine her yenilemede sorulmaz).
+    func sandboxMayWrite(reportedFolder folder: String, engine: EngineKind, in active: EngineSandbox) -> Bool {
+        var known = reportedFolderVerdicts[engine].flatMap { $0.sandbox == active ? $0.allowed : nil } ?? [:]
+        if let verdict = known[folder] { return verdict }
+        let verdict = active.allowsWriting(into: EngineSandbox.resolved(URL(fileURLWithPath: folder, isDirectory: true)))
+        known[folder] = verdict
+        reportedFolderVerdicts[engine] = (active, known)
+        return verdict
+    }
+
+    /// Eşlenen aktarımın yolu sınırlanır: klasörünün dışındaysa yol bildirilmemiş sayılır (bir kez App Log'a yazılır,
+    /// yolsuz).
+    /// - Kaydın klasörü varsa yol onun içinde olmalıdır (dosya sistemine sorulmaz).
+    /// - Yoksa (klasörsüz eski kayıt, kaydı olmayan indirme) motorun bildirdiği klasör, şu anki kum havuzunun yazdırdığı
+    ///   bir klasör olmalı ve yol onun içinde kalmalıdır.
+    /// - Sınırlanmaz: yükleme, torrent; kum havuzu yoksa klasörsüz indirme (kum havuzsuz motor zaten her yere yazabilir,
+    ///   önceki davranış kalır).
     func confineReportedPath(_ transfer: inout Transfer, following parent: String? = nil) {
-        guard let path = transfer.localPath, let folders = reportedPathFolders(for: transfer.id, following: parent),
-              ReportedPath.confined(path, to: folders) == nil else { return }
+        guard let path = transfer.localPath, transfer.engine != .transmission else { return }
+        // Kayıt bir kez okunur (her yenilemede her aria2 satırı için çalışır).
+        let record = records[transfer.id]
+        guard (record?.direction ?? .download) == .download else { return }
+        let inside: Bool
+        if let folder = recordFolder(of: record, engine: transfer.engine, following: parent) {
+            inside = ReportedPath.confined(path, to: [folder]) != nil
+        } else if let active = activeSandboxes[transfer.engine] {
+            if let folder = transfer.directory?.path, ReportedPath.isInside(path.path, folder: folder) {
+                inside = sandboxMayWrite(reportedFolder: folder, engine: transfer.engine, in: active)
+            } else {
+                inside = false
+            }
+        } else {
+            return
+        }
+        guard !inside else { return }
         transfer.localPath = nil
         if refusedReportedPaths.insert(transfer.id).inserted {
             appLog.warning(.engine, "\(transfer.engine.displayName) reported a path outside the transfer's folder; the app does not use it",

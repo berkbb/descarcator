@@ -762,8 +762,9 @@ final class AppModel {
     /// kum havuzu başına sabittir; yollar her yenilemede yeniden çözülür, yalnızca kuralların yanıtı saklanır. Başka bir
     /// kum havuzu (motor yeniden başladı) yanıtları siler.
     @ObservationIgnored var sandboxWriteVerdicts: [EngineKind: (sandbox: EngineSandbox, allowed: [String: Bool])] = [:]
-    /// Madde 520 (e): o kum havuzunun yazabildiği klasörler, uygulamanın motora verdiği yazımla (`missingGrants` doldurur).
-    @ObservationIgnored var sandboxWritableSpellings: [EngineKind: (sandbox: EngineSandbox, folders: Set<String>)] = [:]
+    /// Madde 520 (e): kaydının klasörü olmayan indirmelerde motorun bildirdiği klasöre o kum havuzunun yanıtı
+    /// (`sandboxMayWrite(reportedFolder:)`; bildirilen yazım başına bir kez).
+    @ObservationIgnored var reportedFolderVerdicts: [EngineKind: (sandbox: EngineSandbox, allowed: [String: Bool])] = [:]
     /// Madde 520 (e): bildirdiği yol klasörünün dışında olduğu için yolsuz eşlenen aktarımlar (App Log'a bir kez yazılır).
     @ObservationIgnored var refusedReportedPaths: Set<TransferID> = []
     /// Bu oturumda istenen, kum havuzunun henüz kapsamadığı indirme klasörleri.
