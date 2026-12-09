@@ -737,6 +737,10 @@ final class AppModel {
     @ObservationIgnored var sandboxLauncher = EngineSandbox.launcher
     /// Çalışan motorların kum havuzları (yalnızca kum havuzunda çalışanlar).
     @ObservationIgnored var activeSandboxes: [EngineKind: EngineSandbox] = [:]
+    /// Madde 530: kum havuzunun gerçek yollara yazma yanıtları (`missingGrants`), yanıtı veren kum havuzuyla. Kurallar
+    /// kum havuzu başına sabittir; yollar her yenilemede yeniden çözülür, yalnızca kuralların yanıtı saklanır. Başka bir
+    /// kum havuzu (motor yeniden başladı) yanıtları siler.
+    @ObservationIgnored var sandboxWriteVerdicts: [EngineKind: (sandbox: EngineSandbox, allowed: [String: Bool])] = [:]
     /// Bu oturumda istenen, kum havuzunun henüz kapsamadığı indirme klasörleri.
     @ObservationIgnored var pendingFolderGrants: [EngineKind: Set<String>] = [:]
     /// Son denenen eksik izinler (kapsanamayan bir yol motoru durmadan yeniden başlatmasın).
@@ -1832,9 +1836,14 @@ final class AppModel {
                 if held || waiting { result[index].noteKey = .heldInQueue }
             }
         }
-        // Listedeki sıra (madde 18): taşınan aktarımların yeri, öbürlerinin eklenme zamanı.
-        let key = { (transfer: Transfer) in self.records[transfer.id]?.queueKey ?? (transfer.addedAt ?? .distantPast).timeIntervalSince1970 }
-        result.sort { (key($0), $0.id) < (key($1), $1.id) }
+        // Listedeki sıra (madde 18): taşınan aktarımların yeri, öbürlerinin eklenme zamanı. Madde 530: anahtar satır başına bir
+        // kez okunur ve yalnızca anahtarlar sıralanır (karşılaştırma başına iki kayıt araması ve büyük satırların yer
+        // değiştirmesi sıralamanın neredeyse hepsiydi; sıra aynıdır).
+        let order = result.indices.map { index in
+            (key: records[result[index].id]?.queueKey ?? (result[index].addedAt ?? .distantPast).timeIntervalSince1970,
+             id: result[index].id, index: index)
+        }.sorted { ($0.key, $0.id) < ($1.key, $1.id) }
+        result = order.map { result[$0.index] }
         if result != transfers { transfers = result }
         totalDownloadSpeed = transfers.map(\.downloadSpeed).saturatingSum()
         totalUploadSpeed = transfers.map(\.uploadSpeed).saturatingSum()
@@ -3376,6 +3385,10 @@ final class AppModel {
     /// Aktarım listesinin yerine gösterilen boş hâl; nil: liste gösterilir. Karşılama ekranı yalnızca hiç aktarım yokken
     /// "Tümü"nde çıkar: önceden her süzgeçte çıktığı için süzgeçe tıklamak hiçbir şeyi değiştirmiyor gibiydi.
     var transferListEmptyState: TransferListEmptyState? { transferListEmptyState(visible: visibleTransfers) }
+
+    /// Karşılama ekranı mı (`transferListEmptyState == .welcome`). Madde 530: karşılama yalnızca hiç aktarım yokken çıkar,
+    /// gösterilen aktarımlara bakılmaz: ana pencere her yenilemede bütün listeyi yalnızca bunun için süzüp sıralamasın.
+    var showsWelcome: Bool { transferListEmptyState(visible: []) == .welcome }
 
     /// Madde 530: liste, gösterdiği aktarımları (`visibleTransfers`) bir kez hesaplar ve boş hâli onlardan çıkarır; liste
     /// yalnızca gerektiğinde istenir (sunucu ve karşılama ekranında hiç).

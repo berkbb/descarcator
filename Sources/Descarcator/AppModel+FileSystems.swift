@@ -92,12 +92,20 @@ extension AppModel {
         var stopped = false
         // Bağlama tablosu bu yenilemede bir kez okunur (her indirme için yeniden okunmaz).
         let mounts = diskProbe.mounts()
+        // Madde 530: klasörün dosya sistemi bu tabloda klasör başına bir kez aranır (indirme başına değil).
+        var fileSystems: [String: DestinationFileSystem] = [:]
+        func fileSystem(of folder: String) -> DestinationFileSystem {
+            if let known = fileSystems[folder] { return known }
+            let found = DestinationFileSystem.of(folder: folder, mounts: mounts)
+            fileSystems[folder] = found
+            return found
+        }
         for (id, transfer) in live where id.engine == .aria2 && transfer.direction == .download {
             guard !transfer.status.isDone, transfer.status != .failed,
                   let record = records[id], record.status != .stopped, record.status != .failed, record.diskWait == nil,
                   !removedTransfers.contains(id),
                   let directory = transfer.directory ?? record.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) }),
-                  let limit = DestinationFileSystem.of(folder: directory.path, mounts: mounts).maxFileSize else { continue }
+                  let limit = fileSystem(of: directory.path).maxFileSize else { continue }
             let lengths = transfer.files.isEmpty ? [transfer.totalBytes ?? 0] : transfer.files.filter(\.isWanted).map(\.length)
             guard lengths.contains(where: { $0 > limit }) else { continue }
             // Kayıt motor beklenmeden işaretlenir: arada gelen yenileme eski durumu yazmaz, liste hemen notu gösterir.

@@ -253,7 +253,7 @@ struct TransferListView: View {
                             }
                         }
                         .tag(transfer.id)
-                        .contextMenu { contextMenu(for: transfer) }
+                        .contextMenu { TransferContextMenu(transfer: transfer, model: model, settings: settings) }
                         // Finder'a ya da başka bir uygulamaya sürükleme (madde 66): satır düzeyinde, tablo seçili satırların
                         // hepsini birlikte sürükler; öğesi olmayan satır yalnızca listede taşınır (sıralama bozulmaz).
                         .itemProvider { model.dragItemProvider(for: transfer.id) }
@@ -293,11 +293,19 @@ struct TransferListView: View {
         // Hızlı Bakış paneli (madde 66) ana pencerenin kökündedir (`QuickLookPanelHost`, madde 89): birden çok öğe panelde
         // ok tuşlarıyla adımlanır; panel kapanınca `transferPreviewURL` nil olur.
     }
+}
+
+/// Bir satırın menüsü. Madde 530: ayrı bir görünümdür (`ArchiveMenuItems` gibi): menü içeriği her satırın gövdesinde,
+/// her yenilemede kurulur; denetimleri (seçimin aktarımları ve hız sınırı hedefleri bütün listeyi gezer) yalnızca menü
+/// gösterilirken hesaplansın.
+struct TransferContextMenu: View {
+    let transfer: Transfer
+    let model: AppModel
+    let settings: AppSettings
 
     private func transfers(_ ids: Set<TransferID>) -> [Transfer] { model.transfers.filter { ids.contains($0.id) } }
 
-    @ViewBuilder
-    private func contextMenu(for transfer: Transfer) -> some View {
+    var body: some View {
         let ids: Set<TransferID> = model.selection.contains(transfer.id) ? model.selection : [transfer.id]
         if AppModel.canResume(transfer) {
             Button(settings.t(transfer.status == .failed ? .menuRetry : .menuResume), systemImage: "play.fill") { model.resume(ids) }

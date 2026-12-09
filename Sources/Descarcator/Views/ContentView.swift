@@ -11,8 +11,9 @@ struct ContentView: View {
 
     var body: some View {
         @Bindable var model = model
-        // Madde 530: boş hâl gövde başına bir kez hesaplanır (karşılama ekranı ve geçişin değeri aynı sonucu kullanır).
-        let welcome = model.transferListEmptyState == .welcome
+        // Madde 530: karşılama ekranı gövde başına bir kez, listeyi süzmeden belirlenir (karşılama ekranı ve geçişin değeri
+        // aynı sonucu kullanır).
+        let welcome = model.showsWelcome
         NavigationSplitView {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: MainWindowLayout.sidebar.min, ideal: MainWindowLayout.sidebar.ideal,

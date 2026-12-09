@@ -216,11 +216,19 @@ extension AppModel {
         }
         var claimed: [String: Int64] = [:]
         var resumed: [ResumedDiskWait] = []
-        let ordered = records.values.sorted { ($0.queueKey, $0.id) < ($1.queueKey, $1.id) }
-        for snapshot in ordered {
-            let id = snapshot.id
+        // Madde 530: yalnızca sıra anahtarları sıralanır (kayıtların kendisi büyük yapılardır; döngü kaydı yeniden okur).
+        let ordered = records.values.map { (key: $0.queueKey, id: $0.id) }.sorted { ($0.key, $0.id) < ($1.key, $1.id) }
+        // Madde 530: kaydın birimi ve klasörün durumu, (klasör, kayıtlı birim) başına bir kez (birim kimliği diskten okunur).
+        // Yalnızca beklemesiz bir geçiş içinde geçerlidir: her bekleme noktasından önce boşaltılır (orada disk değişebilir).
+        struct FolderKey: Hashable {
+            let folder: String
+            let volume: DiskVolume?
+        }
+        var folderStates: [FolderKey: (recorded: DiskVolume?, state: DiskWaitRules.VolumeState?)] = [:]
+        for (_, id) in ordered {
             guard let record = records[id], let folder = diskFolder(for: record) else { continue }
             if var wait = record.diskWait {
+                folderStates = [:]
                 // Madde 73: disk (UUID'si) başka bir bağlama noktasında takılı ("USB 1"): kayıt oraya taşınır, eski yolda
                 // aynı adla takılı başka bir diske hiçbir şey yazılmaz.
                 if let found = movedVolume(of: wait.volume) {
@@ -280,8 +288,14 @@ extension AppModel {
             }
             // Ad denetimi bekleyen torrent hazırlık klasöründedir (hedef diske henüz yazmaz; denetim diski kendisi bekler).
             guard record.nameCheck == nil else { continue }
-            let recorded = recordedVolume(record, folder: folder)
-            guard let state = diskState(forFolder: folder, recorded: recorded) else { continue }
+            let key = FolderKey(folder: folder, volume: record.volume)
+            let known = folderStates[key] ?? {
+                let recorded = recordedVolume(record, folder: folder)
+                return (recorded, diskState(forFolder: folder, recorded: recorded))
+            }()
+            folderStates[key] = known
+            let recorded = known.recorded
+            guard let state = known.state else { continue }
             // Disk ilk görüldüğünde kayda yazılır (çıkarılınca hangi diskin beklendiği bilinsin).
             if recorded == nil, state.isRemovable, state.isMounted, records[id]?.volume == nil {
                 records[id]?.volume = state.volume
@@ -298,6 +312,7 @@ extension AppModel {
             let verdict = DiskWaitRules.verdict(status: status, total: record.totalBytes, completed: record.completedBytes,
                                                 problem: nil, failedNow: false, state: state, readsOnly: record.direction == .upload)
             guard case .wait(let reason, let needed, let available) = verdict else { continue }
+            folderStates = [:]
             await enterDiskWait(id, DiskWait(reason: reason, volume: state.volume, needed: needed, available: available, since: clock()),
                                 engineStatus: status)
         }

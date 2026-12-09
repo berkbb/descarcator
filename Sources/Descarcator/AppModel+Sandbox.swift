@@ -363,7 +363,17 @@ extension AppModel {
     /// Kum havuzunun kapsamadığı gerekli yerler (karşılaştırma anahtarları).
     func missingGrants(_ kind: EngineKind, in sandbox: EngineSandbox) -> [String] {
         let folders = Set(requiredWritableFolders(for: kind).map { $0.standardizedFileURL.path })
-        var missing = folders.filter { !sandbox.allowsWriting(into: URL(fileURLWithPath: $0, isDirectory: true)) }.map { "w:" + $0 }
+        // Madde 530: klasör her çağrıda gerçek yoluna çözülür; kuralların o yola yanıtı bu kum havuzu için bir kez hesaplanır
+        // (her yanıt bütün kuralları gezer ve kurallar klasörlerle çoğalır: yenileme klasör sayısının karesiyle büyüyordu).
+        var allowed = sandboxWriteVerdicts[kind].flatMap { $0.sandbox == sandbox ? $0.allowed : nil } ?? [:]
+        var missing = folders.filter { path in
+            let real = EngineSandbox.resolved(URL(fileURLWithPath: path, isDirectory: true)).path
+            if let known = allowed[real] { return !known }
+            let verdict = sandbox.allowsWriting(into: URL(fileURLWithPath: real, isDirectory: true))
+            allowed[real] = verdict
+            return !verdict
+        }.map { "w:" + $0 }
+        sandboxWriteVerdicts[kind] = (sandbox, allowed)
         if kind == .rclone { missing += rcloneReadableItems.filter { !sandbox.allowsReading($0) }.map { "r:" + $0.path } }
         return Array(Set(missing)).sorted()
     }
