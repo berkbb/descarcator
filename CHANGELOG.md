@@ -4,6 +4,8 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-09
+
 ### Added
 - **Extra trackers for every torrent:** Settings › Torrents › Extra Trackers takes a list of tracker addresses, one per line, that Transmission announces to for every public torrent besides the torrent's own trackers (its `default-trackers` setting, applied to the running engine at once); private torrents are not touched. Only `http`, `https` and `udp` addresses without a user name or password are kept, at most 200, and the section counts the lines it left out. The list is not part of a settings export (item 513)
 - **Numbered link patterns in Add Links:** a link such as `https://example.com/part[01-12].zip`, `…/img[1-9:2].jpg` or `…/disc[a-d].iso` shows how many links it stands for, and **Expand Pattern** replaces the line with them (leading zeros are kept, an optional step after `:`); nothing is expanded by itself, a pattern is read only after the host, and one over the limit is named instead of expanded; a line holds at most 16 ranges and its expanded links at most 4 MiB (item 514)
