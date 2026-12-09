@@ -81,7 +81,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>4</string>
+	<string>5</string>
 	<key>DescarcatorRepository</key>
 	<string>berkbb/descarcator</string>
 	<key>DescarcatorUpdatePublicEDKey</key>
