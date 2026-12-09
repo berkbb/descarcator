@@ -169,12 +169,14 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
         id: "s3", kind: .s3, name: "Amazon S3", group: .objectStorage, fields: [.accessKey, .secretKey, .region, .endpoint] + s3UploadDefaults,
         required: [.accessKey, .secretKey], fixed: ["provider": "AWS"], documentation: "https://rclone.org/s3/", systemImage: "cloud")
 
-    /// rclone v1.75.2'nin S3 sağlayıcıları (AWS ve "Other" dışında), rclone'daki adları ve açıklamalarıyla. Paketteki
+    /// rclone v1.76.0'ın S3 sağlayıcıları (AWS ve "Other" dışında), rclone'daki adları ve açıklamalarıyla. Paketteki
     /// rclone'un listesiyle birebir aynı olduğu canlı bir testle denetlenir.
     static let s3ProviderNames: [(provider: String, name: String)] = [
         ("Alibaba", "Alibaba Cloud Object Storage System (OSS)"),
         ("ArvanCloud", "Arvan Cloud Object Storage (AOS)"),
+        ("Autonomys", "Autonomys Auto Drive"),
         ("BizflyCloud", "Bizfly Cloud Simple Storage"),
+        ("Cellar", "Clever Cloud Cellar Object Storage"),
         ("Ceph", "Ceph Object Storage"),
         ("ChinaMobile", "China Mobile Ecloud Elastic Object Storage (EOS)"),
         ("Cloudflare", "Cloudflare R2 Storage"),
@@ -192,6 +194,7 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
         ("IBMCOS", "IBM COS S3"),
         ("IDrive", "IDrive e2"),
         ("ImpossibleCloud", "Impossible Cloud Object Storage"),
+        ("Infomaniak", "Infomaniak Swiss Backup"),
         ("Intercolo", "Intercolo Object Storage"),
         ("IONOS", "IONOS Cloud"),
         ("Leviia", "Leviia Object Storage"),
@@ -201,6 +204,7 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
         ("Magalu", "Magalu Object Storage"),
         ("Mega", "MEGA S4 Object Storage"),
         ("Minio", "Minio Object Storage"),
+        ("Neon", "Neon Object Storage"),
         ("Netease", "Netease Object Storage (NOS)"),
         ("Outscale", "OUTSCALE Object Storage (OOS)"),
         ("OVHcloud", "OVHcloud Object Storage"),
@@ -209,6 +213,7 @@ public struct ConnectionProfile: Identifiable, Hashable, Sendable {
         ("Rabata", "Rabata Cloud Storage"),
         ("RackCorp", "RackCorp Object Storage"),
         ("Rclone", "Rclone S3 Server"),
+        ("RelAix", "RelAix.Storage"),
         ("Scaleway", "Scaleway Object Storage"),
         ("Scality", "Scality (RING / ARTESCA)"),
         ("SeaweedFS", "SeaweedFS S3"),
