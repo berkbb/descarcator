@@ -278,6 +278,12 @@ public actor TransmissionClient {
 
 /// Transmission durumlarını ortak aktarım biçimine çevirir.
 public enum TransmissionMapper {
+    /// Ad indirme klasörünün içinde kalan bir yol mu: her parçası dolu, "." ya da ".." değil ("a/b" içeride kalır;
+    /// "..", "../x", "/x" ve "a//b" kalmaz).
+    static func staysInsideFolder(_ name: String) -> Bool {
+        name.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
+    }
+
     /// tr_torrent_activity: 0 durdu, 1 denetim sırası, 2 denetleniyor, 3 indirme sırası, 4 indiriyor, 5 gönderme sırası,
     /// 6 gönderiyor. `error`: 0 yok, 1 izleyici uyarısı, 2 izleyici hatası, 3 yerel hata (aktarım durur).
     public static func transfer(from torrent: JSONValue) -> Transfer? {
@@ -339,7 +345,9 @@ public enum TransmissionMapper {
             leechers: torrent["peersGettingFromUs"]?.int,
             ratio: ratio >= 0 ? ratio : nil,
             directory: directory,
-            localPath: directory.flatMap { metadataDone ? $0.appendingPathComponent(name) : nil },
+            // Ad torrentin içinden gelir: klasörün içinde kalmıyorsa ("..", "../Belgeler/x.zip") indirme klasörünün dışını
+            // gösterirdi ve bitiş işleri (karantina, açma, arşiv çıkarma) kullanıcının öbür dosyalarında çalışırdı.
+            localPath: directory.flatMap { metadataDone && staysInsideFolder(name) ? $0.appendingPathComponent(name) : nil },
             source: torrent["magnetLink"]?.string,
             errorMessage: error != 0 ? message : nil,
             noteKey: status == .failed ? nil : note,

@@ -114,6 +114,64 @@ import Testing
         #expect(calendar.dateComponents([.day, .hour, .minute], from: next) == DateComponents(day: 7, hour: 8, minute: 30))
     }
 
+    /// 2026-12-09 denetimi: zamanlanmış sürdürme kritik pilin ve bekletilen kuyruğun duraklattıklarını başlatmaz; ikisinin
+    /// de zamanı aynı yenilemede gelen Sonra Duraklat ve Sonra Sürdür saat sırasıyla işler; yeni kimlik alan aktarım izlenir.
+    @Test func scheduledResumeLeavesHeldTransfersAndOverdueSchedulesRunInOrder() async throws {
+        let (harness, calls, _) = try make()
+        defer { harness.cleanUp() }
+        let model = harness.model
+        var now = Date(timeIntervalSince1970: 1_800_000_000)
+        model.clock = { now }
+        let held = Self.id(.aria2, "h1"), battery = Self.id(.transmission, "b1"), paused = Self.id(.aria2, "p1"), running = Self.id(.aria2, "r1")
+        let all: [(TransferID, TransferStatus)] = [(held, .paused), (battery, .paused), (paused, .paused), (running, .downloading)]
+        model.pausedForQueueHold = [held]
+        model.pausedForBattery = [battery]
+        model.scheduleResume(afterMinutes: 1, targets: nil)
+        now += 61
+        await show(harness, all)
+        #expect(calls.resumed == [[paused]], "beklemelerin duraklattıkları başlatılmaz")
+        #expect(model.pausedForQueueHold.contains(held) && model.pausedForBattery.contains(battery))
+
+        model.pausedForQueueHold = []
+        model.pausedForBattery = []
+        let two: [(TransferID, TransferStatus)] = [(paused, .paused), (running, .downloading)]
+        calls.resumed = []
+        model.scheduleResume(at: now + 60, targets: nil)
+        model.schedulePause(at: now + 120, targets: nil)
+        now += 300
+        await show(harness, two)
+        #expect(calls.resumed == [[paused]] && calls.paused == [[paused, running]], "önce sürdürme, sonra hepsi duraklatılır")
+
+        calls.resumed = []
+        calls.paused = []
+        model.schedulePause(at: now + 60, targets: nil)
+        model.scheduleResume(at: now + 120, targets: nil)
+        now += 300
+        await show(harness, two)
+        #expect(calls.paused == [[running]] && calls.resumed == [[paused, running]], "önce duraklatma, sonra hepsi sürer")
+
+        model.scheduleResume(at: now + 60, targets: [paused])
+        model.schedulePause(at: now + 60, targets: [running, paused])
+        model.rekeySchedules(from: paused, to: held)
+        #expect(model.scheduledResume?.targets == [held] && model.scheduledPause?.targets == [running, held])
+    }
+
+    /// Yenileme motorları okuduktan sonra eklenen kayıt o yenilemede "motorda yok" sayılmaz.
+    @Test func aRecordInsertedDuringARefreshIsNotTakenForRemoved() throws {
+        let (harness, _, _) = try make()
+        defer { harness.cleanUp() }
+        let model = harness.model
+        let id = Self.id(.transmission, "t9")
+        model.refreshInFlight = true
+        model.insertRecord(TransferRecord(id: id, name: "t9", status: .queued))
+        model.merge(live: [:], liveEngines: [.transmission])
+        #expect(model.records[id] != nil)
+        model.refreshInFlight = false
+        model.insertedDuringRefresh = []
+        model.merge(live: [:], liveEngines: [.transmission])
+        #expect(model.records[id] == nil, "sonraki yenilemede de listede yoksa kaldırılmıştır")
+    }
+
     /// Madde 517: sonra sürdür yalnızca o anda duraklatılmış olanları, bir kez sürdürür; iptal edilebilir, çıkıştan sonra
     /// da sürer ve uygulama kapalıyken zamanı geçtiyse bırakılır (açılışta hiçbir şey kendiliğinden başlamaz). Zamanlanmış
     /// duraklatmayla birlikte durabilir.

@@ -46,16 +46,47 @@ struct LinkPatternTests {
         let text = "# liste\nhttps://example.org/a.zip\n\nhttps://example.org/p[01-03].zip\nmagnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
         let summary = try #require(LinkPattern.summary(of: text))
         #expect(summary.patterns == 1 && summary.links == 3)
-        #expect(summary.expandedText == "# liste\nhttps://example.org/a.zip\n\nhttps://example.org/p01.zip\nhttps://example.org/p02.zip\n"
+        let expanded = try #require(LinkPattern.expandedText(of: text))
+        #expect(expanded == "# liste\nhttps://example.org/a.zip\n\nhttps://example.org/p01.zip\nhttps://example.org/p02.zip\n"
                 + "https://example.org/p03.zip\nmagnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567")
-        #expect(LinkPattern.summary(of: summary.expandedText ?? "") == nil, "açılmış metinde kalıp kalmaz")
+        #expect(LinkPattern.summary(of: expanded) == nil && LinkPattern.expandedText(of: expanded) == nil, "açılmış metinde kalıp kalmaz")
         #expect(LinkPattern.summary(of: "https://example.org/a.zip\n") == nil)
 
-        let over = try #require(LinkPattern.summary(of: "https://example.org/a.zip\nhttps://example.org/p[1-1000].zip"))
-        #expect(over.patterns == 1 && over.links == nil && over.expandedText == nil, "kalıpsız satırlarla birlikte sınır aşılır")
+        let overText = "https://example.org/a.zip\nhttps://example.org/p[1-1000].zip"
+        let over = try #require(LinkPattern.summary(of: overText))
+        #expect(over.patterns == 1 && over.links == nil && LinkPattern.expandedText(of: overText) == nil, "kalıpsız satırlarla birlikte sınır aşılır")
         let huge = try #require(LinkPattern.summary(of: "https://example.org/p[1-5000].zip"))
-        #expect(huge.links == nil && huge.expandedText == nil)
-        let classified = LinkClassifier.classify(text: summary.expandedText ?? "")
+        #expect(huge.links == nil && LinkPattern.expandedText(of: "https://example.org/p[1-5000].zip") == nil)
+        #expect(LinkPattern.expandedText(of: "# [1-3]\nhttps://example.org/p[1-2]") == "# [1-3]\nhttps://example.org/p1\nhttps://example.org/p2",
+                "yorum satırındaki kalıp açılmaz")
+        let classified = LinkClassifier.classify(text: expanded)
         #expect(classified.count == 5 && !classified.contains { $0.kind == .unsupported })
+    }
+
+    /// Pencere özeti her çizimde ister: yapıştırılan çok uzun metin hiçbir bağlantı üretmeden, sınırda bırakılarak sayılır.
+    @Test func summaryOfAHugeTextStopsAtTheLimitWithoutExpanding() throws {
+        let many = String(repeating: "https://example.org/p[1-1000].zip\n", count: 50_000)
+        let summary = LinkPattern.summary(of: many)
+        #expect(summary?.links == nil && summary?.patterns == 2, "ikinci satırda sınır aşılır, kalanı taranmaz")
+        #expect(LinkPattern.expandedText(of: many) == nil)
+        let plain = String(repeating: "https://example.org/a.zip\n", count: 50_000)
+        #expect(LinkPattern.summary(of: plain) == nil && LinkPattern.summary(of: plain + "https://example.org/p[1-3]") == nil,
+                "sınırdan sonraki satırlar zaten alınmaz")
+    }
+
+    /// Geçersiz aralıklar (ters sıra, sıfır adım) da sayılır; açılmış metnin toplam uzunluğu sınırlıdır.
+    @Test func hostileTextsAreBoundedInRangesAndExpandedSize() throws {
+        let reversed = "https://h/" + String(repeating: "[9-1]", count: 12_000)
+        #expect(LinkPattern.summary(of: reversed) == nil && LinkPattern.expand(reversed) == nil, "geçerli aralık yok: düz bağlantı")
+        #expect(LinkPattern.expand("https://h/[1-2]" + String(repeating: "[1-1:0]", count: 40)) == .tooMany)
+        #expect(LinkPattern.expand("https://h/[9-1]x[1-2]") == .links(["https://h/[9-1]x1", "https://h/[9-1]x2"]))
+        // 32 satır × 31 bağlantı × 64 KiB: bağlantı sınırının altında, ama açılınca onlarca megabayt.
+        let filler = String(repeating: "a", count: (60 << 10))
+        let wide = String(repeating: "https://h/[1-31]\(filler)\n", count: 32)
+        let summary = try #require(LinkPattern.summary(of: wide))
+        #expect(summary.links == nil && LinkPattern.expandedText(of: wide) == nil)
+        // Rakamlar yalnızca ASCII'dir; iç içe ayraçta içteki aralık açılır.
+        #expect(LinkPattern.expand("https://h/[1-3:٢]") == nil)
+        #expect(LinkPattern.expand("https://h/[1-[1-2]]") == .links(["https://h/[1-1]", "https://h/[1-2]"]))
     }
 }

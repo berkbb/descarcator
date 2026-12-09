@@ -179,13 +179,16 @@ struct AddLinksRequest: Identifiable {
     /// Klasör varsayılan indirme klasörüdür: indirme klasörü kuralları (madde 71) onun yerine geçebilir. Klasör seçilince ya da
     /// etiketin klasörü verilince kapanır.
     var followsRules: Bool
+    /// Kaynak sayfa (madde 518); çoğaltılan indirmeninki.
+    var referer: String
 
-    init(text: String, directory: URL, label: String? = nil, checksum: String = "", followsRules: Bool = false) {
+    init(text: String, directory: URL, label: String? = nil, checksum: String = "", followsRules: Bool = false, referer: String = "") {
         draft = AddLinksDraft(text: text)
         self.directory = directory
         self.label = label
         self.checksum = checksum
         self.followsRules = followsRules
+        self.referer = referer
     }
 }
 
@@ -988,6 +991,16 @@ final class AppModel {
     @ObservationIgnored private(set) var isTerminating = false
     /// Süren bir yenileme var (aynı anda tek yenileme; çıkıştaki son aria2 okuması da bunu tutar, madde 59).
     @ObservationIgnored var refreshInFlight = false
+    /// Yenileme motorları okuduktan sonra, birleştirmeden önce eklenen kayıtlar: o yenilemenin okuduğu listede yokturlar,
+    /// "motorda yok" sayılmazlar (yoksa yeni eklenen torrentin kaydı, hazırlık klasörü ve hedefiyle birlikte silinirdi).
+    @ObservationIgnored var insertedDuringRefresh: Set<TransferID> = []
+    /// Zamanlanmış sürdürmenin (madde 517) başlatmakta olduğu aktarımlar: motor onları sürdürene kadar bekleyen iştirler
+    /// ("bitince" tetiği arada hepsini bitmiş sayıp geri sayımı başlatmasın).
+    @ObservationIgnored var resumingScheduled: Set<TransferID> = []
+    /// Bağlantı Ekle sayfasındaki Metalink dosyasının kuralı (sayfa her çizimde sorar; dosya her seferinde okunmaz).
+    @ObservationIgnored var metalinkRuleCache: (path: String, modified: Date?, size: Int?, rules: [DownloadFolderRule], rule: DownloadFolderRule?)?
+    /// Çalışması sıraya konmakta olan eşitleme çiftleri.
+    @ObservationIgnored var syncPairsStarting: Set<UUID> = []
 
     /// Yenileme aralıkları: etkin aktarım varken sık, yoksa seyrek.
     static let activeInterval: Duration = .seconds(1)
@@ -1464,6 +1477,7 @@ final class AppModel {
     func refresh() async {
         guard !refreshInFlight else { return }
         refreshInFlight = true
+        insertedDuringRefresh = []
         defer { refreshInFlight = false }
         var live: [TransferID: Transfer] = [:]
         var liveEngines = Set<EngineKind>()
@@ -1637,7 +1651,8 @@ final class AppModel {
             records[id] = record
         }
         // Durdurulan aktarımların kaydı yalnızca uygulamadadır: motorda bulunmamaları beklenir.
-        for (id, record) in records where live[id] == nil && liveEngines.contains(id.engine) && record.status != .stopped {
+        for (id, record) in records where live[id] == nil && liveEngines.contains(id.engine) && record.status != .stopped
+            && !insertedDuringRefresh.contains(id) {
             switch id.engine {
             case .transmission:
                 // Torrent Transmission'dan kaldırıldı (başka bir istemciyle ya da uygulamadan): kayıt da gider.
@@ -1684,6 +1699,12 @@ final class AppModel {
 
     func rebuildTransfers(live: [TransferID: Transfer] = [:]) {
         var result: [Transfer] = []
+        // Transmission çalışırken listesi bu çağrıda yoksa (okuma zaman aşımına uğradı ya da çağıran canlı veri vermedi)
+        // torrentlerin önceki satırları kalır: kaldırılan torrentin kaydı zaten silinmiştir. Yoksa bütün torrentler bir
+        // yenileme boyunca listeden kalkar, "bitince" tetiği hepsini bitmiş sayar ve uyku engeli bırakılırdı.
+        let shownTorrents = engineStates[.transmission]?.isRunning == true
+            ? Dictionary(transfers.lazy.filter { $0.id.engine == .transmission }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            : [:]
         for (id, record) in records {
             if record.status == .stopped {
                 // Motor bu aktarımı artık yürütmüyor; listede kaldırılana kadar kayıttan gösterilir.
@@ -1718,6 +1739,8 @@ final class AppModel {
                 result.append(transfer)
             } else if id.engine != .transmission || engineStates[.transmission]?.isRunning != true {
                 result.append(record.transfer)
+            } else if let shown = shownTorrents[id] {
+                result.append(shown)
             }
         }
         // Diski bekleyen ya da beklerken duraklatılan aktarım (madde 67): durum kayıttandır (motor duraklatılmış ya da disk
@@ -1757,7 +1780,10 @@ final class AppModel {
         if result != transfers { transfers = result }
         totalDownloadSpeed = transfers.map(\.downloadSpeed).saturatingSum()
         totalUploadSpeed = transfers.map(\.uploadSpeed).saturatingSum()
-        selection = selection.filter { id in transfers.contains { $0.id == id } }
+        if !selection.isEmpty {
+            let shown = Set(transfers.map(\.id))
+            if !selection.isSubset(of: shown) { selection.formIntersection(shown) }
+        }
     }
 
     /// Bitişte: karantina (yalnızca bu oturumda ya da önceden bitmemiş görülen indirmeler), bildirim.
@@ -1879,8 +1905,7 @@ final class AppModel {
             updateSleepGuard()
             updateBatteryHold()
             updateQueueHold()
-            checkScheduledPause()
-            checkScheduledResume()
+            checkSchedules()
         }
         onActivityChange?()
     }
@@ -2491,6 +2516,7 @@ final class AppModel {
 
     func insertRecord(_ record: TransferRecord) {
         removedTransfers.remove(record.id)
+        if refreshInFlight { insertedDuringRefresh.insert(record.id) }
         if var existing = records[record.id] {
             existing.status = record.status
             existing.note = record.note
@@ -2515,10 +2541,19 @@ final class AppModel {
     /// .torrent ve .metalink dosyaları küçüktür; daha büyük dosyalar okunmaz (Hızlı Bakış eklentisiyle aynı sınır).
     nonisolated static let maxMetadataFileBytes = TorrentMetainfo.maxFileBytes
 
+    /// Yalnızca olağan dosyalar okunur ve okuma sınırlıdır: bir aygıtı ya da adlandırılmış boruyu gösteren bağlantı
+    /// (boyutu 0 görünür) ana iş parçacığını sonsuza dek bekletemez, belleği dolduramaz; boyut denetiminden sonra büyüyen
+    /// dosya da sınırı aşamaz.
     nonisolated static func readSmallFile(_ url: URL) throws -> Data {
-        let size = (try url.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0
-        guard size <= maxMetadataFileBytes else { throw EngineError.invalidPath(url.path) }
-        return try Data(contentsOf: url)
+        // Olağan bir dosyayı gösteren bağlantı okunur (kaynak değerleri son bileşendeki bağlantıyı izlemez).
+        let url = url.resolvingSymlinksInPath()
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true, (values.fileSize ?? 0) <= maxMetadataFileBytes else { throw EngineError.invalidPath(url.path) }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: maxMetadataFileBytes + 1) ?? Data()
+        guard data.count <= maxMetadataFileBytes else { throw EngineError.invalidPath(url.path) }
+        return data
     }
 
     /// Finder'dan açılan, Dock'a ya da pencereye bırakılan dosyalar ve magnet bağlantıları; tarayıcı eklentisinin
@@ -2554,6 +2589,10 @@ final class AppModel {
             let torrents = links.filter { $0.kind == .torrentFile || $0.kind == .magnet }
             links.removeAll { $0.kind == .torrentFile || $0.kind == .magnet }
             links += beginAddTorrents(torrents)
+            // Metalink dosyaları da hemen eklenmez (değişmez 16): bir belge binlerce indirme başlatabilir ve hangi
+            // sunuculara bağlanılacağını o seçer. Bağlantı Ekle sayfasını doldururlar; kullanıcı Ekle'ye basar.
+            other += links.filter { $0.kind == .metalinkFile }.map(\.text)
+            links.removeAll { $0.kind == .metalinkFile }
         }
         // Kenar çubuğunda bir etiket seçiliyse eklenenler o etiketi ve grubun klasörünü alır (madde 21); grubun klasörü yoksa
         // indirme klasörü kuralları (madde 71) varsayılan klasörün yerine geçebilir.
@@ -2660,9 +2699,12 @@ final class AppModel {
     }
 
     /// Sürdürür ve yenilemeyi bekler.
-    func resumeTransfers(_ ids: Set<TransferID>) async {
-        batteryHoldResumedByUser(ids)
-        queueHoldResumedByUser(ids)
+    /// - Parameter byUser: false, zamanlanmış sürdürme (madde 517): pil ve kuyruk beklemeleri aşılmaz.
+    func resumeTransfers(_ ids: Set<TransferID>, byUser: Bool = true) async {
+        if byUser {
+            batteryHoldResumedByUser(ids)
+            queueHoldResumedByUser(ids)
+        }
         refreshDiskMounts()
         for transfer in transfers where ids.contains(transfer.id) && Self.canResume(transfer) {
             // Başlamadan önce disk (madde 67): takılı değilse ya da yer yetmiyorsa aktarım bekler, motor hiç başlatılmaz.
@@ -2713,7 +2755,7 @@ final class AppModel {
                     records[transfer.id]?.note = nil
                     // Pil beklemesinde sıra durur (madde 445): elle sürdürülen aktarım sırayı beklemeden başlar.
                     // Kuyruk bekletilirken de (madde 105).
-                    if batteryHold || settings.queueHeld { startNowRcloneTransfers.insert(transfer.id) }
+                    if byUser, batteryHold || settings.queueHeld { startNowRcloneTransfers.insert(transfer.id) }
                     recordsDirty = true
                 }
             } catch {
@@ -2758,7 +2800,17 @@ final class AppModel {
         let output = portableAria2Output(for: source, in: directory, current: transfer.localPath?.path ?? records[transfer.id]?.localPath,
                                          serverName: await serverFileNames(for: [(source, directory)])[source])
         let referer = records[transfer.id]?.referer
-        let gid = try await client.addURIs([source], directory: directory, checksum: checksum, output: output, referer: referer)
+        // Yarım dosyası ve `.aria2` dosyası klasörde duran indirme aynı adla sürer: aria2 adı yeniden seçseydi (ör. "ad.1.zip"
+        // olarak inmişti, sonra "ad.zip" silindi) sıfırdan başlar, yarım dosya sahipsiz kalırdı.
+        let partial = (transfer.localPath?.path ?? records[transfer.id]?.localPath).map { URL(fileURLWithPath: $0) }
+        // Aynı adı bitmemiş başka bir indirme taşıyorsa ad verilmez: `.aria2` dosyası onun olabilir.
+        let others = unfinishedDownloadNames(in: directory, except: transfer.id)
+        let pinned = partial.flatMap { file in
+            file.deletingLastPathComponent().standardizedFileURL.path == directory.standardizedFileURL.path
+                && !others.contains(file.lastPathComponent)
+                && FileManager.default.fileExists(atPath: file.path + ".aria2") ? file.lastPathComponent : nil
+        }
+        let gid = try await client.addURIs([source], directory: directory, checksum: checksum, output: output ?? pinned, referer: referer)
         let old = records.removeValue(forKey: transfer.id) ?? TransferRecord(id: transfer.id, name: transfer.name, status: .queued)
         var record = TransferRecord(id: TransferID(engine: .aria2, native: gid), name: old.name, status: .queued, source: source,
                                     directory: directory.path, addedAt: old.addedAt, sawIncomplete: true, openWhenDone: old.openWhenDone,
@@ -2776,6 +2828,7 @@ final class AppModel {
         record.noteEvent(.restarted)
         removedTransfers.insert(transfer.id)
         if selection.remove(transfer.id) != nil { selection.insert(record.id) }
+        rekeySchedules(from: transfer.id, to: record.id)
         // Yer beklemesinden sürüş (madde 137) yeni kimlikte de bilinir.
         if let resumed = spaceResumedAt.removeValue(forKey: transfer.id) { spaceResumedAt[record.id] = resumed }
         rekeyHistory(from: transfer.id, to: record.id)
@@ -3909,6 +3962,11 @@ final class AppModel {
             guard var spec = record.rclone, spec.srcFs.hasPrefix(oldFs) || spec.dstFs.hasPrefix(oldFs) else { continue }
             spec.srcFs = moved(spec.srcFs)
             spec.dstFs = moved(spec.dstFs)
+            if var run = spec.sync {
+                run.remoteFs = moved(run.remoteFs)
+                run.remoteBackup = moved(run.remoteBackup)
+                spec.sync = run
+            }
             records[id]?.rclone = spec
             records[id]?.source = record.source.map(moved)
             recordsDirty = true
@@ -3917,6 +3975,20 @@ final class AppModel {
         rebuildTransfers()
         settings.connectionHistory.rename(old, to: new)
         if settings.lastConnection == old { settings.lastConnection = new }
+        // Eşitleme çiftleri ve sunucuda kalıcı kaldırma onayı bağlantıyla birlikte yeni ada geçer: eski ad boşta kalsaydı
+        // sonradan o adla kurulan başka bir sunucu çiftleri ve onayı devralırdı.
+        // İki yönlü çiftin taban çizgisi (bisync'in liste dosyaları) bağlantının adını taşır: yeni adla bulunmaz, çift
+        // yeniden karşılaştırılır.
+        for pair in syncPairs where pair.remote == old {
+            updatePair(pair.id) {
+                $0.remote = new
+                if $0.mode == .twoWay {
+                    $0.hasBaseline = false
+                    $0.confirmed = false
+                }
+            }
+        }
+        if settings.serverRetentionConsent.remove(old) != nil { settings.serverRetentionConsent.insert(new) }
     }
 
     /// S3 ve Google Cloud Storage önerilerini rclone'dan bir kez okur (rclone çalışmıyorsa sonra yeniden denenir).

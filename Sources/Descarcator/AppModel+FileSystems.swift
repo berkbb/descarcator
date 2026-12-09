@@ -90,12 +90,14 @@ extension AppModel {
     /// kayıt notuyla hatalı kalır (Başka Bir Klasöre İndir… ile başka bir diske indirilebilir).
     func stopLinksTooLargeForDisk(live: inout [TransferID: Transfer]) async {
         var stopped = false
+        // Bağlama tablosu bu yenilemede bir kez okunur (her indirme için yeniden okunmaz).
+        let mounts = diskProbe.mounts()
         for (id, transfer) in live where id.engine == .aria2 && transfer.direction == .download {
             guard !transfer.status.isDone, transfer.status != .failed,
                   let record = records[id], record.status != .stopped, record.status != .failed, record.diskWait == nil,
                   !removedTransfers.contains(id),
                   let directory = transfer.directory ?? record.directory.map({ URL(fileURLWithPath: $0, isDirectory: true) }),
-                  let limit = fileSizeLimit(for: directory) else { continue }
+                  let limit = DestinationFileSystem.of(folder: directory.path, mounts: mounts).maxFileSize else { continue }
             let lengths = transfer.files.isEmpty ? [transfer.totalBytes ?? 0] : transfer.files.filter(\.isWanted).map(\.length)
             guard lengths.contains(where: { $0 > limit }) else { continue }
             // Kayıt motor beklenmeden işaretlenir: arada gelen yenileme eski durumu yazmaz, liste hemen notu gösterir.
@@ -194,6 +196,7 @@ extension AppModel {
                 removedTransfers.insert(id)
                 if selection.remove(id) != nil { selection.insert(restarted.id) }
                 rekeyHistory(from: id, to: restarted.id)
+                rekeySchedules(from: id, to: restarted.id)
                 insertRecord(restarted)
                 announceDiskRenamed([.init(old: rawName, new: output)])
                 appLog.info(.engine, "aria2: a download into a FAT or exFAT folder was restarted under a portable name")

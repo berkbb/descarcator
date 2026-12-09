@@ -32,6 +32,11 @@ public enum TrashPutBack {
     /// Motorların öğenin yanındaki yarım dosyaları (`DownloadTrash.candidates`): öğe yeni adla konunca onlar da o adı alır.
     static let siblingSuffixes = [".aria2", ".part", ".partial"]
 
+    /// `suffix` bir yarım dosya soneki mi (rclone'un ".<8 onaltılık>.partial" biçimi dahil).
+    static func isSiblingSuffix(_ suffix: some StringProtocol) -> Bool {
+        siblingSuffixes.contains(String(suffix)) || DownloadTrash.isHashedPartialSuffix(suffix)
+    }
+
     /// Konan bir öğe: istenen yol, konduğu yol (ad alınmışsa ikisi farklıdır) ve Çöp Sepeti'nde olduğu yol.
     public struct Placed: Equatable, Sendable {
         public var original: String
@@ -62,7 +67,7 @@ public enum TrashPutBack {
             placed.filter { item in
                 !placed.contains { other in
                     other.original != item.original && item.original.hasPrefix(other.original)
-                        && siblingSuffixes.contains(String(item.original.dropFirst(other.original.count)))
+                        && isSiblingSuffix(item.original.dropFirst(other.original.count))
                 }
             }
         }
@@ -121,7 +126,7 @@ public enum TrashPutBack {
             }
             var wanted = original
             if let main = renamed.first(where: { item.original.hasPrefix($0.key)
-                && siblingSuffixes.contains(String(item.original.dropFirst($0.key.count))) }) {
+                && isSiblingSuffix(item.original.dropFirst($0.key.count)) }) {
                 wanted = URL(fileURLWithPath: main.value + String(item.original.dropFirst(main.key.count)))
             }
             var placedAt: URL?

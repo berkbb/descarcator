@@ -744,6 +744,7 @@ extension AppModel {
                 removedTransfers.insert(id)
                 records[id] = nil
                 if selection.remove(id) != nil { selection.insert(moved.id) }
+                rekeySchedules(from: id, to: moved.id)
                 rekeyHistory(from: id, to: moved.id)
                 insertRecord(moved)
                 if !staysPaused {

@@ -647,6 +647,7 @@
 "errorInvalidPath" = "Yol geçersiz ya da dosya çok büyük.";
 "errorSaveFailed" = "Aktarım listesi kaydedilemedi.";
 "errorStoreCorrupt" = "Aktarım listesi okunamadı ve %@ adıyla kenara alındı. Yeni bir liste başlatıldı.";
+"errorReplacedFileSetAside" = "Yerine yazılacak dosya eski adına geri konamadı: klasörde %@ adıyla duruyor.";
 "settingsGeneral" = "Genel";
 "settingsTransfers" = "Aktarımlar";
 "settingsTorrents" = "Torrentler";

@@ -73,9 +73,22 @@ echo "▸ Tarayıcı eklentisi hazırlanıyor: Contents/Resources/BrowserExtensi
 "$ROOT/Scripts/stage-browser-extension.sh" "$ROOT/BrowserExtension/Chromium" "$APP/Contents/Resources/BrowserExtension/Chromium" \
   "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ROOT/Support/Info.plist")"
 
+# Pakete giren motor, derleme betiğinin SOURCE.txt'ye yazdığı sağlamayla aynı dosya olmalı: Vendor/rclone depoda değildir
+# (release.sh'ın temiz ağaç denetimi onu görmez); eski ya da değiştirilmiş bir dosya imzalanıp yayımlanmasın.
+check_engine_sha() {
+  local file="$1" source="$2" key="$3" expected actual
+  expected="$(sed -n "s/^$key=//p" "$source" | head -n 1)"
+  actual="$(shasum -a 256 "$file" | cut -d' ' -f1)"
+  if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
+    echo "✗ $file, $source dosyasındaki $key değeriyle eşleşmiyor (beklenen: ${expected:-yok}, bulunan: $actual)" >&2
+    exit 1
+  fi
+}
+
 add_engine() {
   local kind="$1" binary="$2"
   echo "▸ Motor ekleniyor: $binary"
+  check_engine_sha "$ROOT/Vendor/$kind/$binary" "$ROOT/Vendor/$kind/SOURCE.txt" sha256
   cp "$ROOT/Vendor/$kind/$binary" "$APP/Contents/MacOS/$binary"
   cp "$ROOT/Vendor/$kind/SOURCE.txt" "$APP/Contents/Resources/$kind-SOURCE.txt"
   codesign "${SIGN_ARGS[@]}" "$APP/Contents/MacOS/$binary"
@@ -83,6 +96,7 @@ add_engine() {
 add_engine aria2 aria2c
 add_engine transmission transmission-daemon
 # Torrent Oluştur (madde 5): Transmission'ın aracı, aynı kaynak paketinden ve aynı lisansla.
+check_engine_sha "$ROOT/Vendor/transmission/transmission-create" "$ROOT/Vendor/transmission/SOURCE.txt" create_sha256
 cp "$ROOT/Vendor/transmission/transmission-create" "$APP/Contents/MacOS/transmission-create"
 codesign "${SIGN_ARGS[@]}" "$APP/Contents/MacOS/transmission-create"
 add_engine rclone rclone

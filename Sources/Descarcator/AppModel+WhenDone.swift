@@ -30,7 +30,10 @@ extension AppModel {
             let work: WhenDone.Work? = switch transfer.status {
             case .queued, .fetchingMetadata, .checking, .downloading, .uploading: syncRun == nil ? .transfer : .sync
             case .seeding: .seeding
-            case .paused: .paused
+            // Sonra Sürdür'ün (madde 517) başlatacağı duraklatılmış aktarım bekleyen iştir: Mac ondan önce uyutulmaz ya da
+            // kapatılmaz, uygulamadan çıkılmaz (zamanlama yalnızca uygulama açıkken işler).
+            case .paused:
+                scheduledResume.map { $0.targets?.contains(id) ?? true } == true || resumingScheduled.contains(id) ? .transfer : .paused
             case .waitingForDisk: .diskWait
             case .completed, .failed, .stopped: nil
             }
@@ -240,12 +243,20 @@ extension AppModel {
     }
 
     func sleepChoiceChanged() {
+        let wasCounting = sleepCountdown != nil
         cancelSleepCountdown()
         sleepTrigger = WhenDoneTrigger()
         if let action = whenDoneAction {
             appLog.info(.app, "When transfers finish: \(action.rawValue) chosen")
-            // Seçildiği anda iş varsa tetik kurulur; hiçbir şey sürmüyorsa yeni iş başlayıp bitince uyutulur.
-            evaluateSleep(whenDoneActivities())
+            let activities = whenDoneActivities()
+            if wasCounting, sleepVerdict(activities) == .finished {
+                // Geri sayım sürerken başka işlem seçildi: iş görülüp bitmişti, sayım yeni işlemle baştan başlar (yoksa seçim
+                // kurulu görünür ama yeni iş başlayıp bitene kadar hiçbir şey olmazdı).
+                startSleepCountdown()
+            } else {
+                // Seçildiği anda iş varsa tetik kurulur; hiçbir şey sürmüyorsa yeni iş başlayıp bitince uyutulur.
+                evaluateSleep(activities)
+            }
         }
     }
 

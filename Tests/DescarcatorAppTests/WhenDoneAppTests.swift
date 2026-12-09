@@ -319,6 +319,35 @@ import Testing
         #expect(setup.calls.shutDowns + setup.calls.quits == 1)
     }
 
+    /// 2026-12-09 denetimi: geri sayım sürerken başka işlem seçilince sayım yeni işlemle baştan başlar (seçim sessizce
+    /// boşa düşmez); Sonra Sürdür'ün başlatacağı duraklatılmış aktarım bekleyen iştir.
+    @Test func switchingTheActionRestartsTheCountdownAndAPendingResumeCountsAsWork() async throws {
+        let setup = try makeModel()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        model.sleepTick = .seconds(3600)
+        model.injectForPreview([transfer("a", .downloading, folder: "/Users/x/Downloads")])
+        model.sleepWhenDone = true
+        model.injectForPreview([transfer("a", .completed, folder: "/Users/x/Downloads")])
+        model.evaluateWhenDone()
+        #expect(model.sleepCountdown == 60)
+        model.whenDoneAction = .shutDown
+        #expect(model.sleepCountdown == 60 && model.whenDoneAction == .shutDown)
+        #expect(await model.sleepNow())
+        #expect(setup.calls.shutDowns == 1 && setup.calls.slept == 0)
+
+        model.injectForPreview([transfer("b", .downloading, folder: "/Users/x/Downloads"), transfer("c", .paused, folder: "/Users/x/Downloads")])
+        model.whenDoneAction = .quit
+        model.scheduleResume(afterMinutes: 30, targets: nil)
+        model.injectForPreview([transfer("b", .completed, folder: "/Users/x/Downloads"), transfer("c", .paused, folder: "/Users/x/Downloads")])
+        model.evaluateWhenDone()
+        #expect(model.sleepCountdown == nil, "02:00'de sürecek aktarım varken çıkılmaz")
+        model.cancelScheduledResume()
+        model.evaluateWhenDone()
+        #expect(model.sleepCountdown == 60)
+        model.whenDoneAction = nil
+    }
+
     @Test func aRefusedShutDownIsReportedAndCancelStopsTheCountdown() async throws {
         let setup = try makeModel(shutDownSucceeds: false)
         defer { setup.cleanUp() }

@@ -23,6 +23,9 @@ public struct Aria2Client: Sendable {
     ]
     /// Bir sorguda istenen en çok bekleyen ve bitmiş indirme.
     public static let pageSize = 1000
+    /// Bekleyenler için okunan en çok sayfa (bir Metalink en çok `MetalinkDocument.maxFiles` dosya taşır); hepsi tek
+    /// istekte okunur.
+    static let maxWaitingPages = 200
 
     func request(_ method: String, _ params: [JSONValue]) -> JSONValue {
         ["jsonrpc": "2.0", "id": .string(UUID().uuidString), "method": .string(method),
@@ -63,9 +66,9 @@ public struct Aria2Client: Sendable {
     }
 
     /// Metalink dosyasının içeriğini ekler. - Returns: Oluşan indirmelerin GID'leri.
-    public func addMetalink(_ data: Data, directory: URL, paused: Bool = false) async throws -> [String] {
-        let result = try await call("aria2.addMetalink", [.string(data.base64EncodedString()), Self.options(directory, paused: paused)],
-                                    timeout: 30)
+    public func addMetalink(_ data: Data, directory: URL, paused: Bool = false, referer: String? = nil) async throws -> [String] {
+        let result = try await call("aria2.addMetalink",
+                                    [.string(data.base64EncodedString()), Self.options(directory, paused: paused, referer: referer)], timeout: 30)
         return result.array?.compactMap(\.string) ?? []
     }
 
@@ -108,13 +111,24 @@ public struct Aria2Client: Sendable {
     /// Etkin, bekleyen ve bitmiş tüm indirmelerin durumu (tek istek: system.multicall).
     /// - Parameter timeout: Çıkıştaki son okuma (madde 59) daha kısa bekler.
     public func statuses(timeout: TimeInterval = 10) async throws -> [JSONValue] {
+        let first = try await statusLists(waiting: Self.pageSize, timeout: timeout)
+        // Bekleyenler tek sayfaya sığmadıysa (binden çok dosyalı bir Metalink, iki dolu ekleme) hepsi tek istekte yeniden
+        // okunur: listede görünmeyen indirme "motorda yok" sayılır, hatalı gösterilir ve Listeyi Temizle onu aria2'den
+        // kaldırırdı. Sayfa sayfa okumak anlık görüntü vermez (arada biri başlarsa sıradaki bir indirme iki sayfanın
+        // arasına düşer).
+        guard first.waiting >= Self.pageSize else { return first.all }
+        return try await statusLists(waiting: Self.pageSize * Self.maxWaitingPages, timeout: timeout).all
+    }
+
+    /// Etkin, bekleyen (en çok `waiting`) ve bitmiş indirmeler tek `system.multicall` isteğiyle.
+    private func statusLists(waiting: Int, timeout: TimeInterval) async throws -> (all: [JSONValue], waiting: Int) {
         func entry(_ method: String, _ extra: [JSONValue]) -> JSONValue {
             ["methodName": .string(method), "params": .array([.string("token:\(secret)")] + extra)]
         }
         let keys = JSONValue.array(Self.statusKeys)
         let calls: JSONValue = [
             entry("aria2.tellActive", [keys]),
-            entry("aria2.tellWaiting", [0, .number(Double(Self.pageSize)), keys]),
+            entry("aria2.tellWaiting", [0, .number(Double(waiting)), keys]),
             entry("aria2.tellStopped", [0, .number(Double(Self.pageSize)), keys]),
         ]
         let body: JSONValue = ["jsonrpc": "2.0", "id": .string(UUID().uuidString), "method": "system.multicall", "params": [calls]]
@@ -131,7 +145,7 @@ public struct Aria2Client: Sendable {
             if let fault = result["faultString"]?.string { throw RPCError.engine(fault) }
             all += result.array?.first?.array ?? []
         }
-        return all
+        return (all, results[safe: 1]?.array?.first?.array?.count ?? 0)
     }
 
     /// Bekleyen (sıradaki ve duraklatılmış) indirmelerin sırası (`tellWaiting`; etkin indirmeler sırada değildir).

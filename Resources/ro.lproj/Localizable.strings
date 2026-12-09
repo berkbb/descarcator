@@ -647,6 +647,7 @@
 "errorInvalidPath" = "Calea nu este validă sau fișierul este prea mare.";
 "errorSaveFailed" = "Lista de transferuri nu a putut fi salvată.";
 "errorStoreCorrupt" = "Lista de transferuri nu a putut fi citită și a fost păstrată ca %@. S-a început o listă nouă.";
+"errorReplacedFileSetAside" = "Fișierul care urma să fie înlocuit nu a putut fi pus înapoi sub numele său: se află în dosar ca %@.";
 "settingsGeneral" = "General";
 "settingsTransfers" = "Transferuri";
 "settingsTorrents" = "Torrente";

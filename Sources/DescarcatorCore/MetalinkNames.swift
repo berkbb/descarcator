@@ -92,6 +92,8 @@ public enum MetalinkNames {
             used.contains(UniqueName.caseFolded(name)) || TorrentNames.exists(directory.appendingPathComponent(name), fileManager: fileManager)
         }
         let files = Set(names)
+        // Altında dosya olan üst öğeler (her üst öğe için bütün adlar yeniden taranmaz: 200 000 adda kareli zaman alırdı).
+        let folders = Set(names.compactMap { name in name.firstIndex(of: "/").map { String(name[..<$0]) } })
         var reserved = Set(tops.map(UniqueName.caseFolded))
         var given: [String: String] = [:]
         var renames: [Rename] = []
@@ -103,7 +105,7 @@ public enum MetalinkNames {
             }
             guard inUse(top) else { continue }
             // Belgede hem dosya hem klasör olan ad klasör sayılır (uzantı bölünmez).
-            let isFile = files.contains(top) && !names.contains { $0.hasPrefix(top + "/") }
+            let isFile = files.contains(top) && !folders.contains(top)
             let new = freeName(for: portable ? PortableName.sanitized(top) : top, isFile: isFile) { candidate in
                 !reserved.contains(UniqueName.caseFolded(candidate)) && !inUse(candidate)
             }

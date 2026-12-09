@@ -691,6 +691,7 @@ GROUPS = [
 ("errorInvalidPath", "Yol geçersiz ya da dosya çok büyük.", "The path is invalid or the file is too large.", "Calea nu este validă sau fișierul este prea mare."),
 ("errorSaveFailed", "Aktarım listesi kaydedilemedi.", "The transfer list could not be saved.", "Lista de transferuri nu a putut fi salvată."),
 ("errorStoreCorrupt", "Aktarım listesi okunamadı ve %@ adıyla kenara alındı. Yeni bir liste başlatıldı.", "The transfer list could not be read and was set aside as %@. A new list was started.", "Lista de transferuri nu a putut fi citită și a fost păstrată ca %@. S-a început o listă nouă."),
+("errorReplacedFileSetAside", "Yerine yazılacak dosya eski adına geri konamadı: klasörde %@ adıyla duruyor.", "The file that was to be replaced could not be put back under its name: it is in the folder as %@.", "Fișierul care urma să fie înlocuit nu a putut fi pus înapoi sub numele său: se află în dosar ca %@."),
 ]),
 ("Ayarlar", [
 ("settingsGeneral", "Genel", "General", "General"),

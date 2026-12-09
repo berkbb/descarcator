@@ -177,18 +177,41 @@ extension AppModel {
         appLog.info(.app, "Scheduled pause cancelled")
     }
 
-    /// Her yenilemede: zamanı geldiyse bir kez duraklatır.
-    func checkScheduledPause() {
-        guard let pending = scheduledPause, clock() >= pending.date else { return }
+    /// Her yenilemede: zamanı gelen Sonra Duraklat ve Sonra Sürdür kurulduğu saat sırasıyla işler. İkisinin de zamanı aynı
+    /// yenilemede gelmişse (Mac ikisini de uykuda geçirdi) sonraki, öncekinin az önce değiştirdiği aktarımları da kapsar:
+    /// sonuç, ikisi kendi saatinde işlemiş gibidir.
+    func checkSchedules() {
+        if let pause = scheduledPause, let resume = scheduledResume, resume.date < pause.date, clock() >= pause.date {
+            checkScheduledPause(including: checkScheduledResume())
+        } else {
+            checkScheduledResume(including: checkScheduledPause())
+        }
+    }
+
+    /// Bir aktarım yeni kimlikle yeniden eklendi (başka klasöre indirme, veriyi taşıma, yeniden deneme): seçili aktarımlar
+    /// için kurulmuş zamanlamalar onu izler.
+    func rekeySchedules(from old: TransferID, to new: TransferID) {
+        if scheduledPause?.targets?.remove(old) != nil { scheduledPause?.targets?.insert(new) }
+        if scheduledResume?.targets?.remove(old) != nil { scheduledResume?.targets?.insert(new) }
+    }
+
+    /// Zamanı geldiyse bir kez duraklatır.
+    /// - Parameter resumed: aynı yenilemede az önce sürdürülenler (henüz çalışır görünmezler).
+    /// - Returns: duraklatılanlar.
+    @discardableResult
+    func checkScheduledPause(including resumed: Set<TransferID> = []) -> Set<TransferID> {
+        guard let pending = scheduledPause, clock() >= pending.date else { return [] }
         scheduledPause = nil
-        let ids = Set(transfers.filter { (pending.targets?.contains($0.id) ?? true) && Self.canPause($0) }.map(\.id))
+        let ids = Set(transfers.filter { (pending.targets?.contains($0.id) ?? true) && (Self.canPause($0) || resumed.contains($0.id)) }
+            .map(\.id))
         pausedForBattery.subtract(ids)
         pausedForQueueHold.subtract(ids)
         appLog.info(.app, "Scheduled pause reached: pausing \(ids.count) transfer(s)")
         showToast(settings.t(.notifyScheduledPauseTitle), systemImage: "pause.circle")
         notifyPower(title: settings.t(.notifyScheduledPauseTitle), body: settings.t(.notifyScheduledPauseBody, ids.count))
-        guard !ids.isEmpty else { return }
+        guard !ids.isEmpty else { return [] }
         runScheduledPause(ids)
+        return ids
     }
 
     private func runScheduledPause(_ ids: Set<TransferID>) {
@@ -242,16 +265,23 @@ extension AppModel {
         appLog.info(.app, "Scheduled resume cancelled")
     }
 
-    /// Her yenilemede: zamanı geldiyse duraklatılmış hedefleri bir kez sürdürür. Başarısız ve bitmiş aktarımlar (elle
-    /// Sürdür'ün yeniden denediği ya da yeniden gönderdiği) burada başlatılmaz: yalnızca duraklatılmış olanlar.
-    func checkScheduledResume() {
-        guard let pending = scheduledResume, clock() >= pending.date else { return }
+    /// Zamanı geldiyse duraklatılmış hedefleri bir kez sürdürür. Başarısız ve bitmiş aktarımlar (elle Sürdür'ün yeniden
+    /// denediği ya da yeniden gönderdiği) burada başlatılmaz: yalnızca duraklatılmış olanlar. Kritik pilin ve bekletilen
+    /// kuyruğun duraklattıkları da başlatılmaz (onları bekleme kalkınca kendi yolu sürdürür) ve sürdürülenler "elle
+    /// sürdürüldü" sayılmaz: başında kimse yokken hiçbir bekleme aşılmaz.
+    /// - Parameter paused: aynı yenilemede az önce duraklatılanlar (henüz duraklatılmış görünmezler).
+    /// - Returns: sürdürülenler.
+    @discardableResult
+    func checkScheduledResume(including paused: Set<TransferID> = []) -> Set<TransferID> {
+        guard let pending = scheduledResume, clock() >= pending.date else { return [] }
         scheduledResume = nil
-        let ids = Set(transfers.filter { (pending.targets?.contains($0.id) ?? true) && $0.status == .paused }.map(\.id))
+        let ids = Set(transfers.filter { (pending.targets?.contains($0.id) ?? true) && ($0.status == .paused || paused.contains($0.id)) }
+            .map(\.id)).subtracting(pausedForBattery).subtracting(pausedForQueueHold)
         appLog.info(.app, "Scheduled resume reached: resuming \(ids.count) transfer(s)")
         showToast(settings.t(.notifyScheduledResumeTitle), systemImage: "play.circle")
         notifyPower(title: settings.t(.notifyScheduledResumeTitle), body: settings.t(.notifyScheduledResumeBody, ids.count))
-        guard !ids.isEmpty else { return }
+        guard !ids.isEmpty else { return [] }
+        resumingScheduled.formUnion(ids)
         let previous = queueTask
         queueTask = Task { [weak self] in
             await previous?.value
@@ -259,9 +289,17 @@ extension AppModel {
             if let action = self.queueEngineAction {
                 await action(false, ids)
             } else {
-                await self.resumeTransfers(ids)
+                await self.resumeTransfers(ids, byUser: false)
+                // Süren bir yenileme motoru sürdürmeden önce okumuş olabilir (`resumeTransfers`'ın kendi yenilemesi o zaman
+                // atlanır) ve satırlar bir an daha duraklatılmış görünür: kimlikler sürdürmeden sonra başlayan bir yenileme
+                // bitene kadar korunur, yoksa "bitince" geri sayımı ve bildirimi boşuna başlardı.
+                let started = ContinuousClock.now
+                while self.refreshInFlight, ContinuousClock.now - started < .seconds(2) { try? await Task.sleep(for: .milliseconds(20)) }
+                await self.refresh()
             }
+            self.resumingScheduled.subtract(ids)
         }
+        return ids
     }
 }
 

@@ -280,6 +280,11 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
                 // Bitişte kaydedilen inode o yoldaki öğenindir (madde 480).
                 if path != localPath { topItemInode = nil }
                 localPath = path
+            } else if transfer.id.engine == .transmission, transfer.directory != nil, localPath != nil,
+                      !TransmissionMapper.staysInsideFolder(transfer.name) {
+                // Eski bir sürümün yazdığı, klasörün dışını gösteren yol kayıtta kalmaz (bitiş işleri kayda da bakar).
+                localPath = nil
+                topItemInode = nil
             }
         }
         if let total = transfer.totalBytes { totalBytes = total }
@@ -328,15 +333,21 @@ public struct TransferRecordStore: Sendable {
     }
 
     public func load() -> LoadResult {
-        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return .loaded([]) }
+        // Dosya yoksa kayıt yoktur. Var ama okunamıyorsa (izin, disk hatası) ya da boşsa "kayıt yok" sayılmaz: ilk kayıt
+        // onun üzerine yazardı; çözülemeyen dosya gibi kenara alınır.
+        guard FileManager.default.fileExists(atPath: url.path) else { return .loaded([]) }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        if let envelope = try? decoder.decode(Envelope.self, from: data) {
+        if let data = try? Data(contentsOf: url), let envelope = try? decoder.decode(Envelope.self, from: data) {
             var seen = Set<TransferID>()
             return .loaded(envelope.records.filter { seen.insert($0.id).inserted })
         }
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let aside = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).corrupt-\(stamp)")
+        var aside = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).corrupt-\(stamp)")
+        // Aynı saniyede ikinci kez: ad alınmışsa taşıma reddedilir ve dosya yerinde kalıp üzerine yazılırdı.
+        if FileManager.default.fileExists(atPath: aside.path) {
+            aside = aside.deletingLastPathComponent().appendingPathComponent("\(aside.lastPathComponent)-\(UUID().uuidString.prefix(8))")
+        }
         try? FileManager.default.moveItem(at: url, to: aside)
         return .setAside(aside)
     }

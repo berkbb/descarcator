@@ -10,6 +10,9 @@ struct LinkRefererTests {
         #expect(LinkReferer.evaluate("") == .empty && LinkReferer.evaluate("  \n") == .empty)
         #expect(LinkReferer.evaluate(" https://example.org/files/page.html?id=7 ") == .valid("https://example.org/files/page.html?id=7"))
         #expect(LinkReferer.evaluate("HTTP://example.org") == .valid("HTTP://example.org"))
+        #expect(LinkReferer.evaluate("https://example.org/page?id=7#access_token=abc") == .valid("https://example.org/page?id=7"),
+                "adresin parçası gönderilmez")
+        #expect(LinkReferer.evaluate("#x") == .invalid)
         for bad in ["*", "example.org/page", "ftp://example.org/page", "https://user:secret@example.org/", "https://user@example.org/",
                     "https://", "https://example.org/a b", "https://example.org/\u{7}", "javascript:alert(1)",
                     "https://example.org/" + String(repeating: "a", count: LinkReferer.maxLength)] {

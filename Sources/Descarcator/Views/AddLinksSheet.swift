@@ -66,6 +66,7 @@ struct AddLinksSheet: View {
                 label = request.label
                 checksum = request.checksum
                 followsRules = request.followsRules
+                referer = request.referer
             }
     }
 
@@ -180,10 +181,10 @@ struct AddLinksSheet: View {
                         .help(settings.t(.addLinksPatternHelp))
                     Spacer(minLength: 8)
                     Button(settings.t(.addLinksPatternExpand)) {
-                        if let expanded = pattern.expandedText { request.draft.text = expanded }
+                        if let expanded = LinkPattern.expandedText(of: request.draft.text) { request.draft.text = expanded }
                     }
                     .controlSize(.small)
-                    .disabled(isAdding || pattern.expandedText == nil)
+                    .disabled(isAdding || pattern.links == nil)
                     .accessibilityIdentifier("descarcator.addLinks.expandPattern")
                 }
                 .accessibilityIdentifier("descarcator.addLinks.pattern")
@@ -276,6 +277,8 @@ struct AddLinksSheet: View {
                             dismiss()
                         } else {
                             current.text = arrived
+                            // Kaynak sayfa eklenenlere aitti: sonradan gelen bağlantılara kendiliğinden gönderilmez.
+                            referer = ""
                         }
                     }
                 }

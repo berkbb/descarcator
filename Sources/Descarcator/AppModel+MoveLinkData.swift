@@ -58,9 +58,12 @@ extension AppModel {
         removedTransfers.insert(id)
         let movedBoth = await Task.detached { () -> Bool in
             let manager = FileManager.default
-            do { try manager.moveItem(at: control, to: movedControl) } catch { return false }
-            do { try manager.moveItem(at: file, to: moved) } catch {
-                try? manager.moveItem(at: movedControl, to: control)
+            // Önce veri, sonra denetim dosyası: taşıma yarıda kesilirse (çıkış, çökme; başka diske taşıma uzun bir
+            // kopyadır) eski yerde denetim dosyası olmadan yarım bir dosya kalmaz. Öyle bir dosya tam boyutunda olabilir ve
+            // sonraki açılışta bitmiş sayılırdı.
+            do { try manager.moveItem(at: file, to: moved) } catch { return false }
+            do { try manager.moveItem(at: control, to: movedControl) } catch {
+                try? manager.moveItem(at: moved, to: file)
                 return false
             }
             return true
@@ -116,6 +119,7 @@ extension AppModel {
         }
         records[record.id] = nil
         if selection.remove(record.id) != nil { selection.insert(moved.id) }
+        rekeySchedules(from: record.id, to: moved.id)
         rekeyHistory(from: record.id, to: moved.id)
         insertRecord(moved)
         if record.speedLimitKB != nil {

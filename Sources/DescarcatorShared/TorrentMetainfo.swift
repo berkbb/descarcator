@@ -79,6 +79,10 @@ public struct TorrentMetainfo: Equatable, Sendable {
     /// Saklanan en çok izleyici ve web kaynağı adresi; yorum ve oluşturan programın en çok baytı.
     public static let maxAddresses = 1_000
     public static let maxTextBytes = 64 << 10
+    /// Dosya yollarının toplam baytı. Her yol torrentin adıyla (v2 ağacında üst klasörlerin adlarıyla) başlar; ad ya da
+    /// klasör adı dosyada bir kez yazılır ama her dosyanın yolunda yinelenir: 10 MiB'lık bir ad ve 200 000 boş dosya
+    /// 16 MiB'lık bir dosyadan 2 TB'lık yol üretirdi.
+    public static let maxPathBytes = 4 * maxFileBytes
 
     /// Dosya ağaç kurulmadan okunur (`Scanner`): yalnızca gereken alanlar metne çevrilir, öbür her değer sözdizimi
     /// denetlenerek atlanır, bellek girdinin yapısıyla değil sonuçla büyür. Değer ağacı kuran eski okuyucu 16 MiB'lık
@@ -98,12 +102,14 @@ public struct TorrentMetainfo: Equatable, Sendable {
             files = info.files ?? []
             info.files = nil
             info.fileTree = nil
+            guard (name.utf8.count + 1) * files.count <= maxPathBytes else { throw ParseError.invalid }
             prefix(&files, with: name, topLevelIsName: false)
         } else if let length = info.length {
             files = [File(path: name, length: max(0, length))]
         } else if info.fileTree != nil {
             files = info.fileTree ?? []
             info.fileTree = nil
+            guard (name.utf8.count + 1) * files.count <= maxPathBytes else { throw ParseError.invalid }
             prefix(&files, with: name, topLevelIsName: true)
             // Tek dosyalı v2 torrentte ağaç "ad" → dosyadır; Transmission yolu "ad" olarak gösterir.
             if files.count == 1, files[0].path == "\(name)/\(name)" { files[0].path = name }
@@ -478,11 +484,12 @@ public struct TorrentMetainfo: Equatable, Sendable {
             }
             var entries: [File] = []
             var prefix: [String] = []
-            try walk(depth: depth, prefix: &prefix, into: &entries)
+            var pathBytes = 0
+            try walk(depth: depth, prefix: &prefix, pathBytes: &pathBytes, into: &entries)
             return entries
         }
 
-        mutating func walk(depth: Int, prefix: inout [String], into entries: inout [File]) throws {
+        mutating func walk(depth: Int, prefix: inout [String], pathBytes: inout Int, into entries: inout [File]) throws {
             try open(depth: depth)
             while let key = try nextKey() {
                 let childDepth = depth + 1
@@ -496,11 +503,13 @@ public struct TorrentMetainfo: Equatable, Sendable {
                     while let field = try nextKey() {
                         if keyText(field) == "length" { length = try integerOrSkip(depth: childDepth + 1) } else { try skip(depth: childDepth + 1) }
                     }
+                    pathBytes += prefix.reduce(0) { $0 + $1.utf8.count + 1 }
+                    guard pathBytes <= TorrentMetainfo.maxPathBytes else { throw ParseError.invalid }
                     entries.append(File(path: prefix.joined(separator: "/"), length: max(0, length ?? 0)))
                     if entries.count > TorrentMetainfo.maxFiles { throw ParseError.invalid }
                 } else {
                     prefix.append(text(key))
-                    try walk(depth: childDepth, prefix: &prefix, into: &entries)
+                    try walk(depth: childDepth, prefix: &prefix, pathBytes: &pathBytes, into: &entries)
                     prefix.removeLast()
                 }
             }

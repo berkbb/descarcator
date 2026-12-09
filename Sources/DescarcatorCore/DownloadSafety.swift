@@ -139,9 +139,24 @@ public enum DownloadTrash {
         switch engine {
         case .aria2: list.append(URL(fileURLWithPath: item.path + ".aria2"))
         case .transmission: list.append(URL(fileURLWithPath: item.path + ".part"))
-        case .rclone: list.append(URL(fileURLWithPath: item.path + ".partial"))
+        case .rclone:
+            list.append(URL(fileURLWithPath: item.path + ".partial"))
+            // rclone'un yarım dosyası "<ad>.<8 onaltılık>.partial" adını taşır (sonek dosyanın parmak izindendir).
+            let folder = item.deletingLastPathComponent()
+            let prefix = item.lastPathComponent + "."
+            for name in (DirectoryEntries.names(atPath: folder.path) ?? []).sorted()
+            where name.hasPrefix(prefix) && isHashedPartialSuffix(name.dropFirst(item.lastPathComponent.count)) {
+                list.append(folder.appendingPathComponent(name))
+            }
         }
         return list
+    }
+
+    /// rclone'un yarım dosya soneki mi: ".<8 onaltılık>.partial".
+    static func isHashedPartialSuffix(_ suffix: some StringProtocol) -> Bool {
+        guard suffix.hasPrefix("."), suffix.hasSuffix(".partial") else { return false }
+        let middle = suffix.dropFirst().dropLast(".partial".count)
+        return middle.count == 8 && middle.allSatisfy(\.isHexDigit)
     }
 
     /// Öğe klasörün içinde mi (gerçek yollarla; ".." ve bağlantılar çözülür)?

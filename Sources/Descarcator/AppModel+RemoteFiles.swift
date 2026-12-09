@@ -104,8 +104,11 @@ extension AppModel {
     func performRename(_ entry: RemoteEntry, to destination: String, in remote: RemoteConnection, replacing existing: RemoteEntry?,
                        caseOnly: Bool = false, session: BrowserSession? = nil) async {
         let session = session ?? mainBrowser
+        // Kenara alınan dosya geri konamadıysa (bağlantı koptu) klasörde kaldığı ad: uyarı onu söyler.
+        var stranded: String?
         do {
             guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
+            var setAside: String?
             if let existing {
                 let folder = RemotePath.parent(existing.path)
                 if let backup = backup(forItem: existing.name, isDirectory: false, in: folder, on: remote) {
@@ -113,14 +116,38 @@ extension AppModel {
                                           isDirectory: false)
                     await pruneVersions(of: existing.name, in: folder, on: remote)
                 } else {
-                    try await client.deleteFile(remote, path: existing.path)
+                    // Yerine yazılan dosya taşıma başarılı olana kadar silinmez: taşıma başarısız olursa (bağlantı koptu,
+                    // izin, kota) eski dosya da gitmiş olurdu. Önce geçici bir ada alınır, sonunda silinir ya da geri konur.
+                    // Kısa, kendi başına bir ad: dosyanın adına eklenseydi uzun adlarda ad sınırını aşabilirdi.
+                    let aside = RemotePath.join(folder, ".descarcator-replaced-" + UUID().uuidString.prefix(8).lowercased())
+                    try await client.move(remote, from: existing.path, to: aside, isDirectory: false)
+                    setAside = aside
                 }
             }
-            if caseOnly {
-                try await client.changeCase(remote, from: entry.path, to: destination, isDirectory: entry.isDirectory)
-            } else {
-                let keepsCase = await localFolderKeepsCase(on: remote, folder: RemotePath.parent(destination))
-                try await client.move(remote, from: entry.path, to: destination, isDirectory: entry.isDirectory, folderKeepsCase: keepsCase)
+            do {
+                if caseOnly {
+                    try await client.changeCase(remote, from: entry.path, to: destination, isDirectory: entry.isDirectory)
+                } else {
+                    let keepsCase = await localFolderKeepsCase(on: remote, folder: RemotePath.parent(destination))
+                    try await client.move(remote, from: entry.path, to: destination, isDirectory: entry.isDirectory, folderKeepsCase: keepsCase)
+                }
+            } catch {
+                if let setAside, let existing {
+                    do {
+                        try await client.move(remote, from: setAside, to: existing.path, isDirectory: false)
+                    } catch {
+                        stranded = String(setAside.dropFirst(RemotePath.parent(setAside).count).drop { $0 == "/" })
+                        appLog.warning(.app, "A server file set aside for a replace could not be put back; it stays in its folder as \(stranded ?? "")")
+                    }
+                }
+                throw error
+            }
+            if let setAside {
+                do {
+                    try await client.deleteFile(remote, path: setAside)
+                } catch {
+                    appLog.warning(.app, "A replaced server file that was set aside could not be removed afterwards; it stays next to the new one")
+                }
             }
             touchSession(remote.name)
             retargetEditingSessions(on: remote.name, from: entry.path, to: destination)
@@ -128,7 +155,13 @@ extension AppModel {
             await reloadAfterChange(in: session, remote: remote.name, folders: [RemotePath.parent(entry.path)])
             session.selection = [RemotePath.normalized(destination)]
         } catch {
-            showAlert(AlertItem(error: error, settings: settings), in: session)
+            var item = AlertItem(error: error, settings: settings)
+            if let stranded {
+                let pane = item.settingsPane
+                item = AlertItem(title: item.title, message: item.message + "\n" + settings.t(.errorReplacedFileSetAside, stranded))
+                item.settingsPane = pane
+            }
+            showAlert(item, in: session)
             await reloadAfterChange(in: session, remote: remote.name, folders: [RemotePath.parent(entry.path)])
         }
     }

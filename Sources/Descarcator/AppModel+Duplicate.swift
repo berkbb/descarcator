@@ -31,7 +31,7 @@ extension AppModel {
             return
         }
         let folder = record.directory.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? settings.downloadDirectory
-        addLinksRequest = AddLinksRequest(text: source, directory: folder, label: record.labels.first)
+        addLinksRequest = AddLinksRequest(text: source, directory: folder, label: record.labels.first, referer: record.referer ?? "")
     }
 
     /// Madde 111: rclone'un sunucudan indirdiği dosya ya da klasör (eşitleme çalışması ya da sürükleme aktarımı değil).

@@ -183,6 +183,9 @@ extension AppModel {
         var diskRenamed: [NameCheckOutcome.Renamed] = []
         for entry in entries {
             let directory = ruleFolders[entry.path] ?? defaultDirectory
+            // Bitmemiş sunucu indirmelerinin adları da alınmıştır: rclone bitene kadar "<ad>.<8 onaltılık>.partial" yazar,
+            // son ad diskte görünmez; aynı ada ikinci bir indirme ilkinin üzerine sessizce yazardı.
+            if reservedNames[directory.path] == nil { reservedNames[directory.path] = unfinishedDownloadNames(in: directory) }
             let reserved = reservedNames[directory.path] ?? []
             let localName = localDownloadName(entry.name, in: directory)
             let existing = directory.appendingPathComponent(localName)

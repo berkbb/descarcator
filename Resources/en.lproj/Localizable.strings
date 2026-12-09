@@ -647,6 +647,7 @@
 "errorInvalidPath" = "The path is invalid or the file is too large.";
 "errorSaveFailed" = "The transfer list could not be saved.";
 "errorStoreCorrupt" = "The transfer list could not be read and was set aside as %@. A new list was started.";
+"errorReplacedFileSetAside" = "The file that was to be replaced could not be put back under its name: it is in the folder as %@.";
 "settingsGeneral" = "General";
 "settingsTransfers" = "Transfers";
 "settingsTorrents" = "Torrents";

@@ -40,9 +40,20 @@ extension AppModel {
             return DownloadFolderRules.nameInLink(link.text).flatMap { DownloadFolderRules.firstMatch(for: $0, in: rules) }
         case .web, .metalinkFile:
             // Adresi `.meta4` ile biten bağlantının belgesi uygulamaca indirildiyse (madde 470) onun dosyalarına bakılır.
-            guard let data = metalink ?? (try? Self.readSmallFile(URL(fileURLWithPath: link.text))) else { return nil }
+            // Bağlantı Ekle sayfası her çizimde sorar: Metalink dosyası değişmedikçe yeniden okunup ayrıştırılmaz.
+            let url = URL(fileURLWithPath: link.text).resolvingSymlinksInPath()
+            let stamp = metalink == nil ? try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]) : nil
+            if metalink == nil, let cached = metalinkRuleCache, cached.path == url.path, cached.rules == rules,
+               cached.modified == stamp?.contentModificationDate, cached.size == stamp?.fileSize {
+                return cached.rule
+            }
+            guard let data = metalink ?? (try? Self.readSmallFile(url)) else { return nil }
             let files = MetalinkFiles.parse(data).map { (name: $0.name, length: $0.length ?? 0) }
-            return DownloadFolderRules.dominantMatch(files: files, in: rules)
+            let rule = DownloadFolderRules.dominantMatch(files: files, in: rules)
+            if metalink == nil {
+                metalinkRuleCache = (url.path, stamp?.contentModificationDate, stamp?.fileSize, rules, rule)
+            }
+            return rule
         case .magnet, .torrentURL, .torrentFile, .unsupported:
             return nil
         }

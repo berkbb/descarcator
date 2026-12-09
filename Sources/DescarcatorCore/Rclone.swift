@@ -464,9 +464,17 @@ public struct RcloneClient: Sendable {
         )
     }
 
+    /// Biçimleyiciler bir kez kurulur (iş parçacığı güvenlidirler): her öğe için ikisini yeniden kurmak 200 000 öğelik bir
+    /// listelemeye saniyeler eklerdi.
+    private nonisolated(unsafe) static let fractionalDates: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+    private nonisolated(unsafe) static let plainDates = ISO8601DateFormatter()
+
     static func parseDate(_ text: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let fractional = fractionalDates
         if let date = fractional.date(from: text) { return date }
         // rclone nanosaniye yazar ("…09.030380049+03:00"); ISO 8601 ayrıştırıcısı en çok milisaniye bekler.
         if let dot = text.firstIndex(of: "."),
@@ -474,8 +482,7 @@ public struct RcloneClient: Sendable {
             let trimmed = String(text[..<dot]) + "." + text[text.index(after: dot)..<zone].prefix(3) + String(text[zone...])
             if let date = fractional.date(from: trimmed) { return date }
         }
-        let plain = ISO8601DateFormatter()
-        return plain.date(from: text)
+        return plainDates.date(from: text)
     }
 
     public func makeDirectory(_ remote: RemoteConnection, path: String) async throws {

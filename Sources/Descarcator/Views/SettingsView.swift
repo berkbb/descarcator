@@ -663,6 +663,27 @@ struct ExtraTrackersSection: View {
     @State private var text = ""
     @State private var rejected: [String] = []
     @State private var loaded = false
+    /// Alan elle değiştirildi ve henüz uygulanmadı: yalnızca o zaman ayara yazılır (Tüm Ayarları Sıfırla'dan sonra alandaki
+    /// eski liste geri yazılmaz).
+    @State private var edited = false
+
+    static let applyDelay: Duration = .seconds(1)
+
+    /// Ayar başka yerden değişti (Tüm Ayarları Sıfırla): bekleyen bir düzenleme yoksa alan onu gösterir. Alandaki metin
+    /// ayarla aynı listeyi veriyorsa (geçersiz satırlar, boşluklar) dokunulmaz.
+    private func reloadIfStale() {
+        guard loaded, !edited, previewText == nil, ExtraTrackers.parse(text).addresses != settings.extraTrackers else { return }
+        text = settings.extraTrackers.joined(separator: "\n")
+    }
+
+    private func apply() {
+        guard loaded, edited else { return }
+        edited = false
+        let addresses = ExtraTrackers.parse(text).addresses
+        guard addresses != settings.extraTrackers else { return }
+        settings.extraTrackers = addresses
+        model.applyEngineSettings()
+    }
 
     var body: some View {
         Section(settings.t(.settingsExtraTrackers)) {
@@ -674,13 +695,18 @@ struct ExtraTrackersSection: View {
                 .accessibilityIdentifier("descarcator.settings.extraTrackers")
                 .onChange(of: text) { _, newText in
                     guard loaded else { return }
-                    let parsed = ExtraTrackers.parse(newText)
-                    rejected = parsed.rejected
-                    if parsed.addresses != settings.extraTrackers {
-                        settings.extraTrackers = parsed.addresses
-                        model.applyEngineSettings()
-                    }
+                    rejected = ExtraTrackers.parse(newText).rejected
+                    if previewText == nil, ExtraTrackers.parse(newText).addresses != settings.extraTrackers { edited = true }
                 }
+                // Yazarken her karakter geçerli bir adrestir ("udp://tracker.o", "udp://tracker.op", …): liste motora yazma
+                // durunca bir kez gider. Yoksa Transmission herkese açık torrentleri yarım yazılmış adların çözüldüğü yabancı
+                // sunuculara duyururdu.
+                .task(id: text) {
+                    try? await Task.sleep(for: Self.applyDelay)
+                    guard !Task.isCancelled else { return }
+                    apply()
+                }
+                .onDisappear { apply() }
             if !rejected.isEmpty {
                 Label(settings.t(.settingsExtraTrackersInvalid, rejected.map(OpenSafety.visibleName).joined(separator: ", ")),
                       systemImage: "exclamationmark.triangle")
@@ -693,11 +719,12 @@ struct ExtraTrackersSection: View {
                 .foregroundStyle(.secondary)
         }
         .onAppear {
-            guard !loaded else { return }
+            guard !loaded else { return reloadIfStale() }
             text = previewText ?? settings.extraTrackers.joined(separator: "\n")
             rejected = ExtraTrackers.parse(text).rejected
             loaded = true
         }
+        .onChange(of: settings.extraTrackers) { reloadIfStale() }
     }
 }
 

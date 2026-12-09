@@ -349,9 +349,12 @@ struct TorrentFilesTab: View {
                     .foregroundStyle(.secondary)
             } else {
                 summary
+                // Bir kez sayılır: her satır bütün dosyaları yeniden saysaydı 50 000 dosyalı torrentte her yenileme
+                // (saniyede bir) görünen satır başına 50 000 karşılaştırma yapardı.
+                let wantedCount = files.lazy.filter(\.isWanted).count
                 LazyVStack(alignment: .leading, spacing: 8) {
                     ForEach(Array(files.prefix(Self.shownLimit).enumerated()), id: \.offset) { index, file in
-                        fileRow(file, index: index)
+                        fileRow(file, index: index, wantedCount: wantedCount)
                     }
                     if files.count > Self.shownLimit {
                         Text(settings.t(.detailMoreFiles, files.count - Self.shownLimit))
@@ -380,8 +383,8 @@ struct TorrentFilesTab: View {
         }
     }
 
-    private func fileRow(_ file: TransferFile, index: Int) -> some View {
-        let isLastWanted = file.isWanted && files.filter(\.isWanted).count == 1
+    private func fileRow(_ file: TransferFile, index: Int, wantedCount: Int) -> some View {
+        let isLastWanted = file.isWanted && wantedCount == 1
         return HStack(alignment: .top, spacing: 6) {
             if isEditable {
                 Toggle(settings.t(.fileDownloadToggle), isOn: Binding(

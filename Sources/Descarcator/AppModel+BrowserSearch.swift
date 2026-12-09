@@ -87,7 +87,13 @@ extension AppModel {
             touchSession(state.remote.name)
             guard !Task.isCancelled, isCurrent() else { return }
             // Gizli öğeler (ör. ".git" klasörlerinin içi) sonuç sınırını doldurmasın; ayar değişince yeniden aranır.
-            let found = RemoteEntryFilter.searchResults(all, query: query, showsHidden: settings.browserShowsHiddenFiles, below: state.path)
+            // Süzme ve sıralama ana aktörün dışında: büyük bir ağaçta (yüz binlerce öğe) pencere saniyelerce donardı.
+            let showsHidden = settings.browserShowsHiddenFiles
+            let base = state.path
+            let found = await Task.detached {
+                RemoteEntryFilter.searchResults(all, query: query, showsHidden: showsHidden, below: base)
+            }.value
+            guard !Task.isCancelled, isCurrent() else { return }
             session.search = .done(path: state.path, query: query, results: found.entries, truncated: found.truncated)
         } catch is CancellationError {
             return

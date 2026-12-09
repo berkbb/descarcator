@@ -249,6 +249,9 @@ extension AppModel {
     /// klasörün hâli kaydedilir (bitince gelen dosyalar karantinaya alınır).
     func enqueueSyncRun(_ id: UUID) async {
         guard let current = syncPair(id), !isSyncPairBusy(id), engineStates[.rclone]?.isRunning == true else { return }
+        // Aşağıdaki beklemelerde (klasör hazırlığı, önceki hâlin kaydı) ikinci bir çağrı aynı çifti yeniden sıraya koymasın.
+        guard syncPairsStarting.insert(id).inserted else { return }
+        defer { syncPairsStarting.remove(id) }
         // Yerel klasörün diski (madde 99): takılıysa çifte yazılır (başka bir noktadaysa yol oraya taşınır); takılı değilse
         // çalışma klasöre dokunmadan bekler ve disk gelince sürer.
         refreshDiskMounts()
@@ -376,16 +379,22 @@ extension AppModel {
             records[id]?.finishedAt = Date()
             records[id]?.syncSummary = summary
             if let total = records[id]?.totalBytes { records[id]?.completedBytes = total }
+            let undoCapture = syncUndoCaptures.removeValue(forKey: id)
             updatePair(run.pairID) { pair in
-                pair.confirmed = true
-                if run.resync { pair.hasBaseline = true }
+                // Çift çalışma sürerken düzenlendiyse (başka klasör, sunucu yolu ya da yön) bu çalışma onu doğrulamaz: yeni
+                // klasörler hiç karşılaştırılmadı, geri alma kayıtları da eski klasörlere aittir.
+                let unchanged = pair.localPath == run.localPath && pair.remoteFs == run.remoteFs && pair.mode == run.mode
+                if unchanged {
+                    pair.confirmed = true
+                    if run.resync { pair.hasBaseline = true }
+                }
                 pair.lastSummary = summary
                 pair.lastError = nil
                 // Madde 116: hatırlatma son başarılı çalışmadan sayılır.
                 pair.lastSuccess = clock()
                 // Madde 455: karantina önce bittiyse geri alma kaydı beklemededir; bitmediyse karantina kendisi yazar.
-                pair.lastRunUndo = syncUndoCaptures.removeValue(forKey: id)
-                pair.lastRunServerUndo = serverUndo
+                pair.lastRunUndo = unchanged ? undoCapture : nil
+                pair.lastRunServerUndo = unchanged ? serverUndo : nil
             }
             notify(title: settings.t(.notifySyncedTitle), body: OpenSafety.visibleName(record.name) + "\n" + summaryText(summary), id: id)
             // Geçmiş (madde 72): eşitlemenin çalışması bir kayıttır; madde 79: yapacak bir şeyi olmayan çalışma yazılmaz.

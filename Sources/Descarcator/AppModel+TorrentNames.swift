@@ -265,7 +265,8 @@ extension AppModel {
             try await client.setLocation([id.native], to: placement)
             if stagedData {
                 // Uygulamanın kendi hazırlık verisi; torrent hedefte yeniden doğrulanır (yeni adlarda dosya yoktur).
-                try? FileManager.default.removeItem(at: staging)
+                // Yalnızca hazırlık kökünün içindeki klasör silinir: bozuk bir kayıttaki boş ya da yabancı yol silinmez.
+                removeStagingFolder(staging.path)
             }
             if stagedData || (conflict != nil && check.choice == .useExisting) { try await client.verify([id.native]) }
             records[id]?.nameCheck = nil

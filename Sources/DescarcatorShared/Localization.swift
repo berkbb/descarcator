@@ -226,7 +226,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case datalessLeaveOut, datalessRememberedForPair, datalessStillInICloud, toastICloudDownloading
     case errorEngineUnreachable, errorUnauthorized, errorHTTP, errorInvalidResponse, errorRclonePasswordMissing
     case errorKeychain, errorRclonePasswordCharacters, errorRcloneEncryption, errorInvalidPath, errorSaveFailed
-    case errorStoreCorrupt
+    case errorStoreCorrupt, errorReplacedFileSetAside
     // Ayarlar
     case settingsGeneral, settingsTransfers, settingsTorrents, settingsConnections, settingsEngines, settingsLanguage
     case languageSystem, restartWarningTitle, restartMenuBarNotice, settingsAppearance, appearanceSystem

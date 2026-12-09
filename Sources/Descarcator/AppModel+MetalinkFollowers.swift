@@ -62,11 +62,11 @@ extension AppModel {
                     for gid in gids { try await client.unpause(gid) }
                 } else {
                     for gid in gids { try await client.remove(gid) }
-                    added = try await client.addMetalink(prepared.data, directory: folder)
+                    added = try await client.addMetalink(prepared.data, directory: folder, referer: parentRecord.referer)
                 }
                 for gid in added {
                     var record = TransferRecord(id: TransferID(engine: .aria2, native: gid), name: gid, status: .queued, source: source,
-                                                directory: folder.path, sawIncomplete: true, labels: parentRecord.labels)
+                                                directory: folder.path, sawIncomplete: true, labels: parentRecord.labels, referer: parentRecord.referer)
                     record.fromMetalink = true
                     insertRecord(record)
                 }
@@ -143,6 +143,7 @@ extension AppModel {
             if selection.remove(old.id) != nil { selection.insert(id) }
             if let resumed = spaceResumedAt.removeValue(forKey: old.id) { spaceResumedAt[id] = resumed }
             rekeyHistory(from: old.id, to: id)
+            rekeySchedules(from: old.id, to: id)
             insertRecord(record)
             if old.speedLimitKB != nil { try? await client.changeOptions(gid, Aria2Configuration.itemLimitOptions(kilobytes: old.speedLimitKB)) }
             if !staysPaused {
