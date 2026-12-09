@@ -404,9 +404,26 @@ public struct EngineSandbox: Sendable, Equatable {
     /// Kişisel veri klasörlerinden (ya da dosyalarından) hangisi bu öğeyi içeriyor; motorun kum havuzu onu okutmaz.
     /// Kullanıcının seçtiği bir yükleme kaynağı için sorulur.
     public static func protectedItem(containing url: URL, home: URL) -> String? {
-        let mounts = localNFSMounts()
-        let path = resolved(url, avoiding: mounts).path
-        return personalData(home: home, mounts: mounts).first { $0.matches(path) }?.path
+        PersonalPlaces(home: home).item(containing: url)
+    }
+
+    /// Kişisel veri yerlerinin o anki gerçek yolları (madde 530): yaklaşık altmış yer bir kez çözülür ve bir dizi öğe için
+    /// kullanılır (her öğede yeniden çözmek öğe başına milisaniyeler tutuyordu). Yalnızca tek bir işin süresince tutulur;
+    /// saklanmaz (yerlerden biri sonradan bir bağa çevrilmiş olabilir).
+    public struct PersonalPlaces: Sendable {
+        let mounts: [String]
+        let rules: [Rule]
+
+        public init(home: URL) {
+            mounts = EngineSandbox.localNFSMounts()
+            rules = EngineSandbox.personalData(home: home, mounts: mounts)
+        }
+
+        /// Öğeyi içeren kişisel veri klasörü ya da dosyası (öğenin gerçek yoluna göre).
+        public func item(containing url: URL) -> String? {
+            let path = EngineSandbox.resolved(url, avoiding: mounts).path
+            return rules.first { $0.matches(path) }?.path
+        }
     }
 
     // MARK: Yardımcılar

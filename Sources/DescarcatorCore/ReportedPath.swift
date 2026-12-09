@@ -23,6 +23,35 @@ public enum ReportedPath {
 
     /// `path`, `folder`'ın içinde mi (klasörün kendisi değil; dosya sistemine sorulmaz).
     public static func isInside(_ path: String, folder: String) -> Bool {
+        isInsideByBytes(path, folder: folder) || isInsideByComponents(path, folder: folder)
+    }
+
+    /// Hızlı yol (madde 530): olağan durumda yol, klasörün baytı baytına aynısıyla başlar ve temizdir (boş, "." ya da ".."
+    /// bileşeni yok). Bu denetim her yenilemede her aria2 satırı ve açılışta her kayıt için çalışır; bileşenlere ayırmak
+    /// 2.000 satırda eşlemeyi iki katına çıkarıyordu. Yalnızca "içeride" yanıtını verir: bayt eşitliği dize eşitliğini
+    /// gerektirir, yani burada içeride olan `isInsideByComponents`'te de içeridedir; emin olunamayan her yol ona bırakılır.
+    static func isInsideByBytes(_ path: String, folder: String) -> Bool {
+        var path = path, folder = folder
+        return path.withUTF8 { item in
+            folder.withUTF8 { root in
+                let slash = UInt8(ascii: "/"), dot = UInt8(ascii: ".")
+                guard root.count > 1, item.count > root.count + 1, root[0] == slash, root[root.count - 1] != slash,
+                      item[root.count] == slash, memcmp(item.baseAddress, root.baseAddress, root.count) == 0 else { return false }
+                var start = 1
+                for index in 1...item.count where index == item.count || item[index] == slash {
+                    let length = index - start
+                    if length == 0 || (length == 1 && item[start] == dot) || (length == 2 && item[start] == dot && item[start + 1] == dot) {
+                        return false
+                    }
+                    start = index + 1
+                }
+                return true
+            }
+        }
+    }
+
+    /// Bileşenlerle karşılaştırma (yavaş yol; kuralın kendisi).
+    static func isInsideByComponents(_ path: String, folder: String) -> Bool {
         guard let item = components(path), let root = components(folder), item.count > root.count,
               zip(item, root).allSatisfy({ $0 == $1 }) else { return false }
         return !item.dropFirst(root.count).contains("..")

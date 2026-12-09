@@ -515,8 +515,16 @@ extension AppModel {
 
     /// Klasör izni bekleyen kayıtların gösterilen notları (`rebuildTransfers`'ın girdisi).
     func accessNotes() -> [TransferID: TransferNote] {
+        // Madde 530: bekleyen kayıtlar yalnızca kayıtlar değişince aranır (her yenilemede bütün kayıtları gezmek 2.000
+        // kayıtta boştaki yenilemeye 1 ms ekliyordu); notların kendisi her çağrıda hesaplanır (izinler değişmiş olabilir).
+        let revision = recordsRevisionForMemos
+        if waitingForAccessMemo?.revision != revision {
+            waitingForAccessMemo = (revision, records.compactMap { $0.value.note == .waitingForFolderAccess ? $0.key : nil })
+        }
         var notes: [TransferID: TransferNote] = [:]
-        for (id, record) in records where record.note == .waitingForFolderAccess { notes[id] = accessNote(for: record) }
+        for id in waitingForAccessMemo?.ids ?? [] {
+            if let record = records[id] { notes[id] = accessNote(for: record) }
+        }
         return notes
     }
 
@@ -761,8 +769,10 @@ extension AppModel {
 
     nonisolated static func protectedUploads(_ items: [URL], links: PersonalDataLinks, home: URL,
                                              sandbox: EngineSandbox?) -> [(item: URL, folder: String)] {
-        items.compactMap { item in
-            guard let folder = EngineSandbox.protectedItem(containing: item, home: home) else {
+        // Madde 530: kişisel veri yerleri bütün öğeler için bir kez çözülür.
+        let places = EngineSandbox.PersonalPlaces(home: home)
+        return items.compactMap { item in
+            guard let folder = places.item(containing: item) else {
                 return links.protectedOriginal(ofPath: item.path).map { (item: item, folder: $0) }
             }
             if sandbox?.allowsReading(item) == true { return nil }

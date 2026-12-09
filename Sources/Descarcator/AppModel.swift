@@ -385,6 +385,10 @@ final class AppModel {
         didSet { recordsRevision &+= 1 }
     }
     @ObservationIgnored private var recordsRevision: UInt64 = 0
+    /// Kayıtlara bağlı öbür önbelleklerin anahtarı (`recordsRevision`).
+    var recordsRevisionForMemos: UInt64 { recordsRevision }
+    /// Klasör izni bekleyen kayıtların kimlikleri, kayıtların o hâli için (`accessNotes`).
+    @ObservationIgnored var waitingForAccessMemo: (revision: UInt64, ids: [TransferID])?
     /// `rebuildTransfers`'ın son kurduğu liste ve onu belirleyen girdiler (madde 530). Geçerlilik kuralı: girdilerin hepsi
     /// (`RebuildInputs`) ve `transfers`'ın kendisi son kurulduğundaki gibiyse liste yeniden kurulmaz; herhangi biri
     /// değiştiyse kurulur. Testler nil yaparak önbelleksiz kurmayı zorlar.

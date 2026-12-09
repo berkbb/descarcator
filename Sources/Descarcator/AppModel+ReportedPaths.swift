@@ -22,8 +22,11 @@ extension AppModel {
     /// havuzunun yazabildiği klasörler (`sandboxWriteVerdicts`, gerçek yollar). nil: sınırlanmaz (yükleme, torrent; kum
     /// havuzu bilgisi yok: kum havuzsuz motor zaten her yere yazabilir, bugünkü davranış kalır).
     func reportedPathFolders(for id: TransferID, following parent: String? = nil) -> [String]? {
-        guard id.engine != .transmission, (records[id]?.direction ?? .download) == .download else { return nil }
-        if let folder = records[id]?.directory, !folder.isEmpty { return [folder] }
+        guard id.engine != .transmission else { return nil }
+        // Kayıt bir kez okunur (her yenilemede her aria2 satırı için çalışır).
+        let record = records[id]
+        guard (record?.direction ?? .download) == .download else { return nil }
+        if let folder = record?.directory, !folder.isEmpty { return [folder] }
         if let parent, !parent.isEmpty, let folder = records[TransferID(engine: id.engine, native: parent)]?.directory, !folder.isEmpty {
             return [folder]
         }

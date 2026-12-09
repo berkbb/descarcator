@@ -173,4 +173,38 @@ import Testing
         let sibling = try workspace.write("Disc/Descarcari2/b.iso", Data("b".utf8))
         #expect(!ReportedPath.staysInsideResolved(sibling, folder: link))
     }
+
+    /// Madde 530: hızlı yol (`isInsideByBytes`) yalnızca kuralın (`isInsideByComponents`) da "içeride" dediği yollara
+    /// "içeride" der ve temiz, olağan yolların hepsini kendisi yanıtlar; `isInside` her girdide kuralla aynıdır.
+    @Test func theByteFastPathAgreesWithTheComponentRule() {
+        let parts = ["a", "b", "Downloads", "Downloads2", ".", "..", "", "x.iso", ".hidden", "..x", "e\u{301}", "\u{e9}", "A"]
+        var seed: UInt64 = 0x5209_E520
+        func next(_ count: Int) -> Int {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Int((seed >> 33) % UInt64(count))
+        }
+        func path(_ length: Int) -> String {
+            let text = (0..<length).map { _ in parts[next(parts.count)] }.joined(separator: "/")
+            return [text, "/" + text, "/" + text + "/"][next(3) == 0 ? next(3) : 1]
+        }
+        var fast = 0
+        for _ in 0..<40_000 {
+            let folder = path(1 + next(3))
+            // Çoğu yol klasörün devamıdır (olağan durum); kalanı bağımsızdır.
+            let item = next(4) == 0 ? path(1 + next(5)) : folder + "/" + path(1 + next(3)).drop { $0 == "/" }
+            let rule = ReportedPath.isInsideByComponents(item, folder: folder)
+            let bytes = ReportedPath.isInsideByBytes(item, folder: folder)
+            #expect(!bytes || rule, "\(item) in \(folder)")
+            #expect(ReportedPath.isInside(item, folder: folder) == rule, "\(item) in \(folder)")
+            if bytes { fast += 1 }
+        }
+        #expect(fast > 1_000, "hızlı yol olağan yolları yanıtlamalı: \(fast)")
+        // Temiz bir yol hızlı yoldan geçer; bozuk yazımlar kurala kalır ve yanıt aynıdır.
+        #expect(ReportedPath.isInsideByBytes("/a/Downloads/x.iso", folder: "/a/Downloads"))
+        #expect(!ReportedPath.isInsideByBytes("/a/Downloads//x.iso", folder: "/a/Downloads"))
+        #expect(ReportedPath.isInside("/a/Downloads//x.iso", folder: "/a/Downloads/"))
+        #expect(!ReportedPath.isInsideByBytes("/a/Downloads2/x.iso", folder: "/a/Downloads"))
+        #expect(!ReportedPath.isInsideByBytes("/a/Downloads/../x.iso", folder: "/a/Downloads"))
+        #expect(!ReportedPath.isInsideByBytes("/a/Downloads", folder: "/a/Downloads"))
+    }
 }
