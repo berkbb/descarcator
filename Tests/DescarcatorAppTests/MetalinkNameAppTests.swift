@@ -151,9 +151,11 @@ struct MetalinkNameAppTests {
         // Madde 472: aria2'de duraklatılmış bir Metalink'in "Queued/" klasörü diskte yok; sonraki Metalink onu kullanmaz.
         _ = try await aria2.addMetalink(Self.metalink([("Queued/q.txt", "a.bin", a.count)], port: port), directory: fixture.downloads,
                                         paused: true)
-        await model.refresh()
-        #expect(model.transfers.contains { $0.status == .paused && $0.localPath?.path.hasSuffix("/downloads/Queued/q.txt") == true },
-                "\(model.transfers.map { ($0.name, $0.status, $0.localPath?.path ?? "-") })")
+        // Tek bir `refresh()` yetmez: zamanlayıcının süren yenilemesi (durumları ekleme öncesinde okumuş olabilir) varken
+        // çağrı hemen döner; yük altında satır o yüzden görünmüyordu. Satır görünene dek beklenir.
+        #expect(await waitUntil(model) {
+            model.transfers.contains { $0.status == .paused && $0.localPath?.path.hasSuffix("/downloads/Queued/q.txt") == true }
+        }, "\(model.transfers.map { ($0.name, $0.status, $0.localPath?.path ?? "-") })")
         #expect(!FileManager.default.fileExists(atPath: fixture.downloads.appendingPathComponent("Queued").path))
         let second = fixture.root.appendingPathComponent("second.meta4")
         try Self.metalink([("Queued/r.txt", "b.bin", b.count)], port: port).write(to: second)

@@ -116,6 +116,37 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: workspace.url("granted/renamed.txt").path))
     }
 
+    /// Uygulama içi motor güncellemesinin yedek klasörü kilitli bir klasördür: verilen (yazılabilir) bir klasörün içinde olsa
+    /// da gerçek `sandbox-exec` altında içindeki program değiştirilemez, yanına dosya konamaz, klasör taşınamaz; okunur.
+    @Test(.timeLimit(.minutes(1)))
+    func theManagedEngineFolderCannotBeWrittenUnderTheRealSandbox() async throws {
+        let workspace = try Workspace("sandbox-managed-engine")
+        let granted = try workspace.mkdir("granted")
+        let engine = try workspace.write("granted/engine/rclone", Data("asıl-motor\n".utf8))
+        let bash = URL(fileURLWithPath: "/bin/bash")
+        var setup = testSandbox(workspace, writable: [granted])
+        setup.programs = [engine.deletingLastPathComponent()]
+        let launch = try SandboxLaunch.prepare(name: "bash-managed-engine", executable: bash,
+                                               helpers: [URL(fileURLWithPath: "/bin/mv"), URL(fileURLWithPath: "/bin/cat")],
+                                               writableFolders: [try workspace.mkdir("state")],
+                                               temporaryDirectory: workspace.url("state/tmp"), setup: setup)
+        let script = """
+        cd '\(granted.path)' || exit 1
+        echo değişti >> engine/rclone || echo YAZMA-YASAK
+        echo yeni > engine/beside || echo YANINA-YAZMA-YASAK
+        /bin/mv engine engine2 || echo KLASOR-YASAK
+        /bin/cat engine/rclone
+        echo yan > beside.txt && echo DISARIDA-YAZILDI
+        """
+        let result = try await Self.runOnce(bash, ["-c", script], profile: launch.profile, timeout: 20)
+        for marker in ["YAZMA-YASAK", "YANINA-YAZMA-YASAK", "KLASOR-YASAK", "asıl-motor", "DISARIDA-YAZILDI"] {
+            #expect(result.output.contains(marker), "\(marker): \(result.output)")
+        }
+        #expect(try String(contentsOf: engine, encoding: .utf8) == "asıl-motor\n")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: engine.deletingLastPathComponent().path) == ["rclone"])
+        #expect(!FileManager.default.fileExists(atPath: workspace.url("granted/engine2").path))
+    }
+
     /// Tek seferlik çalıştırma (`OneShot.run`, sürüm okumanın ve yapılandırma şifrelemenin yolu) gerçekten kum havuzundadır:
     /// yazamaz; başlatıcı yoksa kum havuzsuz denenmez.
     @Test(.timeLimit(.minutes(1)))

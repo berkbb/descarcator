@@ -170,6 +170,9 @@ final class AppSettings {
         static let scheduledPause = "scheduledPause"
         /// Madde 517: `scheduledPause` gibi bir tercih değildir (`storedScheduledResume`).
         static let scheduledResume = "scheduledResume"
+        /// Uygulama içi motor güncellemesinin yedek yere kurduğu kopyaların kaydı: `scheduledPause` gibi bir tercih
+        /// değildir (`managedEngine`).
+        static let managedEngines = "managedEngines"
         static let all = [
             language, appearance, notifyOnFinish, showMenuBarIcon, showDockProgress, showDockSpeed, showMenuBarSpeed, preventSleep,
             keepDisplayAwake, pauseOnCriticalBattery, queueHeld, confirmQuit, holdToQuit, downloadDirectory, maxActiveDownloads, connectionsPerServer, downloadLimitKB, uploadLimitKB, seedRatioEnabled,
@@ -255,6 +258,21 @@ final class AppSettings {
     var storedScheduledResume: ScheduledPause? {
         get { storedSchedule(Key.scheduledResume) }
         set { storeSchedule(newValue, Key.scheduledResume) }
+    }
+
+    /// Uygulama içi güncellemenin, paket değiştirilemediğinde `<destek>/engine` klasörüne kurduğu motor kopyasının kaydı
+    /// (sürüm ve SHA-256; kopya yalnızca özeti bu kayıtla aynıyken çalıştırılır). Bir tercih değildir: `Key.all`'da
+    /// yoktur, Tüm Ayarları Sıfırla silmez, dışa aktarılmaz. Okunamayan değer yok sayılır.
+    func managedEngine(_ kind: EngineKind) -> ManagedEngine? {
+        guard let stored = defaults.dictionary(forKey: Key.managedEngines)?[kind.rawValue] as? [String: String],
+              let version = stored["version"], let digest = stored["sha256"], !version.isEmpty, !digest.isEmpty else { return nil }
+        return ManagedEngine(version: version, sha256: digest)
+    }
+
+    func setManagedEngine(_ value: ManagedEngine?, for kind: EngineKind) {
+        var stored = defaults.dictionary(forKey: Key.managedEngines) ?? [:]
+        stored[kind.rawValue] = value.map { ["version": $0.version, "sha256": $0.sha256] }
+        if stored.isEmpty { defaults.removeObject(forKey: Key.managedEngines) } else { defaults.set(stored, forKey: Key.managedEngines) }
     }
 
     private func storedSchedule(_ key: String) -> ScheduledPause? {

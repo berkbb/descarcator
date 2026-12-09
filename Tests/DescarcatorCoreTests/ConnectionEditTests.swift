@@ -104,4 +104,32 @@ import Testing
         let copy = ConnectionDraft.copyName(of: long, existing: [long])
         #expect(copy.count == 64 && copy.hasSuffix(" 2") && ConnectionDraft.isValidName(copy))
     }
+
+    /// Bağlantı sayfası SFTP ile açılır (kapı 22). Tür FTP yapılınca kapı 22'de kalıyordu: rclone 22. kapıya FTP konuşmaya
+    /// çalışıyor, yanıt vermeyen sunucuda tarayıcı dakikalarca dönüyordu.
+    @Test func switchingTheTypeReplacesUntouchedDefaultsOnly() {
+        var draft = ConnectionDraft(values: [.host: "ftp.example.com", .port: "22"])
+        draft.profile = .ftp
+        draft.replaceDefaults(of: .sftp)
+        #expect(draft.values[.port] == "21" && draft.parameters["port"] == "21")
+        #expect(draft.values[.host] == "ftp.example.com", "yazılan değerler yerinde kalır")
+
+        var typed = ConnectionDraft(values: [.port: "2222"])
+        typed.profile = .ftp
+        typed.replaceDefaults(of: .sftp)
+        #expect(typed.values[.port] == "2222", "kullanıcının yazdığı kapı değişmez")
+
+        // Hazır kapısı olmayan bir türden geçilince eski kapı sonraki türe taşınmaz.
+        var passing = ConnectionDraft(values: [.port: "22"])
+        passing.profile = .webdav
+        passing.replaceDefaults(of: .sftp)
+        #expect(passing.values[.port] == nil)
+        passing.profile = .smb
+        passing.replaceDefaults(of: .webdav)
+        #expect(passing.values[.port] == nil, "boş alanı sayfa yeni türün hazır değeriyle doldurur")
+
+        var same = ConnectionDraft(profile: .ftp, values: [.port: "21"])
+        same.replaceDefaults(of: .ftp)
+        #expect(same.values[.port] == "21")
+    }
 }

@@ -223,6 +223,25 @@ import Testing
         #expect(helper.allowsWriting(into: own) && !helper.allowsReading(profiles.appendingPathComponent("aria2.sb")))
     }
 
+    /// Uygulama içi motor güncellemesinin yedek klasörü (`<destek>/engine`, `sandboxPrograms`'ta bir klasör): içindeki motor
+    /// okunur ve çalıştırılır, ama hiçbir motor oraya yazamaz; destek klasörünün tamamı yeniden izinli olsa da.
+    @Test func theManagedEngineFolderIsReadableButNeverWritable() throws {
+        let fixture = try Fixture()
+        let managed = try fixture.workspace.write("home/Library/Application Support/Descarcator/engine/rclone", Data("x".utf8))
+        let folder = managed.deletingLastPathComponent()
+        var setup = fixture.setup(writable: [fixture.downloads])
+        setup.programs = [folder]
+        for own in [fixture.state, fixture.state.deletingLastPathComponent()] {
+            let sandbox = EngineSandbox.make(executable: managed, writableFolders: [own], setup: setup)
+            #expect(sandbox.lockedPrograms.contains(.subpath(EngineSandbox.resolved(folder).path)))
+            #expect(sandbox.allowsReading(managed) && sandbox.executables.contains(EngineSandbox.resolved(managed).path))
+            for item in [managed, folder, folder.appendingPathComponent("yeni"), folder.appendingPathComponent(".staging-1/rclone")] {
+                #expect(!sandbox.allowsWriting(item), "\(item.path) (\(own.lastPathComponent))")
+            }
+            #expect(sandbox.allowsWriting(fixture.downloads.appendingPathComponent("film.mkv")))
+        }
+    }
+
     /// Madde 520 (b): uygulamanın çalıştırdığı programlar (motorun kendisi, öbür motorlar, uygulama paketi) ve onlara giden
     /// klasörlerin kendileri, yazılabilir ya da yeniden izinli bir klasörün içinde de yazılamaz; yanlarındaki öğeler ve
     /// klasörlerin içi yazılabilir kalır. Seçilen yol bir sembolik bağsa bağ da asıl dosya da kilitlenir.

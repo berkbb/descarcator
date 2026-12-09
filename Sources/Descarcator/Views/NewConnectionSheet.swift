@@ -87,6 +87,8 @@ struct NewConnectionSheet: View {
                 draft.values[.region] = nil
                 for field in ConnectionProfile.s3UploadDefaults { draft.values[field] = nil }
             }
+            // Önceki türün dokunulmamış hazır değerleri (kapı) yeni türünkilerle değişir.
+            draft.replaceDefaults(of: previous)
             applyDefaults()
         }
         .onChange(of: model.s3Hints.count) { applyDefaults() }

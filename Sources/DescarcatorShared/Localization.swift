@@ -77,14 +77,14 @@ public enum LKey: String, CaseIterable, Sendable {
     case appName, appTagline, unknown, buttonCancel, buttonOK, buttonChoose, buttonClose, buttonShowInFinder
     case speedFormat, unitKBps, searchPrompt, subtitleActive
     // Menüler
-    case menuAbout, menuCheckAppUpdates, menuAddLinks, menuOpenTorrent, menuNewConnection, menuNewBrowserWindow
-    case menuEditConnection, menuDuplicateConnection, menuTransfer, menuResume, menuPause, menuResumeAll, menuPauseAll
-    case menuRetry, menuResumeNow, menuQueue, menuMoveTop, menuMoveUp, menuMoveDown, menuMoveBottom, menuReveal
-    case menuCopySource, menuRemove, menuShowInTrash, menuRemoveAndTrash, menuRemoveCompleted, menuClearAll
-    case menuClearFilter, menuClearHelp, menuClearFilterHelp, menuInspector, menuWebsite, menuEngineWebsite
-    case menuVerify, menuReannounce, menuMoveData, menuDownloadElsewhere, menuDuplicateTransfer
-    case downloadElsewhereConflictTitle, downloadElsewhereConflictMessage, downloadElsewhereMissingMessage
-    case toastDownloadElsewhere, panelOpenTorrent
+    case menuAbout, menuCheckEngineUpdates, menuCheckAppUpdates, menuAddLinks, menuOpenTorrent, menuNewConnection
+    case menuNewBrowserWindow, menuEditConnection, menuDuplicateConnection, menuTransfer, menuResume, menuPause
+    case menuResumeAll, menuPauseAll, menuRetry, menuResumeNow, menuQueue, menuMoveTop, menuMoveUp, menuMoveDown
+    case menuMoveBottom, menuReveal, menuCopySource, menuRemove, menuShowInTrash, menuRemoveAndTrash
+    case menuRemoveCompleted, menuClearAll, menuClearFilter, menuClearHelp, menuClearFilterHelp, menuInspector
+    case menuWebsite, menuEngineWebsite, menuVerify, menuReannounce, menuMoveData, menuDownloadElsewhere
+    case menuDuplicateTransfer, downloadElsewhereConflictTitle, downloadElsewhereConflictMessage
+    case downloadElsewhereMissingMessage, toastDownloadElsewhere, panelOpenTorrent
     // Araç çubuğu
     case toolbarAddLinks, toolbarOpenTorrent, toolbarNewConnection, toolbarResume, toolbarPause, toolbarRemove
     case toolbarInspector, statusBarDownload, statusBarUpload
@@ -438,6 +438,13 @@ public enum LKey: String, CaseIterable, Sendable {
     case appUpdateNoReleasesTitle, appUpdateFailedTitle, updateAutoCheck, appUpdateDownloadAndVerify
     case appUpdateOpenInBrowser, appUpdateDownloading, appUpdateVerifiedSuccess, appUpdateVerifiedSignatureOnly
     case appUpdateMissingSignature, appUpdateVerifyFailed, appUpdateOpenInstaller
+    // Motor güncellemelerini denetleme (uygulama menüsü)
+    case engineUpdateTitle, engineUpdateUpToDate, engineUpdateAvailable, engineUpdateLatest, engineUpdateFailed
+    case engineUpdateNote, engineUpdateCustomNote, engineInstallButton, engineInstallNote, engineInstalling
+    case engineInstallDone, engineInstallDoneLater, engineInstallRestartNote, engineInstallFallbackNote
+    case engineInstallFailedTitle, engineInstallErrorDigest, engineInstallErrorDownload, engineInstallErrorArchive
+    case engineInstallErrorVersion, engineInstallErrorSigning, engineInstallErrorOther, settingsEngineManaged
+    case engineUpdateOpenPages
     // Çıkmak için ⌘Q'yu basılı tutun
     case quitHoldTitle, quitHoldActive, settingsHoldToQuit, settingsHoldToQuitNote
     // Uyku ve güç

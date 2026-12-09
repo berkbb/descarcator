@@ -474,6 +474,11 @@ struct AppCommands: Commands {
         let browsing = focusedBrowser ?? (model.isBrowsingRemote ? model.mainBrowser : nil)
         CommandGroup(replacing: .appInfo) {
             Button(settings.t(.menuAbout)) { openWindow(id: WindowID.about) }
+            // Kardeş uygulamalardaki sıra: önce motorun, sonra uygulamanın güncellemeleri.
+            Button(settings.t(.menuCheckEngineUpdates)) {
+                Task { await model.checkForEngineUpdates() }
+            }
+            .disabled(model.isCheckingEngineUpdates || model.isInstallingEngineUpdate)
             Button(settings.t(.menuCheckAppUpdates)) {
                 Task { await model.checkForAppUpdate(interactive: true) }
             }

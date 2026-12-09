@@ -23,8 +23,23 @@ struct SettingsView: View {
             Tab(settings.t(.settingsShortcuts), systemImage: "command", value: SettingsPane.shortcuts) { ShortcutSettings() }
             Tab(settings.t(.settingsEngines), systemImage: "cpu", value: SettingsPane.engines) { EngineSettings() }
         }
-        .frame(width: 600)
+        .frame(width: 600, height: Self.contentHeight(screenHeight: NSScreen.main?.visibleFrame.height))
         .scenePadding()
+    }
+
+    /// Uzun ekranlardaki içerik yüksekliği.
+    static let preferredHeight: CGFloat = 720
+    /// SwiftUI'nin Ayarlar penceresinin gruplanmış forma kendiliğinden verdiği yükseklik (macOS 27.2'de ölçüldü).
+    static let minimumHeight: CGFloat = 362
+    /// Başlık çubuğu, sekme çubuğu (ikisi 88 nk) ve pencerenin kenar payı.
+    static let windowChrome: CGFloat = 130
+
+    /// Ayarlar penceresinin içerik yüksekliği. Yükseklik verilmezse SwiftUI pencereyi 362 nk'de bırakır: uzun bölmeler
+    /// (Genel, Aktarımlar) birkaç satır gösterip kaydırılır. Pencere uzundur; sabit yüksekliği SwiftUI ekrana göre
+    /// kısaltmadığından küçük ekranlarda ekrana sığacak kadar kısalır, içerik o zaman kaydırılır.
+    static func contentHeight(screenHeight: CGFloat?) -> CGFloat {
+        guard let screenHeight else { return preferredHeight }
+        return max(minimumHeight, min(preferredHeight, screenHeight - windowChrome))
     }
 }
 
@@ -1329,7 +1344,13 @@ struct EngineSettings: View {
                                 .help(info.url.path)
                                 .textSelection(.enabled)
                         }
-                        LabeledContent(settings.t(.settingsEngineSource), value: settings.t(info.isBundled ? .settingsEngineBundled : .settingsEngineCustom))
+                        LabeledContent(settings.t(.settingsEngineSource), value: sourceText(kind, info: info))
+                    }
+                    if kind == .rclone, case .installing(let version) = model.engineInstallState {
+                        HStack {
+                            ProgressView().controlSize(.small)
+                            Text(settings.t(.engineInstalling, version)).foregroundStyle(.secondary)
+                        }
                     }
                     if case .failed(let message) = model.engineStates[kind] {
                         Text(message)
@@ -1340,11 +1361,10 @@ struct EngineSettings: View {
                     HStack {
                         Button(settings.t(.engineRestart)) { model.restartEngine(kind) }
                         Button(settings.t(.settingsEngineChoose)) { chooseCustom(kind) }
-                        if settings.customEnginePath(kind) != nil {
-                            Button(settings.t(.settingsEngineUseBundled)) {
-                                settings.setCustomEnginePath(nil, for: kind)
-                                model.restartEngine(kind)
-                            }
+                        // Uygulama içi güncellemenin yedek yere kurduğu kopya da bırakılabilir (paketin içine kurulan
+                        // güncelleme paketteki motorun kendisidir: düğmesi yoktur).
+                        if settings.customEnginePath(kind) != nil || model.usesManagedEngine(kind) {
+                            Button(settings.t(.settingsEngineUseBundled)) { model.usePackagedEngine(kind) }
                         }
                     }
                 } header: {
@@ -1380,6 +1400,14 @@ struct EngineSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func sourceText(_ kind: EngineKind, info: EngineInfo) -> String {
+        if info.isBundled { return settings.t(.settingsEngineBundled) }
+        if model.usesManagedEngine(kind), info.url.deletingLastPathComponent().path == model.managedEngineDirectory.path {
+            return settings.t(.settingsEngineManaged, info.version)
+        }
+        return settings.t(.settingsEngineCustom)
     }
 
     private func statusText(_ kind: EngineKind) -> String {

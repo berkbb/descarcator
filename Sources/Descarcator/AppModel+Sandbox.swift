@@ -168,6 +168,8 @@ extension AppModel {
             if let located = EngineLocator.locate(kind, customPath: nil) { programs.append(located.url) }
         }
         if let creator = torrentCreatorTool { programs.append(creator) }
+        // Uygulama içi güncellemenin yedek klasörü: içindeki motor kopyası (ve klasörün tamamı) hiçbir motora yazdırılmaz.
+        if FileManager.default.fileExists(atPath: managedEngineDirectory.path) { programs.append(managedEngineDirectory) }
         return programs
     }
 

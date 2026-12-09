@@ -505,6 +505,14 @@ public struct ConnectionDraft: Equatable, Sendable {
         isAnonymous && profile.allowsAnonymous && (field == .user || field == .password)
     }
 
+    /// Tür değişince önceki türün hazır değeri olarak kalmış alanlar yeni türün hazır değerini alır (SFTP'nin 22'si FTP'de
+    /// 21 olur), yeni türde hazır değer yoksa boşalır; kullanıcının yazdığı başka bir değer yerinde kalır. Yoksa FTP
+    /// bağlantısı 22. kapıyla kaydedilir ve sunucu yanıt vermediği için tarayıcı dakikalarca bekler.
+    public mutating func replaceDefaults(of previous: ConnectionProfile) {
+        guard previous != profile else { return }
+        for (field, value) in previous.defaults where values[field] == value { values[field] = profile.defaults[field] }
+    }
+
     /// Yapılandırmadaki bir bağlantının düzenleme taslağı (gizli alanlar boş kalır: boş bırakılan gizli alan değişmez).
     /// Descarcator'ın tanımadığı arka uçlarda nil.
     public static func editing(name: String, section: [String: String], startFolder: String = "") -> ConnectionDraft? {

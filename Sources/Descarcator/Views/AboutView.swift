@@ -53,14 +53,16 @@ struct AboutView: View {
             }
 
             GlassEffectContainer(spacing: 8) {
+                // Düğmeler kendi genişliklerindedir: beş lisans düğmesi Türkçe ve Rumencede tek satıra sığmaz, başlıkları
+                // kısaltılmak yerine alt satıra geçer.
                 VStack(spacing: 8) {
-                    HStack(spacing: 8) {
+                    CenteredRows(spacing: 8) {
                         Button(settings.t(.aboutRepository), systemImage: "chevron.left.forwardslash.chevron.right") { openURL(AppLinks.repository) }
                         ForEach(EngineKind.allCases) { kind in
                             Button(kind.displayName, systemImage: "globe") { openURL(AppLinks.website(kind)) }
                         }
                     }
-                    HStack(spacing: 8) {
+                    CenteredRows(spacing: 8) {
                         ForEach(LicenseDocument.allCases) { document in
                             Button(settings.t(document.title), systemImage: document.systemImage) { showLicense(document) }
                                 .accessibilityIdentifier("descarcator.about.license.\(document.rawValue)")
@@ -95,6 +97,52 @@ struct AboutView: View {
             license = LicenseViewerItem(document: document, text: text)
         } else if let url = document.fallbackURL {
             openURL(url)
+        }
+    }
+}
+
+/// Öğeleri kendi genişliklerinde yan yana dizer; satıra sığmayan öğe alt satıra geçer ve her satır ortalanır.
+struct CenteredRows: Layout {
+    var spacing: CGFloat = 8
+
+    private func rows(_ subviews: Subviews, width: CGFloat) -> [[(index: Int, size: CGSize)]] {
+        var rows: [[(index: Int, size: CGSize)]] = []
+        var used: CGFloat = 0
+        for (index, subview) in subviews.enumerated() {
+            let size = subview.sizeThatFits(.unspecified)
+            if let last = rows.indices.last, used + spacing + size.width <= width {
+                rows[last].append((index, size))
+                used += spacing + size.width
+            } else {
+                rows.append([(index, size)])
+                used = size.width
+            }
+        }
+        return rows
+    }
+
+    private func width(of row: [(index: Int, size: CGSize)]) -> CGFloat {
+        row.reduce(0) { $0 + $1.size.width } + spacing * CGFloat(row.count - 1)
+    }
+
+    private func height(of row: [(index: Int, size: CGSize)]) -> CGFloat { row.map(\.size.height).max() ?? 0 }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = rows(subviews, width: proposal.width ?? .infinity)
+        return CGSize(width: rows.map(width).max() ?? 0,
+                      height: rows.reduce(0) { $0 + height(of: $1) } + spacing * CGFloat(max(rows.count - 1, 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(subviews, width: bounds.width) {
+            let rowHeight = height(of: row)
+            var x = bounds.midX - width(of: row) / 2
+            for item in row {
+                subviews[item.index].place(at: CGPoint(x: x, y: y + (rowHeight - item.size.height) / 2), proposal: ProposedViewSize(item.size))
+                x += item.size.width + spacing
+            }
+            y += rowHeight + spacing
         }
     }
 }

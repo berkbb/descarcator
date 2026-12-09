@@ -49,7 +49,8 @@ extension AppModel {
             case .failed(let message): "failed: " + masker.text(message)
             }
             lines.append("  \(kind.rawValue): \(state) · sandbox \(settings.isSandboxed(kind) ? "on" : "off")"
-                + " · custom engine \(settings.customEnginePath(kind) == nil ? "no" : "yes")")
+                + " · custom engine \(settings.customEnginePath(kind) == nil ? "no" : "yes")"
+                + (kind == .rclone ? " · in-app update copy \(usesManagedEngine(kind) ? "yes" : "no")" : ""))
         }
         let notifications = notificationAuthorization.map { "\($0)" } ?? "unknown"
         let login = switch loginItemStatus {

@@ -19,7 +19,7 @@ public enum SettingsTransfer {
         // Gizli bilgiler ve onları taşıyabilen değerler (engel listesi ve izleyici adresleri bir belirteç içerebilir)
         "rcloneConfigPath", "rcloneEncryptConfig", "blocklistURL", "extraTrackers", "proxyPassword",
         // Kum havuzu ve motor seçimleri
-        "unsandboxedEngines", "customEnginePaths",
+        "unsandboxedEngines", "customEnginePaths", "managedEngines",
         // Güncellemeler
         "blocklistLastUpdate",
         // Bu Mac'e özgü seçimler

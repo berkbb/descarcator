@@ -571,6 +571,25 @@ final class AppModel {
     @ObservationIgnored var downloadVerifiedAppUpdate: @MainActor (AppRelease) async throws -> VerifiedUpdateResult = {
         try await AppUpdateChecker.downloadAndVerify(release: $0)
     }
+    /// Motor güncellemeleri denetleniyor (`AppModel+EngineUpdate.swift`; menü öğesi bu sürede kapalıdır).
+    var isCheckingEngineUpdates = false
+    /// Bir motorun kaynak deposundaki son sürümü soran çağrı (testler ağa çıkmadan yanıt verir).
+    @ObservationIgnored var fetchLatestEngineRelease: @Sendable (EngineKind) async throws -> EngineRelease = {
+        try await EngineUpdateChecker.latest($0)
+    }
+    /// rclone güncellemesinin kurulumu (menü öğesi bu sürede kapalıdır; Ayarlar › Motorlar gösterir).
+    var engineInstallState: EngineInstallState = .idle
+    /// rclone'u indirip doğrulayan ve kuran çağrı: sürüm, yönetilen motor klasörü, uygulama paketi (yoksa nil) ve tek
+    /// seferlik çalıştırmaların kum havuzu bilgisi (testler ağa çıkmadan ve imzalamadan yanıt verir).
+    @ObservationIgnored var installRcloneRelease: @Sendable (String, URL, URL?, (home: URL, launcher: URL)?) async throws
+        -> RcloneUpdateInstaller.Installed = { version, directory, bundle, sandbox in
+        try await RcloneUpdateInstaller.install(version: version, into: directory, bundle: bundle, steps: .live(sandbox: sandbox))
+    }
+    /// Güncellenecek uygulama paketi; paket olarak çalışmıyorsa (geliştirme, testler) nil: yalnızca yönetilen klasör.
+    @ObservationIgnored var engineUpdateBundle: URL? = Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main.bundleURL : nil
+    /// Paketteki motorun sürümünü okuyan çağrı (yönetilen kopyayla karşılaştırmak için; nil: motor çalıştırılıp sorulur).
+    @ObservationIgnored var readBundledEngineVersion: (@MainActor (EngineKind) async -> String?)?
+    @ObservationIgnored var bundledEngineVersions: [EngineKind: String] = [:]
     /// Sunucunun verdiği adı soran HEAD'i gönderen çağrı (`ServerFileName.names`; testler App Transport Security'nin düz
     /// http hatasını verir: 127.0.0.1 bu kuralın dışındadır).
     @ObservationIgnored var serverNameLoad: ServerFileName.Load = { try await $1.data(for: $0) }
@@ -1294,10 +1313,23 @@ final class AppModel {
         let started = ContinuousClock.now
         // Madde 119: arka plan önceliği yalnızca başlatmada verilir (çalışan motor değişmez).
         let background = settings.engineBackgroundPriority
+        // Seçilen dosya, yoksa uygulama içi güncellemenin yedek yere kurduğu doğrulanmış kopya, yoksa paketteki motor.
+        let chosen = settings.customEnginePath(kind).flatMap { $0.isEmpty ? nil : $0 }
+        let managed = chosen == nil ? await usableManagedEngine(kind) : nil
+        let source = chosen != nil ? "custom" : managed != nil ? "in-app update copy of the" : "bundled"
         appLog.info(.engine, "Starting \(kind.rawValue) (sandbox \(isSandboxed(kind) ? "on" : "off"), "
-                    + "\(settings.customEnginePath(kind) == nil ? "bundled" : "custom") engine\(background ? ", background priority" : ""))")
+                    + "\(source) engine\(background ? ", background priority" : ""))")
         do {
-            let info = try await EngineLocator.probe(kind, customPath: settings.customEnginePath(kind), sandbox: oneShotSandbox(for: kind))
+            let info: EngineInfo
+            do {
+                info = try await EngineLocator.probe(kind, customPath: chosen ?? managed?.path, sandbox: oneShotSandbox(for: kind))
+            } catch where managed != nil {
+                // Yönetilen kopya sürümünü söyleyemiyorsa motor onsuz kalmaz: kopya kaldırılır, paketteki motor başlar.
+                appLog.warning(.engine, "The in-app update copy of \(kind.rawValue) did not start; it was removed and the bundled engine is used",
+                               detail: "\(error)")
+                removeManagedEngine(kind)
+                info = try await EngineLocator.probe(kind, customPath: nil, sandbox: oneShotSandbox(for: kind))
+            }
             engineInfos[kind] = info
             let onExit: @Sendable (String) -> Void = { [weak self] diagnostic in
                 Task { @MainActor in self?.engineExited(kind, diagnostic: diagnostic) }
@@ -4496,7 +4528,7 @@ final class AppModel {
             executable = info.url
         } else {
             do {
-                executable = try await EngineLocator.probe(.rclone, customPath: settings.customEnginePath(.rclone),
+                executable = try await EngineLocator.probe(.rclone, customPath: await enginePathToRun(.rclone),
                                                            sandbox: oneShotSandbox(for: .rclone)).url
             } catch {
                 return settings.engineError(error)
