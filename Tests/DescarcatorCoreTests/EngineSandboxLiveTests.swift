@@ -52,6 +52,31 @@ import Testing
         return (finished ? 0 : nil, process.outputTail)
     }
 
+    // MARK: Yeniden izinli klasörün içindeki saklı yer (madde 520)
+
+    /// Gerçek kurulumda her motorun durum klasörü `~/Library`'dedir, yani yeniden izinlidir (kural 4); içindeki saklı klasör
+    /// (rclone'un düz metin yapılandırma yedekleri) gerçek `sandbox-exec` altında da okunamaz (kural 4b). Öbür kum havuzu
+    /// testlerinin durum klasörü geçici bir yerdedir: kural 4 orada hiç yazılmaz, bu yüzden açığı görmüyorlardı.
+    @Test(.timeLimit(.minutes(1)))
+    func aPrivateFolderInsideTheStateFolderStaysClosedUnderTheRealSandbox() async throws {
+        let workspace = try Workspace("sandbox-4b")
+        let state = try workspace.mkdir("home/Library/Application Support/Descarcator/rclone")
+        let backups = try workspace.mkdir("home/Library/Application Support/Descarcator/rclone/config-backups")
+        try workspace.write("home/Library/Application Support/Descarcator/rclone/config-backups/rclone.conf", Data("gizli-yedek\n".utf8))
+        try workspace.write("home/Library/Application Support/Descarcator/rclone/own.txt", Data("kendi-dosyasi\n".utf8))
+        let cat = URL(fileURLWithPath: "/bin/cat")
+        let launch = try SandboxLaunch.prepare(name: "cat-4b", executable: cat, writableFolders: [state],
+                                               temporaryDirectory: state.appendingPathComponent("tmp", isDirectory: true),
+                                               setup: testSandbox(workspace, privateFolders: [backups]))
+        #expect(launch.sandbox.reallowed.contains(.subpath(EngineSandbox.resolved(state).path)), "durum klasörü ~/Library'de: yeniden izinli")
+        #expect(launch.sandbox.closedAgain.contains(.subpath(EngineSandbox.resolved(backups).path)))
+        let own = try await Self.runOnce(cat, [state.appendingPathComponent("own.txt").path], profile: launch.profile, timeout: 20)
+        #expect(own.output.contains("kendi-dosyasi"), "\(own.output)")
+        let hidden = try await Self.runOnce(cat, [backups.appendingPathComponent("rclone.conf").path], profile: launch.profile, timeout: 20)
+        #expect(!hidden.output.contains("gizli-yedek"))
+        #expect(hidden.output.contains("Operation not permitted"), "\(hidden.output)")
+    }
+
     // MARK: aria2
 
     @Test(.enabled(if: vendoredEngine(.aria2) != nil && vendoredEngine(.rclone) != nil), .timeLimit(.minutes(3)))
