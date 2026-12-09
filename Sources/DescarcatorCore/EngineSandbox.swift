@@ -42,8 +42,10 @@ public struct EngineSandbox: Sendable, Equatable {
         }
 
         /// Kural bu yolu kapsıyor mu (çekirdeğin karşılaştırmasıyla aynı: Unicode biçimi fark etmez).
-        public func matches(_ path: String) -> Bool {
-            let target = EngineSandbox.key(path)
+        public func matches(_ path: String) -> Bool { matches(key: EngineSandbox.key(path)) }
+
+        /// `matches` için hedef anahtarı önceden hesaplanmış hâli (`decision` her kural için yeniden hesaplamaz).
+        func matches(key target: String) -> Bool {
             let own = EngineSandbox.key(self.path)
             switch self {
             case .subpath: return own == "/" || target == own || target.hasPrefix(own + "/")
@@ -280,15 +282,17 @@ public struct EngineSandbox: Sendable, Equatable {
     }
 
     func decision(for path: String, writing: Bool) -> Bool {
+        // Hedefin anahtarı bir kez hesaplanır (her yenilemede klasör başına ~100 kural karşılaştırılır).
+        let target = Self.key(path)
         var allowed = true
         if writing {
-            allowed = Rule.subpath("/dev").matches(path) || writable.contains { $0.matches(path) }
-            if protectedFromWriting.contains(where: { $0.matches(path) }) { allowed = false }
+            allowed = Rule.subpath("/dev").matches(key: target) || writable.contains { $0.matches(key: target) }
+            if protectedFromWriting.contains(where: { $0.matches(key: target) }) { allowed = false }
         }
-        if denied.contains(where: { $0.matches(path) }) { allowed = false }
-        if reallowed.contains(where: { $0.matches(path) }) { allowed = true }
-        if closedAgain.contains(where: { $0.matches(path) }) { allowed = false }
-        if !writing, readable.contains(where: { $0.matches(path) }) { allowed = true }
+        if denied.contains(where: { $0.matches(key: target) }) { allowed = false }
+        if reallowed.contains(where: { $0.matches(key: target) }) { allowed = true }
+        if closedAgain.contains(where: { $0.matches(key: target) }) { allowed = false }
+        if !writing, readable.contains(where: { $0.matches(key: target) }) { allowed = true }
         return allowed
     }
 
@@ -330,6 +334,13 @@ public struct EngineSandbox: Sendable, Equatable {
 
     /// Karşılaştırma anahtarı: Unicode ayrışık biçim, sondaki "/" yok.
     static func key(_ path: String) -> String {
+        // Yalnızca ASCII yollarda (çoğu yol) ayrışık biçim yolun kendisidir ve "/" tek baytlık bir karakterdir: Character
+        // sayımı ve Unicode dönüşümü atlanır. ASCII olmayan yollar eski hesaba gider.
+        if path.utf8.allSatisfy({ $0 < 0x80 }) {
+            var body = path.utf8[...]
+            while body.count > 1, body.last == UInt8(ascii: "/") { body = body.dropLast() }
+            return body.count == path.utf8.count ? path : String(Substring(body))
+        }
         var trimmed = path
         while trimmed.count > 1, trimmed.hasSuffix("/") { trimmed.removeLast() }
         return trimmed.decomposedStringWithCanonicalMapping

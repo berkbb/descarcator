@@ -271,8 +271,28 @@ public enum TransferHistory {
     /// Arama: ad ya da sunucu adı (büyük küçük harf ve aksan duyarsız).
     public static func matches(_ entry: TransferHistoryEntry, query: String) -> Bool {
         guard !query.isEmpty else { return true }
-        return entry.name.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-            || entry.host?.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        return contains(entry.name, query) || entry.host.map { contains($0, query) } ?? false
+    }
+
+    /// `range(of:options:)` ile aynı sonuç; metin de arama da yalnızca ASCII ise Foundation'a gitmeden bayt karşılaştırır
+    /// (10.000 kayıtlı geçmişte her çizimde ~45 ms tutuyordu). ASCII olmayan bir karakter varsa eski çağrı kullanılır: aksan
+    /// ve harf katlama oradadır ("e" ile "é" eşleşir).
+    private static func contains(_ text: String, _ query: String) -> Bool {
+        let needle = Array(query.utf8)
+        if let found = text.utf8.withContiguousStorageIfAvailable({ asciiContains($0, needle) }), let result = found { return result }
+        return text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+    }
+
+    /// nil: metin ya da arama ASCII değil.
+    private static func asciiContains(_ text: UnsafeBufferPointer<UInt8>, _ needle: [UInt8]) -> Bool? {
+        func lower(_ byte: UInt8) -> UInt8 { byte >= 0x41 && byte <= 0x5A ? byte | 0x20 : byte }
+        guard needle.allSatisfy({ $0 < 0x80 }), text.allSatisfy({ $0 < 0x80 }) else { return nil }
+        guard needle.count <= text.count else { return false }
+        let first = lower(needle[0])
+        for start in 0...(text.count - needle.count) where lower(text[start]) == first {
+            if (1..<needle.count).allSatisfy({ lower(text[start + $0]) == lower(needle[$0]) }) { return true }
+        }
+        return false
     }
 }
 

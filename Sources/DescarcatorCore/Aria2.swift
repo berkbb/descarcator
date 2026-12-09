@@ -207,6 +207,8 @@ public enum Aria2Mapper {
         let files = status["files"]?.array ?? []
         let paths = files.compactMap { $0["path"]?.string }.filter { !$0.isEmpty }
         let firstURI = files.first?["uris"]?.array?.first?["uri"]?.string
+        // Dosya başına standardizedFileURL yeniden hesaplanmaz: 5000 dosyalı bir indirmede her yenilemede ~10 ms tutuyordu.
+        let directoryPrefix = directory.map { $0.standardizedFileURL.path + "/" }
 
         // Özet denetimi (madde 69, Metalink özetleri de): indirme "active" kalır, `verifiedLength` yalnızca denetlerken vardır.
         let verifying = status["verifiedLength"] != nil || status["verifyIntegrityPending"]?.bool == true
@@ -253,7 +255,7 @@ public enum Aria2Mapper {
             files: files.compactMap { file -> TransferFile? in
                 guard let path = file["path"]?.string, !path.isEmpty else { return nil }
                 return TransferFile(
-                    path: relative(path, to: directory), length: file["length"]?.int64 ?? 0,
+                    path: relative(path, prefix: directoryPrefix), length: file["length"]?.int64 ?? 0,
                     completed: file["completedLength"]?.int64 ?? 0, isWanted: file["selected"]?.bool ?? true
                 )
             },
@@ -295,9 +297,9 @@ public enum Aria2Mapper {
         return directory.appendingPathComponent(top)
     }
 
-    static func relative(_ path: String, to directory: URL?) -> String {
-        guard let directory else { return path }
-        let prefix = directory.standardizedFileURL.path + "/"
+    /// - Parameter prefix: İndirme klasörünün standart yolu ve "/" (klasör yoksa nil).
+    static func relative(_ path: String, prefix: String?) -> String {
+        guard let prefix else { return path }
         return path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : path
     }
 
