@@ -35,4 +35,47 @@ import Testing
         await queue.leave(ticket)
         #expect(await eventually(timeout: 5) { await queue.total("ftp.example.com") == 0 })
     }
+
+    /// Madde 533: `ftp://` indirmesi sunucunun ortak sayacındaki payı kadar bağlantıyla eklenir; web indirmeleri Ayarlar'daki
+    /// sayıyla kalır (seçenek verilmez).
+    @Test func ftpDownloadsAreAddedWithTheirShareOfConnections() {
+        let folder = URL(fileURLWithPath: "/tmp/indirilenler", isDirectory: true)
+        #expect(ServerBusy.isFTP("ftp://ftp.example.com/a.bin") && ServerBusy.isFTP(" FTP://u:p@ftp.example.com:2121/a.bin"))
+        #expect(!ServerBusy.isFTP("https://example.com/a.bin") && !ServerBusy.isFTP("sftp://example.com/a") && !ServerBusy.isFTP(nil))
+        let ftp = Aria2Client.options(folder, paused: false, uris: ["ftp://ftp.example.com/a.bin"])
+        #expect(ftp["split"] == "2" && ftp["max-connection-per-server"] == "2")
+        #expect(ServerBusy.ftpConnectionsPerDownload == 2)
+        for uris in [["https://example.com/a.bin"], ["ftp://ftp.example.com/a.bin", "https://example.com/a.bin"], []] {
+            let options = Aria2Client.options(folder, paused: false, uris: uris)
+            #expect(options["split"] == nil && options["max-connection-per-server"] == nil, "\(uris)")
+        }
+    }
+
+    /// Madde 533: aria2'nin `ftp://` indirmeleri rclone'un aynı sunucudaki işleriyle tek sayacı paylaşır.
+    @Test func anotherEnginesConnectionsShareTheServersCounter() async throws {
+        let queue = ServerConnectionQueue(limit: 6, transferLimit: 4, interactiveLimit: 7, cooldown: .milliseconds(60))
+        await queue.learn(dump: ["site": ["type": "ftp", "host": "ftp.example.com"]])
+        let host = "ftp.example.com"
+        // rclone'un klasör aktarımı (2) ve bir indirme (2) aktarım payını doldurur; üçüncü indirme bekler.
+        #expect(await queue.tryBegin(transfer: "klasor", ServerRequest(fs: ["/tmp/a", "site:a"], heavy: true)))
+        #expect(await queue.tryBeginExternal("aria2:1", server: host, connections: 2))
+        #expect(await queue.tryBeginExternal("aria2:1", server: host, connections: 2), "yeri ayrılmış indirme yeniden sorulur")
+        #expect(await queue.total(host) == 4)
+        #expect(await !queue.tryBeginExternal("aria2:2", server: host, connections: 2))
+        #expect(await !queue.tryBegin(transfer: "dosya", ServerRequest(fs: ["/tmp/b", "site:b"], heavy: false)))
+        // Başka sunucu ayrı sayılır; rclone'un tanımadığı sunucu da sayılır.
+        #expect(await queue.tryBeginExternal("aria2:3", server: "baska.example.org", connections: 2))
+        // Gezinme ve dosya işleri kendi paylarından yer bulur.
+        let list = try #require(try await queue.enter(ServerRequest(fs: ["site:"], heavy: false), interactive: true))
+        await queue.leave(list)
+
+        // Biten indirmenin bağlantıları hemen düşülür (kapanmayı bekleyen havuzu yoktur): gezinmenin havuzu kapanınca
+        // bekleyen indirmeye yer açılır.
+        await queue.retainExternal(["aria2:3"])
+        #expect(await eventually(timeout: 5) { await queue.tryBeginExternal("aria2:2", server: host, connections: 2) })
+        #expect(await queue.total(host) == 4)
+        await queue.retainExternal([])
+        await queue.retainTransfers([])
+        #expect(await eventually(timeout: 5) { await queue.total(host) == 0 })
+    }
 }

@@ -20,6 +20,17 @@ public enum ServerBusy {
         }
     }
 
+    /// aria2'nin bir `ftp://` indirmesinde açtığı bağlantı sayısı (madde 533; `split` ve `max-connection-per-server`).
+    /// FTP sunucuları adres başına bağlantıyı sınırlar (yaygın sınır 8) ve aynı sunucuda rclone da çalışır: indirme
+    /// Ayarlar'daki sayı (varsayılan 8) yerine bununla eklenir ve bu kadar bağlantı sunucunun ortak sayacına yazılır
+    /// (`ServerConnectionQueue.tryBeginExternal`).
+    public static let ftpConnectionsPerDownload = 2
+
+    /// `ftp://` bağlantısı mı (aria2'nin FTP'ye giden tek yolu).
+    public static func isFTP(_ source: String?) -> Bool {
+        source.flatMap { URLComponents(string: $0.trimmingCharacters(in: .whitespacesAndNewlines))?.scheme?.lowercased() } == "ftp"
+    }
+
     /// Bağlantının sunucusu (küçük harf; `ServerConnectionQueue`'nun FTP sunucularıyla aynı biçim).
     public static func server(of source: String?) -> String? {
         source.flatMap(AddressMask.host(of:))

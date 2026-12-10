@@ -1883,7 +1883,7 @@
 "queueHeldNotice" = "The queue is on hold: queued transfers do not start.";
 "queueReleaseButton" = "Start Queue";
 "noteHeldInQueue" = "The queue is on hold; it continues when the queue starts.";
-"noteWaitingForServer" = "The server is not accepting more connections right now; it continues by itself when the other transfers on this server finish.";
+"noteWaitingForServer" = "No more connections can be opened to this server right now; it continues by itself when the other transfers on this server finish.";
 "menuPauseLater" = "Pause Later…";
 "menuCancelScheduledPause" = "Cancel Scheduled Pause";
 "pauseLaterTitle" = "Pause Later";

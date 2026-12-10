@@ -2194,6 +2194,9 @@ final class AppModel {
     @ObservationIgnored private var startingRcloneTransfers: Set<TransferID> = []
     /// "Hemen Sürdür" denen, sıranın sınırına bakılmadan başlatılacak rclone aktarımları (madde 18).
     @ObservationIgnored var startNowRcloneTransfers: Set<TransferID> = []
+    /// Sunucusunun reddettiği için bekleyen aria2 indirmeleri (madde 532): sunucuda uygulamanın başka aktarımı kalmayınca
+    /// sürdürülür. Sayaçta yer olmadığı için bekleyenler (madde 533) burada yoktur; onlar yer açılınca sürer.
+    @ObservationIgnored var aria2RefusedByServer: Set<TransferID> = []
     /// Durdurma isteğinden sonra beklenen sürede bitmeyen rclone işleri ve kullandıkları bağlantılar: bitene kadar bu
     /// bağlantılar meşgul sayılır (arka uç erken bırakılırsa işin bağlantısı boşta kalma süresi dolana kadar açık kalırdı).
     @ObservationIgnored private var lingeringJobs: [Int: [String]] = [:]
@@ -3081,7 +3084,9 @@ final class AppModel {
     /// Özeti uymayan indirme (madde 69): aria2'nin `.aria2` dosyasıyla yeniden eklenen indirme aynı dosyanın üzerine
     /// baştan yazardı (1.37.0'da ölçüldü); uymayan dosya önce Çöp Sepeti'ne taşınır, taşınamazsa yeniden denenmez.
     /// - Parameter waitingForServer: Sunucunun reddettiği indirme (madde 532) duraklatılmış eklenir ve sunucusunu bekler.
-    func retryAria2(_ transfer: Transfer, waitingForServer: Bool = false) async throws {
+    /// - Returns: Yeniden eklenen indirmenin kimliği.
+    @discardableResult
+    func retryAria2(_ transfer: Transfer, waitingForServer: Bool = false) async throws -> TransferID {
         // Metalink bağlantısı ya da dosyası (madde 470) yeniden eklenmez: aria2 belgeyi yeniden açıp bütün dosyalarını yazardı.
         // İleti bunu söyler (madde 483; eskiden "geçersiz yanıt").
         // aria2'nin bir bağlantıdan açtığı belgenin dosyası (madde 482) kayıttan bilinir: aria2 hatalı sonucu hemen unutur.
@@ -3141,6 +3146,7 @@ final class AppModel {
         record.speedLimitKB = old.speedLimitKB
         if old.speedLimitKB != nil { try? await client.changeOptions(gid, Aria2Configuration.itemLimitOptions(kilobytes: old.speedLimitKB)) }
         insertRecord(record)
+        return record.id
     }
 
     func pauseAll() {

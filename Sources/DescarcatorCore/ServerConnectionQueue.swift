@@ -104,6 +104,15 @@ struct ConnectionLedger {
         }
     }
 
+    /// İşin bağlantıları beklemeden düşülür (aria2 indirmesi bitince bağlantılarını kendisi kapatır; havuz tutmaz).
+    mutating func remove(_ uses: [Use]) {
+        for use in Self.merged(uses) {
+            guard var pool = pools[use.fs] else { continue }
+            pool.active = max(0, pool.active - use.weight)
+            pools[use.fs] = pool.active == 0 ? nil : pool
+        }
+    }
+
     /// Boşaldıktan sonra `cooldown` geçen havuzlar kapanmıştır.
     mutating func expire(now: ContinuousClock.Instant) {
         pools = pools.filter { _, pool in pool.idleSince.map { now < $0 + cooldown } ?? true }
@@ -127,7 +136,8 @@ struct ConnectionLedger {
 /// iş olarak yürüyen dosya işleri (silme, sunucuda kopyalama, boyut, özet; uzun sürebilirler) `limit`'e, arayüzün yanıtını
 /// beklediği kısa çağrılar (klasör listeleme, bilgi, klasör oluşturma) `interactiveLimit`'e kadar yer alır: uzun işler
 /// sunucuyu doldurmuşken de gezinme beklemez. Aktarımlar hiç beklemez: yer yoksa sırada kalır (`tryBegin`). Finder
-/// birimleri (`rclone nfsmount`) ayrı süreçlerdir ve sayılmaz.
+/// birimleri (`rclone nfsmount`) ayrı süreçlerdir ve sayılmaz. aria2'nin aynı sunucudan `ftp://` indirmeleri de bu sayaca
+/// yazılır (`tryBeginExternal`, madde 533).
 public actor ServerConnectionQueue {
     /// Aktarımlar ve dosya işleri bir sunucuya aynı anda en çok bu kadar bağlantı açar (yaygın sınır 8'dir).
     public static let limit = 6
@@ -163,6 +173,7 @@ public actor ServerConnectionQueue {
     private var ledger: ConnectionLedger
     private var waiters: [Waiter] = []
     private var transfers: [String: [ConnectionLedger.Use]] = [:]
+    private var external: [String: [ConnectionLedger.Use]] = [:]
     private var wake: Task<Void, Never>?
     private var nextID = 0
 
@@ -335,6 +346,32 @@ public actor ServerConnectionQueue {
         guard !ended.isEmpty else { return }
         for id in ended {
             if let uses = transfers.removeValue(forKey: id) { ledger.end(uses, now: .now) }
+        }
+        admitWaiters()
+    }
+
+    // MARK: Başka motorun bağlantıları (aria2'nin `ftp://` indirmeleri, madde 533)
+
+    /// rclone dışındaki bir motorun aynı sunucuya açtığı bağlantılar aynı sayaca yazılır: yer varsa (aktarımların payı,
+    /// `transferLimit`) ayrılır, yoksa ya da sunucuyu bir dosya işi bekliyorsa `false` döner ve iş bekletilir.
+    /// - Parameter server: Sunucunun adresi (`ServerBusy.server(of:)`; FTP bağlantılarının `host` değeriyle aynı biçim).
+    public func tryBeginExternal(_ id: String, server: String, connections: Int) -> Bool {
+        guard external[id] == nil else { return true }
+        ledger.expire(now: .now)
+        let uses = [ConnectionLedger.Use(server: server, fs: id, weight: connections)]
+        let queued = waiters.contains { waiter in waiter.uses.contains { $0.server == server } }
+        guard !queued, ledger.fits(uses, cap: transferLimit) else { return false }
+        ledger.begin(uses)
+        external[id] = uses
+        return true
+    }
+
+    /// Yalnızca hâlâ süren işlerin yeri kalır; ötekilerin bağlantıları hemen düşülür (kapanmayı bekleyen havuzları yoktur).
+    public func retainExternal(_ running: Set<String>) {
+        let ended = external.keys.filter { !running.contains($0) }
+        guard !ended.isEmpty else { return }
+        for id in ended {
+            if let uses = external.removeValue(forKey: id) { ledger.remove(uses) }
         }
         admitWaiters()
     }

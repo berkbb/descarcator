@@ -60,7 +60,7 @@ public struct Aria2Client: Sendable {
                         output: String? = nil, referer: String? = nil) async throws -> String {
         let result = try await call("aria2.addUri", [.array(uris.map(JSONValue.string)),
                                                      Self.options(directory, paused: paused, checksum: checksum, output: output,
-                                                                  pauseMetadata: true, referer: referer)])
+                                                                  pauseMetadata: true, referer: referer, uris: uris)])
         guard let gid = result.string else { throw RPCError.invalidResponse }
         return gid
     }
@@ -73,8 +73,13 @@ public struct Aria2Client: Sendable {
     }
 
     static func options(_ directory: URL, paused: Bool, checksum: ExpectedChecksum? = nil, output: String? = nil,
-                        pauseMetadata: Bool = false, referer: String? = nil) -> JSONValue {
+                        pauseMetadata: Bool = false, referer: String? = nil, uris: [String] = []) -> JSONValue {
         var options: [String: JSONValue] = ["dir": .string(directory.path)]
+        // Madde 533: `ftp://` indirmesi sunucunun ortak sayacındaki payı kadar bağlantı açar.
+        if !uris.isEmpty, uris.allSatisfy(ServerBusy.isFTP) {
+            options["max-connection-per-server"] = .string(String(ServerBusy.ftpConnectionsPerDownload))
+            options["split"] = .string(String(ServerBusy.ftpConnectionsPerDownload))
+        }
         if paused { options["pause"] = "true" }
         if pauseMetadata { options["pause-metadata"] = "true" }
         if let checksum { options["checksum"] = .string(checksum.aria2Value) }

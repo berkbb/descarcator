@@ -2001,7 +2001,7 @@ GROUPS = [
 ("queueHeldNotice", "Kuyruk bekletiliyor: sıradaki aktarımlar başlamaz.", "The queue is on hold: queued transfers do not start.", "Coada este în așteptare: transferurile din coadă nu pornesc."),
 ("queueReleaseButton", "Kuyruğu Başlat", "Start Queue", "Pornește coada"),
 ("noteHeldInQueue", "Kuyruk bekletiliyor; kuyruk başlayınca sürer.", "The queue is on hold; it continues when the queue starts.", "Coada este în așteptare; continuă când pornește coada."),
-("noteWaitingForServer", "Sunucu şu an daha fazla bağlantı almıyor; bu sunucudaki öteki aktarımlar bitince kendiliğinden sürer.", "The server is not accepting more connections right now; it continues by itself when the other transfers on this server finish.", "Serverul nu acceptă acum mai multe conexiuni; continuă singur când se termină celelalte transferuri de pe acest server."),
+("noteWaitingForServer", "Bu sunucuya açılabilen bağlantı sayısı doldu; bu sunucudaki öteki aktarımlar bitince kendiliğinden sürer.", "No more connections can be opened to this server right now; it continues by itself when the other transfers on this server finish.", "Nu se mai pot deschide acum conexiuni către acest server; continuă singur când se termină celelalte transferuri de pe acest server."),
 ("menuPauseLater", "Sonra Duraklat…", "Pause Later…", "Întrerupe mai târziu…"),
 ("menuCancelScheduledPause", "Zamanlanmış Duraklatmayı İptal Et", "Cancel Scheduled Pause", "Anulează întreruperea programată"),
 ("pauseLaterTitle", "Sonra Duraklat", "Pause Later", "Întrerupe mai târziu"),
