@@ -162,35 +162,58 @@ extension AppModel {
         supportDirectory.appendingPathComponent(BrowserExtension.installFolderName, isDirectory: true)
     }
 
+    /// Firefox'un geçici eklenti olarak yüklediği klasör: `<destek>/Browser Extension (Firefox)`.
+    var firefoxExtensionFolder: URL {
+        supportDirectory.appendingPathComponent(BrowserExtension.firefoxInstallFolderName, isDirectory: true)
+    }
+
     /// Ayarlar › Genel › Eklenti Klasörünü Göster: klasörü kopyalar ya da yeniler ve Finder'da gösterir.
     func showBrowserExtension() {
-        guard let source = bundledBrowserExtension, BrowserExtension.isComplete(source) else {
-            browserExtensionState = .missing
-            appLog.warning(.app, "The browser extension is not in this copy of Descarcator")
-            return
+        browserExtensionState = showExtension(from: bundledBrowserExtension, at: browserExtensionFolder, name: "browser extension")
+    }
+
+    /// Ayarlar › Genel › Firefox Eklenti Klasörünü Göster.
+    func showFirefoxExtension() {
+        firefoxExtensionState = showExtension(from: bundledFirefoxExtension, at: firefoxExtensionFolder, name: "Firefox extension")
+    }
+
+    private func showExtension(from source: URL?, at folder: URL, name: String) -> BrowserExtensionState {
+        guard let source, BrowserExtension.isComplete(source) else {
+            appLog.warning(.app, "The \(name) is not in this copy of Descarcator")
+            return .missing
         }
         do {
-            let outcome = try BrowserExtension.install(from: source, to: browserExtensionFolder)
-            browserExtensionState = .ready(outcome)
-            appLog.info(.app, "Browser extension folder shown: \(outcome.logDescription)")
-            revealInFinder(browserExtensionFolder)
+            let outcome = try BrowserExtension.install(from: source, to: folder)
+            appLog.info(.app, "The \(name) folder was shown: \(outcome.logDescription)")
+            revealInFinder(folder)
+            return .ready(outcome)
         } catch {
-            browserExtensionState = .failed(error.localizedDescription)
             let (kind, detail) = AppLog.describe(error)
-            appLog.error(.app, "The browser extension folder could not be prepared: \(kind)", detail: detail)
+            appLog.error(.app, "The \(name) folder could not be prepared: \(kind)", detail: detail)
+            return .failed(error.localizedDescription)
         }
     }
 
     /// Açılışta: var olan daha eski ya da eksik bir kopya paketteki sürümle yenilenir (kopya yoksa hiçbir şey yazılmaz).
     func refreshBrowserExtensionIfStale() {
-        guard let source = bundledBrowserExtension else { return }
+        if let state = refreshedExtension(from: bundledBrowserExtension, at: browserExtensionFolder, name: "browser extension") {
+            browserExtensionState = state
+        }
+        if let state = refreshedExtension(from: bundledFirefoxExtension, at: firefoxExtensionFolder, name: "Firefox extension") {
+            firefoxExtensionState = state
+        }
+    }
+
+    private func refreshedExtension(from source: URL?, at folder: URL, name: String) -> BrowserExtensionState? {
+        guard let source else { return nil }
         do {
-            guard let outcome = try BrowserExtension.refreshIfStale(from: source, at: browserExtensionFolder) else { return }
-            browserExtensionState = .ready(outcome)
-            appLog.info(.app, "Browser extension folder \(outcome.logDescription) at launch")
+            guard let outcome = try BrowserExtension.refreshIfStale(from: source, at: folder) else { return nil }
+            appLog.info(.app, "The \(name) folder: \(outcome.logDescription) at launch")
+            return .ready(outcome)
         } catch {
             let (kind, detail) = AppLog.describe(error)
-            appLog.warning(.app, "The browser extension folder could not be refreshed: \(kind)", detail: detail)
+            appLog.warning(.app, "The \(name) folder could not be refreshed: \(kind)", detail: detail)
+            return nil
         }
     }
 }

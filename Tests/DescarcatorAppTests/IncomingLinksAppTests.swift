@@ -373,13 +373,37 @@ import Testing
                                                                      settings: setup.settings))
             #expect(status.text.contains("1.2.0") && status.text.contains(model.browserExtensionFolder.path) && !status.isProblem, "\(language)")
         }
+
+        // Firefox eklentisi: kendi klasörü ve kendi durumu; Chrome ve Edge'in klasörüne dokunmaz.
+        model.bundledFirefoxExtension = setup.root.appendingPathComponent("yok", isDirectory: true)
+        model.showFirefoxExtension()
+        #expect(model.firefoxExtensionState == .missing && calls.revealed.count == 2)
+        let firefox = setup.root.appendingPathComponent("App/Contents/Resources/BrowserExtension/Firefox", isDirectory: true)
+        let manifest = packageRoot.appendingPathComponent("BrowserExtension/Firefox/manifest.json")
+        #expect(try await Self.stage(to: firefox, version: "1.2.0", manifest: manifest) == 0)
+        model.bundledFirefoxExtension = firefox
+        model.refreshBrowserExtensionIfStale()
+        #expect(model.firefoxExtensionState == .missing && !FileManager.default.fileExists(atPath: model.firefoxExtensionFolder.path),
+                "kopya yokken açılış hiçbir şey yazmaz")
+        model.showFirefoxExtension()
+        #expect(model.firefoxExtensionState == .ready(.copied(version: "1.2.0")) && calls.revealed.last == model.firefoxExtensionFolder)
+        #expect(model.firefoxExtensionFolder.lastPathComponent == BrowserExtension.firefoxInstallFolderName
+            && model.firefoxExtensionFolder.path.hasPrefix(setup.root.path))
+        let installed = try String(contentsOf: model.firefoxExtensionFolder.appendingPathComponent("manifest.json"), encoding: .utf8)
+        #expect(installed.contains(BrowserExtension.firefoxIdentifier) && installed.contains("\"scripts\": [\"background.js\"]"))
+        #expect(model.browserExtensionState == .ready(.updated(from: "1.0.0", to: "1.2.0")), "öbür klasörün durumu değişmez")
+        #expect(try await Self.stage(to: firefox, version: "1.3.0", manifest: manifest) == 0)
+        model.refreshBrowserExtensionIfStale()
+        #expect(model.firefoxExtensionState == .ready(.updated(from: "1.2.0", to: "1.3.0")))
+        #expect(BrowserExtension.version(at: model.browserExtensionFolder) == "1.2.0")
     }
 
     /// `Scripts/stage-browser-extension.sh` (build_app.sh'nin çağırdığı) geçici bir klasöre. Betik bir GCD iş parçacığında
     /// beklenir, ana aktör tutulmaz (madde 496; `AppTestDiskImage.runOffTheMainActor` gibi).
-    nonisolated static func stage(to destination: URL, version: String) async throws -> Int32 {
+    nonisolated static func stage(to destination: URL, version: String, manifest: URL? = nil) async throws -> Int32 {
         let arguments = [packageRoot.appendingPathComponent("Scripts/stage-browser-extension.sh").path,
                          packageRoot.appendingPathComponent("BrowserExtension/Chromium").path, destination.path, version]
+            + (manifest.map { [$0.path] } ?? [])
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(with: Result {

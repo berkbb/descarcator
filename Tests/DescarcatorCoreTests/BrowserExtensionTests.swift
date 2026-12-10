@@ -356,10 +356,51 @@ import Testing
         }
     }
 
-    static func stage(to destination: URL, version: String) throws -> Int32 {
+    /// Firefox eklentisi: Chromium eklentisinin dosyaları, yalnızca manifest.json'ı başka. Olay sayfası olarak aynı
+    /// background.js (Firefox `service_worker` desteklemez), aynı izinler, Mozilla'nın imza için istediği kimlik, "veri
+    /// toplamaz" bildirimi ve onu tanıyan en düşük Firefox sürümü; başka hiçbir anahtar eklenmez.
+    @Test func firefoxExtensionIsTheSameFilesWithItsOwnManifest() throws {
+        let data = try Data(contentsOf: packageRoot.appendingPathComponent("BrowserExtension/Firefox/manifest.json"))
+        let firefox = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let chromium = try Self.json("manifest.json")
+        #expect(Set(firefox.keys) == Set(chromium.keys).union(["browser_specific_settings"]))
+        for key in chromium.keys where key != "background" {
+            #expect(firefox[key] as? NSObject == chromium[key] as? NSObject, "\(key)")
+        }
+        #expect((firefox["background"] as? [String: [String]]) == ["scripts": ["background.js"]])
+        let settings = try #require(firefox["browser_specific_settings"] as? [String: [String: Any]])
+        let gecko = try #require(settings["gecko"])
+        #expect(settings.count == 1 && Set(gecko.keys) == ["id", "strict_min_version", "data_collection_permissions"])
+        let id = try #require(gecko["id"] as? String)
+        #expect(id == BrowserExtension.firefoxIdentifier && id.count <= 80
+            && id.wholeMatch(of: /[a-zA-Z0-9\-._]*@[a-zA-Z0-9\-._]+/) != nil, "Mozilla'nın kimlik biçimi")
+        #expect(gecko["strict_min_version"] as? String == "140.0")
+        #expect((gecko["data_collection_permissions"] as? [String: [String]]) == ["required": ["none"]])
+        // Depoda yalnızca manifest.json durur: öbür dosyalar Chromium klasöründen gelir.
+        #expect(try FileManager.default.contentsOfDirectory(atPath: packageRoot.appendingPathComponent("BrowserExtension/Firefox").path)
+            .filter { !$0.hasPrefix(".") } == ["manifest.json"])
+
+        let workspace = try Workspace("ExtensionStageFirefox")
+        let destination = workspace.url("Contents/Resources/BrowserExtension/Firefox")
+        let manifest = packageRoot.appendingPathComponent("BrowserExtension/Firefox/manifest.json")
+        #expect(try Self.stage(to: destination, version: "9.8.7", manifest: manifest) == 0)
+        #expect(BrowserExtension.version(at: destination) == "9.8.7" && BrowserExtension.isComplete(destination))
+        let original = try String(contentsOf: manifest, encoding: .utf8)
+        #expect(try String(contentsOf: destination.appendingPathComponent("manifest.json"), encoding: .utf8)
+            == original.replacingOccurrences(of: "\"version\": \"0.0.0\"", with: "\"version\": \"9.8.7\""))
+        for file in BrowserExtension.files where file != BrowserExtension.manifestFile {
+            #expect(try Data(contentsOf: destination.appendingPathComponent(file)) == Data(contentsOf: Self.source.appendingPathComponent(file)), "\(file)")
+        }
+        #expect(try Self.stage(to: workspace.url("bad"), version: "1.0.0", manifest: workspace.url("yok.json")) == 1, "verilen manifest yoksa hazırlanmaz")
+        #expect(BrowserExtension.firefoxResourcePath == "BrowserExtension/Firefox"
+            && BrowserExtension.firefoxInstallFolderName != BrowserExtension.installFolderName)
+    }
+
+    static func stage(to destination: URL, version: String, manifest: URL? = nil) throws -> Int32 {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
         process.arguments = [packageRoot.appendingPathComponent("Scripts/stage-browser-extension.sh").path, source.path, destination.path, version]
+            + (manifest.map { [$0.path] } ?? [])
         process.standardError = FileHandle.nullDevice
         try process.run()
         process.waitUntilExit()

@@ -1464,6 +1464,9 @@
 "settingsBrowserExtensionShow" = "Eklenti Klasörünü Göster";
 "settingsBrowserExtensionSteps" = "Kurmak için Chrome'da chrome://extensions, Edge'de edge://extensions sayfasını açın, Geliştirici modunu açın, Paketlenmemiş öğe yükle'ye basın ve Descarcator'ın Finder'da gösterdiği klasörü seçin (ya da klasörü sayfaya sürükleyin). Bir kez yüklemek yeter: daha yeni bir Descarcator klasörü yenileyince eklentinin kartındaki yeniden yükle düğmesine basın.";
 "settingsBrowserExtensionSafari" = "Safari için eklenti Descarcator ile birlikte gelir. Safari › Ayarlar › İleri Düzey'de “Web geliştiricileri için özellikleri göster”i açın, ardından İmzalanmamış Genişletmelere İzin Ver'i açın (Geliştir menüsünde; yeni Safari sürümlerinde Safari › Ayarlar › Geliştirici'de) ve Safari › Ayarlar › Genişletmeler'de Descarcator'ı seçin. Descarcator ad-hoc imzalı olduğundan Safari kapanınca bu izin kalkar: Safari'yi her yeniden açtığınızda yeniden verin.";
+"settingsBrowserExtensionFirefoxTitle" = "Firefox için eklenti";
+"settingsBrowserExtensionFirefoxShow" = "Firefox Eklenti Klasörünü Göster";
+"settingsBrowserExtensionFirefoxSteps" = "Kurmak için Firefox'ta about:debugging sayfasını açın, Bu Firefox'a basın, Geçici Eklenti Yükle'ye basın ve Descarcator'ın Finder'da gösterdiği klasördeki manifest.json dosyasını seçin. Firefox imzalanmamış bir eklentiyi yalnızca kapanana kadar tutar: Firefox'u her açtığınızda yeniden yükleyin.";
 "settingsBrowserExtensionReady" = "Sürüm %1$@ şu klasörde hazır: %2$@";
 "settingsBrowserExtensionUpdated" = "Sürüm %1$@ olarak yenilendi: %2$@. Eklentiyi tarayıcıda yeniden yükleyin.";
 "settingsBrowserExtensionFailed" = "Eklenti klasörü hazırlanamadı: %@";

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Descarcator for Chrome, Edge and Safari (roadmap item 8): one menu item on links. A click hands the link to Descarcator
+// Descarcator for Chrome, Edge, Safari and Firefox (roadmap item 8): one menu item on links. A click hands the link to Descarcator
 // through the app's own URL scheme, descarcator://add?url=<percent-encoded link>, which the browser gives to macOS after
 // asking the user. The extension has no host permissions, no content scripts and no remote code, makes no network requests
 // and uses no native messaging; Descarcator only fills its Add Links window and downloads nothing until the user clicks Add.

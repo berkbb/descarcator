@@ -839,6 +839,10 @@ final class AppModel {
     /// Paketteki eklenti (`Contents/Resources/BrowserExtension/Chromium`); testler geçici bir kopya verir.
     @ObservationIgnored var bundledBrowserExtension: URL? =
         Bundle.main.resourceURL?.appendingPathComponent(BrowserExtension.resourcePath, isDirectory: true)
+    /// Firefox eklentisinin klasörünün son durumu ve paketteki yeri (`Contents/Resources/BrowserExtension/Firefox`).
+    var firefoxExtensionState: BrowserExtensionState?
+    @ObservationIgnored var bundledFirefoxExtension: URL? =
+        Bundle.main.resourceURL?.appendingPathComponent(BrowserExtension.firefoxResourcePath, isDirectory: true)
     /// Torrent ekleme penceresi (madde 23): sıradaki .torrent dosyaları ve magnet bağlantıları.
     var addTorrentRequest: AddTorrentRequest?
     /// Yeni etiket penceresi (madde 21).

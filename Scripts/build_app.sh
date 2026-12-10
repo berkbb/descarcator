@@ -72,6 +72,10 @@ cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/Third-Party-Notices.t
 echo "▸ Tarayıcı eklentisi hazırlanıyor: Contents/Resources/BrowserExtension/Chromium"
 "$ROOT/Scripts/stage-browser-extension.sh" "$ROOT/BrowserExtension/Chromium" "$APP/Contents/Resources/BrowserExtension/Chromium" \
   "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ROOT/Support/Info.plist")"
+# Firefox eklentisi: aynı dosyalar, kendi manifest.json'ıyla (Ayarlar › Genel › Firefox Eklenti Klasörünü Göster).
+echo "▸ Firefox eklentisi hazırlanıyor: Contents/Resources/BrowserExtension/Firefox"
+"$ROOT/Scripts/stage-browser-extension.sh" "$ROOT/BrowserExtension/Chromium" "$APP/Contents/Resources/BrowserExtension/Firefox" \
+  "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ROOT/Support/Info.plist")" "$ROOT/BrowserExtension/Firefox/manifest.json"
 
 # Pakete giren motor, derleme betiğinin SOURCE.txt'ye yazdığı sağlamayla aynı dosya olmalı: Vendor/rclone depoda değildir
 # (release.sh'ın temiz ağaç denetimi onu görmez); eski ya da değiştirilmiş bir dosya imzalanıp yayımlanmasın.

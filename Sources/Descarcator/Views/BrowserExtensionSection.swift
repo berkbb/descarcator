@@ -41,7 +41,26 @@ struct BrowserExtensionSection: View {
             .foregroundStyle(.secondary)
             .textSelection(.enabled)
             .accessibilityIdentifier("descarcator.settings.browserExtension.safari")
-        if let status = Self.status(model.browserExtensionState, folder: model.browserExtensionFolder, settings: settings) {
+        statusRow(model.browserExtensionState, folder: model.browserExtensionFolder, identifier: "descarcator.settings.browserExtension.status")
+        // Firefox eklentisi: aynı dosyalar kendi klasöründe; Firefox imzasız eklentiyi yalnızca geçici olarak yükler.
+        LabeledContent {
+            Button(settings.t(.settingsBrowserExtensionShow)) { model.showFirefoxExtension() }
+                .accessibilityLabel(settings.t(.settingsBrowserExtensionFirefoxShow))
+                .accessibilityIdentifier("descarcator.settings.browserExtension.firefox")
+        } label: {
+            Text(settings.t(.settingsBrowserExtensionFirefoxTitle))
+        }
+        Text(settings.t(.settingsBrowserExtensionFirefoxSteps))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .textSelection(.enabled)
+            .accessibilityIdentifier("descarcator.settings.browserExtension.firefox.steps")
+        statusRow(model.firefoxExtensionState, folder: model.firefoxExtensionFolder,
+                  identifier: "descarcator.settings.browserExtension.firefox.status")
+    }
+
+    @ViewBuilder private func statusRow(_ state: BrowserExtensionState?, folder: URL, identifier: String) -> some View {
+        if let status = Self.status(state, folder: folder, settings: settings) {
             Label(status.text, systemImage: status.symbol)
                 .font(.caption)
                 .foregroundStyle(status.isProblem ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
@@ -49,7 +68,7 @@ struct BrowserExtensionSection: View {
                 .truncationMode(.middle)
                 .textSelection(.enabled)
                 .help(status.help)
-                .accessibilityIdentifier("descarcator.settings.browserExtension.status")
+                .accessibilityIdentifier(identifier)
         }
     }
 

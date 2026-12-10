@@ -1464,6 +1464,9 @@
 "settingsBrowserExtensionShow" = "Show Extension Folder";
 "settingsBrowserExtensionSteps" = "To install, open chrome://extensions in Chrome or edge://extensions in Edge, turn on Developer mode, click Load unpacked and choose the folder Descarcator shows in Finder (or drag the folder onto the page). Load it once: when a newer Descarcator refreshes the folder, click the reload button on the extension's card.";
 "settingsBrowserExtensionSafari" = "The Safari extension comes with Descarcator. In Safari › Settings › Advanced turn on “Show features for web developers”, then turn on Allow Unsigned Extensions (in the Develop menu; in newer Safari versions in Safari › Settings › Developer) and select Descarcator in Safari › Settings › Extensions. Descarcator is ad-hoc signed, so Safari turns this permission off when it quits: turn it on again each time you reopen Safari.";
+"settingsBrowserExtensionFirefoxTitle" = "Extension for Firefox";
+"settingsBrowserExtensionFirefoxShow" = "Show Firefox Extension Folder";
+"settingsBrowserExtensionFirefoxSteps" = "To install it, open about:debugging in Firefox, click This Firefox, click Load Temporary Add-on and choose the manifest.json file in the folder Descarcator shows in Finder. Firefox keeps an unsigned extension only until it quits: load it again each time you open Firefox.";
 "settingsBrowserExtensionReady" = "Version %1$@ is ready in: %2$@";
 "settingsBrowserExtensionUpdated" = "Refreshed to version %1$@ in: %2$@. Reload the extension in the browser.";
 "settingsBrowserExtensionFailed" = "The extension folder could not be prepared: %@";

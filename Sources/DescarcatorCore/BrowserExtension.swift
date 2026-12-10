@@ -13,6 +13,13 @@ public enum BrowserExtension {
     public static let resourcePath = "BrowserExtension/Chromium"
     /// Destek klasöründeki kopyanın adı (kullanıcı tarayıcıda bu klasörü seçer).
     public static let installFolderName = "Browser Extension"
+    /// Firefox eklentisi: aynı dosyalar (`files`), yalnızca `manifest.json`'ı başkadır (depoda
+    /// `BrowserExtension/Firefox/manifest.json`: olay sayfası olarak `background.scripts`, Mozilla'nın imza için istediği
+    /// `browser_specific_settings.gecko.id` ve "veri toplamaz" bildirimi). Kendi klasörüne kopyalanır; Firefox imzasız
+    /// eklentiyi yalnızca `about:debugging` üzerinden, kapanana kadar yükler.
+    public static let firefoxResourcePath = "BrowserExtension/Firefox"
+    public static let firefoxInstallFolderName = "Browser Extension (Firefox)"
+    public static let firefoxIdentifier = "descarcator-firefox@babadogantech"
     public static let manifestFile = "manifest.json"
     public static let locales = ["en", "tr", "ro"]
     public static let iconSizes = [16, 32, 48, 128]

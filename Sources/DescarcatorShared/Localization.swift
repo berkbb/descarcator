@@ -423,8 +423,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case serviceNoLinks, addLinksReceived, addLinksLeftOut, toastBrowserLinksRefused, toastOpenedLinksRefused
     case settingsBrowserExtension, settingsBrowserExtensionTitle, settingsBrowserExtensionNote
     case settingsBrowserExtensionShow, settingsBrowserExtensionSteps, settingsBrowserExtensionSafari
-    case settingsBrowserExtensionReady, settingsBrowserExtensionUpdated, settingsBrowserExtensionFailed
-    case settingsBrowserExtensionMissing
+    case settingsBrowserExtensionFirefoxTitle, settingsBrowserExtensionFirefoxShow
+    case settingsBrowserExtensionFirefoxSteps, settingsBrowserExtensionReady, settingsBrowserExtensionUpdated
+    case settingsBrowserExtensionFailed, settingsBrowserExtensionMissing
     // Uygulama günlüğü
     case menuAppLog, appLogOpen, appLogAllMessages, appLogProblems, appLogMessageCount, appLogSearchPrompt, appLogCopy
     case appLogClear, appLogShowInFinder, appLogOpenInConsole, appLogEmptyTitle, appLogEmptyMessage, appLogNoMatches

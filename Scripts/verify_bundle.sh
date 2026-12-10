@@ -273,6 +273,30 @@ JXA
       || fail "Tarayıcı eklentisinin simgesi $size × $size değil: icon$size.png"
   done
   echo "▸ Tarayıcı eklentisi: Manifest V3, sürüm $(manifest_value version), izinler $(plutil -extract permissions json -o - "$MANIFEST" 2>/dev/null)"
+  # Firefox eklentisi: Chromium eklentisinin dosyalarının aynısı, yalnızca manifest.json'ı başka (olay sayfası olarak
+  # background.js, Mozilla'nın istediği kimlik ve "veri toplamaz" bildirimi); izinler ve sürüm aynı.
+  FIREFOX="$APP/Contents/Resources/BrowserExtension/Firefox"
+  FIREFOX_MANIFEST="$FIREFOX/manifest.json"
+  firefox_value() { plutil -extract "$1" raw -o - "$FIREFOX_MANIFEST" 2>/dev/null; }
+  if [ ! -f "$FIREFOX_MANIFEST" ]; then
+    fail "Eksik: Contents/Resources/BrowserExtension/Firefox/manifest.json (Firefox eklentisi)"
+  else
+    [ "$(cd "$FIREFOX" && find . -type f | sed 's:^\./::' | sort | tr '\n' ' ')" = "$EXTENSION_FILES" ] || fail "Firefox eklentisi beklenmeyen dosyalar içeriyor"
+    for file in $EXTENSION_FILES; do
+      [ "$file" = manifest.json ] || cmp -s "$EXTENSION/$file" "$FIREFOX/$file" || fail "Firefox eklentisinin $file dosyası Chromium eklentisindekiyle aynı değil"
+    done
+    diff -q <(sed 's/"version": "[^"]*"/"version": "X"/' "$ROOT/BrowserExtension/Firefox/manifest.json") <(sed 's/"version": "[^"]*"/"version": "X"/' "$FIREFOX_MANIFEST") >/dev/null \
+      || fail "Paketteki Firefox manifest.json depodakinden sürümden başka bir yerde ayrılıyor"
+    [ "$(firefox_value manifest_version)" = 3 ] && [ "$(firefox_value version)" = "$APP_VERSION" ] || fail "Firefox eklentisi Manifest V3 değil ya da sürümü uygulamanınki değil"
+    [ "$(plutil -convert xml1 -o - "$FIREFOX_MANIFEST" 2>/dev/null | top_level_keys)" = "background browser_specific_settings default_locale description icons manifest_version name permissions version " ] \
+      || fail "Firefox manifest.json beklenmeyen anahtarlar içeriyor"
+    [ "$(plutil -extract permissions json -o - "$FIREFOX_MANIFEST" 2>/dev/null)" = '["contextMenus","activeTab","scripting"]' ] \
+      || fail "Firefox eklentisinin izinleri yalnızca contextMenus, activeTab ve scripting değil"
+    [ "$(plutil -extract background json -o - "$FIREFOX_MANIFEST" 2>/dev/null)" = '{"scripts":["background.js"]}' ] || fail "Firefox eklentisinin arka planı yalnızca background.js değil"
+    [ "$(plutil -extract browser_specific_settings json -o - "$FIREFOX_MANIFEST" 2>/dev/null)" = '{"gecko":{"id":"descarcator-firefox@babadogantech","strict_min_version":"140.0","data_collection_permissions":{"required":["none"]}}}' ] \
+      || fail "Firefox eklentisinin kimliği, en düşük sürümü ya da veri toplama bildirimi beklenen değil"
+    echo "▸ Firefox eklentisi: Manifest V3, sürüm $(firefox_value version), kimlik $(firefox_value browser_specific_settings.gecko.id)"
+  fi
 fi
 
 # Finder Hızlı Bakış eklentisi (madde 123): arm64, uygulamayla aynı kimlikle imzalı, yalnızca kum havuzu yetkileri,
