@@ -4,6 +4,8 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.2.2] — 2026-12-10
+
 ### Added
 - **Update band in the main window:** a newer Descarcator, aria2, Transmission or rclone version found by a check, the silent one at launch included, is now announced at the top of the main window, as in Arhivar, Copiator and Curatare: the application and every engine have their own row with their own **Download** or **Install** button. Before this the launch check showed its result only in Settings › Engines. ✕ (Later) hides that version until the next launch; while an engine is being installed its row shows the installation.
 
