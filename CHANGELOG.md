@@ -4,6 +4,8 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.2.4] — 2026-12-10
+
 ### Changed
 - **`ftp://` links and Connections share one connection counter per FTP server:** until now a download of an `ftp://` link (aria2) and the work done through Connections on the same server (rclone) did not know about each other: one download could take all the connections the server allows from one address and browsing or uploading there failed. An `ftp://` download now opens 2 connections instead of the number in Settings (8 by default) and is counted together with rclone's transfers, which share 4 connections per server. A download that finds no room does not fail: it is paused with the note "No more connections can be opened to this server right now" and continues by itself when there is room, also after Resume or a relaunch. An open browser session keeps one connection of that share, so while you browse a server one `ftp://` download from it runs at a time. Web downloads (`http`, `https`) keep the number of connections from Settings (item 533)
 
