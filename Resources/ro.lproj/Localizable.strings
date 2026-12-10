@@ -1525,6 +1525,10 @@
 "appUpdateVerifyFailed" = "Verificarea actualizării a eșuat: %1$@";
 "appUpdateOpenInstaller" = "Deschide Arhiva Descărcată";
 "engineUpdateTitle" = "Actualizări Motoare";
+"updateBannerTitle" = "%1$@ %2$@ este disponibil";
+"updateBannerInstalled" = "Versiune instalată: %@.";
+"updateBannerInstall" = "Instalează";
+"updateBannerDownload" = "Descarcă";
 "consentTitle" = "Căutați actualizări?";
 "consentMessage" = "La pornire, Descarcator poate cere de la GitHub doar listele publice de versiuni (Descarcator, %1$@). Nu se trimit date personale. Puteți schimba aceasta din Configurări › %2$@.";
 "consentAllow" = "Verifică";

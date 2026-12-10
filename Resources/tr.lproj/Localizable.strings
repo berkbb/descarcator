@@ -1525,6 +1525,10 @@
 "appUpdateVerifyFailed" = "Güncelleme doğrulaması başarısız: %1$@";
 "appUpdateOpenInstaller" = "Disk Kalıbını Aç";
 "engineUpdateTitle" = "Motor Güncellemeleri";
+"updateBannerTitle" = "%1$@ %2$@ çıktı";
+"updateBannerInstalled" = "Yüklü sürüm: %@.";
+"updateBannerInstall" = "Kur";
+"updateBannerDownload" = "İndir";
 "consentTitle" = "Güncellemeler denetlensin mi?";
 "consentMessage" = "Descarcator açılışta GitHub'dan yalnızca herkese açık sürüm listelerini (Descarcator, %1$@) isteyebilir. Hiçbir kişisel veri gönderilmez. Bunu Ayarlar › %2$@ bölümünden değiştirebilirsiniz.";
 "consentAllow" = "Denetle";

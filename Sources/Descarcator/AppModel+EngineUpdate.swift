@@ -92,6 +92,110 @@ extension AppModel {
     }
 }
 
+// MARK: - Ana penceredeki güncelleme bandı (Arhivar ve Curatare'deki gibi)
+
+extension AppModel {
+    /// Bandın bir satırı: yeni Descarcator sürümü ya da bir motorun yeni sürümü.
+    enum UpdateBannerItem: Equatable, Identifiable {
+        case app(AppRelease)
+        case engine(EngineRelease, installed: String)
+
+        var id: String { key }
+
+        var isApp: Bool { engineKind == nil }
+
+        var engineKind: EngineKind? {
+            switch self {
+            case .app: nil
+            case .engine(let release, _): release.kind
+            }
+        }
+
+        /// "Sonra" kaydının anahtarı: daha yeni bir sürüm çıkınca bant yeniden görünür.
+        var key: String {
+            switch self {
+            case .app(let release): "app \(release.version)"
+            case .engine(let release, _): "\(release.kind.rawValue) \(release.version)"
+            }
+        }
+
+        var name: String {
+            switch self {
+            case .app: "Descarcator"
+            case .engine(let release, _): release.kind.displayName
+            }
+        }
+
+        var version: String {
+            switch self {
+            case .app(let release): release.version
+            case .engine(let release, _): release.version
+            }
+        }
+    }
+
+    /// Bandın satırları: önce uygulamanın yeni sürümü, sonra yeni sürümü olan her motor sırayla, her biri kendi satırında.
+    /// "Sonra" denenler, seçilmiş bir dosyadan çalışan motorlar (uygulama onları güncellemez) ve doğrulanıp Finder'da
+    /// gösterilmiş uygulama sürümü yer almaz.
+    var updateBannerItems: [UpdateBannerItem] {
+        var items: [UpdateBannerItem] = []
+        if case .available(let release) = appUpdateState {
+            if case .verified = updateDownloadState {} else { items.append(.app(release)) }
+        }
+        for kind in EngineKind.allCases {
+            guard case .available(let release, let installed) = engineUpdateOutcomes[kind], settings.customEnginePath(kind) == nil else { continue }
+            items.append(.engine(release, installed: installed))
+        }
+        return items.filter { !dismissedUpdateBanners.contains($0.key) }
+    }
+
+    /// Kurulmakta olan motor ve sürümü (bant kurulumu o motorun satırında gösterir).
+    var installingEngineForBanner: (kind: EngineKind, version: String)? {
+        if case .installing(let kind, let version) = engineInstallState { (kind, version) } else { nil }
+    }
+
+    /// Satırın ipucundaki açıklama: yüklü sürüm ve, motorlarda, nasıl kurulacağı.
+    func updateBannerDetail(_ item: UpdateBannerItem) -> String {
+        switch item {
+        case .app:
+            settings.t(.updateBannerInstalled, AppInfo.version)
+        case .engine(let release, let installed):
+            ([settings.t(.updateBannerInstalled, installed)] + engineUpdateNotes(release.kind)).joined(separator: " ")
+        }
+    }
+
+    /// Uygulamanın yeni sürümü imzası doğrulanarak indirilebiliyor mu (Ayarlar › Genel'deki düğmelerle aynı koşul).
+    private func canDownloadAndVerify(_ release: AppRelease) -> Bool {
+        release.downloadURL != nil && (release.signatureURL != nil || release.checksumsURL != nil)
+    }
+
+    func updateBannerActionTitle(_ item: UpdateBannerItem) -> LKey {
+        switch item {
+        case .app(let release): canDownloadAndVerify(release) ? .appUpdateDownloadAndVerify : .appUpdateDownload
+        case .engine: .updateBannerInstall
+        }
+    }
+
+    /// Satırın düğmesi: motoru kurar; uygulamanın `.dmg`'sini doğrulayarak indirir (ya da sürüm sayfasını açar).
+    func performUpdateBannerAction(_ item: UpdateBannerItem) {
+        switch item {
+        case .engine(let release, _):
+            startEngineInstall(release)
+        case .app(let release):
+            if canDownloadAndVerify(release) {
+                Task { await downloadAndVerifyAppUpdate(release: release) }
+            } else {
+                openAppDownload()
+            }
+        }
+    }
+
+    /// "Sonra": bu sürüm bu oturumda bir daha gösterilmez (sonraki açılışta denetim yine bulursa yeniden görünür).
+    func dismissUpdateBanner(_ item: UpdateBannerItem) {
+        dismissedUpdateBanners.insert(item.key)
+    }
+}
+
 // MARK: - Motoru uygulamanın içinden güncelleme (kardeş uygulamalardaki gibi uygulama paketinin içine)
 
 extension AppModel {

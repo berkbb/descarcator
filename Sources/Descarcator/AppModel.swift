@@ -576,6 +576,8 @@ final class AppModel {
     /// Her motorun son denetiminin sonucu (açılıştaki sessiz denetim, menü öğesi ya da Ayarlar › Motorlar'daki düğme);
     /// Ayarlar › Motorlar gösterir. Denetlenmemiş ya da güncellemesi yeni kurulmuş motorun kaydı yoktur.
     var engineUpdateOutcomes: [EngineKind: EngineUpdateOutcome] = [:]
+    /// "Sonra" denen güncellemeler (`UpdateBannerItem.key`): ana penceredeki bant onları bu oturumda göstermez.
+    var dismissedUpdateBanners: Set<String> = []
     /// Güncelleme izni bu açılışta sorulacak (kardeş uygulamalardaki ilk açılış sorusu; `presentUpdateConsentIfPending`).
     @ObservationIgnored var updateConsentPending = false
     /// Bir motorun kaynak deposundaki son sürümü soran çağrı (testler ağa çıkmadan yanıt verir).

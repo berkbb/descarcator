@@ -440,9 +440,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case appUpdateOpenInBrowser, appUpdateDownloading, appUpdateVerifiedSuccess, appUpdateVerifiedSignatureOnly
     case appUpdateMissingSignature, appUpdateVerifyFailed, appUpdateOpenInstaller
     // Motor güncellemelerini denetleme (uygulama menüsü)
-    case engineUpdateTitle, consentTitle, consentMessage, consentAllow, consentDeny, engineUpdateUpToDate
-    case engineUpdateAvailable, engineUpdateLatest, engineUpdateFailed, engineUpdateCustomNote, engineInstallButton
-    case engineInstallNote, engineInstalling, engineInstallDone, engineInstallDoneLater, engineInstallRestartNote
+    case engineUpdateTitle, updateBannerTitle, updateBannerInstalled, updateBannerInstall, updateBannerDownload
+    case consentTitle, consentMessage, consentAllow, consentDeny, engineUpdateUpToDate, engineUpdateAvailable
+    case engineUpdateLatest, engineUpdateFailed, engineUpdateCustomNote, engineInstallButton, engineInstallNote
+    case engineInstalling, engineInstallDone, engineInstallDoneLater, engineInstallRestartNote
     case engineInstallFallbackNote, engineInstallFailedTitle, engineInstallErrorDigest, engineInstallErrorDownload
     case engineInstallErrorArchive, engineInstallErrorVersion, engineInstallErrorSigning, engineInstallErrorOther
     case engineBuildNote, engineBuildNoteCMake, engineBuilding, engineBuildCancelled, engineInstallErrorTools

@@ -391,6 +391,78 @@ struct EngineUpdateAppTests {
         #expect(model.engineUpdateNotes(.transmission) == [settings.t(.engineBuildNote, "Transmission"), settings.t(.engineBuildNoteCMake)])
     }
 
+    /// Ana penceredeki bant (Arhivar, Copiator ve Curatare'deki gibi): sessiz denetimin bulduğu sürüm yalnızca Ayarlar'da
+    /// kalmaz; uygulamanın ve her motorun kendi satırı vardır.
+    @Test func theMainWindowBannerHasARowForTheAppAndForEachEngineAndLaterHidesOnlyThatVersion() async {
+        defer { cleanUp() }
+        #expect(model.updateBannerItems.isEmpty, "denetim yapılmadan bant yok")
+        model.engineUpdateOutcomes[.aria2] = .upToDate(installed: "1.37.0")
+        model.engineUpdateOutcomes[.rclone] = .failed("offline")
+        #expect(model.updateBannerItems.isEmpty, "güncel ya da denetlenemeyen motor için satır yok")
+
+        let rclone = Self.release(.rclone, "1.76.1")
+        let transmission = Self.release(.transmission, "4.1.6")
+        model.engineUpdateOutcomes[.rclone] = .available(rclone, installed: "v1.76.0")
+        model.engineUpdateOutcomes[.transmission] = .available(transmission, installed: "4.1.5 (abc)")
+        let first = AppModel.UpdateBannerItem.engine(transmission, installed: "4.1.5 (abc)")
+        let second = AppModel.UpdateBannerItem.engine(rclone, installed: "v1.76.0")
+        #expect(model.updateBannerItems == [first, second], "her motorun kendi satırı, motor sırasıyla")
+        #expect(settings.t(.updateBannerTitle, first.name, first.version) == "Transmission 4.1.6 is available")
+        #expect(model.updateBannerDetail(first)
+                == ([settings.t(.updateBannerInstalled, "4.1.5 (abc)")] + model.engineUpdateNotes(.transmission)).joined(separator: " "))
+        #expect(model.updateBannerActionTitle(first) == .updateBannerInstall)
+
+        // Seçilmiş bir dosyadan çalışan motoru uygulama güncellemez: satırı da yok.
+        settings.customEnginePaths[EngineKind.transmission.rawValue] = "/opt/homebrew/bin/transmission-daemon"
+        #expect(model.updateBannerItems == [second])
+        settings.customEnginePaths = [:]
+
+        // "Sonra" yalnızca o sürümü, bu oturumda gizler; daha yeni bir sürüm yeniden görünür.
+        model.dismissUpdateBanner(first)
+        #expect(model.updateBannerItems == [second])
+        model.dismissUpdateBanner(second)
+        #expect(model.updateBannerItems.isEmpty)
+        let newer = AppModel.UpdateBannerItem.engine(Self.release(.rclone, "1.76.2"), installed: "v1.76.0")
+        model.engineUpdateOutcomes[.rclone] = .available(Self.release(.rclone, "1.76.2"), installed: "v1.76.0")
+        #expect(model.updateBannerItems == [newer])
+
+        // Uygulamanın yeni sürümü ilk satırdır; doğrulanabiliyorsa düğmesi indirip doğrular.
+        let page = URL(string: "https://github.com/berkbb/descarcator/releases/tag/v9.0.0")!
+        let plain = AppRelease(version: "9.0.0", pageURL: page, downloadURL: nil)
+        model.appUpdateState = .available(plain)
+        #expect(model.updateBannerItems == [.app(plain), newer])
+        #expect(model.updateBannerActionTitle(.app(plain)) == .appUpdateDownload)
+        #expect(model.updateBannerDetail(.app(plain)) == settings.t(.updateBannerInstalled, AppInfo.version))
+        let signed = AppRelease(version: "9.0.0", pageURL: page, downloadURL: page.appendingPathComponent("Descarcator.dmg"),
+                                signatureURL: page.appendingPathComponent("Descarcator.dmg.relsig"))
+        #expect(model.updateBannerActionTitle(.app(signed)) == .appUpdateDownloadAndVerify)
+        var opened: [URL] = []
+        model.openURL = { opened.append($0) }
+        model.performUpdateBannerAction(.app(plain))
+        #expect(opened == [page], "doğrulanacak dosyası olmayan sürümün sayfası açılır")
+        model.dismissUpdateBanner(.app(plain))
+        #expect(model.updateBannerItems == [newer])
+    }
+
+    @Test func theRowButtonInstallsThatEngineAndItsRowLeavesWithIt() async {
+        defer { cleanUp() }
+        let bundle = directory.appendingPathComponent("Fake.app", isDirectory: true)
+        model.engineUpdateBundle = bundle
+        let release = Self.release(.rclone, "1.76.1")
+        let other = AppModel.UpdateBannerItem.engine(Self.release(.aria2, "1.38.0"), installed: "1.37.0")
+        model.engineUpdateOutcomes[.rclone] = .available(release, installed: "v1.76.0")
+        model.engineUpdateOutcomes[.aria2] = .available(Self.release(.aria2, "1.38.0"), installed: "1.37.0")
+        let calls = Calls()
+        let engine = bundle.appendingPathComponent("Contents/MacOS/rclone")
+        model.installRcloneRelease = { version, _, _, _ in
+            calls.add(version)
+            return RcloneUpdateInstaller.Installed(url: engine, version: "v" + version, sha256: "ab", place: .bundle)
+        }
+        model.performUpdateBannerAction(.engine(release, installed: "v1.76.0"))
+        #expect(await waitUntil { calls.all == ["1.76.1"] && model.engineInstallState == .idle })
+        #expect(model.updateBannerItems == [other], "kurulan motorun satırı kalkar, ötekininki kalır")
+    }
+
     @Test func theUpdateConsentIsAskedOnceAndOnlyAnAllowedCheckReachesTheNetwork() async {
         defer { cleanUp() }
         var alerts: [AlertItem] = []
