@@ -4,6 +4,11 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.2.1] — 2026-12-10
+
+### Added
+- **Firefox extension:** the **Download with Descarcator** link and selection menu now also comes for Firefox 140 or later. **Settings › General › Browser extension › Extension for Firefox** copies it to its own folder and shows it in Finder; it is loaded from `about:debugging` as a temporary add-on, which Firefox keeps until it quits, because the extension is not signed by Mozilla. It is the same script as in Chrome, Edge and Safari with the same three permissions, and it declares that it collects no data.
+
 ## [1.2.0] — 2026-12-09
 
 ### Added
