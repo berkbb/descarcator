@@ -1,9 +1,12 @@
 # Descarcator
 
-<img width="1715" height="1089" alt="Ekran Resmi 2026-12-10 16 42 42" src="https://github.com/user-attachments/assets/66f6b874-56d8-4cf7-94a3-a0520b87a545" />
-
+![Swift](https://img.shields.io/badge/Swift-F05138?logo=swift&logoColor=white) ![macOS 26+](https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&logoColor=white) ![Apple Silicon](https://img.shields.io/badge/arch-arm64-blue) [![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-blue.svg)](LICENSE)
 
 A native download manager for macOS 26+, built with SwiftUI and Liquid Glass. It combines one transfer queue for links, torrents and server transfers with a remote file browser.
+
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/66f6b874-56d8-4cf7-94a3-a0520b87a545" width="850" alt="Descarcator main window showing the unified transfer queue, sidebar filters, and remote file browser">
+</p>
 
 Three engines ship inside the app as Apple Silicon (`arm64`) binaries that link only against macOS system libraries:
 
