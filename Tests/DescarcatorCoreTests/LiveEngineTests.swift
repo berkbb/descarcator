@@ -246,7 +246,7 @@ import Testing
         let service = RcloneService(stateDirectory: workspace.url("state"))
         let version = try await service.start(executable: try #require(vendoredEngine(.rclone)), configFile: config,
                                               sandbox: testSandbox(workspace, writable: [remoteRoot, downloads]), onExit: { _ in })
-        #expect(version == "v1.76.0")
+        #expect(version == "v1.76.1")
         let client = try #require(await service.client)
 
         try await client.createRemote(name: "test", type: "alias", parameters: ["remote": remoteRoot.path])

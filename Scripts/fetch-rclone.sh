@@ -3,8 +3,8 @@
 # Vendor/rclone/ altına arm64 ikilisi olarak koyar. rclone Go ile yazılmıştır ve
 # yalnızca macOS sistem kütüphanelerine bağlıdır; Descarcator onu ayrı süreç olarak ("rclone rcd") çalıştırır.
 #
-# Kullanım: fetch-rclone.sh [--version v1.76.0] [--dest DIR] [--keep-work]
-#   --version SÜRÜM  İndirilecek sürüm (varsayılan: v1.76.0)
+# Kullanım: fetch-rclone.sh [--version v1.76.1] [--dest DIR] [--keep-work]
+#   --version SÜRÜM  İndirilecek sürüm (varsayılan: v1.76.1)
 #   --dest DIR       Çıktı klasörü (varsayılan: Vendor/rclone)
 #   --keep-work      Çalışma klasörünü silme
 #
@@ -17,7 +17,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/Scripts/engine-common.sh"
 
 REPO="rclone/rclone"
-VERSION="v1.76.0"
+VERSION="v1.76.1"
 DEST="$ROOT/Vendor/rclone"
 KEEP_WORK=0
 
@@ -39,9 +39,9 @@ trap cleanup EXIT
 BASE="https://github.com/$REPO/releases/download/$VERSION"
 expected_sha() {
   local arch="$1"
-  if [ "$VERSION" = "v1.76.0" ]; then
+  if [ "$VERSION" = "v1.76.1" ]; then
     case "$arch" in
-      arm64) echo "e72dc90b70f4947a7b72b61bde4a4fbba5777b2874fb448951ffdde67ebd0ab7" ;;
+      arm64) echo "f8a11796fca19cf93e8f2ea9975c63ce976b48975af3f3ccf734441479eac292" ;;
     esac
     return
   fi
@@ -53,7 +53,7 @@ expected_sha() {
   echo "$sums"
 }
 
-if [ "$VERSION" != "v1.76.0" ]; then
+if [ "$VERSION" != "v1.76.1" ]; then
   download_release_file "$REPO" "$VERSION" "$BASE/SHA256SUMS" "$WORK/SHA256SUMS"
 fi
 

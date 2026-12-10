@@ -175,8 +175,8 @@ extension AppModelTests {
         #expect(messages.first?.hasPrefix("Descarcator ") == true && messages.first?.contains("launching on macOS") == true)
         #expect(messages.contains { $0.hasPrefix("aria2 1.37.0 started in") }, "\(messages)")
         #expect(messages.contains { $0.hasPrefix("transmission 4.1.5 started in") }, "\(messages)")
-        #expect(messages.contains { $0.hasPrefix("rclone v1.76.0 started in") }, "\(messages)")
-        #expect(messages.contains { $0.hasPrefix("Launch finished in") && $0.contains("aria2 1.37.0, transmission 4.1.5, rclone v1.76.0") }, "\(messages)")
+        #expect(messages.contains { $0.hasPrefix("rclone v1.76.1 started in") }, "\(messages)")
+        #expect(messages.contains { $0.hasPrefix("Launch finished in") && $0.contains("aria2 1.37.0, transmission 4.1.5, rclone v1.76.1") }, "\(messages)")
         var secrets = await model.aria2.logSecrets + model.transmission.logSecrets + model.rclone.logSecrets
         #expect(secrets.count >= 3)
 
