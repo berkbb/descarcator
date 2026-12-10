@@ -52,9 +52,9 @@ one archive on request.
 ## rclone
 
 - Copyright Nick Craig-Wood and the rclone contributors — https://rclone.org
-- Source code: https://github.com/rclone/rclone (tag `v1.76.0`)
+- Source code: https://github.com/rclone/rclone (tag `v1.76.1`)
 - License: MIT. The full text ships with the app as `rclone-License.txt`.
-- The official macOS `arm64` release binary (`rclone-v1.76.0-osx-arm64.zip`, SHA-256 verified against `SHA256SUMS`) is
+- The official macOS `arm64` release binary (`rclone-v1.76.1-osx-arm64.zip`, SHA-256 verified against `SHA256SUMS`) is
   fetched and prepared by `Scripts/fetch-rclone.sh`.
 
 ## Arhivar (derived components)

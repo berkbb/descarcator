@@ -1413,3 +1413,12 @@
 - **Not verified:** the Firefox extension in Firefox (not installed here).
 - **Guardrail:** when a diagnostic command prints nothing, first prove it ran (full path, one line of unfiltered output) before reading its silence as evidence.
 
+
+## Episode 236: A Check Nobody Sees Is Not an Announcement
+
+- **Date:** 2026-12-10
+- **Task:** the user asked whether the app tells them when an engine update arrives: 1.2.1 shipped with rclone v1.76.0 while v1.76.1 existed, and nothing in the main window said so.
+- **What went wrong:** the sibling-style launch check added on 2026-12-09 stored its result only in Settings › Engines; the band that Arhivar and Curatare show in their main window was left out, so "like the sibling apps" was met in the logic and missed in what the user sees. The bundled rclone was pinned a few hours before v1.76.1 was published and upstream was not asked again when 1.2.1 was packaged.
+- **Design points worth keeping:** one single-line row per item (the application and each engine) keeps the band's height independent of the width and lets several updates stack; ✕ hides a version for the session only, keyed by name and version.
+- **Not verified:** the band in the running app (model and layout tests only).
+- **Guardrail:** before packaging a release, ask upstream for each bundled engine's latest version once more; and when a feature is specified as "like app X", compare what the user sees in X, not only the code path.
