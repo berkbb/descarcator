@@ -1,5 +1,8 @@
 # Descarcator
 
+<img width="1715" height="1089" alt="Ekran Resmi 2026-12-10 16 42 42" src="https://github.com/user-attachments/assets/66f6b874-56d8-4cf7-94a3-a0520b87a545" />
+
+
 A native download manager for macOS 26+, built with SwiftUI and Liquid Glass. It combines one transfer queue for links, torrents and server transfers with a remote file browser.
 
 Three engines ship inside the app as Apple Silicon (`arm64`) binaries that link only against macOS system libraries:
