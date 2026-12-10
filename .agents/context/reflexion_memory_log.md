@@ -1404,3 +1404,12 @@
 - **Not verified:** the consent alert, the Settings › Engines rows and the launch check in the running app (unit tests only).
 - **Guardrail:** a test fixture for "a version we do not pin" must not be the next real upstream version; pick one the bump cannot reach without the test being edited on purpose.
 
+## Episode 235: A Diagnosis That Read the Wrong Command's Silence
+
+- **Date:** 2026-12-10
+- **Task:** find out why Safari did not list the bundled extension, then add a Firefox extension.
+- **What went wrong:** three `log show …` calls returned nothing and were taken as "no log lines". In zsh `log` is a builtin, so the unified log was never read; `/usr/bin/log show` then showed Safari's own lines at once. Before that was noticed, the absence of an authorization line had already been reported to the user as a likely cause; the user's screenshots then showed the extension listed and enabled.
+- **Design points worth keeping:** the Firefox extension is one manifest file; every other file is staged from the Chromium folder, so the script that Safari, Chrome and Edge run stays byte for byte the same and the bundle check can compare the folders.
+- **Not verified:** the Firefox extension in Firefox (not installed here).
+- **Guardrail:** when a diagnostic command prints nothing, first prove it ran (full path, one line of unfiltered output) before reading its silence as evidence.
+
