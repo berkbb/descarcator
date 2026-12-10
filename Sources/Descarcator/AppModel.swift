@@ -1654,6 +1654,10 @@ final class AppModel {
                 if await restartUnportableAria2Names(mapped, client: client), let again = try? await client.statuses() {
                     mapped = mappedAria2(again)
                 }
+                // Madde 532: sunucusunun reddettiği indirme hata vermez, aynı sunucudaki öteki aktarımları bekler.
+                if await holdAria2DownloadsRefusedByBusyServers(mapped, client: client), let again = try? await client.statuses() {
+                    mapped = mappedAria2(again)
+                }
                 // Daha hızlı biten böyle bir indirme bitince aynı klasörde uygun ada taşınır ve burada biter.
                 if await renameFinishedUnportableAria2Names(mapped, client: client), let again = try? await client.statuses() {
                     mapped = mappedAria2(again)
@@ -1918,6 +1922,8 @@ final class AppModel {
                 // aria2 hata 18'i (madde 474) uygulama macOS'a bağladıysa kaydın notu geçer.
                 if transfer.status == .failed, transfer.noteKey == nil || record.note == .blockedByMacOS { transfer.noteKey = record.note }
                 if transfer.noteKey == nil, record.note == .waitingForFolderAccess { transfer.noteKey = .waitingForFolderAccess }
+                // Madde 532: sunucusunu bekleyen indirme duraklatılmışken nedenini söyler.
+                if transfer.noteKey == nil, record.note == .waitingForServer, transfer.status == .paused { transfer.noteKey = .waitingForServer }
                 // aria2 ve rclone etiket bilmez: etiketler kayıttadır (madde 21).
                 if id.engine != .transmission { transfer.labels = record.labels }
                 // Bitince yapılan doğrulama (madde 24) yalnızca kayıttadır.
@@ -2301,6 +2307,9 @@ final class AppModel {
     private func startQueuedRcloneTransfers() async {
         // Kum havuzu için yeniden başlatılırken iş başlatılmaz (durdurulan rcd işi keserdi).
         guard engineStates[.rclone]?.isRunning == true, !sandboxRestarts.contains(.rclone), let client = await rclone.client else { return }
+        // Madde 531: işi süren aktarımlar FTP sunucusunun bağlantı kuyruğundaki yerlerini tutar; ötekilerinki bırakılır.
+        await rclone.queue.retainTransfers(Set(records.values.filter { $0.id.engine == .rclone && Self.keepsStartedRcloneJob($0.status) }
+            .map(\.id.native)))
         let running = records.values.filter { $0.id.engine == .rclone && $0.status.isActive && $0.status != .queued }.count
         // Pil kritik seviyede (madde 445): sıradan yeni aktarım başlamaz; kullanıcının sürdürdükleri "Hemen Sürdür" gibi başlar.
         // Kuyruk bekletiliyor (madde 105): pil beklemesi gibi.
@@ -2333,6 +2342,9 @@ final class AppModel {
                 }
                 continue
             }
+            // Madde 531: FTP sunucusunda yer yoksa (IP başına bağlantı sınırı) aktarım sırada kalır; "Hemen Sürdür" de bekler.
+            guard await rclone.queue.tryBegin(transfer: record.id.native, spec.serverRequest),
+                  records[record.id]?.status == .queued else { continue }
             // Başlatma çağrısı beklenirken kayıt artık sırada değildir (başka bir geçiş onu yeniden başlatmasın).
             records[record.id]?.status = record.direction == .upload ? .uploading : .downloading
             records[record.id]?.sawIncomplete = true
@@ -3068,7 +3080,8 @@ final class AppModel {
     /// dosyasıyla) kaldığı yerden sürer.
     /// Özeti uymayan indirme (madde 69): aria2'nin `.aria2` dosyasıyla yeniden eklenen indirme aynı dosyanın üzerine
     /// baştan yazardı (1.37.0'da ölçüldü); uymayan dosya önce Çöp Sepeti'ne taşınır, taşınamazsa yeniden denenmez.
-    func retryAria2(_ transfer: Transfer) async throws {
+    /// - Parameter waitingForServer: Sunucunun reddettiği indirme (madde 532) duraklatılmış eklenir ve sunucusunu bekler.
+    func retryAria2(_ transfer: Transfer, waitingForServer: Bool = false) async throws {
         // Metalink bağlantısı ya da dosyası (madde 470) yeniden eklenmez: aria2 belgeyi yeniden açıp bütün dosyalarını yazardı.
         // İleti bunu söyler (madde 483; eskiden "geçersiz yanıt").
         // aria2'nin bir bağlantıdan açtığı belgenin dosyası (madde 482) kayıttan bilinir: aria2 hatalı sonucu hemen unutur.
@@ -3100,10 +3113,12 @@ final class AppModel {
                 && !others.contains(file.lastPathComponent)
                 && FileManager.default.fileExists(atPath: file.path + ".aria2") ? file.lastPathComponent : nil
         }
-        let gid = try await client.addURIs([source], directory: directory, checksum: checksum, output: output ?? pinned, referer: referer)
+        let gid = try await client.addURIs([source], directory: directory, paused: waitingForServer, checksum: checksum,
+                                           output: output ?? pinned, referer: referer)
         let old = records.removeValue(forKey: transfer.id) ?? TransferRecord(id: transfer.id, name: transfer.name, status: .queued)
-        var record = TransferRecord(id: TransferID(engine: .aria2, native: gid), name: old.name, status: .queued, source: source,
-                                    directory: directory.path, addedAt: old.addedAt, sawIncomplete: true, openWhenDone: old.openWhenDone,
+        var record = TransferRecord(id: TransferID(engine: .aria2, native: gid), name: old.name, status: waitingForServer ? .paused : .queued,
+                                    source: source, directory: directory.path, addedAt: old.addedAt,
+                                    note: waitingForServer ? .waitingForServer : nil, sawIncomplete: true, openWhenDone: old.openWhenDone,
                                     queueOrder: old.queueOrder, labels: old.labels, expectedChecksum: checksum, referer: referer)
         // Madde 454: Geri Al uymayan dosyayı geri koyar (yeniden indirilen dosya adı aldıysa "ad 2" olarak).
         if let trashed {

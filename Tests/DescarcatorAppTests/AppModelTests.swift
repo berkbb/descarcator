@@ -1186,8 +1186,11 @@ struct AppModelTests {
     }
 
     /// Bağlantıyı kesme (⌘Y): tarayıcı oturumu biter ve rclone yalnızca bu bağlantının arka ucunu bırakır; sunucu tarafındaki
-    /// FTP bağlantıları kapanır (sunucu sürecinin uçları `lsof` ile sayılır), başka bir bağlantınınki açık kalır. Süren
-    /// aktarımlar sorulmadan kesilmez: sürerlerse bağlantı onlar bitince kapanır, duraklatılırlarsa hemen.
+    /// FTP bağlantıları kapanır (sunucu sürecinin uçları `lsof` ile sayılır), başka bir bağlantının oturumu ve arka ucu
+    /// kalır. Boştaki FTP bağlantılarını rclone 2 sn'de kendisi kapattığı için (madde 531, `--ftp-idle-timeout`) öteki
+    /// bağlantının arka ucunun bırakılmadığı uç sayısından değil rclone'un arka uç önbelleğinden okunur (`fscache/entries`;
+    /// `fscache/clear` onu da boşaltırdı). Süren aktarımlar sorulmadan kesilmez: sürerlerse bağlantı onlar bitince kapanır,
+    /// duraklatılırlarsa hemen.
     @Test func disconnectClosesOnlyThatRemotesConnections() async throws {
         let fixture = try await Fixture()
         defer { await fixture.cleanUp() }
@@ -1237,8 +1240,8 @@ struct AppModelTests {
         #expect(await waitUntilAwaiting(model, timeout: 10) { await open(server, port) == 0 })
         #expect(model.mainBrowser.browser == nil && model.mainBrowser.disconnectedRemote == "ftp" && model.alert == nil)
         #expect(!model.openSessions.contains("ftp") && model.disconnectTarget() == nil)
-        let otherStaysOpen = await open(otherServer, otherPort)
-        #expect(otherStaysOpen >= 1 && model.openSessions.contains("diger"), "başka bağlantının oturumu açık kalır")
+        let otherBackends = try await model.rclone.client?.call("fscache/entries")["entries"]?.int ?? 0
+        #expect(otherBackends >= 1 && model.openSessions.contains("diger"), "başka bağlantının oturumu ve arka ucu kalır")
 
         // Bağlan: oturum yeniden açılır. "Bağlantıyı kesmeden önce sor" açıkken önce onay istenir.
         #expect(await browse("ftp"))
@@ -1292,8 +1295,7 @@ struct AppModelTests {
         model.resolveSameName(try #require(model.mainBrowser.sameNameRequest), choice: .keepBoth)
         #expect(await waitUntil(model) { model.transfers.contains { $0.name == "buyuk.bin" && $0.id != kept && $0.status == .downloading } })
         let stopped = try #require(model.transfers.first { $0.name == "buyuk.bin" && $0.id != kept }?.id)
-        let otherOpen = await open(otherServer, otherPort)
-        #expect(otherOpen >= 1, "başka bağlantının oturumu açık kalır")
+        #expect(model.openSessions.contains("diger"), "başka bağlantının oturumu açık kalır")
         model.requestDisconnect("ftp")
         let stop = try #require(model.alert?.secondaryAction)
         model.alert = nil

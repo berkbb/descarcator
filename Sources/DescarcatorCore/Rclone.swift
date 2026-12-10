@@ -226,15 +226,46 @@ public struct RcloneClient: Sendable {
     public let base: URL
     let authorization: String
     let transport: any RPCTransport
+    /// FTP sunucularının bağlantı kuyruğu (madde 531); nil: çağrılar sıraya girmez.
+    let queue: ServerConnectionQueue?
 
-    public init(port: UInt16, user: String, password: String, transport: any RPCTransport) {
+    public init(port: UInt16, user: String, password: String, transport: any RPCTransport, queue: ServerConnectionQueue? = nil) {
         base = URL(string: "http://127.0.0.1:\(port)/")!
         authorization = BasicAuth.header(user: user, password: password)
         self.transport = transport
+        self.queue = queue
     }
 
+    /// Madde 531: FTP sunucusuna giden her çağrı sunucunun bağlantı kuyruğundan geçer (`ServerConnectionQueue`). Arka
+    /// planda başlatılan işler (`_async`) burada beklemez: yerlerini başlatan tutar (`queued`, aktarımlarda `tryBegin`).
     @discardableResult
     public func call(_ path: String, _ parameters: JSONValue = [:], timeout: TimeInterval = 15) async throws -> JSONValue {
+        guard let queue, let request = ServerRequest(path: path, parameters: parameters),
+              let limited = await queue.limited(parameters, for: request) else {
+            let result = try await send(path, parameters, timeout: timeout)
+            if path == "config/dump" { await queue?.learn(dump: result) }
+            return result
+        }
+        if parameters["_async"]?.bool == true { return try await send(path, limited, timeout: timeout) }
+        // Yanıtı beklenen kısa çağrı (listeleme, bilgi) gezinme payını kullanır; ağaç işleri uzun iş sayılır.
+        return try await queued(request, interactive: !request.heavy) { try await send(path, limited, timeout: timeout) }
+    }
+
+    /// İşi sunucunun bağlantı kuyruğunda sırasını bekletip çalıştırır (madde 531); FTP'ye gitmeyen iş beklemez.
+    func queued<T: Sendable>(_ request: ServerRequest?, interactive: Bool = false, _ body: () async throws -> T) async throws -> T {
+        guard let queue, let request else { return try await body() }
+        let ticket = try await queue.enter(request, interactive: interactive)
+        do {
+            let result = try await body()
+            await queue.leave(ticket)
+            return result
+        } catch {
+            await queue.leave(ticket)
+            throw error
+        }
+    }
+
+    private func send(_ path: String, _ parameters: JSONValue, timeout: TimeInterval) async throws -> JSONValue {
         let response = try await transport.post(
             base.appendingPathComponent(path), headers: ["Authorization": authorization], body: try parameters.data(), timeout: timeout
         )
@@ -808,6 +839,8 @@ public struct RcloneNetwork: Equatable, Sendable, CustomStringConvertible {
 /// `rclone rcd` sürecini başlatır, yönetir ve kapatır.
 public actor RcloneService {
     public nonisolated let stateDirectory: URL
+    /// FTP sunucularının bağlantı kuyruğu (madde 531): bu rcd'nin bütün çağrıları ve aktarımları paylaşır.
+    public nonisolated let queue = ServerConnectionQueue()
     private let transport: CallCounter
     private var process: EngineProcess?
     public private(set) var client: RcloneClient?
@@ -858,6 +891,7 @@ public actor RcloneService {
         let scrubber = LogScrubber(secrets: [password] + logging.secrets)
         let stateDirectory = self.stateDirectory
         let transport = self.transport
+        let queue = self.queue
         let started = try await EngineLaunch.start(
             makeProcess: { port in
                 EngineProcess(
@@ -870,7 +904,7 @@ public actor RcloneService {
                     backgroundPriority: backgroundPriority
                 )
             },
-            makeClient: { RcloneClient(port: $0, user: user, password: password, transport: transport) },
+            makeClient: { RcloneClient(port: $0, user: user, password: password, transport: transport, queue: queue) },
             isReady: { (try? await $0.version()) != nil }
         )
         // Parola gerektiren vekil sunucu: ilk HTTP isteğinden önce (madde 48). Hata iletisi değeri içerebileceği için
@@ -917,6 +951,8 @@ public actor RcloneService {
             // Yerelden yerele kopyalar klonlanmaz, gerçekten kopyalanır: ilerleme ve hız sınırı doğru olur ve
             // duraklatılıp sürdürülen bir kopya, yarım kalan klon dosyasıyla çakışmaz.
             "--local-no-clone",
+            // Madde 531: biten FTP işinin bağlantıları hemen kapanır (varsayılan 1 dakika, sunucunun IP başına sınırını doldururdu).
+            "--ftp-idle-timeout", "\(ServerConnectionQueue.idleTimeoutSeconds)s",
         ]
         // Zaman aşımları ve yeniden denemeler (madde 49).
         arguments += timeouts.arguments
@@ -939,10 +975,10 @@ public actor RcloneService {
         await process.terminate(gracePeriod: Self.stopGracePeriod)
     }
 
-    /// rclone boşta mı: yanıtı beklenen çağrı ve süren iş yok. Kum havuzu yeni bir klasör için yalnızca boştayken
-    /// yeniden başlatılır.
+    /// rclone boşta mı: yanıtı beklenen çağrı, bağlantı kuyruğunda bekleyen iş (madde 531) ve süren iş yok. Kum havuzu yeni
+    /// bir klasör için yalnızca boştayken yeniden başlatılır.
     public func isIdle() async -> Bool {
-        guard let client, callsInFlight == 0 else { return false }
+        guard let client, callsInFlight == 0, await !queue.hasWaiters else { return false }
         guard let running = try? await client.runningJobs() else { return false }
         return running.isEmpty && callsInFlight == 0
     }

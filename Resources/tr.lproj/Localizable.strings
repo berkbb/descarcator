@@ -1883,6 +1883,7 @@
 "queueHeldNotice" = "Kuyruk bekletiliyor: sıradaki aktarımlar başlamaz.";
 "queueReleaseButton" = "Kuyruğu Başlat";
 "noteHeldInQueue" = "Kuyruk bekletiliyor; kuyruk başlayınca sürer.";
+"noteWaitingForServer" = "Sunucu şu an daha fazla bağlantı almıyor; bu sunucudaki öteki aktarımlar bitince kendiliğinden sürer.";
 "menuPauseLater" = "Sonra Duraklat…";
 "menuCancelScheduledPause" = "Zamanlanmış Duraklatmayı İptal Et";
 "pauseLaterTitle" = "Sonra Duraklat";

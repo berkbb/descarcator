@@ -81,6 +81,9 @@ extension AppModel {
             recordsDirty = true
             rebuildTransfers(live: Dictionary(uniqueKeysWithValues: transfers.filter { $0.id.engine != .rclone }.map { ($0.id, $0) }))
         }
+        // Madde 531: sürüklenen dosyanın işi de FTP sunucusunun bağlantı kuyruğunda sırasını bekler ve yerini bitene kadar tutar.
+        let ticket = try await rclone.queue.enter(spec.serverRequest)
+        defer { Task { [queue = rclone.queue] in await queue.leave(ticket) } }
         let job = try await spec.start(with: client)
         guard records[id]?.status.isActive == true else {
             try? await client.stopJob(job)

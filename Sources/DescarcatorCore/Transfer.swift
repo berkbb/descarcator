@@ -302,6 +302,9 @@ public enum TransferNote: String, Codable, Sendable {
     /// aria2 dosyayı oluşturamadı (hata 16 "Download aborted.") ve dosyanın adı 255 bayttan uzun (madde 498, 1.37.0'da
     /// ölçüldü: adresten de `out` ile de aynı hata): satır klasör notu yerine bunu söyler.
     case fileNameTooLong
+    /// Sunucu aria2 indirmesinin bağlantısını reddetti (madde 532, `ServerBusy`) ve aynı sunucuyu uygulamanın başka bir
+    /// aktarımı kullanıyor: indirme hata vermez, duraklatılmış bekler ve o aktarımlar bitince kendiliğinden sürer.
+    case waitingForServer
     /// Motoru çöktü ya da başlayamadı (madde 525): veri taşıyor görünen aktarım duraklatılmış gösterilir; motor yeniden
     /// başlayınca kendi durumundan sürer. Yalnızca gösterilir, kayda yazılmaz.
     case engineNotRunning

@@ -45,17 +45,20 @@ extension RcloneClient {
                              poll: Duration = .milliseconds(150)) async throws -> (id: Int, status: JobStatus) {
         var parameters = parameters
         parameters["_async"] = true
-        guard let id = try await call(path, .object(parameters))["jobid"]?.int else { throw RPCError.invalidResponse }
-        do {
-            while true {
-                try Task.checkCancellation()
-                let status = try await jobStatus(id)
-                if status.finished { return (id, status) }
-                try await Task.sleep(for: poll)
+        // Madde 531: iş, FTP sunucusunun bağlantı kuyruğundaki yerini bitene kadar tutar.
+        return try await queued(ServerRequest(path: path, parameters: .object(parameters))) {
+            guard let id = try await call(path, .object(parameters))["jobid"]?.int else { throw RPCError.invalidResponse }
+            do {
+                while true {
+                    try Task.checkCancellation()
+                    let status = try await jobStatus(id)
+                    if status.finished { return (id, status) }
+                    try await Task.sleep(for: poll)
+                }
+            } catch is CancellationError {
+                try? await stopJob(id)
+                throw CancellationError()
             }
-        } catch is CancellationError {
-            try? await stopJob(id)
-            throw CancellationError()
         }
     }
 

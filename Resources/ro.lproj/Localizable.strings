@@ -1883,6 +1883,7 @@
 "queueHeldNotice" = "Coada este în așteptare: transferurile din coadă nu pornesc.";
 "queueReleaseButton" = "Pornește coada";
 "noteHeldInQueue" = "Coada este în așteptare; continuă când pornește coada.";
+"noteWaitingForServer" = "Serverul nu acceptă acum mai multe conexiuni; continuă singur când se termină celelalte transferuri de pe acest server.";
 "menuPauseLater" = "Întrerupe mai târziu…";
 "menuCancelScheduledPause" = "Anulează întreruperea programată";
 "pauseLaterTitle" = "Întrerupe mai târziu";

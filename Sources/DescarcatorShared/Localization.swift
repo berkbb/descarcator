@@ -537,13 +537,13 @@ public enum LKey: String, CaseIterable, Sendable {
     case syncBackupsSourceMissing, syncBackupsFolderMissing, syncBackupsSourceMac, syncBackupsSourceServer
     case syncBackupsServerNote, syncBackupsServerFailed
     // Kuyruğu beklet, sonra duraklat, aktarım başına hız sınırı (madde 105, 106, 112)
-    case menuHoldQueue, queueHeldNotice, queueReleaseButton, noteHeldInQueue, menuPauseLater, menuCancelScheduledPause
-    case pauseLaterTitle, pauseLaterAll, pauseLaterSelected, pauseLaterAtTime, pauseLaterAfter, pauseLaterMinutes
-    case pauseLaterSchedule, pauseLaterNote, menuResumeLater, menuCancelScheduledResume, resumeLaterTitle
-    case resumeLaterAll, resumeLaterNote, scheduledResumeAllNotice, scheduledResumeSelectedNotice
-    case notifyScheduledResumeTitle, notifyScheduledResumeBody, scheduledPauseAllNotice, scheduledPauseSelectedNotice
-    case notifyScheduledPauseTitle, notifyScheduledPauseBody, menuItemSpeedLimit, itemLimitTitle, itemLimitToggle
-    case itemLimitApply, itemLimitServerNote, detailSpeedLimit, itemLimitNone
+    case menuHoldQueue, queueHeldNotice, queueReleaseButton, noteHeldInQueue, noteWaitingForServer, menuPauseLater
+    case menuCancelScheduledPause, pauseLaterTitle, pauseLaterAll, pauseLaterSelected, pauseLaterAtTime
+    case pauseLaterAfter, pauseLaterMinutes, pauseLaterSchedule, pauseLaterNote, menuResumeLater
+    case menuCancelScheduledResume, resumeLaterTitle, resumeLaterAll, resumeLaterNote, scheduledResumeAllNotice
+    case scheduledResumeSelectedNotice, notifyScheduledResumeTitle, notifyScheduledResumeBody, scheduledPauseAllNotice
+    case scheduledPauseSelectedNotice, notifyScheduledPauseTitle, notifyScheduledPauseBody, menuItemSpeedLimit
+    case itemLimitTitle, itemLimitToggle, itemLimitApply, itemLimitServerNote, detailSpeedLimit, itemLimitNone
     // Zaman çizelgesi, açılışta sürdürme ve yeniden doğrulama (madde 107–109)
     case detailTimeline, timelineAdded, timelineStarted, timelinePaused, timelineInterrupted, timelineWaitingForDisk
     case timelineCompleted, timelineFailed, timelineStopped, timelineVerified, timelineVerificationDamaged

@@ -335,6 +335,8 @@ public struct TransferRecord: Codable, Equatable, Identifiable, Sendable {
         // Motorun bilmediği notlar korunur: duraklatılınca baştan aktarılacak dosya (duraklatılmışken) ve klasör izni bekleyen
         // aktarım (uygulama izni verip aktarımı başlatana kadar; durdurulmuş bir torrent "bitmiş" de görünebilir).
         if note == .waitingForFolderAccess { return }
+        // Sunucusunu bekleyen indirme (madde 532) duraklatılmış kaldıkça; sürdürülünce not kendiliğinden kalkar.
+        if note == .waitingForServer, transfer.status == .paused { return }
         // Yer bildiren birimde yine "yer yok" (madde 137): not, aktarım hatalı kaldıkça kalır.
         if note == .noSpaceDespiteFreeSpace, transfer.status == .failed, transfer.noteKey == nil { return }
         // macOS klasöre yazdırmadı (madde 447): not da aktarım hatalı kaldıkça kalır.
