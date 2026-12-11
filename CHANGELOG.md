@@ -4,6 +4,8 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.2.5] — 2026-12-11
+
 ### Added
 - **Progress card in the server browser:** deleting, moving, duplicating, renaming and creating on a server used to run without a sign: the list stayed as it was until the job ended, which on a slow FTP server looked like a frozen window. While such a job runs, a card in the lower right corner of the browser now shows it with a circular progress indicator: which item is being worked on, "Item 4 of 12" when several were selected, and, while a folder is deleted, how many files have been deleted so far. The card does not block the window: you can keep browsing. It appears only when a job takes longer than a moment. The same card shows the transfers running on that connection (uploads and downloads) with their combined progress, so an upload is visible in the browser and not only in the Transfers list (item 534)
 - **A notice when a server job ends:** deleted items are confirmed by a message in the window ("Items deleted: 3"), as moved and duplicated items already were. A job that took longer than 3 seconds also sends a macOS notification when it ends (if "Notify when a transfer finishes" is on), with the connection's name as its title; a job in which nothing could be done says so (item 534)
