@@ -65,6 +65,7 @@
 "toolbarInspector" = "Ayrıntılar";
 "statusBarDownload" = "Toplam indirme hızı";
 "statusBarUpload" = "Toplam gönderme hızı";
+"sidebarHome" = "Ana Sayfa";
 "sidebarTransfers" = "Aktarımlar";
 "sidebarConnections" = "Bağlantılar";
 "filterAll" = "Tümü";

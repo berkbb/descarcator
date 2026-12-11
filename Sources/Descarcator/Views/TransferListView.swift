@@ -12,6 +12,12 @@ struct SidebarView: View {
     var body: some View {
         @Bindable var model = model
         List(selection: Binding<SidebarItem?>(get: { model.sidebarSelection }, set: { model.sidebarSelection = $0 ?? .filter(.all) })) {
+            // Ana sayfa (Arhivar'daki gibi): aktarım varken de karşılama ekranına dönülür.
+            Section {
+                Label(settings.t(.sidebarHome), systemImage: "house")
+                    .tag(SidebarItem.home)
+                    .accessibilityIdentifier("descarcator.sidebar.home")
+            }
             Section(settings.t(.sidebarTransfers)) {
                 // Madde 530: yedi sayı listenin tek bir geçişinden (her süzgeç listeyi ayrıca gezerdi).
                 let counts = model.filterCounts

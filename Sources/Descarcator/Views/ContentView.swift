@@ -25,8 +25,9 @@ struct ContentView: View {
                     RemoteBrowserView(session: model.mainBrowser)
                 case .label:
                     TransferListView()
-                case .filter:
-                    // Karşılama ekranı yalnızca "Tümü"nde: başka bir süzgeç seçilince onun boş hâli gösterilir.
+                case .filter, .home:
+                    // Karşılama ekranı ana sayfada her zaman, süzgeçlerde yalnızca "Tümü"nde (aktarım yokken): başka bir
+                    // süzgeç seçilince onun boş hâli gösterilir.
                     if welcome {
                         WelcomeView()
                             .transition(.opacity)

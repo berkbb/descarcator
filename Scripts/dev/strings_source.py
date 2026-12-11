@@ -74,6 +74,7 @@ GROUPS = [
 ("statusBarUpload", "Toplam gönderme hızı", "Total upload speed", "Viteza totală de trimitere"),
 ]),
 ("Kenar çubuğu", [
+("sidebarHome", "Ana Sayfa", "Home", "Acasă"),
 ("sidebarTransfers", "Aktarımlar", "Transfers", "Transferuri"),
 ("sidebarConnections", "Bağlantılar", "Connections", "Conexiuni"),
 ("filterAll", "Tümü", "All", "Toate"),

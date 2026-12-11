@@ -16,14 +16,21 @@ enum EngineState: Equatable {
     var isRunning: Bool { if case .running = self { true } else { false } }
 }
 
-/// Kenar çubuğunda seçilen öğe: bir süzgeç, bir etiket (madde 21) ya da bir uzak bağlantı.
+/// Kenar çubuğunda seçilen öğe: ana sayfa, bir süzgeç, bir etiket (madde 21) ya da bir uzak bağlantı.
 enum SidebarItem: Hashable {
+    /// Ana sayfa (Arhivar'daki gibi): aktarım olsa da karşılama ekranı gösterilir.
+    case home
     case filter(TransferFilter)
     case label(String)
     case remote(String)
 
     /// Aktarım listesini gösteren öğe (süzgeç ya da etiket).
-    var showsTransfers: Bool { if case .remote = self { false } else { true } }
+    var showsTransfers: Bool {
+        switch self {
+        case .filter, .label: true
+        case .home, .remote: false
+        }
+    }
 }
 
 /// Gönderilen bir macOS bildirimi (testler `AppModel.notificationSink` ile görür; ses yalnızca bildirimle çalar).
@@ -131,7 +138,7 @@ struct TransferRowActions: Equatable {
 
 /// Aktarım listesinin boş hâli (`AppModel.transferListEmptyState`).
 enum TransferListEmptyState: Equatable {
-    /// Hiç aktarım yok ve "Tümü" seçili: karşılama ekranı.
+    /// Hiç aktarım yok ve "Tümü" seçili ya da ana sayfa seçili: karşılama ekranı.
     case welcome
     /// Seçili süzgeçte aktarım yok ("Duraklatılan aktarım yok").
     case filter(TransferFilter)
@@ -2841,6 +2848,8 @@ final class AppModel {
     }
 
     func insertRecord(_ record: TransferRecord) {
+        // Ana sayfadayken eklenen aktarım görünsün: listeye geçilir (ana sayfa aktarımları göstermez).
+        if sidebarSelection == .home, records[record.id] == nil { sidebarSelection = .filter(.all) }
         if let batch = currentTransferBatch { transferBatches[record.id] = batch }
         removedTransfers.remove(record.id)
         // Madde 524: aynı torrent yeniden eklendi; bekleyen bırakma yeni aktarımı kaldırmaz.
@@ -3635,7 +3644,7 @@ final class AppModel {
         switch sidebarSelection {
         case .filter(let filter): filter.matches(transfer)
         case .label(let label): transfer.labels.contains(label)
-        case .remote: false
+        case .home, .remote: false
         }
     }
 
@@ -3662,6 +3671,8 @@ final class AppModel {
     func transferListEmptyState(visible: @autoclosure () -> [Transfer]) -> TransferListEmptyState? {
         let query = searchText.trimmingCharacters(in: .whitespaces)
         switch sidebarSelection {
+        case .home:
+            return .welcome
         case .remote:
             return nil
         case .label(let label):

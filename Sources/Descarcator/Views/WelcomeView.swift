@@ -3,7 +3,7 @@ import AppKit
 import DescarcatorCore
 import SwiftUI
 
-/// Hiç aktarım yokken gösterilen karşılama ekranı.
+/// Karşılama ekranı: hiç aktarım yokken "Tümü"nde ve kenar çubuğundaki Ana Sayfa'da gösterilir.
 struct WelcomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings

@@ -229,7 +229,7 @@ final class Z530CountingDiskProbe: DiskProbing, @unchecked Sendable {
         let setup = try makeSetup()
         defer { setup.cleanUp() }
         let model = setup.model
-        let selections: [SidebarItem] = [.filter(.all), .filter(.downloading), .filter(.waitingForDisk), .label("z530"), .remote("z530-nas")]
+        let selections: [SidebarItem] = [.home, .filter(.all), .filter(.downloading), .filter(.waitingForDisk), .label("z530"), .remote("z530-nas")]
         func check(_ note: String) {
             for selection in selections {
                 model.sidebarSelection = selection
@@ -250,5 +250,23 @@ final class Z530CountingDiskProbe: DiskProbing, @unchecked Sendable {
         model.sidebarSelection = .filter(.all)
         model.searchText = ""
         #expect(!model.showsWelcome)
+    }
+
+    /// Ana sayfa (Arhivar'daki gibi): aktarım varken de karşılama ekranı gösterilir, liste istenmez; ana sayfadayken eklenen
+    /// yeni aktarım listeye ("Tümü") geçirir, var olan kaydın güncellenmesi geçirmez.
+    @Test func theHomePageShowsWelcomeAndLeavesForANewTransfer() throws {
+        let setup = try makeSetup()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let id = TransferID(engine: .aria2, native: "home-file")
+        model.insertRecord(TransferRecord(id: id, name: "file.bin", status: .paused))
+        model.rebuildTransfers()
+        #expect(!model.showsWelcome)
+        model.sidebarSelection = .home
+        #expect(model.showsWelcome && model.visibleTransfers.isEmpty && !model.isBrowsingRemote)
+        model.insertRecord(TransferRecord(id: id, name: "file.bin", status: .paused))
+        #expect(model.sidebarSelection == .home)
+        model.insertRecord(TransferRecord(id: TransferID(engine: .aria2, native: "home-new"), name: "new.bin", status: .paused))
+        #expect(model.sidebarSelection == .filter(.all))
     }
 }

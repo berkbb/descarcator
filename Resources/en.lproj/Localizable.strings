@@ -65,6 +65,7 @@
 "toolbarInspector" = "Details";
 "statusBarDownload" = "Total download speed";
 "statusBarUpload" = "Total upload speed";
+"sidebarHome" = "Home";
 "sidebarTransfers" = "Transfers";
 "sidebarConnections" = "Connections";
 "filterAll" = "All";

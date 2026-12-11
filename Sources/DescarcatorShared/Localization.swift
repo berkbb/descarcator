@@ -89,7 +89,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case toolbarAddLinks, toolbarOpenTorrent, toolbarNewConnection, toolbarResume, toolbarPause, toolbarRemove
     case toolbarInspector, statusBarDownload, statusBarUpload
     // Kenar çubuğu
-    case sidebarTransfers, sidebarConnections, filterAll, filterDownloading, filterSeeding, filterPaused
+    case sidebarHome, sidebarTransfers, sidebarConnections, filterAll, filterDownloading, filterSeeding, filterPaused
     case filterCompleted, filterFailed, filterWaitingForDisk, sidebarNearby, nearbyFind, nearbySearching
     case nearbyNoneFound, nearbyListeningHelp, nearbyStop, nearbyHelp, nearbyResolveFailed
     // Karşılama

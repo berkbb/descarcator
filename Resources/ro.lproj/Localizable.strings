@@ -65,6 +65,7 @@
 "toolbarInspector" = "Detalii";
 "statusBarDownload" = "Viteza totală de descărcare";
 "statusBarUpload" = "Viteza totală de trimitere";
+"sidebarHome" = "Acasă";
 "sidebarTransfers" = "Transferuri";
 "sidebarConnections" = "Conexiuni";
 "filterAll" = "Toate";
