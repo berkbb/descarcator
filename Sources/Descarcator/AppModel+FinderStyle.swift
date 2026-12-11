@@ -142,6 +142,27 @@ extension AppModel {
         }
     }
 
+    /// ⌫ ile kaldırılabilecek bir seçim var mı: tarayıcıda seçili öğe (adı değiştirilmiyorken), listede seçili aktarım.
+    func canRemoveSelection(in browsing: BrowserSession?) -> Bool {
+        if let browsing { return browsing.renamingEntry == nil && !browsing.selectedEntries.isEmpty }
+        return !selectedTransfers.isEmpty
+    }
+
+    /// Kaldır komutu (⌘⌫) ve tarayıcıda düz ⌫ / ⌦: tarayıcıda seçili öğelerin sunucudan silinmesi sorulur (araç çubuğundaki
+    /// Sil gibi); listede seçili aktarımlar kaldırılır. Tarayıcı gösterilirken listenin görünmeyen seçimi kaldırılmaz. Metin
+    /// düzenlenirken tuş metne gider (⌘⌫: satırın başına kadar siler).
+    func removeSelectionCommand(in browsing: BrowserSession?, editingText: Bool = AppModel.isEditingText) {
+        guard !editingText else {
+            NSApp?.sendAction(#selector(NSResponder.deleteToBeginningOfLine(_:)), to: nil, from: nil)
+            return
+        }
+        if let browsing {
+            if canRemoveSelection(in: browsing) { requestDeleteRemote(browsing.selectedEntries, in: browsing) }
+            return
+        }
+        requestRemove(selection, trashData: false)
+    }
+
     /// →: uzak tarayıcıda tek seçili klasöre girer (dosyaları indirmez).
     @discardableResult
     func enterSelectedBrowserFolder(in session: BrowserSession, editingText: Bool = AppModel.isEditingText) -> Bool {

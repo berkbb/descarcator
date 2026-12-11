@@ -171,8 +171,18 @@ struct RemoteBrowserView: View {
                         guard press.modifiers.intersection([.command, .option, .control]).isEmpty else { return .ignored }
                         return model.enterSelectedBrowserFolder(in: session) ? .handled : .ignored
                     }
+                    // ⌫ / ⌦: seçili öğelerin silinmesi sorulur (aktarım listesindeki düz ⌫ gibi; ⌘⌫ menüdeki Kaldır'dır).
+                    .onKeyPress(keys: [.delete, .deleteForward], phases: .down) { press in
+                        guard press.modifiers.intersection([.command, .option, .control]).isEmpty,
+                              model.canRemoveSelection(in: session) else { return .ignored }
+                        model.removeSelectionCommand(in: session)
+                        return .handled
+                    }
                     .onAppear { dragOut.install(model: model, session: session) }
                     .onDisappear { dragOut.uninstall() }
+                    // ↑ / ↓: açılan klasörün listesi klavye odağını alır (Finder'daki gibi); kenar çubuğundan bağlantı
+                    // seçilince odak kenar çubuğunda kalıyor ve ok tuşları bağlantı değiştiriyordu.
+                    .onChange(of: [state.remote.name, state.path], initial: true) { dragOut.focusTable() }
 
                     if let empty = session.emptyState { emptyView(empty) }
                 }

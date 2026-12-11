@@ -58,6 +58,18 @@ final class RemoteDragOut: NSObject {
         monitor = nil
     }
 
+    /// Tarayıcının tablosuna klavye odağını verir (ok tuşları listede gezsin). Tablo SwiftUI'ın güncellemesinden sonra
+    /// aranır; metin düzenlenirken (arama alanı, ad değiştirme) ve bir sayfa açıkken odak alınmaz.
+    func focusTable() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let model = self.model, let window = self.window, window.attachedSheet == nil,
+                  !(window.firstResponder is NSText), let content = window.contentView,
+                  let table = Self.browserTable(in: content, columnTitles: Self.columnTitles(model.settings)),
+                  window.firstResponder !== table else { return }
+            window.makeFirstResponder(table)
+        }
+    }
+
     /// Penceredeki tarayıcı tablosu: SwiftUI `Table`'ın AppKit tablosu (macOS 26'da bir `NSOutlineView` alt sınıfı; SwiftUI
     /// erişilebilirlik kimliğini AppKit görünümüne yazmaz), sütun başlıklarından tanınır.
     static func browserTable(in view: NSView, columnTitles: [String]) -> NSTableView? {

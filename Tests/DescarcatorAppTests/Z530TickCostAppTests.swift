@@ -269,4 +269,46 @@ final class Z530CountingDiskProbe: DiskProbing, @unchecked Sendable {
         model.insertRecord(TransferRecord(id: TransferID(engine: .aria2, native: "home-new"), name: "new.bin", status: .paused))
         #expect(model.sidebarSelection == .filter(.all))
     }
+
+    /// ⌫ (Kaldır komutu) tarayıcıda seçili öğelerin silinmesini sorar ve listenin görünmeyen seçimini kaldırmaz; seçim yokken,
+    /// ad değiştirilirken ve metin düzenlenirken bir şey yapmaz; listede eskisi gibi seçili aktarımı kaldırır.
+    @Test func theRemoveCommandDeletesInTheBrowserAndNeverTheHiddenListSelection() async throws {
+        let setup = try makeSetup()
+        defer { setup.cleanUp() }
+        let model = setup.model
+        let id = TransferID(engine: .aria2, native: "remove-file")
+        model.insertRecord(TransferRecord(id: id, name: "file.bin", status: .completed))
+        model.rebuildTransfers()
+        model.selection = [id]
+        let remote = RemoteConnection(name: "remove-nas", type: "ftp")
+        let entries = ["a.txt", "b.txt"].map { RemoteEntry(path: $0, name: $0, size: 1, modified: nil, isDirectory: false) }
+        let session = model.mainBrowser
+        session.browser = RemoteBrowserState(remote: remote, path: "", entries: entries)
+        model.sidebarSelection = .remote(remote.name)
+
+        #expect(!model.canRemoveSelection(in: session))
+        model.removeSelectionCommand(in: session, editingText: false)
+        #expect(model.alert == nil && model.transfers.count == 1)
+
+        session.selection = [entries[0].id]
+        #expect(model.canRemoveSelection(in: session))
+        model.removeSelectionCommand(in: session, editingText: true)
+        #expect(model.alert == nil)
+        session.renamingEntry = entries[0].id
+        #expect(!model.canRemoveSelection(in: session))
+        model.removeSelectionCommand(in: session, editingText: false)
+        #expect(model.alert == nil)
+        session.renamingEntry = nil
+        model.removeSelectionCommand(in: session, editingText: false)
+        // Ana pencerenin tarayıcısının sorusu pencerenin uyarısıdır.
+        #expect(model.alert?.isDestructive == true && model.transfers.count == 1)
+        model.alert = nil
+
+        model.sidebarSelection = .filter(.all)
+        #expect(model.canRemoveSelection(in: nil))
+        model.removeSelectionCommand(in: nil, editingText: false)
+        // Kaldırma motoru bekler; liste kısa süre sonra boşalır.
+        for _ in 0..<100 where !model.transfers.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.transfers.isEmpty)
+    }
 }

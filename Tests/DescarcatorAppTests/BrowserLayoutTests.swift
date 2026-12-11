@@ -366,7 +366,7 @@ extension WindowLayoutHarness {
     }
 
     /// Silme biter: seçim temizlenir, liste kısalır ve ilerleme kartı kalkar (aynı turda, uygulamadaki gibi). Hemen ardından
-    /// tablonun katmanlarında süren canlandırma olmamalı. - Returns: 0 başarı; 5 tablo bulunamadı; 30 liste canlandırılıyor.
+    /// tablonun katmanlarında süren canlandırma olmamalı. - Returns: 0 başarı; 5 tablo bulunamadı; 30 liste canlandırılıyor; 31 liste klavye odağını almadı.
     static func runRowsRemovedWhenAJobEnds() -> Int32 {
         let remote = RemoteConnection(name: "sunucu", type: "ftp")
         return withMainWindow(language: "tr") { model, _ in
@@ -382,6 +382,8 @@ extension WindowLayoutHarness {
             layOut(window, width: 1_000)
             guard let content = window.contentView,
                   let table = RemoteDragOut.browserTable(in: content, columnTitles: RemoteDragOut.columnTitles(settings)) else { return 5 }
+            // Açılan klasörün listesi klavye odağını alır (ok tuşları listede gezer).
+            guard window.firstResponder === table else { return 31 }
             let entries = model.mainBrowser.browser?.entries ?? []
             model.mainBrowser.selection = Set(entries[2...8].map(\.id))
             model.mainBrowser.activities = [BrowserActivity(kind: .deleting, total: 7, item: "Belge 2.pdf")]

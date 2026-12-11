@@ -604,12 +604,13 @@ struct AppCommands: Commands {
                 .keyboardShortcut(.verifyAgain, settings)
                 .disabled(selected.count != 1 || selected.first.map { !model.canVerifyAgain($0) } ?? true)
             Divider()
-            Button(settings.t(.menuRemove)) { model.requestRemove(model.selection, trashData: false) }
+            // ⌫ tarayıcıda seçili öğeleri siler (sorarak); listenin görünmeyen seçimine dokunmaz.
+            Button(settings.t(.menuRemove)) { model.removeSelectionCommand(in: browsing) }
                 .keyboardShortcut(.remove, settings)
-                .disabled(selected.isEmpty)
+                .disabled(!model.canRemoveSelection(in: browsing))
             Button(settings.t(.menuRemoveAndTrash)) { model.requestRemove(model.selection, trashData: true) }
                 .keyboardShortcut(.removeAndTrash, settings)
-                .disabled(!selected.contains { $0.direction == .download })
+                .disabled(browsing != nil || !selected.contains { $0.direction == .download })
             Button(settings.t(.menuRemoveCompleted)) { model.removeCompleted() }
                 .keyboardShortcut(.removeCompleted, settings)
                 .disabled(!model.transfers.contains { $0.status == .completed })
