@@ -9,12 +9,17 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 ### Added
 - **Progress card in the server browser:** deleting, moving, duplicating, renaming and creating on a server used to run without a sign: the list stayed as it was until the job ended, which on a slow FTP server looked like a frozen window. While such a job runs, a card in the lower right corner of the browser now shows it with a circular progress indicator: which item is being worked on, "Item 4 of 12" when several were selected, and, while a folder is deleted, how many files have been deleted so far. The card does not block the window: you can keep browsing. It appears only when a job takes longer than a moment. The same card shows the transfers running on that connection (uploads and downloads) with their combined progress, so an upload is visible in the browser and not only in the Transfers list (item 534)
 - **A notice when a server job ends:** deleted items are confirmed by a message in the window ("Items deleted: 3"), as moved and duplicated items already were. A job that took longer than 3 seconds also sends a macOS notification when it ends (if "Notify when a transfer finishes" is on), with the connection's name as its title; a job in which nothing could be done says so (item 534)
+- **Home in the sidebar (as in Arhivar):** a Home row above Transfers shows the welcome screen (Add Links, Open Torrent, New Connection, the engines' state) even when there are transfers. A transfer added while Home is shown switches to All so that it is visible
+- **Delete in the connection browser:** ⌫ and ⌦ ask to delete the selected items on the server, as the toolbar's Delete does, and so does Transfers › Remove (⌘⌫) while a connection is shown
 
 ### Changed
 - **One notification for transfers started together:** every finished transfer used to send its own notification, so twelve files uploaded in one drop sent twelve. Transfers started in one action (one drop or selection of uploads, items downloaded together in the browser, one list in Add Links) now send a single notification when none of them is running or waiting any more: "Upload finished — Items finished: 12". A transfer started alone is announced as before, with its name and, for a download, the Open and Show in Finder buttons. A transfer that fails is still announced at once in its own notification with Retry. Quitting sends what is waiting. The grouping lasts for the session: a transfer that finishes after a relaunch is announced on its own (item 535)
 
 ### Fixed
 - **Deleting a very large folder on a server:** the delete ran as one request limited to 5 minutes, after which it ended with a timeout error. It now runs as a job without a time limit (item 534)
+- **Arrow keys in the connection browser:** the file list takes the keyboard focus when a connection or folder opens, so ↑ and ↓ move in the list; after choosing a connection in the sidebar the focus stayed in the sidebar
+- **Remove (⌘⌫) while a connection is shown** no longer removes the transfers that were selected in the hidden transfer list, and Remove and Move to Trash is disabled there
+- **Striped list background after a server job (the first build of 1.2.5):** when a delete, move or another server job ended, the rows that left the browser's list were animated away and the list's striped background was drawn wrong. The animation of the new progress card also covered the list; it now applies to the card only and the list changes at once, as before
 
 ## [1.2.4] — 2026-12-10
 
