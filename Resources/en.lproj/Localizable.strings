@@ -606,6 +606,7 @@
 "encryptedMessage" = "The password is in your Keychain. A plain-text copy of the old file was kept at %@. It still contains your passwords, so move it to the Trash once your connections work. To use rclone in Terminal, see Settings › Connections.";
 "notifyFinishedTitle" = "Download finished";
 "notifyUploadedTitle" = "Upload finished";
+"notifyBatchItems" = "Items finished: %ld";
 "notifyFailedTitle" = "Transfer failed";
 "notifyNoSpaceTitle" = "Not enough free space on “%@”";
 "notifyDiskResumedTitle" = "Transfers continue on “%@”";

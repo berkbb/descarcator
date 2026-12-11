@@ -606,6 +606,7 @@
 "encryptedMessage" = "Parola este în portchei. O copie în text simplu a fișierului vechi a fost păstrată la %@. Aceasta conține încă parolele dvs., așa că mutați-o în Coș după ce conexiunile funcționează. Pentru rclone în Terminal, consultați Configurări › Conexiuni.";
 "notifyFinishedTitle" = "Descărcare finalizată";
 "notifyUploadedTitle" = "Încărcare finalizată";
+"notifyBatchItems" = "Elemente finalizate: %ld";
 "notifyFailedTitle" = "Transfer eșuat";
 "notifyNoSpaceTitle" = "Spațiu liber insuficient pe „%@”";
 "notifyDiskResumedTitle" = "Transferurile continuă pe „%@”";

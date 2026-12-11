@@ -1851,6 +1851,7 @@ final class AppModel {
             }
         }
         rebuildTransfers(live: live)
+        flushFinishedBatches()
         if settings.removeFinishedSeeding, !finishedSeeding.isEmpty {
             removeFinishedSeeding(transfers.filter { finishedSeeding.contains($0.id) })
         }
@@ -2075,11 +2076,12 @@ final class AppModel {
             logTransferFinished(record)
             // Geçmiş (madde 72): bir kez, bildirimle birlikte (gönderimin durup başlaması yeni kayıt değildir).
             recordHistory(record, result: .completed)
-            // Bitiş sesi (madde 24) indirmelerde; yüklemeler sessiz bildirilir.
-            // Aç ve Finder'da Göster (madde 68) yalnızca indirmelerde: yüklemenin bu Mac'te açılacak yeni bir öğesi yok.
-            notify(title: settings.t(record.direction == .upload ? .notifyUploadedTitle : .notifyFinishedTitle),
-                   body: OpenSafety.visibleName(record.name), id: record.id, sound: record.direction == .download,
-                   category: record.direction == .download ? NotificationActions.finishedCategory : nil)
+            // Madde 535: birlikte başlatılanların bildirimi, öbekte süren aktarım kalmayınca tek bildirim olarak gider.
+            if let batch = transferBatches[record.id] {
+                heldBatchFinishes[batch, default: []].append(record)
+            } else {
+                notifyFinished(record)
+            }
         }
         // Bitince doğrulama (madde 24): yalnızca bu oturumda indirilmiş veri, bir kez (onarılan torrent bir kez daha).
         if settings.verifyAfterDownload, shouldVerify(record) { startVerification(&record) }
@@ -2201,6 +2203,14 @@ final class AppModel {
     /// Sunucusunun reddettiği için bekleyen aria2 indirmeleri (madde 532): sunucuda uygulamanın başka aktarımı kalmayınca
     /// sürdürülür. Sayaçta yer olmadığı için bekleyenler (madde 533) burada yoktur; onlar yer açılınca sürer.
     @ObservationIgnored var aria2RefusedByServer: Set<TransferID> = []
+    /// Madde 535: birlikte başlatılan aktarımların (bir sürükleme, bir seçim, Bağlantı Ekle'nin bir listesi) ortak kimliği;
+    /// bitişleri tek bildirimle haber verilir (`flushFinishedBatches`). Yalnızca bu oturumda tutulur: yeniden açılıştan sonra
+    /// biten aktarım kendi bildirimini gönderir.
+    @ObservationIgnored var transferBatches: [TransferID: UUID] = [:]
+    /// Eşzamanlı bir başlatma döngüsü sürerken eklenen kayıtlar bu kimliği alır (`insertRecord`).
+    @ObservationIgnored var currentTransferBatch: UUID?
+    /// Bitmiş ama öbekteki öteki aktarımlar sürdüğü için bildirimi bekleyen kayıtlar.
+    @ObservationIgnored var heldBatchFinishes: [UUID: [TransferRecord]] = [:]
     /// Durdurma isteğinden sonra beklenen sürede bitmeyen rclone işleri ve kullandıkları bağlantılar: bitene kadar bu
     /// bağlantılar meşgul sayılır (arka uç erken bırakılırsa işin bağlantısı boşta kalma süresi dolana kadar açık kalırdı).
     @ObservationIgnored private var lingeringJobs: [Int: [String]] = [:]
@@ -2585,9 +2595,24 @@ final class AppModel {
         var failed: [ClassifiedLink] = []
     }
 
-    /// `add` ile aynı; sonucu sayılarla verir (kestirmeler, madde 6).
+    /// `add` ile aynı; sonucu sayılarla verir (kestirmeler, madde 6). Madde 535: bu çağrının eklediği aktarımlar (birden
+    /// çoksa) bir öbektir, bitişleri tek bildirimle haber verilir. Eklenenler, çağrıdan önce olmayan kayıtlardır: ekleme
+    /// beklerken başka bir yoldan eklenen kayıt da öbeğe girebilir (yalnızca bildirimi öbekle birlikte gelir).
     func addCounting(_ links: [ClassifiedLink], directory: URL, labels: [String] = [], checksum: ExpectedChecksum? = nil,
                      followsRules: Bool = false, referer: String? = nil) async -> AddSummary {
+        let known = Set(records.keys)
+        let summary = await addLinksCounting(links, directory: directory, labels: labels, checksum: checksum, followsRules: followsRules,
+                                             referer: referer)
+        let added = records.keys.filter { !known.contains($0) }
+        if added.count > 1 {
+            let batch = UUID()
+            for id in added { transferBatches[id] = batch }
+        }
+        return summary
+    }
+
+    private func addLinksCounting(_ links: [ClassifiedLink], directory: URL, labels: [String], checksum: ExpectedChecksum?,
+                                  followsRules: Bool, referer: String?) async -> AddSummary {
         let labels = TransferLabels.normalized(labels)
         let referer = referer.flatMap(LinkReferer.validated)
         // Özet indirme başına bir aria2 seçeneğidir: birden çok bağlantıda hiçbirine verilmez (sayfa bunu eklemeden önce söyler).
@@ -2816,6 +2841,7 @@ final class AppModel {
     }
 
     func insertRecord(_ record: TransferRecord) {
+        if let batch = currentTransferBatch { transferBatches[record.id] = batch }
         removedTransfers.remove(record.id)
         // Madde 524: aynı torrent yeniden eklendi; bekleyen bırakma yeni aktarımı kaldırmaz.
         if pendingEngineRemovals.remove(record.id) != nil { savePendingEngineRemovals() }
@@ -3149,6 +3175,8 @@ final class AppModel {
         // Aktarımın kendi hız sınırı (madde 112) yeni indirmede de geçerlidir.
         record.speedLimitKB = old.speedLimitKB
         if old.speedLimitKB != nil { try? await client.changeOptions(gid, Aria2Configuration.itemLimitOptions(kilobytes: old.speedLimitKB)) }
+        // Birlikte başlatıldığı aktarımlarla aynı bildirimde kalır (madde 535).
+        if let batch = transferBatches.removeValue(forKey: transfer.id) { transferBatches[record.id] = batch }
         insertRecord(record)
         return record.id
     }

@@ -216,9 +216,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case encryptTitle, encryptMessage, encryptButton, encryptDecline, decryptTitle, decryptMessage, decryptButton
     case encryptedTitle, encryptedMessage
     // Bildirimler
-    case notifyFinishedTitle, notifyUploadedTitle, notifyFailedTitle, notifyNoSpaceTitle, notifyDiskResumedTitle
-    case notifyDiskTransfers, toastAdded, toastDuplicate, toastCopied, toastDefaultApp, quitConfirmTitle
-    case quitConfirmMessage, quitConfirmButton, quitConfirmSuppress
+    case notifyFinishedTitle, notifyUploadedTitle, notifyBatchItems, notifyFailedTitle, notifyNoSpaceTitle
+    case notifyDiskResumedTitle, notifyDiskTransfers, toastAdded, toastDuplicate, toastCopied, toastDefaultApp
+    case quitConfirmTitle, quitConfirmMessage, quitConfirmButton, quitConfirmSuppress
     // Hatalar
     case errorTitle, errorAddTitle, errorEngineNotFound, errorEngineLaunch, errorEngineNotResponding
     case errorEngineMayBeBlocked, errorSandboxUnavailable, errorSandboxFailed, sandboxFailedTitle

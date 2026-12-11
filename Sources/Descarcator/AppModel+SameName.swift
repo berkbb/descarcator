@@ -173,6 +173,9 @@ extension AppModel {
 
     private func startDownloads(_ entries: [RemoteEntry], from remote: RemoteConnection, to defaultDirectory: URL,
                                 ruleFolders: [String: URL] = [:], choices: SameNameChoices, openWhenDone: Bool, session: BrowserSession?) {
+        // Madde 535: bu seçimin indirmeleri bir öbektir (bitişleri tek bildirim).
+        currentTransferBatch = UUID()
+        defer { currentTransferBatch = nil }
         // Her klasörde verilen adlar (kurallar dosyaları başka klasörlere gönderebilir).
         var reservedNames: [String: Set<String>] = [:]
         var added = 0
@@ -445,6 +448,9 @@ extension AppModel {
     ///   öğeyi her arka uçta tam adıyla bulur, önceki sürümü saklar ve ad sunucudaki gibi kalır.
     private func startUploads(_ items: [URL], to remote: RemoteConnection, folder: String, existing: [RemoteEntry], choices: SameNameChoices,
                               ignoringCase: Bool, symlinks: SymlinkMode? = nil, session: BrowserSession?) {
+        // Madde 535: bu bırakmanın ya da seçimin yüklemeleri bir öbektir (bitişleri tek bildirim).
+        currentTransferBatch = UUID()
+        defer { currentTransferBatch = nil }
         let server = RemoteNameIndex(existing, ignoringCase: ignoringCase)
         // Yeni ad ne sunucudaki adları ne bu yüklemedeki öğelerin kendi adlarını kullanır (büyük küçük harf ayrımsız).
         var taken = server.names.union(items.map(\.lastPathComponent))

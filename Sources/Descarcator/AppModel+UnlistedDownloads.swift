@@ -208,6 +208,8 @@ extension AppModel {
             appLog.info(.transfer, "Quit: \(finished.count) transfer(s) finished since the last refresh (\(counts.joined(separator: ", "))); finish work "
                         + "\(done ? "done" : "still running") after \(AppLog.milliseconds(since: started)) ms")
         }
+        // Madde 535: öbeğinin bitmesini bekleyen bitiş bildirimleri çıkmadan önce gönderilir (kalanlar bu oturumda bitmez).
+        flushFinishedBatches(force: true)
         // Madde 152: "İndirme bitti" ve öbür bildirimler (karantinadan sonraki açma ve çıkarmanınkiler de) Bildirim Merkezi
         // yanıt verene dek beklenir; süreç motorlar durunca çıkar ve yolda kalan istek kaybolabilirdi.
         let pending = notificationDeliveries.count

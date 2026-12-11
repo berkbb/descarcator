@@ -606,6 +606,7 @@
 "encryptedMessage" = "Parola anahtar zincirinizde. Eski dosyanın düz metin bir kopyası %@ konumunda bırakıldı. Kopya parolalarınızı hâlâ içerir; bağlantılarınızın çalıştığını gördükten sonra Çöp Sepeti'ne taşıyın. Terminal'de rclone kullanmak için Ayarlar › Bağlantılar'a bakın.";
 "notifyFinishedTitle" = "İndirme bitti";
 "notifyUploadedTitle" = "Yükleme bitti";
+"notifyBatchItems" = "Biten öğe: %ld";
 "notifyFailedTitle" = "Aktarım başarısız";
 "notifyNoSpaceTitle" = "“%@” diskinde yer yok";
 "notifyDiskResumedTitle" = "“%@” diskinde aktarım sürüyor";

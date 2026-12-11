@@ -648,6 +648,7 @@ GROUPS = [
 ("Bildirimler", [
 ("notifyFinishedTitle", "İndirme bitti", "Download finished", "Descărcare finalizată"),
 ("notifyUploadedTitle", "Yükleme bitti", "Upload finished", "Încărcare finalizată"),
+("notifyBatchItems", "Biten öğe: %ld", "Items finished: %ld", "Elemente finalizate: %ld"),
 ("notifyFailedTitle", "Aktarım başarısız", "Transfer failed", "Transfer eșuat"),
 ("notifyNoSpaceTitle", "“%@” diskinde yer yok", "Not enough free space on “%@”", "Spațiu liber insuficient pe „%@”"),
 ("notifyDiskResumedTitle", "“%@” diskinde aktarım sürüyor", "Transfers continue on “%@”", "Transferurile continuă pe „%@”"),
