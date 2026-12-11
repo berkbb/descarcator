@@ -26,6 +26,20 @@ extension WindowLayoutTests {
         }
         LayoutChild.report(result)
     }
+
+    /// Sunucu işi bitince liste canlandırılmaz (madde 534'ün düzeltmesi): ilerleme kartının canlandırması listeyi de kapsayınca
+    /// silinen satırlar canlandırılarak kalkıyor ve tablonun şeritli arka planı bozuluyordu (1.2.5'in ilk derlemesi; ölçüldü: tablonun
+    /// katmanlarında 7 canlandırma, düzeltmeyle 0).
+    @Test func theListIsNotAnimatedWhenAServerJobEnds() async {
+        await LayoutProcessSlots.shared.acquire()
+        defer { Task { await LayoutProcessSlots.shared.release() } }
+        let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) {
+            ChildWatchdog.arm(60)
+            let code = await MainActor.run { WindowLayoutHarness.runRowsRemovedWhenAJobEnds() }
+            LayoutChild.finish(code)
+        }
+        LayoutChild.report(result)
+    }
 }
 
 extension WindowLayoutTests {
@@ -347,6 +361,45 @@ extension WindowLayoutHarness {
                     }
                 }
             }
+            return 0
+        }
+    }
+
+    /// Silme biter: seçim temizlenir, liste kısalır ve ilerleme kartı kalkar (aynı turda, uygulamadaki gibi). Hemen ardından
+    /// tablonun katmanlarında süren canlandırma olmamalı. - Returns: 0 başarı; 5 tablo bulunamadı; 30 liste canlandırılıyor.
+    static func runRowsRemovedWhenAJobEnds() -> Int32 {
+        let remote = RemoteConnection(name: "sunucu", type: "ftp")
+        return withMainWindow(language: "tr") { model, _ in
+            model.remotesForPreview([remote])
+            let entries = (0..<14).map { index in
+                RemoteEntry(path: "Belge \(index).pdf", name: "Belge \(index).pdf", size: 1_000_000,
+                            modified: Date(timeIntervalSince1970: 1_792_900_000), isDirectory: index < 3)
+            }
+            model.mainBrowser.browser = RemoteBrowserState(remote: remote, path: "", entries: entries)
+            model.sidebarSelection = .remote(remote.name)
+        } body: { window, model, settings in
+            settle(window)
+            layOut(window, width: 1_000)
+            guard let content = window.contentView,
+                  let table = RemoteDragOut.browserTable(in: content, columnTitles: RemoteDragOut.columnTitles(settings)) else { return 5 }
+            let entries = model.mainBrowser.browser?.entries ?? []
+            model.mainBrowser.selection = Set(entries[2...8].map(\.id))
+            model.mainBrowser.activities = [BrowserActivity(kind: .deleting, total: 7, item: "Belge 2.pdf")]
+            settle(window)
+            model.mainBrowser.selection = []
+            model.mainBrowser.browser?.entries.removeSubrange(2...8)
+            model.mainBrowser.activities = []
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            window.displayIfNeeded()
+            func animations(_ layer: CALayer) -> [String] {
+                (layer.animationKeys() ?? []) + (layer.sublayers ?? []).flatMap(animations)
+            }
+            let running = ((table.enclosingScrollView ?? table).layer).map(animations) ?? []
+            guard running.isEmpty else {
+                FileHandle.standardError.write(Data("the list is animated: \(running.count) animations, \(Array(Set(running)).sorted())\n".utf8))
+                return 30
+            }
+            snapshot(window, name: "tr-browser-after-delete")
             return 0
         }
     }
