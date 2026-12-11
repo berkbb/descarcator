@@ -176,6 +176,12 @@ struct RemoteBrowserView: View {
 
                     if let empty = session.emptyState { emptyView(empty) }
                 }
+                // Madde 534: süren sunucu işleri ve bu bağlantının aktarımları; liste kullanılabilir kalır.
+                .overlay(alignment: .bottomTrailing) {
+                    BrowserActivityCard(session: session, remote: state.remote.name)
+                        .padding(12)
+                }
+                .animation(.easeInOut(duration: 0.2), value: session.activities.map(\.id))
                 // Alt klasörlerde aramanın sınırı aşıldı: yalnızca ilk sonuçlar gösteriliyor (tek satır, yüksekliği sabit).
                 if session.searchTruncated {
                     Divider()

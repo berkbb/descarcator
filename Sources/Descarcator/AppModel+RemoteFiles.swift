@@ -104,6 +104,17 @@ extension AppModel {
     func performRename(_ entry: RemoteEntry, to destination: String, in remote: RemoteConnection, replacing existing: RemoteEntry?,
                        caseOnly: Bool = false, session: BrowserSession? = nil) async {
         let session = session ?? mainBrowser
+        // Madde 534: iş sürerken tarayıcının ilerleme kartında görünür.
+        let (renamed, long) = await withBrowserActivity(.renaming, item: entry.name, in: session) { _ in
+            await renameSteps(entry, to: destination, in: remote, replacing: existing, caseOnly: caseOnly, session: session)
+        }
+        reportBrowserJob(renamed ? settings.t(.notifyRenamedRemote, OpenSafety.visibleName(RemotePath.lastComponent(destination))) : nil,
+                         systemImage: "pencil", toast: false, long: long, remote: remote.name, in: session)
+    }
+
+    /// - Returns: Ad değişti.
+    private func renameSteps(_ entry: RemoteEntry, to destination: String, in remote: RemoteConnection, replacing existing: RemoteEntry?,
+                             caseOnly: Bool, session: BrowserSession) async -> Bool {
         // Kenara alınan dosya geri konamadıysa (bağlantı koptu) klasörde kaldığı ad: uyarı onu söyler.
         var stranded: String?
         do {
@@ -154,6 +165,7 @@ extension AppModel {
             // Aynı klasörü gösteren öbür pencereler de yeniden listelenir (madde 160).
             await reloadAfterChange(in: session, remote: remote.name, folders: [RemotePath.parent(entry.path)])
             session.selection = [RemotePath.normalized(destination)]
+            return true
         } catch {
             var item = AlertItem(error: error, settings: settings)
             if let stranded {
@@ -163,6 +175,7 @@ extension AppModel {
             }
             showAlert(item, in: session)
             await reloadAfterChange(in: session, remote: remote.name, folders: [RemotePath.parent(entry.path)])
+            return false
         }
     }
 
@@ -192,22 +205,28 @@ extension AppModel {
             return
         }
         let path = RemotePath.join(state.path, clean)
-        do {
-            guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
-            // Ayrımsız sunucuda harf çeşidi de alınmıştır (madde 149); hata sunucudaki adı söyler.
-            if let taken = state.entries.first(where: { $0.name == clean })
-                ?? RemoteNameIndex(state.entries, ignoringCase: uploadNamesIgnoreCase(on: state.remote)).entry(named: clean) {
-                throw RemoteFileError.exists(taken.name)
+        let (failure, long) = await withBrowserActivity(.creating, item: clean, in: session) { _ -> Error? in
+            do {
+                guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
+                // Ayrımsız sunucuda harf çeşidi de alınmıştır (madde 149); hata sunucudaki adı söyler.
+                if let taken = state.entries.first(where: { $0.name == clean })
+                    ?? RemoteNameIndex(state.entries, ignoringCase: uploadNamesIgnoreCase(on: state.remote)).entry(named: clean) {
+                    throw RemoteFileError.exists(taken.name)
+                }
+                try await client.createEmptyFile(state.remote, path: path,
+                                                 staging: supportDirectory.appendingPathComponent("staging", isDirectory: true),
+                                                 folderKeepsCase: await localFolderKeepsCase(on: state.remote, folder: state.path))
+                touchSession(state.remote.name)
+                await reloadAfterChange(in: session, remote: state.remote.name, folders: [state.path])
+                if session.browser?.remote.name == state.remote.name { session.selection = [path] }
+                return nil
+            } catch {
+                return error
             }
-            try await client.createEmptyFile(state.remote, path: path,
-                                             staging: supportDirectory.appendingPathComponent("staging", isDirectory: true),
-                                             folderKeepsCase: await localFolderKeepsCase(on: state.remote, folder: state.path))
-            touchSession(state.remote.name)
-            await reloadAfterChange(in: session, remote: state.remote.name, folders: [state.path])
-            if session.browser?.remote.name == state.remote.name { session.selection = [path] }
-        } catch {
-            showAlert(AlertItem(error: error, settings: settings), in: session)
         }
+        reportBrowserJob(failure == nil ? settings.t(.notifyCreatedRemote, OpenSafety.visibleName(clean)) : nil,
+                         systemImage: "doc.badge.plus", toast: false, long: long, remote: state.remote.name, in: session)
+        if let failure { showAlert(AlertItem(error: failure, settings: settings), in: session) }
     }
 
     // MARK: Hızlı Bakış (madde 35)
@@ -339,23 +358,32 @@ extension AppModel {
         var failures: [String] = []
         var moved = 0
         guard let client = await rclone.client else { return [settings.t(.errorEngineUnreachable)] }
-        for entry in request.entries where Self.canMove(entry, to: folder) {
-            let destination = RemotePath.join(folder, entry.name)
-            do {
-                try await client.move(request.remote, from: entry.path, to: destination, isDirectory: entry.isDirectory,
-                                      folderKeepsCase: await localFolderKeepsCase(on: request.remote, folder: folder))
-                retargetEditingSessions(on: request.remote.name, from: entry.path, to: destination)
-                moved += 1
-            } catch {
-                failures.append(OpenSafety.visibleName(entry.name) + ": " + settings.engineError(error))
+        let movable = request.entries.filter { Self.canMove($0, to: folder) }
+        // Madde 534: iş sürerken taşıyan tarayıcının ilerleme kartında görünür.
+        let (_, long) = await withBrowserActivity(.moving, total: movable.count, in: acting ?? mainBrowser) { activity in
+            for entry in movable {
+                activity.item = entry.name
+                let destination = RemotePath.join(folder, entry.name)
+                do {
+                    try await client.move(request.remote, from: entry.path, to: destination, isDirectory: entry.isDirectory,
+                                          folderKeepsCase: await localFolderKeepsCase(on: request.remote, folder: folder))
+                    retargetEditingSessions(on: request.remote.name, from: entry.path, to: destination)
+                    moved += 1
+                } catch {
+                    failures.append(OpenSafety.visibleName(entry.name) + ": " + settings.engineError(error))
+                }
+                activity.done += 1
+            }
+            touchSession(request.remote.name)
+            // Bu bağlantıyı gösteren her tarayıcı (madde 37) yeniden listelenir.
+            for session in browserSessions where session.browser?.remote.name == request.remote.name {
+                session.selection = []
+                await reloadBrowser(in: session)
             }
         }
-        touchSession(request.remote.name)
-        if moved > 0 { showToast(settings.t(.toastMoved, moved), systemImage: "folder", in: acting) }
-        // Bu bağlantıyı gösteren her tarayıcı (madde 37) yeniden listelenir.
-        for session in browserSessions where session.browser?.remote.name == request.remote.name {
-            session.selection = []
-            await reloadBrowser(in: session)
+        if moved > 0 || !failures.isEmpty {
+            reportBrowserJob(moved > 0 ? settings.t(.toastMoved, moved) : nil, systemImage: "folder", long: long,
+                             remote: request.remote.name, in: acting ?? mainBrowser)
         }
         return failures
     }
@@ -372,24 +400,28 @@ extension AppModel {
             var taken = Dictionary(grouping: session.listedEntries, by: { RemotePath.parent($0.path) }).mapValues { Set($0.map(\.name)) }
             var failures: [String] = []
             var copies: [String] = []
-            for entry in entries {
-                let parent = RemotePath.parent(entry.path)
-                let name = UniqueName.copyName(of: entry.name, word: settings.t(.copyWord), taken: taken[parent] ?? [])
-                taken[parent, default: []].insert(name)
-                let destination = RemotePath.join(parent, name)
-                do {
-                    try await client.copy(state.remote, from: entry.path, to: destination, isDirectory: entry.isDirectory,
-                                          folderKeepsCase: await localFolderKeepsCase(on: state.remote, folder: parent))
-                    copies.append(destination)
-                } catch {
-                    failures.append(OpenSafety.visibleName(entry.name) + ": " + settings.engineError(error))
+            // Madde 534: iş sürerken tarayıcının ilerleme kartında görünür.
+            let (_, long) = await withBrowserActivity(.duplicating, total: entries.count, in: session) { activity in
+                for entry in entries {
+                    activity.item = entry.name
+                    let parent = RemotePath.parent(entry.path)
+                    let name = UniqueName.copyName(of: entry.name, word: settings.t(.copyWord), taken: taken[parent] ?? [])
+                    taken[parent, default: []].insert(name)
+                    let destination = RemotePath.join(parent, name)
+                    do {
+                        try await client.copy(state.remote, from: entry.path, to: destination, isDirectory: entry.isDirectory,
+                                              folderKeepsCase: await localFolderKeepsCase(on: state.remote, folder: parent))
+                        copies.append(destination)
+                    } catch {
+                        failures.append(OpenSafety.visibleName(entry.name) + ": " + settings.engineError(error))
+                    }
+                    activity.done += 1
                 }
+                touchSession(state.remote.name)
+                await reloadAfterChange(in: session, remote: state.remote.name, folders: entries.map { RemotePath.parent($0.path) })
             }
-            touchSession(state.remote.name)
-            if !copies.isEmpty {
-                showToast(settings.t(.toastDuplicated, copies.count), systemImage: "plus.square.on.square", in: session)
-            }
-            await reloadAfterChange(in: session, remote: state.remote.name, folders: entries.map { RemotePath.parent($0.path) })
+            reportBrowserJob(copies.isEmpty ? nil : settings.t(.toastDuplicated, copies.count), systemImage: "plus.square.on.square",
+                             long: long, remote: state.remote.name, in: session)
             if session.browser?.remote.name == state.remote.name { session.selection = Set(copies) }
             if !failures.isEmpty {
                 showAlert(AlertItem(title: settings.t(.errorTitle), message: failures.joined(separator: "\n")), in: session)

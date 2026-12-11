@@ -685,6 +685,10 @@ final class AppModel {
     /// Finder dışındaki uygulamanın sözü en çok bu kadar bekler (testler kısaltır) ve işin durumu bu aralıkla okunur.
     @ObservationIgnored var filePromiseTimeout: Duration = FilePromiseDelivery.timeout
     @ObservationIgnored var filePromisePoll: Duration = .milliseconds(250)
+    /// Tarayıcıdaki sunucu işi (madde 534) bu kadar sürünce ilerleme kartında görünür (kısa işlerde kart yanıp sönmez) ve
+    /// bu kadar sürünce bitişi macOS bildirimiyle de haber verilir (kısa işte pencerenin balonu yeter); testler değiştirir.
+    @ObservationIgnored var browserActivityDelay: Duration = .milliseconds(400)
+    @ObservationIgnored var browserActivityNotifyAfter: Duration = .seconds(3)
     /// Başka bir uygulamanın beklediği sözlerin geçici aktarımları (madde 457): ilerlemelerini `fetchForPromise` okur,
     /// yenileme bitişlerini işlemez (karantina, bildirim, geçmiş yok) ve kaydedilmezler.
     @ObservationIgnored var filePromiseTransfers: Set<TransferID> = []
@@ -4143,13 +4147,19 @@ final class AppModel {
             return
         }
         Task {
-            do {
-                guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
-                try await client.makeDirectory(state.remote, path: RemotePath.join(state.path, clean))
-                await reloadAfterChange(in: session, remote: state.remote.name, folders: [state.path])
-            } catch {
-                showAlert(AlertItem(error: error, settings: settings), in: session)
+            let (failure, long) = await withBrowserActivity(.creating, item: clean, in: session) { _ -> Error? in
+                do {
+                    guard let client = await rclone.client else { throw EngineError.notFound(.rclone) }
+                    try await client.makeDirectory(state.remote, path: RemotePath.join(state.path, clean))
+                    await reloadAfterChange(in: session, remote: state.remote.name, folders: [state.path])
+                    return nil
+                } catch {
+                    return error
+                }
             }
+            reportBrowserJob(failure == nil ? settings.t(.notifyCreatedRemote, OpenSafety.visibleName(clean)) : nil,
+                             systemImage: "folder.badge.plus", toast: false, long: long, remote: state.remote.name, in: session)
+            if let failure { showAlert(AlertItem(error: failure, settings: settings), in: session) }
         }
     }
 
@@ -4171,17 +4181,35 @@ final class AppModel {
 
     private func deleteRemote(_ entries: [RemoteEntry], in remote: RemoteConnection, session: BrowserSession) async {
         guard let client = await rclone.client else { return }
-        var failures: [String] = []
-        for entry in entries where !RemotePath.normalized(entry.path).isEmpty {
-            do {
-                if entry.isDirectory { try await client.purge(remote, path: entry.path) } else { try await client.deleteFile(remote, path: entry.path) }
-            } catch {
-                failures.append(settings.engineError(error))
+        let targets = entries.filter { !RemotePath.normalized($0.path).isEmpty }
+        // Madde 534: iş sürerken tarayıcının ilerleme kartında görünür; klasörlerde silinen dosyalar sayılır.
+        let (outcome, long) = await withBrowserActivity(.deleting, total: targets.count, in: session) { activity in
+            var deleted = 0
+            var failures: [String] = []
+            for entry in targets {
+                activity.item = entry.name
+                do {
+                    if entry.isDirectory {
+                        let before = activity.files
+                        try await client.purge(remote, path: entry.path) { @MainActor count in activity.files = before + count }
+                    } else {
+                        try await client.deleteFile(remote, path: entry.path)
+                    }
+                    deleted += 1
+                } catch {
+                    failures.append(settings.engineError(error))
+                }
+                activity.done += 1
             }
+            session.selection = []
+            await reloadAfterChange(in: session, remote: remote.name, folders: entries.map { RemotePath.parent($0.path) })
+            return (deleted: deleted, failures: failures)
         }
-        session.selection = []
-        await reloadAfterChange(in: session, remote: remote.name, folders: entries.map { RemotePath.parent($0.path) })
-        if let first = failures.first { showAlert(AlertItem(title: settings.t(.errorTitle), message: first), in: session) }
+        if outcome.deleted > 0 || !outcome.failures.isEmpty {
+            reportBrowserJob(outcome.deleted > 0 ? settings.t(.toastDeletedRemote, outcome.deleted) : nil, systemImage: "trash",
+                             long: long, remote: remote.name, in: session)
+        }
+        if let first = outcome.failures.first { showAlert(AlertItem(title: settings.t(.errorTitle), message: first), in: session) }
     }
 
     func beginNewConnection() {

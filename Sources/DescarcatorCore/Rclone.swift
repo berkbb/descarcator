@@ -526,10 +526,20 @@ public struct RcloneClient: Sendable {
     }
 
     /// Uzak klasörü içindekilerle birlikte siler (kalıcı; arayüz önce onay ister). Kök hiçbir zaman silinmez.
-    public func purge(_ remote: RemoteConnection, path: String) async throws {
+    /// Madde 534: iş olarak yürür (`runJob`): büyük klasör HTTP zaman aşımına takılmaz (eskiden tek istekti, 300 sn sınırıyla)
+    /// ve görev iptal edilince durur.
+    /// - Parameter deleted: Silinen dosyaların sayısı (işin `core/stats` grubundan; sürerken yaklaşık saniyede bir ve bitince).
+    ///   Klasörü tek çağrıyla silen arka uçlar (ör. yerel disk) dosyaları saymaz: 0 kalır.
+    public func purge(_ remote: RemoteConnection, path: String, deleted: (@Sendable (Int) async -> Void)? = nil) async throws {
         let normalized = RemotePath.normalized(path)
         guard !normalized.isEmpty else { throw RPCError.engine("refusing to purge the root") }
-        try await call("operations/purge", ["fs": .string(remote.fs), "remote": .string(normalized)], timeout: 300)
+        var watch: (@Sendable (Int) async -> Void)?
+        if let deleted {
+            watch = { id in
+                if let stats = try? await self.stats(job: id) { await deleted(stats.deletes) }
+            }
+        }
+        try await runJob("operations/purge", ["fs": .string(remote.fs), "remote": .string(normalized)], watch: watch)
     }
 
     // MARK: Aktarımlar

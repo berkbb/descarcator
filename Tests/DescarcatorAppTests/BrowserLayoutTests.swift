@@ -250,6 +250,8 @@ extension WindowLayoutHarness {
         /// Ayrıntılar açık: birden çok öğe ve hiç seçim yok.
         case infoMultiple
         case infoNoSelection
+        /// Sunucu işleri sürüyor (madde 534): ilerleme kartında uzun adlı bir silme (kaçıncı öğe, silinen dosyalar) ve bir taşıma.
+        case working
 
         var showsInspector: Bool { rawValue.hasPrefix("info") }
     }
@@ -295,6 +297,11 @@ extension WindowLayoutHarness {
                                 name: "logo-\(index).png", size: 2_048, modified: nil, isDirectory: false)
                 }
                 model.mainBrowser.search = .done(path: longFolder, query: "logo", results: results, truncated: true)
+            case .working:
+                let deleting = BrowserActivity(kind: .deleting, total: 12, item: "an extremely long folder name that keeps going and going and going")
+                deleting.done = 3
+                deleting.files = 123_456
+                model.mainBrowser.activities = [deleting, BrowserActivity(kind: .moving, total: 1, item: "Belge 4.pdf")]
             case .history:
                 model.mainBrowser.browser?.back = ["", "public_html", "public_html/wp-content"]
                 model.mainBrowser.browser?.forward = ["public_html/wp-content/uploads/2026/10/an extremely long folder name/deeper"]

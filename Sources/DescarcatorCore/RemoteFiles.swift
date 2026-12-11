@@ -29,30 +29,44 @@ extension RcloneClient {
         return Self.entry(item)
     }
 
+    /// Süren işin ilerlemesi bu arayla okunur (`runJobStatus(watch:)`).
+    static let watchInterval: Duration = .seconds(1)
+
     /// İşi arka planda başlatır (`_async`) ve bitene kadar bekler: uzun kopyalar HTTP zaman aşımına takılmaz. Görev iptal
     /// edilirse iş durdurulur.
     /// - Returns: İş kimliği.
     @discardableResult
-    public func runJob(_ path: String, _ parameters: [String: JSONValue], poll: Duration = .milliseconds(150)) async throws -> Int {
-        let (id, status) = try await runJobStatus(path, parameters, poll: poll)
+    public func runJob(_ path: String, _ parameters: [String: JSONValue], poll: Duration = .milliseconds(150),
+                       watch: (@Sendable (Int) async -> Void)? = nil) async throws -> Int {
+        let (id, status) = try await runJobStatus(path, parameters, poll: poll, watch: watch)
         guard status.success else { throw RPCError.engine(status.error ?? "") }
         return id
     }
 
     /// `runJob` gibi, ama başarısız iş de hata atmadan döner: iş kimliği ve son durumu (sonucuyla birlikte). Görev iptal
     /// edilirse iş durdurulur ve `CancellationError` atılır.
-    public func runJobStatus(_ path: String, _ parameters: [String: JSONValue],
-                             poll: Duration = .milliseconds(150)) async throws -> (id: Int, status: JobStatus) {
+    /// - Parameter watch: İş sürerken yaklaşık `watchInterval` arayla ve iş bitince bir kez iş kimliğiyle çağrılır (madde
+    ///   534: ilerlemeyi okuyan; ör. `stats(job:)`).
+    public func runJobStatus(_ path: String, _ parameters: [String: JSONValue], poll: Duration = .milliseconds(150),
+                             watch: (@Sendable (Int) async -> Void)? = nil) async throws -> (id: Int, status: JobStatus) {
         var parameters = parameters
         parameters["_async"] = true
         // Madde 531: iş, FTP sunucusunun bağlantı kuyruğundaki yerini bitene kadar tutar.
         return try await queued(ServerRequest(path: path, parameters: .object(parameters))) {
             guard let id = try await call(path, .object(parameters))["jobid"]?.int else { throw RPCError.invalidResponse }
             do {
+                var watched = ContinuousClock.now
                 while true {
                     try Task.checkCancellation()
                     let status = try await jobStatus(id)
-                    if status.finished { return (id, status) }
+                    if status.finished {
+                        await watch?(id)
+                        return (id, status)
+                    }
+                    if let watch, ContinuousClock.now - watched >= Self.watchInterval {
+                        await watch(id)
+                        watched = .now
+                    }
                     try await Task.sleep(for: poll)
                 }
             } catch is CancellationError {

@@ -57,6 +57,9 @@ final class BrowserSession: Identifiable {
     /// Tarayıcı penceresinin bildirim balonu (madde 159; ana pencerede `AppModel.toast`; `AppModel.showToast(_:systemImage:in:)`).
     var toast: Toast?
     @ObservationIgnored var toastTask: Task<Void, Never>?
+    /// Bu tarayıcıda süren sunucu işleri (madde 534: silme, taşıma, çoğaltma, ad değiştirme, oluşturma); ilerleme kartı
+    /// bunları gösterir (`AppModel.withBrowserActivity`).
+    var activities: [BrowserActivity] = []
     /// Hızlı Bakış'ta gösterilen önbellek dosyası (panel kapanınca nil olur, önbellek silinir).
     var quickLookURL: URL?
     /// Hızlı Bakış için indirilen öğe.

@@ -290,7 +290,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case editEndDiscard, editRecoveredTitle, editRecoveredMessage
     // Sunucuda taşıma
     case browserRename, browserMoveTo, browserDuplicate, copyWord, renameReplaceTitle, moveTitle, moveItems, moveHere
-    case moveNoFolders, toastMoved, toastDuplicated
+    case moveNoFolders, toastMoved, toastDuplicated, toastDeletedRemote, activityDeleting, activityMoving
+    case activityDuplicating, activityRenaming, activityCreating, activityItems, activityDeletedFiles
+    case activityTransfers, notifyRenamedRemote, notifyCreatedRemote, notifyRemoteJobFailed
     // Aynı ad ve indirme yeri
     case browserDownloadTo, browserDownloadAs, openAfterDownload, openAfterRisky, openAfterRiskyGatekeeperOff
     case sameNameTitle, sameNameDownloadSubtitle, sameNameUploadSubtitle, sameNameMore, sameNameOnServer
