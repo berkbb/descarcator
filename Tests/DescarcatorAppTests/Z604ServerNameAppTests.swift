@@ -150,7 +150,11 @@ final class Z604DispositionServer: @unchecked Sendable {
             model.transfers.count == 3 && model.transfers.allSatisfy { $0.status == .completed }
         }, "\(model.transfers.map { ($0.name, $0.status) })")
         let names = try FileManager.default.contentsOfDirectory(atPath: target.path).filter { !$0.hasPrefix("._") }.sorted()
-        #expect(names == ["a_b_.txt", "c_d_.txt", "e_f_.txt"], "\(names)")
+        // Başarısız olursa günlüğün ad değiştirme satırları da yazılır (hangi yolun çalıştığını, hangisinin atlandığını söyler).
+        let nameLog = model.appLog.entries.filter { $0.message.contains("portable") || $0.message.contains("FAT") }.suffix(12)
+            .map { "\($0.date.formatted(.dateTime.hour().minute().second())) \($0.message)" }
+        #expect(names == ["a_b_.txt", "c_d_.txt", "e_f_.txt"],
+                "\(names) \(model.transfers.map { ($0.name, $0.totalBytes ?? -1) })\n\(nameLog.joined(separator: "\n"))")
         #expect(try Data(contentsOf: target.appendingPathComponent("a_b_.txt")) == payload)
         #expect(try Data(contentsOf: target.appendingPathComponent("c_d_.txt")) == payload)
         #expect(try Data(contentsOf: target.appendingPathComponent("e_f_.txt")).isEmpty)
