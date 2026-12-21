@@ -120,7 +120,15 @@ meta() { plutil -extract "$1" raw -o - "$ACTIONS" 2>/dev/null; }
 strings_keys() { plutil -convert xml1 -o - "$1" 2>/dev/null | sed -n 's:.*<key>\(.*\)</key>.*:\1:p' | sort; }
 LPROJS=()
 for LPROJ in "$ROOT/Resources/"*.lproj; do LPROJS+=("$(basename "$LPROJ")"); done
-if [ ! -f "$ACTIONS" ]; then
+# Kestirmeler eylemleri: macOS, Takım Kimliği olmayan (ad-hoc) imzanın eylem bağlantısını reddeder. Böyle bir pakette meta
+# veri bulunmamalı (eylemler Kestirmeler'de görünür ama çalışmazdı); Takım Kimliği olan pakette bulunmalıdır.
+TEAM_ID="$(codesign -dv "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+if [ -z "$TEAM_ID" ] || [ "$TEAM_ID" = "not set" ]; then
+  [ ! -e "$APP/Contents/Resources/Metadata.appintents" ] || fail "Ad-hoc imzalı pakette Kestirmeler üst verisi var (eylemler görünür ama çalışmaz)"
+  for lproj in "${LPROJS[@]}"; do
+    [ ! -e "$APP/Contents/Resources/$lproj/nlu.appintents" ] || fail "Ad-hoc imzalı pakette Siri cümle verisi var: $lproj/nlu.appintents"
+  done
+elif [ ! -f "$ACTIONS" ]; then
   fail "Eksik: Contents/Resources/Metadata.appintents/extract.actionsdata (Kestirmeler eylemleri bulamaz)"
 else
   check_file "$APP/Contents/Resources/Metadata.appintents/version.json"

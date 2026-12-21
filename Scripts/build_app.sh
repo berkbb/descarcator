@@ -205,6 +205,13 @@ if grep -E -i 'error|warning' "$INTENTS_WORK/training.log" >&2; then
   echo "✘ appintentsnltrainingprocessor uyarı verdi." >&2
   exit 1
 fi
+# Kestirme eylemleri ve Siri cümleleri yalnızca Takım Kimliği taşıyan bir imzayla pakette kalır: macOS, ad-hoc imzalı
+# uygulamanın eylem bağlantısını reddeder (eylem Kestirmeler'de görünür ama çalışmaz). Ad-hoc derlemede üst veri üretilir
+# (adımlar sınanmış olur), sonra paketten çıkarılır.
+if [ "$SIGN_IDENTITY" = "-" ]; then
+  rm -rf "$APP/Contents/Resources/Metadata.appintents" "$APP/Contents/Resources/"*.lproj/nlu.appintents
+  echo "▸ Kestirme eylemleri pakete konmadı: ad-hoc imza (SIGN_IDENTITY ile imzalanınca eklenir)."
+fi
 
 # Finder Hızlı Bakış eklentisi (madde 123): .torrent, .metalink ve .meta4 önizlemesi. Eklenti kendi paketinden okur (kum
 # havuzu): uygulamanın dil tabloları ve eklentinin kendi adını taşıyan InfoPlist.strings (Resources/QuickLook) içine
