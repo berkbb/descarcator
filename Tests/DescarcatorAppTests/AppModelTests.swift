@@ -257,6 +257,17 @@ final class Fixture {
     }
 }
 
+/// Ana tarayıcının durumu ve günlüğün son satırları: bir listeleme ya da yükleme beklenen yere varmadığında başarısız
+/// beklentinin iletisi nedeni de söyler (günlük iletileri ad taşımaz).
+@MainActor
+func browserDiagnosis(_ model: AppModel) -> String {
+    let state = model.mainBrowser.browser
+    let browser = "tarayıcı: \(state?.remote.name ?? "-") '\(state?.path ?? "-")' öğe \(state?.entries.count ?? -1) "
+        + "yükleniyor \(state?.isLoading ?? false) hata \(state?.error ?? "-")"
+    let log = model.appLog.entries.suffix(25).map { "\($0.date.formatted(.dateTime.hour().minute().second())) \($0.level) \($0.message) \($0.detail ?? "")" }
+    return ([browser] + log).joined(separator: "\n")
+}
+
 /// Koşul gerçekleşene kadar modeli yeniler (en çok `timeout` saniye).
 @MainActor
 func waitUntil(_ model: AppModel, timeout: TimeInterval = 30, _ condition: () -> Bool) async -> Bool {
@@ -703,6 +714,25 @@ struct AppModelTests {
         model.applyEngineSettings()
         model.resume([bigID])
         #expect(await waitUntil(model, timeout: 60) { model.transfer(bigID)?.status == .completed })
+    }
+
+    /// Yeni eklenen yerel klasör bağlantısı için rclone yeniden başlatılırken (kum havuzu) açılan klasör, başlatma bitince
+    /// listelenir: o sırada istemci olmadığından klasör "motora ulaşılamıyor" hatasıyla boş kalıyordu.
+    @Test func aFolderOpenedWhileRcloneRestartsForItsSandboxIsListed() async throws {
+        let fixture = try await Fixture()
+        defer { await fixture.cleanUp() }
+        let model = fixture.model
+        await model.launch()
+        _ = try await Self.localServer(fixture, files: ["Belgeler/not.txt": "merhaba"], name: "sunucu")
+        let restart = Task { await model.restartForSandbox(.rclone, reason: "test") }
+        for _ in 0..<1000 where !model.sandboxRestarts.contains(.rclone) { await Task.yield() }
+        #expect(model.sandboxRestarts.contains(.rclone))
+
+        let listing = try #require(model.selectRemote("sunucu", path: "Belgeler", in: model.mainBrowser))
+        await listing.value
+        await restart.value
+        #expect(model.mainBrowser.browser?.error == nil, "\(browserDiagnosis(model))")
+        #expect(model.mainBrowser.browser?.entries.map(\.name) == ["not.txt"])
     }
 
     /// Bağlantı içeren düz metin yapılandırma yalnızca onayla şifrelenir; yedek kalır, Terminal satırları çalışır,

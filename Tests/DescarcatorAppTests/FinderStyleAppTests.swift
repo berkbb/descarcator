@@ -171,7 +171,8 @@ import Testing
                                                          name: "sunucu")
         model.sidebarSelection = .remote("sunucu")
         _ = model.selectRemote("sunucu", path: "Belgeler", in: model.mainBrowser)
-        #expect(await waitUntil(model, timeout: 15) { model.mainBrowser.browser?.path == "Belgeler" && model.mainBrowser.browser?.entries.count == 1 })
+        #expect(await waitUntil(model, timeout: 15) { model.mainBrowser.browser?.path == "Belgeler" && model.mainBrowser.browser?.entries.count == 1 },
+                "\(browserDiagnosis(model))")
         let report = fixture.root.appendingPathComponent("rapor.txt")
         let fresh = fixture.root.appendingPathComponent("yeni.txt")
         try Data("yerel".utf8).write(to: report)

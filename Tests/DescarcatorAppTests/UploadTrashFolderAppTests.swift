@@ -101,7 +101,8 @@ struct UploadTrashFolderAppTests {
             "rapor.txt": Data("z701 rapor".utf8), "alt/veri.bin": inner, "alt/derin/boş.txt": Data(), ".DS_Store": Data("finder".utf8),
         ])
 
-        #expect(await model.uploadFromOtherApp([folder], toRemote: "z701-alias", folder: "Gelen") == .started(1))
+        let outcome = await model.uploadFromOtherApp([folder], toRemote: "z701-alias", folder: "Gelen")
+        #expect(outcome == .started(1), "\(outcome)\n\(browserDiagnosis(model))")
         let id = try #require(model.records.values.first { $0.localPath == folder.path }?.id)
         #expect(model.records[id]?.trashSourceAfterUpload == true && model.uploadTreeSnapshots[id] != nil)
         #expect(await waitUntil(model, timeout: 60) { model.records[id]?.status == .completed })
@@ -149,7 +150,8 @@ struct UploadTrashFolderAppTests {
         // yükleme eklendikten sonra ve rclone kaynağı listelemeden önce yapılır (yeni içerik yüklenir, özet de tutar).
         model.setQueueHeld(true)
 
-        #expect(await model.uploadFromOtherApp([changed, missing, linked], toRemote: "z701-alias", folder: "Gelen") == .started(3))
+        let outcome = await model.uploadFromOtherApp([changed, missing, linked], toRemote: "z701-alias", folder: "Gelen")
+        #expect(outcome == .started(3), "\(outcome)\n\(browserDiagnosis(model))")
         let ids = try [changed, missing, linked].map { folder in
             try #require(model.records.values.first { $0.localPath == folder.path }?.id)
         }
