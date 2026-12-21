@@ -60,6 +60,7 @@ License: **GPL-3.0-only**.
 4. **Rule Verification:** Check `rules/about_rules.md` (the index of every rule file), `rules/math_rules.md`, `rules/ui_rules.md`, and `rules/github_spec_kit.md`.
 5. **Skill Execution:** Use `skills/sentinel_test_skill.md` to validate changes with `swift test` before completing any task; `skills/engine_maintenance_skill.md` when touching `Vendor/` or the engine scripts; `skills/snapshot_audit_skill.md` when touching persisted data or `Info.plist`; `skills/upstream_sync_skill.md` when the user asks to check the tracked code base (Prism Download Manager).
 6. **Roadmap & Redlines:** planned work lives only in `context/roadmap.md` (remove items when shipped); never re-propose items in `context/user_rejected_spec.md`.
+7. **Shortcuts Actions Only in a Team-Signed Build (owner's decision, 2026-12-21):** macOS 27 refuses the App Intents connection of an app whose signature has no Team ID (the action is listed in the Shortcuts app and never finishes). `Scripts/build_app.sh` therefore leaves `Metadata.appintents` out of an ad-hoc bundle and `Scripts/verify_bundle.sh` fails an ad-hoc bundle that carries it. Do not put the metadata back into ad-hoc builds, and never report a Shortcuts action as working from unit tests or metadata alone: only a run through the Shortcuts app on a Team-signed build shows it (not done yet).
 
 ---
 
