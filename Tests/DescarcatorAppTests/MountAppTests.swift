@@ -23,6 +23,7 @@ extension AppModelTests {
         let client = try #require(await fixture.model.rclone.client)
         try await client.createRemote(name: name, type: "alias", parameters: ["remote": server.path])
         await fixture.model.refreshRemotes()
+        await waitForRcloneSandbox(fixture.model)
         return server
     }
 

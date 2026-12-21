@@ -268,6 +268,20 @@ func browserDiagnosis(_ model: AppModel) -> String {
     return ([browser] + log).joined(separator: "\n")
 }
 
+/// Yerel klasöre bağlantı eklendikten sonra rclone'un kum havuzu o klasörü kapsayana dek bekler (en çok 15 saniye).
+/// `refreshRemotes` yeniden başlatmayı yalnızca yeni yolu kendisi fark ederse bekler; süreli yenileme önce fark ettiyse
+/// çağrı hemen döner ve testin sonraki adımı yeniden başlayan rclone'u istemcisiz bulurdu.
+@MainActor
+func waitForRcloneSandbox(_ model: AppModel) async {
+    for _ in 0..<150 {
+        if !model.sandboxRestarts.contains(.rclone), await model.rclone.client != nil {
+            guard let active = model.activeSandboxes[.rclone] else { return }
+            if model.missingGrants(.rclone, in: active).isEmpty { return }
+        }
+        try? await Task.sleep(for: .milliseconds(100))
+    }
+}
+
 /// Koşul gerçekleşene kadar modeli yeniler (en çok `timeout` saniye).
 @MainActor
 func waitUntil(_ model: AppModel, timeout: TimeInterval = 30, _ condition: () -> Bool) async -> Bool {

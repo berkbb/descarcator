@@ -70,6 +70,7 @@ struct UploadTrashFolderAppTests {
         let client = try #require(await fixture.model.rclone.client)
         try await client.createRemote(name: "z701-alias", type: "alias", parameters: ["remote": server.path])
         await fixture.model.refreshRemotes()
+        await waitForRcloneSandbox(fixture.model)
         return server
     }
 
