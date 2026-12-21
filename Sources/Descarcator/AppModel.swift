@@ -4117,6 +4117,9 @@ final class AppModel {
     /// önce başlamış olan) yenisinin üzerine yazmaz ve yükleniyor göstergesini yenisi sürerken kapatmaz.
     func reloadBrowser(in session: BrowserSession? = nil) async {
         let session = session ?? mainBrowser
+        // rclone kum havuzu için yeniden başlatılıyorsa (ör. yeni eklenen yerel klasör bağlantısı) bitmesi beklenir: o sırada
+        // istemci yoktur ve klasör "motora ulaşılamıyor" hatasıyla boş kalırdı.
+        for _ in 0..<300 where sandboxRestarts.contains(.rclone) { try? await Task.sleep(for: .milliseconds(100)) }
         // Durum rclone beklendikten sonra okunur: bu arada açılan başka bir klasör eski durumla geri alınmaz.
         guard let client = await rclone.client else {
             if session.browser != nil { session.browser?.error = settings.t(.errorEngineUnreachable) }
