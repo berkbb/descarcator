@@ -10,6 +10,10 @@ All notable changes to Descarcator are recorded here. The format follows [Keep a
 
 - **Shortcuts actions are left out of ad-hoc signed builds (2026-12-21, the owner's decision):** macOS 27 refuses the action connection of an app whose signature has no Team ID, so the actions were listed in the Shortcuts app and never finished. `Scripts/build_app.sh` now puts the Shortcuts metadata (`Metadata.appintents` and the Siri phrase data `nlu.appintents`) into the bundle only when `SIGN_IDENTITY` names a signing identity, and `Scripts/verify_bundle.sh` fails an ad-hoc bundle that carries it. The action code and its tests stay. Not verified: that a build signed with a Team ID runs the actions.
 
+### Fixed
+
+- **A folder opened while rclone restarts for its sandbox stayed empty (2026-12-21):** after a connection to a local folder is added, rclone restarts once so that its sandbox covers that folder. A folder opened during that restart (about one to two seconds) showed "The engine cannot be reached" with an empty list and did not list again by itself; an upload handed over from Finder, Shortcuts or the sidebar in that moment ended with the same message. The browser now waits for the restart to finish (at most 30 seconds) and then lists the folder. Found in the release run: three browser tests failed in the complete test run on a busy Mac and passed alone; a new test opens a folder during a restart, and the three tests now report the browser's state and the last log lines when they fail.
+
 ## [1.2.5] — 2026-12-11
 
 ### Added
